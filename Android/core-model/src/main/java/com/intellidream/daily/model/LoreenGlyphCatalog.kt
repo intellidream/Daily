@@ -48,7 +48,7 @@ object LoreenGlyphCatalog {
         return if (normalized.length >= 2) normalized.take(10) else "LOREEN"
     }
 
-    private fun pt(sx: Double, sy: Double): LoreenPoint = LoreenPoint(sx / 100.0, sy / 120.0)
+    private fun pt(sx: Double, sy: Double): LoreenPoint = LoreenPoint((sx + 10.0) / 120.0, sy / 120.0)
 
     private fun circle(cx: Double, cy: Double, r: Double, steps: Int = 24): List<LoreenPoint> =
         ellipse(cx, cy, r, r, steps)

@@ -70,9 +70,9 @@ public enum LoreenGlyphCatalog {
         return String(normalized.prefix(10))
     }
 
-    // MARK: - Geometry Helpers (in SVG 0..100 x 0..120 space)
+    // MARK: - Geometry Helpers (isotropic 120x120 square space matching square drawing tiles)
     private static func pt(_ sx: Double, _ sy: Double) -> LoreenPoint {
-        LoreenPoint(x: sx / 100.0, y: sy / 120.0)
+        LoreenPoint(x: (sx + 10.0) / 120.0, y: sy / 120.0)
     }
 
     private static func circle(cx: Double, cy: Double, r: Double, steps: Int = 24) -> [LoreenPoint] {

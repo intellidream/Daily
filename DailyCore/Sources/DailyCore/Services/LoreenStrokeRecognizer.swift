@@ -85,15 +85,18 @@ public enum LoreenStrokeRecognizer {
         }
 
         if result.letter == target {
-            return result.distance < 0.42
+            return result.distance < 0.52
         }
 
         // Allow top-2 only when margin is very tight and not a structurally opposite pair
-        if result.topCandidates.count >= 2,
+        let oppositePairs: Set<String> = ["KL", "LK", "PR", "RP", "SZ", "ZS", "IT", "TI", "UV", "VU", "UW", "WU", "VW", "WV"]
+        let pairKey = "\(result.letter)\(target)"
+        if !oppositePairs.contains(pairKey),
+           result.topCandidates.count >= 2,
            result.topCandidates[1].letter == target {
             let bestDist = max(0.001, result.topCandidates[0].distance)
             let targetDist = result.topCandidates[1].distance
-            return targetDist < 0.36 && (targetDist / bestDist) <= 1.15
+            return targetDist < 0.44 && (targetDist / bestDist) <= 1.22
         }
 
         return false
@@ -172,9 +175,9 @@ public enum LoreenStrokeRecognizer {
             let len = pathLength(stroke)
             let isClosed = dist(stroke.first!, stroke.last!) < scale * 0.18 && len > scale * 0.8
             if !isClosed {
-                if sw > sh * 2.2 && sw > scale * 0.25 {
+                if sw > sh * 1.8 && sw > scale * 0.25 {
                     hCount += 1
-                } else if sh > sw * 2.2 && sh > scale * 0.25 {
+                } else if sh > sw * 1.8 && sh > scale * 0.25 {
                     vCount += 1
                 }
             }

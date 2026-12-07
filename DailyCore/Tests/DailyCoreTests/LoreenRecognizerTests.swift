@@ -69,9 +69,9 @@ final class LoreenRecognizerTests: XCTestCase {
         XCTAssertEqual(LoreenGlyphCatalog.allGlyphs.count, 26)
 
         for def in LoreenGlyphCatalog.allGlyphs {
-            // Scale canonical [0..1] strokes to typical 160x192 drawing tile pixels
+            // Scale canonical [0..1] strokes uniformly to typical square 160x160 drawing tile pixels
             let pixelStrokes = def.strokes.map { stroke in
-                stroke.map { LoreenPoint(x: $0.x * 160.0, y: $0.y * 192.0) }
+                stroke.map { LoreenPoint(x: $0.x * 160.0, y: $0.y * 160.0) }
             }
             XCTAssertTrue(
                 LoreenStrokeRecognizer.matches(strokes: pixelStrokes, expected: def.id),
@@ -117,12 +117,41 @@ final class LoreenRecognizerTests: XCTestCase {
                 continue
             }
             let pixelStrokes = def.strokes.map { stroke in
-                stroke.map { LoreenPoint(x: $0.x * 160.0, y: $0.y * 192.0) }
+                stroke.map { LoreenPoint(x: $0.x * 160.0, y: $0.y * 160.0) }
             }
             XCTAssertFalse(
                 LoreenStrokeRecognizer.matches(strokes: pixelStrokes, expected: expected),
                 "Drawing \(drawn) should NOT be accepted as \(expected)"
             )
         }
+    }
+
+    func testHandDrawnIsotropicCircleAndInfinityH() {
+        // Perfect square-tile hand-drawn circle on 122x122 tile should match 'A'
+        let circle = (0...28).map { k -> LoreenPoint in
+            let a = (2.0 * Double.pi * Double(k)) / 28.0
+            return LoreenPoint(x: 61.0 + 40.0 * cos(a), y: 61.0 + 40.0 * sin(a))
+        }
+        XCTAssertTrue(LoreenStrokeRecognizer.matches(strokes: [circle], expected: "A"))
+
+        // Two-loop H drawn on 122x122 tile (touching tall ovals) should match 'H'
+        let leftOval = (0...24).map { k -> LoreenPoint in
+            let a = (2.0 * Double.pi * Double(k)) / 24.0
+            return LoreenPoint(x: 38.0 + 23.0 * cos(a), y: 61.0 + 38.0 * sin(a))
+        }
+        let rightOval = (0...24).map { k -> LoreenPoint in
+            let a = (2.0 * Double.pi * Double(k)) / 24.0
+            return LoreenPoint(x: 84.0 + 23.0 * cos(a), y: 61.0 + 38.0 * sin(a))
+        }
+        XCTAssertTrue(LoreenStrokeRecognizer.matches(strokes: [leftOval, rightOval], expected: "H"))
+
+        // Single-stroke continuous infinity figure-8 drawn for H
+        let singleInfinity = (0...40).map { k -> LoreenPoint in
+            let t = (2.0 * Double.pi * Double(k)) / 40.0
+            let x = 61.0 + 42.0 * sin(t)
+            let y = 61.0 + 34.0 * sin(2.0 * t)
+            return LoreenPoint(x: x, y: y)
+        }
+        XCTAssertTrue(LoreenStrokeRecognizer.matches(strokes: [singleInfinity], expected: "H"))
     }
 }

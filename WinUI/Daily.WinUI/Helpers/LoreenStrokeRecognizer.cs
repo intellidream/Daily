@@ -67,14 +67,16 @@ public static class LoreenStrokeRecognizer
 
         if (result.Letter == target)
         {
-            return result.Distance < 0.42;
+            return result.Distance < 0.52;
         }
 
-        if (result.TopCandidates.Count >= 2 && result.TopCandidates[1].Letter == target)
+        string pairKey = $"{result.Letter}{target}";
+        bool isOpposite = pairKey is "KL" or "LK" or "PR" or "RP" or "SZ" or "ZS" or "IT" or "TI" or "UV" or "VU" or "UW" or "WU" or "VW" or "WV";
+        if (!isOpposite && result.TopCandidates.Count >= 2 && result.TopCandidates[1].Letter == target)
         {
             double bestDist = Math.Max(0.001, result.TopCandidates[0].Distance);
             double targetDist = result.TopCandidates[1].Distance;
-            return targetDist < 0.36 && (targetDist / bestDist) <= 1.15;
+            return targetDist < 0.44 && (targetDist / bestDist) <= 1.22;
         }
 
         return false;
@@ -147,8 +149,8 @@ public static class LoreenStrokeRecognizer
             bool isClosed = Dist(stroke[0], stroke[^1]) < scale * 0.18 && len > scale * 0.8;
             if (!isClosed)
             {
-                if (sw > sh * 2.2 && sw > scale * 0.25) hCount++;
-                else if (sh > sw * 2.2 && sh > scale * 0.25) vCount++;
+                if (sw > sh * 1.8 && sw > scale * 0.25) hCount++;
+                else if (sh > sw * 1.8 && sh > scale * 0.25) vCount++;
             }
         }
 

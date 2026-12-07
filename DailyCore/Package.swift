@@ -30,7 +30,9 @@ let package = Package(
                 .product(name: "Supabase", package: "supabase-swift")
             ],
             resources: [
-                .process("Resources")
+                .process("Resources/Cosmos"),
+                .process("Resources/Fonts"),
+                .process("Resources/News")
             ]
         ),
         .testTarget(

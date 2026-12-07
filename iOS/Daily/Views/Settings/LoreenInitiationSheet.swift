@@ -285,8 +285,8 @@ private struct LoreenDrawingTile: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
+                .highPriorityGesture(
+                    DragGesture(minimumDistance: 0, coordinateSpace: .local)
                         .onChanged { value in
                             debounceTask?.cancel()
                             let pt = LoreenPoint(x: value.location.x, y: value.location.y)
@@ -300,7 +300,7 @@ private struct LoreenDrawingTile: View {
                             let snapshot = strokes
                             debounceTask?.cancel()
                             debounceTask = Task {
-                                try? await Task.sleep(nanoseconds: 450_000_000)
+                                try? await Task.sleep(nanoseconds: 750_000_000)
                                 guard !Task.isCancelled else { return }
                                 await MainActor.run {
                                     onEvaluate(snapshot)

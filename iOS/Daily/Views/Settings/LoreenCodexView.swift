@@ -138,8 +138,8 @@ public struct LoreenCodexView: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
+                .highPriorityGesture(
+                    DragGesture(minimumDistance: 0, coordinateSpace: .local)
                         .onChanged { value in
                             activePracticeStroke.append(LoreenPoint(x: value.location.x, y: value.location.y))
                         }

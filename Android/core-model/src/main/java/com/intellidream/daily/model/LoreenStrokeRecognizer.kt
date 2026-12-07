@@ -75,13 +75,15 @@ object LoreenStrokeRecognizer {
         if (totalLen <= 0.18) return false
 
         if (result.letter == target) {
-            return result.distance < 0.42
+            return result.distance < 0.52
         }
 
-        if (result.topCandidates.size >= 2 && result.topCandidates[1].letter == target) {
+        val oppositePairs = setOf("KL", "LK", "PR", "RP", "SZ", "ZS", "IT", "TI", "UV", "VU", "UW", "WU", "VW", "WV")
+        val pairKey = "${result.letter}$target"
+        if (pairKey !in oppositePairs && result.topCandidates.size >= 2 && result.topCandidates[1].letter == target) {
             val bestDist = max(0.001, result.topCandidates[0].distance)
             val targetDist = result.topCandidates[1].distance
-            return targetDist < 0.36 && (targetDist / bestDist) <= 1.15
+            return targetDist < 0.44 && (targetDist / bestDist) <= 1.22
         }
 
         return false
@@ -145,9 +147,9 @@ object LoreenStrokeRecognizer {
             val len = pathLength(stroke)
             val isClosed = dist(stroke.first(), stroke.last()) < scale * 0.18 && len > scale * 0.8
             if (!isClosed) {
-                if (sw > sh * 2.2 && sw > scale * 0.25) {
+                if (sw > sh * 1.8 && sw > scale * 0.25) {
                     hCount += 1
-                } else if (sh > sw * 2.2 && sh > scale * 0.25) {
+                } else if (sh > sw * 1.8 && sh > scale * 0.25) {
                     vCount += 1
                 }
             }

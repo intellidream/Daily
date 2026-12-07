@@ -19,10 +19,9 @@ public enum LoreenFontRegistry {
         lock.lock()
         defer { lock.unlock() }
 
-        if didRegister {
-            return didSucceed
+        if didRegister && didSucceed {
+            return true
         }
-        didRegister = true
 
         guard let url = resolveFontURL() else {
             didSucceed = false
@@ -32,6 +31,7 @@ public enum LoreenFontRegistry {
         var errorRef: Unmanaged<CFError>?
         let registered = CTFontManagerRegisterFontsForURL(url as CFURL, .process, &errorRef)
         if registered {
+            didRegister = true
             didSucceed = true
             return true
         }
@@ -41,6 +41,7 @@ public enum LoreenFontRegistry {
             let code = CFErrorGetCode(err)
             // kCTFontManagerErrorAlreadyRegistered == 105
             if code == 105 {
+                didRegister = true
                 didSucceed = true
                 return true
             }
@@ -50,6 +51,9 @@ public enum LoreenFontRegistry {
         let probe = CTFontCreateWithName(postScriptName as CFString, 16, nil)
         let resolvedName = CTFontCopyPostScriptName(probe) as String
         didSucceed = (resolvedName == postScriptName)
+        if didSucceed {
+            didRegister = true
+        }
         return didSucceed
     }
 
@@ -65,6 +69,12 @@ public enum LoreenFontRegistry {
             if FileManager.default.fileExists(atPath: candidate.path) {
                 return candidate
             }
+        }
+        if let url = Bundle.main.url(forResource: "Loreen-Regular", withExtension: "ttf", subdirectory: "Fonts") {
+            return url
+        }
+        if let url = Bundle.main.url(forResource: "Loreen-Regular", withExtension: "ttf") {
+            return url
         }
         return nil
     }

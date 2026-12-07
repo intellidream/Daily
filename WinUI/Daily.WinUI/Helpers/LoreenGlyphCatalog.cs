@@ -56,7 +56,7 @@ public static class LoreenGlyphCatalog
         return normalized.Length > 10 ? normalized[..10] : normalized;
     }
 
-    private static LoreenPoint Pt(double sx, double sy) => new(sx / 100.0, sy / 120.0);
+    private static LoreenPoint Pt(double sx, double sy) => new((sx + 10.0) / 120.0, sy / 120.0);
 
     private static List<LoreenPoint> Circle(double cx, double cy, double r, int steps = 24) =>
         Ellipse(cx, cy, r, r, steps);

@@ -38,7 +38,7 @@ class LoreenRecognizerTest {
         assertEquals(26, LoreenGlyphCatalog.allGlyphs.size)
         for (def in LoreenGlyphCatalog.allGlyphs) {
             val pixelStrokes = def.strokes.map { stroke ->
-                stroke.map { LoreenPoint(it.x * 160.0, it.y * 192.0) }
+                stroke.map { LoreenPoint(it.x * 160.0, it.y * 160.0) }
             }
             assertTrue("Canonical strokes should match ${def.id}", LoreenStrokeRecognizer.matches(pixelStrokes, def.id))
 
@@ -70,9 +70,34 @@ class LoreenRecognizerTest {
         for ((drawn, expected) in pairs) {
             val def = LoreenGlyphCatalog.definition(drawn)!!
             val pixelStrokes = def.strokes.map { stroke ->
-                stroke.map { LoreenPoint(it.x * 160.0, it.y * 192.0) }
+                stroke.map { LoreenPoint(it.x * 160.0, it.y * 160.0) }
             }
             assertFalse("Drawing $drawn should NOT match $expected", LoreenStrokeRecognizer.matches(pixelStrokes, expected))
         }
+    }
+
+    @Test
+    fun handDrawnIsotropicCircleAndInfinityH() {
+        val circle = (0..28).map { k ->
+            val a = (2.0 * kotlin.math.PI * k) / 28.0
+            LoreenPoint(61.0 + 40.0 * cos(a), 61.0 + 40.0 * sin(a))
+        }
+        assertTrue(LoreenStrokeRecognizer.matches(listOf(circle), 'A'))
+
+        val leftOval = (0..24).map { k ->
+            val a = (2.0 * kotlin.math.PI * k) / 24.0
+            LoreenPoint(38.0 + 23.0 * cos(a), 61.0 + 38.0 * sin(a))
+        }
+        val rightOval = (0..24).map { k ->
+            val a = (2.0 * kotlin.math.PI * k) / 24.0
+            LoreenPoint(84.0 + 23.0 * cos(a), 61.0 + 38.0 * sin(a))
+        }
+        assertTrue(LoreenStrokeRecognizer.matches(listOf(leftOval, rightOval), 'H'))
+
+        val singleInfinity = (0..40).map { k ->
+            val t = (2.0 * kotlin.math.PI * k) / 40.0
+            LoreenPoint(61.0 + 42.0 * sin(t), 61.0 + 34.0 * sin(2.0 * t))
+        }
+        assertTrue(LoreenStrokeRecognizer.matches(listOf(singleInfinity), 'H'))
     }
 }
