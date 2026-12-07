@@ -69,6 +69,7 @@
   <ItemGroup>
     <Compile Include="..\Daily.WinUI\DesktopWidgets\**\*.cs" Link="DesktopWidgets\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\Daily.WinUI\Controls\LungsControl.cs" Link="Controls\LungsControl.cs" />
+    <Compile Include="..\Daily.WinUI\Controls\LoreenVeilHelper.cs" Link="Controls\LoreenVeilHelper.cs" />
     <Compile Include="..\Daily.WinUI\Services\SettingsService.cs" Link="Services\SettingsService.cs" />
     <Compile Include="..\Daily.WinUI\Services\WeatherClient.cs" Link="Services\WeatherClient.cs" />
     <Compile Include="..\Daily.WinUI\Services\LocationService.cs" Link="Services\LocationService.cs" />
