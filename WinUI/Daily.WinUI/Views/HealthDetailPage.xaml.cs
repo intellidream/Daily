@@ -1617,7 +1617,6 @@ namespace Daily_WinUI.Views
 
             _recentSleep7dSeconds = sleep7d;
         }
-        }
 
         // ==========================================
         // TOPBAR PROPERTIES & COMMANDS
