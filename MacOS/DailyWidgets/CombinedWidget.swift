@@ -91,6 +91,7 @@ public struct CombinedTimelineProvider: TimelineProvider {
                 ),
                 stress: .placeholder,
                 cosmos: .placeholder,
+                readiness: .placeholder,
                 morningSummary: BriefingSummarySnippet(
                     greeting: "Good Morning, Mihai",
                     weatherTemp: 18.0,
@@ -236,6 +237,30 @@ public struct CombinedWidgetView: View {
         return cleaned.isEmpty ? raw : cleaned
     }
 
+    @ViewBuilder
+    private func combinedReadinessPill(fontSize: CGFloat = 8.5, horizontalPad: CGFloat = 5, verticalPad: CGFloat = 2) -> some View {
+        let readiness = entry.snapshot.readiness
+        if readiness.hasData && readiness.score > 0 {
+            let col: Color = readiness.score >= 85
+                ? Color(hex: "#34C759")
+                : (readiness.score >= 70 ? Color(hex: "#00C7BE") : (readiness.score >= 55 ? Color(hex: "#FF9500") : Color(hex: "#FF453A")))
+            HStack(spacing: 2.5) {
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: max(7, fontSize - 1), weight: .bold))
+                    .foregroundColor(col)
+                Text("\(readiness.score)")
+                    .font(.system(size: fontSize, weight: .heavy, design: .rounded))
+                    .foregroundColor(.white)
+            }
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, horizontalPad)
+            .padding(.vertical, verticalPad)
+            .background(col.opacity(0.18))
+            .clipShape(Capsule())
+        }
+    }
+
     // =========================================================================
     // MARK: - 1. SMALL WIDGET
     // =========================================================================
@@ -269,6 +294,8 @@ public struct CombinedWidgetView: View {
                 }
 
                 Spacer(minLength: 2)
+
+                combinedReadinessPill(fontSize: 8, horizontalPad: 4.5, verticalPad: 1.5)
 
                 if let temp = entry.snapshot.morningSummary?.weatherTemp {
                     let iconCode = entry.snapshot.morningSummary?.weatherIcon ?? "01d"
@@ -732,6 +759,8 @@ public struct CombinedWidgetView: View {
 
                     Spacer(minLength: 2)
 
+                    combinedReadinessPill(fontSize: 8.5, horizontalPad: 5, verticalPad: 2)
+
                     if let temp = entry.snapshot.morningSummary?.weatherTemp {
                         let iconCode = entry.snapshot.morningSummary?.weatherIcon ?? "01d"
                         HStack(spacing: 3) {
@@ -984,10 +1013,14 @@ public struct CombinedWidgetView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(entry.snapshot.sleep.totalAsleepFormatted)
-                            .font(.system(size: 11.5, weight: .bold, design: .rounded))
-                            .foregroundColor(.white)
-                            .lineLimit(1)
+                        HStack(spacing: 4) {
+                            Text(entry.snapshot.sleep.totalAsleepFormatted)
+                                .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
+                            combinedReadinessPill(fontSize: 7.5, horizontalPad: 4, verticalPad: 1.5)
+                        }
                         Text("R \(entry.snapshot.sleep.remFormatted) · D \(entry.snapshot.sleep.deepFormatted)")
                             .font(.system(size: 7.5, weight: .semibold, design: .rounded))
                             .foregroundColor(WidgetColors.accentCyan)
@@ -1221,6 +1254,8 @@ public struct CombinedWidgetView: View {
 
                 Spacer()
 
+                combinedReadinessPill(fontSize: 9.5, horizontalPad: 6, verticalPad: 3)
+
                 if let temp = entry.snapshot.morningSummary?.weatherTemp {
                     let iconCode = entry.snapshot.morningSummary?.weatherIcon ?? "01d"
                     HStack(spacing: 4) {
@@ -1292,6 +1327,8 @@ public struct CombinedWidgetView: View {
             }
 
             Spacer()
+
+            combinedReadinessPill(fontSize: 9.5, horizontalPad: 6, verticalPad: 3.5)
 
             // Cosmos quick pill in header
             HStack(spacing: 4) {

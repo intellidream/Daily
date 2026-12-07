@@ -90,6 +90,7 @@
                                     <MenuFlyoutItem Text="Money (SmartLedger)" Tag="Money" Click="AddDesktopWidget_Click" />
                                     <MenuFlyoutItem Text="Sleep (Recovery &amp; Stages)" Tag="Sleep" Click="AddDesktopWidget_Click" />
                                     <MenuFlyoutItem Text="Stress (HRV &amp; Vitals)" Tag="Stress" Click="AddDesktopWidget_Click" />
+                                    <MenuFlyoutItem Text="Readiness (Clinical 3-Pillar)" Tag="Readiness" Click="AddDesktopWidget_Click" />
                                     <MenuFlyoutItem Text="Cosmos (Stargazing &amp; Moon)" Tag="Cosmos" Click="AddDesktopWidget_Click" />
                                     <MenuFlyoutItem Text="TagDoS (Task Pipeline)" Tag="TagDos" Click="AddDesktopWidget_Click" />
                                     <MenuFlyoutItem Text="Weather (Hourly Timeline)" Tag="Weather" Click="AddDesktopWidget_Click" />

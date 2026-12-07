@@ -176,6 +176,103 @@ public struct BriefingSummarySnippet: Sendable, Codable {
     }
 }
 
+/// Snapshot model for Clinical Readiness Widget
+public struct ReadinessWidgetSnapshot: Sendable, Codable {
+    public let hasData: Bool
+    public let score: Int
+    public let status: String
+    public let headline: String
+    public let recoveryScore: Int
+    public let sleepScore: Int
+    public let bodyBalanceScore: Int
+    public let hrvText: String
+    public let rhrText: String
+    public let sleepText: String
+    public let tempText: String
+    public let activeSignalsCount: Int
+    public let sourceDevice: String
+    public let lastUpdated: Date
+
+    public init(
+        hasData: Bool = false,
+        score: Int = 0,
+        status: String = "Unavailable",
+        headline: String = "Wear Your Device Tonight",
+        recoveryScore: Int = 0,
+        sleepScore: Int = 0,
+        bodyBalanceScore: Int = 0,
+        hrvText: String = "--",
+        rhrText: String = "--",
+        sleepText: String = "--",
+        tempText: String = "--",
+        activeSignalsCount: Int = 0,
+        sourceDevice: String = "Multi-Sensor",
+        lastUpdated: Date = Date()
+    ) {
+        self.hasData = hasData
+        self.score = score
+        self.status = status
+        self.headline = headline
+        self.recoveryScore = recoveryScore
+        self.sleepScore = sleepScore
+        self.bodyBalanceScore = bodyBalanceScore
+        self.hrvText = hrvText
+        self.rhrText = rhrText
+        self.sleepText = sleepText
+        self.tempText = tempText
+        self.activeSignalsCount = activeSignalsCount
+        self.sourceDevice = sourceDevice
+        self.lastUpdated = lastUpdated
+    }
+
+    public static var empty: ReadinessWidgetSnapshot {
+        ReadinessWidgetSnapshot()
+    }
+
+    public static var placeholder: ReadinessWidgetSnapshot {
+        ReadinessWidgetSnapshot(
+            hasData: true,
+            score: 88,
+            status: "Optimal",
+            headline: "Primed for Peak Output",
+            recoveryScore: 91,
+            sleepScore: 86,
+            bodyBalanceScore: 87,
+            hrvText: "62 ms",
+            rhrText: "54 bpm",
+            sleepText: "7h 52m",
+            tempText: "+0.1°C",
+            activeSignalsCount: 10,
+            sourceDevice: "Oura Ring",
+            lastUpdated: Date()
+        )
+    }
+
+    public static func from(summary: ReadinessSummary?, lastUpdated: Date = Date()) -> ReadinessWidgetSnapshot {
+        guard let summary, summary.hasData else { return .empty }
+        let allContrib = summary.pillars.allPillars.flatMap(\.contributors)
+        func contribVal(_ id: String) -> String {
+            allContrib.first(where: { $0.id == id && $0.isAvailable })?.formattedValue ?? "--"
+        }
+        return ReadinessWidgetSnapshot(
+            hasData: true,
+            score: summary.score,
+            status: summary.status,
+            headline: summary.headline,
+            recoveryScore: summary.pillars.recovery.score,
+            sleepScore: summary.pillars.sleep.score,
+            bodyBalanceScore: summary.pillars.bodyBalance.score,
+            hrvText: contribVal("hrv_balance"),
+            rhrText: contribVal("resting_heart_rate"),
+            sleepText: contribVal("total_sleep_trend"),
+            tempText: contribVal("body_temperature"),
+            activeSignalsCount: summary.activeSignalsCount,
+            sourceDevice: summary.primarySourceDevice ?? "Multi-Sensor",
+            lastUpdated: lastUpdated
+        )
+    }
+}
+
 /// Combined Executive Snapshot encompassing all core pillars + Diurnal Briefing
 public struct CombinedWidgetSnapshot: Sendable {
     public let bubbles: BubblesWidgetSnapshot
@@ -185,6 +282,7 @@ public struct CombinedWidgetSnapshot: Sendable {
     public let tagdos: TagdosWidgetSnapshot
     public let stress: StressWidgetSnapshot
     public let cosmos: CosmosWidgetSnapshot
+    public let readiness: ReadinessWidgetSnapshot
     public let morningSummary: BriefingSummarySnippet?
     public let isMorningSlot: Bool
     
@@ -196,6 +294,7 @@ public struct CombinedWidgetSnapshot: Sendable {
         tagdos: TagdosWidgetSnapshot,
         stress: StressWidgetSnapshot = .placeholder,
         cosmos: CosmosWidgetSnapshot = .placeholder,
+        readiness: ReadinessWidgetSnapshot = .empty,
         morningSummary: BriefingSummarySnippet? = nil,
         isMorningSlot: Bool = false
     ) {
@@ -206,6 +305,7 @@ public struct CombinedWidgetSnapshot: Sendable {
         self.tagdos = tagdos
         self.stress = stress
         self.cosmos = cosmos
+        self.readiness = readiness
         self.morningSummary = morningSummary
         self.isMorningSlot = isMorningSlot
     }
@@ -770,6 +870,11 @@ private struct StressWidgetBridgeEnvelope: Codable, Sendable {
     let snapshot: StressWidgetSnapshot
 }
 
+private struct ReadinessWidgetBridgeEnvelope: Codable, Sendable {
+    let dateKey: String
+    let snapshot: ReadinessWidgetSnapshot
+}
+
 private struct WeatherCoordsBridgeEnvelope: Codable, Sendable {
     let latitude: Double
     let longitude: Double
@@ -784,6 +889,7 @@ public final class WidgetDataCoordinator: @unchecked Sendable {
         public static let money = "com.intellidream.daily.MoneyWidget"
         public static let sleep = "com.intellidream.daily.SleepWidget"
         public static let stress = "com.intellidream.daily.widget.stress"
+        public static let readiness = "com.intellidream.daily.widget.readiness"
         public static let tagdos = "com.intellidream.daily.TagdosWidget"
         public static let cosmos = "DailyCosmosWidget"
         public static let weather = "com.intellidream.daily.WeatherWidget"
@@ -795,6 +901,7 @@ public final class WidgetDataCoordinator: @unchecked Sendable {
     private static let habitsPendingQueueFilename = "daily_habits_pending_queue_v1.json"
     private static let sleepBridgeFilename = "daily_sleep_widget_bridge_v1.json"
     private static let stressBridgeFilename = "daily_stress_widget_bridge_v1.json"
+    private static let readinessBridgeFilename = "daily_readiness_widget_bridge_v1.json"
     private static let briefingBridgeFilename = "daily_briefing_widget_bridge_v1.json"
     private static let weatherBridgeFilename = "daily_weather_widget_bridge_v1.json"
     private static let weatherCoordsBridgeFilename = "daily_weather_coords_v1.json"
@@ -2049,6 +2156,86 @@ public final class WidgetDataCoordinator: @unchecked Sendable {
         return StressWidgetSnapshot.empty
     }
 
+    // MARK: - Clinical Readiness
+
+    private let readinessSnapshotKey = "daily_readiness_widget_snapshot_v1"
+    private let readinessEnvelopeKey = "daily_readiness_widget_envelope_v1"
+
+    private func persistReadinessSnapshot(
+        _ snapshot: ReadinessWidgetSnapshot,
+        bridgeDirectoryURL: URL?,
+        defaults: UserDefaults?,
+        now: Date
+    ) {
+        let envelope = ReadinessWidgetBridgeEnvelope(
+            dateKey: isoDateFormatter.string(from: now),
+            snapshot: snapshot
+        )
+        persistBridgeValue(
+            envelope,
+            envelopeDefaultsKey: readinessEnvelopeKey,
+            legacyDefaultsValue: snapshot,
+            defaultsKey: readinessSnapshotKey,
+            bridgeFilename: Self.readinessBridgeFilename,
+            reloadingKinds: [WidgetKind.readiness, WidgetKind.combined],
+            directory: bridgeDirectoryURL,
+            defaults: defaults
+        )
+    }
+
+    public func updateReadinessSnapshot(from summary: ReadinessSummary?) {
+        let now = Date()
+        let snap = ReadinessWidgetSnapshot.from(summary: summary, lastUpdated: now)
+        persistReadinessSnapshot(snap, bridgeDirectoryURL: nil, defaults: nil, now: now)
+    }
+
+    public func clearReadinessSnapshot() {
+        persistReadinessSnapshot(.empty, bridgeDirectoryURL: nil, defaults: nil, now: Date())
+    }
+
+    public func fetchReadinessSnapshot() -> ReadinessWidgetSnapshot {
+        fetchReadinessSnapshot(bridgeDirectoryURL: nil, defaults: nil, now: Date())
+    }
+
+    public func fetchReadinessSnapshot(bridgeDirectoryURL: URL?, defaults: UserDefaults?, now: Date) -> ReadinessWidgetSnapshot {
+        let store = defaults ?? groupDefaults
+        store.synchronize()
+        let key = isoDateFormatter.string(from: now)
+        let decoder = JSONDecoder()
+
+        func decodeEnvelopeOrLegacy(from data: Data?) -> ReadinessWidgetSnapshot? {
+            guard let data else { return nil }
+            if let envelope = try? decoder.decode(ReadinessWidgetBridgeEnvelope.self, from: data) {
+                return envelope.dateKey == key ? envelope.snapshot : nil
+            }
+            if let legacy = try? decoder.decode(ReadinessWidgetSnapshot.self, from: data),
+               Calendar.current.isDate(legacy.lastUpdated, inSameDayAs: now),
+               legacy.hasData {
+                return legacy
+            }
+            return nil
+        }
+
+        if let bridgeSnap = decodeEnvelopeOrLegacy(
+            from: readAtomicBridgeData(filename: Self.readinessBridgeFilename, directory: bridgeDirectoryURL)
+        ) {
+            return bridgeSnap
+        }
+        if let envelopeSnap = decodeEnvelopeOrLegacy(from: store.data(forKey: readinessEnvelopeKey)) {
+            return envelopeSnap
+        }
+        if let defaultsSnap = decodeEnvelopeOrLegacy(from: store.data(forKey: readinessSnapshotKey)) {
+            return defaultsSnap
+        }
+
+        if let summaryData = store.data(forKey: "health_daily_summary_\(key)"),
+           let summary = try? iso8601SummaryDecoder.decode(DailyHealthSummaryPayload.self, from: summaryData),
+           let readiness = summary.readiness, readiness.hasData {
+            return ReadinessWidgetSnapshot.from(summary: readiness, lastUpdated: now)
+        }
+        return .empty
+    }
+
     // MARK: - Cosmos & Night Sky Observatory
 
     private let cosmosSnapshotKey = "daily_cosmos_widget_snapshot_v1"
@@ -2336,6 +2523,7 @@ public final class WidgetDataCoordinator: @unchecked Sendable {
         let tagdos = fetchTagdosSnapshot(bridgeDirectoryURL: bridgeDirectoryURL, defaults: store)
         let stress = fetchStressSnapshot(bridgeDirectoryURL: bridgeDirectoryURL, defaults: store, now: now)
         let cosmos = fetchCosmosSnapshot(bridgeDirectoryURL: bridgeDirectoryURL, defaults: store, now: now)
+        let readiness = fetchReadinessSnapshot(bridgeDirectoryURL: bridgeDirectoryURL, defaults: store, now: now)
         let weather = fetchWeatherSnapshot(bridgeDirectoryURL: bridgeDirectoryURL, defaults: store)
 
         let cal = Calendar.current
@@ -2405,6 +2593,7 @@ public final class WidgetDataCoordinator: @unchecked Sendable {
             tagdos: tagdos,
             stress: stress,
             cosmos: cosmos,
+            readiness: readiness,
             morningSummary: snippet,
             isMorningSlot: isMorning
         )

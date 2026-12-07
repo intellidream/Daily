@@ -22,6 +22,10 @@ import type {
   IntradayStressPoint,
   StressSummary,
   VitalSummaryItem,
+  ReadinessStatus,
+  ReadinessContributor,
+  ReadinessPillarScore,
+  ReadinessSummary,
   DailyHealthSummaryPayload,
   HealthDailySummaryRow,
   LeanDailyVitalsRow,
@@ -1670,6 +1674,30 @@ export function computeDailyHealthSummary(input: EngineInput): HealthDailySummar
     personalBaselineRhr: baselineRhrBpm
   });
 
+  const readinessSummary = computeReadiness({
+    hrvMs: hrvVal,
+    hrvSourceDevice: vitalsMap['hrvsdnn']?.source_device ?? vitalsMap['hrvrmssd']?.source_device ?? null,
+    baselineHrvMs: baselineHrvMs ?? null,
+    restingBpm: cardioSummary.resting_bpm,
+    rhrSourceDevice: vitalsMap['restingheartrate']?.source_device ?? null,
+    baselineRhrBpm: baselineRhrBpm ?? null,
+    hrPoints: cardioSummary.intraday_points,
+    parasympatheticPercent: stressSummary?.parasympathetic_percent ?? null,
+    stressSourceDevice: stressSummary?.source_device ?? null,
+    primarySession: sleepResult.primarySession,
+    recentSleep7dSeconds: [],
+    bodyTempC: vitalsMap['bodytemperature']?.value ?? null,
+    bodyTempSourceDevice: vitalsMap['bodytemperature']?.source_device ?? null,
+    respRate: vitalsMap['respiratoryrate']?.value ?? null,
+    respSourceDevice: vitalsMap['respiratoryrate']?.source_device ?? null,
+    spo2: vitalsMap['oxygensaturation']?.value ?? vitalsMap['spo2']?.value ?? null,
+    spo2SourceDevice: vitalsMap['oxygensaturation']?.source_device ?? vitalsMap['spo2']?.source_device ?? null,
+    primarySourceDevice: sleepResult.primarySession?.source_device ?? null
+  });
+  if (sleepGuidance && readinessSummary.has_data) {
+    sleepGuidance.verdict.readiness_score = readinessSummary.score;
+  }
+
   // Calculate raw_watermark (maximum created_at or start_time across telemetry)
   let watermarkMs = 0;
   const sourceKeys = new Set<string>();
@@ -1740,6 +1768,7 @@ export function computeDailyHealthSummary(input: EngineInput): HealthDailySummar
     activity: activitySummary,
     cardiovascular: cardioSummary,
     stress: stressSummary,
+    readiness: readinessSummary,
     vitals: vitalsMap
   };
 
@@ -1766,6 +1795,584 @@ export function computeDailyHealthSummary(input: EngineInput): HealthDailySummar
     weight: vitalsMap['weight']?.value ?? null,
     spo2: vitalsMap['oxygensaturation']?.value ?? vitalsMap['spo2']?.value ?? null,
     summary: payload
+  };
+}
+
+// ==========================================
+// 6B. Clinical Readiness Engine (Oura 2026 + Google Health 3-Pillar / 10-Contributor)
+// ==========================================
+
+function lerpScore(x: number, x0: number, y0: number, x1: number, y1: number): number {
+  if (Math.abs(x1 - x0) < 1e-9) return y0;
+  const t = Math.max(0, Math.min(1, (x - x0) / (x1 - x0)));
+  return y0 + t * (y1 - y0);
+}
+
+function toReadinessStatus(score: number): ReadinessStatus {
+  if (score >= 85) return 'Optimal';
+  if (score >= 70) return 'Good';
+  if (score >= 55) return 'Fair';
+  return 'Pay Attention';
+}
+
+function formatHm(seconds: number): string {
+  const mins = Math.max(0, Math.round(seconds / 60));
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+export interface ComputeReadinessParams {
+  hrvMs?: number | null;
+  hrvSourceDevice?: string | null;
+  baselineHrvMs?: number | null;
+  restingBpm?: number | null;
+  rhrSourceDevice?: string | null;
+  baselineRhrBpm?: number | null;
+  hrPoints?: IntradayHeartRatePoint[];
+  parasympatheticPercent?: number | null;
+  stressSourceDevice?: string | null;
+  primarySession?: SleepSession | null;
+  recentSleep7dSeconds?: number[];
+  bodyTempC?: number | null;
+  bodyTempSourceDevice?: string | null;
+  baselineBodyTempC?: number | null;
+  respRate?: number | null;
+  respSourceDevice?: string | null;
+  baselineRespRate?: number | null;
+  spo2?: number | null;
+  spo2SourceDevice?: string | null;
+  baselineSpo2?: number | null;
+  primarySourceDevice?: string | null;
+}
+
+export function computeReadiness(params: ComputeReadinessParams): ReadinessSummary {
+  const {
+    hrvMs,
+    hrvSourceDevice = null,
+    baselineHrvMs,
+    restingBpm,
+    rhrSourceDevice = null,
+    baselineRhrBpm,
+    hrPoints = [],
+    parasympatheticPercent,
+    stressSourceDevice = null,
+    primarySession = null,
+    recentSleep7dSeconds = [],
+    bodyTempC,
+    bodyTempSourceDevice = null,
+    baselineBodyTempC,
+    respRate,
+    respSourceDevice = null,
+    baselineRespRate,
+    spo2,
+    spo2SourceDevice = null,
+    baselineSpo2,
+    primarySourceDevice = null
+  } = params;
+
+  const makeUnavailable = (
+    id: string,
+    title: string,
+    pillar_id: 'recovery' | 'sleep' | 'body_balance',
+    base_weight: number
+  ): ReadinessContributor => ({
+    id,
+    title,
+    pillar_id,
+    score: null,
+    status: 'Unavailable',
+    formatted_value: '--',
+    delta_text: null,
+    baseline_text: null,
+    base_weight,
+    effective_weight: 0,
+    is_available: false,
+    source_device: null
+  });
+
+  // --- PILLAR 1: RECOVERY (40%) ---
+  let cHrv: ReadinessContributor;
+  if (hrvMs !== null && hrvMs !== undefined && hrvMs > 0) {
+    const base = baselineHrvMs && baselineHrvMs > 0 ? baselineHrvMs : 48.0;
+    const ratio = hrvMs / base;
+    let raw: number;
+    if (ratio >= 1.10) raw = lerpScore(ratio, 1.10, 96, 1.35, 100);
+    else if (ratio >= 0.95) raw = lerpScore(ratio, 0.95, 80, 1.10, 96);
+    else if (ratio >= 0.80) raw = lerpScore(ratio, 0.80, 60, 0.95, 80);
+    else if (ratio >= 0.65) raw = lerpScore(ratio, 0.65, 40, 0.80, 60);
+    else raw = lerpScore(ratio, 0.35, 18, 0.65, 40);
+    const sc = Math.max(15, Math.min(100, Math.round(raw)));
+    const pctDiff = Math.round(((hrvMs - base) / base) * 100);
+    cHrv = {
+      id: 'hrv_balance',
+      title: 'HRV Balance',
+      pillar_id: 'recovery',
+      score: sc,
+      status: toReadinessStatus(sc),
+      formatted_value: `${Math.round(hrvMs)} ms`,
+      delta_text: `${pctDiff >= 0 ? '+' : ''}${pctDiff}% vs 28d`,
+      baseline_text: `28d avg ${Math.round(base)} ms`,
+      base_weight: 0.16,
+      effective_weight: 0.16,
+      is_available: true,
+      source_device: hrvSourceDevice
+    };
+  } else {
+    cHrv = makeUnavailable('hrv_balance', 'HRV Balance', 'recovery', 0.16);
+  }
+
+  let cRhr: ReadinessContributor;
+  if (restingBpm !== null && restingBpm !== undefined && restingBpm > 25) {
+    const base = baselineRhrBpm && baselineRhrBpm > 30 ? baselineRhrBpm : 60.0;
+    const d = restingBpm - base;
+    let raw: number;
+    if (d <= -2) raw = restingBpm < 38 ? 85 : lerpScore(d, -8, 100, -2, 95);
+    else if (d <= 1) raw = lerpScore(d, -2, 95, 1, 85);
+    else if (d <= 4) raw = lerpScore(d, 1, 85, 4, 68);
+    else if (d <= 8) raw = lerpScore(d, 4, 68, 8, 45);
+    else raw = lerpScore(d, 8, 45, 15, 20);
+    const sc = Math.max(15, Math.min(100, Math.round(raw)));
+    const dInt = Math.round(d);
+    cRhr = {
+      id: 'resting_heart_rate',
+      title: 'Resting Heart Rate',
+      pillar_id: 'recovery',
+      score: sc,
+      status: toReadinessStatus(sc),
+      formatted_value: `${Math.round(restingBpm)} bpm`,
+      delta_text: `${dInt > 0 ? '+' : ''}${dInt} bpm vs 28d`,
+      baseline_text: `28d avg ${Math.round(base)} bpm`,
+      base_weight: 0.14,
+      effective_weight: 0.14,
+      is_available: true,
+      source_device: rhrSourceDevice
+    };
+  } else {
+    cRhr = makeUnavailable('resting_heart_rate', 'Resting Heart Rate', 'recovery', 0.14);
+  }
+
+  let cRecTime: ReadinessContributor;
+  if (hrPoints.length >= 6) {
+    const effRhr = restingBpm && restingBpm > 30 ? restingBpm : 62;
+    const recCount = hrPoints.filter(p => p.bpm <= effRhr + 8).length;
+    const pct = (recCount / hrPoints.length) * 100;
+    let raw: number;
+    if (pct >= 75) raw = lerpScore(pct, 75, 90, 98, 100);
+    else if (pct >= 55) raw = lerpScore(pct, 55, 75, 75, 90);
+    else if (pct >= 35) raw = lerpScore(pct, 35, 55, 55, 75);
+    else raw = lerpScore(pct, 10, 25, 35, 55);
+    const sc = Math.max(20, Math.min(100, Math.round(raw)));
+    cRecTime = {
+      id: 'recovery_state_time',
+      title: 'Time in Recovery State',
+      pillar_id: 'recovery',
+      score: sc,
+      status: toReadinessStatus(sc),
+      formatted_value: `${Math.round(pct)}%`,
+      delta_text: 'HR recovery zone',
+      baseline_text: 'Target ≥ 65%',
+      base_weight: 0.10,
+      effective_weight: 0.10,
+      is_available: true,
+      source_device: hrPoints[hrPoints.length - 1]?.source_device ?? stressSourceDevice
+    };
+  } else if (parasympatheticPercent !== null && parasympatheticPercent !== undefined && parasympatheticPercent > 0) {
+    const pct = Math.max(10, Math.min(95, parasympatheticPercent));
+    let raw: number;
+    if (pct >= 75) raw = lerpScore(pct, 75, 90, 95, 100);
+    else if (pct >= 55) raw = lerpScore(pct, 55, 75, 75, 90);
+    else if (pct >= 35) raw = lerpScore(pct, 35, 55, 55, 75);
+    else raw = lerpScore(pct, 10, 25, 35, 55);
+    const sc = Math.max(20, Math.min(100, Math.round(raw)));
+    cRecTime = {
+      id: 'recovery_state_time',
+      title: 'Time in Recovery State',
+      pillar_id: 'recovery',
+      score: sc,
+      status: toReadinessStatus(sc),
+      formatted_value: `${Math.round(pct)}%`,
+      delta_text: 'Parasympathetic balance',
+      baseline_text: 'Target ≥ 65%',
+      base_weight: 0.10,
+      effective_weight: 0.10,
+      is_available: true,
+      source_device: stressSourceDevice
+    };
+  } else {
+    cRecTime = makeUnavailable('recovery_state_time', 'Time in Recovery State', 'recovery', 0.10);
+  }
+
+  // --- PILLAR 2: SLEEP (35%) ---
+  let cTotalSleep: ReadinessContributor;
+  let cRestorative: ReadinessContributor;
+  let cTimeAwake: ReadinessContributor;
+  let cFrag: ReadinessContributor;
+
+  if (primarySession && primarySession.asleep_seconds > 0) {
+    const scoreSleepHrs = (h: number): number => {
+      if (h >= 7.5) return lerpScore(h, 7.5, 92, 9.0, 100);
+      if (h >= 6.5) return lerpScore(h, 6.5, 78, 7.5, 92);
+      if (h >= 5.5) return lerpScore(h, 5.5, 60, 6.5, 78);
+      if (h >= 4.5) return lerpScore(h, 4.5, 42, 5.5, 60);
+      return lerpScore(h, 2.0, 20, 4.5, 42);
+    };
+    const todayH = primarySession.asleep_seconds / 3600;
+    const valid7d = recentSleep7dSeconds.filter(s => s > 0);
+    const avg7d = valid7d.length > 0 ? valid7d.reduce((a, b) => a + b, 0) / valid7d.length : null;
+    const rawSleepScore =
+      avg7d !== null
+        ? 0.65 * scoreSleepHrs(todayH) + 0.35 * scoreSleepHrs(avg7d / 3600)
+        : scoreSleepHrs(todayH);
+    const scTotal = Math.max(15, Math.min(100, Math.round(rawSleepScore)));
+    cTotalSleep = {
+      id: 'total_sleep_trend',
+      title: 'Total Sleep & 7d Trend',
+      pillar_id: 'sleep',
+      score: scTotal,
+      status: toReadinessStatus(scTotal),
+      formatted_value: formatHm(primarySession.asleep_seconds),
+      delta_text: avg7d !== null ? `7d avg ${formatHm(avg7d)}` : 'Target 7h 30m+',
+      baseline_text: '65% night • 35% 7d trend',
+      base_weight: 0.12,
+      effective_weight: 0.12,
+      is_available: true,
+      source_device: primarySession.source_device
+    };
+
+    const restSecs = (primarySession.rem_seconds || 0) + (primarySession.deep_seconds || 0);
+    const restPct =
+      restSecs > 0
+        ? (restSecs / Math.max(1, primarySession.asleep_seconds)) * 100
+        : primarySession.restorative_percent || 0;
+    if (restPct > 0) {
+      let rawRest: number;
+      if (restPct >= 38) rawRest = lerpScore(restPct, 38, 90, 52, 100);
+      else if (restPct >= 30) rawRest = lerpScore(restPct, 30, 75, 38, 90);
+      else if (restPct >= 22) rawRest = lerpScore(restPct, 22, 55, 30, 75);
+      else rawRest = lerpScore(restPct, 8, 25, 22, 55);
+      const scRest = Math.max(20, Math.min(100, Math.round(rawRest)));
+      cRestorative = {
+        id: 'restorative_sleep',
+        title: 'Restorative Sleep (REM + Deep)',
+        pillar_id: 'sleep',
+        score: scRest,
+        status: toReadinessStatus(scRest),
+        formatted_value: `${Math.round(restPct)}%`,
+        delta_text: restSecs > 0 ? formatHm(restSecs) : 'REM + Deep',
+        baseline_text: 'Optimal ≥ 35%',
+        base_weight: 0.10,
+        effective_weight: 0.10,
+        is_available: true,
+        source_device: primarySession.source_device
+      };
+    } else {
+      cRestorative = makeUnavailable('restorative_sleep', 'Restorative Sleep (REM + Deep)', 'sleep', 0.10);
+    }
+
+    const rawEff =
+      primarySession.efficiency_percent > 0
+        ? primarySession.efficiency_percent
+        : Math.round((primarySession.asleep_seconds / Math.max(primarySession.asleep_seconds, primarySession.duration_seconds || 1)) * 100);
+    const eff = Math.max(15, Math.min(100, rawEff));
+    let rawAwake: number;
+    if (eff >= 90) rawAwake = lerpScore(eff, 90, 92, 99, 100);
+    else if (eff >= 82) rawAwake = lerpScore(eff, 82, 76, 90, 92);
+    else if (eff >= 72) rawAwake = lerpScore(eff, 72, 58, 82, 76);
+    else rawAwake = lerpScore(eff, 45, 25, 72, 58);
+    const scAwake = Math.max(20, Math.min(100, Math.round(rawAwake)));
+    cTimeAwake = {
+      id: 'time_awake',
+      title: 'Time Awake & Efficiency',
+      pillar_id: 'sleep',
+      score: scAwake,
+      status: toReadinessStatus(scAwake),
+      formatted_value: primarySession.awake_seconds > 0 ? formatHm(primarySession.awake_seconds) : `${eff}% eff`,
+      delta_text: `${eff}% efficiency`,
+      baseline_text: 'Optimal ≥ 90% eff',
+      base_weight: 0.06,
+      effective_weight: 0.06,
+      is_available: true,
+      source_device: primarySession.source_device
+    };
+
+    const sleepHours = Math.max(1, primarySession.asleep_seconds / 3600);
+    const hasWakeEvents = primarySession.awake_count > 0 || (primarySession.has_granular_hypnogram && primarySession.stages.length > 0);
+    let scFrag: number;
+    let fragValText: string;
+    let fragDeltaText: string;
+    if (hasWakeEvents) {
+      const wakes = Math.max(0, primarySession.awake_count);
+      const wph = wakes / sleepHours;
+      let rawFrag: number;
+      if (wph <= 0.8) rawFrag = lerpScore(wph, 0, 100, 0.8, 92);
+      else if (wph <= 1.8) rawFrag = lerpScore(wph, 0.8, 92, 1.8, 74);
+      else if (wph <= 3.2) rawFrag = lerpScore(wph, 1.8, 74, 3.2, 52);
+      else rawFrag = lerpScore(wph, 3.2, 52, 6.0, 25);
+      scFrag = Math.max(20, Math.min(100, Math.round(rawFrag)));
+      fragValText = wakes === 1 ? '1 wake' : `${wakes} wakes`;
+      fragDeltaText = `${wph.toFixed(1)}/hr`;
+    } else {
+      scFrag = eff >= 90 ? 90 : eff >= 82 ? 78 : eff >= 72 ? 60 : 42;
+      fragValText = `${eff}% steady`;
+      fragDeltaText = 'Estimated from efficiency';
+    }
+    cFrag = {
+      id: 'sleep_fragmentation',
+      title: 'Sleep Fragmentation',
+      pillar_id: 'sleep',
+      score: scFrag,
+      status: toReadinessStatus(scFrag),
+      formatted_value: fragValText,
+      delta_text: fragDeltaText,
+      baseline_text: 'Optimal ≤ 1.0/hr',
+      base_weight: 0.07,
+      effective_weight: 0.07,
+      is_available: true,
+      source_device: primarySession.source_device
+    };
+  } else {
+    cTotalSleep = makeUnavailable('total_sleep_trend', 'Total Sleep & 7d Trend', 'sleep', 0.12);
+    cRestorative = makeUnavailable('restorative_sleep', 'Restorative Sleep (REM + Deep)', 'sleep', 0.10);
+    cTimeAwake = makeUnavailable('time_awake', 'Time Awake & Efficiency', 'sleep', 0.06);
+    cFrag = makeUnavailable('sleep_fragmentation', 'Sleep Fragmentation', 'sleep', 0.07);
+  }
+
+  // --- PILLAR 3: BODY BALANCE (25%) ---
+  let cTemp: ReadinessContributor;
+  let tempDeltaC: number | null = null;
+  if (
+    bodyTempC !== null &&
+    bodyTempC !== undefined &&
+    Number.isFinite(bodyTempC) &&
+    ((bodyTempC >= -4.0 && bodyTempC <= 4.0) || (bodyTempC >= 33.0 && bodyTempC <= 42.0))
+  ) {
+    const isAbsolute = bodyTempC >= 30.0;
+    const baseTemp = isAbsolute
+      ? baselineBodyTempC && baselineBodyTempC >= 33.0 && baselineBodyTempC <= 41.0
+        ? baselineBodyTempC
+        : 36.5
+      : baselineBodyTempC !== null && baselineBodyTempC !== undefined && Math.abs(baselineBodyTempC) <= 4.0
+        ? baselineBodyTempC
+        : 0.0;
+    const d = bodyTempC - baseTemp;
+    tempDeltaC = d;
+    const absD = Math.abs(d);
+    let rawTemp: number;
+    if (absD <= 0.3) rawTemp = lerpScore(absD, 0, 100, 0.3, 92);
+    else if (absD <= 0.6) rawTemp = lerpScore(absD, 0.3, 92, 0.6, 74);
+    else if (absD <= 1.0) rawTemp = lerpScore(absD, 0.6, 74, 1.0, 48);
+    else rawTemp = lerpScore(absD, 1.0, 48, 2.0, 18);
+    const scTemp = Math.max(15, Math.min(100, Math.round(rawTemp)));
+    const dStr = `${d >= 0 ? '+' : ''}${d.toFixed(1)}°C`;
+    cTemp = {
+      id: 'body_temperature',
+      title: 'Body Temperature',
+      pillar_id: 'body_balance',
+      score: scTemp,
+      status: toReadinessStatus(scTemp),
+      formatted_value: isAbsolute ? `${bodyTempC.toFixed(1)}°C` : dStr,
+      delta_text: `${dStr} vs 28d`,
+      baseline_text: isAbsolute ? `28d avg ${baseTemp.toFixed(1)}°C` : 'Baseline ±0.3°C',
+      base_weight: 0.11,
+      effective_weight: 0.11,
+      is_available: true,
+      source_device: bodyTempSourceDevice
+    };
+  } else {
+    cTemp = makeUnavailable('body_temperature', 'Body Temperature', 'body_balance', 0.11);
+  }
+
+  let cResp: ReadinessContributor;
+  if (respRate !== null && respRate !== undefined && respRate > 4 && respRate < 45) {
+    const baseResp = baselineRespRate && baselineRespRate > 6 && baselineRespRate < 35 ? baselineRespRate : 14.5;
+    const d = respRate - baseResp;
+    const absD = Math.abs(d);
+    let rawResp: number;
+    if (absD <= 0.8) rawResp = lerpScore(absD, 0, 100, 0.8, 92);
+    else if (absD <= 1.8) rawResp = lerpScore(absD, 0.8, 92, 1.8, 72);
+    else if (absD <= 3.0) rawResp = lerpScore(absD, 1.8, 72, 3.0, 48);
+    else rawResp = lerpScore(absD, 3.0, 48, 5.5, 22);
+    const scResp = Math.max(20, Math.min(100, Math.round(rawResp)));
+    const dStr = `${d >= 0 ? '+' : ''}${d.toFixed(1)} br/m`;
+    cResp = {
+      id: 'respiratory_rate',
+      title: 'Respiratory Rate',
+      pillar_id: 'body_balance',
+      score: scResp,
+      status: toReadinessStatus(scResp),
+      formatted_value: `${respRate.toFixed(1)} br/m`,
+      delta_text: `${dStr} vs 28d`,
+      baseline_text: `28d avg ${baseResp.toFixed(1)} br/m`,
+      base_weight: 0.08,
+      effective_weight: 0.08,
+      is_available: true,
+      source_device: respSourceDevice
+    };
+  } else {
+    cResp = makeUnavailable('respiratory_rate', 'Respiratory Rate', 'body_balance', 0.08);
+  }
+
+  let cSpo2: ReadinessContributor;
+  if (spo2 !== null && spo2 !== undefined && spo2 >= 75 && spo2 <= 100) {
+    let rawSpo2: number;
+    if (spo2 >= 97) rawSpo2 = lerpScore(spo2, 97, 95, 100, 100);
+    else if (spo2 >= 95) rawSpo2 = lerpScore(spo2, 95, 82, 97, 95);
+    else if (spo2 >= 92) rawSpo2 = lerpScore(spo2, 92, 55, 95, 82);
+    else rawSpo2 = lerpScore(spo2, 85, 20, 92, 55);
+    const baseSp = baselineSpo2 && baselineSpo2 >= 88 && baselineSpo2 <= 100 ? baselineSpo2 : null;
+    if (baseSp !== null && spo2 < baseSp - 1.5) {
+      rawSpo2 -= 8;
+    }
+    const scSpo2 = Math.max(20, Math.min(100, Math.round(rawSpo2)));
+    cSpo2 = {
+      id: 'nighttime_breathing',
+      title: 'Nighttime Breathing (SpO2)',
+      pillar_id: 'body_balance',
+      score: scSpo2,
+      status: toReadinessStatus(scSpo2),
+      formatted_value: `${spo2 % 1 === 0 ? Math.round(spo2) : spo2.toFixed(1)}%`,
+      delta_text: baseSp !== null ? `${(spo2 - baseSp >= 0 ? '+' : '')}${(spo2 - baseSp).toFixed(1)}% vs 28d` : 'Steady oxygenation',
+      baseline_text: baseSp !== null ? `28d avg ${baseSp.toFixed(1)}%` : 'Optimal ≥ 96%',
+      base_weight: 0.06,
+      effective_weight: 0.06,
+      is_available: true,
+      source_device: spo2SourceDevice
+    };
+  } else {
+    cSpo2 = makeUnavailable('nighttime_breathing', 'Nighttime Breathing (SpO2)', 'body_balance', 0.06);
+  }
+
+  // --- RE-WEIGHT PILLARS & CONTRIBUTORS ---
+  const finalizePillar = (
+    id: 'recovery' | 'sleep' | 'body_balance',
+    title: string,
+    baseWeight: number,
+    contributors: ReadinessContributor[]
+  ): ReadinessPillarScore => {
+    const avail = contributors.filter(c => c.is_available && c.score !== null);
+    if (avail.length === 0) {
+      return {
+        id,
+        title,
+        score: 0,
+        status: 'Unavailable',
+        base_weight: baseWeight,
+        effective_weight: 0,
+        has_data: false,
+        contributors
+      };
+    }
+    const sumWeights = avail.reduce((s, c) => s + c.base_weight, 0);
+    let weightedSum = 0;
+    const normalized = contributors.map(c => {
+      if (!c.is_available || c.score === null) return c;
+      const ew = Math.round((c.base_weight / sumWeights) * 1000) / 1000;
+      weightedSum += c.score * (c.base_weight / sumWeights);
+      return { ...c, effective_weight: ew };
+    });
+    const pillarScore = Math.max(1, Math.min(100, Math.round(weightedSum)));
+    return {
+      id,
+      title,
+      score: pillarScore,
+      status: toReadinessStatus(pillarScore),
+      base_weight: baseWeight,
+      effective_weight: baseWeight,
+      has_data: true,
+      contributors: normalized
+    };
+  };
+
+  let pRecovery = finalizePillar('recovery', 'Recovery', 0.40, [cHrv, cRhr, cRecTime]);
+  let pSleep = finalizePillar('sleep', 'Sleep', 0.35, [cTotalSleep, cRestorative, cTimeAwake, cFrag]);
+  let pBody = finalizePillar('body_balance', 'Body Balance', 0.25, [cTemp, cResp, cSpo2]);
+
+  const allContributors = [...pRecovery.contributors, ...pSleep.contributors, ...pBody.contributors];
+  const activeSignalsCount = allContributors.filter(c => c.is_available).length;
+  const activePillars = [pRecovery, pSleep, pBody].filter(p => p.has_data);
+
+  if (activeSignalsCount === 0 || activePillars.length === 0) {
+    return {
+      score: 0,
+      has_data: false,
+      status: 'Unavailable',
+      headline: 'Wear Your Device Tonight',
+      narrative: 'Collecting baseline recovery, sleep, and body balance telemetry.',
+      active_signals_count: 0,
+      total_signals_count: 10,
+      confidence: 'Unavailable',
+      primary_source_device: primarySourceDevice,
+      pillars: { recovery: pRecovery, sleep: pSleep, body_balance: pBody }
+    };
+  }
+
+  const totalPillarWeight = activePillars.reduce((s, p) => s + p.base_weight, 0);
+  pRecovery = { ...pRecovery, effective_weight: pRecovery.has_data ? Math.round((pRecovery.base_weight / totalPillarWeight) * 1000) / 1000 : 0 };
+  pSleep = { ...pSleep, effective_weight: pSleep.has_data ? Math.round((pSleep.base_weight / totalPillarWeight) * 1000) / 1000 : 0 };
+  pBody = { ...pBody, effective_weight: pBody.has_data ? Math.round((pBody.base_weight / totalPillarWeight) * 1000) / 1000 : 0 };
+
+  const rawOverall = activePillars.reduce((s, p) => s + p.score * (p.base_weight / totalPillarWeight), 0);
+  let overallScore = Math.max(1, Math.min(100, Math.round(rawOverall)));
+
+  const illnessGuard = tempDeltaC !== null && tempDeltaC >= 1.0;
+  if (illnessGuard && overallScore > 55) {
+    overallScore = 55;
+  }
+
+  const status = toReadinessStatus(overallScore);
+  const confidence: ReadinessSummary['confidence'] =
+    activeSignalsCount >= 7 ? 'High' : activeSignalsCount >= 4 ? 'Moderate' : 'Limited';
+
+  const availSorted = allContributors
+    .filter(c => c.is_available && c.score !== null)
+    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+  const strongest = availSorted[0];
+  const weakest = availSorted[availSorted.length - 1];
+
+  let headline: string;
+  let narrative: string;
+  if (illnessGuard) {
+    headline = 'Body Under Strain';
+    narrative = `Body temperature is elevated (+${tempDeltaC!.toFixed(1)}°C vs baseline). Prioritize rest and hydration today.`;
+  } else if (status === 'Optimal') {
+    headline = 'Primed for Peak Output';
+    narrative = strongest
+      ? `${strongest.title} (${strongest.formatted_value}) and overnight recovery are aligned near your personal best.`
+      : 'Autonomic balance, sleep architecture, and body stability are firing cleanly.';
+  } else if (status === 'Good') {
+    headline = 'Ready to Perform';
+    narrative =
+      weakest && (weakest.score ?? 100) < 72
+        ? `Solid baseline overall; keep an eye on ${weakest.title.toLowerCase()} (${weakest.formatted_value}) later today.`
+        : 'Strong overall recovery with balanced nervous system and sleep metrics.';
+  } else if (status === 'Fair') {
+    headline = 'Pace Yourself Today';
+    narrative = weakest
+      ? `${weakest.title} (${weakest.formatted_value}) is trailing your 28d baseline. Mix lighter effort with recovery breaks.`
+      : 'Signs of moderate recovery demand. Keep strain balanced today.';
+  } else {
+    headline = 'Prioritize Recovery';
+    narrative = weakest
+      ? `${weakest.title} (${weakest.formatted_value}) signals elevated physiological load. Favor gentle movement and an early bedtime.`
+      : 'Physiological recovery markers are depressed. Focus on rest and low strain today.';
+  }
+
+  return {
+    score: overallScore,
+    has_data: true,
+    status,
+    headline,
+    narrative,
+    active_signals_count: activeSignalsCount,
+    total_signals_count: 10,
+    confidence,
+    primary_source_device: primarySourceDevice,
+    pillars: {
+      recovery: pRecovery,
+      sleep: pSleep,
+      body_balance: pBody
+    }
   };
 }
 
@@ -1904,6 +2511,7 @@ export interface LeanEngineInput {
   sleepRows: LeanSleepSessionRow[];
   hrRows: LeanIntradayHrRow[];
   historyVitalsRows?: LeanDailyVitalsRow[];
+  recentSleep7dSeconds?: number[];
   sourceRows?: LeanHealthSourceRow[];
   tzOffsetMin?: number;
   preferredDevice?: string;
@@ -1945,6 +2553,7 @@ export function synthesizeDailyHealthSummaryFromLean(input: LeanEngineInput): He
     sleepRows,
     hrRows,
     historyVitalsRows = [],
+    recentSleep7dSeconds = [],
     sourceRows = [],
     tzOffsetMin = 120,
     preferredDevice,
@@ -2707,6 +3316,66 @@ export function synthesizeDailyHealthSummaryFromLean(input: LeanEngineInput): He
     sourceDevice: cardioSummary.latest_source_device ?? vitalsMap['hrvsdnn']?.source_device ?? vitalsMap['hrvrmssd']?.source_device ?? primarySession?.source_device ?? null
   });
 
+  // 5B. Compute Clinical Readiness (3 Pillars / 10 Contributors + 28d Rolling Baselines + 7d Sleep Trend)
+  const tempTodayVal = vitalsMap['bodytemperature']?.value ?? null;
+  const tempIsAbsolute = tempTodayVal !== null && tempTodayVal >= 30.0;
+  const tempHistFilter = (h: LeanDailyVitalsRow) => {
+    const t = h.skin_temp_celsius;
+    if (t === null || t === undefined || !Number.isFinite(t)) return false;
+    return tempIsAbsolute ? (t >= 33.0 && t <= 41.0) : (t >= -4.0 && t <= 4.0);
+  };
+  const tempSourceDev = vitalsMap['bodytemperature']?.source_device;
+  const sameDeviceTempVals = tempSourceDev
+    ? historyVitalsRows
+        .filter(h => canonicalizeDeviceName(h.source_device_key, h.host_device_name) === tempSourceDev && tempHistFilter(h))
+        .map(h => h.skin_temp_celsius!)
+    : [];
+  const rollingBodyTemp =
+    sameDeviceTempVals.length >= 2
+      ? computeRollingMedianOrMean(sameDeviceTempVals.map(v => v + 100).map(v => v)) !== undefined
+        ? (() => {
+            const s = [...sameDeviceTempVals].sort((a, b) => a - b);
+            const m = Math.floor(s.length / 2);
+            return Math.round((s.length % 2 === 1 ? s[m] : (s[m - 1] + s[m]) / 2) * 100) / 100;
+          })()
+        : undefined
+      : undefined;
+
+  const rollingRespRate = computeRollingMedianOrMean(
+    historyVitalsRows.map(h => h.respiratory_rate ?? 0).filter(v => v >= 6 && v <= 35)
+  );
+  const rollingSpo2 = computeRollingMedianOrMean(
+    historyVitalsRows.map(h => h.spo2 ?? 0).filter(v => v >= 85 && v <= 100)
+  );
+
+  const readinessSummary = computeReadiness({
+    hrvMs: hrvVal,
+    hrvSourceDevice: (hasSdnnToday ? vitalsMap['hrvsdnn']?.source_device : vitalsMap['hrvrmssd']?.source_device) ?? null,
+    baselineHrvMs: effectiveBaselineHrv ?? null,
+    restingBpm: cardioSummary.resting_bpm,
+    rhrSourceDevice: vitalsMap['restingheartrate']?.source_device ?? primarySession?.source_device ?? null,
+    baselineRhrBpm: effectiveBaselineRhr ?? null,
+    hrPoints: cardioSummary.intraday_points,
+    parasympatheticPercent: stressSummary?.parasympathetic_percent ?? null,
+    stressSourceDevice: stressSummary?.source_device ?? null,
+    primarySession,
+    recentSleep7dSeconds,
+    bodyTempC: tempTodayVal,
+    bodyTempSourceDevice: vitalsMap['bodytemperature']?.source_device ?? null,
+    baselineBodyTempC: rollingBodyTemp ?? null,
+    respRate: vitalsMap['respiratoryrate']?.value ?? null,
+    respSourceDevice: vitalsMap['respiratoryrate']?.source_device ?? null,
+    baselineRespRate: rollingRespRate ?? null,
+    spo2: vitalsMap['oxygensaturation']?.value ?? null,
+    spo2SourceDevice: vitalsMap['oxygensaturation']?.source_device ?? null,
+    baselineSpo2: rollingSpo2 ?? null,
+    primarySourceDevice: primarySession?.source_device ?? orderedSources[0] ?? null
+  });
+
+  if (sleepGuidance && readinessSummary.has_data) {
+    sleepGuidance.verdict.readiness_score = readinessSummary.score;
+  }
+
   // 6. Build Rich Per-Device Breakdown (including coherent per-device Stress v2.0!) & All-Devices View
   const sourcesBreakdown: Record<string, Record<string, number>> = {};
   for (const src of orderedSources) {
@@ -2799,6 +3468,47 @@ export function synthesizeDailyHealthSummaryFromLean(input: LeanEngineInput): He
         sourcesBreakdown[src]['derived_rhr'] = devStress.resting_heart_rate_bpm;
       }
     }
+
+    const devTempVals = devHistRows
+      .map(h => h.skin_temp_celsius)
+      .filter((t): t is number => t !== null && t !== undefined && Number.isFinite(t));
+    const devBaseTemp =
+      devTempVals.length >= 2
+        ? (() => {
+            const s = [...devTempVals].sort((a, b) => a - b);
+            const m = Math.floor(s.length / 2);
+            return s.length % 2 === 1 ? s[m] : (s[m - 1] + s[m]) / 2;
+          })()
+        : null;
+    const devBaseResp = computeRollingMedianOrMean(devHistRows.map(h => h.respiratory_rate ?? 0).filter(v => v >= 6 && v <= 35)) ?? rollingRespRate ?? null;
+    const devBaseSpo2 = computeRollingMedianOrMean(devHistRows.map(h => h.spo2 ?? 0).filter(v => v >= 85 && v <= 100)) ?? rollingSpo2 ?? null;
+    const devReadiness = computeReadiness({
+      hrvMs: devHrv,
+      hrvSourceDevice: src,
+      baselineHrvMs: devHasRmssd ? devBaseRmssd : devBaseSdnn,
+      restingBpm: (devVitals?.resting_heart_rate ?? 0) > 0 ? devVitals!.resting_heart_rate! : (devStress?.resting_heart_rate_bpm ?? null),
+      rhrSourceDevice: src,
+      baselineRhrBpm: devBaseRhr,
+      hrPoints: devHrPoints,
+      parasympatheticPercent: devStress?.parasympathetic_percent ?? null,
+      stressSourceDevice: src,
+      primarySession: devSleep ?? null,
+      recentSleep7dSeconds,
+      bodyTempC: devVitals?.skin_temp_celsius ?? null,
+      bodyTempSourceDevice: src,
+      baselineBodyTempC: devBaseTemp,
+      respRate: devVitals?.respiratory_rate ?? null,
+      respSourceDevice: src,
+      baselineRespRate: devBaseResp,
+      spo2: devVitals?.spo2 ?? null,
+      spo2SourceDevice: src,
+      baselineSpo2: devBaseSpo2,
+      primarySourceDevice: src
+    });
+    if (devReadiness.has_data) {
+      if (!sourcesBreakdown[src]) sourcesBreakdown[src] = {};
+      sourcesBreakdown[src]['readiness_score'] = devReadiness.score;
+    }
   }
 
   const allDevicesView: Record<string, any> = {};
@@ -2873,6 +3583,7 @@ export function synthesizeDailyHealthSummaryFromLean(input: LeanEngineInput): He
     activity: activitySummary,
     cardiovascular: cardioSummary,
     stress: stressSummary,
+    readiness: readinessSummary,
     vitals: vitalsMap
   };
 

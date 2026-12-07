@@ -100,7 +100,8 @@ class HealthRemoteService(
                         "hrv_sdnn",
                         "hrv_rmssd",
                         "weight",
-                        "spo2"
+                        "spo2",
+                        "readiness_score:summary->readiness->score"
                     )
                 ) {
                     filter {

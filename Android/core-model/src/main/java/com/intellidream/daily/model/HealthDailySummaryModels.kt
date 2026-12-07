@@ -31,6 +31,7 @@ data class HealthDailySummaryRecord(
     @SerialName("hrv_rmssd") val hrvRmssd: Double? = null,
     val weight: Double? = null,
     val spo2: Double? = null,
+    @SerialName("readiness_score") val readinessScore: Int? = null,
     val summary: DailyHealthSummaryPayload? = null
 )
 
@@ -55,6 +56,7 @@ data class DailyHealthSummaryPayload(
     val activity: CanonicalActivitySummary? = null,
     val cardiovascular: CanonicalCardiovascularSummary? = null,
     val stress: CanonicalStressSummary? = null,
+    val readiness: ReadinessSummary? = null,
     val vitals: Map<String, CanonicalVitalSummaryItem> = emptyMap()
 ) {
     fun isEmpty(): Boolean {

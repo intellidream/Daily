@@ -86,11 +86,55 @@ fun PulseScreen(
     val sleepScoreLabel = remember(snap.hasSleepData, snap.sleepScore) {
         if (snap.hasSleepData) "${snap.sleepScore}" else "--"
     }
-    val readinessColor = remember(snap.hasSleepData, snap.sleepScore) {
+    val readinessColor = remember(snap.hasSleepData, snap.readinessScore, snap.sleepScore) {
+        val effScore = snap.readinessScore ?: snap.sleepScore
         when {
-            !snap.hasSleepData -> Color.White.copy(alpha = 0.6f)
-            snap.sleepScore >= 75 -> Color(0xFF34D399)
-            snap.sleepScore >= 60 -> Color(0xFFFBBF24)
+            !snap.hasSleepData && snap.readinessScore == null -> Color.White.copy(alpha = 0.6f)
+            effScore >= 85 -> Color(0xFF34C759)
+            effScore >= 70 -> Color(0xFF00C7BE)
+            effScore >= 55 -> Color(0xFFFBBF24)
+            else -> Color(0xFFF87171)
+        }
+    }
+    val hasPillarChips = remember(snap.readinessRecoveryScore, snap.readinessSleepScore, snap.readinessBodyScore) {
+        (snap.readinessRecoveryScore ?: 0) > 0 || (snap.readinessSleepScore ?: 0) > 0 || (snap.readinessBodyScore ?: 0) > 0
+    }
+    val recLabel = remember(snap.readinessRecoveryScore) {
+        val s = snap.readinessRecoveryScore ?: 0
+        if (s > 0) "Rec $s" else ""
+    }
+    val recColor = remember(snap.readinessRecoveryScore) {
+        val s = snap.readinessRecoveryScore ?: 0
+        when {
+            s >= 85 -> Color(0xFF34C759)
+            s >= 70 -> Color(0xFF00C7BE)
+            s >= 55 -> Color(0xFFFBBF24)
+            else -> Color(0xFFF87171)
+        }
+    }
+    val slpLabel = remember(snap.readinessSleepScore) {
+        val s = snap.readinessSleepScore ?: 0
+        if (s > 0) "Slp $s" else ""
+    }
+    val slpColor = remember(snap.readinessSleepScore) {
+        val s = snap.readinessSleepScore ?: 0
+        when {
+            s >= 85 -> Color(0xFF34C759)
+            s >= 70 -> Color(0xFF00C7BE)
+            s >= 55 -> Color(0xFFFBBF24)
+            else -> Color(0xFFF87171)
+        }
+    }
+    val bodyLabel = remember(snap.readinessBodyScore) {
+        val s = snap.readinessBodyScore ?: 0
+        if (s > 0) "Body $s" else ""
+    }
+    val bodyColor = remember(snap.readinessBodyScore) {
+        val s = snap.readinessBodyScore ?: 0
+        when {
+            s >= 85 -> Color(0xFF34C759)
+            s >= 70 -> Color(0xFF00C7BE)
+            s >= 55 -> Color(0xFFFBBF24)
             else -> Color(0xFFF87171)
         }
     }
@@ -266,6 +310,41 @@ fun PulseScreen(
                                     maxLines = 1,
                                     softWrap = false
                                 )
+                            }
+                            if (hasPillarChips) {
+                                Spacer(Modifier.height(2.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    if (recLabel.isNotEmpty()) {
+                                        Text(
+                                            text = recLabel,
+                                            fontSize = 7.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = recColor,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                    if (slpLabel.isNotEmpty()) {
+                                        Text(
+                                            text = slpLabel,
+                                            fontSize = 7.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = slpColor,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                    if (bodyLabel.isNotEmpty()) {
+                                        Text(
+                                            text = bodyLabel,
+                                            fontSize = 7.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = bodyColor,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

@@ -62,6 +62,9 @@ data class PulseSnapshot(
     val lightWeight: Float = 0.47f,
     val awakeWeight: Float = 0.08f,
     val readinessScore: Int? = null,
+    val readinessRecoveryScore: Int? = null,
+    val readinessSleepScore: Int? = null,
+    val readinessBodyScore: Int? = null,
 
     // Autonomic Stress (Engine v2.0)
     val hasStressData: Boolean = false,
@@ -260,7 +263,13 @@ class WatchPulseRepository private constructor(private val context: Context) {
                 "advice_quote:summary->stress->>advice_quote",
                 "rec_breathing:summary->stress->>recommended_breathing",
                 "stress_hrv:summary->stress->current_hrv_ms",
-                "stress_rhr:summary->stress->resting_heart_rate_bpm"
+                "stress_rhr:summary->stress->resting_heart_rate_bpm",
+                "readiness_score:summary->readiness->score",
+                "readiness_status:summary->readiness->>status",
+                "readiness_headline:summary->readiness->>headline",
+                "readiness_rec:summary->readiness->pillars->recovery->score",
+                "readiness_slp:summary->readiness->pillars->sleep->score",
+                "readiness_body:summary->readiness->pillars->body_balance->score"
             ).joinToString(",")
             val url = "$SUPABASE_URL/rest/v1/health_daily_summary"
             val response = httpClient.request(url) {
@@ -369,8 +378,21 @@ class WatchPulseRepository private constructor(private val context: Context) {
             "--"
         }
 
-        val readinessScore = verdictObj?.int("readiness_score")
-        val verdictStatus = verdictObj?.str("status")
+        val readinessObj = summaryObj?.obj("readiness")
+        val readinessPillars = readinessObj?.obj("pillars")
+        val readinessRecScore = row.int("readiness_rec")
+            ?: readinessPillars?.obj("recovery")?.int("score")
+        val readinessSlpScore = row.int("readiness_slp")
+            ?: readinessPillars?.obj("sleep")?.int("score")
+        val readinessBodyScore = row.int("readiness_body")
+            ?: readinessPillars?.obj("body_balance")?.int("score")
+
+        val rawReadinessScore = row.int("readiness_score")
+            ?: readinessObj?.int("score")
+            ?: verdictObj?.int("readiness_score")
+        val rawVerdictStatus = row.str("readiness_status")
+            ?: readinessObj?.str("status")
+            ?: verdictObj?.str("status")
             ?: row.str("sleep_rating")
             ?: primarySession?.str("quality_rating")
             ?: if (hasSleepData) {
@@ -383,11 +405,7 @@ class WatchPulseRepository private constructor(private val context: Context) {
                 "Pending"
             }
 
-        val readinessHeadline = when {
-            !hasSleepData -> "Awaiting Sleep Sync"
-            readinessScore != null && readinessScore > 0 -> "Readiness $readinessScore • $verdictStatus"
-            else -> "$verdictStatus Recovery"
-        }
+        val readinessHeadlineHint = row.str("readiness_headline") ?: readinessObj?.str("headline")
 
         val rawNarrative = verdictObj?.str("narrative")?.trim()
         val sleepNarrative = when {
@@ -498,6 +516,28 @@ class WatchPulseRepository private constructor(private val context: Context) {
             ?: stressObj?.str("recommended_breathing")
             ?: "Physiological Sigh"
 
+        val finalReadinessScore = when {
+            rawReadinessScore != null && rawReadinessScore > 0 -> rawReadinessScore
+            hasSleepData -> ((0.45 * sleepScore + 0.35 * (100 - finalStressScore).coerceAtLeast(20) + 0.20 * 80.0).roundToInt()).coerceIn(25, 99)
+            else -> null
+        }
+
+        val resolvedStatus = when {
+            rawVerdictStatus.isNotEmpty() && rawVerdictStatus != "Pending" -> rawVerdictStatus
+            finalReadinessScore != null && finalReadinessScore >= 85 -> "Optimal"
+            finalReadinessScore != null && finalReadinessScore >= 70 -> "Good"
+            finalReadinessScore != null && finalReadinessScore >= 55 -> "Pay Attention"
+            finalReadinessScore != null -> "Rest"
+            else -> "Pending"
+        }
+
+        val readinessHeadline = when {
+            !hasSleepData && finalReadinessScore == null -> "Awaiting Sleep Sync"
+            finalReadinessScore != null && finalReadinessScore > 0 -> "Readiness $finalReadinessScore • $resolvedStatus"
+            !readinessHeadlineHint.isNullOrEmpty() -> readinessHeadlineHint
+            else -> "$resolvedStatus Recovery"
+        }
+
         return PulseSnapshot(
             localDate = localDate,
             syncedAtEpochMs = syncedAtMs,
@@ -505,7 +545,7 @@ class WatchPulseRepository private constructor(private val context: Context) {
             sleepScore = sleepScore,
             sleepDurationFormatted = sleepDurationFormatted,
             readinessHeadline = readinessHeadline,
-            readinessStatus = verdictStatus,
+            readinessStatus = resolvedStatus,
             sleepNarrative = sleepNarrative,
             sleepSourceDevice = sleepSourceDevice,
             restingHrText = restingHrText,
@@ -514,7 +554,10 @@ class WatchPulseRepository private constructor(private val context: Context) {
             remWeight = remWeight,
             lightWeight = lightWeight,
             awakeWeight = awakeWeight,
-            readinessScore = readinessScore,
+            readinessScore = finalReadinessScore,
+            readinessRecoveryScore = readinessRecScore,
+            readinessSleepScore = readinessSlpScore,
+            readinessBodyScore = readinessBodyScore,
             hasStressData = hasStressData,
             stressScore = finalStressScore,
             stressBadgeText = stressBadgeText,

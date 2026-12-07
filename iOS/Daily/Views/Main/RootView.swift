@@ -20,7 +20,7 @@ public struct RootView: View {
             self._selectedTab = State(initialValue: .settings)
         } else if args.contains("-startTabHabits") {
             self._selectedTab = State(initialValue: .habits)
-        } else if args.contains("-startTabHealth") || args.contains("-testSleepStudio") || args.contains("-healthSubTabStress") || args.contains("-healthSubTabTrends") {
+        } else if args.contains("-startTabHealth") || args.contains("-testSleepStudio") || args.contains("-healthSubTabReadiness") || args.contains("-healthSubTabStress") || args.contains("-healthSubTabTrends") {
             self._selectedTab = State(initialValue: .health)
         } else if args.contains("-startTabFinances") {
             self._selectedTab = State(initialValue: .finances)
@@ -226,6 +226,9 @@ public struct RootView: View {
                 } else if fullPath.contains("world") {
                     selectedTab = .finances
                     FinanceService.shared.activeSubTab = .world
+                } else if fullPath.contains("readiness") {
+                    selectedTab = .health
+                    HealthDataService.shared.activeSubTab = .readiness
                 } else if fullPath.contains("sleep") {
                     selectedTab = .health
                     HealthDataService.shared.activeSubTab = .sleep

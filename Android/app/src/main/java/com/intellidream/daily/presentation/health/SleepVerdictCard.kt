@@ -41,6 +41,7 @@ import com.intellidream.daily.model.SleepRecoveryVerdict
 @Composable
 fun SleepVerdictCard(
     verdict: SleepRecoveryVerdict,
+    readinessOverride: Int? = null,
     modifier: Modifier = Modifier
 ) {
     val statusColor = Color(android.graphics.Color.parseColor(verdict.status.hexColor))
@@ -100,7 +101,7 @@ fun SleepVerdictCard(
                         modifier = Modifier.size(12.dp)
                     )
                     Text(
-                        text = "${verdict.readinessScore}% Readiness",
+                        text = "${readinessOverride ?: verdict.readinessScore}% Readiness",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White

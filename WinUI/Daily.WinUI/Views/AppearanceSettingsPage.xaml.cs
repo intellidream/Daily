@@ -92,6 +92,7 @@ public sealed partial class AppearanceSettingsPage : Page
             var defaultSize = (widgetType == DesktopWidgetType.Bubbles ||
                                widgetType == DesktopWidgetType.Smokes ||
                                widgetType == DesktopWidgetType.Stress ||
+                               widgetType == DesktopWidgetType.Readiness ||
                                widgetType == DesktopWidgetType.Cosmos)
                 ? DesktopWidgetSize.Small
                 : DesktopWidgetSize.Medium;

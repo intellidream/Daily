@@ -149,6 +149,7 @@ public struct DailyHealthSummaryPayload: Codable, Sendable, Equatable {
     public let activity: CanonicalActivitySummary
     public let cardiovascular: CanonicalCardiovascularSummary
     public let stress: CanonicalStressSummary?
+    public let readiness: ReadinessSummary?
     public let vitals: [String: CanonicalVitalSummaryItem]
     public let sources: [String]
     public let allDevicesView: [String: DeviceMetricItem]?
@@ -162,6 +163,7 @@ public struct DailyHealthSummaryPayload: Codable, Sendable, Equatable {
         case activity
         case cardiovascular
         case stress
+        case readiness
         case vitals
         case sources
         case allDevicesView = "all_devices_view"
@@ -176,6 +178,7 @@ public struct DailyHealthSummaryPayload: Codable, Sendable, Equatable {
         activity: CanonicalActivitySummary,
         cardiovascular: CanonicalCardiovascularSummary,
         stress: CanonicalStressSummary? = nil,
+        readiness: ReadinessSummary? = nil,
         vitals: [String: CanonicalVitalSummaryItem] = [:],
         sources: [String] = [],
         allDevicesView: [String: DeviceMetricItem]? = nil,
@@ -188,6 +191,7 @@ public struct DailyHealthSummaryPayload: Codable, Sendable, Equatable {
         self.activity = activity
         self.cardiovascular = cardiovascular
         self.stress = stress
+        self.readiness = readiness
         self.vitals = vitals
         self.sources = sources
         self.allDevicesView = allDevicesView
@@ -203,6 +207,7 @@ public struct DailyHealthSummaryPayload: Codable, Sendable, Equatable {
         self.activity = try container.decodeIfPresent(CanonicalActivitySummary.self, forKey: .activity) ?? CanonicalActivitySummary(totalSteps: 0, activeCalories: 0)
         self.cardiovascular = try container.decodeIfPresent(CanonicalCardiovascularSummary.self, forKey: .cardiovascular) ?? CanonicalCardiovascularSummary()
         self.stress = try container.decodeIfPresent(CanonicalStressSummary.self, forKey: .stress)
+        self.readiness = try container.decodeIfPresent(ReadinessSummary.self, forKey: .readiness)
         self.vitals = try container.decodeIfPresent([String: CanonicalVitalSummaryItem].self, forKey: .vitals) ?? [:]
         self.sources = try container.decodeIfPresent([String].self, forKey: .sources) ?? []
         self.allDevicesView = try container.decodeIfPresent([String: DeviceMetricItem].self, forKey: .allDevicesView)

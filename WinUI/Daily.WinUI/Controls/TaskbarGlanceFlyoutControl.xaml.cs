@@ -731,6 +731,9 @@ namespace Daily_WinUI.Controls
         private void GlanceAddStressWidget_Click(object sender, RoutedEventArgs e) =>
             DesktopWidgets.DesktopWidgetManager.Instance.AddWidget(DesktopWidgets.DesktopWidgetType.Stress, DesktopWidgets.DesktopWidgetSize.Small, 100, 100);
 
+        private void GlanceAddReadinessWidget_Click(object sender, RoutedEventArgs e) =>
+            DesktopWidgets.DesktopWidgetManager.Instance.AddWidget(DesktopWidgets.DesktopWidgetType.Readiness, DesktopWidgets.DesktopWidgetSize.Medium, 100, 100);
+
         private void GlanceAddCosmosWidget_Click(object sender, RoutedEventArgs e) =>
             DesktopWidgets.DesktopWidgetManager.Instance.AddWidget(DesktopWidgets.DesktopWidgetType.Cosmos, DesktopWidgets.DesktopWidgetSize.Small, 100, 100);
 

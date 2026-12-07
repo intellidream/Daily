@@ -4,6 +4,7 @@ import Foundation
 
 public enum HealthSubTab: String, CaseIterable, Identifiable, Sendable {
     case overview = "Overview"
+    case readiness = "Readiness"
     case sleep = "Sleep Studio"
     case stress = "Stress Studio"
     case vitals = "Heart & Vitals"
@@ -14,6 +15,7 @@ public enum HealthSubTab: String, CaseIterable, Identifiable, Sendable {
     public var shortTitle: String {
         switch self {
         case .overview: return "Overview"
+        case .readiness: return "Readiness"
         case .sleep: return "Sleep"
         case .stress: return "Stress"
         case .vitals: return "Vitals"
@@ -71,6 +73,7 @@ public enum HealthMetricType: String, Codable, CaseIterable, Hashable, Identifia
     case mindfulSession = "mindful_session"
     case stress = "stress"
     case pai = "pai"
+    case readiness = "readiness"
     
     public var id: String { rawValue }
     
@@ -112,6 +115,7 @@ public enum HealthMetricType: String, Codable, CaseIterable, Hashable, Identifia
         case .mindfulSession: return "Mindfulness"
         case .stress: return "Stress Score"
         case .pai: return "PAI Score"
+        case .readiness: return "Readiness Score"
         }
     }
     
@@ -135,7 +139,7 @@ public enum HealthMetricType: String, Codable, CaseIterable, Hashable, Identifia
         case .height: return "cm"
         case .bmi: return "kg/m²"
         case .hydration: return "ml"
-        case .stress, .pai: return "pts"
+        case .stress, .pai, .readiness: return "pts"
         }
     }
     
@@ -164,6 +168,7 @@ public enum HealthMetricType: String, Codable, CaseIterable, Hashable, Identifia
         case .mindfulSession: return "brain.head.profile"
         case .stress: return "gauge.medium"
         case .pai: return "trophy.fill"
+        case .readiness: return "bolt.heart.fill"
         }
     }
     
@@ -212,6 +217,7 @@ public enum HealthMetricType: String, Codable, CaseIterable, Hashable, Identifia
         case "mindfulsession", "mindfulness": return .mindfulSession
         case "stress": return .stress
         case "pai": return .pai
+        case "readiness": return .readiness
         default: return nil
         }
     }

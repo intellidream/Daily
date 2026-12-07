@@ -10,16 +10,26 @@ struct WatchPulseView: View {
     }
 
     private var readinessAccentColor: Color {
-        if !snap.hasSleepData {
+        let score = snap.readinessScore ?? snap.sleepScore
+        if !snap.hasSleepData && snap.readinessScore == nil {
             return Color.white.opacity(0.6)
         }
-        if snap.sleepScore >= 75 {
-            return Color(hex: "#34D399")
-        } else if snap.sleepScore >= 60 {
+        if score >= 85 {
+            return Color(hex: "#34C759")
+        } else if score >= 70 {
+            return Color(hex: "#00C7BE")
+        } else if score >= 55 {
             return Color(hex: "#FBBF24")
         } else {
             return Color(hex: "#F87171")
         }
+    }
+
+    private func readinessPillarColor(_ score: Int) -> Color {
+        if score >= 85 { return Color(hex: "#34C759") }
+        if score >= 70 { return Color(hex: "#00C7BE") }
+        if score >= 55 { return Color(hex: "#FBBF24") }
+        return Color(hex: "#F87171")
     }
 
     private var stressAccentColor: Color {
@@ -140,6 +150,44 @@ struct WatchPulseView: View {
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.85)
                                     .fixedSize(horizontal: true, vertical: false)
+                            }
+                            if snap.readinessRecoveryScore != nil || snap.readinessSleepScore != nil || snap.readinessBodyScore != nil {
+                                HStack(spacing: 4) {
+                                    if let rec = snap.readinessRecoveryScore, rec > 0 {
+                                        Text("Rec \(rec)")
+                                            .font(.system(size: 8, weight: .bold, design: .rounded))
+                                            .foregroundColor(readinessPillarColor(rec))
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
+                                            .padding(.horizontal, 4)
+                                            .padding(.vertical, 1)
+                                            .background(readinessPillarColor(rec).opacity(0.15))
+                                            .clipShape(Capsule())
+                                    }
+                                    if let slp = snap.readinessSleepScore, slp > 0 {
+                                        Text("Slp \(slp)")
+                                            .font(.system(size: 8, weight: .bold, design: .rounded))
+                                            .foregroundColor(readinessPillarColor(slp))
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
+                                            .padding(.horizontal, 4)
+                                            .padding(.vertical, 1)
+                                            .background(readinessPillarColor(slp).opacity(0.15))
+                                            .clipShape(Capsule())
+                                    }
+                                    if let body = snap.readinessBodyScore, body > 0 {
+                                        Text("Body \(body)")
+                                            .font(.system(size: 8, weight: .bold, design: .rounded))
+                                            .foregroundColor(readinessPillarColor(body))
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
+                                            .padding(.horizontal, 4)
+                                            .padding(.vertical, 1)
+                                            .background(readinessPillarColor(body).opacity(0.15))
+                                            .clipShape(Capsule())
+                                    }
+                                }
+                                .padding(.top, 1)
                             }
                         }
                     }

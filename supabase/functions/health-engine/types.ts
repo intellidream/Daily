@@ -187,6 +187,51 @@ export interface DeviceMetricItem {
   score?: number;
 }
 
+export type ReadinessStatus = 'Optimal' | 'Good' | 'Fair' | 'Pay Attention';
+
+export interface ReadinessContributor {
+  id: string;
+  title: string;
+  pillar_id: 'recovery' | 'sleep' | 'body_balance';
+  score: number | null;
+  status: ReadinessStatus | 'Unavailable';
+  formatted_value: string;
+  delta_text: string | null;
+  baseline_text: string | null;
+  base_weight: number;
+  effective_weight: number;
+  is_available: boolean;
+  source_device: string | null;
+}
+
+export interface ReadinessPillarScore {
+  id: 'recovery' | 'sleep' | 'body_balance';
+  title: string;
+  score: number;
+  status: ReadinessStatus | 'Unavailable';
+  base_weight: number;
+  effective_weight: number;
+  has_data: boolean;
+  contributors: ReadinessContributor[];
+}
+
+export interface ReadinessSummary {
+  score: number;
+  has_data: boolean;
+  status: ReadinessStatus | 'Unavailable';
+  headline: string;
+  narrative: string;
+  active_signals_count: number;
+  total_signals_count: number;
+  confidence: 'High' | 'Moderate' | 'Limited' | 'Unavailable';
+  primary_source_device: string | null;
+  pillars: {
+    recovery: ReadinessPillarScore;
+    sleep: ReadinessPillarScore;
+    body_balance: ReadinessPillarScore;
+  };
+}
+
 export interface DailyHealthSummaryPayload {
   date: string;
   engine_version: string;
@@ -203,6 +248,7 @@ export interface DailyHealthSummaryPayload {
   activity: ActivitySummary;
   cardiovascular: CardiovascularSummary;
   stress: StressSummary | null;
+  readiness?: ReadinessSummary | null;
   vitals: Record<string, VitalSummaryItem>;
 }
 

@@ -15,6 +15,7 @@ namespace Daily_WinUI.DesktopWidgets
                 DesktopWidgetType.Money     => new DesktopMoneyWidgetView(model, hostWindow),
                 DesktopWidgetType.Sleep     => new DesktopSleepWidgetView(model, hostWindow),
                 DesktopWidgetType.Stress    => new DesktopStressWidgetView(model, hostWindow),
+                DesktopWidgetType.Readiness => new DesktopReadinessWidgetView(model, hostWindow),
                 DesktopWidgetType.Cosmos    => new DesktopCosmosWidgetView(model, hostWindow),
                 DesktopWidgetType.TagDos    => new DesktopTagdosWidgetView(model, hostWindow),
                 DesktopWidgetType.Weather   => new DesktopWeatherWidgetView(model, hostWindow),

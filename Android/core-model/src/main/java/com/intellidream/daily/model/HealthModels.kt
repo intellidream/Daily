@@ -59,6 +59,7 @@ object FlexibleTimestampSerializer : KSerializer<Long> {
 
 enum class HealthSubTab(val displayName: String) {
     OVERVIEW("Overview"),
+    READINESS("Readiness"),
     SLEEP("Sleep Studio"),
     STRESS("Stress Studio"),
     VITALS("Heart & Vitals"),
@@ -67,6 +68,7 @@ enum class HealthSubTab(val displayName: String) {
     val shortTitle: String
         get() = when (this) {
             OVERVIEW -> "Overview"
+            READINESS -> "Readiness"
             SLEEP -> "Sleep"
             STRESS -> "Stress"
             VITALS -> "Vitals"
@@ -122,7 +124,8 @@ enum class HealthMetricType(val rawKey: String, val displayName: String, val def
     @SerialName("hydration") HYDRATION("hydration", "Hydration", "ml"),
     @SerialName("mindful_session") MINDFUL_SESSION("mindful_session", "Mindfulness", "min"),
     @SerialName("stress") STRESS("stress", "Stress Score", "pts"),
-    @SerialName("pai") PAI("pai", "PAI Score", "pts");
+    @SerialName("pai") PAI("pai", "PAI Score", "pts"),
+    @SerialName("readiness") READINESS("readiness", "Readiness Score", "pts");
 
     companion object {
         fun from(rawString: String): HealthMetricType? {
@@ -168,6 +171,7 @@ enum class HealthMetricType(val rawKey: String, val displayName: String, val def
                 "mindfulsession", "mindfulness" -> MINDFUL_SESSION
                 "stress" -> STRESS
                 "pai" -> PAI
+                "readiness" -> READINESS
                 else -> null
             }
         }

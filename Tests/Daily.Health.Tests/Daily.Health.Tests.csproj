@@ -24,6 +24,7 @@
     <Compile Include="..\..\Models\Health\*.cs" Link="Models\%(Filename)%(Extension)" />
     <Compile Include="..\..\Models\UserPreferences.cs" Link="Models\%(Filename)%(Extension)" />
     <Compile Include="..\..\Services\Health\IHealthService.cs" Link="Services\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Services\Health\ReadinessEngine.cs" Link="Services\%(Filename)%(Extension)" />
     <Compile Include="..\..\Services\IDatabaseService.cs" Link="Services\%(Filename)%(Extension)" />
     <Compile Include="..\..\Services\ISettingsService.cs" Link="Services\%(Filename)%(Extension)" />
     <Compile Include="..\..\Services\Auth\ISupabaseSessionGuardian.cs" Link="Services\Auth\%(Filename)%(Extension)" />

@@ -994,6 +994,11 @@ public sealed partial class MainWindow : Window
                     LogTray("[TrayIcon] Command: Add Stress Widget.");
                     DispatcherQueue.TryEnqueue(() => DesktopWidgets.DesktopWidgetManager.Instance.AddWidget(DesktopWidgets.DesktopWidgetType.Stress, DesktopWidgets.DesktopWidgetSize.Small, 100, 100));
                 });
+                TrayAddReadinessItem.Command = new RelayCommand(() =>
+                {
+                    LogTray("[TrayIcon] Command: Add Readiness Widget.");
+                    DispatcherQueue.TryEnqueue(() => DesktopWidgets.DesktopWidgetManager.Instance.AddWidget(DesktopWidgets.DesktopWidgetType.Readiness, DesktopWidgets.DesktopWidgetSize.Medium, 100, 100));
+                });
                 TrayAddCosmosItem.Command = new RelayCommand(() =>
                 {
                     LogTray("[TrayIcon] Command: Add Cosmos Widget.");
@@ -1120,6 +1125,13 @@ public sealed partial class MainWindow : Window
         LogTray("[TrayIcon] TrayAddStressWidget_Click invoked.");
         DispatcherQueue.TryEnqueue(() =>
             DesktopWidgets.DesktopWidgetManager.Instance.AddWidget(DesktopWidgets.DesktopWidgetType.Stress, DesktopWidgets.DesktopWidgetSize.Medium, 200, 200));
+    }
+
+    private void TrayAddReadinessWidget_Click(object sender, RoutedEventArgs e)
+    {
+        LogTray("[TrayIcon] TrayAddReadinessWidget_Click invoked.");
+        DispatcherQueue.TryEnqueue(() =>
+            DesktopWidgets.DesktopWidgetManager.Instance.AddWidget(DesktopWidgets.DesktopWidgetType.Readiness, DesktopWidgets.DesktopWidgetSize.Medium, 200, 200));
     }
 
     private void TrayAddCosmosWidget_Click(object sender, RoutedEventArgs e)

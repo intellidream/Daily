@@ -139,6 +139,7 @@ object WidgetUpdateHelper {
     suspend fun updateHealthWidgets(context: Context) = coroutineScope {
         launch { runCatching { DailySleepGlanceWidget().updateAll(context) } }
         launch { runCatching { DailyStressGlanceWidget().updateAll(context) } }
+        launch { runCatching { DailyReadinessGlanceWidget().updateAll(context) } }
         launch { runCatching { DailyCombinedGlanceWidget().updateAll(context) } }
     }
 
@@ -157,6 +158,7 @@ object WidgetUpdateHelper {
         launch { runCatching { DailySmokesGlanceWidget().updateAll(context) } }
         launch { runCatching { DailySleepGlanceWidget().updateAll(context) } }
         launch { runCatching { DailyStressGlanceWidget().updateAll(context) } }
+        launch { runCatching { DailyReadinessGlanceWidget().updateAll(context) } }
         launch { runCatching { DailyMoneyGlanceWidget().updateAll(context) } }
         launch { runCatching { DailyTagdosGlanceWidget().updateAll(context) } }
         launch { runCatching { DailyCosmosGlanceWidget().updateAll(context) } }

@@ -54,8 +54,16 @@ namespace Daily_WinUI.Views
         private double? _filteredActiveKcal = null;
         private double? _filteredSpo2 = null;
         private double? _filteredRespRate = null;
+        private double? _filteredSkinTempC = null;
         private double? _filteredWeightKg = null;
         private double? _filteredSleepEfficiency = null;
+        private ReadinessSummary? _readinessSummary = null;
+        private List<double> _recentSleep7dSeconds = new();
+        private double? _baselineHrv7d = null;
+        private double? _baselineRhr7d = null;
+        private double? _baselineTemp7d = null;
+        private double? _baselineResp7d = null;
+        private double? _baselineSpo27d = null;
 
         // Multi-Device Filter State
         private string? _selectedDeviceFilter = null; // null = All Devices
@@ -73,9 +81,13 @@ namespace Daily_WinUI.Views
         public ObservableCollection<HealthChartData> HrHistory { get; } = new();
         public ObservableCollection<HealthChartData> SleepHistory { get; } = new();
         public ObservableCollection<HealthChartData> CaloriesHistory { get; } = new();
+        public ObservableCollection<HealthChartData> ReadinessHistory { get; } = new();
         public ObservableCollection<HealthChartData> WeightHistory { get; } = new();
         public ObservableCollection<HealthChartData> HrvHistory { get; } = new();
         public ObservableCollection<NapDisplayItem> DaytimeNapsList { get; } = new();
+        public ObservableCollection<ReadinessContributorDisplayItem> RecoveryContributors { get; } = new();
+        public ObservableCollection<ReadinessContributorDisplayItem> SleepContributors { get; } = new();
+        public ObservableCollection<ReadinessContributorDisplayItem> BodyContributors { get; } = new();
 
         // Box Breathing State
         private DispatcherTimer? _breathingTimer;
@@ -111,28 +123,32 @@ namespace Daily_WinUI.Views
             {
                 switch (tabName.ToLowerInvariant())
                 {
+                    case "readiness":
+                    case "readinessstudio":
+                        HealthPivot.SelectedIndex = 1;
+                        break;
                     case "sleep":
                     case "sleepstudio":
-                        HealthPivot.SelectedIndex = 1;
+                        HealthPivot.SelectedIndex = 2;
                         break;
                     case "stress":
                     case "stressstudio":
-                        HealthPivot.SelectedIndex = 2;
+                        HealthPivot.SelectedIndex = 3;
                         break;
                     case "heart":
                     case "vitals":
                     case "sensors":
-                        HealthPivot.SelectedIndex = 3;
+                        HealthPivot.SelectedIndex = 4;
                         break;
                     case "trends":
-                        HealthPivot.SelectedIndex = 4;
+                        HealthPivot.SelectedIndex = 5;
                         break;
                     default:
                         HealthPivot.SelectedIndex = 0;
                         break;
                 }
             }
-            else if (e.Parameter is int tabIdx && tabIdx >= 0 && tabIdx < 5)
+            else if (e.Parameter is int tabIdx && tabIdx >= 0 && tabIdx < 6)
             {
                 HealthPivot.SelectedIndex = tabIdx;
             }
@@ -310,6 +326,7 @@ namespace Daily_WinUI.Views
                     PopulateAvailableDevices();
                     ApplyDeviceFilter();
                     await LoadTrendsHistoryAsync();
+                    RecomputeReadinessSummary();
 
                     await RefreshDerivedDataAsync();
                 } while (_reloadPending);
@@ -336,6 +353,7 @@ namespace Daily_WinUI.Views
             _filteredActiveKcal = null;
             _filteredSpo2 = null;
             _filteredRespRate = null;
+            _filteredSkinTempC = null;
             _filteredWeightKg = null;
             _filteredSleepEfficiency = null;
 
@@ -390,6 +408,7 @@ namespace Daily_WinUI.Views
                     _filteredHrvMs = (sdnn.HasValue && sdnn.Value > 0) ? sdnn : rmssd;
                     _filteredSpo2 = matchedVitals.Where(v => (v.Spo2 ?? 0) > 0).Select(v => v.Spo2).FirstOrDefault();
                     _filteredRespRate = matchedVitals.Where(v => (v.RespiratoryRate ?? 0) > 0).Select(v => v.RespiratoryRate).FirstOrDefault();
+                    _filteredSkinTempC = matchedVitals.Where(v => v.SkinTempCelsius.HasValue).Select(v => v.SkinTempCelsius).FirstOrDefault();
                     _filteredWeightKg = matchedVitals.Where(v => (v.WeightKg ?? 0) > 0).Select(v => v.WeightKg).FirstOrDefault();
                 }
 
@@ -449,6 +468,7 @@ namespace Daily_WinUI.Views
             PopulateHourlySteps();
             PopulateHeartRate();
             PopulateDaytimeNaps();
+            RecomputeReadinessSummary();
         }
 
         private static double ScoreFromHrvV2(double hrv, double baseline)
@@ -659,6 +679,7 @@ namespace Daily_WinUI.Views
         private Task RefreshDerivedDataAsync()
         {
             PopulateSleepSegmentButtons();
+            PopulateReadinessContributors();
             NotifyAllProperties();
 
             // Re-render visual canvas graphs
@@ -667,6 +688,149 @@ namespace Daily_WinUI.Views
             DrawStageProportions();
 
             return Task.CompletedTask;
+        }
+
+        private void RecomputeReadinessSummary()
+        {
+            if (string.IsNullOrEmpty(_selectedDeviceFilter) &&
+                _currentSummary?.Summary?.Readiness is { HasData: true } srvReadiness &&
+                srvReadiness.Score > 0)
+            {
+                _readinessSummary = srvReadiness;
+                return;
+            }
+
+            double? hrvMs = null;
+            string? hrvDev = null;
+            double? rhrBpm = null;
+            string? rhrDev = null;
+            double? respRate = null;
+            string? respDev = null;
+            double? spo2 = null;
+            string? spo2Dev = null;
+            double? bodyTempC = null;
+            string? tempDev = null;
+
+            if (!string.IsNullOrEmpty(_selectedDeviceFilter))
+            {
+                hrvMs = _filteredHrvMs ?? GetMetric(VitalType.HeartRateVariabilitySDNN)?.Value ?? GetMetric(VitalType.HeartRateVariabilityRMSSD)?.Value;
+                hrvDev = _selectedDeviceFilter;
+                rhrBpm = _filteredRhrBpm ?? GetMetric(VitalType.RestingHeartRate)?.Value;
+                rhrDev = _selectedDeviceFilter;
+                respRate = _filteredRespRate ?? GetMetric(VitalType.RespiratoryRate)?.Value;
+                respDev = _selectedDeviceFilter;
+                spo2 = _filteredSpo2 ?? GetMetric(VitalType.OxygenSaturation)?.Value;
+                spo2Dev = _selectedDeviceFilter;
+                bodyTempC = _filteredSkinTempC ?? GetMetric(VitalType.BodyTemperature)?.Value;
+                tempDev = _selectedDeviceFilter;
+            }
+            else
+            {
+                hrvMs = _currentSummary?.HrvSdnn ?? _currentSummary?.HrvRmssd
+                    ?? GetMetric(VitalType.HeartRateVariabilitySDNN)?.Value
+                    ?? GetMetric(VitalType.HeartRateVariabilityRMSSD)?.Value;
+                hrvDev = DominantDeviceName;
+
+                rhrBpm = _currentSummary?.Rhr ?? GetMetric(VitalType.RestingHeartRate)?.Value;
+                rhrDev = DominantDeviceName;
+
+                respRate = _leanDailyVitals.Where(v => (v.RespiratoryRate ?? 0) > 0).Select(v => v.RespiratoryRate).FirstOrDefault()
+                    ?? GetMetric(VitalType.RespiratoryRate)?.Value;
+                spo2 = _arbitratedSpo2?.Value ?? _currentSummary?.Spo2 ?? GetMetric(VitalType.OxygenSaturation)?.Value;
+                bodyTempC = _leanDailyVitals.Where(v => v.SkinTempCelsius.HasValue).Select(v => v.SkinTempCelsius).FirstOrDefault()
+                    ?? GetMetric(VitalType.BodyTemperature)?.Value;
+                respDev = DominantDeviceName;
+                spo2Dev = _arbitratedSpo2?.SourceDevice ?? DominantDeviceName;
+                tempDev = DominantDeviceName;
+            }
+
+            var hrSamples = _leanIntradayHr
+                .Where(h => h.BpmAvg > 30 && h.BpmAvg < 240 &&
+                            (string.IsNullOrEmpty(_selectedDeviceFilter) || MatchesSelectedDevice(h.SourceDeviceKey)))
+                .Select(h => new ReadinessHrSample
+                {
+                    Bpm = h.BpmAvg,
+                    SourceDevice = h.SourceDeviceKey
+                })
+                .ToList();
+
+            int? paraPct = null;
+            int stressScore = EffectiveStressScore;
+            if (stressScore > 0)
+            {
+                paraPct = !string.IsNullOrEmpty(_selectedDeviceFilter)
+                    ? Math.Clamp(100 - stressScore, 10, 90)
+                    : (_currentSummary?.Summary?.Stress?.ParasympatheticPercentV2 ?? Math.Clamp(100 - stressScore, 10, 90));
+            }
+
+            double? baselineHrv = _baselineHrv7d
+                ?? _currentSummary?.Summary?.Stress?.BiometricDrivers?.BaselineHrvMs;
+
+            _readinessSummary = ReadinessEngine.Compute(
+                hrvMs: (hrvMs ?? 0) > 0 ? hrvMs : null,
+                hrvSourceDevice: hrvDev,
+                baselineHrvMs: baselineHrv,
+                restingBpm: (rhrBpm ?? 0) > 0 ? rhrBpm : null,
+                rhrSourceDevice: rhrDev,
+                baselineRhrBpm: _baselineRhr7d,
+                hrPoints: hrSamples,
+                parasympatheticPercent: paraPct,
+                stressSourceDevice: !string.IsNullOrEmpty(_selectedDeviceFilter) ? _selectedDeviceFilter : DominantDeviceName,
+                primarySession: _primarySleepSession,
+                recentSleep7dSeconds: _recentSleep7dSeconds,
+                bodyTempC: bodyTempC,
+                bodyTempSourceDevice: tempDev,
+                baselineBodyTempC: _baselineTemp7d,
+                respRate: (respRate ?? 0) > 0 ? respRate : null,
+                respSourceDevice: respDev,
+                baselineRespRate: _baselineResp7d,
+                spo2: (spo2 ?? 0) > 0 ? spo2 : null,
+                spo2SourceDevice: spo2Dev,
+                baselineSpo2: _baselineSpo27d,
+                primarySourceDevice: !string.IsNullOrEmpty(_selectedDeviceFilter) ? _selectedDeviceFilter : DominantDeviceName);
+        }
+
+        private void PopulateReadinessContributors()
+        {
+            RecoveryContributors.Clear();
+            SleepContributors.Clear();
+            BodyContributors.Clear();
+
+            var summary = _readinessSummary;
+            if (summary == null) return;
+
+            foreach (var c in summary.Pillars.Recovery.Contributors)
+                RecoveryContributors.Add(CreateContributorDisplayItem(c));
+            foreach (var c in summary.Pillars.Sleep.Contributors)
+                SleepContributors.Add(CreateContributorDisplayItem(c));
+            foreach (var c in summary.Pillars.BodyBalance.Contributors)
+                BodyContributors.Add(CreateContributorDisplayItem(c));
+        }
+
+        private static ReadinessContributorDisplayItem CreateContributorDisplayItem(ReadinessContributor c)
+        {
+            var col = GetReadinessStatusColor(c.Score, c.IsAvailable);
+            var subtitle = !string.IsNullOrEmpty(c.BaselineText)
+                ? c.BaselineText!
+                : (c.IsAvailable ? "Active contributor" : "No wearable signal for this metric");
+            if (!string.IsNullOrEmpty(c.SourceDevice) && c.IsAvailable)
+            {
+                subtitle = $"{subtitle} · {DeviceSource.From(c.SourceDevice).DisplayName}";
+            }
+
+            return new ReadinessContributorDisplayItem
+            {
+                Title = c.Title,
+                FormattedValue = c.IsAvailable ? c.FormattedValue : "--",
+                StatusText = c.IsAvailable ? c.Status : "Unavailable",
+                DeltaText = c.IsAvailable ? (c.DeltaText ?? "") : "",
+                SubtitleText = subtitle,
+                WeightLabel = c.EffectiveWeight > 0 ? $"{Math.Round(c.EffectiveWeight * 100):F0}%" : $"{Math.Round(c.BaseWeight * 100):F0}%",
+                ScoreBarValue = c.Score ?? 0,
+                CardOpacity = c.IsAvailable ? 1.0 : 0.48,
+                AccentBrush = new SolidColorBrush(col),
+                BadgeBackgroundBrush = new SolidColorBrush(Color.FromArgb(34, col.R, col.G, col.B))
+            };
         }
 
         private void PopulateHourlySteps()
@@ -1238,6 +1402,7 @@ namespace Daily_WinUI.Views
             HrHistory.Clear();
             SleepHistory.Clear();
             CaloriesHistory.Clear();
+            ReadinessHistory.Clear();
             WeightHistory.Clear();
             HrvHistory.Clear();
 
@@ -1250,10 +1415,10 @@ namespace Daily_WinUI.Views
 
             if (_healthHubService != null)
             {
+                var sTask = _healthHubService.GetDailySummariesRangeAsync(startDate, endDate);
+                var vTask = _healthHubService.GetLeanDailyVitalsRangeAsync(startDate, endDate);
                 if (!string.IsNullOrEmpty(_selectedDeviceFilter))
                 {
-                    var sTask = _healthHubService.GetDailySummariesRangeAsync(startDate, endDate);
-                    var vTask = _healthHubService.GetLeanDailyVitalsRangeAsync(startDate, endDate);
                     var slTask = _healthHubService.GetLeanSleepSessionsRangeAsync(startDate, endDate);
                     await Task.WhenAll(sTask, vTask, slTask);
                     rangeSummaries = sTask.Result ?? new();
@@ -1262,10 +1427,29 @@ namespace Daily_WinUI.Views
                 }
                 else
                 {
-                    rangeSummaries = await _healthHubService.GetDailySummariesRangeAsync(startDate, endDate);
+                    await Task.WhenAll(sTask, vTask);
+                    rangeSummaries = sTask.Result ?? new();
+                    rangeVitals = vTask.Result ?? new();
                 }
             }
 
+            // Cache 7-day baselines for local Readiness fallback (zero extra Supabase egress)
+            var filteredVitalsForBaseline = !string.IsNullOrEmpty(_selectedDeviceFilter)
+                ? rangeVitals.Where(v => MatchesSelectedDevice(v.SourceDeviceKey)).ToList()
+                : rangeVitals;
+
+            _baselineHrv7d = ReadinessEngine.ComputeMedian(
+                filteredVitalsForBaseline.Select(v => (v.HrvSdnnNightly ?? 0) > 0 ? v.HrvSdnnNightly : v.HrvRmssdNightly).Where(v => (v ?? 0) > 0).Select(v => v!.Value));
+            _baselineRhr7d = ReadinessEngine.ComputeMedian(
+                filteredVitalsForBaseline.Where(v => (v.RestingHeartRate ?? 0) > 0).Select(v => (double)v.RestingHeartRate!.Value));
+            _baselineTemp7d = ReadinessEngine.ComputeMedian(
+                filteredVitalsForBaseline.Where(v => v.SkinTempCelsius.HasValue).Select(v => v.SkinTempCelsius!.Value));
+            _baselineResp7d = ReadinessEngine.ComputeMedian(
+                filteredVitalsForBaseline.Where(v => (v.RespiratoryRate ?? 0) > 0).Select(v => v.RespiratoryRate!.Value));
+            _baselineSpo27d = ReadinessEngine.ComputeMedian(
+                filteredVitalsForBaseline.Where(v => (v.Spo2 ?? 0) > 0).Select(v => v.Spo2!.Value));
+
+            var sleep7d = new List<double>();
             for (int i = 6; i >= 0; i--)
             {
                 var day = endDate.AddDays(-i);
@@ -1280,6 +1464,7 @@ namespace Daily_WinUI.Views
                 double cal = 0;
                 double wt = 0;
                 double hrv = 0;
+                double readinessScore = 0;
 
                 if (!string.IsNullOrEmpty(_selectedDeviceFilter))
                 {
@@ -1331,6 +1516,43 @@ namespace Daily_WinUI.Views
                             sleepHours = matchedSleep.AsleepSeconds > 0 ? Math.Round(matchedSleep.AsleepSeconds / 3600.0, 1) : Math.Round(matchedSleep.DurationSeconds / 3600.0, 1);
                         }
                     }
+
+                    var canonFilter = DeviceSource.From(_selectedDeviceFilter).DisplayName;
+                    if (summary?.Summary?.SourcesBreakdown != null)
+                    {
+                        foreach (var kv in summary.Summary.SourcesBreakdown)
+                        {
+                            if (string.Equals(DeviceSource.From(kv.Key).DisplayName, canonFilter, StringComparison.OrdinalIgnoreCase) &&
+                                kv.Value.TryGetValue("readiness_score", out var sbReady) && sbReady > 0)
+                            {
+                                readinessScore = Math.Round(sbReady);
+                                break;
+                            }
+                        }
+                    }
+
+                    if (readinessScore <= 0 && (hrv > 0 || rhr > 0 || sleepHours > 0))
+                    {
+                        var respD = dayVitals.Where(v => (v.RespiratoryRate ?? 0) > 0).Select(v => v.RespiratoryRate).FirstOrDefault();
+                        var spo2D = dayVitals.Where(v => (v.Spo2 ?? 0) > 0).Select(v => v.Spo2).FirstOrDefault();
+                        var tempD = dayVitals.Where(v => v.SkinTempCelsius.HasValue).Select(v => v.SkinTempCelsius).FirstOrDefault();
+                        var daySess = daySleep?.ToDomainSleepSession(day)
+                            ?? summary?.Summary?.Sleep?.AllSessions?.FirstOrDefault(ss => MatchesSelectedDevice(ss.EffectiveSourceDevice));
+                        var localR = ReadinessEngine.Compute(
+                            hrvMs: hrv > 0 ? hrv : null,
+                            baselineHrvMs: _baselineHrv7d,
+                            restingBpm: rhr > 0 ? rhr : null,
+                            baselineRhrBpm: _baselineRhr7d,
+                            primarySession: daySess,
+                            bodyTempC: tempD,
+                            baselineBodyTempC: _baselineTemp7d,
+                            respRate: respD,
+                            baselineRespRate: _baselineResp7d,
+                            spo2: spo2D,
+                            baselineSpo2: _baselineSpo27d,
+                            primarySourceDevice: _selectedDeviceFilter);
+                        if (localR.HasData) readinessScore = localR.Score;
+                    }
                 }
                 else
                 {
@@ -1340,7 +1562,36 @@ namespace Daily_WinUI.Views
                     cal = summary?.ActiveKcal ?? 0;
                     wt = summary?.Weight ?? 0;
                     hrv = summary?.HrvSdnn ?? summary?.HrvRmssd ?? 0;
+                    readinessScore = (summary?.Summary?.Readiness?.Score > 0)
+                        ? summary.Summary.Readiness.Score
+                        : (summary?.Summary?.Sleep?.Guidance?.Verdict?.ReadinessScore > 0
+                            ? summary.Summary.Sleep.Guidance.Verdict.ReadinessScore
+                            : 0);
+
+                    if (readinessScore <= 0 && (hrv > 0 || rhr > 0 || sleepHours > 0))
+                    {
+                        var dayVitals = rangeVitals.Where(v => v.LocalDate == dayStr).ToList();
+                        var respD = dayVitals.Where(v => (v.RespiratoryRate ?? 0) > 0).Select(v => v.RespiratoryRate).FirstOrDefault();
+                        var spo2D = summary?.Spo2 ?? dayVitals.Where(v => (v.Spo2 ?? 0) > 0).Select(v => v.Spo2).FirstOrDefault();
+                        var tempD = dayVitals.Where(v => v.SkinTempCelsius.HasValue).Select(v => v.SkinTempCelsius).FirstOrDefault();
+                        var localR = ReadinessEngine.Compute(
+                            hrvMs: hrv > 0 ? hrv : null,
+                            baselineHrvMs: _baselineHrv7d,
+                            restingBpm: rhr > 0 ? rhr : null,
+                            baselineRhrBpm: _baselineRhr7d,
+                            parasympatheticPercent: summary?.Summary?.Stress?.ParasympatheticPercentV2,
+                            primarySession: summary?.Summary?.Sleep?.PrimarySession,
+                            bodyTempC: tempD,
+                            baselineBodyTempC: _baselineTemp7d,
+                            respRate: respD,
+                            baselineRespRate: _baselineResp7d,
+                            spo2: spo2D,
+                            baselineSpo2: _baselineSpo27d);
+                        if (localR.HasData) readinessScore = localR.Score;
+                    }
                 }
+
+                if (sleepHours > 0) sleep7d.Add(sleepHours * 3600.0);
 
                 // Steps
                 StepsHistory.Add(new HealthChartData { Label = dayLabel, Value = steps, FormattedValue = steps > 0 ? steps.ToString("N0") : "--" });
@@ -1354,12 +1605,18 @@ namespace Daily_WinUI.Views
                 // Calories
                 CaloriesHistory.Add(new HealthChartData { Label = dayLabel, Value = cal, FormattedValue = cal > 0 ? $"{cal:F0}" : "--" });
 
+                // Readiness
+                ReadinessHistory.Add(new HealthChartData { Label = dayLabel, Value = readinessScore, FormattedValue = readinessScore > 0 ? $"{readinessScore:F0}" : "--" });
+
                 // Weight
                 WeightHistory.Add(new HealthChartData { Label = dayLabel, Value = wt, FormattedValue = wt > 0 ? $"{wt:F1}" : "--" });
 
                 // HRV
                 HrvHistory.Add(new HealthChartData { Label = dayLabel, Value = hrv, FormattedValue = hrv > 0 ? $"{hrv:F0}" : "--" });
             }
+
+            _recentSleep7dSeconds = sleep7d;
+        }
         }
 
         // ==========================================
@@ -2700,8 +2957,99 @@ namespace Daily_WinUI.Views
         }
 
         // ==========================================
-        // TAB 4: TRENDS PROPERTIES
+        // TAB 1: READINESS STUDIO PROPERTIES
         // ==========================================
+
+        private static Color GetReadinessStatusColor(int? score, bool available = true)
+        {
+            if (!available || !score.HasValue || score.Value <= 0)
+                return Color.FromArgb(160, 160, 168, 178);
+            if (score.Value >= 85) return Color.FromArgb(255, 52, 199, 89);
+            if (score.Value >= 70) return Color.FromArgb(255, 0, 199, 190);
+            if (score.Value >= 55) return Color.FromArgb(255, 255, 149, 0);
+            return Color.FromArgb(255, 255, 69, 58);
+        }
+
+        public string ReadinessScoreText => (_readinessSummary?.HasData == true && _readinessSummary.Score > 0)
+            ? _readinessSummary.Score.ToString()
+            : "--";
+
+        public SolidColorBrush ReadinessScoreBrush =>
+            new SolidColorBrush(GetReadinessStatusColor(_readinessSummary?.Score, _readinessSummary?.HasData == true));
+
+        public SolidColorBrush ReadinessBadgeBackgroundBrush
+        {
+            get
+            {
+                var c = GetReadinessStatusColor(_readinessSummary?.Score, _readinessSummary?.HasData == true);
+                return new SolidColorBrush(Color.FromArgb(32, c.R, c.G, c.B));
+            }
+        }
+
+        public string ReadinessStatusText => _readinessSummary?.HasData == true ? _readinessSummary.Status : "Unavailable";
+
+        public string ReadinessVerdictHeadlineText => _readinessSummary?.Headline ?? "Wear Your Device Tonight";
+
+        public string ReadinessVerdictNarrativeText => _readinessSummary?.Narrative ?? "Collecting baseline recovery, sleep, and body balance telemetry.";
+
+        public string ReadinessSignalsText
+        {
+            get
+            {
+                if (_readinessSummary == null || !_readinessSummary.HasData) return "0/10 Signals";
+                return $"{_readinessSummary.ActiveSignalsCount}/{_readinessSummary.TotalSignalsCount} Signals · {_readinessSummary.Confidence}";
+            }
+        }
+
+        public string ReadinessPillarSummaryText
+        {
+            get
+            {
+                if (_readinessSummary == null || !_readinessSummary.HasData) return "Rec -- · Sleep -- · Body --";
+                string rec = _readinessSummary.Pillars.Recovery.HasData ? _readinessSummary.Pillars.Recovery.Score.ToString() : "--";
+                string slp = _readinessSummary.Pillars.Sleep.HasData ? _readinessSummary.Pillars.Sleep.Score.ToString() : "--";
+                string bdy = _readinessSummary.Pillars.BodyBalance.HasData ? _readinessSummary.Pillars.BodyBalance.Score.ToString() : "--";
+                return $"Rec {rec} · Sleep {slp} · Body {bdy}";
+            }
+        }
+
+        public Visibility ReadinessTempCapVisibility
+        {
+            get
+            {
+                var tempContrib = _readinessSummary?.Pillars?.BodyBalance?.Contributors
+                    ?.FirstOrDefault(c => string.Equals(c.Id, "body_temperature", StringComparison.OrdinalIgnoreCase));
+                if (tempContrib?.IsAvailable == true && tempContrib.Score is int ts && ts <= 45 &&
+                    _readinessSummary?.Narrative?.Contains("temperature", StringComparison.OrdinalIgnoreCase) == true)
+                {
+                    return Visibility.Visible;
+                }
+                return Visibility.Collapsed;
+            }
+        }
+
+        public string ReadinessRecoveryScoreText => _readinessSummary?.Pillars.Recovery.HasData == true ? _readinessSummary.Pillars.Recovery.Score.ToString() : "--";
+        public string ReadinessRecoveryStatusText => _readinessSummary?.Pillars.Recovery.HasData == true ? _readinessSummary.Pillars.Recovery.Status : "Unavailable";
+        public double ReadinessRecoveryValue => _readinessSummary?.Pillars.Recovery.HasData == true ? _readinessSummary.Pillars.Recovery.Score : 0;
+        public SolidColorBrush ReadinessRecoveryBrush => new SolidColorBrush(GetReadinessStatusColor(_readinessSummary?.Pillars.Recovery.Score, _readinessSummary?.Pillars.Recovery.HasData == true));
+
+        public string ReadinessSleepScoreText => _readinessSummary?.Pillars.Sleep.HasData == true ? _readinessSummary.Pillars.Sleep.Score.ToString() : "--";
+        public string ReadinessSleepStatusText => _readinessSummary?.Pillars.Sleep.HasData == true ? _readinessSummary.Pillars.Sleep.Status : "Unavailable";
+        public double ReadinessSleepValue => _readinessSummary?.Pillars.Sleep.HasData == true ? _readinessSummary.Pillars.Sleep.Score : 0;
+        public SolidColorBrush ReadinessSleepBrush => new SolidColorBrush(GetReadinessStatusColor(_readinessSummary?.Pillars.Sleep.Score, _readinessSummary?.Pillars.Sleep.HasData == true));
+
+        public string ReadinessBodyScoreText => _readinessSummary?.Pillars.BodyBalance.HasData == true ? _readinessSummary.Pillars.BodyBalance.Score.ToString() : "--";
+        public string ReadinessBodyStatusText => _readinessSummary?.Pillars.BodyBalance.HasData == true ? _readinessSummary.Pillars.BodyBalance.Status : "Unavailable";
+        public double ReadinessBodyValue => _readinessSummary?.Pillars.BodyBalance.HasData == true ? _readinessSummary.Pillars.BodyBalance.Score : 0;
+        public SolidColorBrush ReadinessBodyBrush => new SolidColorBrush(GetReadinessStatusColor(_readinessSummary?.Pillars.BodyBalance.Score, _readinessSummary?.Pillars.BodyBalance.HasData == true));
+
+        // ==========================================
+        // TAB 5: TRENDS PROPERTIES
+        // ==========================================
+
+        public string ReadinessAvgText => CalculateTrendAvg(ReadinessHistory, "F0");
+        public string ReadinessMaxText => CalculateTrendMax(ReadinessHistory, "F0");
+        public string ReadinessMinText => CalculateTrendMin(ReadinessHistory, "F0");
 
         public string StepsAvgText => CalculateTrendAvg(StepsHistory, "N0");
         public string StepsMaxText => CalculateTrendMax(StepsHistory, "N0");
@@ -2745,7 +3093,7 @@ namespace Daily_WinUI.Views
 
         private void HealthPivot_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (HealthPivot.SelectedIndex == 1)
+            if (HealthPivot.SelectedIndex == 2)
             {
                 DrawSleepHypnogram();
                 DrawSleepXAxis();
@@ -2753,14 +3101,19 @@ namespace Daily_WinUI.Views
             }
         }
 
-        private void SleepPreview_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+        private void ReadinessPreview_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
         {
             HealthPivot.SelectedIndex = 1;
         }
 
-        private void StressPreview_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+        private void SleepPreview_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
         {
             HealthPivot.SelectedIndex = 2;
+        }
+
+        private void StressPreview_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+        {
+            HealthPivot.SelectedIndex = 3;
         }
 
         // ==========================================
@@ -2830,6 +3183,20 @@ namespace Daily_WinUI.Views
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
+    }
+
+    public class ReadinessContributorDisplayItem
+    {
+        public string Title { get; set; } = string.Empty;
+        public string FormattedValue { get; set; } = "--";
+        public string StatusText { get; set; } = "Unavailable";
+        public string DeltaText { get; set; } = string.Empty;
+        public string SubtitleText { get; set; } = string.Empty;
+        public string WeightLabel { get; set; } = string.Empty;
+        public double ScoreBarValue { get; set; }
+        public double CardOpacity { get; set; } = 1.0;
+        public SolidColorBrush AccentBrush { get; set; } = new SolidColorBrush(Microsoft.UI.Colors.Gray);
+        public SolidColorBrush BadgeBackgroundBrush { get; set; } = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
     }
 
     public class HealthChartData

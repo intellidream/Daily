@@ -415,7 +415,14 @@ struct DailyMacOSApp: App {
             targetTab = .habits
         } else if host == "finances" || path.contains("finances") || path.contains("money") {
             targetTab = .finances
-        } else if host == "health" || path.contains("health") || path.contains("sleep") || path.contains("stress") {
+        } else if host == "health" || path.contains("health") || path.contains("readiness") || path.contains("sleep") || path.contains("stress") {
+            if path.contains("readiness") {
+                HealthDataService.shared.activeSubTab = .readiness
+            } else if path.contains("sleep") {
+                HealthDataService.shared.activeSubTab = .sleep
+            } else if path.contains("stress") {
+                HealthDataService.shared.activeSubTab = .stress
+            }
             targetTab = .health
         } else if host == "weather" || path.contains("weather") {
             targetTab = .weather

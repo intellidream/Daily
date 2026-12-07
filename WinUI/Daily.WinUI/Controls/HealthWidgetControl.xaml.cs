@@ -191,6 +191,11 @@ namespace Daily_WinUI.Controls
             OnPropertyChanged(nameof(RhrText));
             OnPropertyChanged(nameof(Spo2Text));
             OnPropertyChanged(nameof(RespText));
+            OnPropertyChanged(nameof(HasReadinessData));
+            OnPropertyChanged(nameof(ReadinessBadgeText));
+            OnPropertyChanged(nameof(ReadinessBadgeForegroundBrush));
+            OnPropertyChanged(nameof(ReadinessBadgeBackgroundBrush));
+            OnPropertyChanged(nameof(ReadinessBadgeBorderBrush));
 
             return Task.CompletedTask;
         }
@@ -429,6 +434,55 @@ namespace Daily_WinUI.Controls
             }
         }
 
+        private int? EffectiveWidgetReadinessScore
+        {
+            get
+            {
+                var r = _currentSummary?.Summary?.Readiness;
+                if (r != null && r.Score > 0) return r.Score;
+                int? fallback = _currentSummary?.Summary?.Sleep?.Guidance?.Verdict?.ReadinessScore;
+                return fallback.HasValue && fallback.Value > 0 ? fallback : null;
+            }
+        }
+
+        public Visibility HasReadinessData => EffectiveWidgetReadinessScore.HasValue ? Visibility.Visible : Visibility.Collapsed;
+
+        public string ReadinessBadgeText => EffectiveWidgetReadinessScore.HasValue
+            ? $"⚡ {EffectiveWidgetReadinessScore.Value} Readiness"
+            : string.Empty;
+
+        private Color ReadinessBadgeColor
+        {
+            get
+            {
+                int score = EffectiveWidgetReadinessScore ?? 0;
+                if (score >= 85) return Color.FromArgb(255, 52, 199, 89);
+                if (score >= 70) return Color.FromArgb(255, 0, 199, 190);
+                if (score >= 55) return Color.FromArgb(255, 255, 149, 0);
+                return Color.FromArgb(255, 255, 69, 58);
+            }
+        }
+
+        public SolidColorBrush ReadinessBadgeForegroundBrush => new SolidColorBrush(ReadinessBadgeColor);
+
+        public SolidColorBrush ReadinessBadgeBackgroundBrush
+        {
+            get
+            {
+                var c = ReadinessBadgeColor;
+                return new SolidColorBrush(Color.FromArgb(36, c.R, c.G, c.B));
+            }
+        }
+
+        public SolidColorBrush ReadinessBadgeBorderBrush
+        {
+            get
+            {
+                var c = ReadinessBadgeColor;
+                return new SolidColorBrush(Color.FromArgb(110, c.R, c.G, c.B));
+            }
+        }
+
         public string HrvText
         {
             get
@@ -526,6 +580,19 @@ namespace Daily_WinUI.Controls
             else
             {
                 MainPage.Current?.OpenDetailWindow(typeof(Views.HealthDetailPage), "Vitals");
+            }
+        }
+
+        private void Readiness_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+        {
+            e.Handled = true;
+            if (App.Current?.MainWindow is MainWindow mw)
+            {
+                mw.NavigateToTab(4, "Readiness");
+            }
+            else
+            {
+                MainPage.Current?.OpenDetailWindow(typeof(Views.HealthDetailPage), "Readiness");
             }
         }
 

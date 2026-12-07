@@ -5,6 +5,8 @@
     <string name="widget_combined_description">At-a-glance health, habits, and stress overview</string>
     <string name="widget_stress_title">Daily Stress Studio</string>
     <string name="widget_stress_description">Real-time autonomic stress score and monkey mood</string>
+    <string name="widget_readiness_title">Daily Readiness Studio</string>
+    <string name="widget_readiness_description">Clinical 3-pillar Readiness score from Recovery, Sleep, and Body Balance</string>
     <string name="widget_bubbles_title">Bubbles Hydration</string>
     <string name="widget_bubbles_description">Track daily water intake, goal progress, and drinks breakdown</string>
     <string name="widget_smokes_title">Smokes &amp; Cravings</string>

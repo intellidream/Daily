@@ -412,6 +412,7 @@
                             <MenuFlyoutItem x:Name="TrayAddMoneyItem" Text="Money (SmartLedger)" />
                             <MenuFlyoutItem x:Name="TrayAddSleepItem" Text="Sleep (Recovery &amp; Stages)" />
                             <MenuFlyoutItem x:Name="TrayAddStressItem" Text="Stress (HRV &amp; Vitals)" />
+                            <MenuFlyoutItem x:Name="TrayAddReadinessItem" Text="Readiness (Clinical 3-Pillar)" />
                             <MenuFlyoutItem x:Name="TrayAddCosmosItem" Text="Cosmos (Stargazing &amp; Moon)" />
                             <MenuFlyoutItem x:Name="TrayAddTagdosItem" Text="TagDoS (Task Pipeline)" />
                             <MenuFlyoutItem x:Name="TrayAddWeatherItem" Text="Weather (Hourly Timeline)" />

@@ -20,7 +20,9 @@ public struct HealthMainView: View {
     public init(onNavigateBack: (() -> Void)? = nil) {
         self.onNavigateBack = onNavigateBack
         let args = ProcessInfo.processInfo.arguments
-        if args.contains("-healthSubTabSleep") || args.contains("-testSleepStudio") {
+        if args.contains("-healthSubTabReadiness") {
+            healthService.activeSubTab = .readiness
+        } else if args.contains("-healthSubTabSleep") || args.contains("-testSleepStudio") {
             healthService.activeSubTab = .sleep
         } else if args.contains("-healthSubTabStress") {
             healthService.activeSubTab = .stress
@@ -55,6 +57,8 @@ public struct HealthMainView: View {
                     switch healthService.activeSubTab {
                     case .overview:
                         overviewSection
+                    case .readiness:
+                        ReadinessStudioView()
                     case .sleep:
                         SleepStudioView()
                     case .stress:
@@ -441,7 +445,9 @@ public struct HealthMainView: View {
                     }
                 } label: {
                     Text(tab.shortTitle)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                         .foregroundColor(isSelected ? .white : .white.opacity(0.6))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
@@ -505,6 +511,9 @@ public struct HealthMainView: View {
             
             // Hourly Step Cadence
             HourlyStepsHistogramView()
+            
+            // Clinical Readiness Preview Card (Tap opens Readiness Studio)
+            readinessOverviewPreviewCard
             
             // Sleep Summary Preview Card (Tap opens Sleep Studio)
             if let sleep = healthService.primarySleepSession {
@@ -592,6 +601,79 @@ public struct HealthMainView: View {
         }
     }
     
+    private var readinessOverviewPreviewCard: some View {
+        let analysis = healthService.readinessAnalysis
+        let hasData = analysis?.hasData == true
+        let score = analysis?.score ?? 0
+        let statusColor = hasData ? Color(hex: analysis!.statusEnum.colorHex) : ThemeColors.fgMutedDark
+
+        return Button {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
+                healthService.activeSubTab = .readiness
+            }
+        } label: {
+            GlassCard(cornerRadius: 18, padding: 16) {
+                HStack(spacing: 14) {
+                    ZStack {
+                        Circle()
+                            .stroke(Color.white.opacity(0.08), lineWidth: 5)
+                            .frame(width: 46, height: 46)
+                        if hasData {
+                            Circle()
+                                .trim(from: 0, to: min(1.0, CGFloat(score) / 100.0))
+                                .stroke(statusColor, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                                .frame(width: 46, height: 46)
+                        }
+                        Text(hasData ? "\(score)" : "--")
+                            .font(.system(size: 14, weight: .bold, design: .rounded))
+                            .foregroundColor(hasData ? .white : ThemeColors.fgMutedDark)
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text("CLINICAL READINESS")
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
+                                .foregroundColor(hasData ? statusColor : ThemeColors.fgMutedDark)
+                            if let dev = analysis?.primarySourceDevice, !dev.isEmpty, hasData {
+                                DeviceOriginBadge(device: dev, compact: true)
+                            }
+                        }
+                        if let analysis, hasData {
+                            Text("\(analysis.status) • \(analysis.headline)")
+                                .font(.system(size: 15, weight: .bold, design: .rounded))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                            HStack(spacing: 8) {
+                                Text("Rec \(analysis.pillars.recovery.hasData ? "\(analysis.pillars.recovery.score)" : "--")")
+                                Text("•")
+                                Text("Slp \(analysis.pillars.sleep.hasData ? "\(analysis.pillars.sleep.score)" : "--")")
+                                Text("•")
+                                Text("Body \(analysis.pillars.bodyBalance.hasData ? "\(analysis.pillars.bodyBalance.score)" : "--")")
+                            }
+                            .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                            .foregroundColor(ThemeColors.fgMutedDark)
+                        } else {
+                            Text("Calibrating")
+                                .font(.system(size: 16, weight: .bold, design: .rounded))
+                                .foregroundColor(.white)
+                            Text("Tap to inspect Recovery, Sleep & Body Balance")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(ThemeColors.fgMutedDark)
+                        }
+                    }
+
+                    Spacer()
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(ThemeColors.fgMutedDark)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
     private func sleepOverviewPreviewCard(session: SleepSession) -> some View {
         Button {
             withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {

@@ -11,6 +11,7 @@ namespace Daily_WinUI.DesktopWidgets
         Money,
         Sleep,
         Stress,
+        Readiness,
         Cosmos,
         TagDos,
         Weather

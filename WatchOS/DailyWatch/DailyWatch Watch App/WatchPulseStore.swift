@@ -21,6 +21,9 @@ public struct WatchPulseSnapshot: Codable, Equatable {
     public var lightFraction: Double
     public var awakeFraction: Double
     public var readinessScore: Int?
+    public var readinessRecoveryScore: Int?
+    public var readinessSleepScore: Int?
+    public var readinessBodyScore: Int?
 
     // Autonomic Stress (Engine v2.0)
     public var hasStressData: Bool
@@ -53,6 +56,9 @@ public struct WatchPulseSnapshot: Codable, Equatable {
             lightFraction: 0.47,
             awakeFraction: 0.08,
             readinessScore: nil,
+            readinessRecoveryScore: nil,
+            readinessSleepScore: nil,
+            readinessBodyScore: nil,
             hasStressData: false,
             stressScore: 0,
             stressBadgeText: "--/100",
@@ -74,8 +80,8 @@ public final class WatchPulseStore: ObservableObject {
     @Published public private(set) var snapshot: WatchPulseSnapshot
     @Published public private(set) var isSyncing: Bool = false
 
-    private let cacheKey = "watch_pulse_studio_cache_v2"
-    private let lastSyncTsKey = "watch_pulse_last_sync_ts_v2"
+    private let cacheKey = "watch_pulse_studio_cache_v3"
+    private let lastSyncTsKey = "watch_pulse_last_sync_ts_v3"
     private let groupSuiteName = "group.com.intellidream.daily"
 
     // 10-minute smartwatch battery & network TTL policy
@@ -107,7 +113,8 @@ public final class WatchPulseStore: ObservableObject {
     private init() {
         let todayStr = Self.currentLocalDateString()
         let groupDefaults = UserDefaults(suiteName: "group.com.intellidream.daily") ?? UserDefaults.standard
-        if let data = groupDefaults.data(forKey: "watch_pulse_studio_cache_v2") ?? UserDefaults.standard.data(forKey: "watch_pulse_studio_cache_v2"),
+        let resolvedKey = "watch_pulse_studio_cache_v3"
+        if let data = groupDefaults.data(forKey: resolvedKey) ?? UserDefaults.standard.data(forKey: resolvedKey),
            let decoded = try? JSONDecoder().decode(WatchPulseSnapshot.self, from: data) {
             self.snapshot = decoded
         } else {
@@ -248,7 +255,13 @@ public final class WatchPulseStore: ObservableObject {
             "advice_quote:summary->stress->>advice_quote",
             "rec_breathing:summary->stress->>recommended_breathing",
             "stress_hrv:summary->stress->current_hrv_ms",
-            "stress_rhr:summary->stress->resting_heart_rate_bpm"
+            "stress_rhr:summary->stress->resting_heart_rate_bpm",
+            "readiness_score:summary->readiness->score",
+            "readiness_status:summary->readiness->>status",
+            "readiness_headline:summary->readiness->>headline",
+            "readiness_rec:summary->readiness->pillars->recovery->score",
+            "readiness_slp:summary->readiness->pillars->sleep->score",
+            "readiness_body:summary->readiness->pillars->body_balance->score"
         ].joined(separator: ",")
 
         components.queryItems = [
@@ -382,20 +395,28 @@ public final class WatchPulseStore: ObservableObject {
             sleepDurationFormatted = "--"
         }
 
-        let readinessScore = Self.intVal(verdictObj?["readiness_score"])
-        let verdictStatus = (verdictObj?["status"] as? String)
+        let readinessObj = summaryObj["readiness"] as? [String: Any]
+        let readinessPillars = readinessObj?["pillars"] as? [String: Any]
+        let readinessRecScore = Self.intVal(row["readiness_rec"])
+            ?? Self.intVal((readinessPillars?["recovery"] as? [String: Any])?["score"])
+        let readinessSlpScore = Self.intVal(row["readiness_slp"])
+            ?? Self.intVal((readinessPillars?["sleep"] as? [String: Any])?["score"])
+        let readinessBodyScore = Self.intVal(row["readiness_body"])
+            ?? Self.intVal((readinessPillars?["body_balance"] as? [String: Any])?["score"])
+
+        let rawReadinessScore = Self.intVal(row["readiness_score"])
+            ?? Self.intVal(readinessObj?["score"])
+            ?? Self.intVal(verdictObj?["readiness_score"])
+        let rawVerdictStatus = (row["readiness_status"] as? String)
+            ?? (readinessObj?["status"] as? String)
+            ?? (verdictObj?["status"] as? String)
             ?? (row["sleep_rating"] as? String)
             ?? (primarySession?["quality_rating"] as? String)
             ?? (hasSleepData ? (sleepScore >= 85 ? "Optimal" : (sleepScore >= 75 ? "Good" : "Fair")) : "Pending")
 
-        let readinessHeadline: String
-        if !hasSleepData {
-            readinessHeadline = "Awaiting Sleep Sync"
-        } else if let rScore = readinessScore, rScore > 0 {
-            readinessHeadline = "Readiness \(rScore) • \(verdictStatus)"
-        } else {
-            readinessHeadline = "\(verdictStatus) Recovery"
-        }
+        let readinessHeadline = (row["readiness_headline"] as? String)
+            ?? (readinessObj?["headline"] as? String)
+            ?? ""
 
         let rawNarrative = (verdictObj?["narrative"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let sleepNarrative: String
@@ -512,14 +533,43 @@ public final class WatchPulseStore: ObservableObject {
             ?? (stressObj?["recommended_breathing"] as? String)
             ?? "Physiological Sigh"
 
+        let finalReadinessScore: Int?
+        if let r = rawReadinessScore, r > 0 {
+            finalReadinessScore = r
+        } else if hasSleepData {
+            finalReadinessScore = max(25, min(99, Int(round(0.45 * Double(sleepScore) + 0.35 * Double(max(20, 100 - finalStressScore)) + 0.20 * 80.0))))
+        } else {
+            finalReadinessScore = nil
+        }
+
+        let resolvedStatus: String
+        if !rawVerdictStatus.isEmpty && rawVerdictStatus != "Pending" {
+            resolvedStatus = rawVerdictStatus
+        } else if let rScore = finalReadinessScore {
+            resolvedStatus = rScore >= 85 ? "Optimal" : (rScore >= 70 ? "Good" : (rScore >= 55 ? "Pay Attention" : "Rest"))
+        } else {
+            resolvedStatus = "Pending"
+        }
+
+        let finalReadinessHeadline: String
+        if !hasSleepData && finalReadinessScore == nil {
+            finalReadinessHeadline = "Awaiting Sleep Sync"
+        } else if let rScore = finalReadinessScore, rScore > 0 {
+            finalReadinessHeadline = "Readiness \(rScore) • \(resolvedStatus)"
+        } else if !readinessHeadline.isEmpty {
+            finalReadinessHeadline = readinessHeadline
+        } else {
+            finalReadinessHeadline = "\(resolvedStatus) Recovery"
+        }
+
         return WatchPulseSnapshot(
             localDate: localDate,
             syncedAtEpoch: syncedAt,
             hasSleepData: hasSleepData,
             sleepScore: sleepScore,
             sleepDurationFormatted: sleepDurationFormatted,
-            readinessHeadline: readinessHeadline,
-            readinessStatus: verdictStatus,
+            readinessHeadline: finalReadinessHeadline,
+            readinessStatus: resolvedStatus,
             sleepNarrative: sleepNarrative,
             sleepSourceDevice: sleepSourceDevice,
             restingHrText: restingHrText,
@@ -528,7 +578,10 @@ public final class WatchPulseStore: ObservableObject {
             remFraction: remFrac,
             lightFraction: lightFrac,
             awakeFraction: awakeFrac,
-            readinessScore: readinessScore,
+            readinessScore: finalReadinessScore,
+            readinessRecoveryScore: readinessRecScore,
+            readinessSleepScore: readinessSlpScore,
+            readinessBodyScore: readinessBodyScore,
             hasStressData: hasStressData,
             stressScore: finalStressScore,
             stressBadgeText: stressBadgeText,

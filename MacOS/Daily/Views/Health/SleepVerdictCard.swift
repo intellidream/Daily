@@ -3,6 +3,7 @@ import DailyCore
 
 /// Dedicated card presenting the biological sleep recovery verdict and physical/cognitive readiness.
 public struct SleepVerdictCard: View {
+    @ObservedObject private var healthService = HealthDataService.shared
     public let verdict: SleepRecoveryVerdict
     
     public init(verdict: SleepRecoveryVerdict) {
@@ -36,11 +37,14 @@ public struct SleepVerdictCard: View {
                     Spacer()
                     
                     // Energy / Readiness Score Pill
+                    let displayReadiness = (healthService.readinessAnalysis?.hasData == true)
+                        ? healthService.readinessAnalysis!.score
+                        : verdict.readinessScore
                     HStack(spacing: 5) {
                         Image(systemName: "bolt.fill")
                             .font(.system(size: 11, weight: .bold))
                             .foregroundColor(ThemeColors.accentCyan)
-                        Text("\(verdict.readinessScore)% Readiness")
+                        Text("\(displayReadiness)% Readiness")
                             .font(.system(size: 11, weight: .bold, design: .rounded))
                             .foregroundColor(.white)
                     }

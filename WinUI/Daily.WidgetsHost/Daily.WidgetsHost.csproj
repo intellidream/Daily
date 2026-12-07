@@ -61,6 +61,7 @@
     <Page Include="..\Daily.WinUI\DesktopWidgets\Views\DesktopSleepWidgetView.xaml" Link="DesktopWidgets\Views\DesktopSleepWidgetView.xaml" />
     <Page Include="..\Daily.WinUI\DesktopWidgets\Views\DesktopSmokesWidgetView.xaml" Link="DesktopWidgets\Views\DesktopSmokesWidgetView.xaml" />
     <Page Include="..\Daily.WinUI\DesktopWidgets\Views\DesktopStressWidgetView.xaml" Link="DesktopWidgets\Views\DesktopStressWidgetView.xaml" />
+    <Page Include="..\Daily.WinUI\DesktopWidgets\Views\DesktopReadinessWidgetView.xaml" Link="DesktopWidgets\Views\DesktopReadinessWidgetView.xaml" />
     <Page Include="..\Daily.WinUI\DesktopWidgets\Views\DesktopTagdosWidgetView.xaml" Link="DesktopWidgets\Views\DesktopTagdosWidgetView.xaml" />
     <Page Include="..\Daily.WinUI\DesktopWidgets\Views\DesktopWeatherWidgetView.xaml" Link="DesktopWidgets\Views\DesktopWeatherWidgetView.xaml" />
   </ItemGroup>
@@ -91,6 +92,7 @@
     <Compile Include="..\..\Services\Finances\IFinancesService.cs" Link="Services\Finances\IFinancesService.cs" />
     <Compile Include="..\Daily.WinUI\Services\IHealthHubService.cs" Link="Services\IHealthHubService.cs" />
     <Compile Include="..\..\Services\Health\IHealthService.cs" Link="Services\Health\IHealthService.cs" />
+    <Compile Include="..\..\Services\Health\ReadinessEngine.cs" Link="Services\Health\ReadinessEngine.cs" />
   </ItemGroup>
 
   <ItemGroup>

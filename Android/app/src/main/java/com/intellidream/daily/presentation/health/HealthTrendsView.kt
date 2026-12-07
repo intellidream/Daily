@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.LocalFireDepartment
@@ -48,6 +49,7 @@ fun HealthTrendsView(
     modifier: Modifier = Modifier
 ) {
     val displayedMetrics = listOf(
+        HealthMetricType.READINESS,
         HealthMetricType.STEPS,
         HealthMetricType.SLEEP_DURATION,
         HealthMetricType.HEART_RATE,
@@ -132,13 +134,15 @@ private fun DailyCapsuleBarChart(
     val minVal = points.minOfOrNull { it.value } ?: 0.0
     val isFluctuating = metric == HealthMetricType.HEART_RATE ||
             metric == HealthMetricType.HRV_SDNN ||
-            metric == HealthMetricType.WEIGHT
+            metric == HealthMetricType.WEIGHT ||
+            metric == HealthMetricType.READINESS
 
     val isStress = metric == HealthMetricType.STRESS
-    val barGradient = if (isStress) {
-        Brush.verticalGradient(colors = listOf(Color(0xFFFFA726), Color(0xFFFF7043)))
-    } else {
-        Brush.verticalGradient(colors = listOf(ThemeColors.accentCyan, ThemeColors.accentBlue))
+    val isReadiness = metric == HealthMetricType.READINESS
+    val barGradient = when {
+        isReadiness -> Brush.verticalGradient(colors = listOf(Color(0xFF00D09C), Color(0xFF3897F0)))
+        isStress -> Brush.verticalGradient(colors = listOf(Color(0xFFFFA726), Color(0xFFFF7043)))
+        else -> Brush.verticalGradient(colors = listOf(ThemeColors.accentCyan, ThemeColors.accentBlue))
     }
 
     Row(
@@ -149,7 +153,7 @@ private fun DailyCapsuleBarChart(
         verticalAlignment = Alignment.Bottom
     ) {
         points.forEach { pt ->
-            val normalizedFrac = if (isStress) {
+            val normalizedFrac = if (isStress || isReadiness) {
                 (pt.value / 100.0).toFloat().coerceIn(0.08f, 1f)
             } else if (isFluctuating) {
                 if (maxVal > minVal) {
@@ -253,6 +257,7 @@ private fun formatStat(valNum: Double, metric: HealthMetricType): String {
         HealthMetricType.HEART_RATE,
         HealthMetricType.HRV_SDNN -> "${valNum.roundToInt()}"
         HealthMetricType.STRESS -> "${valNum.roundToInt()}/100"
+        HealthMetricType.READINESS -> "${valNum.roundToInt()}/100"
 
         HealthMetricType.SLEEP_DURATION -> {
             val h = valNum.toInt() / 60
@@ -272,6 +277,7 @@ private fun getTrendIcon(metric: HealthMetricType): ImageVector = when (metric) 
     HealthMetricType.ACTIVE_ENERGY -> Icons.Rounded.LocalFireDepartment
     HealthMetricType.HRV_SDNN -> Icons.Rounded.ShowChart
     HealthMetricType.STRESS -> Icons.Rounded.SelfImprovement
+    HealthMetricType.READINESS -> Icons.Rounded.Bolt
     HealthMetricType.WEIGHT -> Icons.Rounded.Scale
     else -> Icons.Rounded.ShowChart
 }

@@ -162,14 +162,17 @@ async function processDayForUser(
   preferredDevice?: string,
   responseMode: 'full' | 'compact' | 'watch' = 'full'
 ) {
-  // Compute 28-day rolling baseline window [targetDate - 28d, targetDate - 1d]
+  // Compute 28-day rolling baseline window [targetDate - 28d, targetDate - 1d] & 7-day recent sleep window
   const parsedTarget = new Date(`${targetDate}T00:00:00Z`);
   const histStart = new Date(parsedTarget.getTime() - 28 * 86400 * 1000)
     .toISOString()
     .slice(0, 10);
+  const sleep7dStart = new Date(parsedTarget.getTime() - 7 * 86400 * 1000)
+    .toISOString()
+    .slice(0, 10);
 
-  // Fetch all 4 lean tables + 28-day rolling vitals baseline in parallel
-  const [vitalsRes, sleepRes, hrRes, historyVitalsRes, sourcesRes] = await Promise.all([
+  // Fetch all 4 lean tables + 28-day rolling vitals baseline + 7-day recent sleep scalars in parallel
+  const [vitalsRes, sleepRes, hrRes, historyVitalsRes, recentSleepRes, sourcesRes] = await Promise.all([
     supabase
       .from('health_daily_vitals')
       .select('*')
@@ -190,11 +193,19 @@ async function processDayForUser(
       .limit(2000),
     supabase
       .from('health_daily_vitals')
-      .select('local_date, source_device_key, host_device_name, resting_heart_rate, hrv_sdnn_nightly, hrv_rmssd_nightly')
+      .select('local_date, source_device_key, host_device_name, resting_heart_rate, hrv_sdnn_nightly, hrv_rmssd_nightly, spo2, respiratory_rate, skin_temp_celsius')
       .eq('user_id', userId)
       .gte('local_date', histStart)
       .lt('local_date', targetDate)
       .limit(250),
+    supabase
+      .from('health_daily_summary')
+      .select('local_date, sleep_asleep_s')
+      .eq('user_id', userId)
+      .gte('local_date', sleep7dStart)
+      .lt('local_date', targetDate)
+      .order('local_date', { ascending: false })
+      .limit(7),
     supabase
       .from('health_sources')
       .select('id, user_id, display_name, device_kind, priority_sleep, priority_activity, is_custom_priority, color')
@@ -219,6 +230,9 @@ async function processDayForUser(
   const sleepRows = (sleepRes.data || []) as LeanSleepSessionRow[];
   const hrRows = (hrRes.data || []) as LeanIntradayHrRow[];
   const historyVitalsRows = (historyVitalsRes.data || []) as LeanDailyVitalsRow[];
+  const recentSleep7dSeconds = ((recentSleepRes.data || []) as Array<{ sleep_asleep_s?: number | null }>)
+    .map(r => r.sleep_asleep_s ?? 0)
+    .filter(s => s > 0);
   const sourceRows = (sourcesRes.data || []) as LeanHealthSourceRow[];
 
   let archivedCardiovascular: any = null;
@@ -254,6 +268,7 @@ async function processDayForUser(
     sleepRows,
     hrRows,
     historyVitalsRows,
+    recentSleep7dSeconds,
     sourceRows,
     tzOffsetMin,
     preferredDevice,
@@ -326,7 +341,8 @@ async function processDayForUser(
         },
         stress: summaryRow.summary.stress
           ? { ...summaryRow.summary.stress, intraday_points: [] }
-          : null
+          : null,
+        readiness: summaryRow.summary.readiness ?? null
       }
     };
     return {

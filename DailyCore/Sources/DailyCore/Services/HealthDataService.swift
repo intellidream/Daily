@@ -76,6 +76,7 @@ public final class HealthDataService: ObservableObject {
     @Published public var currentStressLevel: StressLevel = .calm
     @Published public var intradayStress: [IntradayStressPoint] = []
     @Published public var stressAnalysis: StressAnalysisResult? = nil
+    @Published public var readinessAnalysis: ReadinessSummary? = nil
     
     // Canonical Engine Daily Summary
     @Published public var canonicalSummary: DailyHealthSummaryPayload? = nil
@@ -1091,12 +1092,14 @@ public final class HealthDataService: ObservableObject {
         self.latestBpmSource = nil
         self.currentVitals = [:]
         self.stressAnalysis = nil
+        self.readinessAnalysis = nil
         self.intradayStress = []
         self.currentStressScore = 0
         self.currentStressLevel = .calm
         if isToday && selectedDeviceFilter == nil {
             WidgetDataCoordinator.shared.updateSleepSnapshot(from: nil)
             WidgetDataCoordinator.shared.clearStressSnapshot()
+            WidgetDataCoordinator.shared.clearReadinessSnapshot()
         }
         lastSuccessfulLoadTime[dateKey] = Date()
         await loadHistoricalTrends()
@@ -2300,6 +2303,7 @@ public final class HealthDataService: ObservableObject {
         applyLeanSleepSessions(currentLeanSleepSessions)
         applyLeanIntradayHeartRate(currentLeanIntradayHeartRate, targetDate: selectedDate)
         recalculateStressForCurrentDevice()
+        recalculateReadinessForCurrentDevice()
         suppressWidgetSnapshotUpdates = wasSuppressed
         
         if let stressVal = stressAnalysis?.currentScore, stressVal > 0 {
@@ -2347,6 +2351,7 @@ public final class HealthDataService: ObservableObject {
             } else {
                 WidgetDataCoordinator.shared.clearStressSnapshot()
             }
+            WidgetDataCoordinator.shared.updateReadinessSnapshot(from: self.readinessAnalysis)
             SmartBriefingService.shared.refreshLocalWidgetBriefingIfNeeded()
         }
     }
@@ -2471,6 +2476,109 @@ public final class HealthDataService: ObservableObject {
         self.intradayStress = []
         self.currentStressScore = 0
         self.currentStressLevel = .calm
+    }
+
+    /// Evaluates Clinical Readiness (3 pillars / 10 contributors) for the current day & active device filter.
+    private func recalculateReadinessForCurrentDevice() {
+        let cal = Calendar.current
+        let targetKey = isoDateFormatter.string(from: selectedDate)
+        let canonFilter: String? = selectedDeviceFilter.flatMap { f in
+            f.isEmpty ? nil : DeviceSource.from(name: f).displayName
+        }
+
+        if canonFilter == nil,
+           let srvReadiness = canonicalSummary?.readiness,
+           srvReadiness.hasData {
+            self.readinessAnalysis = srvReadiness
+            return
+        }
+
+        // Gather 7-day recent sleep durations & 28-day baselines purely from cached trends/history (0 extra requests)
+        var recentSleepSecs: [Double] = []
+        var hrvSdnnHist: [Double] = []
+        var hrvRmssdHist: [Double] = []
+        var rhrHist: [Double] = []
+        var tempHist: [Double] = []
+        var respHist: [Double] = []
+        var spo2Hist: [Double] = []
+
+        if let cachedEntry = trendsRemoteCache.values.max(by: { $0.fetchedAt < $1.fetchedAt }) {
+            for s in cachedEntry.sleepRows where s.localDate < targetKey && s.durationSeconds > 0 {
+                if let f = canonFilter, DeviceSource.from(name: s.sourceDeviceKey).displayName != f { continue }
+                recentSleepSecs.append(Double(s.durationSeconds))
+            }
+            for v in cachedEntry.vitalsRows where v.localDate < targetKey {
+                if let f = canonFilter, DeviceSource.from(name: v.sourceDeviceKey).displayName != f { continue }
+                if let h = v.hrvSdnnNightly, h > 0, h <= 120 { hrvSdnnHist.append(h) }
+                if let h = v.hrvRmssdNightly, h >= 35 { hrvRmssdHist.append(h) }
+                if let r = v.restingHeartRate, r >= 40, r <= 95 { rhrHist.append(Double(r)) }
+                if let t = v.skinTempCelsius, t.isFinite { tempHist.append(t) }
+                if let rr = v.respiratoryRate, rr >= 6, rr <= 35 { respHist.append(rr) }
+                if let sp = v.spo2, sp >= 85, sp <= 100 { spo2Hist.append(sp) }
+            }
+            if recentSleepSecs.isEmpty && canonFilter == nil {
+                for r in cachedEntry.summaryRows where r.localDate < targetKey {
+                    if let s = r.sleepAsleepS, s > 0 { recentSleepSecs.append(Double(s)) }
+                }
+            }
+        }
+        if recentSleepSecs.isEmpty, let sleepPts = historicalTrends[.sleepDuration] {
+            for pt in sleepPts where !cal.isDate(pt.date, inSameDayAs: selectedDate) && pt.value > 0 {
+                recentSleepSecs.append(pt.value * 60.0)
+            }
+        }
+
+        let hasSdnn = (currentVitals[.hrvSdnn]?.value ?? 0) > 0
+        let hasRmssd = !hasSdnn && (currentVitals[.hrvRmssd]?.value ?? 0) > 0
+        let hrvVal = hasSdnn ? currentVitals[.hrvSdnn]?.value : (hasRmssd ? currentVitals[.hrvRmssd]?.value : nil)
+        let hrvSource = hasSdnn ? currentVitals[.hrvSdnn]?.sourceDevice : currentVitals[.hrvRmssd]?.sourceDevice
+        let baseHrv: Double? = {
+            if let srvBase = canonicalSummary?.stress?.baselineHrvMs, srvBase > 0 {
+                if (hasRmssd && srvBase >= 35) || (hasSdnn && srvBase <= 120) { return srvBase }
+            }
+            return hasRmssd ? ReadinessEngine.computeMedian(hrvRmssdHist) : ReadinessEngine.computeMedian(hrvSdnnHist)
+        }()
+
+        let rhrVal: Double? = {
+            if let v = currentVitals[.restingHeartRate]?.value, v > 25 { return v }
+            if restingBpm > 25 { return restingBpm }
+            return nil
+        }()
+        let baseRhr = ReadinessEngine.computeMedian(rhrHist)
+
+        let bodyTempVal = currentVitals[.bodyTemperature]?.value
+        let filteredTempHist: [Double] = {
+            guard let t = bodyTempVal else { return [] }
+            return t >= 30.0 ? tempHist.filter { $0 >= 33.0 && $0 <= 41.0 } : tempHist.filter { abs($0) <= 4.0 }
+        }()
+        let baseTemp = ReadinessEngine.computeMedian(filteredTempHist)
+        let baseResp = ReadinessEngine.computeMedian(respHist)
+        let baseSpo2 = ReadinessEngine.computeMedian(spo2Hist)
+
+        let computed = ReadinessEngine.compute(
+            hrvMs: hrvVal,
+            hrvSourceDevice: hrvSource,
+            baselineHrvMs: baseHrv,
+            restingBpm: rhrVal,
+            rhrSourceDevice: currentVitals[.restingHeartRate]?.sourceDevice ?? primarySleepSession?.sourceDevice,
+            baselineRhrBpm: baseRhr,
+            hrPoints: intradayHeartRate,
+            parasympatheticPercent: stressAnalysis?.parasympatheticPercent,
+            stressSourceDevice: currentVitals[.stress]?.sourceDevice ?? latestBpmSource,
+            primarySession: primarySleepSession,
+            recentSleep7dSeconds: Array(recentSleepSecs.prefix(7)),
+            bodyTempC: bodyTempVal,
+            bodyTempSourceDevice: currentVitals[.bodyTemperature]?.sourceDevice,
+            baselineBodyTempC: baseTemp,
+            respRate: currentVitals[.respiratoryRate]?.value,
+            respSourceDevice: currentVitals[.respiratoryRate]?.sourceDevice,
+            baselineRespRate: baseResp,
+            spo2: currentVitals[.oxygenSaturation]?.value,
+            spo2SourceDevice: currentVitals[.oxygenSaturation]?.sourceDevice,
+            baselineSpo2: baseSpo2,
+            primarySourceDevice: canonFilter ?? primarySleepSession?.sourceDevice ?? availableDevices.first
+        )
+        self.readinessAnalysis = computed.hasData ? computed : nil
     }
     
     /// Unpacks canonical DailyHealthSummaryPayload into published properties.
@@ -2679,14 +2787,16 @@ public final class HealthDataService: ObservableObject {
         }
         
         self.currentVitals = vitalsMap
+        recalculateReadinessForCurrentDevice()
         
-        // 6. Update Sleep Snapshot for Widget
+        // 6. Update Sleep & Readiness Snapshot for Widget
         if Calendar.current.isDateInToday(selectedDate) && !suppressWidgetSnapshotUpdates {
             WidgetDataCoordinator.shared.updateSleepSnapshot(
                 from: summary.sleep.primarySession,
                 restingHeartRate: self.restingBpm > 0 ? self.restingBpm : nil,
                 hrvMs: summary.vitals["hrv_sdnn"]?.value ?? summary.stress?.currentHrvMs
             )
+            WidgetDataCoordinator.shared.updateReadinessSnapshot(from: self.readinessAnalysis)
             SmartBriefingService.shared.refreshLocalWidgetBriefingIfNeeded()
         }
     }
@@ -3125,6 +3235,11 @@ public final class HealthDataService: ObservableObject {
         }
         
         self.currentVitals = vitalsMap
+        recalculateReadinessForCurrentDevice()
+        
+        if Calendar.current.isDateInToday(selectedDate) && !suppressWidgetSnapshotUpdates && selectedDeviceFilter == nil {
+            WidgetDataCoordinator.shared.updateReadinessSnapshot(from: self.readinessAnalysis)
+        }
         
         // Persist daily vitals locally for instant offline/calendar access
         let vitalsList = Array(vitalsMap.values)
@@ -3937,7 +4052,7 @@ public final class HealthDataService: ObservableObject {
         let cal = Calendar.current
         var trends: [HealthMetricType: [DailyMetricTrendPoint]] = [:]
         
-        let metrics: [HealthMetricType] = [.steps, .sleepDuration, .heartRate, .stress, .hrvSdnn, .activeEnergy, .weight]
+        let metrics: [HealthMetricType] = [.steps, .sleepDuration, .heartRate, .stress, .readiness, .hrvSdnn, .activeEnergy, .weight]
         
         var historicalVitalsByDate: [String: [HealthMetricType: Double]] = [:]
         
@@ -3964,6 +4079,9 @@ public final class HealthDataService: ObservableObject {
                         }
                         if let st = summary.stress?.currentScore, st > 0 {
                             historicalVitalsByDate[dKey, default: [:]][.stress] = Double(st)
+                        }
+                        if let rd = summary.readiness, rd.hasData, rd.score > 0 {
+                            historicalVitalsByDate[dKey, default: [:]][.readiness] = Double(rd.score)
                         }
                         if let hrv = summary.stress?.currentHrvMs, hrv > 0 {
                             historicalVitalsByDate[dKey, default: [:]][.hrvSdnn] = hrv
@@ -4041,7 +4159,7 @@ public final class HealthDataService: ObservableObject {
                     do {
                         return try await supabase
                             .from("health_daily_summary")
-                            .select("local_date,steps,active_kcal,sleep_asleep_s,sleep_score,stress_avg,rhr,hrv_sdnn,hrv_rmssd,weight,spo2")
+                            .select("local_date,steps,active_kcal,sleep_asleep_s,sleep_score,stress_avg,rhr,hrv_sdnn,hrv_rmssd,weight,spo2,readiness_score:summary->readiness->score")
                             .eq("user_id", value: userId)
                             .gte("local_date", value: minDateStr)
                             .lte("local_date", value: maxDateStr)
@@ -4197,6 +4315,48 @@ public final class HealthDataService: ObservableObject {
                     if historicalVitalsByDate[dStr]?[.oxygenSaturation] == nil, let sp = row.spo2, sp > 0 {
                         historicalVitalsByDate[dStr, default: [:]][.oxygenSaturation] = sp
                     }
+                    if historicalVitalsByDate[dStr]?[.readiness] == nil, let rd = row.readinessScore, rd > 0 {
+                        historicalVitalsByDate[dStr, default: [:]][.readiness] = Double(rd)
+                    }
+                }
+            }
+            
+            // Lightweight per-day Readiness fallback for days missing canonical readiness (e.g. historical pre-deploy or device-filtered)
+            for dStr in Set(vitalsByDate.keys).union(sleepByDate.keys) {
+                if historicalVitalsByDate[dStr]?[.readiness] != nil { continue }
+                let daySl = historicalVitalsByDate[dStr]?[.sleepDuration]
+                let dayHrv = historicalVitalsByDate[dStr]?[.hrvSdnn]
+                let dayRhr = historicalVitalsByDate[dStr]?[.heartRate]
+                let dayPara = historicalVitalsByDate[dStr]?[.stress].map { max(10, min(90, Int((100.0 - $0).rounded()))) }
+                let dayTemp = historicalVitalsByDate[dStr]?[.bodyTemperature]
+                let dayResp = historicalVitalsByDate[dStr]?[.respiratoryRate]
+                let daySpo2 = historicalVitalsByDate[dStr]?[.oxygenSaturation]
+                let synthSession: SleepSession?
+                if let daySl, daySl > 0 {
+                    let durSecs = daySl * 60.0
+                    let end = Date()
+                    let start = end.addingTimeInterval(-durSecs)
+                    synthSession = SleepSession(
+                        startTime: start,
+                        endTime: end,
+                        stages: [],
+                        sourceDevice: activeFilterCanon ?? "Wearable"
+                    )
+                } else {
+                    synthSession = nil
+                }
+                let rd = ReadinessEngine.compute(
+                    hrvMs: dayHrv,
+                    restingBpm: dayRhr,
+                    parasympatheticPercent: dayPara,
+                    primarySession: synthSession,
+                    bodyTempC: dayTemp,
+                    respRate: dayResp,
+                    spo2: daySpo2,
+                    primarySourceDevice: activeFilterCanon
+                )
+                if rd.hasData, rd.score > 0 {
+                    historicalVitalsByDate[dStr, default: [:]][.readiness] = Double(rd.score)
                 }
             }
         }
@@ -4221,6 +4381,7 @@ public final class HealthDataService: ObservableObject {
                         case .heartRate: val = averageBpm > 0 ? averageBpm : restingBpm
                         case .activeEnergy: val = totalActiveCalories
                         case .stress: val = Double(stressAnalysis?.currentScore ?? currentStressScore)
+                        case .readiness: val = Double(readinessAnalysis?.score ?? 0)
                         default: val = currentVitals[m]?.value ?? 0
                         }
                     } else if ProcessInfo.processInfo.arguments.contains("-demoHealth") {
@@ -4241,6 +4402,10 @@ public final class HealthDataService: ObservableObject {
         }
         
         self.historicalTrends = trends
+        recalculateReadinessForCurrentDevice()
+        if !suppressWidgetSnapshotUpdates && selectedDeviceFilter == nil && Calendar.current.isDateInToday(selectedDate) {
+            WidgetDataCoordinator.shared.updateReadinessSnapshot(from: self.readinessAnalysis)
+        }
     }
     
     private func defaultTarget(for metric: HealthMetricType) -> Double {
@@ -4250,6 +4415,7 @@ public final class HealthDataService: ObservableObject {
         case .activeEnergy: return 550 // kcal
         case .hydration: return 2_500 // ml
         case .stress: return 35 // Optimal recovery threshold
+        case .readiness: return 85 // Optimal readiness threshold
         default: return 0
         }
     }
@@ -4272,6 +4438,8 @@ public final class HealthDataService: ObservableObject {
             return Double(78.2 + (baseSeed * 0.8))
         case .stress:
             return Double(32 + Int(baseSeed * 24))
+        case .readiness:
+            return Double(74 + Int(baseSeed * 20))
         default:
             return 0
         }

@@ -33,6 +33,25 @@ public struct HealthDashboardCard: View {
         .buttonStyle(.plain)
     }
 
+    @ViewBuilder
+    private func readinessHeaderPill(compact: Bool = false) -> some View {
+        if let readiness = healthService.readinessAnalysis, readiness.hasData {
+            let color = Color(hex: readiness.statusEnum.colorHex)
+            HStack(spacing: 3.5) {
+                Image(systemName: "bolt.heart.fill")
+                    .font(.system(size: compact ? 9 : 9.5, weight: .bold))
+                Text(compact ? "\(readiness.score)" : "\(readiness.score) Readiness")
+                    .font(.system(size: compact ? 10 : 10.5, weight: .bold, design: .rounded))
+                    .lineLimit(1)
+            }
+            .foregroundColor(color)
+            .padding(.horizontal, compact ? 6 : 8)
+            .padding(.vertical, 2.5)
+            .background(color.opacity(0.16))
+            .clipShape(Capsule())
+        }
+    }
+
     // MARK: - Small (1x1) Compact Vitals Glance
     @ViewBuilder
     private var smallContent: some View {
@@ -140,6 +159,7 @@ public struct HealthDashboardCard: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(ThemeColors.accentPink)
                 Spacer()
+                readinessHeaderPill()
                 HStack(spacing: 4) {
                     Text("Open Hub")
                         .font(.system(size: 11, weight: .semibold))
@@ -285,6 +305,7 @@ public struct HealthDashboardCard: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(ThemeColors.accentPink)
                 Spacer()
+                readinessHeaderPill(compact: true)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundColor(ThemeColors.accentPink)
@@ -462,6 +483,7 @@ public struct HealthDashboardCard: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(ThemeColors.accentPink)
                 Spacer()
+                readinessHeaderPill()
                 HStack(spacing: 4) {
                     Text("Vitals Hub")
                         .font(.system(size: 11, weight: .semibold))
@@ -662,6 +684,7 @@ extension HealthDashboardCard: Equatable {
         lhs.healthService.averageBpm == rhs.healthService.averageBpm &&
         lhs.healthService.restingBpm == rhs.healthService.restingBpm &&
         lhs.healthService.primarySleepSession?.id == rhs.healthService.primarySleepSession?.id &&
-        lhs.healthService.currentStressScore == rhs.healthService.currentStressScore
+        lhs.healthService.currentStressScore == rhs.healthService.currentStressScore &&
+        lhs.healthService.readinessAnalysis?.score == rhs.healthService.readinessAnalysis?.score
     }
 }

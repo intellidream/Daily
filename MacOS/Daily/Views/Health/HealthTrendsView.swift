@@ -9,6 +9,7 @@ public struct HealthTrendsView: View {
             return [.stress, .steps, .sleepDuration, .heartRate, .activeEnergy, .hrvSdnn, .weight]
         }
         return [
+            .readiness,
             .steps,
             .sleepDuration,
             .heartRate,
@@ -49,7 +50,7 @@ public struct HealthTrendsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("7-DAY EVOLUTION")
                                 .font(.system(size: 10, weight: .bold, design: .rounded))
-                                .foregroundColor(metric == .stress ? Color(hex: "#00FFB2") : ThemeColors.accentCyan)
+                                .foregroundColor(metric == .readiness ? Color(hex: "#00D09C") : (metric == .stress ? Color(hex: "#00FFB2") : ThemeColors.accentCyan))
                             Text(metric.displayName)
                                 .font(.system(size: 18, weight: .bold, design: .rounded))
                                 .foregroundColor(.white)
@@ -93,7 +94,16 @@ public struct HealthTrendsView: View {
                             Spacer()
                             Capsule()
                                 .fill(
-                                    metric == .stress
+                                    metric == .readiness
+                                    ? LinearGradient(
+                                        colors: [
+                                            Color(hex: "#3897F0"),
+                                            Color(hex: "#00D09C")
+                                        ],
+                                        startPoint: .bottom,
+                                        endPoint: .top
+                                    )
+                                    : (metric == .stress
                                     ? LinearGradient(
                                         colors: [
                                             Color(hex: "#00FFB2"),
@@ -109,7 +119,7 @@ public struct HealthTrendsView: View {
                                         ],
                                         startPoint: .top,
                                         endPoint: .bottom
-                                    )
+                                    ))
                                 )
                                 .frame(height: pt.value > 0 ? normalizedHeight : 4)
                                 .opacity(pt.value > 0 ? (pt.isCompleteDay ? 1.0 : 0.6) : 0.2)
@@ -160,7 +170,7 @@ public struct HealthTrendsView: View {
     private func formatStat(_ val: Double, for metric: HealthMetricType) -> String {
         guard val > 0 else { return "--" }
         switch metric {
-        case .steps, .activeEnergy, .heartRate, .hrvSdnn, .stress:
+        case .steps, .activeEnergy, .heartRate, .hrvSdnn, .stress, .readiness:
             return "\(Int(round(val)))"
         case .sleepDuration:
             let h = Int(val) / 60
@@ -174,6 +184,6 @@ public struct HealthTrendsView: View {
     }
     
     private func isFluctuatingMetric(_ m: HealthMetricType) -> Bool {
-        m == .heartRate || m == .hrvSdnn || m == .weight || m == .stress
+        m == .heartRate || m == .hrvSdnn || m == .weight || m == .stress || m == .readiness
     }
 }

@@ -31,9 +31,20 @@
                 <TextBlock Text="Health &amp; Vitals" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{ThemeResource AppFgColorBrush}" />
             </StackPanel>
 
-            <!-- Device Origin Badge (Center/Right) -->
-            <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" Visibility="{x:Bind HasDeviceAttribution, Mode=OneWay}">
-                <controls:DeviceOriginBadge DeviceName="{x:Bind DominantDeviceName, Mode=OneWay}" IsCompact="True" />
+            <!-- Device Origin Badge + Compact Readiness Pill -->
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0">
+                <Border Background="{x:Bind ReadinessBadgeBackgroundBrush, Mode=OneWay}"
+                        BorderBrush="{x:Bind ReadinessBadgeBorderBrush, Mode=OneWay}"
+                        BorderThickness="1" CornerRadius="10" Padding="7,3"
+                        Visibility="{x:Bind HasReadinessData, Mode=OneWay}"
+                        Tapped="Readiness_Tapped">
+                    <TextBlock Text="{x:Bind ReadinessBadgeText, Mode=OneWay}"
+                               FontSize="11" FontWeight="SemiBold"
+                               Foreground="{x:Bind ReadinessBadgeForegroundBrush, Mode=OneWay}" />
+                </Border>
+                <StackPanel VerticalAlignment="Center" Visibility="{x:Bind HasDeviceAttribution, Mode=OneWay}">
+                    <controls:DeviceOriginBadge DeviceName="{x:Bind DominantDeviceName, Mode=OneWay}" IsCompact="True" />
+                </StackPanel>
             </StackPanel>
 
             <!-- Open Hub Button -->

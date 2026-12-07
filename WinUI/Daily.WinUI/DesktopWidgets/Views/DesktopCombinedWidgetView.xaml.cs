@@ -245,6 +245,49 @@ namespace Daily_WinUI.DesktopWidgets.Views
                         int pulse = (int)Math.Round(summary?.Rhr ?? 62);
                         string stressLabel = stress < 30 ? "Low" : (stress < 60 ? "Balanced" : "High");
                         LargeVitalsText.Text = $"{stressLabel} ({stress}) · {pulse} bpm";
+
+                        int readinessScore = summary?.Summary?.Readiness?.Score ?? 0;
+                        if (readinessScore <= 0 && summary != null)
+                        {
+                            double? hrv = (summary.HrvSdnn ?? 0) > 0 ? summary.HrvSdnn : summary.HrvRmssd;
+                            int? para = summary.Summary?.Stress?.ParasympatheticPercentV2
+                                ?? (summary.StressAvg.HasValue ? Math.Clamp(100 - summary.StressAvg.Value, 10, 90) : null);
+                            var fallbackR = ReadinessEngine.Compute(
+                                hrvMs: (hrv ?? 0) > 0 ? hrv : null,
+                                baselineHrvMs: summary.Summary?.Stress?.BiometricDrivers?.BaselineHrvMs,
+                                restingBpm: (summary.Rhr ?? 0) > 0 ? summary.Rhr : null,
+                                parasympatheticPercent: para,
+                                primarySession: ps,
+                                spo2: (summary.Spo2 ?? 0) > 0 ? summary.Spo2 : null);
+                            if (fallbackR.HasData) readinessScore = fallbackR.Score;
+                        }
+
+                        if (readinessScore > 0)
+                        {
+                            var col = readinessScore >= 85
+                                ? Windows.UI.Color.FromArgb(255, 52, 199, 89)
+                                : (readinessScore >= 70
+                                    ? Windows.UI.Color.FromArgb(255, 0, 199, 190)
+                                    : (readinessScore >= 55
+                                        ? Windows.UI.Color.FromArgb(255, 255, 149, 0)
+                                        : Windows.UI.Color.FromArgb(255, 255, 69, 58)));
+                            var fgBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(col);
+                            var bgBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(36, col.R, col.G, col.B));
+                            MediumReadinessText.Text = $"⚡ {readinessScore}";
+                            MediumReadinessText.Foreground = fgBrush;
+                            MediumReadinessPill.Background = bgBrush;
+                            MediumReadinessPill.Visibility = Visibility.Visible;
+
+                            LargeReadinessText.Text = $"⚡ {readinessScore} Ready";
+                            LargeReadinessText.Foreground = fgBrush;
+                            LargeReadinessPill.Background = bgBrush;
+                            LargeReadinessPill.Visibility = Visibility.Visible;
+                        }
+                        else
+                        {
+                            MediumReadinessPill.Visibility = Visibility.Collapsed;
+                            LargeReadinessPill.Visibility = Visibility.Collapsed;
+                        }
                     }
                 }
                 catch { }

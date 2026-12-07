@@ -132,6 +132,10 @@ namespace Daily.Models.Health
         [JsonProperty("stress")]
         public CanonicalStressSummary? Stress { get; set; }
 
+        [JsonPropertyName("readiness")]
+        [JsonProperty("readiness")]
+        public ReadinessSummary? Readiness { get; set; }
+
         [JsonPropertyName("vitals")]
         [JsonProperty("vitals")]
         public Dictionary<string, CanonicalVitalSummaryItem> Vitals { get; set; } = new(StringComparer.OrdinalIgnoreCase);

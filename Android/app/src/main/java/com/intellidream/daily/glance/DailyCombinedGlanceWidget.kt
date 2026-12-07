@@ -108,6 +108,19 @@ class DailyCombinedGlanceWidget : GlanceAppWidget() {
         }
         val stressColor = Color(android.graphics.Color.parseColor(stressLevelObj?.hexColor ?: if (hasStressData) "#10B981" else "#6B7280"))
 
+        val readiness = app?.healthRepository?.readinessAnalysis?.value
+        val hasReadiness = readiness?.hasData == true && readiness.score > 0
+        val readinessScore = if (hasReadiness) readiness!!.score else 0
+        val readinessColor = Color(
+            when {
+                !hasReadiness -> 0xFF6B7280.toInt()
+                readinessScore >= 85 -> 0xFF34C759.toInt()
+                readinessScore >= 70 -> 0xFF00C7BE.toInt()
+                readinessScore >= 55 -> 0xFFFF9500.toInt()
+                else -> 0xFFFF453A.toInt()
+            }
+        )
+
         val firstActivePill = app?.tagdosRepository?.streams?.value
             ?.flatMap { it.activePills }
             ?.firstOrNull()
@@ -151,6 +164,14 @@ class DailyCombinedGlanceWidget : GlanceAppWidget() {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(MainActivity.EXTRA_TARGET_TAB, MainActivity.TAB_HEALTH)
             putExtra(MainActivity.EXTRA_HEALTH_SUBTAB, "stress")
+        }
+
+        val healthReadinessIntent = Intent(context, MainActivity::class.java).apply {
+            action = "com.intellidream.daily.ACTION_OPEN_HEALTH_READINESS"
+            data = Uri.parse("daily://health/readiness")
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_TARGET_TAB, MainActivity.TAB_HEALTH)
+            putExtra(MainActivity.EXTRA_HEALTH_SUBTAB, "readiness")
         }
 
         val financesMoneyIntent = Intent(context, MainActivity::class.java).apply {
@@ -197,11 +218,15 @@ class DailyCombinedGlanceWidget : GlanceAppWidget() {
                             stressLevel = stressLevel,
                             stressEmoji = stressEmoji,
                             stressColor = stressColor,
+                            hasReadiness = hasReadiness,
+                            readinessScore = readinessScore,
+                            readinessColor = readinessColor,
                             tagdosFocus = tagdosFocus,
                             sleepIntent = healthSleepIntent,
                             waterIntent = habitsWaterIntent,
                             smokesIntent = habitsSmokesIntent,
                             stressIntent = healthStressIntent,
+                            readinessIntent = healthReadinessIntent,
                             moneyIntent = financesMoneyIntent,
                             tagdosIntent = tagdosIntent
                         )
@@ -220,11 +245,15 @@ class DailyCombinedGlanceWidget : GlanceAppWidget() {
                             stressLevel = stressLevel,
                             stressEmoji = stressEmoji,
                             stressColor = stressColor,
+                            hasReadiness = hasReadiness,
+                            readinessScore = readinessScore,
+                            readinessColor = readinessColor,
                             tagdosFocus = tagdosFocus,
                             sleepIntent = healthSleepIntent,
                             waterIntent = habitsWaterIntent,
                             smokesIntent = habitsSmokesIntent,
                             stressIntent = healthStressIntent,
+                            readinessIntent = healthReadinessIntent,
                             moneyIntent = financesMoneyIntent,
                             tagdosIntent = tagdosIntent
                         )
@@ -241,11 +270,15 @@ class DailyCombinedGlanceWidget : GlanceAppWidget() {
                             stressLevel = stressLevel,
                             stressEmoji = stressEmoji,
                             stressColor = stressColor,
+                            hasReadiness = hasReadiness,
+                            readinessScore = readinessScore,
+                            readinessColor = readinessColor,
                             tagdosFocus = tagdosFocus,
                             sleepIntent = healthSleepIntent,
                             waterIntent = habitsWaterIntent,
                             smokesIntent = habitsSmokesIntent,
                             stressIntent = healthStressIntent,
+                            readinessIntent = healthReadinessIntent,
                             moneyIntent = financesMoneyIntent,
                             tagdosIntent = tagdosIntent
                         )
@@ -272,11 +305,15 @@ class DailyCombinedGlanceWidget : GlanceAppWidget() {
         stressLevel: String,
         stressEmoji: String,
         stressColor: Color,
+        hasReadiness: Boolean,
+        readinessScore: Int,
+        readinessColor: Color,
         tagdosFocus: String,
         sleepIntent: Intent,
         waterIntent: Intent,
         smokesIntent: Intent,
         stressIntent: Intent,
+        readinessIntent: Intent,
         moneyIntent: Intent,
         tagdosIntent: Intent
     ) {
@@ -317,6 +354,27 @@ class DailyCombinedGlanceWidget : GlanceAppWidget() {
                 }
 
                 Spacer(modifier = GlanceModifier.defaultWeight())
+
+                if (hasReadiness) {
+                    Box(
+                        modifier = GlanceModifier
+                            .background(readinessColor.copy(alpha = 0.20f))
+                            .cornerRadius(10.dp)
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                            .clickable(actionStartActivity(readinessIntent))
+                    ) {
+                        Text(
+                            text = "⚡ $readinessScore",
+                            style = TextStyle(
+                                color = ColorProvider(readinessColor),
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            maxLines = 1
+                        )
+                    }
+                    Spacer(modifier = GlanceModifier.width(4.dp))
+                }
 
                 // Stress/Status pill
                 Box(
@@ -523,11 +581,15 @@ class DailyCombinedGlanceWidget : GlanceAppWidget() {
         stressLevel: String,
         stressEmoji: String,
         stressColor: Color,
+        hasReadiness: Boolean,
+        readinessScore: Int,
+        readinessColor: Color,
         tagdosFocus: String,
         sleepIntent: Intent,
         waterIntent: Intent,
         smokesIntent: Intent,
         stressIntent: Intent,
+        readinessIntent: Intent,
         moneyIntent: Intent,
         tagdosIntent: Intent
     ) {
@@ -595,26 +657,44 @@ class DailyCombinedGlanceWidget : GlanceAppWidget() {
 
                 Spacer(modifier = GlanceModifier.height(3.dp))
 
-                // Stress Pill with Mascot
-                Box(
-                    modifier = GlanceModifier
-                        .background(stressColor.copy(alpha = 0.15f))
-                        .cornerRadius(12.dp)
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                        .clickable(actionStartActivity(stressIntent))
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(text = stressEmoji, style = TextStyle(fontSize = 9.sp))
-                        Spacer(modifier = GlanceModifier.width(3.dp))
-                        Text(
-                            text = "$stressScore",
-                            style = TextStyle(color = ColorProvider(stressColor), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        )
-                        Spacer(modifier = GlanceModifier.width(3.dp))
-                        Text(
-                            text = stressLevel,
-                            style = TextStyle(color = ColorProvider(stressColor), fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                        )
+                // Stress + Readiness Row
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (hasReadiness) {
+                        Box(
+                            modifier = GlanceModifier
+                                .background(readinessColor.copy(alpha = 0.18f))
+                                .cornerRadius(12.dp)
+                                .padding(horizontal = 5.dp, vertical = 2.dp)
+                                .clickable(actionStartActivity(readinessIntent))
+                        ) {
+                            Text(
+                                text = "⚡ $readinessScore",
+                                style = TextStyle(color = ColorProvider(readinessColor), fontSize = 8.5.sp, fontWeight = FontWeight.Bold),
+                                maxLines = 1
+                            )
+                        }
+                        Spacer(modifier = GlanceModifier.width(4.dp))
+                    }
+                    Box(
+                        modifier = GlanceModifier
+                            .background(stressColor.copy(alpha = 0.15f))
+                            .cornerRadius(12.dp)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .clickable(actionStartActivity(stressIntent))
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(text = stressEmoji, style = TextStyle(fontSize = 9.sp))
+                            Spacer(modifier = GlanceModifier.width(3.dp))
+                            Text(
+                                text = "$stressScore",
+                                style = TextStyle(color = ColorProvider(stressColor), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            )
+                            Spacer(modifier = GlanceModifier.width(3.dp))
+                            Text(
+                                text = stressLevel,
+                                style = TextStyle(color = ColorProvider(stressColor), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            )
+                        }
                     }
                 }
             }
@@ -756,11 +836,15 @@ class DailyCombinedGlanceWidget : GlanceAppWidget() {
         stressLevel: String,
         stressEmoji: String,
         stressColor: Color,
+        hasReadiness: Boolean,
+        readinessScore: Int,
+        readinessColor: Color,
         tagdosFocus: String,
         sleepIntent: Intent,
         waterIntent: Intent,
         smokesIntent: Intent,
         stressIntent: Intent,
+        readinessIntent: Intent,
         moneyIntent: Intent,
         tagdosIntent: Intent
     ) {
@@ -804,6 +888,23 @@ class DailyCombinedGlanceWidget : GlanceAppWidget() {
                 }
 
                 Spacer(modifier = GlanceModifier.defaultWeight())
+
+                if (hasReadiness) {
+                    Box(
+                        modifier = GlanceModifier
+                            .background(readinessColor.copy(alpha = 0.20f))
+                            .cornerRadius(12.dp)
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                            .clickable(actionStartActivity(readinessIntent))
+                    ) {
+                        Text(
+                            text = "⚡ $readinessScore Readiness",
+                            style = TextStyle(color = ColorProvider(readinessColor), fontSize = 9.5.sp, fontWeight = FontWeight.Bold),
+                            maxLines = 1
+                        )
+                    }
+                    Spacer(modifier = GlanceModifier.width(8.dp))
+                }
 
                 Row(
                     modifier = GlanceModifier.clickable(actionStartActivity(moneyIntent)),

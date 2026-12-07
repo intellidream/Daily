@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.LocalFireDepartment
@@ -69,6 +70,7 @@ fun HealthDashboardCard(
     val currentStressScore by repository.currentStressScore.collectAsState()
     val currentStressLevel by repository.currentStressLevel.collectAsState()
     val stressAnalysis by repository.stressAnalysis.collectAsState()
+    val readinessAnalysis by repository.readinessAnalysis.collectAsState()
 
     val cardHeight = when (size) {
         DashboardWidgetSize.Small -> 155.dp
@@ -103,7 +105,8 @@ fun HealthDashboardCard(
                 primarySleep = primarySleep,
                 stressScore = currentStressScore,
                 stressLevel = currentStressLevel,
-                stressAnalysis = stressAnalysis
+                stressAnalysis = stressAnalysis,
+                readinessAnalysis = readinessAnalysis
             )
             DashboardWidgetSize.Tall -> TallHealthContent(
                 totalSteps = totalSteps,
@@ -111,7 +114,8 @@ fun HealthDashboardCard(
                 averageBpm = averageBpm,
                 latestBpm = latestBpm,
                 restingBpm = restingBpm,
-                primarySleep = primarySleep
+                primarySleep = primarySleep,
+                readinessAnalysis = readinessAnalysis
             )
             DashboardWidgetSize.Large -> LargeHealthContent(
                 totalSteps = totalSteps,
@@ -120,13 +124,44 @@ fun HealthDashboardCard(
                 latestBpm = latestBpm,
                 restingBpm = restingBpm,
                 primarySleep = primarySleep,
-                currentVitals = currentVitals
+                currentVitals = currentVitals,
+                readinessAnalysis = readinessAnalysis
             )
         }
     }
 }
 
 // MARK: - Small (1x1) Compact Vitals Glance
+
+@Composable
+private fun ReadinessHeaderBadge(
+    readiness: com.intellidream.daily.model.ReadinessSummary,
+    compact: Boolean
+) {
+    val badgeColor = Color(android.graphics.Color.parseColor(readiness.statusEnum.colorHex))
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(badgeColor.copy(alpha = 0.16f))
+            .padding(horizontal = if (compact) 6.dp else 8.dp, vertical = 2.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Bolt,
+            contentDescription = null,
+            tint = badgeColor,
+            modifier = Modifier.size(if (compact) 10.dp else 11.dp)
+        )
+        Text(
+            text = if (compact) "${readiness.score}" else "${readiness.score} Readiness",
+            fontSize = if (compact) 10.sp else 10.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = badgeColor,
+            maxLines = 1
+        )
+    }
+}
 
 @Composable
 private fun SmallHealthContent(
@@ -319,7 +354,8 @@ private fun WideHealthContent(
     primarySleep: com.intellidream.daily.model.SleepSession?,
     stressScore: Int,
     stressLevel: com.intellidream.daily.model.StressLevel,
-    stressAnalysis: com.intellidream.daily.model.StressAnalysisResult?
+    stressAnalysis: com.intellidream.daily.model.StressAnalysisResult?,
+    readinessAnalysis: com.intellidream.daily.model.ReadinessSummary? = null
 ) {
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -351,20 +387,28 @@ private fun WideHealthContent(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = "Open Hub",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = ThemeColors.accentPink
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = ThemeColors.accentPink,
-                    modifier = Modifier.size(12.dp)
-                )
+                if (readinessAnalysis != null && readinessAnalysis.hasData) {
+                    ReadinessHeaderBadge(readiness = readinessAnalysis, compact = false)
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = "Open Hub",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ThemeColors.accentPink
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = ThemeColors.accentPink,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
             }
         }
 
@@ -609,7 +653,8 @@ private fun TallHealthContent(
     averageBpm: Double,
     latestBpm: Double? = null,
     restingBpm: Double,
-    primarySleep: com.intellidream.daily.model.SleepSession?
+    primarySleep: com.intellidream.daily.model.SleepSession?,
+    readinessAnalysis: com.intellidream.daily.model.ReadinessSummary? = null
 ) {
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -639,12 +684,20 @@ private fun TallHealthContent(
                 )
             }
 
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = ThemeColors.accentPink,
-                modifier = Modifier.size(12.dp)
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (readinessAnalysis != null && readinessAnalysis.hasData) {
+                    ReadinessHeaderBadge(readiness = readinessAnalysis, compact = true)
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = ThemeColors.accentPink,
+                    modifier = Modifier.size(12.dp)
+                )
+            }
         }
 
         // Steps Section with Circular Ring
@@ -787,7 +840,8 @@ private fun LargeHealthContent(
     latestBpm: Double? = null,
     restingBpm: Double,
     primarySleep: com.intellidream.daily.model.SleepSession?,
-    currentVitals: Map<HealthMetricType, com.intellidream.daily.model.VitalMetricRecord>
+    currentVitals: Map<HealthMetricType, com.intellidream.daily.model.VitalMetricRecord>,
+    readinessAnalysis: com.intellidream.daily.model.ReadinessSummary? = null
 ) {
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -819,20 +873,28 @@ private fun LargeHealthContent(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = "Vitals Hub",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = ThemeColors.accentPink
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = ThemeColors.accentPink,
-                    modifier = Modifier.size(12.dp)
-                )
+                if (readinessAnalysis != null && readinessAnalysis.hasData) {
+                    ReadinessHeaderBadge(readiness = readinessAnalysis, compact = false)
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = "Vitals Hub",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ThemeColors.accentPink
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = ThemeColors.accentPink,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
             }
         }
 

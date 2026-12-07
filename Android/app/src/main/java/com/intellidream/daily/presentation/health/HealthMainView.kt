@@ -139,6 +139,7 @@ fun HealthMainView(
     val currentStressScore by repository.currentStressScore.collectAsState()
     val currentStressLevel by repository.currentStressLevel.collectAsState()
     val stressAnalysis by repository.stressAnalysis.collectAsState()
+    val readinessAnalysis by repository.readinessAnalysis.collectAsState()
     val intradayStress by repository.intradayStress.collectAsState()
     val stepsSourceDevice by repository.stepsSourceDevice.collectAsState()
     val configurableSources by repository.configurableSources.collectAsState()
@@ -313,16 +314,23 @@ fun HealthMainView(
                                 hourlySteps = hourlySteps,
                                 primarySleep = primarySleep,
                                 stressAnalysis = stressAnalysis,
+                                readinessAnalysis = readinessAnalysis,
                                 currentStressScore = currentStressScore,
                                 currentStressLevel = currentStressLevel,
                                 currentVitals = currentVitals,
+                                onOpenReadinessStudio = { repository.setActiveSubTab(HealthSubTab.READINESS) },
                                 onOpenSleepStudio = { repository.setActiveSubTab(HealthSubTab.SLEEP) },
                                 onOpenStressStudio = { repository.setActiveSubTab(HealthSubTab.STRESS) }
+                            )
+
+                            HealthSubTab.READINESS -> ReadinessStudioView(
+                                readiness = readinessAnalysis
                             )
 
                             HealthSubTab.SLEEP -> SleepStudioView(
                                 session = primarySleep,
                                 verdict = sleepVerdict,
+                                readinessOverride = readinessAnalysis?.takeIf { it.hasData }?.score,
                                 aiContext = sleepAIContext,
                                 tips = sleepTips,
                                 daytimeNaps = daytimeNaps
@@ -872,8 +880,11 @@ private fun SubTabSwitcher(
             ) {
                 Text(
                     text = tab.shortTitle,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                     color = if (isSelected) Color.White else Color.White.copy(alpha = 0.6f)
                 )
             }
@@ -893,9 +904,11 @@ private fun OverviewSection(
     hourlySteps: List<com.intellidream.daily.model.HourlyStepBucket>,
     primarySleep: SleepSession?,
     stressAnalysis: StressAnalysisResult?,
+    readinessAnalysis: com.intellidream.daily.model.ReadinessSummary? = null,
     currentStressScore: Int,
     currentStressLevel: StressLevel,
     currentVitals: Map<HealthMetricType, com.intellidream.daily.model.VitalMetricRecord>,
+    onOpenReadinessStudio: () -> Unit = {},
     onOpenSleepStudio: () -> Unit,
     onOpenStressStudio: () -> Unit
 ) {
@@ -914,6 +927,12 @@ private fun OverviewSection(
             totalSteps = totalSteps,
             hourlySteps = hourlySteps,
             sourceDevice = stepsSourceDevice
+        )
+
+        // Clinical Readiness Preview Card (Tap opens Readiness Studio)
+        ReadinessOverviewPreviewCard(
+            analysis = readinessAnalysis,
+            onClick = onOpenReadinessStudio
         )
 
         // Sleep Preview Card (Tap opens Sleep Studio)
@@ -1065,6 +1084,124 @@ private fun ActivityHeroCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ReadinessOverviewPreviewCard(
+    analysis: com.intellidream.daily.model.ReadinessSummary?,
+    onClick: () -> Unit
+) {
+    val hasData = analysis?.hasData == true
+    val score = analysis?.score ?: 0
+    val statusColor = remember(analysis?.statusEnum?.colorHex, hasData) {
+        if (hasData && analysis != null) {
+            runCatching { Color(android.graphics.Color.parseColor(analysis.statusEnum.colorHex)) }
+                .getOrDefault(ThemeColors.accentCyan)
+        } else {
+            ThemeColors.fgMutedDark
+        }
+    }
+
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 18.dp,
+        padding = 16.dp,
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier.size(44.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(
+                        progress = { 1f },
+                        modifier = Modifier.fillMaxSize(),
+                        color = Color.White.copy(alpha = 0.08f),
+                        strokeWidth = 4.dp
+                    )
+                    if (hasData) {
+                        CircularProgressIndicator(
+                            progress = { (score.toFloat() / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxSize(),
+                            color = statusColor,
+                            strokeWidth = 4.dp,
+                            strokeCap = StrokeCap.Round
+                        )
+                    }
+                    Text(
+                        text = if (hasData) "$score" else "--",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (hasData) Color.White else ThemeColors.fgMutedDark
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "CLINICAL READINESS",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = statusColor
+                        )
+                        if (hasData && !analysis?.primarySourceDevice.isNullOrEmpty()) {
+                            DeviceOriginBadge(device = analysis!!.primarySourceDevice!!, compact = true)
+                        }
+                    }
+                    if (hasData && analysis != null) {
+                        Text(
+                            text = "${analysis.status} • ${analysis.headline}",
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val rec = if (analysis.pillars.recovery.hasData) "${analysis.pillars.recovery.score}" else "--"
+                        val slp = if (analysis.pillars.sleep.hasData) "${analysis.pillars.sleep.score}" else "--"
+                        val body = if (analysis.pillars.bodyBalance.hasData) "${analysis.pillars.bodyBalance.score}" else "--"
+                        Text(
+                            text = "Rec $rec • Slp $slp • Body $body",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = ThemeColors.fgMutedDark
+                        )
+                    } else {
+                        Text(
+                            text = "Calibrating",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "Tap to inspect Recovery, Sleep & Body Balance",
+                            fontSize = 11.5.sp,
+                            color = ThemeColors.fgMutedDark
+                        )
+                    }
+                }
+            }
+
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = ThemeColors.fgMutedDark,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }

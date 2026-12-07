@@ -222,6 +222,40 @@
                                 </StackPanel>
                             </Border>
 
+                            <!-- READINESS STUDIO PREVIEW CARD -->
+                            <Border Background="{ThemeResource LayerOnAccentAcrylicFillColorDefaultBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="16" Tapped="ReadinessPreview_Tapped">
+                                <Grid ColumnSpacing="14">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <Border Width="56" Height="56" CornerRadius="28" Background="{x:Bind ReadinessBadgeBackgroundBrush, Mode=OneWay}" BorderBrush="{x:Bind ReadinessScoreBrush, Mode=OneWay}" BorderThickness="2" VerticalAlignment="Center">
+                                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                            <TextBlock Text="{x:Bind ReadinessScoreText, Mode=OneWay}" FontSize="17" FontWeight="Bold" Foreground="{x:Bind ReadinessScoreBrush, Mode=OneWay}" HorizontalAlignment="Center" />
+                                            <TextBlock Text="READY" FontSize="8" Opacity="0.65" HorizontalAlignment="Center" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="Readiness Studio" FontSize="15" FontWeight="SemiBold" />
+                                            <FontIcon Glyph="&#xE76C;" FontFamily="Segoe Fluent Icons" FontSize="10" Foreground="{ThemeResource AppFgMutedColorBrush}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <TextBlock Text="{x:Bind ReadinessVerdictHeadlineText, Mode=OneWay}" FontSize="12" Foreground="{x:Bind ReadinessScoreBrush, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{x:Bind ReadinessPillarSummaryText, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource AppFgMutedColorBrush}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="4">
+                                        <Border Background="{x:Bind ReadinessBadgeBackgroundBrush, Mode=OneWay}" BorderBrush="{x:Bind ReadinessScoreBrush, Mode=OneWay}" BorderThickness="1" CornerRadius="10" Padding="10,4" HorizontalAlignment="Right">
+                                            <TextBlock Text="{x:Bind ReadinessStatusText, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Foreground="{x:Bind ReadinessScoreBrush, Mode=OneWay}" />
+                                        </Border>
+                                        <TextBlock Text="{x:Bind ReadinessSignalsText, Mode=OneWay}" FontSize="10" Foreground="{ThemeResource AppFgMutedColorBrush}" HorizontalAlignment="Right" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
                             <!-- QUICK PREVIEWS: SLEEP & STRESS STUDIOS -->
                             <Grid ColumnSpacing="14">
                                 <Grid.ColumnDefinitions>
@@ -401,7 +435,225 @@
                 </PivotItem>
 
                 <!-- ========================================== -->
-                <!-- TAB 1: SLEEP STUDIO                       -->
+                <!-- TAB 1: READINESS STUDIO                   -->
+                <!-- ========================================== -->
+                <PivotItem Header="Readiness">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="16" Padding="0,8,12,24">
+
+                            <!-- HERO READINESS CARD -->
+                            <Border Background="{ThemeResource LayerOnAccentAcrylicFillColorDefaultBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="20">
+                                <Grid ColumnSpacing="20">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+                                        <Border Width="112" Height="112" CornerRadius="56" Background="{x:Bind ReadinessBadgeBackgroundBrush, Mode=OneWay}" BorderBrush="{x:Bind ReadinessScoreBrush, Mode=OneWay}" BorderThickness="6">
+                                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                <TextBlock Text="{x:Bind ReadinessScoreText, Mode=OneWay}" FontSize="36" FontWeight="Bold" Foreground="{x:Bind ReadinessScoreBrush, Mode=OneWay}" HorizontalAlignment="Center" />
+                                                <TextBlock Text="READINESS" FontSize="9" FontWeight="SemiBold" Opacity="0.65" HorizontalAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Background="{x:Bind ReadinessBadgeBackgroundBrush, Mode=OneWay}" BorderBrush="{x:Bind ReadinessScoreBrush, Mode=OneWay}" BorderThickness="1" CornerRadius="10" Padding="10,3" HorizontalAlignment="Center">
+                                            <TextBlock Text="{x:Bind ReadinessStatusText, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Foreground="{x:Bind ReadinessScoreBrush, Mode=OneWay}" />
+                                        </Border>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon Glyph="&#xE945;" FontFamily="Segoe Fluent Icons" FontSize="15" Foreground="{x:Bind ReadinessScoreBrush, Mode=OneWay}" />
+                                            <TextBlock Text="Clinical Readiness" FontSize="16" FontWeight="SemiBold" />
+                                        </StackPanel>
+                                        <TextBlock Text="{x:Bind ReadinessVerdictHeadlineText, Mode=OneWay}" FontSize="14" FontWeight="SemiBold" Foreground="{x:Bind ReadinessScoreBrush, Mode=OneWay}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{x:Bind ReadinessVerdictNarrativeText, Mode=OneWay}" FontSize="13" Foreground="{ThemeResource AppFgColorBrush}" TextWrapping="Wrap" LineHeight="19" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0">
+                                            <Border Background="{ThemeResource AppGlassColorBrush}" CornerRadius="8" Padding="8,4">
+                                                <TextBlock Text="{x:Bind ReadinessSignalsText, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource AppFgMutedColorBrush}" />
+                                            </Border>
+                                            <Border Background="#28FF453A" BorderBrush="#66FF453A" BorderThickness="1" CornerRadius="8" Padding="8,4" Visibility="{x:Bind ReadinessTempCapVisibility, Mode=OneWay}">
+                                                <TextBlock Text="Elevated Skin Temp Cap Active" FontSize="11" FontWeight="SemiBold" Foreground="#FF453A" />
+                                            </Border>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <!-- 3 PILLARS OVERVIEW GRID -->
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Pillar 1: Recovery -->
+                                <Border Grid.Column="0" Background="{ThemeResource LayerOnAccentAcrylicFillColorDefaultBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="14" Padding="14">
+                                    <StackPanel Spacing="6">
+                                        <Grid>
+                                            <TextBlock Text="RECOVERY" FontSize="10" FontWeight="SemiBold" Foreground="{ThemeResource AppFgMutedColorBrush}" />
+                                            <TextBlock Text="40%" FontSize="10" Foreground="{ThemeResource AppFgMutedColorBrush}" HorizontalAlignment="Right" />
+                                        </Grid>
+                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <TextBlock Text="{x:Bind ReadinessRecoveryScoreText, Mode=OneWay}" FontSize="24" FontWeight="Bold" Foreground="{x:Bind ReadinessRecoveryBrush, Mode=OneWay}" />
+                                            <TextBlock Text="{x:Bind ReadinessRecoveryStatusText, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Foreground="{x:Bind ReadinessRecoveryBrush, Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+                                        </StackPanel>
+                                        <ProgressBar Value="{x:Bind ReadinessRecoveryValue, Mode=OneWay}" Maximum="100" Foreground="{x:Bind ReadinessRecoveryBrush, Mode=OneWay}" Background="#1FFFFFFF" Height="5" CornerRadius="3" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Pillar 2: Sleep -->
+                                <Border Grid.Column="1" Background="{ThemeResource LayerOnAccentAcrylicFillColorDefaultBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="14" Padding="14">
+                                    <StackPanel Spacing="6">
+                                        <Grid>
+                                            <TextBlock Text="SLEEP" FontSize="10" FontWeight="SemiBold" Foreground="{ThemeResource AppFgMutedColorBrush}" />
+                                            <TextBlock Text="35%" FontSize="10" Foreground="{ThemeResource AppFgMutedColorBrush}" HorizontalAlignment="Right" />
+                                        </Grid>
+                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <TextBlock Text="{x:Bind ReadinessSleepScoreText, Mode=OneWay}" FontSize="24" FontWeight="Bold" Foreground="{x:Bind ReadinessSleepBrush, Mode=OneWay}" />
+                                            <TextBlock Text="{x:Bind ReadinessSleepStatusText, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Foreground="{x:Bind ReadinessSleepBrush, Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+                                        </StackPanel>
+                                        <ProgressBar Value="{x:Bind ReadinessSleepValue, Mode=OneWay}" Maximum="100" Foreground="{x:Bind ReadinessSleepBrush, Mode=OneWay}" Background="#1FFFFFFF" Height="5" CornerRadius="3" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Pillar 3: Body Balance -->
+                                <Border Grid.Column="2" Background="{ThemeResource LayerOnAccentAcrylicFillColorDefaultBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="14" Padding="14">
+                                    <StackPanel Spacing="6">
+                                        <Grid>
+                                            <TextBlock Text="BODY BALANCE" FontSize="10" FontWeight="SemiBold" Foreground="{ThemeResource AppFgMutedColorBrush}" />
+                                            <TextBlock Text="25%" FontSize="10" Foreground="{ThemeResource AppFgMutedColorBrush}" HorizontalAlignment="Right" />
+                                        </Grid>
+                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <TextBlock Text="{x:Bind ReadinessBodyScoreText, Mode=OneWay}" FontSize="24" FontWeight="Bold" Foreground="{x:Bind ReadinessBodyBrush, Mode=OneWay}" />
+                                            <TextBlock Text="{x:Bind ReadinessBodyStatusText, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Foreground="{x:Bind ReadinessBodyBrush, Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+                                        </StackPanel>
+                                        <ProgressBar Value="{x:Bind ReadinessBodyValue, Mode=OneWay}" Maximum="100" Foreground="{x:Bind ReadinessBodyBrush, Mode=OneWay}" Background="#1FFFFFFF" Height="5" CornerRadius="3" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+
+                            <!-- RECOVERY CONTRIBUTORS -->
+                            <Border Background="{ThemeResource LayerOnAccentAcrylicFillColorDefaultBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="16">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Text="Recovery Contributors" FontSize="15" FontWeight="SemiBold" />
+                                    <ItemsControl ItemsSource="{x:Bind RecoveryContributors, Mode=OneWay}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="local:ReadinessContributorDisplayItem">
+                                                <Border Background="{ThemeResource AppGlassColorBrush}" CornerRadius="10" Padding="12,10" Margin="0,0,0,8" Opacity="{x:Bind CardOpacity}">
+                                                    <StackPanel Spacing="6">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                                <TextBlock Text="{x:Bind Title}" FontSize="13" FontWeight="SemiBold" />
+                                                                <TextBlock Text="{x:Bind WeightLabel}" FontSize="11" Foreground="{ThemeResource AppFgMutedColorBrush}" VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                                                <TextBlock Text="{x:Bind FormattedValue}" FontSize="13" FontWeight="Bold" />
+                                                                <Border Background="{x:Bind BadgeBackgroundBrush}" CornerRadius="8" Padding="8,2">
+                                                                    <TextBlock Text="{x:Bind StatusText}" FontSize="11" FontWeight="SemiBold" Foreground="{x:Bind AccentBrush}" />
+                                                                </Border>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                        <ProgressBar Value="{x:Bind ScoreBarValue}" Maximum="100" Foreground="{x:Bind AccentBrush}" Background="#1FFFFFFF" Height="4" CornerRadius="2" />
+                                                        <Grid>
+                                                            <TextBlock Text="{x:Bind SubtitleText}" FontSize="11" Foreground="{ThemeResource AppFgMutedColorBrush}" />
+                                                            <TextBlock Text="{x:Bind DeltaText}" FontSize="11" Foreground="{ThemeResource AppFgMutedColorBrush}" HorizontalAlignment="Right" />
+                                                        </Grid>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- SLEEP CONTRIBUTORS -->
+                            <Border Background="{ThemeResource LayerOnAccentAcrylicFillColorDefaultBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="16">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Text="Sleep Architecture Contributors" FontSize="15" FontWeight="SemiBold" />
+                                    <ItemsControl ItemsSource="{x:Bind SleepContributors, Mode=OneWay}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="local:ReadinessContributorDisplayItem">
+                                                <Border Background="{ThemeResource AppGlassColorBrush}" CornerRadius="10" Padding="12,10" Margin="0,0,0,8" Opacity="{x:Bind CardOpacity}">
+                                                    <StackPanel Spacing="6">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                                <TextBlock Text="{x:Bind Title}" FontSize="13" FontWeight="SemiBold" />
+                                                                <TextBlock Text="{x:Bind WeightLabel}" FontSize="11" Foreground="{ThemeResource AppFgMutedColorBrush}" VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                                                <TextBlock Text="{x:Bind FormattedValue}" FontSize="13" FontWeight="Bold" />
+                                                                <Border Background="{x:Bind BadgeBackgroundBrush}" CornerRadius="8" Padding="8,2">
+                                                                    <TextBlock Text="{x:Bind StatusText}" FontSize="11" FontWeight="SemiBold" Foreground="{x:Bind AccentBrush}" />
+                                                                </Border>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                        <ProgressBar Value="{x:Bind ScoreBarValue}" Maximum="100" Foreground="{x:Bind AccentBrush}" Background="#1FFFFFFF" Height="4" CornerRadius="2" />
+                                                        <Grid>
+                                                            <TextBlock Text="{x:Bind SubtitleText}" FontSize="11" Foreground="{ThemeResource AppFgMutedColorBrush}" />
+                                                            <TextBlock Text="{x:Bind DeltaText}" FontSize="11" Foreground="{ThemeResource AppFgMutedColorBrush}" HorizontalAlignment="Right" />
+                                                        </Grid>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- BODY BALANCE CONTRIBUTORS -->
+                            <Border Background="{ThemeResource LayerOnAccentAcrylicFillColorDefaultBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="16">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Text="Body Balance &amp; Stress Contributors" FontSize="15" FontWeight="SemiBold" />
+                                    <ItemsControl ItemsSource="{x:Bind BodyContributors, Mode=OneWay}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="local:ReadinessContributorDisplayItem">
+                                                <Border Background="{ThemeResource AppGlassColorBrush}" CornerRadius="10" Padding="12,10" Margin="0,0,0,8" Opacity="{x:Bind CardOpacity}">
+                                                    <StackPanel Spacing="6">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                                <TextBlock Text="{x:Bind Title}" FontSize="13" FontWeight="SemiBold" />
+                                                                <TextBlock Text="{x:Bind WeightLabel}" FontSize="11" Foreground="{ThemeResource AppFgMutedColorBrush}" VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                                                <TextBlock Text="{x:Bind FormattedValue}" FontSize="13" FontWeight="Bold" />
+                                                                <Border Background="{x:Bind BadgeBackgroundBrush}" CornerRadius="8" Padding="8,2">
+                                                                    <TextBlock Text="{x:Bind StatusText}" FontSize="11" FontWeight="SemiBold" Foreground="{x:Bind AccentBrush}" />
+                                                                </Border>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                        <ProgressBar Value="{x:Bind ScoreBarValue}" Maximum="100" Foreground="{x:Bind AccentBrush}" Background="#1FFFFFFF" Height="4" CornerRadius="2" />
+                                                        <Grid>
+                                                            <TextBlock Text="{x:Bind SubtitleText}" FontSize="11" Foreground="{ThemeResource AppFgMutedColorBrush}" />
+                                                            <TextBlock Text="{x:Bind DeltaText}" FontSize="11" Foreground="{ThemeResource AppFgMutedColorBrush}" HorizontalAlignment="Right" />
+                                                        </Grid>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                        </StackPanel>
+                    </ScrollViewer>
+                </PivotItem>
+
+                <!-- ========================================== -->
+                <!-- TAB 2: SLEEP STUDIO                       -->
                 <!-- ========================================== -->
                 <PivotItem Header="Sleep Studio">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -996,11 +1248,53 @@
                 </PivotItem>
 
                 <!-- ========================================== -->
-                <!-- TAB 4: TRENDS                             -->
+                <!-- TAB 5: TRENDS                             -->
                 <!-- ========================================== -->
                 <PivotItem Header="Trends">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel Spacing="16" Padding="0,8,12,20">
+
+                            <!-- READINESS 7-DAY TREND CARD -->
+                            <Border Background="{ThemeResource LayerOnAccentAcrylicFillColorDefaultBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="16">
+                                <StackPanel Spacing="10">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon Glyph="&#xE945;" FontFamily="Segoe Fluent Icons" FontSize="15" Foreground="#34C759" />
+                                        <TextBlock Text="Readiness Score (7-Day)" FontSize="15" FontWeight="SemiBold" />
+                                    </StackPanel>
+
+                                    <chart:SfCartesianChart Height="150">
+                                        <chart:SfCartesianChart.XAxes>
+                                            <chart:CategoryAxis ShowMajorGridLines="False" />
+                                        </chart:SfCartesianChart.XAxes>
+                                        <chart:SfCartesianChart.YAxes>
+                                            <chart:NumericalAxis Minimum="0" Maximum="100" ShowMajorGridLines="True" />
+                                        </chart:SfCartesianChart.YAxes>
+                                        <chart:ColumnSeries ItemsSource="{x:Bind ReadinessHistory, Mode=OneWay}" XBindingPath="Label" YBindingPath="Value" Fill="#34C759" />
+                                    </chart:SfCartesianChart>
+
+                                    <Border Background="{ThemeResource AppGlassColorBrush}" CornerRadius="8" Padding="12,8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" HorizontalAlignment="Center">
+                                                <TextBlock Text="AVG SCORE" FontSize="9" Foreground="{ThemeResource AppFgMutedColorBrush}" HorizontalAlignment="Center" />
+                                                <TextBlock Text="{x:Bind ReadinessAvgText, Mode=OneWay}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" HorizontalAlignment="Center">
+                                                <TextBlock Text="PEAK" FontSize="9" Foreground="{ThemeResource AppFgMutedColorBrush}" HorizontalAlignment="Center" />
+                                                <TextBlock Text="{x:Bind ReadinessMaxText, Mode=OneWay}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" HorizontalAlignment="Center">
+                                                <TextBlock Text="LOW" FontSize="9" Foreground="{ThemeResource AppFgMutedColorBrush}" HorizontalAlignment="Center" />
+                                                <TextBlock Text="{x:Bind ReadinessMinText, Mode=OneWay}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
 
                             <!-- STEPS 7-DAY TREND CARD -->
                             <Border Background="{ThemeResource LayerOnAccentAcrylicFillColorDefaultBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="16">

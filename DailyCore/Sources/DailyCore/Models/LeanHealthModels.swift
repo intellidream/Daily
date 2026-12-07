@@ -458,6 +458,7 @@ public struct HealthDailySummaryScalarRow: Codable, Hashable, Sendable {
     public let hrvRmssd: Double?
     public let weight: Double?
     public let spo2: Double?
+    public let readinessScore: Int?
     
     enum CodingKeys: String, CodingKey {
         case localDate = "local_date"
@@ -471,5 +472,6 @@ public struct HealthDailySummaryScalarRow: Codable, Hashable, Sendable {
         case hrvRmssd = "hrv_rmssd"
         case weight
         case spo2
+        case readinessScore = "readiness_score"
     }
 }

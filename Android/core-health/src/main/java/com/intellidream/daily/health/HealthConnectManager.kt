@@ -9,7 +9,9 @@ import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.HydrationRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
+import androidx.health.connect.client.records.RespiratoryRateRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
+import androidx.health.connect.client.records.SkinTemperatureRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.request.ReadRecordsRequest
@@ -549,6 +551,52 @@ class HealthConnectManager(private val context: Context) {
                     semantics = "interval_delta",
                     overrideLocalDate = targetDateStr
                 )?.let { telemetry.add(it) }
+            }
+
+            // 9. Optional non-blocking Respiratory Rate & Skin Temperature (only if already granted)
+            val grantedPerms = runCatching { client.permissionController.getGrantedPermissions() }.getOrDefault(emptySet())
+            if (grantedPerms.contains(HealthPermission.getReadPermission(RespiratoryRateRecord::class))) {
+                runCatching {
+                    val rrResponse = client.readRecords(
+                        ReadRecordsRequest(recordType = RespiratoryRateRecord::class, timeRangeFilter = daytimeFilter)
+                    )
+                    for (record in rrResponse.records) {
+                        buildRecord(
+                            type = "respiratory_rate",
+                            value = record.rate,
+                            unit = "br/min",
+                            startTime = record.time.toEpochMilli(),
+                            endTime = record.time.toEpochMilli(),
+                            rawPackage = record.metadata.dataOrigin.packageName,
+                            extId = record.metadata.id,
+                            semantics = "spot",
+                            overrideLocalDate = targetDateStr
+                        )?.let { telemetry.add(it) }
+                    }
+                }
+            }
+            if (grantedPerms.contains(HealthPermission.getReadPermission(SkinTemperatureRecord::class))) {
+                runCatching {
+                    val tempResponse = client.readRecords(
+                        ReadRecordsRequest(recordType = SkinTemperatureRecord::class, timeRangeFilter = daytimeFilter)
+                    )
+                    for (record in tempResponse.records) {
+                        val deltaVal = record.deltas.lastOrNull()?.delta?.inCelsius
+                        val absVal = record.baseline?.inCelsius
+                        val tempCelsius = deltaVal ?: absVal ?: continue
+                        buildRecord(
+                            type = "body_temperature",
+                            value = tempCelsius,
+                            unit = "°C",
+                            startTime = record.startTime.toEpochMilli(),
+                            endTime = record.endTime.toEpochMilli(),
+                            rawPackage = record.metadata.dataOrigin.packageName,
+                            extId = record.metadata.id,
+                            semantics = "spot",
+                            overrideLocalDate = targetDateStr
+                        )?.let { telemetry.add(it) }
+                    }
+                }
             }
         } catch (e: Exception) {
             android.util.Log.w("HealthConnectManager", "Error querying Health Connect records", e)

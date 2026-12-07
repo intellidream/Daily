@@ -11,6 +11,7 @@ struct DailyWidgetsBundle: WidgetBundle {
         SleepWidget()
         TagdosWidget()
         StressWidget()
+        ReadinessWidget()
         CosmosWidget()
         WeatherWidget()
     }

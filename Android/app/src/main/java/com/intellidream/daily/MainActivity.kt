@@ -391,6 +391,7 @@ class MainActivity : ComponentActivity() {
                     "bubbles" -> com.intellidream.daily.glance.DailyBubblesGlanceReceiver::class.java
                     "sleep" -> com.intellidream.daily.glance.DailySleepGlanceReceiver::class.java
                     "stress" -> com.intellidream.daily.glance.DailyStressGlanceReceiver::class.java
+                    "readiness" -> com.intellidream.daily.glance.DailyReadinessGlanceReceiver::class.java
                     "money" -> com.intellidream.daily.glance.DailyMoneyGlanceReceiver::class.java
                     "tagdos" -> com.intellidream.daily.glance.DailyTagdosGlanceReceiver::class.java
                     "cosmos" -> com.intellidream.daily.glance.DailyCosmosGlanceReceiver::class.java
@@ -479,9 +480,11 @@ class MainActivity : ComponentActivity() {
                             habitsRepository.switchHabit(com.intellidream.daily.model.HabitType.WATER)
                         }
                     }
-                    host.contains("health") || path.contains("sleep") || path.contains("stress") -> {
+                    host.contains("health") || path.contains("readiness") || path.contains("sleep") || path.contains("stress") -> {
                         selectedTab = NavigationTab.Health
-                        if (path.contains("sleep")) {
+                        if (path.contains("readiness")) {
+                            healthRepository.setActiveSubTab(com.intellidream.daily.model.HealthSubTab.READINESS)
+                        } else if (path.contains("sleep")) {
                             healthRepository.setActiveSubTab(com.intellidream.daily.model.HealthSubTab.SLEEP)
                         } else if (path.contains("stress")) {
                             healthRepository.setActiveSubTab(com.intellidream.daily.model.HealthSubTab.STRESS)
@@ -534,6 +537,7 @@ class MainActivity : ComponentActivity() {
 
             intent.getStringExtra(EXTRA_HEALTH_SUBTAB)?.let { sub ->
                 when (sub) {
+                    "readiness" -> healthRepository.setActiveSubTab(com.intellidream.daily.model.HealthSubTab.READINESS)
                     "stress" -> healthRepository.setActiveSubTab(com.intellidream.daily.model.HealthSubTab.STRESS)
                     "sleep" -> healthRepository.setActiveSubTab(com.intellidream.daily.model.HealthSubTab.SLEEP)
                     "vitals" -> healthRepository.setActiveSubTab(com.intellidream.daily.model.HealthSubTab.VITALS)

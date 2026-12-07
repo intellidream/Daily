@@ -1122,9 +1122,12 @@ public struct DailyFoldableCompanionPane: View {
                     nocturnalHrvMs: nil
                 )
                 let tipStrings = analysis.tips.map { "\($0.title): \($0.advice)" }
+                let displayReadiness = (healthService.readinessAnalysis?.hasData == true)
+                    ? healthService.readinessAnalysis!.score
+                    : analysis.verdict.readinessScore
                 return CoPilotInlineTurn(
                     question: topic.fullQuestion,
-                    headline: "\(analysis.verdict.status.displayName) • Readiness \(analysis.verdict.readinessScore)%",
+                    headline: "\(analysis.verdict.status.displayName) • Readiness \(displayReadiness)%",
                     body: analysis.verdict.narrative,
                     highlights: [
                         "Physical Repair: \(analysis.verdict.physicalRepairRating) • Cognitive Restore: \(analysis.verdict.cognitiveRestoreRating)",

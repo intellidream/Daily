@@ -70,6 +70,7 @@ import com.intellidream.daily.model.SleepStageType
 fun SleepStudioView(
     session: SleepSession?,
     verdict: SleepRecoveryVerdict?,
+    readinessOverride: Int? = null,
     aiContext: SleepAIContext?,
     tips: List<SleepActionableTip>,
     daytimeNaps: List<NapSession>,
@@ -122,7 +123,7 @@ fun SleepStudioView(
 
             // 2. Recovery Verdict & Readiness Card
             if (verdict != null) {
-                SleepVerdictCard(verdict = verdict)
+                SleepVerdictCard(verdict = verdict, readinessOverride = readinessOverride)
             }
 
             // 3. AI Sleep Intelligence Companion Card

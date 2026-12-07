@@ -740,6 +740,7 @@ namespace Daily_WinUI.DesktopWidgets
                 DesktopWidgetType.TagDos => 3,   // TagDos Hub
                 DesktopWidgetType.Sleep => 4,    // Health Hub
                 DesktopWidgetType.Stress => 4,   // Health Hub
+                DesktopWidgetType.Readiness => 4,// Health Hub
                 DesktopWidgetType.Bubbles => 5,  // Habits Hub (Hydration)
                 DesktopWidgetType.Smokes => 5,   // Habits Hub (Smokes)
                 DesktopWidgetType.Weather => 6,  // Weather Hub
@@ -750,10 +751,17 @@ namespace Daily_WinUI.DesktopWidgets
 #if !WIDGETS_HOST
             if (App.Current?.MainWindow is MainWindow mw)
             {
+                string? subTab = Model.Type switch
+                {
+                    DesktopWidgetType.Readiness => "Readiness",
+                    DesktopWidgetType.Sleep => "Sleep",
+                    DesktopWidgetType.Stress => "Stress",
+                    _ => null
+                };
                 mw.DispatcherQueue.TryEnqueue(() =>
                 {
                     mw.ShowAndActivate();
-                    mw.NavigateToTab(tabIndex);
+                    mw.NavigateToTab(tabIndex, subTab);
                 });
                 return;
             }

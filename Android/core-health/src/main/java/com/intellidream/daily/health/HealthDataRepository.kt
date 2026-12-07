@@ -28,6 +28,7 @@ import com.intellidream.daily.model.HourlyStepBucket
 import com.intellidream.daily.model.IntradayHeartRatePoint
 import com.intellidream.daily.model.MonkeyMood
 import com.intellidream.daily.model.NapSession
+import com.intellidream.daily.model.ReadinessSummary
 import com.intellidream.daily.model.SleepAIContext
 import com.intellidream.daily.model.SleepActionableTip
 import com.intellidream.daily.model.SleepRecoveryVerdict
@@ -62,6 +63,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlin.math.roundToInt
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -256,6 +258,9 @@ class HealthDataRepository(
 
     private val _stressAnalysis = MutableStateFlow<StressAnalysisResult?>(null)
     val stressAnalysis: StateFlow<StressAnalysisResult?> = _stressAnalysis.asStateFlow()
+
+    private val _readinessAnalysis = MutableStateFlow<ReadinessSummary?>(null)
+    val readinessAnalysis: StateFlow<ReadinessSummary?> = _readinessAnalysis.asStateFlow()
 
     var onHealthSummaryUpdated: (() -> Unit)? = null
 
@@ -1580,6 +1585,7 @@ class HealthDataRepository(
         applyLeanSleepSessions(cachedLeanSleepSessions)
         applyLeanIntradayHeartRate(cachedLeanIntradayHeartRate, _selectedDate.value)
         recalculateStressForCurrentDevice()
+        recalculateReadinessForCurrentDevice()
     }
 
     private fun recalculateStressForCurrentDevice() {
@@ -1705,6 +1711,125 @@ class HealthDataRepository(
         _currentStressLevel.value = StressLevel.CALM
         vitalsMap.remove(HealthMetricType.STRESS)
         _currentVitals.value = vitalsMap
+    }
+
+    /**
+     * Evaluates Clinical Readiness (3 pillars / 10 contributors) for the selected date & active device filter.
+     * Reuses already-loaded trends/cache (zero extra Supabase network requests).
+     */
+    private fun recalculateReadinessForCurrentDevice() {
+        val filter = _selectedDeviceFilter.value
+        val canonFilter = filter?.takeIf { it.isNotEmpty() }?.let { DeviceSource.from(it).displayName }
+        val targetKey = isoDateFormatter.format(Date(_selectedDate.value))
+        val vitalsMap = _currentVitals.value
+
+        val srvReadiness = _canonicalSummary.value?.readiness
+        if (canonFilter == null && srvReadiness != null && srvReadiness.hasData) {
+            _readinessAnalysis.value = srvReadiness
+            return
+        }
+
+        val recentSleepSecs = mutableListOf<Double>()
+        val hrvSdnnHist = mutableListOf<Double>()
+        val hrvRmssdHist = mutableListOf<Double>()
+        val rhrHist = mutableListOf<Double>()
+        val tempHist = mutableListOf<Double>()
+        val respHist = mutableListOf<Double>()
+        val spo2Hist = mutableListOf<Double>()
+
+        trendsRemoteCache?.let { cached ->
+            for (s in cached.sleep) {
+                if (s.localDate < targetKey && s.durationSeconds > 0) {
+                    if (canonFilter != null && DeviceSource.from(s.sourceDeviceKey).displayName != canonFilter) continue
+                    recentSleepSecs.add(s.durationSeconds.toDouble())
+                }
+            }
+            for (v in cached.vitals) {
+                if (v.localDate < targetKey) {
+                    if (canonFilter != null && DeviceSource.from(v.sourceDeviceKey).displayName != canonFilter) continue
+                    v.hrvSdnnNightly?.takeIf { it > 0.0 && it <= 120.0 }?.let { hrvSdnnHist.add(it) }
+                    v.hrvRmssdNightly?.takeIf { it >= 35.0 }?.let { hrvRmssdHist.add(it) }
+                    v.restingHeartRate?.takeIf { it in 40..95 }?.let { rhrHist.add(it.toDouble()) }
+                    v.skinTempCelsius?.takeIf { it.isFinite() }?.let { tempHist.add(it) }
+                    v.respiratoryRate?.takeIf { it in 6.0..35.0 }?.let { respHist.add(it) }
+                    v.spo2?.takeIf { it in 85.0..100.0 }?.let { spo2Hist.add(it) }
+                }
+            }
+            if (recentSleepSecs.isEmpty() && canonFilter == null) {
+                for (r in cached.summaries) {
+                    if (r.localDate < targetKey) {
+                        r.sleepAsleepS?.takeIf { it > 0 }?.let { recentSleepSecs.add(it.toDouble()) }
+                    }
+                }
+            }
+        }
+        if (recentSleepSecs.isEmpty()) {
+            _historicalTrends.value[HealthMetricType.SLEEP_DURATION]?.forEach { pt ->
+                if (!isSameDay(pt.date, _selectedDate.value) && pt.value > 0.0) {
+                    recentSleepSecs.add(pt.value * 60.0)
+                }
+            }
+        }
+
+        val hasSdnn = (vitalsMap[HealthMetricType.HRV_SDNN]?.value ?: 0.0) > 0.0
+        val hasRmssd = !hasSdnn && (vitalsMap[HealthMetricType.HRV_RMSSD]?.value ?: 0.0) > 0.0
+        val hrvVal = when {
+            hasSdnn -> vitalsMap[HealthMetricType.HRV_SDNN]?.value
+            hasRmssd -> vitalsMap[HealthMetricType.HRV_RMSSD]?.value
+            else -> null
+        }
+        val hrvSource = when {
+            hasSdnn -> vitalsMap[HealthMetricType.HRV_SDNN]?.sourceDevice
+            hasRmssd -> vitalsMap[HealthMetricType.HRV_RMSSD]?.sourceDevice
+            else -> null
+        }
+        val baseHrv = run {
+            val srvBase = _canonicalSummary.value?.stress?.biometricDrivers?.baselineHrvMs
+            if (srvBase != null && srvBase > 0.0 && ((hasRmssd && srvBase >= 35.0) || (hasSdnn && srvBase <= 120.0))) {
+                srvBase
+            } else if (hasRmssd) {
+                ReadinessEngine.computeMedian(hrvRmssdHist)
+            } else {
+                ReadinessEngine.computeMedian(hrvSdnnHist)
+            }
+        }
+
+        val rhrVal = vitalsMap[HealthMetricType.RESTING_HEART_RATE]?.value?.takeIf { it > 25.0 }
+            ?: _restingBpm.value.takeIf { it > 25.0 }
+        val baseRhr = ReadinessEngine.computeMedian(rhrHist)
+
+        val bodyTempVal = vitalsMap[HealthMetricType.BODY_TEMPERATURE]?.value
+        val filteredTempHist = if (bodyTempVal != null) {
+            if (bodyTempVal >= 30.0) tempHist.filter { it in 33.0..41.0 } else tempHist.filter { kotlin.math.abs(it) <= 4.0 }
+        } else emptyList()
+        val baseTemp = ReadinessEngine.computeMedian(filteredTempHist)
+        val baseResp = ReadinessEngine.computeMedian(respHist)
+        val baseSpo2 = ReadinessEngine.computeMedian(spo2Hist)
+
+        val computed = ReadinessEngine.compute(
+            hrvMs = hrvVal,
+            hrvSourceDevice = hrvSource,
+            baselineHrvMs = baseHrv,
+            restingBpm = rhrVal,
+            rhrSourceDevice = vitalsMap[HealthMetricType.RESTING_HEART_RATE]?.sourceDevice ?: _primarySleepSession.value?.sourceDevice,
+            baselineRhrBpm = baseRhr,
+            hrPoints = _intradayHeartRate.value,
+            parasympatheticPercent = _stressAnalysis.value?.parasympatheticPercent,
+            stressSourceDevice = vitalsMap[HealthMetricType.STRESS]?.sourceDevice ?: _latestBpmSource.value,
+            primarySession = _primarySleepSession.value,
+            recentSleep7dSeconds = recentSleepSecs.take(7),
+            bodyTempC = bodyTempVal,
+            bodyTempSourceDevice = vitalsMap[HealthMetricType.BODY_TEMPERATURE]?.sourceDevice,
+            baselineBodyTempC = baseTemp,
+            respRate = vitalsMap[HealthMetricType.RESPIRATORY_RATE]?.value,
+            respSourceDevice = vitalsMap[HealthMetricType.RESPIRATORY_RATE]?.sourceDevice,
+            baselineRespRate = baseResp,
+            spo2 = vitalsMap[HealthMetricType.OXYGEN_SATURATION]?.value,
+            spo2SourceDevice = vitalsMap[HealthMetricType.OXYGEN_SATURATION]?.sourceDevice,
+            baselineSpo2 = baseSpo2,
+            primarySourceDevice = canonFilter ?: _primarySleepSession.value?.sourceDevice ?: _availableDevices.value.firstOrNull()
+        )
+        _readinessAnalysis.value = if (computed.hasData) computed else null
     }
 
     private fun applyCanonicalSummary(payload: DailyHealthSummaryPayload, dateKey: String) {
@@ -1837,6 +1962,7 @@ class HealthDataRepository(
             )
         }
         _currentVitals.value = vitalsMap
+        recalculateReadinessForCurrentDevice()
 
         // Only populate from payload.sources if lean caches are not yet loaded for this date
         if (cachedLeanSleepSessions.isEmpty() && cachedLeanDailyVitals.isEmpty() && cachedLeanIntradayHeartRate.isEmpty()) {
@@ -2102,6 +2228,7 @@ class HealthDataRepository(
         }
 
         _currentVitals.value = vitalsMap
+        recalculateReadinessForCurrentDevice()
 
         // Persist computed daily vitals to Room and sync to Supabase
         val vitalsToSave = vitalsMap.values.toList()
@@ -2127,6 +2254,7 @@ class HealthDataRepository(
             HealthMetricType.SLEEP_DURATION,
             HealthMetricType.HEART_RATE,
             HealthMetricType.STRESS,
+            HealthMetricType.READINESS,
             HealthMetricType.HRV_SDNN,
             HealthMetricType.ACTIVE_ENERGY,
             HealthMetricType.WEIGHT
@@ -2166,6 +2294,9 @@ class HealthDataRepository(
                     }
                     payload.stress?.currentScore?.takeIf { it > 0 }?.let {
                         historicalVitalsByDate.getOrPut(dKey) { mutableMapOf() }[HealthMetricType.STRESS] = it.toDouble()
+                    }
+                    payload.readiness?.takeIf { it.hasData && it.score > 0 }?.let {
+                        historicalVitalsByDate.getOrPut(dKey) { mutableMapOf() }[HealthMetricType.READINESS] = it.score.toDouble()
                     }
                     payload.stress?.biometricDrivers?.currentHrvMs?.takeIf { it > 0 }?.let {
                         historicalVitalsByDate.getOrPut(dKey) { mutableMapOf() }[HealthMetricType.HRV_SDNN] = it
@@ -2382,6 +2513,9 @@ class HealthDataRepository(
                             if (!map.containsKey(HealthMetricType.OXYGEN_SATURATION)) {
                                 record.spo2?.takeIf { it > 0 }?.let { map[HealthMetricType.OXYGEN_SATURATION] = it }
                             }
+                            if (!map.containsKey(HealthMetricType.READINESS)) {
+                                record.readinessScore?.takeIf { it > 0 }?.let { map[HealthMetricType.READINESS] = it.toDouble() }
+                            }
 
                             // Also cache into Room ONLY if full payload exists (never overwrite full JSONB with scalar-only row)
                             val payload = record.summary
@@ -2400,6 +2534,36 @@ class HealthDataRepository(
                                     )
                                 }
                             }
+                        }
+                    }
+
+                    // Lightweight per-day Readiness fallback for days missing canonical readiness
+                    for (dKey in (vitalsByDate.keys + sleepByDate.keys)) {
+                        val map = historicalVitalsByDate.getOrPut(dKey) { mutableMapOf() }
+                        if (map.containsKey(HealthMetricType.READINESS)) continue
+                        val daySlMins = map[HealthMetricType.SLEEP_DURATION]
+                        val synthSession = if (daySlMins != null && daySlMins > 0.0) {
+                            val endMs = System.currentTimeMillis()
+                            val startMs = endMs - (daySlMins * 60.0 * 1000.0).toLong()
+                            SleepSession(
+                                startTime = startMs,
+                                endTime = endMs,
+                                stages = emptyList(),
+                                sourceDevice = targetCanon ?: "Wearable"
+                            )
+                        } else null
+                        val rd = ReadinessEngine.compute(
+                            hrvMs = map[HealthMetricType.HRV_SDNN],
+                            restingBpm = map[HealthMetricType.HEART_RATE],
+                            parasympatheticPercent = map[HealthMetricType.STRESS]?.let { (100.0 - it).roundToInt().coerceIn(10, 90) },
+                            primarySession = synthSession,
+                            bodyTempC = map[HealthMetricType.BODY_TEMPERATURE],
+                            respRate = map[HealthMetricType.RESPIRATORY_RATE],
+                            spo2 = map[HealthMetricType.OXYGEN_SATURATION],
+                            primarySourceDevice = targetCanon
+                        )
+                        if (rd.hasData && rd.score > 0) {
+                            map[HealthMetricType.READINESS] = rd.score.toDouble()
                         }
                     }
                 }
@@ -2423,6 +2587,7 @@ class HealthDataRepository(
                         HealthMetricType.SLEEP_DURATION -> (_primarySleepSession.value?.asleepSeconds ?: 0.0) / 60.0
                         HealthMetricType.HEART_RATE -> if (_averageBpm.value > 0) _averageBpm.value else _restingBpm.value
                         HealthMetricType.STRESS -> _currentStressScore.value.toDouble()
+                        HealthMetricType.READINESS -> _readinessAnalysis.value?.score?.toDouble() ?: 0.0
                         HealthMetricType.ACTIVE_ENERGY -> _totalActiveCalories.value
                         else -> _currentVitals.value[m]?.value ?: 0.0
                     }
@@ -2443,6 +2608,7 @@ class HealthDataRepository(
         }
 
         _historicalTrends.value = trends
+        recalculateReadinessForCurrentDevice()
     }
 
     private fun defaultTarget(metric: HealthMetricType): Double = when (metric) {
@@ -2451,6 +2617,7 @@ class HealthDataRepository(
         HealthMetricType.ACTIVE_ENERGY -> 550.0 // kcal
         HealthMetricType.HYDRATION -> 2_500.0 // ml
         HealthMetricType.STRESS -> 35.0 // Optimal recovery threshold matching iOS
+        HealthMetricType.READINESS -> 85.0 // Optimal clinical readiness threshold
         else -> 0.0
     }
 
