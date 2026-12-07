@@ -1537,7 +1537,7 @@ namespace Daily_WinUI.Views
                         var spo2D = dayVitals.Where(v => (v.Spo2 ?? 0) > 0).Select(v => v.Spo2).FirstOrDefault();
                         var tempD = dayVitals.Where(v => v.SkinTempCelsius.HasValue).Select(v => v.SkinTempCelsius).FirstOrDefault();
                         var daySess = daySleep?.ToDomainSleepSession(day)
-                            ?? summary?.Summary?.Sleep?.AllSessions?.FirstOrDefault(ss => MatchesSelectedDevice(ss.EffectiveSourceDevice));
+                            ?? summary?.Summary?.Sleep?.AllSessions?.FirstOrDefault(ss => MatchesSelectedDevice(ss.EffectiveSourceDevice))?.ToDomainSleepSession(day);
                         var localR = ReadinessEngine.Compute(
                             hrvMs: hrv > 0 ? hrv : null,
                             baselineHrvMs: _baselineHrv7d,
@@ -1580,7 +1580,7 @@ namespace Daily_WinUI.Views
                             restingBpm: rhr > 0 ? rhr : null,
                             baselineRhrBpm: _baselineRhr7d,
                             parasympatheticPercent: summary?.Summary?.Stress?.ParasympatheticPercentV2,
-                            primarySession: summary?.Summary?.Sleep?.PrimarySession,
+                            primarySession: summary?.Summary?.Sleep?.PrimarySession?.ToDomainSleepSession(day),
                             bodyTempC: tempD,
                             baselineBodyTempC: _baselineTemp7d,
                             respRate: respD,

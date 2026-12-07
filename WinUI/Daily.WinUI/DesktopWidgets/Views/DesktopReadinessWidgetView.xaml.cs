@@ -108,7 +108,7 @@ namespace Daily_WinUI.DesktopWidgets.Views
                             baselineHrvMs: summary.Summary?.Stress?.BiometricDrivers?.BaselineHrvMs,
                             restingBpm: (summary.Rhr ?? 0) > 0 ? summary.Rhr : null,
                             parasympatheticPercent: paraPct,
-                            primarySession: summary.Summary?.Sleep?.PrimarySession,
+                            primarySession: summary.Summary?.Sleep?.PrimarySession?.ToDomainSleepSession(),
                             spo2: (summary.Spo2 ?? 0) > 0 ? summary.Spo2 : null);
                     }
                 }

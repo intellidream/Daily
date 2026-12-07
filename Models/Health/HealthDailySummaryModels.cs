@@ -292,6 +292,71 @@ namespace Daily.Models.Health
         [JsonPropertyName("stages")]
         [JsonProperty("stages")]
         public List<SleepStageRecord> Stages { get; set; } = new();
+
+        public SleepSession ToDomainSleepSession(DateTime? fallbackDate = null)
+        {
+            var baseDate = (fallbackDate ?? DateTime.Today).Date;
+            DateTime ParseIso(string? raw, DateTime fb)
+            {
+                if (!string.IsNullOrWhiteSpace(raw) && DateTime.TryParse(raw.Trim(), out var parsed))
+                {
+                    return parsed.Kind == DateTimeKind.Utc ? parsed.ToLocalTime() : parsed;
+                }
+                return fb;
+            }
+
+            var canonDevice = EffectiveSourceDevice;
+            var start = ParseIso(StartTime, baseDate.AddHours(-1));
+            var end = ParseIso(EndTime, baseDate.AddHours(7));
+            int asleepS = AsleepSeconds > 0 ? AsleepSeconds : DurationSeconds;
+            int inBedS = Math.Max(DurationSeconds, asleepS + AwakeSeconds);
+
+            var session = new SleepSession
+            {
+                StartTime = start,
+                EndTime = end,
+                IsNap = IsNap,
+                DurationSeconds = inBedS,
+                AsleepSeconds = asleepS,
+                DeepSeconds = DeepSeconds,
+                RemSeconds = RemSeconds,
+                LightSeconds = LightSeconds,
+                AwakeSeconds = AwakeSeconds,
+                SleepScore = SleepScore,
+                SourceDevice = canonDevice,
+                HasGranularHypnogram = HasGranularHypnogram
+            };
+
+            if (Stages != null && Stages.Count > 0)
+            {
+                session.Stages = Stages.Select(st =>
+                {
+                    var sLocal = ParseIso(st.StartTime, start);
+                    var eLocal = ParseIso(st.EndTime, sLocal.AddSeconds(st.DurationSeconds));
+                    double stageDur = st.DurationSeconds > 0
+                        ? st.DurationSeconds
+                        : (eLocal > sLocal ? (eLocal - sLocal).TotalSeconds : 0);
+                    var stageKey = st.Stage.ToLowerInvariant() switch
+                    {
+                        "deep" => "sleep_stage_deep",
+                        "rem" => "sleep_stage_rem",
+                        "light" or "core" => "sleep_stage_light",
+                        _ => "sleep_stage_awake"
+                    };
+                    return new HealthTelemetry
+                    {
+                        TypeString = stageKey,
+                        Value = stageDur,
+                        Unit = "sec",
+                        StartTime = sLocal,
+                        EndTime = eLocal != default ? eLocal : sLocal.AddSeconds(stageDur),
+                        SourceDevice = canonDevice
+                    };
+                }).ToList();
+            }
+
+            return session;
+        }
     }
 
     public class SleepStageRecord
