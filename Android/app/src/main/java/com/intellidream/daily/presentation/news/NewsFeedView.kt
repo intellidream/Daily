@@ -169,7 +169,7 @@ fun NewsFeedView(
 
     LaunchedEffect(activeSubTab) {
         if (repository.currentUserId != "guest") {
-            repository.syncWithSupabase(repository.currentUserId)
+            repository.syncWithSupabase(repository.currentUserId, force = false)
         }
     }
 
@@ -212,7 +212,7 @@ fun NewsFeedView(
     if (pullRefreshState.isRefreshing) {
         LaunchedEffect(true) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            if (activeSubTab == NewsSubTab.Live) {
+            if (activeSubTab == NewsSubTab.Live || activeSubTab == NewsSubTab.Perspectives) {
                 if (selectedCategory == FeedCategory.All) {
                     repository.loadAllNews(forceRefresh = true)
                 } else {
@@ -220,18 +220,16 @@ fun NewsFeedView(
                 }
             }
             if (repository.currentUserId != "guest") {
-                repository.syncWithSupabase(repository.currentUserId)
+                repository.syncWithSupabase(repository.currentUserId, force = true)
             }
             pullRefreshState.endRefresh()
         }
     }
 
     LaunchedEffect(Unit) {
-        if (liveArticles.isEmpty()) {
-            repository.loadAllNews()
-        }
+        repository.refreshIfStale()
         if (repository.currentUserId != "guest") {
-            repository.syncWithSupabase(repository.currentUserId)
+            repository.syncWithSupabase(repository.currentUserId, force = false)
         }
     }
 

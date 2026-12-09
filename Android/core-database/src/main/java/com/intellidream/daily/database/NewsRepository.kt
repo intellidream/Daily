@@ -18,6 +18,7 @@ import com.intellidream.daily.model.MediaDietSnapshot
 import com.intellidream.daily.model.MediaIntelligenceRegistry
 import com.intellidream.daily.model.MediaOutletProfile
 import com.intellidream.daily.model.NewsArticle
+import com.intellidream.daily.model.NewsFreshnessPolicy
 import com.intellidream.daily.model.PerspectiveComparison
 import com.intellidream.daily.model.RemoteMediaOutletProfileRow
 import com.intellidream.daily.model.RemoteNewsReadingStatsRow
@@ -134,7 +135,12 @@ class NewsRepository(
     private var dietSyncJob: kotlinx.coroutines.Job? = null
 
     private val feedCache = ConcurrentHashMap<String, Pair<List<NewsArticle>, Long>>()
-    private val cacheDurationMillis = 15 * 60 * 1000L // 15 minutes
+    private val cacheDurationMillis = NewsFreshnessPolicy.DEFAULT_CACHE_DURATION_MILLIS
+    private val inFlightLock = Any()
+    private val inFlightLoads = HashMap<String, kotlinx.coroutines.Deferred<Unit>>()
+    @Volatile
+    private var lastSupabaseSyncMillis: Long = 0L
+    private val supabaseSyncCooldownMillis = 5 * 60 * 1000L
 
     private var syncJob: kotlinx.coroutines.Job? = null
     private var subsJob: kotlinx.coroutines.Job? = null
@@ -162,8 +168,9 @@ class NewsRepository(
             val localCached = dao.getAllCachedArticles()
             if (localCached.isNotEmpty()) {
                 val articles = localCached.map { it.toNewsArticle() }
+                val roomCachedAt = localCached.maxOf { it.cachedAt }
                 _articles.value = articles
-                feedCache["all_news"] = articles to System.currentTimeMillis()
+                feedCache["all_news"] = articles to roomCachedAt
             }
             loadAllNews()
         }
@@ -245,7 +252,18 @@ class NewsRepository(
         }
     }
 
-    // MARK: - Feed Loading
+    // MARK: - Feed Freshness & Loading
+
+    suspend fun refreshIfStale(maxAgeMillis: Long = cacheDurationMillis) {
+        val current = _selectedFeed.value
+        val cached = feedCache[current.url]
+        val isFresh = _articles.value.isNotEmpty() &&
+            cached != null &&
+            cached.first.isNotEmpty() &&
+            !NewsFreshnessPolicy.isStale(cached.second, maxAgeMillis = maxAgeMillis)
+        if (isFresh) return
+        loadFeed(current, forceRefresh = true)
+    }
 
     suspend fun selectFeed(feed: FeedSource) {
         _selectedFeed.value = feed
@@ -275,97 +293,163 @@ class NewsRepository(
             return@withContext
         }
 
-        // 1. In-memory cache check
+        // 1. In-memory cache check + Room local cache hydration with true persisted timestamp
         if (!forceRefresh) {
-            val cached = feedCache[feed.url]
-            if (cached != null && cached.first.isNotEmpty() && System.currentTimeMillis() - cached.second < cacheDurationMillis) {
-                _articles.value = cached.first
-                return@withContext
+            var cached = feedCache[feed.url]
+            if (cached == null) {
+                val localRoom = dao.getCachedArticlesForFeed(feed.url)
+                if (localRoom.isNotEmpty()) {
+                    val models = localRoom.map { it.toNewsArticle() }
+                    val roomCachedAt = localRoom.maxOf { it.cachedAt }
+                    cached = models to roomCachedAt
+                    feedCache[feed.url] = cached
+                }
             }
-            // 2. Room local cache fallback
-            val localRoom = dao.getCachedArticlesForFeed(feed.url)
-            if (localRoom.isNotEmpty()) {
-                val models = localRoom.map { it.toNewsArticle() }
-                feedCache[feed.url] = models to System.currentTimeMillis()
-                _articles.value = models
+            if (cached != null && cached.first.isNotEmpty()) {
+                _articles.value = cached.first
+                if (!NewsFreshnessPolicy.isStale(cached.second, maxAgeMillis = cacheDurationMillis)) {
+                    return@withContext
+                }
             }
         }
 
-        _isLoading.value = _articles.value.isEmpty()
-        _errorMessage.value = null
+        val deferred: kotlinx.coroutines.Deferred<Unit>
+        val isOwner: Boolean
+        synchronized(inFlightLock) {
+            val existing = inFlightLoads[feed.url]
+            if (existing != null && existing.isActive) {
+                deferred = existing
+                isOwner = false
+            } else {
+                isOwner = true
+                deferred = scope.async(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                    _isLoading.value = _articles.value.isEmpty()
+                    _errorMessage.value = null
 
+                    try {
+                        val timeoutMs = if (feed.id == "substack_inbox" || feed.id == "medium_reading_list") 22000L else 8000L
+                        val items = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+                            fetchFeedItems(feed)
+                        } ?: emptyList()
+                        if (items.isNotEmpty()) {
+                            feedCache[feed.url] = items to System.currentTimeMillis()
+                            if (_selectedFeed.value.url == feed.url) {
+                                _articles.value = items
+                            }
+                            dao.upsertCachedArticles(items.map { CachedFeedArticleEntity.fromNewsArticle(it, feed.url) })
+                        } else if (_articles.value.isEmpty()) {
+                            _errorMessage.value = "Failed to load ${feed.name}."
+                        }
+                    } catch (e: Exception) {
+                        if (_articles.value.isEmpty()) {
+                            _errorMessage.value = "Failed to load ${feed.name}: ${e.message}"
+                        }
+                    } finally {
+                        _isLoading.value = false
+                    }
+                }
+                inFlightLoads[feed.url] = deferred
+            }
+        }
         try {
-            val timeoutMs = if (feed.id == "substack_inbox" || feed.id == "medium_reading_list") 22000L else 8000L
-            val items = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
-                fetchFeedItems(feed)
-            } ?: emptyList()
-            if (items.isNotEmpty()) {
-                feedCache[feed.url] = items to System.currentTimeMillis()
-                _articles.value = items
-                dao.upsertCachedArticles(items.map { CachedFeedArticleEntity.fromNewsArticle(it, feed.url) })
-            } else if (_articles.value.isEmpty()) {
-                _errorMessage.value = "Failed to load ${feed.name}."
+            if (isOwner) {
+                deferred.start()
             }
-        } catch (e: Exception) {
-            if (_articles.value.isEmpty()) {
-                _errorMessage.value = "Failed to load ${feed.name}: ${e.message}"
-            }
+            deferred.await()
         } finally {
-            _isLoading.value = false
+            if (isOwner) {
+                synchronized(inFlightLock) {
+                    if (inFlightLoads[feed.url] === deferred) {
+                        inFlightLoads.remove(feed.url)
+                    }
+                }
+            }
         }
     }
 
     suspend fun loadAllNews(forceRefresh: Boolean = false) = withContext(Dispatchers.IO) {
         if (!forceRefresh) {
-            val cached = feedCache["all_news"]
-            if (cached != null && cached.first.isNotEmpty()) {
-                _articles.value = cached.first
-                if (System.currentTimeMillis() - cached.second < cacheDurationMillis) {
-                    return@withContext
-                }
-            } else {
+            var cached = feedCache["all_news"]
+            if (cached == null) {
                 val localRoom = dao.getAllCachedArticles()
                 if (localRoom.isNotEmpty()) {
                     val models = localRoom.map { it.toNewsArticle() }
-                    feedCache["all_news"] = models to System.currentTimeMillis()
-                    _articles.value = models
+                    val roomCachedAt = localRoom.maxOf { it.cachedAt }
+                    cached = models to roomCachedAt
+                    feedCache["all_news"] = cached
+                }
+            }
+            if (cached != null && cached.first.isNotEmpty()) {
+                _articles.value = cached.first
+                if (!NewsFreshnessPolicy.isStale(cached.second, maxAgeMillis = cacheDurationMillis)) {
+                    return@withContext
                 }
             }
         }
 
-        _isLoading.value = _articles.value.isEmpty()
-        _errorMessage.value = null
+        val deferred: kotlinx.coroutines.Deferred<Unit>
+        val isOwner: Boolean
+        synchronized(inFlightLock) {
+            val existing = inFlightLoads["all_news"]
+            if (existing != null && existing.isActive) {
+                deferred = existing
+                isOwner = false
+            } else {
+                isOwner = true
+                deferred = scope.async(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                    _isLoading.value = _articles.value.isEmpty()
+                    _errorMessage.value = null
 
-        val activeFeeds = _feeds.value.ifEmpty { defaultFeeds }
+                    val activeFeeds = _feeds.value.ifEmpty { defaultFeeds }
 
-        try {
-            val aggregated = coroutineScope {
-                activeFeeds.map { feed ->
-                    async {
-                        try {
-                            kotlinx.coroutines.withTimeoutOrNull(8000L) {
-                                fetchFeedItems(feed).take(4)
-                            } ?: emptyList()
-                        } catch (_: Throwable) {
-                            emptyList()
+                    try {
+                        val aggregated = coroutineScope {
+                            activeFeeds.map { feed ->
+                                async {
+                                    try {
+                                        kotlinx.coroutines.withTimeoutOrNull(8000L) {
+                                            fetchFeedItems(feed).take(4)
+                                        } ?: emptyList()
+                                    } catch (_: Throwable) {
+                                        emptyList()
+                                    }
+                                }
+                            }.awaitAll().flatten()
+                        }.sortedByDescending { it.publishDate }
+
+                        if (aggregated.isNotEmpty()) {
+                            feedCache["all_news"] = aggregated to System.currentTimeMillis()
+                            if (_selectedFeed.value.url == "all_news") {
+                                _articles.value = aggregated
+                            }
+                            dao.upsertCachedArticles(aggregated.map { CachedFeedArticleEntity.fromNewsArticle(it, "all_news") })
+                        } else if (_articles.value.isEmpty()) {
+                            _errorMessage.value = "Unable to load latest news briefings."
                         }
+                    } catch (e: Throwable) {
+                        if (_articles.value.isEmpty()) {
+                            _errorMessage.value = "Unable to load latest news briefings."
+                        }
+                    } finally {
+                        _isLoading.value = false
                     }
-                }.awaitAll().flatten()
-            }.sortedByDescending { it.publishDate }
-
-            if (aggregated.isNotEmpty()) {
-                feedCache["all_news"] = aggregated to System.currentTimeMillis()
-                _articles.value = aggregated
-                dao.upsertCachedArticles(aggregated.map { CachedFeedArticleEntity.fromNewsArticle(it, "all_news") })
-            } else if (_articles.value.isEmpty()) {
-                _errorMessage.value = "Unable to load latest news briefings."
+                }
+                inFlightLoads["all_news"] = deferred
             }
-        } catch (e: Throwable) {
-            if (_articles.value.isEmpty()) {
-                _errorMessage.value = "Unable to load latest news briefings."
+        }
+        try {
+            if (isOwner) {
+                deferred.start()
             }
+            deferred.await()
         } finally {
-            _isLoading.value = false
+            if (isOwner) {
+                synchronized(inFlightLock) {
+                    if (inFlightLoads["all_news"] === deferred) {
+                        inFlightLoads.remove("all_news")
+                    }
+                }
+            }
         }
     }
 
@@ -829,9 +913,14 @@ class NewsRepository(
 
     // MARK: - Supabase Synchronization
 
-    suspend fun syncWithSupabase(userId: String) = withContext(Dispatchers.IO) {
+    suspend fun syncWithSupabase(userId: String, force: Boolean = false) = withContext(Dispatchers.IO) {
         if (!isValidUuid(userId)) return@withContext
         val handler = syncHandler ?: return@withContext
+        val now = System.currentTimeMillis()
+        if (!force && (now - lastSupabaseSyncMillis) < supabaseSyncCooldownMillis) {
+            return@withContext
+        }
+        lastSupabaseSyncMillis = now
 
         try {
             // 1. Sync Subscriptions

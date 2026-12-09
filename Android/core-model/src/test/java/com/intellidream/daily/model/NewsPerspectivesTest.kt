@@ -1,6 +1,7 @@
 package com.intellidream.daily.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -133,5 +134,31 @@ class NewsPerspectivesTest {
 
         val clustered = StoryClusterEngine.clusterArticles(parsed)
         assertEquals(3, clustered.clusters[0].uniqueOutletCount)
+    }
+
+    @Test
+    fun `NewsFreshnessPolicy enforces 15m TTL, midnight rollover, and morning boundary`() {
+        val utc = java.time.ZoneOffset.UTC
+        fun millis(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
+            java.time.ZonedDateTime.of(year, month, day, hour, minute, 0, 0, utc).toInstant().toEpochMilli()
+
+        // 1. Null / invalid -> stale
+        assertTrue(NewsFreshnessPolicy.isStale(null, millis(2026, 12, 9, 10, 0), zoneId = utc))
+
+        // 2. Same day, 5 minutes ago -> fresh
+        assertFalse(NewsFreshnessPolicy.isStale(millis(2026, 12, 9, 14, 0), millis(2026, 12, 9, 14, 5), zoneId = utc))
+
+        // 3. Same day, 16 minutes ago -> stale
+        assertTrue(NewsFreshnessPolicy.isStale(millis(2026, 12, 9, 14, 0), millis(2026, 12, 9, 14, 16), zoneId = utc))
+
+        // 4. Midnight rollover (10 min elapsed across days) -> stale
+        assertTrue(NewsFreshnessPolicy.isStale(millis(2026, 12, 8, 23, 55), millis(2026, 12, 9, 0, 5), zoneId = utc))
+
+        // 5. Overnight pre-05:00 -> morning >=05:00 -> stale
+        assertTrue(NewsFreshnessPolicy.isStale(millis(2026, 12, 9, 1, 30), millis(2026, 12, 9, 6, 15), zoneId = utc))
+        assertTrue(NewsFreshnessPolicy.isStale(millis(2026, 12, 9, 4, 55), millis(2026, 12, 9, 5, 5), zoneId = utc))
+
+        // 6. Already fetched inside morning window -> fresh
+        assertFalse(NewsFreshnessPolicy.isStale(millis(2026, 12, 9, 5, 30), millis(2026, 12, 9, 5, 40), zoneId = utc))
     }
 }

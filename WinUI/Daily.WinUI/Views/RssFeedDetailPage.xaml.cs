@@ -124,19 +124,6 @@ public sealed partial class RssFeedDetailPage : Page
         PreFetchAllFeedsInBackground();
         _ = _perspectiveService.RefreshOutletCatalogIfStaleAsync();
         _ = _perspectiveService.PullRemoteDietIfAvailableAsync();
-        
-        // Put current feed items in cache if already loaded
-        if (_rssService.CurrentFeed != null && 
-            _rssService.CurrentFeed.Url != "all_news" && 
-            _rssService.CurrentFeed.Url != "medium_reading_list" &&
-            _rssService.Items != null && 
-            _rssService.Items.Count > 0)
-        {
-            lock (_allFeedsCache)
-            {
-                _allFeedsCache[_rssService.CurrentFeed.Url] = _rssService.Items;
-            }
-        }
 
         if (_selectedItem != null)
         {
@@ -164,6 +151,7 @@ public sealed partial class RssFeedDetailPage : Page
         else
         {
             UpdateArticles();
+            await _rssService.RefreshCurrentFeedIfStaleAsync();
         }
         RecommendationsScrollViewer.LayoutUpdated += RecommendationsScrollViewer_LayoutUpdated;
     }
@@ -205,21 +193,6 @@ public sealed partial class RssFeedDetailPage : Page
     {
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (_rssService.CurrentFeed != null && _rssService.Items != null)
-            {
-                // ONLY cache under the feed URL if we are actually viewing that specific feed in the UI
-                // and it's not a custom/special feed like All News or Reading List!
-                if (_currentLocalFeed != null && 
-                    _currentLocalFeed.Url == _rssService.CurrentFeed.Url &&
-                    _currentLocalFeed.Url != "all_news" && 
-                    _currentLocalFeed.Url != "medium_reading_list")
-                {
-                    lock (_allFeedsCache)
-                    {
-                        _allFeedsCache[_rssService.CurrentFeed.Url] = _rssService.Items;
-                    }
-                }
-            }
             UpdateArticles();
         });
     }
@@ -285,12 +258,9 @@ public sealed partial class RssFeedDetailPage : Page
 
         if (_currentLocalFeed != null)
         {
+            _rssService.ClearFeedCache();
             if (_currentLocalFeed.Url == "all_news")
             {
-                lock (_allFeedsCache)
-                {
-                    _allFeedsCache.Clear();
-                }
                 await LoadAllNewsFeedAsync(forceRefresh: true);
             }
             else
@@ -2575,49 +2545,50 @@ public sealed partial class RssFeedDetailPage : Page
         return publicCandidate;
     }
 
-    private static readonly Dictionary<string, List<RssItem>> _allFeedsCache = new();
-    private static bool _isPreFetchingAllFeeds = false;
+    private static int _preFetchRunning = 0;
 
     private void PreFetchAllFeedsInBackground()
     {
-        if (_isPreFetchingAllFeeds || _rssService.Feeds == null) return;
-        _isPreFetchingAllFeeds = true;
+        if (_rssService.Feeds == null || _rssService.Feeds.Count == 0) return;
+        if (Interlocked.CompareExchange(ref _preFetchRunning, 1, 0) != 0) return;
 
-        foreach (var feed in _rssService.Feeds)
+        var staleFeeds = _rssService.Feeds
+            .Where(f => (_rssService.CurrentFeed == null || f.Url != _rssService.CurrentFeed.Url) && _rssService.IsFeedStale(f.Url))
+            .ToList();
+
+        if (staleFeeds.Count == 0)
         {
-            // Skip the current feed since it is already loaded or loading in the main page
-            if (_rssService.CurrentFeed != null && feed.Url == _rssService.CurrentFeed.Url)
-                continue;
-
-            lock (_allFeedsCache)
-            {
-                if (_allFeedsCache.ContainsKey(feed.Url))
-                    continue;
-            }
-
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    var items = await _rssService.FetchFeedItemsAsync(feed);
-                    lock (_allFeedsCache)
-                    {
-                        _allFeedsCache[feed.Url] = items;
-                    }
-
-                    // Refresh recommendations & cross-outlet clusters once loaded
-                    DispatcherQueue.TryEnqueue(() =>
-                    {
-                        RebuildStoryClustersFromCache();
-                        if (_selectedItem != null) PopulateRecommendations(_selectedItem);
-                    });
-                }
-                catch (Exception ex)
-                {
-                    System.Diagnostics.Debug.WriteLine($"[Reader] Background pre-fetch failed for {feed.Name}: {ex.Message}");
-                }
-            });
+            Volatile.Write(ref _preFetchRunning, 0);
+            return;
         }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.WhenAll(staleFeeds.Select(async feed =>
+                {
+                    try
+                    {
+                        await _rssService.GetFeedItemsAsync(feed, forceRefresh: false);
+                        DispatcherQueue.TryEnqueue(() =>
+                        {
+                            RebuildStoryClustersFromCache();
+                            if (_selectedItem != null) PopulateRecommendations(_selectedItem);
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[Reader] Background pre-fetch failed for {feed.Name}: {ex.Message}");
+                    }
+                }));
+            }
+            finally
+            {
+                Volatile.Write(ref _preFetchRunning, 0);
+            }
+        });
+    }
     }
 
     private void RecommendationsScrollViewer_LayoutUpdated(object? sender, object e)
@@ -2789,12 +2760,9 @@ public sealed partial class RssFeedDetailPage : Page
             candidates.AddRange(_rssService.Items);
         }
 
-        lock (_allFeedsCache)
+        foreach (var cachedItems in _rssService.GetCachedFeedsSnapshot().Values)
         {
-            foreach (var cachedItems in _allFeedsCache.Values)
-            {
-                candidates.AddRange(cachedItems);
-            }
+            candidates.AddRange(cachedItems);
         }
 
         if (_articleService.ReadLaterItems != null)
@@ -2935,8 +2903,11 @@ public sealed partial class RssFeedDetailPage : Page
 
     private async Task LoadAllNewsFeedAsync(bool forceRefresh = false)
     {
-        LoadingPanel.Visibility = Visibility.Visible;
-        ArticlesListView.Visibility = Visibility.Collapsed;
+        if (_articles.Count == 0 || forceRefresh)
+        {
+            LoadingPanel.Visibility = Visibility.Visible;
+            ArticlesListView.Visibility = Visibility.Collapsed;
+        }
 
         var feeds = _rssService.Feeds;
         if (feeds == null || feeds.Count == 0)
@@ -2951,50 +2922,36 @@ public sealed partial class RssFeedDetailPage : Page
         {
             var tasks = feeds.Select(async feed =>
             {
-                List<RssItem>? items = null;
-                if (!forceRefresh)
+                List<RssItem> items;
+                try
                 {
-                    lock (_allFeedsCache)
-                    {
-                        _allFeedsCache.TryGetValue(feed.Url, out items);
-                    }
+                    items = await _rssService.GetFeedItemsAsync(feed, forceRefresh);
                 }
-
-                if (items == null || items.Count == 0)
+                catch (Exception ex)
                 {
-                    try
-                    {
-                        items = await _rssService.FetchFeedItemsAsync(feed);
-                        lock (_allFeedsCache)
-                        {
-                            _allFeedsCache[feed.Url] = items;
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        System.Diagnostics.Debug.WriteLine($"[RssFeedDetailPage] Error fetching {feed.Name}: {ex.Message}");
-                        items = new List<RssItem>();
-                    }
+                    System.Diagnostics.Debug.WriteLine($"[RssFeedDetailPage] Error fetching {feed.Name}: {ex.Message}");
+                    items = new List<RssItem>();
                 }
                 return new { Feed = feed, Items = items };
             }).ToList();
 
             await Task.WhenAll(tasks);
 
-            // Populate from cache in selector order
+            // Populate from centralized cache snapshot in selector order
+            var snapshot = _rssService.GetCachedFeedsSnapshot();
             var displayItems = new List<RssItem>();
             foreach (var feed in feeds)
             {
-                List<RssItem>? items = null;
-                lock (_allFeedsCache)
-                {
-                    _allFeedsCache.TryGetValue(feed.Url, out items);
-                }
-                if (items != null)
+                if (snapshot.TryGetValue(feed.Url, out var items) && items != null)
                 {
                     var sorted = items.OrderByDescending(i => i.PublishDate).ToList();
                     displayItems.AddRange(sorted.Take(2));
                 }
+            }
+
+            if (displayItems.Count > 0)
+            {
+                _rssService.RecordFeedFetchTimestamp("all_news");
             }
 
             // Only update UI if we are still on the "All News" feed!
@@ -3038,17 +2995,13 @@ public sealed partial class RssFeedDetailPage : Page
         {
             if (_currentLocalFeed != null && _currentLocalFeed.Url == "all_news")
             {
+                var snapshot = _rssService.GetCachedFeedsSnapshot();
                 var displayItems = new List<RssItem>();
                 if (_rssService.Feeds != null)
                 {
                     foreach (var feed in _rssService.Feeds)
                     {
-                        List<RssItem>? items = null;
-                        lock (_allFeedsCache)
-                        {
-                            _allFeedsCache.TryGetValue(feed.Url, out items);
-                        }
-                        if (items != null)
+                        if (snapshot.TryGetValue(feed.Url, out var items) && items != null)
                         {
                             var sorted = items.OrderByDescending(i => i.PublishDate).ToList();
                             displayItems.AddRange(sorted.Take(2));
@@ -3078,12 +3031,9 @@ public sealed partial class RssFeedDetailPage : Page
         if (_currentLocalFeed != null && _currentLocalFeed.Url == "all_news")
         {
             var allItems = new List<RssItem>();
-            lock (_allFeedsCache)
+            foreach (var list in _rssService.GetCachedFeedsSnapshot().Values)
             {
-                foreach (var list in _allFeedsCache.Values)
-                {
-                    allItems.AddRange(list);
-                }
+                allItems.AddRange(list);
             }
             filtered = allItems
                 .Where(item => (item.Title != null && item.Title.Contains(lowerQuery, StringComparison.OrdinalIgnoreCase)) ||
@@ -3664,12 +3614,9 @@ public sealed partial class RssFeedDetailPage : Page
         try
         {
             var pool = new List<RssItem>();
-            lock (_allFeedsCache)
+            foreach (var list in _rssService.GetCachedFeedsSnapshot().Values)
             {
-                foreach (var list in _allFeedsCache.Values)
-                {
-                    if (list != null) pool.AddRange(list);
-                }
+                if (list != null) pool.AddRange(list);
             }
 
             foreach (var vm in _articles)

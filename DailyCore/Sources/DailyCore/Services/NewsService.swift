@@ -29,6 +29,7 @@ public final class NewsService: ObservableObject {
     )
     
     private var feedCache: [String: (articles: [NewsArticle], clustering: StoryClusterEngine.ClusteringOutput, timestamp: Date)] = [:]
+    private var inFlightLoads: [String: Task<Void, Never>] = [:]
     private let cacheDuration: TimeInterval = 15 * 60 // 15 minutes
     private let feedsStorageKey = "dayone_custom_feeds_cache_v1"
     private let urlSession: URLSession
@@ -89,8 +90,41 @@ public final class NewsService: ObservableObject {
         ]
     }
     
-    // MARK: - Feed Loading
-    
+    // MARK: - Feed Freshness & Loading
+
+    /// Determines whether cached news should be refreshed based on 15-minute TTL,
+    /// calendar day rollover across midnight, or transition into the local morning window (05:00–12:00).
+    public static func isCacheStale(
+        lastFetch: Date?,
+        now: Date = Date(),
+        maxAge: TimeInterval = 15 * 60,
+        calendar: Calendar = .current
+    ) -> Bool {
+        guard let lastFetch else { return true }
+        if !calendar.isDate(lastFetch, inSameDayAs: now) {
+            return true
+        }
+        let nowHour = calendar.component(.hour, from: now)
+        let fetchHour = calendar.component(.hour, from: lastFetch)
+        if (5..<12).contains(nowHour) && fetchHour < 5 {
+            return true
+        }
+        return now.timeIntervalSince(lastFetch) >= maxAge
+    }
+
+    /// Refreshes the currently selected feed silently if stale (15m TTL, midnight rollover, or morning window),
+    /// coalescing concurrent callers and touching zero Supabase endpoints.
+    public func refreshIfStale(maxAge: TimeInterval = 15 * 60) async {
+        let key = selectedFeed.url
+        if !articles.isEmpty,
+           let cached = feedCache[key],
+           !cached.articles.isEmpty,
+           !Self.isCacheStale(lastFetch: cached.timestamp, maxAge: maxAge) {
+            return
+        }
+        await loadFeed(selectedFeed, forceRefresh: true, silent: !articles.isEmpty)
+    }
+
     public func selectFeed(_ feed: FeedSource) async {
         selectedFeed = feed
         await loadFeed(feed)
@@ -112,154 +146,198 @@ public final class NewsService: ObservableObject {
         }
     }
     
-    public func loadFeed(_ feed: FeedSource, forceRefresh: Bool = false) async {
+    public func loadFeed(_ feed: FeedSource, forceRefresh: Bool = false, silent: Bool = false) async {
         if feed.url == "all_news" {
-            await loadAllNews(forceRefresh: forceRefresh)
+            await loadAllNews(forceRefresh: forceRefresh, silent: silent)
             return
         }
         
         // Cache check
-        if !forceRefresh, let cached = feedCache[feed.url], !cached.articles.isEmpty, Date().timeIntervalSince(cached.timestamp) < cacheDuration {
+        if !forceRefresh,
+           let cached = feedCache[feed.url],
+           !cached.articles.isEmpty,
+           !Self.isCacheStale(lastFetch: cached.timestamp, maxAge: cacheDuration) {
             self.articles = cached.articles
             self.topHeadline = cached.articles.first
             applyClusteringOutput(cached.clustering)
             return
         }
+
+        if let existingTask = inFlightLoads[feed.url] {
+            await existingTask.value
+            return
+        }
         
-        isLoading = true
-        errorMessage = nil
-        
-        let session = self.urlSession
-        let mediumUser = SettingsService.shared.settings.newsMediumUsername
-        let mediumUrl = SettingsService.shared.settings.newsMediumReadingListUrl
-        
-        var fetchedArticles: [NewsArticle] = await Task.detached(priority: .userInitiated) {
-            do {
-                return try await Self.fetchFeedItems(
-                    feed,
-                    mediumUsername: mediumUser,
-                    mediumReadingListUrl: mediumUrl,
-                    session: session
-                )
-            } catch {
-                print("[NewsService] Error loading feed \(feed.name): \(error)")
-                return []
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.inFlightLoads.removeValue(forKey: feed.url) }
+
+            let showSpinner = !silent || self.articles.isEmpty
+            if showSpinner {
+                self.isLoading = true
             }
-        }.value
-        
-        // Fallback for Substack Inbox when browser session is inactive: aggregate synced Substack feeds
-        if feed.id == "substack_inbox" && fetchedArticles.isEmpty {
-            _ = await syncSubstackSubscriptions()
-            let substackFeeds = feeds.filter { f in
-                f.url.lowercased().contains("substack.com") ||
-                f.iconUrl.lowercased().contains("substack") ||
-                f.iconUrl.lowercased().contains("bucketeer-")
-            }
-            if !substackFeeds.isEmpty {
-                fetchedArticles = await Task.detached(priority: .userInitiated) {
-                    var combined: [NewsArticle] = []
-                    await withTaskGroup(of: [NewsArticle].self) { group in
-                        for sf in substackFeeds {
-                            group.addTask {
-                                (try? await Self.fetchFeedItems(
-                                    sf,
-                                    mediumUsername: mediumUser,
-                                    mediumReadingListUrl: mediumUrl,
-                                    session: session
-                                )) ?? []
+            self.errorMessage = nil
+            
+            let session = self.urlSession
+            let mediumUser = SettingsService.shared.settings.newsMediumUsername
+            let mediumUrl = SettingsService.shared.settings.newsMediumReadingListUrl
+            
+            var fetchedArticles: [NewsArticle] = await Task.detached(priority: .userInitiated) {
+                do {
+                    return try await Self.fetchFeedItems(
+                        feed,
+                        mediumUsername: mediumUser,
+                        mediumReadingListUrl: mediumUrl,
+                        session: session
+                    )
+                } catch {
+                    print("[NewsService] Error loading feed \(feed.name): \(error)")
+                    return []
+                }
+            }.value
+            
+            // Fallback for Substack Inbox when browser session is inactive: aggregate synced Substack feeds
+            if feed.id == "substack_inbox" && fetchedArticles.isEmpty {
+                _ = await self.syncSubstackSubscriptions()
+                let substackFeeds = self.feeds.filter { f in
+                    f.url.lowercased().contains("substack.com") ||
+                    f.iconUrl.lowercased().contains("substack") ||
+                    f.iconUrl.lowercased().contains("bucketeer-")
+                }
+                if !substackFeeds.isEmpty {
+                    fetchedArticles = await Task.detached(priority: .userInitiated) {
+                        var combined: [NewsArticle] = []
+                        await withTaskGroup(of: [NewsArticle].self) { group in
+                            for sf in substackFeeds {
+                                group.addTask {
+                                    (try? await Self.fetchFeedItems(
+                                        sf,
+                                        mediumUsername: mediumUser,
+                                        mediumReadingListUrl: mediumUrl,
+                                        session: session
+                                    )) ?? []
+                                }
+                            }
+                            for await items in group {
+                                combined.append(contentsOf: items.prefix(8))
                             }
                         }
-                        for await items in group {
-                            combined.append(contentsOf: items.prefix(8))
-                        }
-                    }
-                    combined.sort { $0.publishDate > $1.publishDate }
-                    return combined
-                }.value
-            }
-        }
-        
-        if !fetchedArticles.isEmpty {
-            // Cluster against All News pool if available so single-feed cards still show multi-source Perspectives
-            let allPool = feedCache["all_news"]?.articles ?? []
-            let combinedPool = fetchedArticles + allPool
-            let clustering = await Task.detached(priority: .userInitiated) {
-                StoryClusterEngine.clusterArticles(combinedPool)
-            }.value
-            feedCache[feed.url] = (articles: fetchedArticles, clustering: clustering, timestamp: Date())
-            self.articles = fetchedArticles
-            self.topHeadline = fetchedArticles.first
-            applyClusteringOutput(clustering)
-        } else if self.articles.isEmpty {
-            self.errorMessage = "Failed to load \(feed.name)."
-        }
-        
-        isLoading = false
-    }
-    
-    public func loadAllNews(forceRefresh: Bool = false) async {
-        if !forceRefresh, let cached = feedCache["all_news"], !cached.articles.isEmpty, Date().timeIntervalSince(cached.timestamp) < cacheDuration {
-            self.articles = cached.articles
-            self.topHeadline = cached.articles.first
-            applyClusteringOutput(cached.clustering)
-            return
-        }
-        
-        isLoading = true
-        errorMessage = nil
-        
-        var activeFeeds = feeds
-        if activeFeeds.isEmpty {
-            activeFeeds = Self.defaultFeeds
-            self.feeds = Self.defaultFeeds
-            saveFeeds()
-        }
-        
-        let session = self.urlSession
-        let mediumUser = SettingsService.shared.settings.newsMediumUsername
-        let mediumUrl = SettingsService.shared.settings.newsMediumReadingListUrl
-        
-        let (fetchedArticles, clustering): ([NewsArticle], StoryClusterEngine.ClusteringOutput) = await Task.detached(priority: .userInitiated) {
-            var aggregated: [NewsArticle] = []
-            await withTaskGroup(of: [NewsArticle].self) { group in
-                for f in activeFeeds {
-                    group.addTask {
-                        do {
-                            return try await Self.fetchFeedItems(
-                                f,
-                                mediumUsername: mediumUser,
-                                mediumReadingListUrl: mediumUrl,
-                                session: session
-                            )
-                        } catch {
-                            return []
-                        }
-                    }
-                }
-                
-                for await items in group {
-                    // Take top 5 from each feed for rich cross-outlet event clustering
-                    let sample = items.prefix(5)
-                    aggregated.append(contentsOf: sample)
+                        combined.sort { $0.publishDate > $1.publishDate }
+                        return combined
+                    }.value
                 }
             }
             
-            // Sort chronologically descending
-            aggregated.sort { $0.publishDate > $1.publishDate }
-            let clustered = StoryClusterEngine.clusterArticles(aggregated)
-            return (aggregated, clustered)
-        }.value
-        
-        if !fetchedArticles.isEmpty {
-            feedCache["all_news"] = (articles: fetchedArticles, clustering: clustering, timestamp: Date())
-            self.articles = fetchedArticles
-            self.topHeadline = fetchedArticles.first
-            applyClusteringOutput(clustering)
-        } else if self.articles.isEmpty {
-            self.errorMessage = "Unable to load latest news briefings."
+            if !fetchedArticles.isEmpty {
+                // Cluster against All News pool if available so single-feed cards still show multi-source Perspectives
+                let allPool = self.feedCache["all_news"]?.articles ?? []
+                let combinedPool = fetchedArticles + allPool
+                let clustering = await Task.detached(priority: .userInitiated) {
+                    StoryClusterEngine.clusterArticles(combinedPool)
+                }.value
+                self.feedCache[feed.url] = (articles: fetchedArticles, clustering: clustering, timestamp: Date())
+                if self.selectedFeed.url == feed.url {
+                    self.articles = fetchedArticles
+                    self.topHeadline = fetchedArticles.first
+                    self.applyClusteringOutput(clustering)
+                }
+            } else if self.articles.isEmpty {
+                self.errorMessage = "Failed to load \(feed.name)."
+            }
+            
+            if showSpinner {
+                self.isLoading = false
+            }
+        }
+        inFlightLoads[feed.url] = task
+        await task.value
+    }
+    
+    public func loadAllNews(forceRefresh: Bool = false, silent: Bool = false) async {
+        if !forceRefresh,
+           let cached = feedCache["all_news"],
+           !cached.articles.isEmpty,
+           !Self.isCacheStale(lastFetch: cached.timestamp, maxAge: cacheDuration) {
+            self.articles = cached.articles
+            self.topHeadline = cached.articles.first
+            applyClusteringOutput(cached.clustering)
+            return
+        }
+
+        if let existingTask = inFlightLoads["all_news"] {
+            await existingTask.value
+            return
         }
         
-        isLoading = false
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.inFlightLoads.removeValue(forKey: "all_news") }
+
+            let showSpinner = !silent || self.articles.isEmpty
+            if showSpinner {
+                self.isLoading = true
+            }
+            self.errorMessage = nil
+            
+            var activeFeeds = self.feeds
+            if activeFeeds.isEmpty {
+                activeFeeds = Self.defaultFeeds
+                self.feeds = Self.defaultFeeds
+                self.saveFeeds()
+            }
+            
+            let session = self.urlSession
+            let mediumUser = SettingsService.shared.settings.newsMediumUsername
+            let mediumUrl = SettingsService.shared.settings.newsMediumReadingListUrl
+            
+            let (fetchedArticles, clustering): ([NewsArticle], StoryClusterEngine.ClusteringOutput) = await Task.detached(priority: .userInitiated) {
+                var aggregated: [NewsArticle] = []
+                await withTaskGroup(of: [NewsArticle].self) { group in
+                    for f in activeFeeds {
+                        group.addTask {
+                            do {
+                                return try await Self.fetchFeedItems(
+                                    f,
+                                    mediumUsername: mediumUser,
+                                    mediumReadingListUrl: mediumUrl,
+                                    session: session
+                                )
+                            } catch {
+                                return []
+                            }
+                        }
+                    }
+                    
+                    for await items in group {
+                        // Take top 5 from each feed for rich cross-outlet event clustering
+                        let sample = items.prefix(5)
+                        aggregated.append(contentsOf: sample)
+                    }
+                }
+                
+                // Sort chronologically descending
+                aggregated.sort { $0.publishDate > $1.publishDate }
+                let clustered = StoryClusterEngine.clusterArticles(aggregated)
+                return (aggregated, clustered)
+            }.value
+            
+            if !fetchedArticles.isEmpty {
+                self.feedCache["all_news"] = (articles: fetchedArticles, clustering: clustering, timestamp: Date())
+                if self.selectedFeed.url == "all_news" {
+                    self.articles = fetchedArticles
+                    self.topHeadline = fetchedArticles.first
+                    self.applyClusteringOutput(clustering)
+                }
+            } else if self.articles.isEmpty {
+                self.errorMessage = "Unable to load latest news briefings."
+            }
+            
+            if showSpinner {
+                self.isLoading = false
+            }
+        }
+        inFlightLoads["all_news"] = task
+        await task.value
     }
     
     // MARK: - Story Clusters & Perspectives Accessors

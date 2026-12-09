@@ -352,3 +352,25 @@ fun extractSubstackInfo(article: NewsArticle): Pair<String, String>? {
     }
     return Pair(name, feedUrl)
 }
+
+object NewsFreshnessPolicy {
+    const val DEFAULT_CACHE_DURATION_MILLIS = 15 * 60 * 1000L
+
+    fun isStale(
+        lastFetchMillis: Long?,
+        nowMillis: Long = System.currentTimeMillis(),
+        maxAgeMillis: Long = DEFAULT_CACHE_DURATION_MILLIS,
+        zoneId: java.time.ZoneId = java.time.ZoneId.systemDefault()
+    ): Boolean {
+        if (lastFetchMillis == null || lastFetchMillis <= 0L) return true
+        val nowZoned = java.time.Instant.ofEpochMilli(nowMillis).atZone(zoneId)
+        val lastZoned = java.time.Instant.ofEpochMilli(lastFetchMillis).atZone(zoneId)
+        if (!lastZoned.toLocalDate().isEqual(nowZoned.toLocalDate())) {
+            return true
+        }
+        if (nowZoned.hour in 5..11 && lastZoned.hour < 5) {
+            return true
+        }
+        return (nowMillis - lastFetchMillis) >= maxAgeMillis
+    }
+}

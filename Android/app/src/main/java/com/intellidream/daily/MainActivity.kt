@@ -366,6 +366,9 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         healthRepository.refreshIfStale()
         lifecycleScope.launch {
+            newsRepository.refreshIfStale()
+        }
+        lifecycleScope.launch {
             com.intellidream.daily.glance.WidgetUpdateHelper.updateAllWidgets(this@MainActivity)
         }
         lifecycleScope.launch {

@@ -73,6 +73,7 @@ struct DailyApp: App {
                     await HabitsService.shared.syncForForegroundTransition(dayRolledOver: effectiveDayRollover)
                     await HealthDataService.shared.refreshIfStale()
                     await WeatherService.shared.refreshWeatherIfStale()
+                    await NewsService.shared.refreshIfStale()
                     await SmartBriefingService.shared.syncForForegroundTransition(dayOrSlotChanged: effectiveDayRollover || rolloverState.slotChanged)
                     #if canImport(WidgetKit)
                     if effectiveDayRollover {

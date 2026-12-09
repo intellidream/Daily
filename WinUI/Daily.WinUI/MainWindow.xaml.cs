@@ -23,6 +23,7 @@ public sealed partial class MainWindow : Window
     private bool _isExiting = false;
     private readonly System.Threading.Tasks.Task _minBootTimeTask;
     private string? _loadedAvatarUrl;
+    private DateOnly _lastMorningNewsAutoRefreshDate = DateOnly.MinValue;
 
     public MainWindow()
     {
@@ -222,7 +223,19 @@ public sealed partial class MainWindow : Window
 
     private void UpdateDateText()
     {
-        TitleBarDateText.Text = DateTime.Now.ToString("dddd, MMMM d");
+        var now = DateTime.Now;
+        TitleBarDateText.Text = now.ToString("dddd, MMMM d");
+
+        var today = DateOnly.FromDateTime(now);
+        if (now.Hour >= 6 && today != _lastMorningNewsAutoRefreshDate)
+        {
+            _lastMorningNewsAutoRefreshDate = today;
+            var rssService = App.Current?.Services?.GetService<Daily.Services.IRssFeedService>();
+            if (rssService != null && rssService.IsFeedStale())
+            {
+                _ = System.Threading.Tasks.Task.Run(() => rssService.RefreshCurrentFeedIfStaleAsync());
+            }
+        }
     }
 
     // ── Theme toggle handler ──────────────────────────────────────────────────
@@ -1333,6 +1346,12 @@ public sealed partial class MainWindow : Window
             return;
 
         var nowUtc = DateTime.UtcNow;
+        var rssServiceForResume = App.Current?.Services?.GetService<Daily.Services.IRssFeedService>();
+        if (rssServiceForResume != null && rssServiceForResume.IsFeedStale())
+        {
+            _ = System.Threading.Tasks.Task.Run(() => rssServiceForResume.RefreshCurrentFeedIfStaleAsync());
+        }
+
         bool runFullSync = (nowUtc - _lastForegroundSyncUtc) >= TimeSpan.FromMinutes(3);
         bool runHealthDeltaPull = (nowUtc - _lastHealthForegroundSyncUtc) >= TimeSpan.FromSeconds(60);
         if (!runFullSync && !runHealthDeltaPull)

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
@@ -28,6 +29,10 @@ namespace Daily.Services
         private readonly IDatabaseService? _databaseService;
         private readonly ISyncService? _syncService;
         private readonly Guid _instanceId = Guid.NewGuid();
+        private readonly ConcurrentDictionary<string, (List<RssItem> Items, DateTime FetchedAtLocal)> _feedCache = new(StringComparer.OrdinalIgnoreCase);
+        private readonly ConcurrentDictionary<string, DateTime> _feedTimestamps = new(StringComparer.OrdinalIgnoreCase);
+        private readonly ConcurrentDictionary<string, Task<List<RssItem>>> _inFlightFetches = new(StringComparer.OrdinalIgnoreCase);
+        public static readonly TimeSpan DefaultCacheDuration = TimeSpan.FromMinutes(15);
 
         public RssFeedService(IRenderedHtmlService? renderedHtmlService = null, IDatabaseService? databaseService = null, ISyncService? syncService = null)
         {
@@ -85,36 +90,164 @@ namespace Daily.Services
             }
         }
 
-        public async Task LoadFeedAsync(FeedSource feed, bool forceRefresh = false)
+        public static bool IsCacheStale(DateTime? lastFetchLocal, DateTime? nowLocal = null, TimeSpan? maxAge = null)
         {
-            // If already loading and not forcing, skip
-            // If already loading and not forcing, skip
-            if (IsLoading && !forceRefresh) return;
-            
+            if (!lastFetchLocal.HasValue) return true;
+            var now = nowLocal ?? DateTime.Now;
+            var last = lastFetchLocal.Value;
+            if (last.Date != now.Date) return true;
+            if (now.Hour >= 5 && now.Hour < 12 && last.Hour < 5) return true;
+            return (now - last) >= (maxAge ?? DefaultCacheDuration);
+        }
+
+        public bool IsFeedStale(string? feedUrl = null, TimeSpan? maxAge = null)
+        {
+            var key = !string.IsNullOrWhiteSpace(feedUrl) ? feedUrl : (CurrentFeed?.Url ?? "all_news");
+            if (_feedTimestamps.TryGetValue(key, out var ts))
+            {
+                return IsCacheStale(ts, null, maxAge);
+            }
+            if (_feedCache.TryGetValue(key, out var entry))
+            {
+                return IsCacheStale(entry.FetchedAtLocal, null, maxAge);
+            }
+            return true;
+        }
+
+        public void RecordFeedFetchTimestamp(string feedUrl)
+        {
+            if (!string.IsNullOrWhiteSpace(feedUrl))
+            {
+                _feedTimestamps[feedUrl] = DateTime.Now;
+            }
+        }
+
+        public void ClearFeedCache()
+        {
+            _feedCache.Clear();
+            _feedTimestamps.Clear();
+        }
+
+        public IReadOnlyDictionary<string, List<RssItem>> GetCachedFeedsSnapshot()
+        {
+            var snapshot = new Dictionary<string, List<RssItem>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var kvp in _feedCache)
+            {
+                snapshot[kvp.Key] = new List<RssItem>(kvp.Value.Items);
+            }
+            return snapshot;
+        }
+
+        public Task<List<RssItem>> GetFeedItemsAsync(FeedSource feed, bool forceRefresh = false)
+        {
+            if (feed == null || string.IsNullOrWhiteSpace(feed.Url))
+                return Task.FromResult(new List<RssItem>());
+
+            if (!forceRefresh && _feedCache.TryGetValue(feed.Url, out var cached) && cached.Items.Count > 0 && !IsCacheStale(cached.FetchedAtLocal))
+            {
+                return Task.FromResult(new List<RssItem>(cached.Items));
+            }
+
+            return _inFlightFetches.GetOrAdd(feed.Url, _ => FetchAndCacheInternalAsync(feed));
+        }
+
+        private async Task<List<RssItem>> FetchAndCacheInternalAsync(FeedSource feed)
+        {
             try
             {
-                IsLoading = true;
-                Error = null;
-                // ATOMIC UPDATE: Do NOT clear items here. Wait for fetch to complete.
-                // if (!forceRefresh) Items = new List<RssItem>(); 
-                
-                Console.WriteLine($"[RssFeedService] LoadFeedAsync called for {feed.Name}. Force: {forceRefresh}. Instance: {_instanceId}");
-                OnItemsUpdated?.Invoke(); // Notify loading state
-
-                if (feed.Type == FeedType.Rss)
+                var items = await FetchFeedItemsAsync(feed) ?? new List<RssItem>();
+                if (items.Count > 0)
                 {
-                    await LoadRssFeedAsync(feed);
+                    var now = DateTime.Now;
+                    _feedCache[feed.Url] = (items, now);
+                    _feedTimestamps[feed.Url] = now;
                 }
-                else if (feed.Type == FeedType.WpJson)
+                return items;
+            }
+            finally
+            {
+                _inFlightFetches.TryRemove(feed.Url, out _);
+            }
+        }
+
+        public async Task RefreshCurrentFeedIfStaleAsync(TimeSpan? maxAge = null)
+        {
+            var target = CurrentFeed;
+            if (target == null || string.IsNullOrWhiteSpace(target.Url))
+                return;
+
+            // Custom authenticated feeds use WebView2 scraping in UI controls.
+            if (target.Url == "medium_reading_list" || target.Url == "substack_inbox")
+                return;
+
+            if (Items.Count > 0 && !IsFeedStale(target.Url, maxAge))
+                return;
+
+            if (target.Url == "all_news")
+            {
+                var feedsSnapshot = Feeds.ToList();
+                if (feedsSnapshot.Count == 0) return;
+
+                var results = await Task.WhenAll(feedsSnapshot.Select(async f =>
                 {
-                    await LoadWpJsonFeedAsync(feed);
+                    try { return await GetFeedItemsAsync(f, forceRefresh: true); }
+                    catch { return new List<RssItem>(); }
+                }));
+
+                var displayItems = new List<RssItem>();
+                int maxItemsPerFeed = results.Any() ? results.Max(r => r.Count) : 0;
+                for (int i = 0; i < maxItemsPerFeed; i++)
+                {
+                    foreach (var items in results)
+                    {
+                        if (i < items.Count) displayItems.Add(items[i]);
+                    }
+                    if (displayItems.Count >= 15) break;
+                }
+
+                var sorted = displayItems.OrderByDescending(i => i.PublishDate).Take(5).ToList();
+                if (sorted.Count > 0 && CurrentFeed?.Url == "all_news")
+                {
+                    SetItemsAndNotify(sorted);
+                }
+                return;
+            }
+
+            await LoadFeedAsync(target, forceRefresh: true);
+        }
+
+        public async Task LoadFeedAsync(FeedSource feed, bool forceRefresh = false)
+        {
+            if (IsLoading && !forceRefresh) return;
+
+            if (!forceRefresh && _feedCache.TryGetValue(feed.Url, out var cached) && cached.Items.Count > 0 && !IsCacheStale(cached.FetchedAtLocal))
+            {
+                Items = new List<RssItem>(cached.Items);
+                _feedTimestamps[feed.Url] = cached.FetchedAtLocal;
+                Error = null;
+                OnItemsUpdated?.Invoke();
+                return;
+            }
+
+            try
+            {
+                bool showSpinner = Items.Count == 0 || forceRefresh;
+                if (showSpinner) IsLoading = true;
+                Error = null;
+
+                Console.WriteLine($"[RssFeedService] LoadFeedAsync called for {feed.Name}. Force: {forceRefresh}. Instance: {_instanceId}");
+                if (showSpinner) OnItemsUpdated?.Invoke();
+
+                var items = await GetFeedItemsAsync(feed, forceRefresh);
+                if (items.Count > 0)
+                {
+                    Items = items;
                 }
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"Error loading feed: {ex.Message}");
-                Error = $"Error loading feed: {ex.Message}";
-                // Items = new List<RssItem>(); // GUARD: Keep stale items to prevent Widget Loop
+                if (Items.Count == 0) Error = $"Error loading feed: {ex.Message}";
             }
             finally
             {
@@ -1137,6 +1270,10 @@ namespace Daily.Services
         {
             Items.Clear();
             Items.AddRange(items);
+            if (items.Count > 0 && CurrentFeed != null && !string.IsNullOrWhiteSpace(CurrentFeed.Url))
+            {
+                _feedTimestamps[CurrentFeed.Url] = DateTime.Now;
+            }
             OnItemsUpdated?.Invoke();
         }
 

@@ -154,4 +154,34 @@ struct NewsPerspectivesTests {
             #expect(!comparison.framingDifferences.isEmpty)
         }
     }
+
+    @Test("NewsService.isCacheStale enforces 15m TTL, midnight rollover, and morning boundary")
+    @MainActor
+    func testNewsCacheFreshnessPolicy() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+
+        func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ minute: Int) -> Date {
+            calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute))!
+        }
+
+        // 1. Nil -> stale
+        #expect(NewsService.isCacheStale(lastFetch: nil, now: date(2026, 12, 9, 10, 0), calendar: calendar) == true)
+
+        // 2. Same day, 5 minutes ago -> fresh
+        #expect(NewsService.isCacheStale(lastFetch: date(2026, 12, 9, 14, 0), now: date(2026, 12, 9, 14, 5), calendar: calendar) == false)
+
+        // 3. Same day, 16 minutes ago -> stale
+        #expect(NewsService.isCacheStale(lastFetch: date(2026, 12, 9, 14, 0), now: date(2026, 12, 9, 14, 16), calendar: calendar) == true)
+
+        // 4. Midnight rollover (10 min elapsed across days) -> stale
+        #expect(NewsService.isCacheStale(lastFetch: date(2026, 12, 8, 23, 55), now: date(2026, 12, 9, 0, 5), calendar: calendar) == true)
+
+        // 5. Overnight pre-05:00 -> morning >=05:00 -> stale
+        #expect(NewsService.isCacheStale(lastFetch: date(2026, 12, 9, 1, 30), now: date(2026, 12, 9, 6, 15), calendar: calendar) == true)
+        #expect(NewsService.isCacheStale(lastFetch: date(2026, 12, 9, 4, 55), now: date(2026, 12, 9, 5, 5), calendar: calendar) == true)
+
+        // 6. Already fetched inside morning window -> fresh
+        #expect(NewsService.isCacheStale(lastFetch: date(2026, 12, 9, 5, 30), now: date(2026, 12, 9, 5, 40), calendar: calendar) == false)
+    }
 }

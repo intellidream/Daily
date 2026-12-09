@@ -243,9 +243,7 @@ public struct NewsFeedView: View {
             }
         }
         .task {
-            if newsService.articles.isEmpty {
-                await newsService.loadFeed(newsService.selectedFeed)
-            }
+            await newsService.refreshIfStale()
             await savedService.syncWithSupabase()
             await MediaIntelligenceRegistry.shared.syncDeltasIfNeeded()
             await dietStore.syncWithSupabaseIfNeeded()

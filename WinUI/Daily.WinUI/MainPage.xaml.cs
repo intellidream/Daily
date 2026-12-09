@@ -396,7 +396,7 @@ public sealed partial class MainPage : Page
                     else if (glassContainer.Content is HabitsWidgetControl habits)
                         tasks.Add(habits.RefreshAsync());
                     else if (glassContainer.Content is RssFeedWidgetControl rss)
-                        tasks.Add(rss.RefreshAsync());
+                        tasks.Add(rss.RefreshIfStaleAsync());
                     else if (glassContainer.Content is HealthWidgetControl health)
                         tasks.Add(health.RefreshAsync());
                     else if (glassContainer.Content is FinancesWidgetControl finances)

@@ -79,31 +79,8 @@ public sealed partial class RssFeedWidgetControl : UserControl
         UpdateWidgetArticles();
         UpdateReadLaterArticles();
         UpdateFavoriteArticles();
-        
-        // Auto-load articles if a feed is selected but items haven't been fetched yet.
-        if (_rssService.CurrentFeed != null && !_rssService.Items.Any() && !_rssService.IsLoading)
-        {
-            LoadingPanel.Visibility = Visibility.Visible;
-            ArticlesListView.Visibility = Visibility.Collapsed;
-            if (_rssService.CurrentFeed.Url == "medium_reading_list")
-            {
-                await LoadMediumReadingListAsync();
-            }
-            else if (_rssService.CurrentFeed.Url == "substack_inbox")
-            {
-                await LoadSubstackInboxAsync();
-            }
-            else if (_rssService.CurrentFeed.Url == "all_news")
-            {
-                await LoadAllNewsFeedAsync();
-            }
-            else
-            {
-                var task = _rssService.LoadFeedAsync(_rssService.CurrentFeed);
-                MainPage.Current?.RegisterLoadingTask(task);
-                await task;
-            }
-        }
+
+        await RefreshIfStaleAsync();
     }
 
     private void RssFeedWidgetControl_Unloaded(object sender, RoutedEventArgs e)
@@ -549,19 +526,39 @@ public sealed partial class RssFeedWidgetControl : UserControl
         }
     }
 
+    /// <summary>Silently refreshes the current widget feed when stale (15m TTL, midnight rollover, or morning window).</summary>
+    public async Task RefreshIfStaleAsync()
+    {
+        if (WidgetPivot.SelectedIndex != 0 || _rssService.CurrentFeed == null)
+            return;
+
+        if (_rssService.Items.Any() && !_rssService.IsFeedStale(_rssService.CurrentFeed.Url))
+            return;
+
+        if (_rssService.CurrentFeed.Url == "medium_reading_list")
+            await LoadMediumReadingListAsync();
+        else if (_rssService.CurrentFeed.Url == "substack_inbox")
+            await LoadSubstackInboxAsync();
+        else if (_rssService.CurrentFeed.Url == "all_news")
+            await LoadAllNewsFeedAsync(forceRefresh: true);
+        else
+            await _rssService.LoadFeedAsync(_rssService.CurrentFeed, forceRefresh: true);
+    }
+
     /// <summary>Called by the dashboard refresh button to reload the current feed in-place.</summary>
     public async Task RefreshAsync()
     {
         if (WidgetPivot.SelectedIndex == 0 && _rssService.CurrentFeed != null)
         {
+            _rssService.ClearFeedCache();
             if (_rssService.CurrentFeed.Url == "medium_reading_list")
                 await LoadMediumReadingListAsync();
             else if (_rssService.CurrentFeed.Url == "substack_inbox")
                 await LoadSubstackInboxAsync();
             else if (_rssService.CurrentFeed.Url == "all_news")
-                await LoadAllNewsFeedAsync();
+                await LoadAllNewsFeedAsync(forceRefresh: true);
             else
-                await _rssService.LoadFeedAsync(_rssService.CurrentFeed);
+                await _rssService.LoadFeedAsync(_rssService.CurrentFeed, forceRefresh: true);
         }
     }
 
@@ -569,14 +566,15 @@ public sealed partial class RssFeedWidgetControl : UserControl
     {
         if (WidgetPivot.SelectedIndex == 0 && _rssService.CurrentFeed != null)
         {
+            _rssService.ClearFeedCache();
             if (_rssService.CurrentFeed.Url == "medium_reading_list")
                 await LoadMediumReadingListAsync();
             else if (_rssService.CurrentFeed.Url == "substack_inbox")
                 await LoadSubstackInboxAsync();
             else if (_rssService.CurrentFeed.Url == "all_news")
-                await LoadAllNewsFeedAsync();
+                await LoadAllNewsFeedAsync(forceRefresh: true);
             else
-                await _rssService.LoadFeedAsync(_rssService.CurrentFeed);
+                await _rssService.LoadFeedAsync(_rssService.CurrentFeed, forceRefresh: true);
         }
     }
 
@@ -910,7 +908,7 @@ public sealed partial class RssFeedWidgetControl : UserControl
         }
     }
 
-    private async Task LoadAllNewsFeedAsync()
+    private async Task LoadAllNewsFeedAsync(bool forceRefresh = false)
     {
         var feeds = _rssService.Feeds;
         if (feeds == null || feeds.Count == 0)
@@ -919,8 +917,11 @@ public sealed partial class RssFeedWidgetControl : UserControl
             return;
         }
 
-        _isWidgetLoadingCustomFeed = true;
-        UpdateWidgetArticles();
+        if (!_rssService.Items.Any())
+        {
+            _isWidgetLoadingCustomFeed = true;
+            UpdateWidgetArticles();
+        }
 
         try
         {
@@ -928,7 +929,7 @@ public sealed partial class RssFeedWidgetControl : UserControl
             {
                 try
                 {
-                    var items = await _rssService.FetchFeedItemsAsync(feed);
+                    var items = await _rssService.GetFeedItemsAsync(feed, forceRefresh);
                     return items ?? new List<RssItem>();
                 }
                 catch (Exception ex)

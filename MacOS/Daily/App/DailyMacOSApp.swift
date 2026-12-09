@@ -11,6 +11,7 @@ private final class MacOSLifecycleCoordinator {
     static let shared = MacOSLifecycleCoordinator()
     private var isStarted = false
     private var activeSyncTask: Task<Void, Never>?
+    private var morningCheckTask: Task<Void, Never>?
     private var lastLifecycleSyncAt: Date = .distantPast
     private var observerTokens: [NSObjectProtocol] = []
     private var workspaceObserverTokens: [NSObjectProtocol] = []
@@ -18,6 +19,7 @@ private final class MacOSLifecycleCoordinator {
     func start() {
         guard !isStarted else { return }
         isStarted = true
+        scheduleNextMorningNewsCheck()
 
         observerTokens.append(
             NotificationCenter.default.addObserver(
@@ -99,9 +101,19 @@ private final class MacOSLifecycleCoordinator {
                     await WeatherService.shared.refreshWeatherIfStale()
                 }
             }
+            if shouldForceNetwork {
+                await NewsService.shared.loadFeed(
+                    NewsService.shared.selectedFeed,
+                    forceRefresh: true,
+                    silent: !NewsService.shared.articles.isEmpty
+                )
+            } else {
+                await NewsService.shared.refreshIfStale()
+            }
             await SmartBriefingService.shared.syncForForegroundTransition(
                 dayOrSlotChanged: effectiveDayRollover || rolloverState.slotChanged
             )
+            scheduleNextMorningNewsCheck()
 
             #if canImport(WidgetKit)
             if effectiveDayRollover {
@@ -115,6 +127,26 @@ private final class MacOSLifecycleCoordinator {
         await task.value
         if activeSyncTask == task {
             activeSyncTask = nil
+        }
+    }
+
+    private func scheduleNextMorningNewsCheck() {
+        morningCheckTask?.cancel()
+        let calendar = Calendar.current
+        let now = Date()
+        let todaySixAM = calendar.date(bySettingHour: 6, minute: 0, second: 0, of: now)
+            ?? calendar.startOfDay(for: now).addingTimeInterval(6 * 3600)
+        let nextTarget = now < todaySixAM
+            ? todaySixAM
+            : (calendar.date(byAdding: .day, value: 1, to: todaySixAM) ?? now.addingTimeInterval(24 * 3600))
+        let delay = max(1, nextTarget.timeIntervalSince(now))
+
+        morningCheckTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            await NewsService.shared.refreshIfStale()
+            await SmartBriefingService.shared.syncForForegroundTransition(dayOrSlotChanged: true)
+            self?.scheduleNextMorningNewsCheck()
         }
     }
 }

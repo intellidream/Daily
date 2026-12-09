@@ -101,7 +101,7 @@ public struct DashboardView: View {
             async let w: () = WeatherService.shared.currentWeather == nil ? WeatherService.shared.refreshWeather() : ()
             async let h: () = HealthDataService.shared.loadDataForSelectedDate()
             async let hab: () = HabitsService.shared.loadDataForSelectedDate()
-            async let n: () = NewsService.shared.articles.isEmpty ? NewsService.shared.loadFeed(NewsService.shared.selectedFeed) : ()
+            async let n: () = NewsService.shared.refreshIfStale()
             async let f: () = FinanceService.shared.loadFinanceData()
             _ = await (w, h, hab, n, f)
             TagdosStore.shared.syncWithWidgets()

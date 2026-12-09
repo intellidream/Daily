@@ -30,5 +30,12 @@ namespace Daily.Services
         Task<List<FeedSearchResult>> FetchSubstackPublicSubscriptionsAsync(string handle);
         Task AddFeedAsync(string url, string name, string category, string userId, string? iconUrl = null);
         void SetItemsAndNotify(List<RssItem> items);
+
+        bool IsFeedStale(string? feedUrl = null, TimeSpan? maxAge = null);
+        Task<List<RssItem>> GetFeedItemsAsync(FeedSource feed, bool forceRefresh = false);
+        IReadOnlyDictionary<string, List<RssItem>> GetCachedFeedsSnapshot();
+        Task RefreshCurrentFeedIfStaleAsync(TimeSpan? maxAge = null);
+        void RecordFeedFetchTimestamp(string feedUrl);
+        void ClearFeedCache();
     }
 }
