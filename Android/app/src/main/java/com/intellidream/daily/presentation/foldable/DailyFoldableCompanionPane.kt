@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -30,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -54,11 +54,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -257,55 +257,346 @@ fun DailyFoldableCompanionPane(
     onOpenNewsArticle: (NewsArticle) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val hydroWindow = remember { currentCircadianHydrationWindow() }
+
+    // Trigger Smart Briefing refresh in isolated effect so body doesn't subscribe to 17 StateFlows
+    val primarySleepForTrigger by healthRepository.primarySleepSession.collectAsStateWithLifecycle()
+    val activeBriefingForTrigger by smartBriefingRepository.activeBriefing.collectAsStateWithLifecycle()
+    val slotForTrigger = activeBriefingForTrigger?.slot ?: BriefingTimeSlot.current()
+
+    LaunchedEffect(
+        primarySleepForTrigger?.id,
+        primarySleepForTrigger?.sleepScore,
+        primarySleepForTrigger?.asleepSeconds,
+        slotForTrigger
+    ) {
+        val currentBrief = activeBriefingForTrigger
+        val needsRefresh = currentBrief == null ||
+                currentBrief.slot != slotForTrigger ||
+                currentBrief.metrics.sleepScore != primarySleepForTrigger?.sleepScore ||
+                currentBrief.metrics.sleepDurationFormatted != primarySleepForTrigger?.totalAsleepFormatted
+
+        if (needsRefresh) {
+            smartBriefingRepository.getOrGenerateBriefing(
+                forceRefresh = true,
+                userName = userProfile?.firstName ?: "Friend",
+                userId = userProfile?.id ?: "local_user",
+                settings = settings,
+                weather = weather,
+                locationName = weather?.name ?: "",
+                healthRepository = healthRepository,
+                habitsRepository = habitsRepository,
+                smartLedgerRepository = smartLedgerRepository,
+                tagdosRepository = tagdosRepository,
+                newsRepository = newsRepository
+            )
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(top = 8.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // 1. Diurnal Intelligence Header (Isolated Collectors)
+        CompanionHeaderSection(
+            healthRepository = healthRepository,
+            smartBriefingRepository = smartBriefingRepository,
+            onOpenHub = onOpenHub
+        )
+
+        // 2. Concentric Recovery Rings & Mascot Hero Card (Isolated Collectors)
+        CompanionRingsHeroSection(
+            healthRepository = healthRepository,
+            habitsRepository = habitsRepository,
+            onOpenHub = onOpenHub
+        )
+
+        // 3. Monkey Co-Pilot · Studio (Isolated Collectors)
+        CompanionCoPilotSection(
+            healthRepository = healthRepository,
+            habitsRepository = habitsRepository,
+            smartLedgerRepository = smartLedgerRepository,
+            tagdosRepository = tagdosRepository,
+            smartBriefingRepository = smartBriefingRepository,
+            hydroWindow = hydroWindow,
+            onOpenHub = onOpenHub,
+            onOpenBriefing = onOpenBriefing
+        )
+
+        // 4. Unified "Daily Spotlight & Hub Portals" Matrix (Isolated Collectors)
+        CompanionSpotlightSection(
+            weather = weather,
+            smartLedgerRepository = smartLedgerRepository,
+            tagdosRepository = tagdosRepository,
+            newsRepository = newsRepository,
+            hydroWindow = hydroWindow,
+            onOpenHub = onOpenHub
+        )
+    }
+}
+
+@Composable
+private fun CompanionHeaderSection(
+    healthRepository: HealthDataRepository,
+    smartBriefingRepository: SmartBriefingRepository,
+    onOpenHub: (NavigationTab) -> Unit
+) {
     val haptic = LocalHapticFeedback.current
-    val focusManager = LocalFocusManager.current
+    val latestBpm by healthRepository.latestBpm.collectAsStateWithLifecycle()
+    val averageBpm by healthRepository.averageBpm.collectAsStateWithLifecycle()
+    val restingBpm by healthRepository.restingBpm.collectAsStateWithLifecycle()
+    val currentVitals by healthRepository.currentVitals.collectAsStateWithLifecycle()
+    val activeBriefing by smartBriefingRepository.activeBriefing.collectAsStateWithLifecycle()
 
-    // Health Telemetry
-    val totalSteps by healthRepository.totalStepsToday.collectAsState()
-    val totalCalories by healthRepository.totalActiveCalories.collectAsState()
-    val latestBpm by healthRepository.latestBpm.collectAsState()
-    val averageBpm by healthRepository.averageBpm.collectAsState()
-    val restingBpm by healthRepository.restingBpm.collectAsState()
-    val currentVitals by healthRepository.currentVitals.collectAsState()
-    val primarySleep by healthRepository.primarySleepSession.collectAsState()
-    val stressScore by healthRepository.currentStressScore.collectAsState()
-    val stressLevel by healthRepository.currentStressLevel.collectAsState()
-
-    // Habits Telemetry
-    val waterTotal by habitsRepository.waterTotalToday.collectAsState()
-    val waterGoal by habitsRepository.waterGoal.collectAsState()
-    val smokesTotal by habitsRepository.smokesTotalToday.collectAsState()
-
-    // Finances Telemetry
-    val parsedLedger by smartLedgerRepository.parsedLedger.collectAsState()
-
-    // News Telemetry
-    val articles by newsRepository.articles.collectAsState()
-    val latestArticle = articles.firstOrNull()
-
-    // Tagdos Telemetry
-    val streams by tagdosRepository.streams.collectAsState()
-    val quickNotes by tagdosRepository.quickNotes.collectAsState()
-    val latestNote = quickNotes.firstOrNull()
-
-    // Briefing Telemetry
-    val activeBriefing by smartBriefingRepository.activeBriefing.collectAsState()
     val slot = activeBriefing?.slot ?: BriefingTimeSlot.current()
-
-    // Co-Pilot Interactive State
-    var selectedPrefab by remember { mutableStateOf<CoPilotPrefabTopic?>(null) }
-    var activeTurn by remember { mutableStateOf<CoPilotInlineTurn?>(null) }
-    var customQueryText by remember { mutableStateOf("") }
-
+    val diurnalWish = activeBriefing?.narrative?.closingWish ?: slot.defaultClosingWish
+    val slotIcon: ImageVector = when (slot) {
+        BriefingTimeSlot.MORNING, BriefingTimeSlot.INTRADAY -> Icons.Rounded.WbSunny
+        BriefingTimeSlot.EVENING, BriefingTimeSlot.NIGHTLY -> Icons.Rounded.NightsStay
+    }
     val displayBpm = (latestBpm
         ?: currentVitals[HealthMetricType.HEART_RATE]?.value?.takeIf { it > 0.0 }
         ?: if (averageBpm > 0.0) averageBpm else if (restingBpm > 0.0) restingBpm else null) ?: 0.0
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = slotIcon,
+                    contentDescription = null,
+                    tint = ThemeColors.accentCyan,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = slot.displayName.uppercase(),
+                    color = ThemeColors.accentCyan,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
+            }
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = diurnalWish,
+                color = Color.White,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.3).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        // Tappable Live Heart Rate Pill -> Opens Health Hub
+        GlassCard(
+            modifier = Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onOpenHub(NavigationTab.Health)
+                },
+            cornerRadius = 14.dp,
+            padding = 10.dp,
+            intensity = GlassIntensity.Subtle
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.Favorite,
+                    contentDescription = "Heart rate",
+                    tint = ThemeColors.accentPink,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (displayBpm > 0.0) "${displayBpm.roundToInt()} BPM" else "-- BPM",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompanionRingsHeroSection(
+    healthRepository: HealthDataRepository,
+    habitsRepository: HabitsRepository,
+    onOpenHub: (NavigationTab) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val totalSteps by healthRepository.totalStepsToday.collectAsStateWithLifecycle()
+    val primarySleep by healthRepository.primarySleepSession.collectAsStateWithLifecycle()
+    val stressLevel by healthRepository.currentStressLevel.collectAsStateWithLifecycle()
+    val waterTotal by habitsRepository.waterTotalToday.collectAsStateWithLifecycle()
+    val waterGoal by habitsRepository.waterGoal.collectAsStateWithLifecycle()
+
     val hydrationProgress = if (waterGoal > 0) (waterTotal.toFloat() / waterGoal.toFloat()).coerceIn(0f, 1f) else 0f
     val stepsProgress = (totalSteps.toFloat() / 10000f).coerceIn(0f, 1f)
     val sleepScore = primarySleep?.sleepScore ?: 0
     val sleepProgress = (sleepScore.toFloat() / 100f).coerceIn(0f, 1f)
 
-    // Extract top driving/active Tagdos pills across streams
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 24.dp,
+        padding = 20.dp,
+        intensity = GlassIntensity.Prominent
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier.size(170.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                // Outer Ring: Activity / Steps (Orange)
+                CircularProgressIndicator(
+                    progress = { max(stepsProgress, 0.02f) },
+                    modifier = Modifier.size(170.dp),
+                    color = ThemeColors.accentOrange,
+                    trackColor = ThemeColors.accentOrange.copy(alpha = 0.15f),
+                    strokeWidth = 10.dp,
+                    strokeCap = StrokeCap.Round
+                )
+
+                // Middle Ring: Sleep Recovery (Purple)
+                CircularProgressIndicator(
+                    progress = { max(sleepProgress, 0.02f) },
+                    modifier = Modifier.size(136.dp),
+                    color = ThemeColors.accentPurple,
+                    trackColor = ThemeColors.accentPurple.copy(alpha = 0.15f),
+                    strokeWidth = 10.dp,
+                    strokeCap = StrokeCap.Round
+                )
+
+                // Inner Ring: Hydration (Cyan)
+                CircularProgressIndicator(
+                    progress = { max(hydrationProgress, 0.02f) },
+                    modifier = Modifier.size(102.dp),
+                    color = ThemeColors.accentCyan,
+                    trackColor = ThemeColors.accentCyan.copy(alpha = 0.15f),
+                    strokeWidth = 10.dp,
+                    strokeCap = StrokeCap.Round
+                )
+
+                // Center: Live Stress Monkey Mascot + Stress Status
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    val monkeyMood = stressLevel?.let { MonkeyMood.fromLevel(it) } ?: MonkeyMood.ZEN
+                    MonkeyMascotView(
+                        mood = monkeyMood,
+                        size = MonkeySize.MINI
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stressLevel?.displayName ?: "Balanced",
+                        color = Color.White.copy(alpha = 0.90f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        style = TextStyle(
+                            shadow = androidx.compose.ui.graphics.Shadow(
+                                color = Color.Black.copy(alpha = 0.85f),
+                                offset = androidx.compose.ui.geometry.Offset(0f, 2f),
+                                blurRadius = 4f
+                            )
+                        )
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Interactive Metrics Legend Grid
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                RingMetricItem(
+                    label = "STEPS",
+                    value = "$totalSteps",
+                    color = ThemeColors.accentOrange,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpenHub(NavigationTab.Health)
+                    }
+                )
+                RingMetricItem(
+                    label = "SLEEP",
+                    value = if (sleepScore > 0) "$sleepScore%" else "--",
+                    color = ThemeColors.accentPurple,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpenHub(NavigationTab.Health)
+                    }
+                )
+                RingMetricItem(
+                    label = "WATER",
+                    value = "${(hydrationProgress * 100).roundToInt()}%",
+                    color = ThemeColors.accentCyan,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpenHub(NavigationTab.Habits)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompanionCoPilotSection(
+    healthRepository: HealthDataRepository,
+    habitsRepository: HabitsRepository,
+    smartLedgerRepository: SmartLedgerRepository,
+    tagdosRepository: TagdosRepository,
+    smartBriefingRepository: SmartBriefingRepository,
+    hydroWindow: CircadianHydrationWindow,
+    onOpenHub: (NavigationTab) -> Unit,
+    onOpenBriefing: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val focusManager = LocalFocusManager.current
+
+    val totalSteps by healthRepository.totalStepsToday.collectAsStateWithLifecycle()
+    val latestBpm by healthRepository.latestBpm.collectAsStateWithLifecycle()
+    val averageBpm by healthRepository.averageBpm.collectAsStateWithLifecycle()
+    val restingBpm by healthRepository.restingBpm.collectAsStateWithLifecycle()
+    val currentVitals by healthRepository.currentVitals.collectAsStateWithLifecycle()
+    val primarySleep by healthRepository.primarySleepSession.collectAsStateWithLifecycle()
+    val stressScore by healthRepository.currentStressScore.collectAsStateWithLifecycle()
+    val stressLevel by healthRepository.currentStressLevel.collectAsStateWithLifecycle()
+    val waterTotal by habitsRepository.waterTotalToday.collectAsStateWithLifecycle()
+    val waterGoal by habitsRepository.waterGoal.collectAsStateWithLifecycle()
+    val smokesTotal by habitsRepository.smokesTotalToday.collectAsStateWithLifecycle()
+    val parsedLedger by smartLedgerRepository.parsedLedger.collectAsStateWithLifecycle()
+    val streams by tagdosRepository.streams.collectAsStateWithLifecycle()
+    val quickNotes by tagdosRepository.quickNotes.collectAsStateWithLifecycle()
+    val activeBriefing by smartBriefingRepository.activeBriefing.collectAsStateWithLifecycle()
+
+    val slot = activeBriefing?.slot ?: BriefingTimeSlot.current()
+    val displayBpm = (latestBpm
+        ?: currentVitals[HealthMetricType.HEART_RATE]?.value?.takeIf { it > 0.0 }
+        ?: if (averageBpm > 0.0) averageBpm else if (restingBpm > 0.0) restingBpm else null) ?: 0.0
+    val hydrationProgress = if (waterGoal > 0) (waterTotal.toFloat() / waterGoal.toFloat()).coerceIn(0f, 1f) else 0f
     val topUrgentPills: List<String> = remember(streams) {
         val driving = streams.mapNotNull { it.drivingPill?.rawText }.filter { it.isNotBlank() }
         if (driving.isNotEmpty()) {
@@ -318,16 +609,9 @@ fun DailyFoldableCompanionPane(
         }
     }
 
-    val hydroWindow = remember { currentCircadianHydrationWindow() }
-
-    // Diurnal Wish and Icon adapted to the time of day (1:1 with iOS & Smart Briefing bottom button)
-    val diurnalWish = activeBriefing?.narrative?.closingWish ?: slot.defaultClosingWish
-    val slotIcon: ImageVector = when (slot) {
-        BriefingTimeSlot.MORNING -> Icons.Rounded.WbSunny
-        BriefingTimeSlot.INTRADAY -> Icons.Rounded.WbSunny
-        BriefingTimeSlot.EVENING -> Icons.Rounded.NightsStay
-        BriefingTimeSlot.NIGHTLY -> Icons.Rounded.NightsStay
-    }
+    var selectedPrefab by remember { mutableStateOf<CoPilotPrefabTopic?>(null) }
+    var activeTurn by remember { mutableStateOf<CoPilotInlineTurn?>(null) }
+    var customQueryText by remember { mutableStateOf("") }
 
     fun selectPrefabTopic(topic: CoPilotPrefabTopic) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -426,250 +710,27 @@ fun DailyFoldableCompanionPane(
         }
     }
 
-    // Automatically trigger Smart Briefing generation / refresh whenever primary sleep data or slot updates
-    LaunchedEffect(primarySleep?.id, primarySleep?.sleepScore, primarySleep?.asleepSeconds, slot) {
-        val currentBrief = activeBriefing
-        val needsRefresh = currentBrief == null ||
-                currentBrief.slot != slot ||
-                currentBrief.metrics.sleepScore != primarySleep?.sleepScore ||
-                currentBrief.metrics.sleepDurationFormatted != primarySleep?.totalAsleepFormatted
-
-        if (needsRefresh) {
-            smartBriefingRepository.getOrGenerateBriefing(
-                forceRefresh = true,
-                userName = userProfile?.firstName ?: "Friend",
-                userId = userProfile?.id ?: "local_user",
-                settings = settings,
-                weather = weather,
-                locationName = weather?.name ?: "",
-                healthRepository = healthRepository,
-                habitsRepository = habitsRepository,
-                smartLedgerRepository = smartLedgerRepository,
-                tagdosRepository = tagdosRepository,
-                newsRepository = newsRepository
+    val studioGradient = remember {
+        Brush.linearGradient(
+            listOf(
+                Color(0xFF0E1D35).copy(alpha = 0.94f),
+                Color(0xFF13284C).copy(alpha = 0.88f)
             )
-        }
+        )
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        // -------------------------------------------------------------------
-        // 1. Diurnal Intelligence Header (100% 1:1 with iOS)
-        // -------------------------------------------------------------------
-        item(key = "companion_header") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = slotIcon,
-                            contentDescription = null,
-                            tint = ThemeColors.accentCyan,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = slot.displayName.uppercase(),
-                            color = ThemeColors.accentCyan,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = diurnalWish,
-                        color = Color.White,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.3).sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                // Tappable Live Heart Rate Pill -> Opens Health Hub
-                GlassCard(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onOpenHub(NavigationTab.Health)
-                        },
-                    cornerRadius = 14.dp,
-                    padding = 10.dp,
-                    intensity = GlassIntensity.Subtle
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.Favorite,
-                            contentDescription = "Heart rate",
-                            tint = ThemeColors.accentPink,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (displayBpm > 0.0) "${displayBpm.roundToInt()} BPM" else "-- BPM",
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-        }
-
-        // -------------------------------------------------------------------
-        // 2. Concentric Recovery Rings & Mascot Hero Card (100% 1:1 with iOS)
-        // -------------------------------------------------------------------
-        item(key = "companion_rings_hero") {
-            GlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 24.dp,
-                padding = 20.dp,
-                intensity = GlassIntensity.Prominent
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier.size(170.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        // Outer Ring: Activity / Steps (Orange)
-                        CircularProgressIndicator(
-                            progress = { max(stepsProgress, 0.02f) },
-                            modifier = Modifier.size(170.dp),
-                            color = ThemeColors.accentOrange,
-                            trackColor = ThemeColors.accentOrange.copy(alpha = 0.15f),
-                            strokeWidth = 10.dp,
-                            strokeCap = StrokeCap.Round
-                        )
-
-                        // Middle Ring: Sleep Recovery (Purple)
-                        CircularProgressIndicator(
-                            progress = { max(sleepProgress, 0.02f) },
-                            modifier = Modifier.size(136.dp),
-                            color = ThemeColors.accentPurple,
-                            trackColor = ThemeColors.accentPurple.copy(alpha = 0.15f),
-                            strokeWidth = 10.dp,
-                            strokeCap = StrokeCap.Round
-                        )
-
-                        // Inner Ring: Hydration (Cyan)
-                        CircularProgressIndicator(
-                            progress = { max(hydrationProgress, 0.02f) },
-                            modifier = Modifier.size(102.dp),
-                            color = ThemeColors.accentCyan,
-                            trackColor = ThemeColors.accentCyan.copy(alpha = 0.15f),
-                            strokeWidth = 10.dp,
-                            strokeCap = StrokeCap.Round
-                        )
-
-                        // Center: Live Stress Monkey Mascot + Stress Status
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            val monkeyMood = stressLevel?.let { MonkeyMood.fromLevel(it) } ?: MonkeyMood.ZEN
-                            MonkeyMascotView(
-                                mood = monkeyMood,
-                                size = MonkeySize.MINI
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = stressLevel?.displayName ?: "Balanced",
-                                color = Color.White.copy(alpha = 0.90f),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                style = TextStyle(
-                                    shadow = androidx.compose.ui.graphics.Shadow(
-                                        color = Color.Black.copy(alpha = 0.85f),
-                                        offset = androidx.compose.ui.geometry.Offset(0f, 2f),
-                                        blurRadius = 4f
-                                    )
-                                )
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Interactive Metrics Legend Grid
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        RingMetricItem(
-                            label = "STEPS",
-                            value = "$totalSteps",
-                            color = ThemeColors.accentOrange,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onOpenHub(NavigationTab.Health)
-                            }
-                        )
-                        RingMetricItem(
-                            label = "SLEEP",
-                            value = if (sleepScore > 0) "$sleepScore%" else "--",
-                            color = ThemeColors.accentPurple,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onOpenHub(NavigationTab.Health)
-                            }
-                        )
-                        RingMetricItem(
-                            label = "WATER",
-                            value = "${(hydrationProgress * 100).roundToInt()}%",
-                            color = ThemeColors.accentCyan,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onOpenHub(NavigationTab.Habits)
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        // -------------------------------------------------------------------
-        // 3. Monkey Co-Pilot · Studio (Interactive Prefabricated + Custom Chat)
-        // -------------------------------------------------------------------
-        item(key = "monkey_copilot_studio") {
-            val studioGradient = Brush.linearGradient(
-                listOf(
-                    Color(0xFF0E1D35).copy(alpha = 0.94f),
-                    Color(0xFF13284C).copy(alpha = 0.88f)
-                )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(studioGradient)
+            .border(
+                width = 1.dp,
+                color = (selectedPrefab?.accentColor ?: ThemeColors.accentCyan).copy(alpha = 0.38f),
+                shape = RoundedCornerShape(22.dp)
             )
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(studioGradient)
-                    .border(
-                        width = 1.dp,
-                        color = (selectedPrefab?.accentColor ?: ThemeColors.accentCyan).copy(alpha = 0.38f),
-                        shape = RoundedCornerShape(22.dp)
-                    )
-                    .padding(16.dp)
-            ) {
+            .padding(16.dp)
+    ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     // Studio Header Bar
                     Row(
@@ -1011,37 +1072,63 @@ fun DailyFoldableCompanionPane(
                     }
                 }
             }
+}
+
+// -------------------------------------------------------------------
+// 4. Unified "Daily Spotlight & Hub Portals" Matrix (Isolated Collectors)
+// -------------------------------------------------------------------
+@Composable
+private fun CompanionSpotlightSection(
+    weather: WeatherResponse?,
+    smartLedgerRepository: SmartLedgerRepository,
+    tagdosRepository: TagdosRepository,
+    newsRepository: NewsRepository,
+    hydroWindow: CircadianHydrationWindow,
+    onOpenHub: (NavigationTab) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val streams by tagdosRepository.streams.collectAsStateWithLifecycle()
+    val quickNotes by tagdosRepository.quickNotes.collectAsStateWithLifecycle()
+    val latestNote = quickNotes.firstOrNull()
+    val parsedLedger by smartLedgerRepository.parsedLedger.collectAsStateWithLifecycle()
+    val articles by newsRepository.articles.collectAsStateWithLifecycle()
+    val latestArticle = articles.firstOrNull()
+    val topUrgentPills: List<String> = remember(streams) {
+        val driving = streams.mapNotNull { it.drivingPill?.rawText }.filter { it.isNotBlank() }
+        if (driving.isNotEmpty()) {
+            driving.take(3)
+        } else {
+            streams.flatMap { stream -> stream.clusters.flatMap { it.activePills } }
+                .map { it.rawText }
+                .filter { it.isNotBlank() }
+                .take(3)
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "DAILY SPOTLIGHT & HUB PORTALS",
+                color = ThemeColors.textSecondary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp
+            )
+            Text(
+                text = "Tap any row to open Hub",
+                color = Color.White.copy(alpha = 0.42f),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium
+            )
         }
 
-        // -------------------------------------------------------------------
-        // 4. Unified "Daily Spotlight & Hub Portals" Matrix (Replaces old tiles)
-        // -------------------------------------------------------------------
-        item(key = "spotlight_matrix_header") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "DAILY SPOTLIGHT & HUB PORTALS",
-                    color = ThemeColors.textSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp
-                )
-                Text(
-                    text = "Tap any row to open Hub",
-                    color = Color.White.copy(alpha = 0.42f),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-        }
-
-        item(key = "spotlight_composite_matrix") {
-            GlassCard(
+        GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 22.dp,
                 padding = 0.dp,
@@ -1473,7 +1560,6 @@ fun DailyFoldableCompanionPane(
             }
         }
     }
-}
 
 // ---------------------------------------------------------------------------
 // MARK: - Subcomponents & Deterministic Co-Pilot Intelligence Builders

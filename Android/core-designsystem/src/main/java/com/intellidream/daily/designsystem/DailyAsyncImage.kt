@@ -273,12 +273,14 @@ fun DailyAsyncImage(
         }
     }
 
+    val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
+
     Box(modifier = modifier) {
-        if (bitmap != null) {
+        if (imageBitmap != null) {
             if (isLoadedSynchronously) {
                 // Already rendered or loaded synchronously: instant drawing with zero latency
                 Image(
-                    bitmap = bitmap!!.asImageBitmap(),
+                    bitmap = imageBitmap,
                     contentDescription = contentDescription,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = contentScale
@@ -286,20 +288,16 @@ fun DailyAsyncImage(
             } else {
                 // First-time network load: smooth crossfade
                 Crossfade(
-                    targetState = bitmap,
+                    targetState = imageBitmap,
                     animationSpec = tween(durationMillis = 180),
                     label = "DailyAsyncImageCrossfade"
                 ) { bmp ->
-                    if (bmp != null) {
-                        Image(
-                            bitmap = bmp.asImageBitmap(),
-                            contentDescription = contentDescription,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = contentScale
-                        )
-                    } else {
-                        placeholder()
-                    }
+                    Image(
+                        bitmap = bmp,
+                        contentDescription = contentDescription,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = contentScale
+                    )
                 }
             }
         } else {

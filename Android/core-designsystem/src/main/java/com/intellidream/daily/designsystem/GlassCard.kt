@@ -32,34 +32,74 @@ enum class GlassIntensity(val blurOpacity: Float) {
         }
 }
 
-fun Modifier.liquidGlass(
-    cornerRadius: Dp = 16.dp,
-    padding: Dp = 16.dp,
-    isDark: Boolean = true,
-    intensity: GlassIntensity = GlassIntensity.Medium,
-    shape: Shape = RoundedCornerShape(cornerRadius)
-): Modifier = this
-    .shadow(
-        elevation = if (isDark) 8.dp else 4.dp,
-        shape = shape,
-        ambientColor = if (isDark) Color.Black.copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.08f),
-        spotColor = if (isDark) Color.Black.copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.08f)
+private val DarkGlassBaseColor = Color(0xFF080F1E).copy(alpha = 0.72f)
+private val LightGlassBaseColor = Color.White.copy(alpha = 0.85f)
+private val LightGlassShadowColor = Color.Black.copy(alpha = 0.08f)
+
+private val DarkSubtleGradient = Brush.linearGradient(
+    colors = listOf(
+        Color.White.copy(alpha = GlassIntensity.Subtle.blurOpacity * 0.75f),
+        Color.White.copy(alpha = GlassIntensity.Subtle.blurOpacity * 0.35f)
     )
-    .clip(shape)
+)
+private val DarkMediumGradient = Brush.linearGradient(
+    colors = listOf(
+        Color.White.copy(alpha = GlassIntensity.Medium.blurOpacity * 0.75f),
+        Color.White.copy(alpha = GlassIntensity.Medium.blurOpacity * 0.35f)
+    )
+)
+private val DarkProminentGradient = Brush.linearGradient(
+    colors = listOf(
+        Color.White.copy(alpha = GlassIntensity.Prominent.blurOpacity * 0.75f),
+        Color.White.copy(alpha = GlassIntensity.Prominent.blurOpacity * 0.35f)
+    )
+)
+
+private val LightSubtleGradient = Brush.linearGradient(
+    colors = listOf(
+        Color.Black.copy(alpha = GlassIntensity.Subtle.blurOpacity * 0.08f),
+        Color.Black.copy(alpha = GlassIntensity.Subtle.blurOpacity * 0.02f)
+    )
+)
+private val LightMediumGradient = Brush.linearGradient(
+    colors = listOf(
+        Color.Black.copy(alpha = GlassIntensity.Medium.blurOpacity * 0.08f),
+        Color.Black.copy(alpha = GlassIntensity.Medium.blurOpacity * 0.02f)
+    )
+)
+private val LightProminentGradient = Brush.linearGradient(
+    colors = listOf(
+        Color.Black.copy(alpha = GlassIntensity.Prominent.blurOpacity * 0.08f),
+        Color.Black.copy(alpha = GlassIntensity.Prominent.blurOpacity * 0.02f)
+    )
+)
+
+private fun glassGradientBrush(isDark: Boolean, intensity: GlassIntensity): Brush = if (isDark) {
+    when (intensity) {
+        GlassIntensity.Subtle -> DarkSubtleGradient
+        GlassIntensity.Medium -> DarkMediumGradient
+        GlassIntensity.Prominent -> DarkProminentGradient
+    }
+} else {
+    when (intensity) {
+        GlassIntensity.Subtle -> LightSubtleGradient
+        GlassIntensity.Medium -> LightMediumGradient
+        GlassIntensity.Prominent -> LightProminentGradient
+    }
+}
+
+private fun Modifier.liquidGlassSurface(
+    padding: Dp,
+    isDark: Boolean,
+    intensity: GlassIntensity,
+    shape: Shape
+): Modifier = this
     .background(
-        color = if (isDark) Color(0xFF080F1E).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.85f),
+        color = if (isDark) DarkGlassBaseColor else LightGlassBaseColor,
         shape = shape
     )
     .background(
-        brush = Brush.linearGradient(
-            colors = if (isDark) listOf(
-                Color.White.copy(alpha = intensity.blurOpacity * 0.75f),
-                Color.White.copy(alpha = intensity.blurOpacity * 0.35f)
-            ) else listOf(
-                Color.Black.copy(alpha = intensity.blurOpacity * 0.08f),
-                Color.Black.copy(alpha = intensity.blurOpacity * 0.02f)
-            )
-        ),
+        brush = glassGradientBrush(isDark, intensity),
         shape = shape
     )
     .border(
@@ -68,6 +108,28 @@ fun Modifier.liquidGlass(
         shape = shape
     )
     .padding(padding)
+
+fun Modifier.liquidGlass(
+    cornerRadius: Dp = 16.dp,
+    padding: Dp = 16.dp,
+    isDark: Boolean = true,
+    intensity: GlassIntensity = GlassIntensity.Medium,
+    shape: Shape = RoundedCornerShape(cornerRadius)
+): Modifier = this
+    .then(
+        if (!isDark) {
+            Modifier.shadow(
+                elevation = 4.dp,
+                shape = shape,
+                ambientColor = LightGlassShadowColor,
+                spotColor = LightGlassShadowColor
+            )
+        } else {
+            Modifier
+        }
+    )
+    .clip(shape)
+    .liquidGlassSurface(padding = padding, isDark = isDark, intensity = intensity, shape = shape)
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -83,19 +145,29 @@ fun GlassCard(
     content: @Composable BoxScope.() -> Unit
 ) {
     val clickModifier = if (onClick != null || onLongClick != null) {
-        Modifier
-            .clip(shape)
-            .combinedClickable(
-                onClick = onClick ?: {},
-                onLongClick = onLongClick
-            )
+        Modifier.combinedClickable(
+            onClick = onClick ?: {},
+            onLongClick = onLongClick
+        )
     } else Modifier
 
     Box(
         modifier = modifier
+            .then(
+                if (!isDark) {
+                    Modifier.shadow(
+                        elevation = 4.dp,
+                        shape = shape,
+                        ambientColor = LightGlassShadowColor,
+                        spotColor = LightGlassShadowColor
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .clip(shape)
             .then(clickModifier)
-            .liquidGlass(
-                cornerRadius = cornerRadius,
+            .liquidGlassSurface(
                 padding = padding,
                 isDark = isDark,
                 intensity = intensity,

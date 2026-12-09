@@ -14,9 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -33,19 +33,20 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color
 import com.intellidream.daily.model.AstronomyService
@@ -107,19 +108,18 @@ fun DashboardView(
     onBriefingClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val visibleWidgets = settings.ensureCanonicalWidgets().dashboardWidgets.filter { it.isVisible }
-    val rows = DashboardRowBuilder.buildRows(visibleWidgets)
+    val visibleWidgets = remember(settings.dashboardWidgets) {
+        settings.ensureCanonicalWidgets().dashboardWidgets.filter { it.isVisible }
+    }
+    val rows = remember(visibleWidgets) {
+        DashboardRowBuilder.buildRows(visibleWidgets)
+    }
 
     var showBriefingSheet by remember { mutableStateOf(false) }
 
-    val waterTotal by habitsRepository.waterTotalToday.collectAsState()
-    val waterGoal by habitsRepository.waterGoal.collectAsState()
-    val smokesTotal by habitsRepository.smokesTotalToday.collectAsState()
-    val smokesSettings by habitsRepository.smokesSettings.collectAsState()
-
     // Real-time Cosmos calculations for dashboard card using canonical live telemetry & Bortle grid
     val cosmosLiveRepo = remember { com.intellidream.daily.DailyApp.instance.cosmosLiveRepository }
-    val liveConditions by cosmosLiveRepo.stargazingConditions.collectAsState()
+    val liveConditions by cosmosLiveRepo.stargazingConditions.collectAsStateWithLifecycle()
 
     // Trigger initial or location-driven Cosmos telemetry refresh
     LaunchedEffect(weather?.coord?.lat, weather?.coord?.lon) {
@@ -141,25 +141,8 @@ fun DashboardView(
 
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
+    var isRefreshing by remember { mutableStateOf(false) }
     val pullRefreshState = rememberPullToRefreshState()
-
-    if (pullRefreshState.isRefreshing) {
-        LaunchedEffect(true) {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            coroutineScope.launch {
-                onRefreshWeather()
-                val lat = weather?.coord?.lat ?: 44.4323
-                val lon = weather?.coord?.lon ?: 26.1063
-                cosmosLiveRepo.refreshCosmosData(lat, lon, force = true)
-                habitsRepository.syncLogs(habitsRepository.currentUserId)
-                healthRepository.loadDataForSelectedDate(forceRefresh = true)
-                tagdosRepository.syncWithSupabase()
-                newsRepository.loadAllNews(forceRefresh = true)
-                prismRepository.syncWithSupabase(prismRepository.currentUserId)
-                pullRefreshState.endRefresh()
-            }
-        }
-    }
 
     fun updateWidgetSize(widgetId: String, newSize: DashboardWidgetSize) {
         onUpdateSettings { s ->
@@ -219,18 +202,47 @@ fun DashboardView(
         )
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .nestedScroll(pullRefreshState.nestedScrollConnection)
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            isRefreshing = true
+            coroutineScope.launch {
+                try {
+                    onRefreshWeather()
+                    val lat = weather?.coord?.lat ?: 44.4323
+                    val lon = weather?.coord?.lon ?: 26.1063
+                    cosmosLiveRepo.refreshCosmosData(lat, lon, force = true)
+                    habitsRepository.syncLogs(habitsRepository.currentUserId)
+                    healthRepository.loadDataForSelectedDate(forceRefresh = true)
+                    tagdosRepository.syncWithSupabase()
+                    newsRepository.loadAllNews(forceRefresh = true)
+                    prismRepository.syncWithSupabase(prismRepository.currentUserId)
+                } finally {
+                    isRefreshing = false
+                }
+            }
+        },
+        state = pullRefreshState,
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = pullRefreshState,
+                isRefreshing = isRefreshing,
+                modifier = Modifier.align(Alignment.TopCenter),
+                containerColor = Color(0xFF0D182E),
+                color = ThemeColors.accentCyan
+            )
+        },
+        modifier = modifier.fillMaxSize()
     ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 110.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(top = 8.dp, bottom = 110.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-        // 1. Signature Liquid Glass Header Greeting with Live Sync Avatar, Date Badge & Actions
-        item(key = "header_greeting") {
+            // 1. Signature Liquid Glass Header Greeting with Live Sync Avatar, Date Badge & Actions
             HeaderGreetingView(
                 userProfile = userProfile,
                 onAvatarTapped = onOpenSettings,
@@ -243,16 +255,15 @@ fun DashboardView(
                     }
                 }
             )
-        }
 
-        // 2. Coalesced Rows with Foldable Dual-Column & Phone Layout Support
-        if (isFoldableOrTablet) {
-            val leftWidgets = visibleWidgets.filterIndexed { index, _ -> index % 2 == 0 }
-            val rightWidgets = visibleWidgets.filterIndexed { index, _ -> index % 2 == 1 }
-            val leftRows = DashboardRowBuilder.buildRows(leftWidgets)
-            val rightRows = DashboardRowBuilder.buildRows(rightWidgets)
+            // 2. Coalesced Rows with Foldable Dual-Column & Phone Layout Support
+            if (isFoldableOrTablet) {
+                val (leftRows, rightRows) = remember(visibleWidgets) {
+                    val leftWidgets = visibleWidgets.filterIndexed { index, _ -> index % 2 == 0 }
+                    val rightWidgets = visibleWidgets.filterIndexed { index, _ -> index % 2 == 1 }
+                    DashboardRowBuilder.buildRows(leftWidgets) to DashboardRowBuilder.buildRows(rightWidgets)
+                }
 
-            item(key = "foldable_dual_columns") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -263,14 +274,16 @@ fun DashboardView(
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         leftRows.forEach { row ->
-                            DashboardRowItem(
-                                row = row,
-                                visibleWidgets = visibleWidgets,
-                                onUpdateWidgetSize = ::updateWidgetSize,
-                                onMoveWidget = ::moveWidget,
-                                onOpenCustomize = onOpenCustomize,
-                                renderWidget = renderWidget
-                            )
+                            key(row.id) {
+                                DashboardRowItem(
+                                    row = row,
+                                    visibleWidgets = visibleWidgets,
+                                    onUpdateWidgetSize = ::updateWidgetSize,
+                                    onMoveWidget = ::moveWidget,
+                                    onOpenCustomize = onOpenCustomize,
+                                    renderWidget = renderWidget
+                                )
+                            }
                         }
                     }
 
@@ -279,46 +292,37 @@ fun DashboardView(
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         rightRows.forEach { row ->
-                            DashboardRowItem(
-                                row = row,
-                                visibleWidgets = visibleWidgets,
-                                onUpdateWidgetSize = ::updateWidgetSize,
-                                onMoveWidget = ::moveWidget,
-                                onOpenCustomize = onOpenCustomize,
-                                renderWidget = renderWidget
-                            )
+                            key(row.id) {
+                                DashboardRowItem(
+                                    row = row,
+                                    visibleWidgets = visibleWidgets,
+                                    onUpdateWidgetSize = ::updateWidgetSize,
+                                    onMoveWidget = ::moveWidget,
+                                    onOpenCustomize = onOpenCustomize,
+                                    renderWidget = renderWidget
+                                )
+                            }
                         }
                     }
                 }
-            }
-        } else {
-            items(
-                items = rows,
-                key = { it.id }
-            ) { row ->
-                DashboardRowItem(
-                    row = row,
-                    visibleWidgets = visibleWidgets,
-                    onUpdateWidgetSize = ::updateWidgetSize,
-                    onMoveWidget = ::moveWidget,
-                    onOpenCustomize = onOpenCustomize,
-                    renderWidget = renderWidget
-                )
+            } else {
+                rows.forEach { row ->
+                    key(row.id) {
+                        DashboardRowItem(
+                            row = row,
+                            visibleWidgets = visibleWidgets,
+                            onUpdateWidgetSize = ::updateWidgetSize,
+                            onMoveWidget = ::moveWidget,
+                            onOpenCustomize = onOpenCustomize,
+                            renderWidget = renderWidget
+                        )
+                    }
+                }
             }
         }
     }
 
-        if (pullRefreshState.isRefreshing || pullRefreshState.verticalOffset > 0.5f) {
-            PullToRefreshContainer(
-                state = pullRefreshState,
-                modifier = Modifier.align(Alignment.TopCenter),
-                containerColor = Color(0xFF0D182E),
-                contentColor = ThemeColors.accentCyan
-            )
-        }
-    }
-
-    val shouldAutoShowBriefing by smartBriefingRepository.shouldPresentMorningAutomatically.collectAsState()
+    val shouldAutoShowBriefing by smartBriefingRepository.shouldPresentMorningAutomatically.collectAsStateWithLifecycle()
     LaunchedEffect(shouldAutoShowBriefing) {
         if (shouldAutoShowBriefing) {
             if (onBriefingClick != null) {
@@ -367,13 +371,14 @@ private fun WidgetWithContextMenu(
             isExpanded = true
         }
 
-        DropdownMenu(
-            expanded = isExpanded,
-            onDismissRequest = { isExpanded = false },
-            modifier = Modifier
-                .background(Color(0xFF0D182E))
-                .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(14.dp))
-        ) {
+        if (isExpanded) {
+            DropdownMenu(
+                expanded = true,
+                onDismissRequest = { isExpanded = false },
+                modifier = Modifier
+                    .background(Color(0xFF0D182E))
+                    .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(14.dp))
+            ) {
             Text(
                 text = "WIDGET SIZE",
                 fontSize = 10.sp,
@@ -481,6 +486,7 @@ private fun WidgetWithContextMenu(
                     onOpenCustomize()
                 }
             )
+            }
         }
     }
 }

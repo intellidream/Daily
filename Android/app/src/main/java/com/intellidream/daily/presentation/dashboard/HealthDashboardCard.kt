@@ -32,8 +32,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,17 +60,17 @@ fun HealthDashboardCard(
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val totalSteps by repository.totalStepsToday.collectAsState()
-    val totalActiveCalories by repository.totalActiveCalories.collectAsState()
-    val averageBpm by repository.averageBpm.collectAsState()
-    val latestBpm by repository.latestBpm.collectAsState()
-    val restingBpm by repository.restingBpm.collectAsState()
-    val primarySleep by repository.primarySleepSession.collectAsState()
-    val currentVitals by repository.currentVitals.collectAsState()
-    val currentStressScore by repository.currentStressScore.collectAsState()
-    val currentStressLevel by repository.currentStressLevel.collectAsState()
-    val stressAnalysis by repository.stressAnalysis.collectAsState()
-    val readinessAnalysis by repository.readinessAnalysis.collectAsState()
+    val totalSteps by repository.totalStepsToday.collectAsStateWithLifecycle()
+    val totalActiveCalories by repository.totalActiveCalories.collectAsStateWithLifecycle()
+    val averageBpm by repository.averageBpm.collectAsStateWithLifecycle()
+    val latestBpm by repository.latestBpm.collectAsStateWithLifecycle()
+    val restingBpm by repository.restingBpm.collectAsStateWithLifecycle()
+    val primarySleep by repository.primarySleepSession.collectAsStateWithLifecycle()
+    val currentVitals by repository.currentVitals.collectAsStateWithLifecycle()
+    val currentStressScore by repository.currentStressScore.collectAsStateWithLifecycle()
+    val currentStressLevel by repository.currentStressLevel.collectAsStateWithLifecycle()
+    val stressAnalysis by repository.stressAnalysis.collectAsStateWithLifecycle()
+    val readinessAnalysis by repository.readinessAnalysis.collectAsStateWithLifecycle()
 
     val cardHeight = when (size) {
         DashboardWidgetSize.Small -> 155.dp

@@ -76,7 +76,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -95,7 +96,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -200,18 +200,10 @@ fun TagdosNotesHubView(
 
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
+    var isRefreshing by remember { mutableStateOf(false) }
     val pullRefreshState = rememberPullToRefreshState()
     LaunchedEffect(Unit) {
         repository.syncWithSupabase(force = false)
-    }
-    if (pullRefreshState.isRefreshing) {
-        LaunchedEffect(true) {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            coroutineScope.launch {
-                repository.syncWithSupabase(force = true)
-                pullRefreshState.endRefresh()
-            }
-        }
     }
 
     val isAllTab = selectedStreamIndex == -1
@@ -258,11 +250,32 @@ fun TagdosNotesHubView(
         repository.consumePendingNavigation()
     }
 
-    Box(
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            isRefreshing = true
+            coroutineScope.launch {
+                try {
+                    repository.syncWithSupabase(force = true)
+                } finally {
+                    isRefreshing = false
+                }
+            }
+        },
+        state = pullRefreshState,
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = pullRefreshState,
+                isRefreshing = isRefreshing,
+                modifier = Modifier.align(Alignment.TopCenter),
+                containerColor = Color(0xFF0D182E),
+                color = ThemeColors.accentCyan
+            )
+        },
         modifier = Modifier
             .fillMaxSize()
             .background(brush = ThemeColors.backgroundGradient)
-            .nestedScroll(pullRefreshState.nestedScrollConnection)
     ) {
         Column(
             modifier = Modifier
@@ -753,15 +766,6 @@ fun TagdosNotesHubView(
 
                 Spacer(modifier = Modifier.height(30.dp))
             }
-        }
-
-        if (pullRefreshState.isRefreshing || pullRefreshState.verticalOffset > 0.5f) {
-            PullToRefreshContainer(
-                state = pullRefreshState,
-                modifier = Modifier.align(Alignment.TopCenter),
-                containerColor = Color(0xFF0D182E),
-                contentColor = ThemeColors.accentCyan
-            )
         }
     }
 

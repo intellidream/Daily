@@ -55,7 +55,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,9 +65,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.intellidream.daily.database.HabitsRepository
@@ -119,14 +121,9 @@ fun HabitsMainView(
     val dateTitle = repository.getFormattedDateTitle()
 
     val haptic = LocalHapticFeedback.current
+    val coroutineScope = rememberCoroutineScope()
+    var isRefreshing by remember { mutableStateOf(false) }
     val pullRefreshState = rememberPullToRefreshState()
-    if (pullRefreshState.isRefreshing) {
-        LaunchedEffect(true) {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            repository.syncLogs()
-            pullRefreshState.endRefresh()
-        }
-    }
 
     LaunchedEffect(activeHabit) {
         repository.syncLogs()
@@ -134,10 +131,30 @@ fun HabitsMainView(
 
     val habitIndex = if (activeHabit == HabitType.WATER) 0 else 1
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .nestedScroll(pullRefreshState.nestedScrollConnection)
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            isRefreshing = true
+            coroutineScope.launch {
+                try {
+                    repository.syncLogs()
+                } finally {
+                    isRefreshing = false
+                }
+            }
+        },
+        state = pullRefreshState,
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = pullRefreshState,
+                isRefreshing = isRefreshing,
+                modifier = Modifier.align(Alignment.TopCenter),
+                containerColor = Color(0xFF0D182E),
+                color = ThemeColors.accentCyan
+            )
+        },
+        modifier = modifier.fillMaxSize()
     ) {
         Column(
             modifier = Modifier
@@ -967,15 +984,6 @@ fun HabitsMainView(
         }
 
         Spacer(modifier = Modifier.height(100.dp)) // Space for bottom navigation capsule
-    }
-
-    if (pullRefreshState.isRefreshing || pullRefreshState.verticalOffset > 0.5f) {
-        PullToRefreshContainer(
-            state = pullRefreshState,
-            modifier = Modifier.align(Alignment.TopCenter),
-            containerColor = Color(0xFF0D182E),
-            contentColor = ThemeColors.accentCyan
-        )
     }
 }
 

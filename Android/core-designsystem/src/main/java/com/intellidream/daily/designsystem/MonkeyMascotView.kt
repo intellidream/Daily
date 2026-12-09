@@ -26,9 +26,8 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -107,7 +106,11 @@ fun MonkeyMascotView(
         Canvas(
             modifier = Modifier
                 .size(dim)
-                .scale(breatheScale.value)
+                .graphicsLayer {
+                    val s = breatheScale.value
+                    scaleX = s
+                    scaleY = s
+                }
         ) {
             drawCircle(
                 brush = Brush.radialGradient(
@@ -134,12 +137,12 @@ fun MonkeyMascotView(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Left Ear
-                EarView(scale = scale, isLeft = true, earWiggle = earWiggle.value)
+                EarView(scale = scale, isLeft = true, earWiggle = { earWiggle.value })
 
                 Box(modifier = Modifier.size((40 * scale).dp))
 
                 // Right Ear
-                EarView(scale = scale, isLeft = false, earWiggle = earWiggle.value)
+                EarView(scale = scale, isLeft = false, earWiggle = { earWiggle.value })
             }
 
             // Main Head (Warm Caramel Coat)
@@ -206,10 +209,13 @@ fun MonkeyMascotView(
 }
 
 @Composable
-private fun EarView(scale: Float, isLeft: Boolean, earWiggle: Float) {
+private fun EarView(scale: Float, isLeft: Boolean, earWiggle: () -> Float) {
     Box(
         modifier = Modifier
-            .rotate(if (isLeft) -earWiggle else earWiggle)
+            .graphicsLayer {
+                val deg = earWiggle()
+                rotationZ = if (isLeft) -deg else deg
+            }
             .size((24 * scale).dp)
             .clip(CircleShape)
             .background(Color(0xFF7A4333)),

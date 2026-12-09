@@ -53,6 +53,7 @@ import kotlin.math.sin
 import kotlin.math.tan
 
 private data class MiniBrightStar(val raHours: Double, val decDeg: Double, val mag: Float)
+private data class ProjectedSkyDot(val normX: Float, val normY: Float, val radiusPx: Float, val isMoon: Boolean = false)
 
 private val MiniReferenceStars = listOf(
     MiniBrightStar(6.7525, -16.7161, -1.46f), // Sirius
@@ -127,18 +128,42 @@ private fun MiniZenithSkyDomeCanvas(
     modifier: Modifier = Modifier
 ) {
     val nowMs = remember { System.currentTimeMillis() }
-    val bodies: List<Pair<CelestialBody, com.intellidream.daily.model.CelestialCoordinates>> = remember(latitude, longitude, nowMs / 60_000L) {
+    val minuteBucket = nowMs / 60_000L
+    val projectedPoints = remember(latitude, longitude, minuteBucket) {
         val t = AstronomyService.makeTime(nowMs)
-        listOf(
+        val starDots = MiniReferenceStars.mapNotNull { star ->
+            val hor = AstronomyService.starHorizontalCoordinates(star.raHours, star.decDeg, latitude, longitude, 0.0, t)
+            if (hor.altitudeDegrees <= 0.0) return@mapNotNull null
+            val zRad = (90.0 - hor.altitudeDegrees) * (PI / 180.0)
+            val normRho = tan(zRad * 0.5).toFloat()
+            val azRad = hor.azimuthDegrees * (PI / 180.0)
+            ProjectedSkyDot(
+                normX = -(normRho * sin(azRad)).toFloat(),
+                normY = -(normRho * cos(azRad)).toFloat(),
+                radiusPx = if (star.mag < 0.2f) 2.0f else 1.35f
+            )
+        }
+        val planetDots = listOf(
             CelestialBody.MOON,
             CelestialBody.MERCURY,
             CelestialBody.VENUS,
             CelestialBody.MARS,
             CelestialBody.JUPITER,
             CelestialBody.SATURN
-        ).map { body ->
-            body to AstronomyService.coordinates(body, latitude, longitude, 0.0, t)
-        }.filter { it.second.isVisible }
+        ).mapNotNull { body ->
+            val coords = AstronomyService.coordinates(body, latitude, longitude, 0.0, t)
+            if (!coords.isVisible) return@mapNotNull null
+            val zRad = (90.0 - coords.altitudeDegrees) * (PI / 180.0)
+            val normRho = tan(zRad * 0.5).toFloat()
+            val azRad = coords.azimuthDegrees * (PI / 180.0)
+            ProjectedSkyDot(
+                normX = -(normRho * sin(azRad)).toFloat(),
+                normY = -(normRho * cos(azRad)).toFloat(),
+                radiusPx = if (body == CelestialBody.MOON) 3.4f else 2.5f,
+                isMoon = body == CelestialBody.MOON
+            )
+        }
+        starDots to planetDots
     }
 
     Canvas(modifier = modifier.size(diameter)) {
@@ -168,30 +193,21 @@ private fun MiniZenithSkyDomeCanvas(
             style = Stroke(width = 0.7.dp.toPx())
         )
 
-        val astroTime = AstronomyService.makeTime(nowMs)
-        // Bright Reference Stars (Stereographic Zenith Planisphere: N up, E left / W right sky dome)
-        for (star in MiniReferenceStars) {
-            val hor = AstronomyService.starHorizontalCoordinates(star.raHours, star.decDeg, latitude, longitude, 0.0, astroTime)
-            if (hor.altitudeDegrees <= 0.0) continue
-            val zRad = (90.0 - hor.altitudeDegrees) * (PI / 180.0)
-            val rho = (r * tan(zRad * 0.5)).toFloat()
-            val azRad = hor.azimuthDegrees * (PI / 180.0)
-            val sx = cx - (rho * sin(azRad)).toFloat()
-            val sy = cy - (rho * cos(azRad)).toFloat()
-            val sr = if (star.mag < 0.2f) 2.0f else 1.35f
-            drawCircle(Color.White.copy(alpha = 0.85f), radius = sr, center = Offset(sx, sy))
+        val (starDots, planetDots) = projectedPoints
+        for (star in starDots) {
+            drawCircle(
+                color = Color.White.copy(alpha = 0.85f),
+                radius = star.radiusPx,
+                center = Offset(cx + star.normX * r, cy + star.normY * r)
+            )
         }
-
-        // Live Solar System Bodies Above Horizon
-        for ((body, coords) in bodies) {
-            val zRad = (90.0 - coords.altitudeDegrees) * (PI / 180.0)
-            val rho = (r * tan(zRad * 0.5)).toFloat()
-            val azRad = coords.azimuthDegrees * (PI / 180.0)
-            val sx = cx - (rho * sin(azRad)).toFloat()
-            val sy = cy - (rho * cos(azRad)).toFloat()
-            val col = if (body == CelestialBody.MOON) Color(0xFFFFE599) else Color(0xFF00E5FF)
-            val br = if (body == CelestialBody.MOON) 3.4f else 2.5f
-            drawCircle(col, radius = br, center = Offset(sx, sy))
+        for (dot in planetDots) {
+            val col = if (dot.isMoon) Color(0xFFFFE599) else Color(0xFF00E5FF)
+            drawCircle(
+                color = col,
+                radius = dot.radiusPx,
+                center = Offset(cx + dot.normX * r, cy + dot.normY * r)
+            )
         }
     }
 }
@@ -206,7 +222,7 @@ private fun SmallCosmosContent(
 ) {
     val score = conditions?.score ?: 75
     val quality = conditions?.quality ?: StargazingQuality.GOOD
-    val qualityColor = parseHexColor(quality.colorHex)
+    val qualityColor = remember(quality.colorHex) { parseHexColor(quality.colorHex) }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -269,7 +285,7 @@ private fun WideCosmosContent(
 ) {
     val score = conditions?.score ?: 80
     val quality = conditions?.quality ?: StargazingQuality.GOOD
-    val qualityColor = parseHexColor(quality.colorHex)
+    val qualityColor = remember(quality.colorHex) { parseHexColor(quality.colorHex) }
 
     Row(
         modifier = Modifier.fillMaxSize(),
@@ -463,7 +479,7 @@ private fun LargeCosmosContent(
 ) {
     val score = conditions?.score ?: 80
     val quality = conditions?.quality ?: StargazingQuality.GOOD
-    val qualityColor = parseHexColor(quality.colorHex)
+    val qualityColor = remember(quality.colorHex) { parseHexColor(quality.colorHex) }
 
     val nowMs = remember { System.currentTimeMillis() }
     val liveBodies: List<Pair<CelestialBody, com.intellidream.daily.model.CelestialCoordinates>> = remember(lat, lon, nowMs / 60_000L) {

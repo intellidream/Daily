@@ -103,6 +103,8 @@ fun HeaderGreetingView(
                     DailyAsyncImage(
                         url = avatarUrl,
                         contentDescription = "Profile Avatar",
+                        targetWidth = 144,
+                        targetHeight = 144,
                         modifier = Modifier
                             .size(44.dp)
                             .clip(CircleShape),

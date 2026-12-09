@@ -26,8 +26,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,9 +57,9 @@ fun FinancesDashboardCard(
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val ledger by smartLedgerRepository.parsedLedger.collectAsState()
-    val macroIndicators by financeDataRepository.macroIndicators.collectAsState()
-    val watchlistQuotes by financeDataRepository.watchlistQuotes.collectAsState()
+    val ledger by smartLedgerRepository.parsedLedger.collectAsStateWithLifecycle()
+    val macroIndicators by financeDataRepository.macroIndicators.collectAsStateWithLifecycle()
+    val watchlistQuotes by financeDataRepository.watchlistQuotes.collectAsStateWithLifecycle()
 
     val cardHeight = when (size) {
         DashboardWidgetSize.Small -> 155.dp

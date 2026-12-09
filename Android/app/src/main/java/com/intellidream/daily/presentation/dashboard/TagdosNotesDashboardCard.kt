@@ -35,18 +35,14 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,22 +74,26 @@ fun TagdosNotesDashboardCard(
     onNavigateToHub: () -> Unit = {},
     onLongClick: () -> Unit = {}
 ) {
-    val streams by repository.streams.collectAsState()
-    val quickNotes by repository.quickNotes.collectAsState()
-    val appSettings by DailyApp.instance.settingsRepository.settings.collectAsState()
+    val streams by repository.streams.collectAsStateWithLifecycle()
+    val quickNotes by repository.quickNotes.collectAsStateWithLifecycle()
+    val appSettings by DailyApp.instance.settingsRepository.settings.collectAsStateWithLifecycle()
     val isTagdosVeiled = appSettings.isLoreenVeilActiveForTagdos
     val isNotesVeiled = appSettings.isLoreenVeilActiveForNotes
+
+    val cardHeight = when (size) {
+        DashboardWidgetSize.Small -> 155.dp
+        DashboardWidgetSize.Wide -> 160.dp
+        DashboardWidgetSize.Tall, DashboardWidgetSize.Large -> 324.dp
+    }
 
     GlassCard(
         cornerRadius = 20.dp,
         padding = if (size == DashboardWidgetSize.Small) 14.dp else 18.dp,
         modifier = Modifier
-            .fillMaxSize()
-            .clip(RoundedCornerShape(20.dp))
-            .combinedClickable(
-                onClick = onNavigateToHub,
-                onLongClick = onLongClick
-            )
+            .fillMaxWidth()
+            .height(cardHeight),
+        onClick = onNavigateToHub,
+        onLongClick = onLongClick
     ) {
         when (size) {
             DashboardWidgetSize.Small -> SmallTagdosContent(
@@ -139,10 +139,13 @@ private fun resolvePillColor(type: TagDoPillType): Color {
     }
 }
 
+private val reminderTimeFormatterTL = ThreadLocal.withInitial {
+    SimpleDateFormat("HH:mm", Locale.getDefault())
+}
+
 private fun formatReminderTime(timestamp: Long?): String {
     if (timestamp == null) return ""
-    val sdf = SimpleDateFormat("HH:mm", Locale.getDefault())
-    return sdf.format(Date(timestamp))
+    return reminderTimeFormatterTL.get()!!.format(Date(timestamp))
 }
 
 private fun effectiveStreamReminder(stream: TagDoStream): Long? {
@@ -491,6 +494,10 @@ private fun StreamPipelineRow(
     }
 }
 
+private val TagdosActionFadeBrush = Brush.horizontalGradient(
+    colors = listOf(Color.Transparent, Color(0xD90A1224))
+)
+
 @Composable
 private fun StreamPillsRowWithQuickActions(
     stream: TagDoStream,
@@ -508,22 +515,6 @@ private fun StreamPillsRowWithQuickActions(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                .drawWithContent {
-                    drawContent()
-                    if (driving != null) {
-                        val fadeWidth = (buttonSizeDp * 2 + 10).dp.toPx()
-                        val fadeStart = (size.width - fadeWidth).coerceAtLeast(0f)
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(Color.Black, Color(0x0D000000)),
-                                startX = fadeStart,
-                                endX = size.width
-                            ),
-                            blendMode = BlendMode.DstIn
-                        )
-                    }
-                }
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -555,6 +546,13 @@ private fun StreamPillsRowWithQuickActions(
         }
 
         if (driving != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .width((buttonSizeDp * 2 + 24).dp)
+                    .height((buttonSizeDp + 10).dp)
+                    .background(brush = TagdosActionFadeBrush)
+            )
             DashboardQuickActions(
                 onComplete = { repository.togglePillCompletion(stream.id, driving.id) },
                 onRecycle = { repository.recyclePillToBack(stream.id, driving.id) },

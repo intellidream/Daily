@@ -292,7 +292,11 @@ class HealthDataRepository(
     private var cachedLeanIntradayHeartRate: List<HealthIntradayHeartRateRecord> = emptyList()
     private var cachedLeanSources: List<HealthSourceRecord> = emptyList()
 
-    private val isoDateFormatter = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+    private val isoDateFormatterTL = ThreadLocal.withInitial {
+        SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+    }
+    private val isoDateFormatter: SimpleDateFormat
+        get() = isoDateFormatterTL.get()!!
 
     private var periodicActiveSyncJob: kotlinx.coroutines.Job? = null
 
@@ -508,13 +512,13 @@ class HealthDataRepository(
                                 sourceDevicePrimary = remoteSummary.sources.firstOrNull()
                             )
                             summaryDao.upsertSummary(entity)
-                            withContext(Dispatchers.Main) {
+                            withContext(Dispatchers.Default) {
                                 _canonicalSummary.value = remoteSummary
                             }
                         }
                     }
 
-                    withContext(Dispatchers.Main) {
+                    withContext(Dispatchers.Default) {
                         rebuildAvailableSourcesForCurrentDate()
                         reapplyCurrentDeviceFilter()
                     }
@@ -1069,7 +1073,7 @@ class HealthDataRepository(
                 isCustomPriority = true
             )
         }
-        withContext(Dispatchers.Main) {
+        withContext(Dispatchers.Default) {
             _configurableSources.value = updated
             cachedLeanSources = updated
             rebuildAvailableSourcesForCurrentDate()
@@ -1090,7 +1094,7 @@ class HealthDataRepository(
                     cachedLeanSources = fresh
                     lastSourcesFetchAtMs = System.currentTimeMillis()
                 }
-                withContext(Dispatchers.Main) {
+                withContext(Dispatchers.Default) {
                     rebuildConfigurableSources()
                     rebuildAvailableSourcesForCurrentDate()
                     reapplyCurrentDeviceFilter()
@@ -1117,7 +1121,7 @@ class HealthDataRepository(
                 val fresh = remoteService.fetchHealthSources(currentUserId)
                 cachedLeanSources = fresh
                 lastSourcesFetchAtMs = System.currentTimeMillis()
-                withContext(Dispatchers.Main) {
+                withContext(Dispatchers.Default) {
                     rebuildConfigurableSources()
                     rebuildAvailableSourcesForCurrentDate()
                     reapplyCurrentDeviceFilter()

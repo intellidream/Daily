@@ -28,11 +28,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,9 +42,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,12 +65,7 @@ fun FinancesMainView(
     horizontalPadding: androidx.compose.ui.unit.Dp = 20.dp,
     applyStatusBarsPadding: Boolean = true
 ) {
-    val activeSubTab by financeDataRepository.activeSubTab.collectAsState()
-    val ledger by smartLedgerRepository.parsedLedger.collectAsState()
-    val rawText by smartLedgerRepository.rawText.collectAsState()
-    val macroIndicators by financeDataRepository.macroIndicators.collectAsState()
-    val heatmapData by financeDataRepository.heatmapData.collectAsState()
-    val watchlistQuotes by financeDataRepository.watchlistQuotes.collectAsState()
+    val activeSubTab by financeDataRepository.activeSubTab.collectAsStateWithLifecycle()
 
     var showingEditorSheet by remember { mutableStateOf(false) }
     var selectedAdjustItem by remember { mutableStateOf<SmartLedgerItem?>(null) }
@@ -79,23 +74,33 @@ fun FinancesMainView(
 
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
+    var isRefreshing by remember { mutableStateOf(false) }
     val pullRefreshState = rememberPullToRefreshState()
-    if (pullRefreshState.isRefreshing) {
-        LaunchedEffect(true) {
+
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            isRefreshing = true
             coroutineScope.launch {
                 kotlinx.coroutines.delay(400)
-                pullRefreshState.endRefresh()
+                isRefreshing = false
             }
-        }
-    }
-
-    Box(
+        },
+        state = pullRefreshState,
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = pullRefreshState,
+                isRefreshing = isRefreshing,
+                modifier = Modifier.align(Alignment.TopCenter),
+                containerColor = Color(0xFF0D182E),
+                color = ThemeColors.accentGreen
+            )
+        },
         modifier = modifier
             .fillMaxSize()
             .background(brush = ThemeColors.backgroundGradient)
             .then(if (applyStatusBarsPadding) Modifier.statusBarsPadding() else Modifier)
-            .nestedScroll(pullRefreshState.nestedScrollConnection)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Header Bar (exact 36dp Health Hub parity)
@@ -207,17 +212,21 @@ fun FinancesMainView(
                     Crossfade(targetState = activeSubTab, label = "financeSubTabTransition") { tab ->
                         when (tab) {
                             FinanceSubTab.World -> {
+                                val macroIndicators by financeDataRepository.macroIndicators.collectAsStateWithLifecycle()
+                                val heatmapData by financeDataRepository.heatmapData.collectAsStateWithLifecycle()
                                 WorldSectionView(
                                     macroIndicators = macroIndicators,
                                     heatmapData = heatmapData
                                 )
                             }
                             FinanceSubTab.Stocks -> {
+                                val watchlistQuotes by financeDataRepository.watchlistQuotes.collectAsStateWithLifecycle()
                                 StocksSectionView(
                                     quotes = watchlistQuotes
                                 )
                             }
                             FinanceSubTab.Money -> {
+                                val ledger by smartLedgerRepository.parsedLedger.collectAsStateWithLifecycle()
                                 MoneySectionView(
                                     ledger = ledger,
                                     onOpenEditor = { showingEditorSheet = true },
@@ -243,6 +252,7 @@ fun FinancesMainView(
 
         // Sheets
         if (showingEditorSheet) {
+            val rawText by smartLedgerRepository.rawText.collectAsStateWithLifecycle()
             SmartLedgerEditorSheet(
                 initialText = rawText,
                 onSave = { smartLedgerRepository.saveLedgerText(it) },
@@ -270,15 +280,6 @@ fun FinancesMainView(
                     smartLedgerRepository.addItem(sec, key, amount, note)
                 },
                 onDismiss = { showingAddItemSheet = false }
-            )
-        }
-
-        if (pullRefreshState.isRefreshing || pullRefreshState.verticalOffset > 0.5f) {
-            PullToRefreshContainer(
-                state = pullRefreshState,
-                modifier = Modifier.align(Alignment.TopCenter),
-                containerColor = Color(0xFF0D182E),
-                contentColor = ThemeColors.accentGreen
             )
         }
     }

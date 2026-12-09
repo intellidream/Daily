@@ -43,8 +43,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -132,17 +132,17 @@ class MainActivity : ComponentActivity() {
         processNavigationIntent(intent)
 
         setContent {
-            val authState by authRepository.sessionState.collectAsState()
-            val settings by settingsRepository.settings.collectAsState()
-            val weather by weatherRepository.currentWeather.collectAsState()
-            val forecast by weatherRepository.forecast.collectAsState()
-            val hourlyForecasts by weatherRepository.hourlyForecasts.collectAsState()
-            val dailySummaries by weatherRepository.dailySummaries.collectAsState()
-            val locationName by weatherRepository.currentLocationName.collectAsState()
-            val locationSource by weatherRepository.locationSource.collectAsState()
-            val isAutoLocation by weatherRepository.isAutoLocation.collectAsState()
-            val isWeatherLoading by weatherRepository.isLoading.collectAsState()
-            val weatherError by weatherRepository.errorMessage.collectAsState()
+            val authState by authRepository.sessionState.collectAsStateWithLifecycle()
+            val settings by settingsRepository.settings.collectAsStateWithLifecycle()
+            val weather by weatherRepository.currentWeather.collectAsStateWithLifecycle()
+            val forecast by weatherRepository.forecast.collectAsStateWithLifecycle()
+            val hourlyForecasts by weatherRepository.hourlyForecasts.collectAsStateWithLifecycle()
+            val dailySummaries by weatherRepository.dailySummaries.collectAsStateWithLifecycle()
+            val locationName by weatherRepository.currentLocationName.collectAsStateWithLifecycle()
+            val locationSource by weatherRepository.locationSource.collectAsStateWithLifecycle()
+            val isAutoLocation by weatherRepository.isAutoLocation.collectAsStateWithLifecycle()
+            val isWeatherLoading by weatherRepository.isLoading.collectAsStateWithLifecycle()
+            val weatherError by weatherRepository.errorMessage.collectAsStateWithLifecycle()
 
             val scope = rememberCoroutineScope()
             var showSettings by remember { mutableStateOf(false) }
@@ -365,14 +365,15 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         healthRepository.refreshIfStale()
-        lifecycleScope.launch {
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             newsRepository.refreshIfStale()
         }
-        lifecycleScope.launch {
-            com.intellidream.daily.glance.WidgetUpdateHelper.updateAllWidgets(this@MainActivity)
-        }
-        lifecycleScope.launch {
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             DailyApp.instance.smartLedgerRepository.syncWithCloud()
+        }
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            kotlinx.coroutines.delay(500L)
+            com.intellidream.daily.glance.WidgetUpdateHelper.updateAllWidgets(this@MainActivity)
         }
     }
 
@@ -633,7 +634,7 @@ fun DailyRootScreen(
 
     var showFoldableBriefing by remember { mutableStateOf(false) }
     var showFullSurfacePrism by remember { mutableStateOf(false) }
-    val pendingTagdosNav by tagdosRepository.pendingNavigation.collectAsState()
+    val pendingTagdosNav by tagdosRepository.pendingNavigation.collectAsStateWithLifecycle()
 
     LaunchedEffect(pendingTagdosNav) {
         if (pendingTagdosNav != null && selectedTab != NavigationTab.Tagdos) {

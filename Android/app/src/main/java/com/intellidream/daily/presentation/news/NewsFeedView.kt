@@ -62,18 +62,18 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.intellidream.daily.designsystem.DailyLiquidLoadingIndicator
-import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -130,17 +130,24 @@ fun NewsFeedView(
     onOpenInPrism: ((String, String?) -> Unit)? = null,
     horizontalPadding: androidx.compose.ui.unit.Dp = 20.dp
 ) {
-    val feeds by repository.feeds.collectAsState()
-    val selectedFeed by repository.selectedFeed.collectAsState()
-    val selectedCategory by repository.selectedCategory.collectAsState()
-    val liveArticles by repository.articles.collectAsState()
-    val readLaterArticles by repository.readLaterArticles.collectAsState()
-    val favoriteArticles by repository.favoriteArticles.collectAsState()
-    val storyClusters by repository.storyClusters.collectAsState()
-    val blindspotClusters by repository.blindspotClusters.collectAsState()
-    val clusterByLink by repository.clusterByLink.collectAsState()
-    val mediaDietSnapshot by repository.mediaDietSnapshot.collectAsState()
-    val isLoading by repository.isLoading.collectAsState()
+    val feeds by repository.feeds.collectAsStateWithLifecycle()
+    val selectedFeed by repository.selectedFeed.collectAsStateWithLifecycle()
+    val selectedCategory by repository.selectedCategory.collectAsStateWithLifecycle()
+    val liveArticles by repository.articles.collectAsStateWithLifecycle()
+    val readLaterArticles by repository.readLaterArticles.collectAsStateWithLifecycle()
+    val favoriteArticles by repository.favoriteArticles.collectAsStateWithLifecycle()
+    val storyClusters by repository.storyClusters.collectAsStateWithLifecycle()
+    val blindspotClusters by repository.blindspotClusters.collectAsStateWithLifecycle()
+    val clusterByLink by repository.clusterByLink.collectAsStateWithLifecycle()
+    val mediaDietSnapshot by repository.mediaDietSnapshot.collectAsStateWithLifecycle()
+    val isLoading by repository.isLoading.collectAsStateWithLifecycle()
+
+    val readLaterLinks = remember(readLaterArticles) {
+        readLaterArticles.mapTo(HashSet(readLaterArticles.size)) { it.link }
+    }
+    val favoriteLinks = remember(favoriteArticles) {
+        favoriteArticles.mapTo(HashSet(favoriteArticles.size)) { it.link }
+    }
 
     var activeSubTab by remember { mutableStateOf(NewsSubTab.Live) }
     var perspectivesLens by remember { mutableStateOf(PerspectivesLens.MultiSource) }
@@ -208,23 +215,8 @@ fun NewsFeedView(
         list.distinctBy { it.link.ifBlank { it.id } }
     }
 
+    var isRefreshing by remember { mutableStateOf(false) }
     val pullRefreshState = rememberPullToRefreshState()
-    if (pullRefreshState.isRefreshing) {
-        LaunchedEffect(true) {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            if (activeSubTab == NewsSubTab.Live || activeSubTab == NewsSubTab.Perspectives) {
-                if (selectedCategory == FeedCategory.All) {
-                    repository.loadAllNews(forceRefresh = true)
-                } else {
-                    repository.loadFeed(selectedFeed, forceRefresh = true)
-                }
-            }
-            if (repository.currentUserId != "guest") {
-                repository.syncWithSupabase(repository.currentUserId, force = true)
-            }
-            pullRefreshState.endRefresh()
-        }
-    }
 
     LaunchedEffect(Unit) {
         repository.refreshIfStale()
@@ -359,11 +351,41 @@ fun NewsFeedView(
             }
 
             // Article List with Pull to Refresh
-            Box(
+            PullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    isRefreshing = true
+                    scope.launch {
+                        try {
+                            if (activeSubTab == NewsSubTab.Live || activeSubTab == NewsSubTab.Perspectives) {
+                                if (selectedCategory == FeedCategory.All) {
+                                    repository.loadAllNews(forceRefresh = true)
+                                } else {
+                                    repository.loadFeed(selectedFeed, forceRefresh = true)
+                                }
+                            }
+                            if (repository.currentUserId != "guest") {
+                                repository.syncWithSupabase(repository.currentUserId, force = true)
+                            }
+                        } finally {
+                            isRefreshing = false
+                        }
+                    }
+                },
+                state = pullRefreshState,
+                indicator = {
+                    PullToRefreshDefaults.Indicator(
+                        state = pullRefreshState,
+                        isRefreshing = isRefreshing,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                        containerColor = Color(0xFF0D182E),
+                        color = ThemeColors.accentCyan
+                    )
+                },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .nestedScroll(pullRefreshState.nestedScrollConnection)
             ) {
                 if (isLoading && filteredArticles.isEmpty()) {
                     Box(
@@ -398,7 +420,8 @@ fun NewsFeedView(
                         ) {
                             items(
                                 items = displayedClusters,
-                                key = { cluster -> cluster.id }
+                                key = { cluster -> cluster.id },
+                                contentType = { "story_cluster" }
                             ) { cluster ->
                                 StoryClusterCard(
                                     cluster = cluster,
@@ -432,12 +455,13 @@ fun NewsFeedView(
                     ) {
                         items(
                             items = filteredArticles,
-                            key = { article -> "${article.link}_${article.id}" }
+                            key = { article -> "${article.link}_${article.id}" },
+                            contentType = { "news_article" }
                         ) { article ->
                             NewsArticleCard(
                                 article = article,
-                                isReadLater = repository.isReadLater(article.link),
-                                isFavorite = repository.isFavorite(article.link),
+                                isReadLater = article.link in readLaterLinks,
+                                isFavorite = article.link in favoriteLinks,
                                 isMediumSubscribed = if (article.isMediumItem) {
                                     val u = article.mediumUsername ?: article.author?.removePrefix("@") ?: ""
                                     repository.isSubscribedToMediumAuthor(u)
@@ -480,15 +504,6 @@ fun NewsFeedView(
                             )
                         }
                     }
-                }
-
-                if (pullRefreshState.isRefreshing || pullRefreshState.verticalOffset > 0.5f) {
-                    PullToRefreshContainer(
-                        state = pullRefreshState,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                        containerColor = Color(0xFF0D182E),
-                        contentColor = ThemeColors.accentCyan
-                    )
                 }
             }
         }

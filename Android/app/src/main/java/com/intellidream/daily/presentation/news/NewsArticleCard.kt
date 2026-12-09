@@ -109,6 +109,8 @@ fun NewsArticleCard(
                         DailyAsyncImage(
                             url = article.publicationIconUrl,
                             contentDescription = null,
+                            targetWidth = 64,
+                            targetHeight = 64,
                             modifier = Modifier
                                 .size(18.dp)
                                 .clip(CircleShape),
@@ -185,6 +187,8 @@ fun NewsArticleCard(
                     DailyAsyncImage(
                         url = article.imageUrl,
                         contentDescription = article.title,
+                        targetWidth = 280,
+                        targetHeight = 280,
                         modifier = Modifier
                             .size(88.dp)
                             .clip(RoundedCornerShape(14.dp))

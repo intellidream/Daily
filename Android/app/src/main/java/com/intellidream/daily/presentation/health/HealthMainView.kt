@@ -63,7 +63,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -75,11 +76,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -110,40 +111,11 @@ fun HealthMainView(
     modifier: Modifier = Modifier,
     horizontalPadding: androidx.compose.ui.unit.Dp = 20.dp
 ) {
-    val activeSubTab by repository.activeSubTab.collectAsState()
-    val selectedDateMillis by repository.selectedDate.collectAsState()
-    val selectedDeviceSource by repository.selectedDeviceSource.collectAsState()
-    val availableSources by repository.availableSources.collectAsState()
-    val isLoading by repository.isLoading.collectAsState()
-
-    // Data states
-    val totalSteps by repository.totalStepsToday.collectAsState()
-    val totalActiveCalories by repository.totalActiveCalories.collectAsState()
-    val averageBpm by repository.averageBpm.collectAsState()
-    val latestBpm by repository.latestBpm.collectAsState()
-    val latestBpmAt by repository.latestBpmAt.collectAsState()
-    val latestBpmSource by repository.latestBpmSource.collectAsState()
-    val minBpm by repository.minBpm.collectAsState()
-    val maxBpm by repository.maxBpm.collectAsState()
-    val restingBpm by repository.restingBpm.collectAsState()
-    val hourlySteps by repository.hourlySteps.collectAsState()
-    val intradayHeartRate by repository.intradayHeartRate.collectAsState()
-    val heartRateZones by repository.heartRateZones.collectAsState()
-    val primarySleep by repository.primarySleepSession.collectAsState()
-    val daytimeNaps by repository.daytimeNaps.collectAsState()
-    val sleepVerdict by repository.sleepRecoveryVerdict.collectAsState()
-    val sleepTips by repository.sleepActionableTips.collectAsState()
-    val sleepAIContext by repository.sleepAIContext.collectAsState()
-    val currentVitals by repository.currentVitals.collectAsState()
-    val historicalTrends by repository.historicalTrends.collectAsState()
-    val currentStressScore by repository.currentStressScore.collectAsState()
-    val currentStressLevel by repository.currentStressLevel.collectAsState()
-    val stressAnalysis by repository.stressAnalysis.collectAsState()
-    val readinessAnalysis by repository.readinessAnalysis.collectAsState()
-    val intradayStress by repository.intradayStress.collectAsState()
-    val stepsSourceDevice by repository.stepsSourceDevice.collectAsState()
-    val configurableSources by repository.configurableSources.collectAsState()
-    val isSavingPriorityOrder by repository.isSavingPriorityOrder.collectAsState()
+    val activeSubTab by repository.activeSubTab.collectAsStateWithLifecycle()
+    val selectedDateMillis by repository.selectedDate.collectAsStateWithLifecycle()
+    val selectedDeviceSource by repository.selectedDeviceSource.collectAsStateWithLifecycle()
+    val availableSources by repository.availableSources.collectAsStateWithLifecycle()
+    val configurableSources by repository.configurableSources.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -166,23 +138,38 @@ fun HealthMainView(
     }
 
     val haptic = LocalHapticFeedback.current
+    var isRefreshing by remember { mutableStateOf(false) }
     val pullRefreshState = rememberPullToRefreshState()
-    if (pullRefreshState.isRefreshing) {
-        LaunchedEffect(true) {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            repository.loadDataForSelectedDate(forceRefresh = true)
-            pullRefreshState.endRefresh()
-        }
-    }
 
     val tabs = HealthSubTab.entries
     val currentTabIndex = tabs.indexOf(activeSubTab)
 
-    Box(
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            isRefreshing = true
+            coroutineScope.launch {
+                try {
+                    repository.loadDataForSelectedDate(forceRefresh = true)
+                } finally {
+                    isRefreshing = false
+                }
+            }
+        },
+        state = pullRefreshState,
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = pullRefreshState,
+                isRefreshing = isRefreshing,
+                modifier = Modifier.align(Alignment.TopCenter),
+                containerColor = Color(0xFF0D182E),
+                color = ThemeColors.accentCyan
+            )
+        },
         modifier = modifier
             .fillMaxSize()
             .background(ThemeColors.backgroundGradient)
-            .nestedScroll(pullRefreshState.nestedScrollConnection)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Header Bar
@@ -305,62 +292,12 @@ fun HealthMainView(
                         label = "SubTabAnimation"
                     ) { tab ->
                         when (tab) {
-                            HealthSubTab.OVERVIEW -> OverviewSection(
-                                totalSteps = totalSteps,
-                                totalActiveCalories = totalActiveCalories,
-                                averageBpm = averageBpm,
-                                latestBpm = latestBpm,
-                                stepsSourceDevice = stepsSourceDevice,
-                                hourlySteps = hourlySteps,
-                                primarySleep = primarySleep,
-                                stressAnalysis = stressAnalysis,
-                                readinessAnalysis = readinessAnalysis,
-                                currentStressScore = currentStressScore,
-                                currentStressLevel = currentStressLevel,
-                                currentVitals = currentVitals,
-                                onOpenReadinessStudio = { repository.setActiveSubTab(HealthSubTab.READINESS) },
-                                onOpenSleepStudio = { repository.setActiveSubTab(HealthSubTab.SLEEP) },
-                                onOpenStressStudio = { repository.setActiveSubTab(HealthSubTab.STRESS) }
-                            )
-
-                            HealthSubTab.READINESS -> ReadinessStudioView(
-                                readiness = readinessAnalysis
-                            )
-
-                            HealthSubTab.SLEEP -> SleepStudioView(
-                                session = primarySleep,
-                                verdict = sleepVerdict,
-                                readinessOverride = readinessAnalysis?.takeIf { it.hasData }?.score,
-                                aiContext = sleepAIContext,
-                                tips = sleepTips,
-                                daytimeNaps = daytimeNaps
-                            )
-
-                            HealthSubTab.STRESS -> StressStudioView(
-                                stressScore = currentStressScore,
-                                stressLevel = currentStressLevel,
-                                stressAnalysis = stressAnalysis,
-                                intradayStress = intradayStress,
-                                primarySleep = primarySleep,
-                                sourceDevice = currentVitals[HealthMetricType.STRESS]?.sourceDevice
-                            )
-
-                            HealthSubTab.VITALS -> VitalsSection(
-                                averageBpm = averageBpm,
-                                restingBpm = restingBpm,
-                                minBpm = minBpm,
-                                maxBpm = maxBpm,
-                                latestBpm = latestBpm,
-                                latestBpmAt = latestBpmAt,
-                                latestBpmSource = latestBpmSource,
-                                intradayHeartRate = intradayHeartRate,
-                                heartRateZones = heartRateZones,
-                                currentVitals = currentVitals
-                            )
-
-                            HealthSubTab.TRENDS -> HealthTrendsView(
-                                historicalTrends = historicalTrends
-                            )
+                            HealthSubTab.OVERVIEW -> HealthOverviewTabContent(repository = repository)
+                            HealthSubTab.READINESS -> HealthReadinessTabContent(repository = repository)
+                            HealthSubTab.SLEEP -> HealthSleepTabContent(repository = repository)
+                            HealthSubTab.STRESS -> HealthStressTabContent(repository = repository)
+                            HealthSubTab.VITALS -> HealthVitalsTabContent(repository = repository)
+                            HealthSubTab.TRENDS -> HealthTrendsTabContent(repository = repository)
                         }
                     }
                 }
@@ -373,6 +310,7 @@ fun HealthMainView(
         }
 
         if (showPriorityDialog) {
+            val isSavingPriorityOrder by repository.isSavingPriorityOrder.collectAsStateWithLifecycle()
             DevicePriorityDialog(
                 sources = configurableSources,
                 isSaving = isSavingPriorityOrder,
@@ -386,21 +324,10 @@ fun HealthMainView(
             )
         }
 
-        if (isLoading && currentVitals.isEmpty()) {
-            DailyLiquidLoadingIndicator(
-                label = "Syncing Health Telemetry...",
-                modifier = Modifier.align(Alignment.Center)
-            )
-        }
-
-        if (pullRefreshState.isRefreshing || pullRefreshState.verticalOffset > 0.5f) {
-            PullToRefreshContainer(
-                state = pullRefreshState,
-                modifier = Modifier.align(Alignment.TopCenter),
-                containerColor = Color(0xFF0D182E),
-                contentColor = ThemeColors.accentCyan
-            )
-        }
+        HealthLoadingOverlay(
+            repository = repository,
+            modifier = Modifier.align(Alignment.Center)
+        )
     }
 }
 
@@ -1531,3 +1458,132 @@ private fun getMidnight(time: Long): Long {
 }
 
 private fun isSameDay(time1: Long, time2: Long): Boolean = getMidnight(time1) == getMidnight(time2)
+
+// MARK: - Scoped Per-Tab StateFlow Collectors (avoids recomposing inactive tabs & parent HealthMainView)
+
+@Composable
+private fun HealthLoadingOverlay(
+    repository: HealthDataRepository,
+    modifier: Modifier = Modifier
+) {
+    val isLoading by repository.isLoading.collectAsStateWithLifecycle()
+    if (!isLoading) return
+    val currentVitals by repository.currentVitals.collectAsStateWithLifecycle()
+    if (currentVitals.isEmpty()) {
+        DailyLiquidLoadingIndicator(
+            label = "Syncing Health Telemetry...",
+            modifier = modifier
+        )
+    }
+}
+
+@Composable
+private fun HealthOverviewTabContent(repository: HealthDataRepository) {
+    val totalSteps by repository.totalStepsToday.collectAsStateWithLifecycle()
+    val totalActiveCalories by repository.totalActiveCalories.collectAsStateWithLifecycle()
+    val averageBpm by repository.averageBpm.collectAsStateWithLifecycle()
+    val latestBpm by repository.latestBpm.collectAsStateWithLifecycle()
+    val stepsSourceDevice by repository.stepsSourceDevice.collectAsStateWithLifecycle()
+    val hourlySteps by repository.hourlySteps.collectAsStateWithLifecycle()
+    val primarySleep by repository.primarySleepSession.collectAsStateWithLifecycle()
+    val stressAnalysis by repository.stressAnalysis.collectAsStateWithLifecycle()
+    val readinessAnalysis by repository.readinessAnalysis.collectAsStateWithLifecycle()
+    val currentStressScore by repository.currentStressScore.collectAsStateWithLifecycle()
+    val currentStressLevel by repository.currentStressLevel.collectAsStateWithLifecycle()
+    val currentVitals by repository.currentVitals.collectAsStateWithLifecycle()
+
+    OverviewSection(
+        totalSteps = totalSteps,
+        totalActiveCalories = totalActiveCalories,
+        averageBpm = averageBpm,
+        latestBpm = latestBpm,
+        stepsSourceDevice = stepsSourceDevice,
+        hourlySteps = hourlySteps,
+        primarySleep = primarySleep,
+        stressAnalysis = stressAnalysis,
+        readinessAnalysis = readinessAnalysis,
+        currentStressScore = currentStressScore,
+        currentStressLevel = currentStressLevel,
+        currentVitals = currentVitals,
+        onOpenReadinessStudio = { repository.setActiveSubTab(HealthSubTab.READINESS) },
+        onOpenSleepStudio = { repository.setActiveSubTab(HealthSubTab.SLEEP) },
+        onOpenStressStudio = { repository.setActiveSubTab(HealthSubTab.STRESS) }
+    )
+}
+
+@Composable
+private fun HealthReadinessTabContent(repository: HealthDataRepository) {
+    val readinessAnalysis by repository.readinessAnalysis.collectAsStateWithLifecycle()
+    ReadinessStudioView(readiness = readinessAnalysis)
+}
+
+@Composable
+private fun HealthSleepTabContent(repository: HealthDataRepository) {
+    val primarySleep by repository.primarySleepSession.collectAsStateWithLifecycle()
+    val sleepVerdict by repository.sleepRecoveryVerdict.collectAsStateWithLifecycle()
+    val readinessAnalysis by repository.readinessAnalysis.collectAsStateWithLifecycle()
+    val sleepAIContext by repository.sleepAIContext.collectAsStateWithLifecycle()
+    val sleepTips by repository.sleepActionableTips.collectAsStateWithLifecycle()
+    val daytimeNaps by repository.daytimeNaps.collectAsStateWithLifecycle()
+
+    SleepStudioView(
+        session = primarySleep,
+        verdict = sleepVerdict,
+        readinessOverride = readinessAnalysis?.takeIf { it.hasData }?.score,
+        aiContext = sleepAIContext,
+        tips = sleepTips,
+        daytimeNaps = daytimeNaps
+    )
+}
+
+@Composable
+private fun HealthStressTabContent(repository: HealthDataRepository) {
+    val currentStressScore by repository.currentStressScore.collectAsStateWithLifecycle()
+    val currentStressLevel by repository.currentStressLevel.collectAsStateWithLifecycle()
+    val stressAnalysis by repository.stressAnalysis.collectAsStateWithLifecycle()
+    val intradayStress by repository.intradayStress.collectAsStateWithLifecycle()
+    val primarySleep by repository.primarySleepSession.collectAsStateWithLifecycle()
+    val currentVitals by repository.currentVitals.collectAsStateWithLifecycle()
+
+    StressStudioView(
+        stressScore = currentStressScore,
+        stressLevel = currentStressLevel,
+        stressAnalysis = stressAnalysis,
+        intradayStress = intradayStress,
+        primarySleep = primarySleep,
+        sourceDevice = currentVitals[HealthMetricType.STRESS]?.sourceDevice
+    )
+}
+
+@Composable
+private fun HealthVitalsTabContent(repository: HealthDataRepository) {
+    val averageBpm by repository.averageBpm.collectAsStateWithLifecycle()
+    val restingBpm by repository.restingBpm.collectAsStateWithLifecycle()
+    val minBpm by repository.minBpm.collectAsStateWithLifecycle()
+    val maxBpm by repository.maxBpm.collectAsStateWithLifecycle()
+    val latestBpm by repository.latestBpm.collectAsStateWithLifecycle()
+    val latestBpmAt by repository.latestBpmAt.collectAsStateWithLifecycle()
+    val latestBpmSource by repository.latestBpmSource.collectAsStateWithLifecycle()
+    val intradayHeartRate by repository.intradayHeartRate.collectAsStateWithLifecycle()
+    val heartRateZones by repository.heartRateZones.collectAsStateWithLifecycle()
+    val currentVitals by repository.currentVitals.collectAsStateWithLifecycle()
+
+    VitalsSection(
+        averageBpm = averageBpm,
+        restingBpm = restingBpm,
+        minBpm = minBpm,
+        maxBpm = maxBpm,
+        latestBpm = latestBpm,
+        latestBpmAt = latestBpmAt,
+        latestBpmSource = latestBpmSource,
+        intradayHeartRate = intradayHeartRate,
+        heartRateZones = heartRateZones,
+        currentVitals = currentVitals
+    )
+}
+
+@Composable
+private fun HealthTrendsTabContent(repository: HealthDataRepository) {
+    val historicalTrends by repository.historicalTrends.collectAsStateWithLifecycle()
+    HealthTrendsView(historicalTrends = historicalTrends)
+}
