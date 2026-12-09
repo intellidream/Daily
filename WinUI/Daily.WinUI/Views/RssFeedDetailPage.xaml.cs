@@ -2589,7 +2589,6 @@ public sealed partial class RssFeedDetailPage : Page
             }
         });
     }
-    }
 
     private void RecommendationsScrollViewer_LayoutUpdated(object? sender, object e)
     {
