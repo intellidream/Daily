@@ -68,6 +68,8 @@ public final class AuthService: NSObject, ObservableObject {
             )
             
             Task { @MainActor in
+                await HabitsService.shared.flushOfflineQueue()
+                await HabitsService.shared.loadDataForSelectedDate()
                 await SavedArticlesService.shared.syncWithSupabase()
                 await PrismStore.shared.syncWithSupabase()
             }
@@ -142,6 +144,8 @@ public final class AuthService: NSObject, ObservableObject {
             
             sessionState = .authenticated(profile)
             Task { @MainActor in
+                await HabitsService.shared.flushOfflineQueue()
+                await HabitsService.shared.loadDataForSelectedDate()
                 await SavedArticlesService.shared.syncWithSupabase()
                 await PrismStore.shared.syncWithSupabase()
             }
@@ -204,6 +208,8 @@ public final class AuthService: NSObject, ObservableObject {
             
             sessionState = .authenticated(profile)
             Task { @MainActor in
+                await HabitsService.shared.flushOfflineQueue()
+                await HabitsService.shared.loadDataForSelectedDate()
                 await SavedArticlesService.shared.syncWithSupabase()
                 await PrismStore.shared.syncWithSupabase()
             }

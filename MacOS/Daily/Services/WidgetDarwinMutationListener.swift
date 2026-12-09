@@ -21,11 +21,20 @@ public final class WidgetDarwinMutationListener {
             { _, _, _, _, _ in
                 DispatchQueue.main.async {
                     Task { @MainActor in
+                        WidgetDataCoordinator.shared.synchronizeDefaults()
+
+                        let previousLedgerText = SmartLedgerStore.shared.rawText
                         SmartLedgerStore.shared.reloadFromStorage()
+                        let ledgerChanged = SmartLedgerStore.shared.rawText != previousLedgerText
+
                         TagdosStore.shared.reloadFromWidgetMutation()
+
                         HabitsService.shared.reloadFromLocalStorage()
                         await HabitsService.shared.flushOfflineQueue()
-                        await HabitsService.shared.loadDataForSelectedDate()
+
+                        if ledgerChanged {
+                            await SmartLedgerStore.shared.syncWithSupabase()
+                        }
                     }
                 }
             },

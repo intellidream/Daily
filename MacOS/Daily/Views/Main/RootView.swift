@@ -139,14 +139,17 @@ public struct RootView: View {
                 Button("") {
                     Task { @MainActor in
                         NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+                        HabitsService.shared.reloadFromLocalStorage()
+                        Task { @MainActor in
+                            await NewsService.shared.loadFeed(NewsService.shared.selectedFeed, forceRefresh: true)
+                        }
                         async let w: () = WeatherService.shared.refreshWeather(force: true)
                         async let h: () = HealthDataService.shared.loadDataForSelectedDate(forceRefresh: true)
                         async let hab: () = HabitsService.shared.loadDataForSelectedDate(forceRefresh: true)
-                        async let n: () = NewsService.shared.loadFeed(NewsService.shared.selectedFeed, forceRefresh: true)
                         async let f: () = FinanceService.shared.loadFinanceData(forceRefresh: true)
                         async let s: () = SavedArticlesService.shared.syncWithSupabase()
                         async let p: () = PrismStore.shared.syncWithSupabase(forceFullPull: true)
-                        _ = await (w, h, hab, n, f, s, p)
+                        _ = await (w, h, hab, f, s, p)
                     }
                 }.keyboardShortcut("r", modifiers: .command)
             }

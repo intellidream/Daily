@@ -160,13 +160,16 @@ public struct HeaderGreetingView: View {
                         isSyncing = true
                     }
                     Task { @MainActor in
+                        HabitsService.shared.reloadFromLocalStorage()
+                        Task { @MainActor in
+                            await NewsService.shared.loadFeed(NewsService.shared.selectedFeed, forceRefresh: true)
+                        }
                         async let w: () = WeatherService.shared.refreshWeather(force: true)
                         async let h: () = HealthDataService.shared.loadDataForSelectedDate(forceRefresh: true)
                         async let hab: () = HabitsService.shared.loadDataForSelectedDate(forceRefresh: true)
-                        async let n: () = NewsService.shared.loadFeed(NewsService.shared.selectedFeed, forceRefresh: true)
                         async let f: () = FinanceService.shared.loadFinanceData(forceRefresh: true)
                         async let s: () = SavedArticlesService.shared.syncWithSupabase()
-                        _ = await (w, h, hab, n, f, s)
+                        _ = await (w, h, hab, f, s)
                         TagdosStore.shared.syncWithWidgets()
                         SmartBriefingService.shared.refreshLocalWidgetBriefingIfNeeded()
                         

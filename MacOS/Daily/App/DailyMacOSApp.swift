@@ -81,9 +81,6 @@ private final class MacOSLifecycleCoordinator {
             HabitsService.shared.reloadFromLocalStorage()
             TagdosStore.shared.loadFromStorage()
             TagdosStore.shared.syncWithWidgets()
-            if initialBoot {
-                HabitsService.shared.saveDailyTotals()
-            }
             await HabitsService.shared.flushOfflineQueue()
             await HabitsService.shared.loadDataForSelectedDate(forceRefresh: shouldForceNetwork)
             if initialBoot || shouldForceNetwork {
@@ -101,14 +98,18 @@ private final class MacOSLifecycleCoordinator {
                     await WeatherService.shared.refreshWeatherIfStale()
                 }
             }
-            if shouldForceNetwork {
-                await NewsService.shared.loadFeed(
-                    NewsService.shared.selectedFeed,
-                    forceRefresh: true,
-                    silent: !NewsService.shared.articles.isEmpty
-                )
-            } else {
-                await NewsService.shared.refreshIfStale()
+            // Decouple slow external RSS network fetches so they never hold activeSyncTask and block Habits/Health foreground syncs
+            let forceNewsRefresh = shouldForceNetwork
+            Task { @MainActor in
+                if forceNewsRefresh {
+                    await NewsService.shared.loadFeed(
+                        NewsService.shared.selectedFeed,
+                        forceRefresh: true,
+                        silent: !NewsService.shared.articles.isEmpty
+                    )
+                } else {
+                    await NewsService.shared.refreshIfStale()
+                }
             }
             await SmartBriefingService.shared.syncForForegroundTransition(
                 dayOrSlotChanged: effectiveDayRollover || rolloverState.slotChanged

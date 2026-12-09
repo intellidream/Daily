@@ -143,6 +143,8 @@ public final class HabitsService: ObservableObject {
     private var activeFlushTask: Task<Void, Never>?
     private var needsFlushRecheck = false
     private var activeForegroundSyncTask: Task<Void, Never>?
+    private var activeLoadTask: Task<Void, Never>?
+    private var activeLoadKey: String?
     private var lastForegroundRefreshAt: Date = .distantPast
     private var lastConsistencyAndPrefsFetchAt: Date = .distantPast
     private var lastKnownTodayStart: Date = Calendar.current.startOfDay(for: Date())
@@ -620,9 +622,45 @@ public final class HabitsService: ObservableObject {
     // MARK: - Data Fetching & Sync
     
     public func loadDataForSelectedDate(forceRefresh: Bool = false) async {
+        _ = checkMidnightRolloverIfNeeded()
+        let entryKey = isoDateFormatter.string(from: selectedDate)
+        if let existingTask = activeLoadTask {
+            let existingKey = activeLoadKey
+            await existingTask.value
+            let currentKey = isoDateFormatter.string(from: selectedDate)
+            if !forceRefresh && existingKey == entryKey && currentKey == entryKey {
+                return
+            }
+        }
+
         let rolledOver = checkMidnightRolloverIfNeeded()
         let requestDate = selectedDate
         let requestKey = isoDateFormatter.string(from: requestDate)
+
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.performLoadDataForSelectedDate(
+                requestDate: requestDate,
+                requestKey: requestKey,
+                rolledOver: rolledOver,
+                forceRefresh: forceRefresh
+            )
+        }
+        activeLoadKey = requestKey
+        activeLoadTask = task
+        await task.value
+        if activeLoadTask == task {
+            activeLoadTask = nil
+            activeLoadKey = nil
+        }
+    }
+
+    private func performLoadDataForSelectedDate(
+        requestDate: Date,
+        requestKey: String,
+        rolledOver: Bool,
+        forceRefresh: Bool
+    ) async {
         let todayKey = isoDateFormatter.string(from: Date())
         let prevTodayWater = waterDailyTotals[todayKey] ?? 0
         let prevTodaySmokes = smokesDailyTotals[todayKey] ?? 0
@@ -645,79 +683,94 @@ public final class HabitsService: ObservableObject {
         let startIso = isoUtcFormatter.string(from: startOfDay)
         let endIso = isoUtcFormatter.string(from: endOfDay)
         
-        // 0. Flush any pending offline or widget logs first so remote database is up-to-date
+        // 0. Adopt any newer widget bridge mutations and flush offline queue before fetching remote state
+        userDefaults.synchronize()
+        refreshPendingQueueFromBridge()
+        let prevBridgeUpdatedAt = lastWrittenBridgeUpdatedAt
+        adoptHabitsBridgeIfNewer()
+        if lastWrittenBridgeUpdatedAt > prevBridgeUpdatedAt {
+            loadLocalLogsForSelectedDate()
+            recalculateDailyAggregates()
+        }
         await flushOfflineQueue()
         
         let session = try? await supabase.auth.session
-        let userId = session?.user.id.uuidString.lowercased()
+        guard let uid = session?.user.id.uuidString.lowercased() else {
+            // Preserve local state when unauthenticated; unauthenticated RLS selects return empty [] and would wipe local totals
+            if isoDateFormatter.string(from: selectedDate) == requestKey {
+                loadLocalLogsForSelectedDate()
+            }
+            recalculateDailyAggregates()
+            recomputeAllHistoriesAndHeatmaps()
+            return
+        }
+        let userId: String? = uid
         let shouldRefreshConsistencyAndPrefs = forceRefresh
             || waterDailyTotals.isEmpty
             || Date().timeIntervalSince(lastConsistencyAndPrefsFetchAt) > 900
         
-        if let uid = userId {
-            userDefaults.set(uid, forKey: "current_user_id")
-            userDefaults.set(uid, forKey: "authenticated_user_id")
-            
-            if shouldRefreshConsistencyAndPrefs {
-                // 1. Fetch user_preferences (only habits columns, omitting unrelated profile blobs)
-                do {
-                    let prefs: [UserPreferencesRecord] = try await supabase.from("user_preferences")
-                        .select("id,water_goal,smokes_baseline,smokes_pack_size,smokes_pack_cost,smokes_currency,smokes_quit_date")
-                        .eq("id", value: uid)
-                        .limit(1)
-                        .execute()
-                        .value
-                    
-                    if let p = prefs.first {
-                        if let base = p.smokes_baseline, base > 0 {
-                            self.smokesSettings.baselineCigsPerDay = base
-                            userDefaults.set(base, forKey: "smokes_baseline")
-                        }
-                        if let pack = p.smokes_pack_size, pack > 0 {
-                            self.smokesSettings.cigsPerPack = pack
-                        }
-                        if let cost = p.smokes_pack_cost, cost >= 0 {
-                            self.smokesSettings.costPerPack = cost
-                        }
-                        if let curr = p.smokes_currency, !curr.isEmpty {
-                            self.smokesSettings.currency = curr
-                        }
-                        if let qStr = p.smokes_quit_date, let qDate = HabitDateParser.parse(qStr) {
-                            self.smokesSettings.quitStartDate = qDate
-                        }
-                        if let wg = p.water_goal, wg > 0 {
-                            self.waterGoal = wg
-                            userDefaults.set(wg, forKey: "water_goal")
-                        }
-                        if let sData = try? JSONEncoder().encode(self.smokesSettings) {
-                            userDefaults.set(sData, forKey: "smokes_settings")
-                        }
-                    }
-                } catch {
-                    print("[HabitsService] Note: Could not fetch user_preferences: \(error.localizedDescription)")
-                }
+        userDefaults.set(uid, forKey: "current_user_id")
+        userDefaults.set(uid, forKey: "authenticated_user_id")
+        
+        if shouldRefreshConsistencyAndPrefs {
+            // 1. Fetch user_preferences (only habits columns, omitting unrelated profile blobs)
+            do {
+                let prefs: [UserPreferencesRecord] = try await supabase.from("user_preferences")
+                    .select("id,water_goal,smokes_baseline,smokes_pack_size,smokes_pack_cost,smokes_currency,smokes_quit_date")
+                    .eq("id", value: uid)
+                    .limit(1)
+                    .execute()
+                    .value
                 
-                // 2. Fetch Goals from habits_goals (fallback / sync)
-                do {
-                    let goals: [HabitGoalRecord] = try await supabase.from("habits_goals")
-                        .select()
-                        .eq("user_id", value: uid)
-                        .eq("is_deleted", value: false)
-                        .execute()
-                        .value
-                    
-                    for g in goals {
-                        if g.habitType == "water" && g.targetValue > 0 {
-                            self.waterGoal = g.targetValue
-                            userDefaults.set(g.targetValue, forKey: "water_goal")
-                        } else if g.habitType == "smokes" && g.targetValue > 0 && self.smokesSettings.baselineCigsPerDay == 0 {
-                            self.smokesSettings.baselineCigsPerDay = Int(g.targetValue)
-                            userDefaults.set(Int(g.targetValue), forKey: "smokes_baseline")
-                        }
+                if let p = prefs.first {
+                    if let base = p.smokes_baseline, base > 0 {
+                        self.smokesSettings.baselineCigsPerDay = base
+                        userDefaults.set(base, forKey: "smokes_baseline")
                     }
-                } catch {
-                    print("[HabitsService] Note: Could not fetch habits_goals: \(error.localizedDescription)")
+                    if let pack = p.smokes_pack_size, pack > 0 {
+                        self.smokesSettings.cigsPerPack = pack
+                    }
+                    if let cost = p.smokes_pack_cost, cost >= 0 {
+                        self.smokesSettings.costPerPack = cost
+                    }
+                    if let curr = p.smokes_currency, !curr.isEmpty {
+                        self.smokesSettings.currency = curr
+                    }
+                    if let qStr = p.smokes_quit_date, let qDate = HabitDateParser.parse(qStr) {
+                        self.smokesSettings.quitStartDate = qDate
+                    }
+                    if let wg = p.water_goal, wg > 0 {
+                        self.waterGoal = wg
+                        userDefaults.set(wg, forKey: "water_goal")
+                    }
+                    if let sData = try? JSONEncoder().encode(self.smokesSettings) {
+                        userDefaults.set(sData, forKey: "smokes_settings")
+                    }
                 }
+            } catch {
+                print("[HabitsService] Note: Could not fetch user_preferences: \(error.localizedDescription)")
+            }
+            
+            // 2. Fetch Goals from habits_goals (fallback / sync)
+            do {
+                let goals: [HabitGoalRecord] = try await supabase.from("habits_goals")
+                    .select()
+                    .eq("user_id", value: uid)
+                    .eq("is_deleted", value: false)
+                    .execute()
+                    .value
+                
+                for g in goals {
+                    if g.habitType == "water" && g.targetValue > 0 {
+                        self.waterGoal = g.targetValue
+                        userDefaults.set(g.targetValue, forKey: "water_goal")
+                    } else if g.habitType == "smokes" && g.targetValue > 0 && self.smokesSettings.baselineCigsPerDay == 0 {
+                        self.smokesSettings.baselineCigsPerDay = Int(g.targetValue)
+                        userDefaults.set(Int(g.targetValue), forKey: "smokes_baseline")
+                    }
+                }
+            } catch {
+                print("[HabitsService] Note: Could not fetch habits_goals: \(error.localizedDescription)")
             }
         }
         
