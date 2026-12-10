@@ -536,7 +536,7 @@ public sealed partial class LoreenVeilSettingsPage : Page
     private async void UseCustomScriptSwitch_Toggled(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
-        await LoreenCustomScriptStore.Shared.SetCustomActive(UseCustomScriptSwitch.IsOn);
+        await LoreenCustomScriptStore.Shared.SetCustomActiveAsync(UseCustomScriptSwitch.IsOn);
     }
 
     private async void StudioSync_Click(object sender, RoutedEventArgs e)
@@ -549,12 +549,12 @@ public sealed partial class LoreenVeilSettingsPage : Page
 
     private async void StudioModeDefault_Click(object sender, RoutedEventArgs e)
     {
-        await LoreenCustomScriptStore.Shared.SetCustomActive(false);
+        await LoreenCustomScriptStore.Shared.SetCustomActiveAsync(false);
     }
 
     private async void StudioModeCustom_Click(object sender, RoutedEventArgs e)
     {
-        await LoreenCustomScriptStore.Shared.SetCustomActive(true);
+        await LoreenCustomScriptStore.Shared.SetCustomActiveAsync(true);
     }
 
     private async void StudioWeight_Click(object sender, RoutedEventArgs e)
@@ -562,7 +562,7 @@ public sealed partial class LoreenVeilSettingsPage : Page
         if (sender is Button btn && btn.Tag is string raw && int.TryParse(raw, out int val))
         {
             var weight = LoreenStrokeWeightExtensions.Nearest(val);
-            await LoreenCustomScriptStore.Shared.SetStrokeWeight(weight);
+            await LoreenCustomScriptStore.Shared.SetStrokeWeightAsync(weight);
         }
     }
 
@@ -728,7 +728,7 @@ public sealed partial class LoreenVeilSettingsPage : Page
 
             var stack = new StackPanel
             {
-                HorizontalAlignment = Alignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
                 Spacing = 1
             };
             var glyphGrid = new Grid { HorizontalAlignment = HorizontalAlignment.Center };
