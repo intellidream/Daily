@@ -245,3 +245,18 @@ Instead, Daily will run a **100% offline, deterministic `$P` Point-Cloud Multist
 | Windows 11 (WinUI 3 ARM64 VM) | Done (`LoreenStrokeRecognizer.cs` + `LoreenGlyphCatalog.cs`) | Done (`LoreenVeilSettingsPage.xaml/.cs` inline pointer Initiation pad + A–Z Codex + Docs) | Done (`TagdosNotesDetailPage`, `TagdosWidgetControl`, `DesktopTagdosWidgetView`, `TaskbarGlanceFlyoutControl` eye toggle, `Ctrl+Shift+L`, 440ms sparkle/dot sweep) | Done (`AppSettings` in local `Daily.WinUI/settings.json` only, 0 cloud calls) | `dotnet build -c Debug -p:Platform=ARM64` (`0 Error(s)`) + MSIX registered & `Daily.WinUI` / `Daily.WidgetsHost` verified live on Parallels `"Windows 11"` VM |
 | watchOS (Sim / Ultra 2) | N/A (Consumer) | N/A | Deferred (pending user testing & smartwatch discussion) | — | — |
 | Wear OS (Emu / Release APK) | N/A (Consumer) | N/A | Deferred (pending user testing & smartwatch discussion) | — | — |
+
+---
+
+## 8. Dec 10, 2026 — GPU Optical Prism Sweep Upgrade (Zero-Stutter Transitions)
+
+Replaced the earlier per-glyph blur / Compose recomposition / XAML `Children.Clear()` sparkle morphs with a unified, locked-120Hz **Optical Prism Sweep** across all platforms:
+- **Apple (`DailyCore/Sources/DailyCore/Views/LoreenVeilMorphText.swift`, iOS & macOS `TagdosNotesHubView.swift`)**: Replaced `LoreenWaveTextRenderer` (which previously ran `addFilter(.blur)` + `addFilter(.brightness)` and 5 `Path` constructions per glyph per frame) with Metal gradient-masked `LoreenOpticalSweepMask` and glyph-masked `.plusLighter` `LoreenOpticalSheenOverlay` over 340ms (`timingCurve(0.22, 0.85, 0.32, 1.0)`), keeping a bare `Text` at rest and removing outer `withAnimation` wrappers from `isPeekingLoreen` / `isBiometricRevealed` toggles.
+- **Android (`Android/app/src/main/java/com/intellidream/daily/presentation/loreen/LoreenVeilText.kt`)**: Reads `Animatable.value` strictly inside `Modifier.drawWithContent` using `CompositingStrategy.Offscreen` + `BlendMode.DstIn` / `BlendMode.SrcAtop` gradient sweeps over 340ms — zero Compose recompositions, zero relayouts, and zero `Path` allocations per frame.
+- **WinUI 3 (`WinUI/Daily.WinUI/Controls/LoreenVeilHelper.cs`)**: Replaced `CompositionTarget.Rendering` per-frame `Polygon`/`Ellipse` XAML rebuilds with DWM `Windows.UI.Composition` `InsetClip`, `Offset.X`, and `Opacity` keyframe animations inside a `CompositionScopedBatch`.
+- **Verification**:
+  - `DailyCore`: `swift test --filter Loreen` (`6/6` passed).
+  - `iOS Simulator (SimulaDuo)` & `Physical iPhone (Schmitz)`: `** BUILD SUCCEEDED **`, `Loreen-Regular.ttf` verified in bundles, installed on both (`Schmitz` auto-launch blocked only because device screen was locked).
+  - `macOS`: Canonical build + `codesign --verify --deep --strict` passed, single instance launched (`PID 45907`).
+  - `Android`: `:core-model:testDebugUnitTest :app:assembleDebug` (`BUILD SUCCESSFUL`).
+  - `Windows 11 ARM64 VM`: `dotnet build -c Debug -p:Platform=ARM64` (`0 Error(s)`), `Daily.WinUI` launched (`Responding = True`).
