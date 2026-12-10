@@ -49,9 +49,10 @@ struct DailyApp: App {
         // Listen for interactive WidgetKit mutations across processes on iOS
         WidgetDarwinMutationListener.shared.startListening()
         
-        // Eagerly initiate HealthKit authorization on launch
+        // Eagerly initiate HealthKit authorization and lightweight custom script version check on launch
         Task {
             _ = await HealthKitManager.shared.ensureAuthorized()
+            await LoreenCustomScriptStore.shared.syncIfNeeded()
         }
     }
     

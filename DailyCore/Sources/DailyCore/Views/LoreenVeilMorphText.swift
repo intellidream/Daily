@@ -87,6 +87,7 @@ public struct LoreenVeilText: View {
     public let strikethroughColor: Color?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var scriptStore = LoreenCustomScriptStore.shared
     @State private var displayedVeiled: Bool
     @State private var outgoingVeiled: Bool?
     @State private var sweepProgress: Double = 1.0
@@ -114,7 +115,7 @@ public struct LoreenVeilText: View {
     @ViewBuilder
     private func styledText(veiled: Bool) -> some View {
         Text(text)
-            .font(veiled ? .loreen(size: size) : .system(size: size, weight: weight, design: design))
+            .font(veiled ? .custom(scriptStore.activePostScriptName, size: size) : .system(size: size, weight: weight, design: design))
             .strikethrough(strikethrough, color: strikethroughColor)
     }
 
@@ -190,6 +191,7 @@ public struct LoreenVeilMarkdownText: View {
     public let weight: Font.Weight
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var scriptStore = LoreenCustomScriptStore.shared
     @State private var displayedVeiled: Bool
     @State private var outgoingVeiled: Bool?
     @State private var sweepProgress: Double = 1.0
@@ -211,7 +213,7 @@ public struct LoreenVeilMarkdownText: View {
     @ViewBuilder
     private func styledMarkdownText(veiled: Bool) -> some View {
         Text(LocalizedStringKey(text))
-            .font(veiled ? .loreen(size: size) : .system(size: size, weight: weight))
+            .font(veiled ? .custom(scriptStore.activePostScriptName, size: size) : .system(size: size, weight: weight))
     }
 
     public var body: some View {

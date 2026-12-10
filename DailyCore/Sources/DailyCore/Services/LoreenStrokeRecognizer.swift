@@ -42,8 +42,29 @@ public enum LoreenStrokeRecognizer {
         let cloud: NormalizedCloud
     }
 
-    private static let templates: [Template] = LoreenGlyphCatalog.allGlyphs.map { def in
+    private static let defaultTemplates: [Template] = LoreenGlyphCatalog.allGlyphs.map { def in
         Template(letter: def.id, cloud: normalize(strokes: def.strokes))
+    }
+
+    private static let overrideLock = NSLock()
+    nonisolated(unsafe) private static var customOverrideClouds: [Character: NormalizedCloud] = [:]
+
+    /// Updates custom stroke templates (from Loreen Glyph Studio) used when recognizing glyphs.
+    /// Pass an empty dictionary to revert completely to official Loreen Script defaults.
+    public static func setCustomOverrides(_ overrides: [Character: [[LoreenPoint]]]) {
+        var compiled: [Character: NormalizedCloud] = [:]
+        compiled.reserveCapacity(overrides.count)
+        for (rawChar, strokes) in overrides {
+            guard let upper = String(rawChar).uppercased().first,
+                  upper >= "A" && upper <= "Z",
+                  !strokes.isEmpty else {
+                continue
+            }
+            compiled[upper] = normalize(strokes: strokes)
+        }
+        overrideLock.lock()
+        customOverrideClouds = compiled
+        overrideLock.unlock()
     }
 
     /// Recognizes a multi-stroke drawing into the closest Loreen letter.
@@ -52,13 +73,21 @@ public enum LoreenStrokeRecognizer {
         let totalRawPoints = validStrokes.reduce(0) { $0 + $1.count }
         guard !validStrokes.isEmpty, totalRawPoints >= 2 else { return nil }
 
+        overrideLock.lock()
+        let activeCustom = customOverrideClouds
+        overrideLock.unlock()
+
         let candidate = normalize(strokes: validStrokes)
         var scored: [LoreenRecognitionCandidate] = []
-        scored.reserveCapacity(templates.count)
+        scored.reserveCapacity(defaultTemplates.count)
 
-        for template in templates {
-            var d = greedyCloudMatch(candidate.points, template.cloud.points)
-            d += disambiguationPenalty(candidate: candidate, target: template.letter)
+        for template in defaultTemplates {
+            let isCustom = activeCustom[template.letter] != nil
+            let cloud = activeCustom[template.letter] ?? template.cloud
+            var d = greedyCloudMatch(candidate.points, cloud.points)
+            if !isCustom {
+                d += disambiguationPenalty(candidate: candidate, target: template.letter)
+            }
             scored.append(LoreenRecognitionCandidate(letter: template.letter, distance: d))
         }
 
@@ -88,10 +117,14 @@ public enum LoreenStrokeRecognizer {
             return result.distance < 0.52
         }
 
+        overrideLock.lock()
+        let hasCustomInvolvement = (customOverrideClouds[result.letter] != nil) || (customOverrideClouds[target] != nil)
+        overrideLock.unlock()
+
         // Allow top-2 only when margin is very tight and not a structurally opposite pair
         let oppositePairs: Set<String> = ["KL", "LK", "PR", "RP", "SZ", "ZS", "IT", "TI", "UV", "VU", "UW", "WU", "VW", "WV"]
         let pairKey = "\(result.letter)\(target)"
-        if !oppositePairs.contains(pairKey),
+        if (hasCustomInvolvement || !oppositePairs.contains(pairKey)),
            result.topCandidates.count >= 2,
            result.topCandidates[1].letter == target {
             let bestDist = max(0.001, result.topCandidates[0].distance)

@@ -215,6 +215,7 @@ struct DailyMacOSApp: App {
         // Eagerly trigger initial sync from Supabase and hydrate widget snapshots
         Task { @MainActor in
             await MacOSLifecycleCoordinator.shared.syncIfNeeded(force: false, initialBoot: true)
+            await LoreenCustomScriptStore.shared.syncIfNeeded()
         }
     }
     

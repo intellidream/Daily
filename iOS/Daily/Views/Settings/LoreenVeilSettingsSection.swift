@@ -7,8 +7,10 @@ import WidgetKit
 /// Liquid Glass Settings section for unlocking, configuring, and reviewing Loreen Veil.
 public struct LoreenVeilSettingsSection: View {
     @ObservedObject private var settingsService = SettingsService.shared
+    @ObservedObject private var scriptStore = LoreenCustomScriptStore.shared
     @State private var showInitiationSheet = false
     @State private var showCodexSheet = false
+    @State private var showGlyphStudioSheet = false
     @State private var showRelockAlert = false
 
     public init() {}
@@ -146,6 +148,18 @@ public struct LoreenVeilSettingsSection: View {
                         .font(.system(size: 13))
                         .foregroundColor(Color.white.opacity(0.88))
                         .tint(ThemeColors.accentCyan)
+
+                        if scriptStore.config.hasCustomGlyphs {
+                            Toggle("Use Custom Script (\(scriptStore.config.overrides.count) letters)", isOn: Binding(
+                                get: { scriptStore.config.isActive },
+                                set: { active in
+                                    Task { await scriptStore.setCustomActive(active) }
+                                }
+                            ))
+                            .font(.system(size: 13))
+                            .foregroundColor(Color.white.opacity(0.88))
+                            .tint(ThemeColors.accentCyan)
+                        }
                     }
 
                     Divider().background(Color.white.opacity(0.12))
@@ -157,7 +171,7 @@ public struct LoreenVeilSettingsSection: View {
                             HStack(spacing: 6) {
                                 Image(systemName: "book.closed.fill")
                                     .font(.system(size: 12))
-                                Text("Loreen Codex & Docs")
+                                Text("Codex")
                                     .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                             }
                             .foregroundColor(ThemeColors.accentCyan)
@@ -165,6 +179,24 @@ public struct LoreenVeilSettingsSection: View {
                             .padding(.vertical, 8)
                             .frame(maxWidth: .infinity)
                             .background(ThemeColors.accentCyan.opacity(0.14))
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            showGlyphStudioSheet = true
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "scribble.variable")
+                                    .font(.system(size: 12))
+                                Text(scriptStore.config.hasCustomGlyphs ? "Studio (\(scriptStore.config.overrides.count))" : "Glyph Studio")
+                                    .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                            }
+                            .foregroundColor(ThemeColors.accentPurple)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity)
+                            .background(ThemeColors.accentPurple.opacity(0.16))
                             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
                         .buttonStyle(.plain)
@@ -198,6 +230,11 @@ public struct LoreenVeilSettingsSection: View {
         }
         .sheet(isPresented: $showCodexSheet) {
             LoreenCodexView()
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showGlyphStudioSheet) {
+            LoreenGlyphStudioView()
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }

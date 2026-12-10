@@ -260,3 +260,21 @@ Replaced the earlier per-glyph blur / Compose recomposition / XAML `Children.Cle
   - `macOS`: Canonical build + `codesign --verify --deep --strict` passed, single instance launched (`PID 45907`).
   - `Android`: `:core-model:testDebugUnitTest :app:assembleDebug` (`BUILD SUCCESSFUL`).
   - `Windows 11 ARM64 VM`: `dotnet build -c Debug -p:Platform=ARM64` (`0 Error(s)`), `Daily.WinUI` launched (`Responding = True`).
+
+---
+
+## 9. Loreen Glyph Studio — Phase 1 & Phase 2 (User-Defined Custom Alphabet + Local TTF Patcher)
+
+Implemented user-customizable A–Z scripts with deterministic local TrueType patching and ~0 Supabase egress:
+- **Database Migration**: `supabase/migrations/20261210000001_loreen_custom_scripts.sql` creates `public.user_loreen_scripts` (1 row per user with strict RLS) storing quantized `0...1000` polyline deltas (`overrides_json`), `is_active`, `script_name`, `version`, and `stroke_width`.
+- **DailyCore Engine**:
+  - `LoreenCustomScript.swift`: `LoreenStrokeWeight` (`Thin` 24 / `Regular` 33 / `Bold` 44), `LoreenCustomScriptConfig` (compact payload encoder/decoder), and `LoreenStrokeSmoother` (Chaikin smoothing + Douglas-Peucker simplification).
+  - `LoreenTtfPatcher.swift`: Binary SFNT patcher over bundled `Loreen-Regular.ttf` that replaces only customized A–Z `glyf`/`hmtx` entries with clockwise capsule contours, preserves `cmap` (lowercase + Romanian diacritics `ĂÂÎȘȚ` + digits/DSL punctuation), updates `loca`/`head`/`maxp`/`hhea`, and emits a cache-busted `LoreenCustom-v<N>` TTF binary.
+  - `LoreenCustomScriptStore.swift`: Offline-first manager compiling off-main-thread, storing active TTF in App Group (`LoreenFonts/`) for host apps & `DailyWidgetsExtension`, pruning older builds, throttling cloud `version` checks (15-min TTL, ~45 bytes), and reloading Tagdos widgets only on mutation.
+  - `LoreenStrokeRecognizer.swift` & `LoreenVeilMorphText.swift`: Dynamically adopt active custom letter templates (falling back to official Loreen for non-overridden glyphs) and reactively update rendered text on Save or Default ↔ Custom toggle.
+- **iOS & macOS UI**: Added `LoreenGlyphStudioView.swift` (1:1 drawing canvas with `.highPriorityGesture`, guides, Ghost default toggle, Undo/Clear, Thin/Regular/Bold weights, Live Font Preview, A–Z selector grid, per-letter Reset & Reset All) and wired into `LoreenVeilSettingsSection.swift`, `DailyApp.swift`, and `DailyMacOSApp.swift`.
+- **Verification**:
+  - `DailyCore`: `swift test --filter Loreen` — `10/10` tests passed (`4/4` `LoreenCustomScriptTests` + `6/6` `LoreenRecognizerTests`).
+  - `iOS Simulator (SimulaDuo)` & `Physical iPhone (Schmitz)`: built & installed (`Schmitz` auto-launch skipped while locked).
+  - `macOS`: built, signed (`codesign --verify --deep --strict`), and launched canonical single instance (`PID 51556`).
+- **Pending (Phase 3)**: Port `LoreenTtfPatcher`, `LoreenCustomScriptStore`, and Glyph Studio UI to Android (`Kotlin`) and WinUI 3 (`C#`), and apply `20261210000001_loreen_custom_scripts.sql` on Supabase for live cloud sync.
