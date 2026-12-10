@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +62,7 @@ fun LoreenVeilText(
     var previousVeiled by remember { mutableStateOf(isVeiled) }
     var outgoingVeiled by remember { mutableStateOf<Boolean?>(null) }
     val morphProgress = remember { Animatable(1f) }
+    val activeLoreenFont by LoreenCustomScriptStore.activeFontFamily.collectAsState()
 
     LaunchedEffect(isVeiled) {
         if (isVeiled != previousVeiled) {
@@ -82,7 +84,7 @@ fun LoreenVeilText(
             color = color,
             fontSize = fontSize,
             fontWeight = if (isVeiled) FontWeight.Normal else fontWeight,
-            fontFamily = if (isVeiled) LoreenFontFamily else FontFamily.Default,
+            fontFamily = if (isVeiled) activeLoreenFont else FontFamily.Default,
             maxLines = maxLines,
             overflow = overflow,
             textDecoration = textDecoration,
@@ -99,7 +101,7 @@ fun LoreenVeilText(
             color = color,
             fontSize = fontSize,
             fontWeight = if (isVeiled) FontWeight.Normal else fontWeight,
-            fontFamily = if (isVeiled) LoreenFontFamily else FontFamily.Default,
+            fontFamily = if (isVeiled) activeLoreenFont else FontFamily.Default,
             maxLines = maxLines,
             overflow = overflow,
             textDecoration = textDecoration,
@@ -154,7 +156,7 @@ fun LoreenVeilText(
             color = color,
             fontSize = fontSize,
             fontWeight = if (outVeiled) FontWeight.Normal else fontWeight,
-            fontFamily = if (outVeiled) LoreenFontFamily else FontFamily.Default,
+            fontFamily = if (outVeiled) activeLoreenFont else FontFamily.Default,
             maxLines = maxLines,
             overflow = overflow,
             textDecoration = textDecoration,

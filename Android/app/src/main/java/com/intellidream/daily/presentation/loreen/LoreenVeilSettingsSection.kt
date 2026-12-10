@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -94,8 +95,10 @@ fun LoreenVeilSettingsCard(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val scriptConfig by LoreenCustomScriptStore.config.collectAsState()
     var showInitiationSheet by remember { mutableStateOf(false) }
     var showCodexSheet by remember { mutableStateOf(false) }
+    var showGlyphStudioSheet by remember { mutableStateOf(false) }
     var showRelockDialog by remember { mutableStateOf(false) }
 
     fun refreshWidgets() {
@@ -264,6 +267,15 @@ fun LoreenVeilSettingsCard(
                     checked = settings.loreenVeilRequireBiometricsForPeek,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(loreenVeilRequireBiometricsForPeek = v) } }
                 )
+                if (scriptConfig.hasCustomGlyphs) {
+                    LoreenScopeToggleRow(
+                        label = "Use Custom Script (${scriptConfig.overrides.size} letters)",
+                        checked = scriptConfig.isActive,
+                        onCheckedChange = { active ->
+                            scope.launch { LoreenCustomScriptStore.setCustomActive(active) }
+                        }
+                    )
+                }
 
                 HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
 
@@ -290,8 +302,33 @@ fun LoreenVeilSettingsCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Loreen Codex & Docs",
+                            text = "Codex",
                             color = ThemeColors.accentCyan,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(ThemeColors.accentPurple.copy(alpha = 0.16f))
+                            .clickable { showGlyphStudioSheet = true }
+                            .padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Create,
+                            contentDescription = null,
+                            tint = ThemeColors.accentPurple,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (scriptConfig.hasCustomGlyphs) "Studio (${scriptConfig.overrides.size})" else "Glyph Studio",
+                            color = ThemeColors.accentPurple,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -331,6 +368,10 @@ fun LoreenVeilSettingsCard(
 
     if (showCodexSheet) {
         LoreenCodexSheet(onDismiss = { showCodexSheet = false })
+    }
+
+    if (showGlyphStudioSheet) {
+        LoreenGlyphStudioSheet(onDismiss = { showGlyphStudioSheet = false })
     }
 
     if (showRelockDialog) {
@@ -614,6 +655,7 @@ private fun AndroidLoreenDrawingTile(
     onClear: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val activeFont by LoreenCustomScriptStore.activeFontFamily.collectAsState()
     var activeStroke by remember(expectedLetter) { mutableStateOf<List<LoreenPoint>>(emptyList()) }
     var debounceJob by remember(expectedLetter) { mutableStateOf<Job?>(null) }
 
@@ -638,7 +680,7 @@ private fun AndroidLoreenDrawingTile(
                 Box(modifier = Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
                     Text(
                         text = expectedLetter.toString(),
-                        fontFamily = LoreenFontFamily,
+                        fontFamily = activeFont,
                         fontSize = 54.sp,
                         color = Color.White.copy(alpha = 0.12f)
                     )
@@ -740,6 +782,7 @@ private fun AndroidLoreenDrawingTile(
 @Composable
 fun LoreenCodexSheet(onDismiss: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val activeFont by LoreenCustomScriptStore.activeFontFamily.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) }
     var practiceStrokes by remember { mutableStateOf<List<List<LoreenPoint>>>(emptyList()) }
     var activePracticeStroke by remember { mutableStateOf<List<LoreenPoint>>(emptyList()) }
@@ -807,7 +850,7 @@ fun LoreenCodexSheet(onDismiss: () -> Unit) {
                                 }
                                 Text(
                                     text = glyph.id.toString(),
-                                    fontFamily = LoreenFontFamily,
+                                    fontFamily = activeFont,
                                     fontSize = 34.sp,
                                     color = Color.White
                                 )
@@ -877,7 +920,7 @@ fun LoreenCodexSheet(onDismiss: () -> Unit) {
                         val res = practiceResult
                         if (res != null) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(res.letter.toString(), fontFamily = LoreenFontFamily, fontSize = 28.sp, color = ThemeColors.accentCyan)
+                                Text(res.letter.toString(), fontFamily = activeFont, fontSize = 28.sp, color = ThemeColors.accentCyan)
                                 Column {
                                     Text("Recognized: ${res.letter}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                     val alts = res.topCandidates.drop(1).take(3).joinToString(", ") { it.letter.toString() }

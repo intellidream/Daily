@@ -554,8 +554,14 @@ public partial class App : Application
         ConfigureServices(services);
         Services = services.BuildServiceProvider();
 
+        Daily_WinUI.Services.LoreenCustomScriptStore.Shared.Initialize();
+
         // Start initialization in background task so UI thread is completely unblocked
-        InitializationTask = Task.Run(async () => await InitializeAsync());
+        InitializationTask = Task.Run(async () =>
+        {
+            await InitializeAsync();
+            await Daily_WinUI.Services.LoreenCustomScriptStore.Shared.SyncIfNeededAsync();
+        });
 
         // Listen for Windows network connectivity and power/display wake changes
         Windows.Networking.Connectivity.NetworkInformation.NetworkStatusChanged += OnNetworkStatusChanged;

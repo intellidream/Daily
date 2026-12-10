@@ -37,17 +37,48 @@ public static class LoreenStrokeRecognizer
             .Select(g => new Template(g.Id, Normalize(g.Strokes)))
             .ToList());
 
+    private static readonly object _overrideLock = new();
+    private static Dictionary<char, NormalizedCloud> _customOverrideClouds = new();
+
+    public static void SetCustomOverrides(IReadOnlyDictionary<char, List<List<LoreenPoint>>> overrides)
+    {
+        var compiled = new Dictionary<char, NormalizedCloud>(overrides.Count);
+        foreach (var kv in overrides)
+        {
+            char upper = char.ToUpperInvariant(kv.Key);
+            if (upper is >= 'A' and <= 'Z' && kv.Value.Count > 0)
+            {
+                compiled[upper] = Normalize(kv.Value);
+            }
+        }
+        lock (_overrideLock)
+        {
+            _customOverrideClouds = compiled;
+        }
+    }
+
     public static LoreenRecognitionResult? Recognize(IReadOnlyList<IReadOnlyList<LoreenPoint>> strokes)
     {
         var validStrokes = strokes.Where(s => s.Count > 0).ToList();
         int totalRawPoints = validStrokes.Sum(s => s.Count);
         if (validStrokes.Count == 0 || totalRawPoints < 2) return null;
 
+        Dictionary<char, NormalizedCloud> activeCustom;
+        lock (_overrideLock)
+        {
+            activeCustom = _customOverrideClouds;
+        }
+
         var candidate = Normalize(validStrokes);
         var scored = _templates.Value
-            .Select(t => new LoreenRecognitionCandidate(
-                t.Letter,
-                GreedyCloudMatch(candidate.Points, t.Cloud.Points) + DisambiguationPenalty(candidate, t.Letter)))
+            .Select(t =>
+            {
+                bool isCustom = activeCustom.TryGetValue(t.Letter, out var customCloud);
+                var cloud = isCustom && customCloud != null ? customCloud : t.Cloud;
+                double d = GreedyCloudMatch(candidate.Points, cloud.Points)
+                    + (isCustom ? 0.0 : DisambiguationPenalty(candidate, t.Letter));
+                return new LoreenRecognitionCandidate(t.Letter, d);
+            })
             .OrderBy(c => c.Distance)
             .ToList();
 
@@ -70,9 +101,15 @@ public static class LoreenStrokeRecognizer
             return result.Distance < 0.52;
         }
 
+        bool hasCustomInvolvement;
+        lock (_overrideLock)
+        {
+            hasCustomInvolvement = _customOverrideClouds.ContainsKey(result.Letter) || _customOverrideClouds.ContainsKey(target);
+        }
+
         string pairKey = $"{result.Letter}{target}";
         bool isOpposite = pairKey is "KL" or "LK" or "PR" or "RP" or "SZ" or "ZS" or "IT" or "TI" or "UV" or "VU" or "UW" or "WU" or "VW" or "WV";
-        if (!isOpposite && result.TopCandidates.Count >= 2 && result.TopCandidates[1].Letter == target)
+        if ((hasCustomInvolvement || !isOpposite) && result.TopCandidates.Count >= 2 && result.TopCandidates[1].Letter == target)
         {
             double bestDist = Math.Max(0.001, result.TopCandidates[0].Distance);
             double targetDist = result.TopCandidates[1].Distance;

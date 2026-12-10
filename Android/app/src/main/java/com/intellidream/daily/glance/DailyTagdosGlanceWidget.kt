@@ -87,11 +87,27 @@ class DailyTagdosGlanceWidget : GlanceAppWidget() {
     @Volatile
     private var loreenTypefaceCache: Typeface? = null
 
+    @Volatile
+    private var loreenTypefaceCacheKey: String? = null
+
     private fun getLoreenTypeface(context: Context): Typeface? {
-        loreenTypefaceCache?.let { return it }
-        return runCatching { ResourcesCompat.getFont(context, R.font.loreen_regular) }
-            .getOrNull()
-            ?.also { loreenTypefaceCache = it }
+        val customFile = com.intellidream.daily.presentation.loreen.LoreenCustomScriptStore
+            .getActiveCustomFontFile(context)
+        val desiredKey = customFile?.absolutePath ?: "__default__"
+        if (loreenTypefaceCacheKey == desiredKey && loreenTypefaceCache != null) {
+            return loreenTypefaceCache
+        }
+        val loaded = if (customFile != null) {
+            runCatching { Typeface.createFromFile(customFile) }.getOrNull()
+        } else {
+            runCatching { ResourcesCompat.getFont(context, R.font.loreen_regular) }.getOrNull()
+        }
+        if (loaded != null) {
+            loreenTypefaceCache = loaded
+            loreenTypefaceCacheKey = desiredKey
+            return loaded
+        }
+        return runCatching { ResourcesCompat.getFont(context, R.font.loreen_regular) }.getOrNull()
     }
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {

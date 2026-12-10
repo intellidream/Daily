@@ -13,7 +13,8 @@ namespace Daily_WinUI.Controls;
 
 public static class LoreenVeilHelper
 {
-    public static readonly FontFamily LoreenFont = new("ms-appx:///Assets/Fonts/Loreen-Regular.ttf#Loreen");
+    public static readonly FontFamily DefaultLoreenFont = new("ms-appx:///Assets/Fonts/Loreen-Regular.ttf#Loreen");
+    public static FontFamily LoreenFont => Daily_WinUI.Services.LoreenCustomScriptStore.Shared.ActiveFontFamily;
     public static readonly FontFamily LatinFont = new("Segoe UI Variable Text");
 
     public static void ApplyVeil(TextBlock textBlock, bool isVeiled, FontFamily? latinFallback = null)
@@ -78,11 +79,36 @@ public sealed class LoreenVeilTextBlock : Grid
                 ApplyGridClip(e.NewSize);
             }
         };
-        Unloaded += (_, __) =>
+        Loaded += LoreenVeilTextBlock_Loaded;
+        Unloaded += LoreenVeilTextBlock_Unloaded;
+    }
+
+    private void LoreenVeilTextBlock_Loaded(object sender, RoutedEventArgs e)
+    {
+        Daily_WinUI.Services.LoreenCustomScriptStore.Shared.ScriptChanged -= OnCustomScriptChanged;
+        Daily_WinUI.Services.LoreenCustomScriptStore.Shared.ScriptChanged += OnCustomScriptChanged;
+        if (_hasRenderedOnce && _isVeiled)
         {
-            _animGen++;
-            ResetAnimationVisuals();
-        };
+            LoreenVeilHelper.ApplyVeil(_textBlock, true, _latinFont);
+        }
+    }
+
+    private void LoreenVeilTextBlock_Unloaded(object sender, RoutedEventArgs e)
+    {
+        Daily_WinUI.Services.LoreenCustomScriptStore.Shared.ScriptChanged -= OnCustomScriptChanged;
+        _animGen++;
+        ResetAnimationVisuals();
+    }
+
+    private void OnCustomScriptChanged()
+    {
+        DispatcherQueue?.TryEnqueue(() =>
+        {
+            if (_isVeiled)
+            {
+                LoreenVeilHelper.ApplyVeil(_textBlock, true, _latinFont);
+            }
+        });
     }
 
     public string Text

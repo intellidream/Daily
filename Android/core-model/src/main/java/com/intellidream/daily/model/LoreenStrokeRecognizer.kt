@@ -46,15 +46,31 @@ object LoreenStrokeRecognizer {
         }
     }
 
+    @Volatile
+    private var customOverrideClouds: Map<Char, NormalizedCloud> = emptyMap()
+
+    fun setCustomOverrides(overrides: Map<Char, List<List<LoreenPoint>>>) {
+        val compiled = HashMap<Char, NormalizedCloud>(overrides.size)
+        for ((ch, strokes) in overrides) {
+            val upper = ch.uppercaseChar()
+            if (upper in 'A'..'Z' && strokes.isNotEmpty()) {
+                compiled[upper] = normalize(strokes)
+            }
+        }
+        customOverrideClouds = compiled
+    }
+
     fun recognize(strokes: List<List<LoreenPoint>>): LoreenRecognitionResult? {
         val validStrokes = strokes.filter { it.isNotEmpty() }
         val totalRawPoints = validStrokes.sumOf { it.size }
         if (validStrokes.isEmpty() || totalRawPoints < 2) return null
 
+        val activeCustom = customOverrideClouds
         val candidate = normalize(validStrokes)
         val scored = templates.map { template ->
-            val d = greedyCloudMatch(candidate.points, template.cloud.points) +
-                disambiguationPenalty(candidate, template.letter)
+            val customCloud = activeCustom[template.letter]
+            val d = greedyCloudMatch(candidate.points, (customCloud ?: template.cloud).points) +
+                if (customCloud == null) disambiguationPenalty(candidate, template.letter) else 0.0
             LoreenRecognitionCandidate(letter = template.letter, distance = d)
         }.sortedBy { it.distance }
 
@@ -78,9 +94,14 @@ object LoreenStrokeRecognizer {
             return result.distance < 0.52
         }
 
+        val activeCustom = customOverrideClouds
+        val hasCustomInvolvement = activeCustom.containsKey(result.letter) || activeCustom.containsKey(target)
         val oppositePairs = setOf("KL", "LK", "PR", "RP", "SZ", "ZS", "IT", "TI", "UV", "VU", "UW", "WU", "VW", "WV")
         val pairKey = "${result.letter}$target"
-        if (pairKey !in oppositePairs && result.topCandidates.size >= 2 && result.topCandidates[1].letter == target) {
+        if ((hasCustomInvolvement || pairKey !in oppositePairs) &&
+            result.topCandidates.size >= 2 &&
+            result.topCandidates[1].letter == target
+        ) {
             val bestDist = max(0.001, result.topCandidates[0].distance)
             val targetDist = result.topCandidates[1].distance
             return targetDist < 0.44 && (targetDist / bestDist) <= 1.22

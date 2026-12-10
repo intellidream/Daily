@@ -59,7 +59,11 @@ class DailyApp : Application() {
         instance = this
         com.intellidream.daily.network.SupabaseClientManager.initialize(this)
         com.intellidream.daily.network.TagdosExternalTasksService.initialize(this)
+        com.intellidream.daily.presentation.loreen.LoreenCustomScriptStore.initialize(this)
         settingsRepository = SettingsRepository(this)
+        appScope.launch {
+            com.intellidream.daily.presentation.loreen.LoreenCustomScriptStore.syncIfNeeded()
+        }
         authRepository = AuthRepository(context = this)
         weatherCacheRepository = WeatherCacheRepository(this)
         weatherRepository = WeatherRepository()

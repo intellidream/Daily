@@ -186,6 +186,17 @@
                             </StackPanel>
                             <ToggleSwitch Grid.Column="1" x:Name="RequireBiometricSwitch" Toggled="SettingSwitch_Toggled" />
                         </Grid>
+
+                        <Border x:Name="UseCustomScriptDivider" Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Visibility="Collapsed" />
+
+                        <Grid x:Name="UseCustomScriptRow" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <StackPanel Spacing="2">
+                                <TextBlock x:Name="UseCustomScriptTitle" Text="Use Custom Script" FontSize="13.5" FontWeight="Medium" />
+                                <TextBlock Text="Render veiled text using your drawn glyphs (auto-maps lowercase &amp; diacritics ĂÂÎȘȚ)." FontSize="11.5" Opacity="0.65" />
+                            </StackPanel>
+                            <ToggleSwitch Grid.Column="1" x:Name="UseCustomScriptSwitch" Toggled="UseCustomScriptSwitch_Toggled" />
+                        </Grid>
                     </StackPanel>
                 </Border>
 
@@ -218,9 +229,122 @@
                         </Border>
 
                         <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Button x:Name="OpenGlyphStudioBtn" Content="Open Glyph Studio" Style="{StaticResource AccentButtonStyle}" Click="ToggleGlyphStudio_Click" />
                             <Button Content="Open Practice Pad" Click="ShowPracticePad_Click" />
                             <Button Content="Re-lock Veil" Click="RelockVeil_Click" />
                         </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- SECTION 2B: Loreen Glyph Studio (Inline Collapsible Designer) -->
+                <Border x:Name="GlyphStudioCard"
+                        Visibility="Collapsed"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="#5500E5FF"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        Padding="18">
+                    <StackPanel Spacing="14">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Loreen Glyph Studio" FontSize="16" FontWeight="SemiBold" />
+                                <TextBlock x:Name="StudioStatsText" Text="0/26 letters customized · v1" FontSize="12" Opacity="0.68" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <Button x:Name="StudioSyncBtn" Content="Sync" Click="StudioSync_Click" />
+                                <Button x:Name="StudioResetAllBtn" Content="Reset All" Click="StudioResetAll_Click" Visibility="Collapsed" />
+                                <Button Content="Hide Studio" Click="HideGlyphStudio_Click" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Mode & Weight Bar -->
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <Button x:Name="StudioModeDefaultBtn" Content="Default Loreen" Click="StudioModeDefault_Click" />
+                                <Button x:Name="StudioModeCustomBtn" Content="My Custom Script" Click="StudioModeCustom_Click" IsEnabled="False" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <TextBlock Text="Weight:" FontSize="12" Opacity="0.72" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                <Button x:Name="WeightThinBtn" Content="Thin" Tag="24" Click="StudioWeight_Click" />
+                                <Button x:Name="WeightRegularBtn" Content="Regular" Tag="33" Click="StudioWeight_Click" />
+                                <Button x:Name="WeightBoldBtn" Content="Bold" Tag="44" Click="StudioWeight_Click" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Live Font Preview -->
+                        <Border Background="#12FFFFFF" CornerRadius="10" Padding="12">
+                            <StackPanel Spacing="8">
+                                <Grid>
+                                    <TextBlock Text="LIVE FONT PREVIEW" FontSize="10.5" FontWeight="Bold" Foreground="#FF00E5FF" />
+                                    <TextBlock x:Name="StudioActivePsText" Text="Loreen-Regular" FontSize="10.5" Opacity="0.5" HorizontalAlignment="Right" />
+                                </Grid>
+                                <TextBox x:Name="StudioPreviewInput" Text="Loreen — Secretele tale ĂÂÎȘȚ" TextChanged="StudioPreviewInput_TextChanged" />
+                                <TextBlock x:Name="StudioPreviewOutput" Text="Loreen — Secretele tale ĂÂÎȘȚ" FontSize="22" Foreground="White" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Editor Canvas + A-Z Grid -->
+                        <Grid ColumnSpacing="18">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" Spacing="10" Width="244">
+                                <Grid>
+                                    <TextBlock x:Name="StudioSelectedTitle" Text="Editing Letter: A (Default)" FontSize="13.5" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="StudioSavedToast" Text="✓ Saved" FontSize="12" FontWeight="Bold" Foreground="#FF00E676" HorizontalAlignment="Right" Visibility="Collapsed" />
+                                </Grid>
+
+                                <Border Width="240" Height="240"
+                                        Background="#FF0B1424"
+                                        BorderBrush="#5500E5FF"
+                                        BorderThickness="1.5"
+                                        CornerRadius="16">
+                                    <Canvas x:Name="StudioStrokeCanvas"
+                                            Width="240" Height="240"
+                                            Background="Transparent"
+                                            PointerPressed="StudioCanvas_PointerPressed"
+                                            PointerMoved="StudioCanvas_PointerMoved"
+                                            PointerReleased="StudioCanvas_PointerReleased"
+                                            PointerCanceled="StudioCanvas_PointerCanceled">
+                                        <Canvas x:Name="StudioGuidesLayer" Width="240" Height="240" IsHitTestVisible="False" />
+                                        <TextBlock x:Name="StudioGhostText" Text="A" FontSize="155" Opacity="0.13" Foreground="White" IsHitTestVisible="False"
+                                                   Canvas.Left="46" Canvas.Top="14" />
+                                        <Canvas x:Name="StudioUserLayer" Width="240" Height="240" IsHitTestVisible="False" />
+                                    </Canvas>
+                                </Border>
+
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Button x:Name="StudioUndoBtn" Content="Undo" Click="StudioUndo_Click" IsEnabled="False" />
+                                    <Button x:Name="StudioClearBtn" Content="Clear" Click="StudioClear_Click" IsEnabled="False" />
+                                    <CheckBox x:Name="StudioGhostCheck" Content="Ghost" IsChecked="True" Checked="StudioGhostCheck_Changed" Unchecked="StudioGhostCheck_Changed" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                </StackPanel>
+
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button x:Name="StudioResetLetterBtn" Grid.Column="0" Content="Reset 'A'" Click="StudioResetLetter_Click" Visibility="Collapsed" />
+                                    <Button x:Name="StudioSaveLetterBtn" Grid.Column="1" Content="Save Letter A" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" Click="StudioSaveLetter_Click" IsEnabled="False" />
+                                </Grid>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Spacing="8">
+                                <TextBlock Text="SELECT LETTER (A–Z)" FontSize="11" FontWeight="Bold" Opacity="0.6" />
+                                <VariableSizedWrapGrid x:Name="StudioAlphabetGrid" Orientation="Horizontal" MaximumRowsOrColumns="6" ItemWidth="68" ItemHeight="64" HorizontalAlignment="Left" />
+                            </StackPanel>
+                        </Grid>
                     </StackPanel>
                 </Border>
             </StackPanel>
