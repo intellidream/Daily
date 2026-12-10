@@ -1,9 +1,10 @@
 using System;
-using System.Diagnostics;
+using System.Numerics;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Shapes;
 using Windows.Foundation;
 using Windows.UI;
 using Windows.UI.Text;
@@ -28,19 +29,19 @@ public static class LoreenVeilHelper
 }
 
 /// <summary>
-/// Reusable TextBlock wrapper that performs a lightweight 440ms GPU-composed
-/// "Movie Password Decrypt" sparkle &amp; micro-dot sweep on Loreen &lt;-&gt; Latin transitions,
-/// with zero overlay overhead at rest.
+/// Reusable TextBlock wrapper that performs a DWM GPU-composited 340ms Optical Prism Sweep
+/// via Windows.UI.Composition animations on Loreen &lt;-&gt; Latin transitions, with zero
+/// per-frame XAML churn and zero overlay overhead at rest.
 /// </summary>
 public sealed class LoreenVeilTextBlock : Grid
 {
     private readonly TextBlock _textBlock;
-    private readonly Canvas _sparkleOverlay;
-    private readonly Stopwatch _animWatch = new();
+    private readonly TextBlock _outgoingTextBlock;
+    private readonly Border _sweepBeam;
     private bool _isVeiled;
-    private bool _fontSwappedForCycle;
     private bool _hasRenderedOnce;
     private bool _isAnimating;
+    private int _animGen;
     private FontFamily _latinFont = LoreenVeilHelper.LatinFont;
 
     public LoreenVeilTextBlock()
@@ -50,20 +51,38 @@ public sealed class LoreenVeilTextBlock : Grid
             FontFamily = _latinFont,
             VerticalAlignment = VerticalAlignment.Center
         };
-        _sparkleOverlay = new Canvas
+        _outgoingTextBlock = new TextBlock
         {
-            IsHitTestVisible = false
+            FontFamily = _latinFont,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+            Visibility = Visibility.Collapsed
         };
+        _sweepBeam = new Border
+        {
+            Width = 56,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            IsHitTestVisible = false,
+            Visibility = Visibility.Collapsed
+        };
+
         Children.Add(_textBlock);
-        Children.Add(_sparkleOverlay);
+        Children.Add(_outgoingTextBlock);
+        Children.Add(_sweepBeam);
+
         SizeChanged += (_, e) =>
         {
-            _sparkleOverlay.Clip = new RectangleGeometry
+            if (_isAnimating)
             {
-                Rect = new Rect(0, 0, Math.Max(0, e.NewSize.Width), Math.Max(0, e.NewSize.Height))
-            };
+                ApplyGridClip(e.NewSize);
+            }
         };
-        Unloaded += (_, __) => StopSparkleAnimation();
+        Unloaded += (_, __) =>
+        {
+            _animGen++;
+            ResetAnimationVisuals();
+        };
     }
 
     public string Text
@@ -83,22 +102,18 @@ public sealed class LoreenVeilTextBlock : Grid
         if (_hasRenderedOnce && _isVeiled == value) return;
         bool wasFirst = !_hasRenderedOnce;
         _hasRenderedOnce = true;
+        bool oldVeiled = _isVeiled;
         _isVeiled = value;
 
         if (!animate || wasFirst)
         {
-            StopSparkleAnimation();
+            _animGen++;
+            ResetAnimationVisuals();
             LoreenVeilHelper.ApplyVeil(_textBlock, value, _latinFont);
             return;
         }
 
-        _fontSwappedForCycle = false;
-        _animWatch.Restart();
-        if (!_isAnimating)
-        {
-            _isAnimating = true;
-            CompositionTarget.Rendering += OnCompositionRendering;
-        }
+        StartOpticalSweep(oldVeiled: oldVeiled, newVeiled: value);
     }
 
     public FontFamily LatinFontFamily
@@ -153,99 +168,130 @@ public sealed class LoreenVeilTextBlock : Grid
         set => _textBlock.TextDecorations = value;
     }
 
-    private void OnCompositionRendering(object? sender, object e)
+    private void StartOpticalSweep(bool oldVeiled, bool newVeiled)
     {
-        const double durationMs = 440.0;
-        double t = _animWatch.Elapsed.TotalMilliseconds / durationMs;
+        int gen = ++_animGen;
+        _isAnimating = true;
 
-        if (!_fontSwappedForCycle && t >= 0.45)
+        _outgoingTextBlock.Text = _textBlock.Text;
+        _outgoingTextBlock.FontSize = _textBlock.FontSize;
+        _outgoingTextBlock.FontWeight = _textBlock.FontWeight;
+        _outgoingTextBlock.Foreground = _textBlock.Foreground;
+        _outgoingTextBlock.TextWrapping = _textBlock.TextWrapping;
+        _outgoingTextBlock.TextTrimming = _textBlock.TextTrimming;
+        _outgoingTextBlock.MaxLines = _textBlock.MaxLines;
+        _outgoingTextBlock.TextDecorations = _textBlock.TextDecorations;
+
+        LoreenVeilHelper.ApplyVeil(_outgoingTextBlock, oldVeiled, _latinFont);
+        LoreenVeilHelper.ApplyVeil(_textBlock, newVeiled, _latinFont);
+
+        var accent = newVeiled
+            ? Color.FromArgb(0xFF, 0xB8, 0x85, 0xFF)
+            : Color.FromArgb(0xFF, 0x38, 0xE8, 0xFF);
+        var beamBrush = new LinearGradientBrush
         {
-            _fontSwappedForCycle = true;
-            LoreenVeilHelper.ApplyVeil(_textBlock, _isVeiled, _latinFont);
-        }
+            StartPoint = new Point(0, 0.5),
+            EndPoint = new Point(1, 0.5)
+        };
+        beamBrush.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0x00, accent.R, accent.G, accent.B), Offset = 0.0 });
+        beamBrush.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0x66, accent.R, accent.G, accent.B), Offset = 0.30 });
+        beamBrush.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0xB8, 0xFF, 0xFF, 0xFF), Offset = 0.55 });
+        beamBrush.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0x44, accent.R, accent.G, accent.B), Offset = 0.78 });
+        beamBrush.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0x00, accent.R, accent.G, accent.B), Offset = 1.0 });
+        _sweepBeam.Background = beamBrush;
 
-        if (t >= 1.0)
+        _outgoingTextBlock.Visibility = Visibility.Visible;
+        _sweepBeam.Visibility = Visibility.Visible;
+
+        double wRaw = ActualWidth > 4 ? ActualWidth : (_textBlock.ActualWidth > 4 ? _textBlock.ActualWidth : 180.0);
+        double hRaw = ActualHeight > 4 ? ActualHeight : (_textBlock.ActualHeight > 4 ? _textBlock.ActualHeight : 28.0);
+        ApplyGridClip(new Size(wRaw, hRaw));
+
+        float w = (float)wRaw;
+        var incomingVisual = ElementCompositionPreview.GetElementVisual(_textBlock);
+        var outgoingVisual = ElementCompositionPreview.GetElementVisual(_outgoingTextBlock);
+        var beamVisual = ElementCompositionPreview.GetElementVisual(_sweepBeam);
+        var compositor = incomingVisual.Compositor;
+
+        var ease = compositor.CreateCubicBezierEasingFunction(new Vector2(0.22f, 0.85f), new Vector2(0.32f, 1.0f));
+        var duration = TimeSpan.FromMilliseconds(340);
+
+        var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
+
+        var incomingClip = compositor.CreateInsetClip(0f, 0f, w, 0f);
+        incomingVisual.Clip = incomingClip;
+        var incomingRightAnim = compositor.CreateScalarKeyFrameAnimation();
+        incomingRightAnim.Duration = duration;
+        incomingRightAnim.InsertKeyFrame(0.0f, w);
+        incomingRightAnim.InsertKeyFrame(1.0f, 0f, ease);
+        incomingClip.StartAnimation(nameof(InsetClip.RightInset), incomingRightAnim);
+
+        var outgoingClip = compositor.CreateInsetClip(0f, 0f, 0f, 0f);
+        outgoingVisual.Clip = outgoingClip;
+        var outgoingLeftAnim = compositor.CreateScalarKeyFrameAnimation();
+        outgoingLeftAnim.Duration = duration;
+        outgoingLeftAnim.InsertKeyFrame(0.0f, 0f);
+        outgoingLeftAnim.InsertKeyFrame(1.0f, w, ease);
+        outgoingClip.StartAnimation(nameof(InsetClip.LeftInset), outgoingLeftAnim);
+
+        outgoingVisual.Opacity = 1f;
+        var outgoingFadeAnim = compositor.CreateScalarKeyFrameAnimation();
+        outgoingFadeAnim.Duration = duration;
+        outgoingFadeAnim.InsertKeyFrame(0.0f, 1f);
+        outgoingFadeAnim.InsertKeyFrame(0.5f, 0.9f);
+        outgoingFadeAnim.InsertKeyFrame(1.0f, 0f, ease);
+        outgoingVisual.StartAnimation(nameof(Visual.Opacity), outgoingFadeAnim);
+
+        beamVisual.Offset = new Vector3(-56f, 0f, 0f);
+        var beamOffsetAnim = compositor.CreateScalarKeyFrameAnimation();
+        beamOffsetAnim.Duration = duration;
+        beamOffsetAnim.InsertKeyFrame(0.0f, -56f);
+        beamOffsetAnim.InsertKeyFrame(1.0f, w + 8f, ease);
+        beamVisual.StartAnimation("Offset.X", beamOffsetAnim);
+
+        beamVisual.Opacity = 0f;
+        var beamOpacityAnim = compositor.CreateScalarKeyFrameAnimation();
+        beamOpacityAnim.Duration = duration;
+        beamOpacityAnim.InsertKeyFrame(0.0f, 0f);
+        beamOpacityAnim.InsertKeyFrame(0.45f, 0.9f);
+        beamOpacityAnim.InsertKeyFrame(1.0f, 0f, ease);
+        beamVisual.StartAnimation(nameof(Visual.Opacity), beamOpacityAnim);
+
+        batch.End();
+        batch.Completed += (_, __) =>
         {
-            LoreenVeilHelper.ApplyVeil(_textBlock, _isVeiled, _latinFont);
-            StopSparkleAnimation();
-            return;
-        }
-
-        DrawSparkles((float)t);
-    }
-
-    private void DrawSparkles(float progress)
-    {
-        _sparkleOverlay.Children.Clear();
-        double w = ActualWidth > 4 ? ActualWidth : 120;
-        double h = ActualHeight > 4 ? ActualHeight : 20;
-        int particleCount = Math.Clamp(_textBlock.Text.Length * 2, 10, 26);
-
-        var accent = _isVeiled
-            ? Color.FromArgb(0xFF, 0xAF, 0x52, 0xDE)
-            : Color.FromArgb(0xFF, 0x00, 0xE5, 0xFF);
-
-        for (int i = 0; i < particleCount; i++)
-        {
-            float h1 = Hash01(i * 19 + 3);
-            float h2 = Hash01(i * 31 + 11);
-            float h3 = Hash01(i * 47 + 7);
-            float startT = h1 * 0.56f;
-            float localT = (progress - startT) / 0.44f;
-            if (localT <= 0f || localT >= 1f) continue;
-
-            float twinkle = MathF.Sin(localT * MathF.PI);
-            byte alpha = (byte)Math.Clamp(twinkle * 235f, 0f, 255f);
-            var fill = new SolidColorBrush(Color.FromArgb(alpha, accent.R, accent.G, accent.B));
-
-            double px = h1 * w;
-            double py = (0.15 + 0.70 * h2) * h - twinkle * 4.5;
-
-            if (i % 3 == 0)
+            DispatcherQueue?.TryEnqueue(() =>
             {
-                double r = (2.8 + 2.8 * h3) * twinkle;
-                double inner = r * 0.28;
-                var star = new Polygon { Fill = fill };
-                star.Points.Add(new Point(px, py - r));
-                star.Points.Add(new Point(px + inner, py - inner));
-                star.Points.Add(new Point(px + r, py));
-                star.Points.Add(new Point(px + inner, py + inner));
-                star.Points.Add(new Point(px, py + r));
-                star.Points.Add(new Point(px - inner, py + inner));
-                star.Points.Add(new Point(px - r, py));
-                star.Points.Add(new Point(px - inner, py - inner));
-                _sparkleOverlay.Children.Add(star);
-            }
-            else
-            {
-                double d = (3.2 + 2.6 * h3) * twinkle;
-                var dot = new Ellipse { Width = d, Height = d, Fill = fill };
-                Canvas.SetLeft(dot, px - d * 0.5);
-                Canvas.SetTop(dot, py - d * 0.5);
-                _sparkleOverlay.Children.Add(dot);
-            }
-        }
+                if (_animGen != gen) return;
+                ResetAnimationVisuals();
+            });
+        };
     }
 
-    private void StopSparkleAnimation()
+    private void ApplyGridClip(Size size)
     {
-        if (_isAnimating)
+        Clip = new RectangleGeometry
         {
-            _isAnimating = false;
-            CompositionTarget.Rendering -= OnCompositionRendering;
-        }
-        _sparkleOverlay.Children.Clear();
+            Rect = new Rect(0, 0, Math.Max(0, size.Width), Math.Max(0, size.Height))
+        };
     }
 
-    private static float Hash01(int seed)
+    private void ResetAnimationVisuals()
     {
-        unchecked
-        {
-            ulong x = (ulong)(uint)seed * 0x9E3779B97F4A7C15UL;
-            x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9UL;
-            x = (x ^ (x >> 27)) * 0x94D049BB133111EBUL;
-            x ^= x >> 31;
-            return (x & 0xFFFFUL) / 65535f;
-        }
+        _isAnimating = false;
+        Clip = null;
+        _outgoingTextBlock.Visibility = Visibility.Collapsed;
+        _sweepBeam.Visibility = Visibility.Collapsed;
+
+        var incomingVisual = ElementCompositionPreview.GetElementVisual(_textBlock);
+        incomingVisual.Clip = null;
+        incomingVisual.Opacity = 1f;
+
+        var outgoingVisual = ElementCompositionPreview.GetElementVisual(_outgoingTextBlock);
+        outgoingVisual.Clip = null;
+        outgoingVisual.Opacity = 1f;
+
+        var beamVisual = ElementCompositionPreview.GetElementVisual(_sweepBeam);
+        beamVisual.Opacity = 0f;
     }
 }

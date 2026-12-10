@@ -410,9 +410,7 @@ public struct TagdosNotesHubView: View {
             Button {
                 triggerHaptic()
                 if isBiometricRevealed {
-                    withAnimation(.easeInOut(duration: 0.46)) {
-                        isBiometricRevealed = false
-                    }
+                    isBiometricRevealed = false
                 } else {
                     authenticateForLoreenReveal()
                 }
@@ -448,15 +446,11 @@ public struct TagdosNotesHubView: View {
                         .onChanged { _ in
                             if !isPeekingLoreen {
                                 triggerHaptic()
-                                withAnimation(.easeInOut(duration: 0.46)) {
-                                    isPeekingLoreen = true
-                                }
+                                isPeekingLoreen = true
                             }
                         }
                         .onEnded { _ in
-                            withAnimation(.easeInOut(duration: 0.46)) {
-                                isPeekingLoreen = false
-                            }
+                            isPeekingLoreen = false
                         }
                 )
                 .help("Hold to peek Loreen Veil (⌘⇧L to toggle)")
@@ -470,16 +464,12 @@ public struct TagdosNotesHubView: View {
             context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Reveal veiled Tagdos & Notes") { success, _ in
                 Task { @MainActor in
                     if success {
-                        withAnimation(.easeInOut(duration: 0.46)) {
-                            isBiometricRevealed = true
-                        }
+                        isBiometricRevealed = true
                     }
                 }
             }
         } else {
-            withAnimation(.easeInOut(duration: 0.46)) {
-                isBiometricRevealed = true
-            }
+            isBiometricRevealed = true
         }
     }
 
