@@ -1,5 +1,5 @@
 -- Migration: 20261210000001_loreen_custom_scripts.sql
--- Description: Store per-user compact delta overrides for Loreen Glyph Studio with strict RLS.
+-- Description: Store per-user compact delta overrides for Loreen Glyph Studio with hardened RLS.
 -- Zero Storage egress: only modified glyphs (normalized 0..1000 polylines) are synced as JSONB;
 -- clients compile deterministic TTF binaries locally on top of bundled Loreen-Regular.ttf.
 
@@ -15,18 +15,30 @@ create table if not exists public.user_loreen_scripts (
 
 alter table public.user_loreen_scripts enable row level security;
 
+revoke all on public.user_loreen_scripts from anon;
+grant select, insert, update, delete on public.user_loreen_scripts to authenticated;
+
 drop policy if exists "Users can select own user_loreen_scripts" on public.user_loreen_scripts;
 create policy "Users can select own user_loreen_scripts" on public.user_loreen_scripts
-    for select using (auth.uid() = user_id);
+    for select
+    to authenticated
+    using ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can insert own user_loreen_scripts" on public.user_loreen_scripts;
 create policy "Users can insert own user_loreen_scripts" on public.user_loreen_scripts
-    for insert with check (auth.uid() = user_id);
+    for insert
+    to authenticated
+    with check ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can update own user_loreen_scripts" on public.user_loreen_scripts;
 create policy "Users can update own user_loreen_scripts" on public.user_loreen_scripts
-    for update using (auth.uid() = user_id);
+    for update
+    to authenticated
+    using ((select auth.uid()) = user_id)
+    with check ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can delete own user_loreen_scripts" on public.user_loreen_scripts;
 create policy "Users can delete own user_loreen_scripts" on public.user_loreen_scripts
-    for delete using (auth.uid() = user_id);
+    for delete
+    to authenticated
+    using ((select auth.uid()) = user_id);
