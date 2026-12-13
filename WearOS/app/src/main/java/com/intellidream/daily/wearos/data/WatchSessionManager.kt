@@ -21,6 +21,7 @@ import io.github.jan.supabase.auth.user.UserSession
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.realtime.Realtime
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.request.header
@@ -100,6 +101,7 @@ class WatchSessionManager private constructor(private val context: Context) {
                 alwaysAutoRefresh = false
             }
             install(Postgrest)
+            install(Realtime)
         }
     }
 

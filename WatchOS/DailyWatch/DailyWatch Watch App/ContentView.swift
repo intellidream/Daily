@@ -33,12 +33,18 @@ struct ContentView: View {
 
                     WatchOrbitHubView()
                         .tag(4)
+
+                    WatchConstellationView()
+                        .tag(5)
                     
                     AboutView()
-                        .tag(5)
+                        .tag(6)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .automatic))
                 .onChange(of: selectedTab) { _, newTab in
+                    if newTab != 5 {
+                        WatchConstellationStore.shared.onViewDisappear()
+                    }
                     if newTab == 2 {
                         Task {
                             await WatchTagdosStore.shared.fetchTagdosData()
@@ -54,13 +60,17 @@ struct ContentView: View {
                     }
                 }
                 .onChange(of: scenePhase) { _, newPhase in
-                    if newPhase == .active {
+                    if newPhase != .active {
+                        WatchConstellationStore.shared.onViewDisappear()
+                    } else {
                         if selectedTab == 2 {
                             Task { await WatchTagdosStore.shared.fetchTagdosData() }
                         } else if selectedTab == 3 {
                             Task { await WatchPulseStore.shared.fetchPulseData() }
                         } else if selectedTab == 4 {
                             Task { await WatchSmartLedgerStore.shared.fetchLedgerData() }
+                        } else if selectedTab == 5 {
+                            WatchConstellationStore.shared.onViewAppear()
                         }
                     }
                 }

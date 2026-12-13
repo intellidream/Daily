@@ -1,0 +1,503 @@
+package com.intellidream.daily.wearos.data
+
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.Build
+import androidx.compose.runtime.Immutable
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.realtime.RealtimeChannel
+import io.github.jan.supabase.realtime.broadcast
+import io.github.jan.supabase.realtime.broadcastFlow
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.realtime
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
+import java.time.Instant
+import java.util.UUID
+
+@Serializable
+data class WearOrbitCapabilities(
+    @SerialName("can_beam") val canBeam: Boolean = false,
+    @SerialName("can_clipboard") val canClipboard: Boolean = true,
+    @SerialName("can_screen_director") val canScreenDirector: Boolean = false,
+    @SerialName("can_loreen_veil") val canLoreenVeil: Boolean = true,
+    @SerialName("can_volume") val canVolume: Boolean = false,
+    @SerialName("can_lock") val canLock: Boolean = false,
+    @SerialName("can_find_ring") val canFindRing: Boolean = true
+)
+
+@Serializable
+data class WearOrbitHandoff(
+    val type: String = "prism_tab",
+    val title: String = "",
+    val url: String? = null
+)
+
+@Serializable
+data class WearOrbitPresencePayload(
+    @SerialName("device_key") val deviceKey: String,
+    @SerialName("display_name") val displayName: String = "Wear OS Watch",
+    val platform: String = "wearos",
+    @SerialName("form_factor") val formFactor: String = "watch",
+    val state: String = "active",
+    @SerialName("battery_pct") val batteryPct: Int? = null,
+    @SerialName("battery_state") val batteryState: String = "unknown",
+    @SerialName("active_module") val activeModule: String? = "constellation",
+    val handoff: WearOrbitHandoff? = null,
+    @SerialName("loreen_veil") val loreenVeil: Boolean = false,
+    @SerialName("last_interaction_ms") val lastInteractionMs: Long = 0L,
+    val capabilities: WearOrbitCapabilities = WearOrbitCapabilities()
+)
+
+@Serializable
+data class WearOrbitDeviceRecord(
+    @SerialName("device_key") val deviceKey: String,
+    @SerialName("display_name") val displayName: String,
+    val platform: String,
+    @SerialName("form_factor") val formFactor: String = "watch",
+    @SerialName("last_battery_pct") val lastBatteryPct: Int? = null,
+    @SerialName("last_battery_state") val lastBatteryState: String? = null,
+    @SerialName("last_state") val lastState: String = "offline",
+    @SerialName("last_active_module") val lastActiveModule: String? = null,
+    @SerialName("is_active") val isActive: Boolean = true
+)
+
+@Serializable
+data class WearOrbitCommand(
+    @SerialName("cmd_id") val cmdId: String,
+    @SerialName("source_device_key") val sourceDeviceKey: String,
+    @SerialName("source_device_name") val sourceDeviceName: String,
+    @SerialName("target_device_key") val targetDeviceKey: String = "all",
+    val action: String,
+    val payload: Map<String, String> = emptyMap(),
+    @SerialName("issued_at_ms") val issuedAtMs: Long,
+    @SerialName("ttl_ms") val ttlMs: Long = 15_000L
+)
+
+@Serializable
+data class WearOrbitAck(
+    @SerialName("cmd_id") val cmdId: String,
+    @SerialName("device_key") val deviceKey: String,
+    @SerialName("device_name") val deviceName: String,
+    val ok: Boolean,
+    val message: String
+)
+
+@Immutable
+data class WearOrbitDeviceUi(
+    val deviceKey: String,
+    val displayName: String,
+    val platform: String,
+    val subtitle: String,
+    val batteryLabel: String?,
+    val isLowBattery: Boolean,
+    val loreenVeil: Boolean,
+    val isLocal: Boolean,
+    val isOnline: Boolean
+)
+
+/**
+ * Strictly on-demand Constellation repository for Wear OS.
+ * Connects ONLY while ConstellationScreen is active & resumed; auto-disconnects on leave / 30s idle.
+ */
+class WatchConstellationRepository private constructor(private val context: Context) {
+
+    companion object {
+        @Volatile
+        private var instance: WatchConstellationRepository? = null
+
+        fun getInstance(context: Context): WatchConstellationRepository {
+            return instance ?: synchronized(this) {
+                instance ?: WatchConstellationRepository(context.applicationContext).also { instance = it }
+            }
+        }
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        isLenient = true
+    }
+
+    private val prefs by lazy {
+        context.getSharedPreferences(WatchSessionManager.PREFS_NAME, Context.MODE_PRIVATE)
+    }
+
+    val localDeviceKey: String by lazy {
+        val saved = prefs.getString("wear_orbit_device_key_v1", null)
+        if (!saved.isNullOrBlank()) saved
+        else {
+            val fresh = "orbit-wearos-${UUID.randomUUID().toString().lowercase()}"
+            prefs.edit().putString("wear_orbit_device_key_v1", fresh).apply()
+            fresh
+        }
+    }
+
+    private val localDisplayName: String = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Wear OS Watch"
+
+    private val _devices = MutableStateFlow<List<WearOrbitDeviceUi>>(emptyList())
+    val devices: StateFlow<List<WearOrbitDeviceUi>> = _devices.asStateFlow()
+
+    private val _isConnected = MutableStateFlow(false)
+    val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
+
+    private val _statusBanner = MutableStateFlow<String?>(null)
+    val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
+
+    private val _globalLoreenVeilOn = MutableStateFlow(prefs.getBoolean("loreen_veil_enabled", false))
+    val globalLoreenVeilOn: StateFlow<Boolean> = _globalLoreenVeilOn.asStateFlow()
+
+    private val _hapticAckPulse = MutableStateFlow(0)
+    val hapticAckPulse: StateFlow<Int> = _hapticAckPulse.asStateFlow()
+
+    private var channel: RealtimeChannel? = null
+    private val channelJobs = mutableListOf<Job>()
+    private var idleJob: Job? = null
+    private val livePresences = mutableMapOf<String, WearOrbitPresencePayload>()
+    private var dbRecords: List<WearOrbitDeviceRecord> = emptyList()
+    private val processedCmdOrder = ArrayDeque<String>()
+    private val processedCmdSet = mutableSetOf<String>()
+
+    fun onScreenActive() {
+        resetIdleDisconnectTimer()
+        scope.launch { connectOnDemand() }
+    }
+
+    fun onScreenInactive() {
+        idleJob?.cancel()
+        idleJob = null
+        scope.launch { disconnect() }
+    }
+
+    fun refreshNow() {
+        resetIdleDisconnectTimer()
+        scope.launch {
+            if (!_isConnected.value) connectOnDemand()
+            else fetchDurableFleet()
+        }
+    }
+
+    private fun resetIdleDisconnectTimer() {
+        idleJob?.cancel()
+        idleJob = scope.launch {
+            delay(30_000L)
+            disconnect()
+        }
+    }
+
+    private suspend fun connectOnDemand() {
+        val sessionMgr = WatchSessionManager.getInstance(context)
+        val userId = sessionMgr.currentUserId.value?.lowercase() ?: return
+        val client = sessionMgr.supabaseClient
+
+        if (channel != null && _isConnected.value) {
+            publishPresence(channel!!)
+            return
+        }
+
+        disconnect()
+
+        runCatching {
+            val ch = client.channel("orbit_remote:$userId") {
+                presence { key = localDeviceKey }
+            }
+            val presenceFlow = ch.presenceChangeFlow()
+            val cmdFlow = ch.broadcastFlow<JsonObject>(event = "cmd")
+            val ackFlow = ch.broadcastFlow<JsonObject>(event = "ack")
+
+            channelJobs += scope.launch {
+                presenceFlow.collect { action ->
+                    action.joins.values.forEach { p ->
+                        runCatching { json.decodeFromJsonElement<WearOrbitPresencePayload>(p.state) }
+                            .getOrNull()
+                            ?.takeIf { it.deviceKey.isNotBlank() }
+                            ?.let { livePresences[it.deviceKey] = it }
+                    }
+                    action.leaves.values.forEach { p ->
+                        runCatching { json.decodeFromJsonElement<WearOrbitPresencePayload>(p.state) }
+                            .getOrNull()
+                            ?.takeIf { it.deviceKey.isNotBlank() && it.deviceKey != localDeviceKey }
+                            ?.let { livePresences.remove(it.deviceKey) }
+                    }
+                    rebuildDevices()
+                }
+            }
+
+            channelJobs += scope.launch {
+                cmdFlow.collect { handleIncomingCommand(it) }
+            }
+            channelJobs += scope.launch {
+                ackFlow.collect { handleIncomingAck(it) }
+            }
+
+            ch.subscribe(blockUntilSubscribed = true)
+            channel = ch
+            _isConnected.value = true
+            publishPresence(ch)
+            upsertWatchRecord(userId)
+            fetchDurableFleet()
+        }.onFailure {
+            _isConnected.value = false
+        }
+    }
+
+    suspend fun disconnect() {
+        channelJobs.forEach { it.cancel() }
+        channelJobs.clear()
+        val ch = channel
+        channel = null
+        if (ch != null) {
+            val client = WatchSessionManager.getInstance(context).supabaseClient
+            runCatching { ch.untrack() }
+            runCatching { client.realtime.removeChannel(ch) }
+        }
+        _isConnected.value = false
+    }
+
+    suspend fun broadcastLoreenVeilAll(enabled: Boolean) {
+        resetIdleDisconnectTimer()
+        _globalLoreenVeilOn.value = enabled
+        prefs.edit().putBoolean("loreen_veil_enabled", enabled).apply()
+        if (!_isConnected.value) connectOnDemand()
+
+        val cmd = WearOrbitCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = "all",
+            action = "loreen_veil_set",
+            payload = mapOf("enabled" to enabled.toString()),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 30_000L
+        )
+        sendBroadcast(cmd)
+        _statusBanner.value = if (enabled) "Veil sent to fleet" else "Unveiled fleet"
+    }
+
+    suspend fun toggleLoreenVeilOnDevice(targetKey: String, enabled: Boolean) {
+        resetIdleDisconnectTimer()
+        if (!_isConnected.value) connectOnDemand()
+        val cmd = WearOrbitCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = targetKey,
+            action = "loreen_veil_set",
+            payload = mapOf("enabled" to enabled.toString()),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 30_000L
+        )
+        sendBroadcast(cmd)
+    }
+
+    suspend fun sendScreenDirector(module: String, targetKey: String) {
+        resetIdleDisconnectTimer()
+        if (!_isConnected.value) connectOnDemand()
+        val cmd = WearOrbitCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = targetKey,
+            action = "screen_director",
+            payload = mapOf("module" to module),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 15_000L
+        )
+        sendBroadcast(cmd)
+        _statusBanner.value = "Directed → $module"
+    }
+
+    private fun buildPresencePayload(): WearOrbitPresencePayload {
+        val (pct, batState) = readBattery()
+        return WearOrbitPresencePayload(
+            deviceKey = localDeviceKey,
+            displayName = localDisplayName,
+            platform = "wearos",
+            formFactor = "watch",
+            state = "active",
+            batteryPct = pct,
+            batteryState = batState,
+            activeModule = "constellation",
+            handoff = null,
+            loreenVeil = _globalLoreenVeilOn.value,
+            lastInteractionMs = System.currentTimeMillis(),
+            capabilities = WearOrbitCapabilities()
+        )
+    }
+
+    private suspend fun publishPresence(ch: RealtimeChannel) {
+        val payload = buildPresencePayload()
+        livePresences[localDeviceKey] = payload
+        rebuildDevices()
+        runCatching { ch.track(json.encodeToJsonElement(payload).jsonObject) }
+    }
+
+    private suspend fun handleIncomingCommand(raw: JsonObject) {
+        val inner = raw["payload"]?.jsonObject ?: raw
+        val cmd = runCatching { json.decodeFromJsonElement<WearOrbitCommand>(inner) }.getOrNull() ?: return
+        val now = System.currentTimeMillis()
+        if (cmd.sourceDeviceKey == localDeviceKey) return
+        if (cmd.targetDeviceKey != "all" && cmd.targetDeviceKey != localDeviceKey) return
+        if (processedCmdSet.contains(cmd.cmdId) || (now - cmd.issuedAtMs) > cmd.ttlMs) return
+
+        processedCmdSet.add(cmd.cmdId)
+        processedCmdOrder.addLast(cmd.cmdId)
+        if (processedCmdOrder.size > 50) processedCmdSet.remove(processedCmdOrder.removeFirst())
+
+        if (cmd.action == "loreen_veil_set") {
+            val enabled = cmd.payload["enabled"]?.equals("true", ignoreCase = true) == true
+            _globalLoreenVeilOn.value = enabled
+            prefs.edit().putBoolean("loreen_veil_enabled", enabled).apply()
+            val ch = channel ?: return
+            val ack = WearOrbitAck(cmd.cmdId, localDeviceKey, localDisplayName, true, if (enabled) "Veiled" else "Unveiled")
+            runCatching { ch.broadcast("ack", json.encodeToJsonElement(ack).jsonObject) }
+        }
+    }
+
+    private fun handleIncomingAck(raw: JsonObject) {
+        val inner = raw["payload"]?.jsonObject ?: raw
+        val ack = runCatching { json.decodeFromJsonElement<WearOrbitAck>(inner) }.getOrNull() ?: return
+        if (ack.deviceKey != localDeviceKey) {
+            _statusBanner.value = "${ack.deviceName}: ${ack.message}"
+            _hapticAckPulse.value += 1
+        }
+    }
+
+    private suspend fun sendBroadcast(cmd: WearOrbitCommand) {
+        val ch = channel ?: return
+        runCatching { ch.broadcast("cmd", json.encodeToJsonElement(cmd).jsonObject) }
+    }
+
+    @Serializable
+    private data class UpsertDeviceRow(
+        @SerialName("user_id") val userId: String,
+        @SerialName("device_key") val deviceKey: String,
+        @SerialName("display_name") val displayName: String,
+        val platform: String,
+        @SerialName("form_factor") val formFactor: String,
+        val capabilities: WearOrbitCapabilities,
+        @SerialName("last_battery_pct") val lastBatteryPct: Int?,
+        @SerialName("last_battery_state") val lastBatteryState: String,
+        @SerialName("last_state") val lastState: String,
+        @SerialName("last_active_module") val lastActiveModule: String,
+        @SerialName("last_seen_at") val lastSeenAt: String,
+        @SerialName("is_active") val isActive: Boolean = true
+    )
+
+    private suspend fun upsertWatchRecord(userId: String) {
+        val p = buildPresencePayload()
+        val row = UpsertDeviceRow(
+            userId = userId,
+            deviceKey = localDeviceKey,
+            displayName = localDisplayName,
+            platform = "wearos",
+            formFactor = "watch",
+            capabilities = p.capabilities,
+            lastBatteryPct = p.batteryPct,
+            lastBatteryState = p.batteryState,
+            lastState = "active",
+            lastActiveModule = "constellation",
+            lastSeenAt = Instant.now().toString()
+        )
+        runCatching {
+            WatchSessionManager.getInstance(context).supabaseClient.postgrest["orbit_devices"]
+                .upsert(row) { onConflict = "user_id,device_key" }
+        }
+    }
+
+    private suspend fun fetchDurableFleet() {
+        val sessionMgr = WatchSessionManager.getInstance(context)
+        val userId = sessionMgr.currentUserId.value?.lowercase() ?: return
+        runCatching {
+            dbRecords = sessionMgr.supabaseClient.postgrest["orbit_devices"].select {
+                filter {
+                    eq("user_id", userId)
+                    eq("is_active", true)
+                }
+                order("last_seen_at", Order.DESCENDING)
+            }.decodeList<WearOrbitDeviceRecord>()
+            rebuildDevices()
+        }
+    }
+
+    private fun rebuildDevices() {
+        val map = linkedMapOf<String, WearOrbitDeviceUi>()
+        for (r in dbRecords) {
+            if (!r.isActive) continue
+            val isLocal = r.deviceKey == localDeviceKey
+            val bat = r.lastBatteryPct
+            map[r.deviceKey] = WearOrbitDeviceUi(
+                deviceKey = r.deviceKey,
+                displayName = if (isLocal) "$localDisplayName (This)" else r.displayName,
+                platform = r.platform,
+                subtitle = if (isLocal) "Active" else "Offline",
+                batteryLabel = bat?.let { "$it%" },
+                isLowBattery = bat != null && bat <= 15,
+                loreenVeil = false,
+                isLocal = isLocal,
+                isOnline = false
+            )
+        }
+        for ((key, p) in livePresences) {
+            val dk = p.deviceKey.ifBlank { key }
+            val isLocal = dk == localDeviceKey
+            val online = p.state != "offline"
+            val modPart = if (online && !p.activeModule.isNullOrBlank()) " · ${p.activeModule}" else ""
+            val stateLabel = p.state.replaceFirstChar { it.uppercase() }
+            val bat = p.batteryPct
+            map[dk] = WearOrbitDeviceUi(
+                deviceKey = dk,
+                displayName = if (isLocal) "${p.displayName} (This)" else p.displayName,
+                platform = p.platform,
+                subtitle = "$stateLabel$modPart",
+                batteryLabel = bat?.let { if (p.batteryState == "charging") "⚡$it%" else "$it%" },
+                isLowBattery = bat != null && bat <= 15,
+                loreenVeil = p.loreenVeil,
+                isLocal = isLocal,
+                isOnline = online
+            )
+        }
+        _devices.value = map.values.sortedWith { lhs, rhs ->
+            when {
+                lhs.isLocal != rhs.isLocal -> if (lhs.isLocal) -1 else 1
+                lhs.isOnline != rhs.isOnline -> if (lhs.isOnline) -1 else 1
+                else -> lhs.displayName.compareTo(rhs.displayName)
+            }
+        }
+    }
+
+    private fun readBattery(): Pair<Int?, String> {
+        val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            ?: return Pair(null, "unknown")
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        val pct = if (level >= 0 && scale > 0) ((level * 100f) / scale).toInt() else null
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val batState = when (status) {
+            BatteryManager.BATTERY_STATUS_CHARGING -> "charging"
+            BatteryManager.BATTERY_STATUS_FULL -> "full"
+            BatteryManager.BATTERY_STATUS_DISCHARGING,
+            BatteryManager.BATTERY_STATUS_NOT_CHARGING -> "unplugged"
+            else -> "unknown"
+        }
+        return Pair(pct, batState)
+    }
+}

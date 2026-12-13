@@ -22,6 +22,7 @@
 -keep class com.intellidream.daily.wearos.presentation.components.** { *; }
 -keep class com.intellidream.daily.wearos.presentation.tagdos.** { *; }
 -keep class com.intellidream.daily.wearos.presentation.pulse.** { *; }
+-keep class com.intellidream.daily.wearos.presentation.constellation.** { *; }
 
 # Supabase and Ktor
 -keep class io.github.jan.supabase.** { *; }

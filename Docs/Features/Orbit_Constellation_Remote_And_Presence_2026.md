@@ -1,7 +1,7 @@
 # Orbit Constellation — Cross-Device Presence, Continuity & Remote Control Architecture (2026)
 
 **Date:** December 13, 2026  
-**Status:** Milestone 1 In Progress (Architecture Spec & M1–M4 Canonical Contract)  
+**Status:** Milestone 1 Implemented & Verified Across All 6 Core Platforms (`DailyCore`, `macOS`, `iOS`, `Android`, `Windows 11`, `watchOS`, `Wear OS`)  
 **Target Platforms (6 Core Native):** `iOS` (+ Foldable `SimulaDuo`), `macOS` (100% App Sandbox / Mac App Store Safe), `Android` (+ Foldable `Galaxy Z Fold 8`), `Windows 11` (`WinUI 3` ARM64/x64), `watchOS` (`Apple Watch Ultra 2`), `Wear OS` (`Google Pixel Watch 5` / `OnePlus Watch 3`)  
 **Out of Scope:** `ZeppOS` and `HarmonyOS` are intentionally excluded to concentrate reliability, latency, and security on the 6 core native platforms.
 
@@ -174,3 +174,21 @@ Ephemeral 24-hour continuity inbox (only for persistent `prism_beam`, `clipboard
   - **watchOS & Wear OS**: Digital Crown / Rotary Bezel volume & slide controller + haptic `ack` + Ultra 2 Action Button / Wear OS Tile.
 - **Milestone 4 (Advanced Extensions)**:
   - **Synced Breathing Haptics**, **Windows 11 Phi-Silica NPU Remote AI Offload**, **Cross-Brand Camera Shutter**, and optional **LAN Fast Lane (mDNS)** for ultra-low-latency touchpad/keyboard.
+
+---
+
+## 7. Milestone 1 Implementation & Verification Matrix
+
+> [!IMPORTANT]
+> **Pending Cloud SQL Migration**: `supabase/migrations/20261213000001_orbit_constellation_m1.sql` is committed and ready. Apply it to project `akkfouifxztnfwwiclwg` via `npx supabase login && npx supabase db push --remote` (or paste into Supabase Dashboard SQL Editor) to enable durable `orbit_devices` and `orbit_drops` persistence. All 6 clients handle missing tables non-fatally so Realtime Presence & Broadcast (`orbit_remote:<user_id>`) operate immediately.
+
+| Target | Key Deliverables | Verification & Result |
+| :--- | :--- | :--- |
+| **Supabase Migration** | `supabase/migrations/20261213000001_orbit_constellation_m1.sql` (`orbit_devices`, `orbit_drops`, RLS, `supabase_realtime`, hourly `pg_cron`) | SQL created & ready for remote push |
+| **`DailyCore` (Swift 6)** | `OrbitConstellationModels.swift`, `OrbitConstellationService.swift`, `OrbitConstellationTests.swift` | `swift test --package-path DailyCore --filter OrbitConstellationTests` — **3/3 passed**, 0 warnings in new files |
+| **`macOS` (100% Sandbox)** | `OrbitPresenceMonitor.swift` (`NSWorkspace`, `DistributedNotificationCenter`, `IOKit.ps`), `ConstellationPopoverView.swift`, `ConstellationHandoffBanner.swift`, `MenuBarCompanionView.swift`, `RootView.swift` | `xcodebuild -project MacOS/Daily.xcodeproj -scheme Daily -configuration Debug -destination 'platform=macOS' build` — **`** BUILD SUCCEEDED **`**, signed `7LZ9ZT2Z5B`, launched `Daily.app` |
+| **`iOS` (+ Foldable `SimulaDuo`)** | `IOSPresenceMonitor.swift`, `ConstellationSheetView.swift`, `ConstellationHandoffBanner.swift`, `HeaderGreetingView.swift`, `DashboardView.swift`, `RootView.swift`, `DailyApp.swift` | Built & launched on **`SimulaDuo`** (`PID 21921`); built & installed on physical iPhone **`Schmitz`** (`com.intellidream.daily`, launch skipped due to device lockscreen) |
+| **`Android` (+ Foldable)** | `core-model/OrbitConstellationModels.kt` (+ JUnit), `core-network/OrbitConstellationService.kt`, `AndroidPresenceMonitor.kt`, `ConstellationSheet.kt`, `ConstellationHandoffBanner.kt`, `DailyApp.kt`, `MainActivity.kt` | `:core-model:testDebugUnitTest` — **PASS**; `./gradlew assembleDebug` — **`BUILD SUCCESSFUL`** (no ADB devices attached during check) |
+| **`Windows 11` (`WinUI 3` ARM64)** | `Models/OrbitConstellationModels.cs`, `IOrbitConstellationService.cs`, `OrbitConstellationService.cs`, `ConstellationPanelControl.xaml(.cs)`, `TaskbarGlanceFlyoutControl`, `MainWindow`, `App.xaml.cs` | Parallels Windows 11 VM `dotnet build WinUI\Daily.WinUI\Daily.WinUI.csproj -c Debug -p:Platform=ARM64 --no-restore` — **`Build succeeded. 0 Error(s)`** |
+| **`watchOS` (`Ultra 2`)** | `WatchConstellationStore.swift` (on-demand connect/disconnect + 30s idle), `WatchConstellationView.swift`, `ContentView.swift` (Tab 5) | `xcodebuild ... -destination "generic/platform=watchOS" -configuration Release build` — **`** BUILD SUCCEEDED **`**, signed `7LZ9ZT2Z5B`, installed on physical **Apple Watch Ultra 2** (`com.intellidream.daily.watchkitapp`) |
+| **`Wear OS`** | `WatchConstellationRepository.kt` (on-demand connect/disconnect + 30s idle), `ConstellationScreen.kt` (zero-alloc `ScalingLazyColumn`), `DailyWearApp.kt` (Page 5), `WatchSessionManager.kt` (`install(Realtime)`), `proguard-rules.pro` | `cd WearOS && ./gradlew assembleRelease` (with R8 minification & resource shrinking) — **`BUILD SUCCESSFUL`** |

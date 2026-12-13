@@ -24,6 +24,7 @@ import androidx.wear.compose.foundation.HierarchicalFocusCoordinator
 import androidx.wear.compose.material.MaterialTheme
 import com.intellidream.daily.wearos.data.WatchSessionManager
 import com.intellidream.daily.wearos.presentation.about.AboutScreen
+import com.intellidream.daily.wearos.presentation.constellation.ConstellationScreen
 import com.intellidream.daily.wearos.presentation.bubbles.Bubbles7DaysScreen
 import com.intellidream.daily.wearos.presentation.bubbles.BubblesScreen
 import com.intellidream.daily.wearos.presentation.pairing.PairingScreen
@@ -63,7 +64,7 @@ fun DailyWearApp(targetPage: Int = -1) {
                     .background(MaterialTheme.colors.background)
             ) {
             if (isAuthenticated) {
-                // Core Pager: Bubbles (0), Smokes (1), TagDoS (2), Pulse (3), Orbit (4), About (5)
+                // Core Pager: Bubbles (0), Smokes (1), TagDoS (2), Pulse (3), Orbit (4), Constellation (5), About (6)
                 val mappedTarget = when (targetPage) {
                     0 -> 0
                     1 -> 1
@@ -71,11 +72,12 @@ fun DailyWearApp(targetPage: Int = -1) {
                     3 -> 3
                     4 -> 4
                     5 -> 5
+                    6 -> 6
                     else -> 0
                 }
                 val pagerState = rememberPagerState(
                     initialPage = mappedTarget,
-                    pageCount = { 6 }
+                    pageCount = { 7 }
                 )
 
                 LaunchedEffect(targetPage) {
@@ -86,9 +88,10 @@ fun DailyWearApp(targetPage: Int = -1) {
                         3 -> 3
                         4 -> 4
                         5 -> 5
+                        6 -> 6
                         else -> -1
                     }
-                    if (page in 0..5 && pagerState.currentPage != page) {
+                    if (page in 0..6 && pagerState.currentPage != page) {
                         pagerState.scrollToPage(page)
                     }
                 }
@@ -106,7 +109,8 @@ fun DailyWearApp(targetPage: Int = -1) {
                             2 -> TagdosScreen(isPageActive = isPageActive)
                             3 -> PulseScreen(isPageActive = isPageActive)
                             4 -> OrbitHubScreen(isPageActive = isPageActive)
-                            5 -> AboutScreen(sessionManager, isPageActive = isPageActive)
+                            5 -> ConstellationScreen(isPageActive = isPageActive)
+                            6 -> AboutScreen(sessionManager, isPageActive = isPageActive)
                         }
                     }
                 }
