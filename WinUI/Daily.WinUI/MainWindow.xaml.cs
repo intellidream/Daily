@@ -738,7 +738,7 @@ public sealed partial class MainWindow : Window
 
         var candidate = constellation.ActiveHandoffCandidate;
         var prismService = App.Current?.Services?.GetService<Services.IPrismService>();
-        if (candidate?.Handoff?.Url is string url && !string.IsNullOrWhiteSpace(url) && prismService?.ActiveTab?.Url != url)
+        if (candidate?.Handoff?.Url is string url && !string.IsNullOrWhiteSpace(url) && prismService?.GetActiveTab()?.Url != url)
         {
             _pendingHandoffUrl = url;
             ConstellationHandoffText.Text = $"Continue from {candidate.DisplayName}: {candidate.Handoff.Title}";

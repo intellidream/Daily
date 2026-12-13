@@ -66,6 +66,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
     private RealtimeBroadcast<OrbitRealtimeBroadcast>? _broadcast;
     private RealtimePresence<OrbitRealtimePresence>? _presence;
     private string? _activeUserId;
+    private Supabase.Gotrue.Interfaces.IGotrueClient<Supabase.Gotrue.User, Supabase.Gotrue.Session>.AuthEventHandler? _authListener;
     private Timer? _heartbeatTimer;
     private Timer? _debounceTimer;
 
@@ -115,17 +116,22 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         LocalDeviceKey = LoadOrCreateDeviceKey();
         LocalDisplayName = string.IsNullOrWhiteSpace(Environment.MachineName) ? "Windows 11" : Environment.MachineName;
 
-        _supabaseClient.Auth.AddStateChangedListener((_, state) =>
+        _authListener = OnAuthStateChanged;
+        _supabaseClient.Auth.AddStateChangedListener(_authListener);
+    }
+
+    private void OnAuthStateChanged(
+        Supabase.Gotrue.Interfaces.IGotrueClient<Supabase.Gotrue.User, Supabase.Gotrue.Session> sender,
+        Supabase.Gotrue.Constants.AuthState state)
+    {
+        if (state == Supabase.Gotrue.Constants.AuthState.SignedIn)
         {
-            if (state == Supabase.Gotrue.Constants.AuthState.SignedIn)
-            {
-                _ = Task.Run(StartAsync);
-            }
-            else if (state == Supabase.Gotrue.Constants.AuthState.SignedOut)
-            {
-                _ = Task.Run(StopAsync);
-            }
-        });
+            _ = Task.Run(StartAsync);
+        }
+        else if (state == Supabase.Gotrue.Constants.AuthState.SignedOut)
+        {
+            _ = Task.Run(StopAsync);
+        }
     }
 
     private static string LoadOrCreateDeviceKey()
@@ -178,7 +184,10 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
 
             broadcast.AddBroadcastEventHandler((sender, baseBroadcast) =>
             {
-                _ = HandleBroadcastAsync(sender, baseBroadcast);
+                if (baseBroadcast != null)
+                {
+                    _ = HandleBroadcastAsync(sender, baseBroadcast);
+                }
             });
 
             presence.AddPresenceEventHandler(IRealtimePresence.EventType.Sync, (sender, _) =>
@@ -459,7 +468,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
     {
         var state = ReadWindowsActivityState();
         var (pct, batState) = ReadWindowsBattery();
-        var activeTab = _prismService.ActiveTab;
+        var activeTab = _prismService.GetActiveTab();
         OrbitHandoffContext? handoff = _localHandoff;
         if (handoff == null && activeTab != null && !activeTab.IsPrivate && !string.IsNullOrWhiteSpace(activeTab.Url) && activeTab.Url != "about:blank")
         {

@@ -68,7 +68,7 @@ public sealed partial class ConstellationPanelControl : UserControl
             ? "Veil Active (All)"
             : "Loreen Veil All";
 
-        var activeTab = _prismService?.ActiveTab;
+        var activeTab = _prismService?.GetActiveTab();
         bool hasBeamableTab = activeTab != null && !activeTab.IsPrivate && !string.IsNullOrWhiteSpace(activeTab.Url) && activeTab.Url != "about:blank";
         BeamTabBtn.Visibility = hasBeamableTab ? Visibility.Visible : Visibility.Collapsed;
 
@@ -283,9 +283,9 @@ public sealed partial class ConstellationPanelControl : UserControl
 
     private void BeamTabBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (_constellation == null || _prismService?.ActiveTab == null) return;
-        var tab = _prismService.ActiveTab;
-        if (!tab.IsPrivate && !string.IsNullOrWhiteSpace(tab.Url))
+        if (_constellation == null) return;
+        var tab = _prismService?.GetActiveTab();
+        if (tab != null && !tab.IsPrivate && !string.IsNullOrWhiteSpace(tab.Url))
         {
             _ = _constellation.BeamPrismAsync(tab.Url, string.IsNullOrWhiteSpace(tab.Title) ? tab.Domain : tab.Title, _selectedTargetKey);
         }
