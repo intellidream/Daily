@@ -48,11 +48,13 @@ struct DailyApp: App {
 
         // Listen for interactive WidgetKit mutations across processes on iOS
         WidgetDarwinMutationListener.shared.startListening()
+        IOSPresenceMonitor.shared.configureIfNeeded()
         
         // Eagerly initiate HealthKit authorization and lightweight custom script version check on launch
         Task {
             _ = await HealthKitManager.shared.ensureAuthorized()
             await LoreenCustomScriptStore.shared.syncIfNeeded()
+            await OrbitConstellationService.shared.start()
         }
     }
     
@@ -62,6 +64,7 @@ struct DailyApp: App {
                 .preferredColorScheme(colorScheme)
         }
         .onChange(of: scenePhase) { _, newPhase in
+            IOSPresenceMonitor.shared.handleScenePhase(newPhase)
             if newPhase == .active {
                 Task { @MainActor in
                     SmartLedgerStore.shared.reloadFromStorage()

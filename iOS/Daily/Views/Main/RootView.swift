@@ -153,17 +153,29 @@ public struct RootView: View {
                 LiquidGlassBackground {
                     GeometryReader { geometry in
                         let isFoldable = horizontalSizeClass == .regular || geometry.size.width >= 600
-                        
-                        if isFoldable {
-                            if selectedTab == .cosmos {
-                                fullSurfaceCosmosView
-                            } else if selectedTab == .prism && isPrismFullResearchMode {
-                                fullSurfacePrismView
+                        ZStack(alignment: .top) {
+                            if isFoldable {
+                                if selectedTab == .cosmos {
+                                    fullSurfaceCosmosView
+                                } else if selectedTab == .prism && isPrismFullResearchMode {
+                                    fullSurfacePrismView
+                                } else {
+                                    foldableDualPaneView
+                                }
                             } else {
-                                foldableDualPaneView
+                                standardCompactPhoneView
                             }
-                        } else {
-                            standardCompactPhoneView
+
+                            ConstellationHandoffBanner { url, title in
+                                PrismStore.shared.requestOpenInPrism(url: url, title: title, openInNewTab: true)
+                                withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+                                    selectedTab = .prism
+                                }
+                            }
+                            .padding(.top, 6)
+                        }
+                        .onAppear {
+                            IOSPresenceMonitor.shared.configureIfNeeded(isFoldable: isFoldable)
                         }
                     }
                 }
@@ -174,11 +186,37 @@ public struct RootView: View {
                     if newTab != .prism {
                         isPrismFullResearchMode = false
                     }
+                    IOSPresenceMonitor.shared.refreshTelemetry(
+                        interaction: true,
+                        activeModule: newTab.rawValue.lowercased()
+                    )
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .dailySelectTab)) { notification in
                     if let tab = notification.object as? NavigationTab {
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
                             selectedTab = tab
+                        }
+                    }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .orbitConstellationNavigate)) { notification in
+                    if let module = (notification.userInfo?["module"] as? String)?.lowercased() {
+                        let mapped: NavigationTab? = switch module {
+                        case "dashboard": .dashboard
+                        case "finances", "money": .finances
+                        case "tagdos", "notes": .tagdos
+                        case "health": .health
+                        case "habits": .habits
+                        case "weather": .weather
+                        case "cosmos": .cosmos
+                        case "news": .news
+                        case "prism": .prism
+                        case "settings": .settings
+                        default: nil
+                        }
+                        if let mapped {
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+                                selectedTab = mapped
+                            }
                         }
                     }
                 }

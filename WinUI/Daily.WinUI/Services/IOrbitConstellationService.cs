@@ -1,0 +1,33 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Daily.Models;
+
+namespace Daily_WinUI.Services;
+
+public interface IOrbitConstellationService
+{
+    string LocalDeviceKey { get; }
+    string LocalDisplayName { get; }
+    bool IsConnected { get; }
+    IReadOnlyList<OrbitConstellationDevice> Devices { get; }
+    IReadOnlyList<OrbitDropItem> IncomingDrops { get; }
+    OrbitConstellationDevice? ActiveHandoffCandidate { get; }
+    string? LastAckToast { get; }
+
+    event Action? StateChanged;
+    event Action<string>? ScreenDirectorRequested;
+    event Action<string, string?>? PrismBeamRequested;
+
+    Task StartAsync();
+    Task StopAsync();
+    Task RefreshFleetAndDropsAsync();
+    void UpdateLocalContext(string? activeModule = null, OrbitHandoffContext? handoff = null, bool clearHandoff = false, bool interactionOccurred = true);
+    Task BroadcastLoreenVeilAllAsync(bool enabled);
+    Task ToggleLoreenVeilOnDeviceAsync(string targetDeviceKey, bool enabled);
+    Task BeamPrismAsync(string url, string? title, string? targetDeviceKey = null);
+    Task SendDropAsync(string? text, string? url = null, string? title = null, string dropType = "clipboard_text", string? targetDeviceKey = null);
+    Task SendScreenDirectorAsync(string module, string targetDeviceKey);
+    Task ConsumeDropAsync(OrbitDropItem drop);
+    void ClearAckToast();
+}

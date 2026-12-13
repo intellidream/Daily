@@ -362,6 +362,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        val isFoldable = resources.configuration.screenWidthDp >= 600
+        DailyApp.instance.androidPresenceMonitor.onForegroundStarted(isFoldable)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        DailyApp.instance.androidPresenceMonitor.onBackgroundStopped()
+    }
+
     override fun onResume() {
         super.onResume()
         healthRepository.refreshIfStale()
@@ -634,7 +645,31 @@ fun DailyRootScreen(
 
     var showFoldableBriefing by remember { mutableStateOf(false) }
     var showFullSurfacePrism by remember { mutableStateOf(false) }
+    var showConstellationSheet by remember { mutableStateOf(false) }
     val pendingTagdosNav by tagdosRepository.pendingNavigation.collectAsStateWithLifecycle()
+    val constellationService = DailyApp.instance.orbitConstellationService
+
+    LaunchedEffect(Unit) {
+        constellationService.onPrismBeamCommand = { url, title ->
+            prismRepository.requestOpenUrlInPrism(url, title, openInNewTab = true)
+            onSelectTab(NavigationTab.Prism)
+        }
+        constellationService.onScreenDirectorCommand = { module ->
+            val target = when (module.lowercase()) {
+                "dashboard" -> NavigationTab.Dashboard
+                "finances", "money" -> NavigationTab.Finances
+                "tagdos", "notes" -> NavigationTab.Tagdos
+                "health" -> NavigationTab.Health
+                "habits" -> NavigationTab.Habits
+                "weather" -> NavigationTab.Weather
+                "cosmos" -> NavigationTab.Cosmos
+                "news" -> NavigationTab.News
+                "prism" -> NavigationTab.Prism
+                else -> null
+            }
+            if (target != null) onSelectTab(target)
+        }
+    }
 
     LaunchedEffect(pendingTagdosNav) {
         if (pendingTagdosNav != null && selectedTab != NavigationTab.Tagdos) {
@@ -646,6 +681,10 @@ fun DailyRootScreen(
         if (selectedTab != NavigationTab.Prism) {
             showFullSurfacePrism = false
         }
+        DailyApp.instance.androidPresenceMonitor.refreshTelemetry(
+            interaction = true,
+            activeModule = selectedTab.name.lowercase()
+        )
     }
 
     // Intercept back gestures: on foldable, collapse the right pane back to Companion/Dashboard
@@ -756,6 +795,7 @@ fun DailyRootScreen(
                             onSetShowCustomize?.invoke(false)
                             onSetShowSettings?.invoke(true)
                         },
+                        onOpenConstellation = { showConstellationSheet = true },
                         onUpdateSettings = onUpdateSettings,
                         onNavigateToHabits = {
                             showFoldableBriefing = false
@@ -1098,6 +1138,7 @@ fun DailyRootScreen(
                                 onNavigateToWeather = { onSelectTab(NavigationTab.Weather) },
                                 onNavigateToCosmos = { onSelectTab(NavigationTab.Cosmos) },
                                 onNavigateToPrism = { onSelectTab(NavigationTab.Prism) },
+                                onOpenConstellation = { showConstellationSheet = true },
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                             )
                         }
@@ -1241,6 +1282,29 @@ fun DailyRootScreen(
                         .padding(bottom = 16.dp)
                 )
             }
+
+            com.intellidream.daily.presentation.constellation.ConstellationHandoffBanner(
+                constellationService = constellationService,
+                prismRepository = prismRepository,
+                onOpenPrismUrl = { url, title ->
+                    prismRepository.requestOpenUrlInPrism(url, title, openInNewTab = true)
+                    onSelectTab(NavigationTab.Prism)
+                },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 6.dp)
+            )
+        }
+
+        if (showConstellationSheet) {
+            com.intellidream.daily.presentation.constellation.ConstellationSheet(
+                constellationService = constellationService,
+                prismRepository = prismRepository,
+                settings = settings,
+                onSelectTab = onSelectTab,
+                onDismiss = { showConstellationSheet = false }
+            )
         }
     }
 }

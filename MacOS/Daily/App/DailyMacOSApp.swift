@@ -216,6 +216,7 @@ struct DailyMacOSApp: App {
         Task { @MainActor in
             await MacOSLifecycleCoordinator.shared.syncIfNeeded(force: false, initialBoot: true)
             await LoreenCustomScriptStore.shared.syncIfNeeded()
+            OrbitPresenceMonitor.shared.start()
         }
     }
     

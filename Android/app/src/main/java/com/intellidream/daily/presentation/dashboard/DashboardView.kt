@@ -104,10 +104,14 @@ fun DashboardView(
     onNavigateToWeather: () -> Unit = {},
     onNavigateToCosmos: () -> Unit = {},
     onNavigateToPrism: () -> Unit = {},
+    onOpenConstellation: (() -> Unit)? = null,
     forceSingleColumn: Boolean = false,
     onBriefingClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val constellationDevices by com.intellidream.daily.DailyApp.instance.orbitConstellationService.devices.collectAsStateWithLifecycle()
+    val constellationConnected by com.intellidream.daily.DailyApp.instance.orbitConstellationService.isConnected.collectAsStateWithLifecycle()
+    val onlineConstellationCount = remember(constellationDevices) { constellationDevices.count { it.isOnline } }
     val visibleWidgets = remember(settings.dashboardWidgets) {
         settings.ensureCanonicalWidgets().dashboardWidgets.filter { it.isVisible }
     }
@@ -253,7 +257,10 @@ fun DashboardView(
                     } else {
                         showBriefingSheet = true
                     }
-                }
+                },
+                onConstellationTapped = onOpenConstellation,
+                constellationOnlineCount = onlineConstellationCount,
+                constellationConnected = constellationConnected
             )
 
             // 2. Coalesced Rows with Foldable Dual-Column & Phone Layout Support

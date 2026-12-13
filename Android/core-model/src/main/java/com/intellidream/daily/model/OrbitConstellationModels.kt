@@ -1,0 +1,267 @@
+package com.intellidream.daily.model
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class OrbitDevicePlatform(val wireValue: String, val displayLabel: String) {
+    @SerialName("ios") IOS("ios", "iOS"),
+    @SerialName("android") ANDROID("android", "Android"),
+    @SerialName("macos") MACOS("macos", "macOS"),
+    @SerialName("windows") WINDOWS("windows", "Windows 11"),
+    @SerialName("watchos") WATCHOS("watchos", "watchOS"),
+    @SerialName("wearos") WEAROS("wearos", "Wear OS")
+}
+
+@Serializable
+enum class OrbitDeviceFormFactor(val wireValue: String) {
+    @SerialName("phone") PHONE("phone"),
+    @SerialName("foldable") FOLDABLE("foldable"),
+    @SerialName("desktop") DESKTOP("desktop"),
+    @SerialName("watch") WATCH("watch")
+}
+
+@Serializable
+enum class OrbitActivityState(val wireValue: String, val displayLabel: String) {
+    @SerialName("active") ACTIVE("active", "Active"),
+    @SerialName("idle") IDLE("idle", "Idle"),
+    @SerialName("locked") LOCKED("locked", "Locked"),
+    @SerialName("background") BACKGROUND("background", "Standby"),
+    @SerialName("offline") OFFLINE("offline", "Offline");
+
+    val isOnlineInConstellation: Boolean
+        get() = this != OFFLINE
+}
+
+@Serializable
+enum class OrbitBatteryState(val wireValue: String) {
+    @SerialName("charging") CHARGING("charging"),
+    @SerialName("full") FULL("full"),
+    @SerialName("unplugged") UNPLUGGED("unplugged"),
+    @SerialName("unknown") UNKNOWN("unknown")
+}
+
+@Serializable
+data class OrbitDeviceCapabilities(
+    @SerialName("can_beam") val canBeam: Boolean = true,
+    @SerialName("can_clipboard") val canClipboard: Boolean = true,
+    @SerialName("can_screen_director") val canScreenDirector: Boolean = true,
+    @SerialName("can_loreen_veil") val canLoreenVeil: Boolean = true,
+    @SerialName("can_volume") val canVolume: Boolean = false,
+    @SerialName("can_lock") val canLock: Boolean = false,
+    @SerialName("can_find_ring") val canFindRing: Boolean = true
+)
+
+@Serializable
+data class OrbitHandoffContext(
+    val type: String = "prism_tab",
+    val title: String,
+    val url: String? = null
+)
+
+@Serializable
+data class OrbitPresencePayload(
+    @SerialName("device_key") val deviceKey: String,
+    @SerialName("display_name") val displayName: String = "Orbit Device",
+    val platform: OrbitDevicePlatform = OrbitDevicePlatform.ANDROID,
+    @SerialName("form_factor") val formFactor: OrbitDeviceFormFactor = OrbitDeviceFormFactor.PHONE,
+    val state: OrbitActivityState = OrbitActivityState.ACTIVE,
+    @SerialName("battery_pct") val batteryPct: Int? = null,
+    @SerialName("battery_state") val batteryState: OrbitBatteryState = OrbitBatteryState.UNKNOWN,
+    @SerialName("active_module") val activeModule: String? = null,
+    val handoff: OrbitHandoffContext? = null,
+    @SerialName("loreen_veil") val loreenVeil: Boolean = false,
+    @SerialName("last_interaction_ms") val lastInteractionMs: Long = 0L,
+    val capabilities: OrbitDeviceCapabilities = OrbitDeviceCapabilities()
+)
+
+@Serializable
+data class OrbitDeviceRecord(
+    val id: String,
+    @SerialName("user_id") val userId: String,
+    @SerialName("device_key") val deviceKey: String,
+    @SerialName("display_name") val displayName: String,
+    val platform: OrbitDevicePlatform,
+    @SerialName("form_factor") val formFactor: OrbitDeviceFormFactor,
+    @SerialName("push_provider") val pushProvider: String = "none",
+    @SerialName("push_token") val pushToken: String? = null,
+    @SerialName("push_env") val pushEnv: String = "production",
+    @SerialName("apns_topic") val apnsTopic: String? = null,
+    @SerialName("live_activity_token") val liveActivityToken: String? = null,
+    val capabilities: OrbitDeviceCapabilities = OrbitDeviceCapabilities(),
+    @SerialName("last_battery_pct") val lastBatteryPct: Int? = null,
+    @SerialName("last_battery_state") val lastBatteryState: OrbitBatteryState? = null,
+    @SerialName("last_state") val lastState: OrbitActivityState = OrbitActivityState.OFFLINE,
+    @SerialName("last_active_module") val lastActiveModule: String? = null,
+    @SerialName("last_seen_at") val lastSeenAt: String = "",
+    @SerialName("is_active") val isActive: Boolean = true
+)
+
+@Serializable
+enum class OrbitDropType(val wireValue: String, val displayLabel: String) {
+    @SerialName("prism_beam") PRISM_BEAM("prism_beam", "Prism Beam"),
+    @SerialName("clipboard_text") CLIPBOARD_TEXT("clipboard_text", "Clipboard Drop"),
+    @SerialName("link") LINK("link", "Link Drop"),
+    @SerialName("quick_note") QUICK_NOTE("quick_note", "Quick Note")
+}
+
+@Serializable
+data class OrbitDropItem(
+    val id: String,
+    @SerialName("user_id") val userId: String = "",
+    @SerialName("source_device_key") val sourceDeviceKey: String,
+    @SerialName("source_device_name") val sourceDeviceName: String,
+    @SerialName("target_device_key") val targetDeviceKey: String? = null,
+    @SerialName("drop_type") val dropType: OrbitDropType = OrbitDropType.CLIPBOARD_TEXT,
+    val title: String? = null,
+    val url: String? = null,
+    @SerialName("content_text") val contentText: String? = null,
+    @SerialName("is_consumed") val isConsumed: Boolean = false,
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("expires_at") val expiresAt: String = ""
+)
+
+data class OrbitConstellationDevice(
+    val deviceKey: String,
+    val displayName: String,
+    val platform: OrbitDevicePlatform,
+    val formFactor: OrbitDeviceFormFactor,
+    val state: OrbitActivityState,
+    val batteryPct: Int?,
+    val batteryState: OrbitBatteryState,
+    val activeModule: String?,
+    val handoff: OrbitHandoffContext?,
+    val loreenVeil: Boolean,
+    val lastInteractionMs: Long,
+    val capabilities: OrbitDeviceCapabilities,
+    val isLocalDevice: Boolean,
+    val isLiveConnected: Boolean
+) {
+    val isOnline: Boolean
+        get() = isLiveConnected && state.isOnlineInConstellation
+
+    val isActiveNow: Boolean
+        get() = isLiveConnected && state == OrbitActivityState.ACTIVE
+}
+
+@Serializable
+enum class OrbitRemoteAction(val wireValue: String) {
+    @SerialName("loreen_veil_set") LOREEN_VEIL_SET("loreen_veil_set"),
+    @SerialName("prism_beam") PRISM_BEAM("prism_beam"),
+    @SerialName("orbit_drop") ORBIT_DROP("orbit_drop"),
+    @SerialName("screen_director") SCREEN_DIRECTOR("screen_director"),
+    @SerialName("synced_breathing") SYNCED_BREATHING("synced_breathing"),
+    @SerialName("find_ping") FIND_PING("find_ping"),
+    @SerialName("volume_set") VOLUME_SET("volume_set"),
+    @SerialName("media_toggle") MEDIA_TOGGLE("media_toggle"),
+    @SerialName("lock_device") LOCK_DEVICE("lock_device")
+}
+
+@Serializable
+data class OrbitRemoteCommand(
+    @SerialName("cmd_id") val cmdId: String,
+    @SerialName("source_device_key") val sourceDeviceKey: String,
+    @SerialName("source_device_name") val sourceDeviceName: String,
+    @SerialName("target_device_key") val targetDeviceKey: String = "all",
+    val action: OrbitRemoteAction,
+    val payload: Map<String, String> = emptyMap(),
+    @SerialName("issued_at_ms") val issuedAtMs: Long,
+    @SerialName("ttl_ms") val ttlMs: Long = 15_000L
+)
+
+@Serializable
+data class OrbitCommandAck(
+    @SerialName("cmd_id") val cmdId: String,
+    @SerialName("device_key") val deviceKey: String,
+    @SerialName("device_name") val deviceName: String,
+    val ok: Boolean,
+    val message: String
+)
+
+object OrbitConstellationEngine {
+    fun shouldProcessCommand(
+        command: OrbitRemoteCommand,
+        localDeviceKey: String,
+        nowMs: Long,
+        processedCmdIds: Set<String>
+    ): Boolean {
+        if (command.sourceDeviceKey == localDeviceKey) return false
+        if (command.targetDeviceKey != "all" && command.targetDeviceKey != localDeviceKey) return false
+        if (processedCmdIds.contains(command.cmdId)) return false
+        val ageMs = nowMs - command.issuedAtMs
+        if (ageMs > command.ttlMs || ageMs < -60_000L) return false
+        return true
+    }
+
+    fun mergeFleet(
+        dbRecords: List<OrbitDeviceRecord>,
+        livePresences: Map<String, OrbitPresencePayload>,
+        localDeviceKey: String
+    ): List<OrbitConstellationDevice> {
+        val merged = linkedMapOf<String, OrbitConstellationDevice>()
+
+        for (record in dbRecords) {
+            if (!record.isActive) continue
+            merged[record.deviceKey] = OrbitConstellationDevice(
+                deviceKey = record.deviceKey,
+                displayName = record.displayName,
+                platform = record.platform,
+                formFactor = record.formFactor,
+                state = if (record.deviceKey == localDeviceKey) OrbitActivityState.ACTIVE else OrbitActivityState.OFFLINE,
+                batteryPct = record.lastBatteryPct,
+                batteryState = record.lastBatteryState ?: OrbitBatteryState.UNKNOWN,
+                activeModule = record.lastActiveModule,
+                handoff = null,
+                loreenVeil = false,
+                lastInteractionMs = 0L,
+                capabilities = record.capabilities,
+                isLocalDevice = record.deviceKey == localDeviceKey,
+                isLiveConnected = false
+            )
+        }
+
+        for ((key, presence) in livePresences) {
+            val deviceKey = presence.deviceKey.ifBlank { key }
+            merged[deviceKey] = OrbitConstellationDevice(
+                deviceKey = deviceKey,
+                displayName = presence.displayName,
+                platform = presence.platform,
+                formFactor = presence.formFactor,
+                state = presence.state,
+                batteryPct = presence.batteryPct,
+                batteryState = presence.batteryState,
+                activeModule = presence.activeModule,
+                handoff = presence.handoff,
+                loreenVeil = presence.loreenVeil,
+                lastInteractionMs = presence.lastInteractionMs,
+                capabilities = presence.capabilities,
+                isLocalDevice = deviceKey == localDeviceKey,
+                isLiveConnected = true
+            )
+        }
+
+        return merged.values.sortedWith { lhs, rhs ->
+            when {
+                lhs.isLocalDevice != rhs.isLocalDevice -> if (lhs.isLocalDevice) -1 else 1
+                lhs.isOnline != rhs.isOnline -> if (lhs.isOnline) -1 else 1
+                (lhs.state == OrbitActivityState.ACTIVE) != (rhs.state == OrbitActivityState.ACTIVE) ->
+                    if (lhs.state == OrbitActivityState.ACTIVE) -1 else 1
+                else -> rhs.lastInteractionMs.compareTo(lhs.lastInteractionMs)
+            }
+        }
+    }
+
+    fun selectHandoffCandidate(
+        devices: List<OrbitConstellationDevice>,
+        localDeviceKey: String
+    ): OrbitConstellationDevice? {
+        return devices
+            .filter {
+                it.deviceKey != localDeviceKey &&
+                    it.isOnline &&
+                    it.handoff != null &&
+                    it.handoff.title.isNotBlank()
+            }
+            .maxByOrNull { it.lastInteractionMs }
+    }
+}

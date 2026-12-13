@@ -1,0 +1,851 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using Daily.Models;
+using Daily.Services.Auth;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using Supabase.Realtime;
+using Supabase.Realtime.Interfaces;
+using Supabase.Realtime.Models;
+
+namespace Daily_WinUI.Services;
+
+public sealed class OrbitRealtimeBroadcast : BaseBroadcast { }
+
+public sealed class OrbitRealtimePresence : BasePresence
+{
+    [JsonProperty("device_key")]
+    public string DeviceKey { get; set; } = string.Empty;
+
+    [JsonProperty("display_name")]
+    public string DisplayName { get; set; } = "Windows 11";
+
+    [JsonProperty("platform")]
+    public string Platform { get; set; } = "windows";
+
+    [JsonProperty("form_factor")]
+    public string FormFactor { get; set; } = "desktop";
+
+    [JsonProperty("state")]
+    public string State { get; set; } = "active";
+
+    [JsonProperty("battery_pct")]
+    public int? BatteryPct { get; set; }
+
+    [JsonProperty("battery_state")]
+    public string BatteryState { get; set; } = "unknown";
+
+    [JsonProperty("active_module")]
+    public string? ActiveModule { get; set; }
+
+    [JsonProperty("handoff")]
+    public OrbitHandoffContext? Handoff { get; set; }
+
+    [JsonProperty("loreen_veil")]
+    public bool LoreenVeil { get; set; }
+
+    [JsonProperty("last_interaction_ms")]
+    public long LastInteractionMs { get; set; }
+
+    [JsonProperty("capabilities")]
+    public OrbitDeviceCapabilities Capabilities { get; set; } = new();
+}
+
+public sealed class OrbitConstellationService : IOrbitConstellationService
+{
+    private readonly Supabase.Client _supabaseClient;
+    private readonly ISupabaseSessionGuardian _sessionGuardian;
+    private readonly IPrismService _prismService;
+
+    private RealtimeChannel? _channel;
+    private RealtimeBroadcast<OrbitRealtimeBroadcast>? _broadcast;
+    private RealtimePresence<OrbitRealtimePresence>? _presence;
+    private string? _activeUserId;
+    private Timer? _heartbeatTimer;
+    private Timer? _debounceTimer;
+
+    private readonly Dictionary<string, OrbitPresencePayload> _livePresences = new(StringComparer.OrdinalIgnoreCase);
+    private List<OrbitDeviceRecord> _dbRecords = new();
+    private readonly Queue<string> _processedCmdOrder = new();
+    private readonly HashSet<string> _processedCmdSet = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<OrbitDropItem> _incomingDrops = new();
+
+    private readonly OrbitDeviceCapabilities _localCapabilities = new()
+    {
+        CanBeam = true,
+        CanClipboard = true,
+        CanScreenDirector = true,
+        CanLoreenVeil = true,
+        CanVolume = true,
+        CanLock = true,
+        CanFindRing = true
+    };
+
+    private string _localActiveModule = "dashboard";
+    private OrbitHandoffContext? _localHandoff;
+    private long _localLastInteractionMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+    private DateTime _lastDbUpsertUtc = DateTime.MinValue;
+    private string _lastDbSig = string.Empty;
+
+    public string LocalDeviceKey { get; }
+    public string LocalDisplayName { get; }
+    public bool IsConnected { get; private set; }
+    public IReadOnlyList<OrbitConstellationDevice> Devices { get; private set; } = Array.Empty<OrbitConstellationDevice>();
+    public IReadOnlyList<OrbitDropItem> IncomingDrops => _incomingDrops;
+    public OrbitConstellationDevice? ActiveHandoffCandidate { get; private set; }
+    public string? LastAckToast { get; private set; }
+
+    public event Action? StateChanged;
+    public event Action<string>? ScreenDirectorRequested;
+    public event Action<string, string?>? PrismBeamRequested;
+
+    public OrbitConstellationService(
+        Supabase.Client supabaseClient,
+        ISupabaseSessionGuardian sessionGuardian,
+        IPrismService prismService)
+    {
+        _supabaseClient = supabaseClient;
+        _sessionGuardian = sessionGuardian;
+        _prismService = prismService;
+        LocalDeviceKey = LoadOrCreateDeviceKey();
+        LocalDisplayName = string.IsNullOrWhiteSpace(Environment.MachineName) ? "Windows 11" : Environment.MachineName;
+
+        _supabaseClient.Auth.AddStateChangedListener((_, state) =>
+        {
+            if (state == Supabase.Gotrue.Constants.AuthState.SignedIn)
+            {
+                _ = Task.Run(StartAsync);
+            }
+            else if (state == Supabase.Gotrue.Constants.AuthState.SignedOut)
+            {
+                _ = Task.Run(StopAsync);
+            }
+        });
+    }
+
+    private static string LoadOrCreateDeviceKey()
+    {
+        try
+        {
+            string dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Daily.WinUI");
+            Directory.CreateDirectory(dir);
+            string path = Path.Combine(dir, "orbit_device_key.txt");
+            if (File.Exists(path))
+            {
+                string existing = File.ReadAllText(path).Trim();
+                if (!string.IsNullOrWhiteSpace(existing)) return existing;
+            }
+            string fresh = $"orbit-{Guid.NewGuid():D}".ToLowerInvariant();
+            File.WriteAllText(path, fresh);
+            return fresh;
+        }
+        catch
+        {
+            return $"orbit-{Guid.NewGuid():D}".ToLowerInvariant();
+        }
+    }
+
+    public async Task StartAsync()
+    {
+        string? userId = _supabaseClient.Auth.CurrentUser?.Id?.ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(userId)) return;
+        if (_channel != null && _activeUserId == userId && IsConnected)
+        {
+            await PublishPresenceNowAsync().ConfigureAwait(false);
+            return;
+        }
+
+        await StopAsync().ConfigureAwait(false);
+        _activeUserId = userId;
+
+        try
+        {
+            if (!await _sessionGuardian.EnsureRealtimeConnectedAsync().ConfigureAwait(false))
+            {
+                return;
+            }
+
+            var channel = _supabaseClient.Realtime.Channel($"orbit_remote:{userId}");
+            var broadcast = channel.Register<OrbitRealtimeBroadcast>(broadcastSelf: false, broadcastAck: false);
+            var presence = channel.Register<OrbitRealtimePresence>(LocalDeviceKey);
+
+            broadcast.AddBroadcastEventHandler((sender, baseBroadcast) =>
+            {
+                _ = HandleBroadcastAsync(sender, baseBroadcast);
+            });
+
+            presence.AddPresenceEventHandler(IRealtimePresence.EventType.Sync, (sender, _) =>
+            {
+                SyncPresenceMap(presence);
+            });
+            presence.AddPresenceEventHandler(IRealtimePresence.EventType.Join, (sender, _) =>
+            {
+                SyncPresenceMap(presence);
+            });
+            presence.AddPresenceEventHandler(IRealtimePresence.EventType.Leave, (sender, _) =>
+            {
+                SyncPresenceMap(presence);
+            });
+
+            await channel.Subscribe().ConfigureAwait(false);
+
+            _channel = channel;
+            _broadcast = broadcast;
+            _presence = presence;
+            IsConnected = true;
+
+            _heartbeatTimer?.Dispose();
+            _heartbeatTimer = new Timer(_ =>
+            {
+                _ = Task.Run(async () =>
+                {
+                    await PublishPresenceNowAsync().ConfigureAwait(false);
+                    await UpsertLocalDeviceRecordAsync(force: false).ConfigureAwait(false);
+                });
+            }, null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+
+            await PublishPresenceNowAsync().ConfigureAwait(false);
+            await UpsertLocalDeviceRecordAsync(force: true).ConfigureAwait(false);
+            await RefreshFleetAndDropsAsync().ConfigureAwait(false);
+            NotifyStateChanged();
+        }
+        catch (Exception ex)
+        {
+            IsConnected = false;
+            System.Diagnostics.Debug.WriteLine($"[OrbitConstellation] StartAsync warning: {ex.Message}");
+            NotifyStateChanged();
+        }
+    }
+
+    public async Task StopAsync()
+    {
+        _heartbeatTimer?.Dispose();
+        _heartbeatTimer = null;
+        _debounceTimer?.Dispose();
+        _debounceTimer = null;
+
+        if (_presence != null)
+        {
+            try { _presence.Untrack(); } catch { }
+        }
+        if (_channel != null)
+        {
+            try { _channel.Unsubscribe(); } catch { }
+        }
+
+        _channel = null;
+        _broadcast = null;
+        _presence = null;
+        IsConnected = false;
+        NotifyStateChanged();
+        await Task.CompletedTask;
+    }
+
+    public void UpdateLocalContext(
+        string? activeModule = null,
+        OrbitHandoffContext? handoff = null,
+        bool clearHandoff = false,
+        bool interactionOccurred = true)
+    {
+        if (!string.IsNullOrWhiteSpace(activeModule)) _localActiveModule = activeModule;
+        if (clearHandoff) _localHandoff = null;
+        else if (handoff != null) _localHandoff = handoff;
+        if (interactionOccurred) _localLastInteractionMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+        var payload = BuildPresencePayload();
+        _livePresences[LocalDeviceKey] = MapToWirePayload(payload);
+        RebuildMergedDevices();
+
+        if (!IsConnected) return;
+        _debounceTimer?.Dispose();
+        _debounceTimer = new Timer(_ =>
+        {
+            _ = Task.Run(() => PublishPresenceNowAsync());
+        }, null, 1500, Timeout.Infinite);
+    }
+
+    public async Task RefreshFleetAndDropsAsync()
+    {
+        string? uid = _activeUserId ?? _supabaseClient.Auth.CurrentUser?.Id?.ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(uid)) return;
+
+        try
+        {
+            var resp = await _supabaseClient.From<OrbitDeviceRecord>()
+                .Where(x => x.UserId == uid && x.IsActive == true)
+                .Order(x => x.LastSeenAt, Supabase.Postgrest.Constants.Ordering.Descending)
+                .Get()
+                .ConfigureAwait(false);
+            _dbRecords = resp.Models ?? new List<OrbitDeviceRecord>();
+            RebuildMergedDevices();
+        }
+        catch { }
+
+        try
+        {
+            var resp = await _supabaseClient.From<OrbitDropRecord>()
+                .Where(x => x.UserId == uid && x.IsConsumed == false)
+                .Order(x => x.CreatedAt, Supabase.Postgrest.Constants.Ordering.Descending)
+                .Limit(20)
+                .Get()
+                .ConfigureAwait(false);
+
+            var now = DateTime.UtcNow;
+            var rows = (resp.Models ?? new List<OrbitDropRecord>())
+                .Where(d => d.ExpiresAt > now
+                            && !string.Equals(d.SourceDeviceKey, LocalDeviceKey, StringComparison.OrdinalIgnoreCase)
+                            && (string.IsNullOrEmpty(d.TargetDeviceKey)
+                                || d.TargetDeviceKey == "all"
+                                || string.Equals(d.TargetDeviceKey, LocalDeviceKey, StringComparison.OrdinalIgnoreCase)))
+                .Reverse();
+
+            foreach (var r in rows)
+            {
+                PrependUniqueDrop(new OrbitDropItem
+                {
+                    Id = r.Id ?? Guid.NewGuid().ToString("D"),
+                    SourceDeviceKey = r.SourceDeviceKey,
+                    SourceDeviceName = r.SourceDeviceName,
+                    TargetDeviceKey = r.TargetDeviceKey,
+                    DropType = r.DropType,
+                    Title = r.Title,
+                    Url = r.Url,
+                    ContentText = r.ContentText,
+                    CreatedAt = r.CreatedAt
+                });
+            }
+            NotifyStateChanged();
+        }
+        catch { }
+    }
+
+    public async Task BroadcastLoreenVeilAllAsync(bool enabled)
+    {
+        var s = SettingsService.Load();
+        if (s.LoreenVeilUnlocked)
+        {
+            s.LoreenVeilEnabled = enabled;
+            SettingsService.Save(s);
+        }
+
+        var cmd = new OrbitRemoteCommand
+        {
+            SourceDeviceKey = LocalDeviceKey,
+            SourceDeviceName = LocalDisplayName,
+            TargetDeviceKey = "all",
+            Action = "loreen_veil_set",
+            Payload = new Dictionary<string, string> { ["enabled"] = enabled ? "true" : "false" },
+            TtlMs = 30_000
+        };
+        await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
+        LastAckToast = enabled ? "Loreen Veil sent to fleet" : "Loreen Veil lifted across fleet";
+        UpdateLocalContext(interactionOccurred: true);
+    }
+
+    public async Task ToggleLoreenVeilOnDeviceAsync(string targetDeviceKey, bool enabled)
+    {
+        var cmd = new OrbitRemoteCommand
+        {
+            SourceDeviceKey = LocalDeviceKey,
+            SourceDeviceName = LocalDisplayName,
+            TargetDeviceKey = targetDeviceKey,
+            Action = "loreen_veil_set",
+            Payload = new Dictionary<string, string> { ["enabled"] = enabled ? "true" : "false" },
+            TtlMs = 30_000
+        };
+        await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
+    }
+
+    public async Task BeamPrismAsync(string url, string? title, string? targetDeviceKey = null)
+    {
+        string target = string.IsNullOrWhiteSpace(targetDeviceKey) ? "all" : targetDeviceKey;
+        var cmd = new OrbitRemoteCommand
+        {
+            SourceDeviceKey = LocalDeviceKey,
+            SourceDeviceName = LocalDisplayName,
+            TargetDeviceKey = target,
+            Action = "prism_beam",
+            Payload = new Dictionary<string, string>
+            {
+                ["url"] = url,
+                ["title"] = string.IsNullOrWhiteSpace(title) ? url : title
+            },
+            TtlMs = 30_000
+        };
+        await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
+        await InsertDurableDropAsync(targetDeviceKey, "prism_beam", title, url, null).ConfigureAwait(false);
+        LastAckToast = $"Beamed to {(target == "all" ? "Constellation" : TargetName(target))}";
+        NotifyStateChanged();
+    }
+
+    public async Task SendDropAsync(
+        string? text,
+        string? url = null,
+        string? title = null,
+        string dropType = "clipboard_text",
+        string? targetDeviceKey = null)
+    {
+        string target = string.IsNullOrWhiteSpace(targetDeviceKey) ? "all" : targetDeviceKey;
+        var payload = new Dictionary<string, string> { ["drop_type"] = dropType };
+        if (!string.IsNullOrWhiteSpace(text)) payload["text"] = text;
+        if (!string.IsNullOrWhiteSpace(url)) payload["url"] = url;
+        if (!string.IsNullOrWhiteSpace(title)) payload["title"] = title;
+
+        var cmd = new OrbitRemoteCommand
+        {
+            SourceDeviceKey = LocalDeviceKey,
+            SourceDeviceName = LocalDisplayName,
+            TargetDeviceKey = target,
+            Action = "orbit_drop",
+            Payload = payload,
+            TtlMs = 30_000
+        };
+        await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
+        await InsertDurableDropAsync(targetDeviceKey, dropType, title, url, text).ConfigureAwait(false);
+        LastAckToast = $"Drop sent to {(target == "all" ? "Constellation" : TargetName(target))}";
+        NotifyStateChanged();
+    }
+
+    public async Task SendScreenDirectorAsync(string module, string targetDeviceKey)
+    {
+        var cmd = new OrbitRemoteCommand
+        {
+            SourceDeviceKey = LocalDeviceKey,
+            SourceDeviceName = LocalDisplayName,
+            TargetDeviceKey = targetDeviceKey,
+            Action = "screen_director",
+            Payload = new Dictionary<string, string> { ["module"] = module },
+            TtlMs = 15_000
+        };
+        await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
+        LastAckToast = $"Directed {TargetName(targetDeviceKey)} → {module}";
+        NotifyStateChanged();
+    }
+
+    public async Task ConsumeDropAsync(OrbitDropItem drop)
+    {
+        _incomingDrops.RemoveAll(d => d.Id == drop.Id);
+        NotifyStateChanged();
+
+        string? uid = _activeUserId;
+        if (string.IsNullOrWhiteSpace(uid)) return;
+        try
+        {
+            await _supabaseClient.From<OrbitDropRecord>()
+                .Where(x => x.Id == drop.Id && x.UserId == uid)
+                .Set(x => x.IsConsumed, true)
+                .Update()
+                .ConfigureAwait(false);
+        }
+        catch { }
+    }
+
+    public void ClearAckToast()
+    {
+        LastAckToast = null;
+        NotifyStateChanged();
+    }
+
+    // ── Internals ────────────────────────────────────────────────────────────
+
+    private OrbitRealtimePresence BuildPresencePayload()
+    {
+        var state = ReadWindowsActivityState();
+        var (pct, batState) = ReadWindowsBattery();
+        var activeTab = _prismService.ActiveTab;
+        OrbitHandoffContext? handoff = _localHandoff;
+        if (handoff == null && activeTab != null && !activeTab.IsPrivate && !string.IsNullOrWhiteSpace(activeTab.Url) && activeTab.Url != "about:blank")
+        {
+            handoff = new OrbitHandoffContext
+            {
+                Type = "prism_tab",
+                Title = string.IsNullOrWhiteSpace(activeTab.Title) ? activeTab.Domain : activeTab.Title,
+                Url = activeTab.Url
+            };
+        }
+
+        var settings = SettingsService.Load();
+        return new OrbitRealtimePresence
+        {
+            DeviceKey = LocalDeviceKey,
+            DisplayName = LocalDisplayName,
+            Platform = "windows",
+            FormFactor = "desktop",
+            State = state.ToWireValue(),
+            BatteryPct = pct,
+            BatteryState = batState.ToWireValue(),
+            ActiveModule = _localActiveModule,
+            Handoff = handoff,
+            LoreenVeil = settings.LoreenVeilUnlocked && settings.LoreenVeilEnabled,
+            LastInteractionMs = _localLastInteractionMs,
+            Capabilities = _localCapabilities
+        };
+    }
+
+    private static OrbitPresencePayload MapToWirePayload(OrbitRealtimePresence p) => new()
+    {
+        DeviceKey = p.DeviceKey,
+        DisplayName = p.DisplayName,
+        Platform = p.Platform,
+        FormFactor = p.FormFactor,
+        State = p.State,
+        BatteryPct = p.BatteryPct,
+        BatteryState = p.BatteryState,
+        ActiveModule = p.ActiveModule,
+        Handoff = p.Handoff,
+        LoreenVeil = p.LoreenVeil,
+        LastInteractionMs = p.LastInteractionMs,
+        Capabilities = p.Capabilities
+    };
+
+    private async Task PublishPresenceNowAsync()
+    {
+        if (_presence == null) return;
+        try
+        {
+            var payload = BuildPresencePayload();
+            _livePresences[LocalDeviceKey] = MapToWirePayload(payload);
+            RebuildMergedDevices();
+            await _presence.Track(payload).ConfigureAwait(false);
+        }
+        catch { }
+    }
+
+    private void SyncPresenceMap(RealtimePresence<OrbitRealtimePresence> presence)
+    {
+        try
+        {
+            var current = presence.CurrentState;
+            if (current == null) return;
+
+            var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var kvp in current)
+            {
+                var first = kvp.Value?.FirstOrDefault();
+                if (first == null) continue;
+                string key = string.IsNullOrWhiteSpace(first.DeviceKey) ? kvp.Key : first.DeviceKey;
+                seenKeys.Add(key);
+                _livePresences[key] = MapToWirePayload(first);
+            }
+
+            var toRemove = _livePresences.Keys
+                .Where(k => !seenKeys.Contains(k) && !string.Equals(k, LocalDeviceKey, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            foreach (var k in toRemove) _livePresences.Remove(k);
+
+            _livePresences[LocalDeviceKey] = MapToWirePayload(BuildPresencePayload());
+            RebuildMergedDevices();
+        }
+        catch { }
+    }
+
+    private async Task HandleBroadcastAsync(IRealtimeBroadcast sender, BaseBroadcast baseBroadcast)
+    {
+        try
+        {
+            string eventName = baseBroadcast.Event ?? string.Empty;
+            string rawJson = JsonConvert.SerializeObject(baseBroadcast.Payload ?? (sender as RealtimeBroadcast<OrbitRealtimeBroadcast>)?.Current()?.Payload);
+            if (string.IsNullOrWhiteSpace(rawJson) || rawJson == "null") return;
+
+            var jObj = JObject.Parse(rawJson);
+            var inner = jObj["payload"] as JObject ?? jObj;
+
+            if (eventName == "ack")
+            {
+                var ack = inner.ToObject<OrbitCommandAck>();
+                if (ack != null && !string.Equals(ack.DeviceKey, LocalDeviceKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    LastAckToast = $"{ack.DeviceName}: {ack.Message}";
+                    NotifyStateChanged();
+                }
+                return;
+            }
+
+            if (eventName != "cmd") return;
+            var cmd = inner.ToObject<OrbitRemoteCommand>();
+            if (cmd == null) return;
+
+            long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            if (!OrbitConstellationEngine.ShouldProcessCommand(cmd, LocalDeviceKey, nowMs, _processedCmdSet))
+            {
+                return;
+            }
+            RecordProcessedCmdId(cmd.CmdId);
+
+            switch (cmd.Action)
+            {
+                case "loreen_veil_set":
+                {
+                    bool enabled = cmd.Payload.TryGetValue("enabled", out var v) && v.Equals("true", StringComparison.OrdinalIgnoreCase);
+                    var s = SettingsService.Load();
+                    if (s.LoreenVeilUnlocked)
+                    {
+                        s.LoreenVeilEnabled = enabled;
+                        SettingsService.Save(s);
+                        await SendAckAsync(cmd, true, enabled ? "Loreen Veil enabled" : "Loreen Veil lifted").ConfigureAwait(false);
+                        UpdateLocalContext(interactionOccurred: false);
+                    }
+                    else
+                    {
+                        await SendAckAsync(cmd, false, $"Loreen Veil not unlocked on {LocalDisplayName}").ConfigureAwait(false);
+                    }
+                    break;
+                }
+
+                case "prism_beam":
+                {
+                    if (cmd.Payload.TryGetValue("url", out var url) && !string.IsNullOrWhiteSpace(url))
+                    {
+                        cmd.Payload.TryGetValue("title", out var title);
+                        _prismService.RequestOpenUrlInPrism(url, openInNewTab: true);
+                        PrismBeamRequested?.Invoke(url, title);
+                        LastAckToast = $"Prism Beam from {cmd.SourceDeviceName}";
+                        NotifyStateChanged();
+                        await SendAckAsync(cmd, true, "Opened in Prism").ConfigureAwait(false);
+                    }
+                    break;
+                }
+
+                case "orbit_drop":
+                {
+                    cmd.Payload.TryGetValue("drop_type", out var dType);
+                    cmd.Payload.TryGetValue("title", out var title);
+                    cmd.Payload.TryGetValue("url", out var url);
+                    cmd.Payload.TryGetValue("text", out var text);
+                    PrependUniqueDrop(new OrbitDropItem
+                    {
+                        SourceDeviceKey = cmd.SourceDeviceKey,
+                        SourceDeviceName = cmd.SourceDeviceName,
+                        TargetDeviceKey = cmd.TargetDeviceKey == "all" ? null : cmd.TargetDeviceKey,
+                        DropType = string.IsNullOrWhiteSpace(dType) ? "clipboard_text" : dType,
+                        Title = title,
+                        Url = url,
+                        ContentText = text
+                    });
+                    LastAckToast = $"Drop from {cmd.SourceDeviceName}";
+                    NotifyStateChanged();
+                    await SendAckAsync(cmd, true, "Drop received").ConfigureAwait(false);
+                    break;
+                }
+
+                case "screen_director":
+                {
+                    if (cmd.Payload.TryGetValue("module", out var mod) && !string.IsNullOrWhiteSpace(mod))
+                    {
+                        ScreenDirectorRequested?.Invoke(mod);
+                        LastAckToast = $"{cmd.SourceDeviceName} → {mod}";
+                        NotifyStateChanged();
+                        await SendAckAsync(cmd, true, $"Switched to {mod}").ConfigureAwait(false);
+                    }
+                    break;
+                }
+            }
+        }
+        catch { }
+    }
+
+    private async Task SendBroadcastAsync(string eventName, object payload)
+    {
+        if (_broadcast == null) return;
+        try
+        {
+            await _broadcast.Send(eventName, payload).ConfigureAwait(false);
+        }
+        catch { }
+    }
+
+    private async Task SendAckAsync(OrbitRemoteCommand cmd, bool ok, string message)
+    {
+        var ack = new OrbitCommandAck
+        {
+            CmdId = cmd.CmdId,
+            DeviceKey = LocalDeviceKey,
+            DeviceName = LocalDisplayName,
+            Ok = ok,
+            Message = message
+        };
+        await SendBroadcastAsync("ack", ack).ConfigureAwait(false);
+    }
+
+    private async Task UpsertLocalDeviceRecordAsync(bool force)
+    {
+        string? uid = _activeUserId;
+        if (string.IsNullOrWhiteSpace(uid)) return;
+
+        var payload = BuildPresencePayload();
+        string sig = $"{payload.State}-{payload.BatteryPct}-{payload.BatteryState}-{payload.ActiveModule}";
+        if (!force && (DateTime.UtcNow - _lastDbUpsertUtc).TotalSeconds < 300 && sig == _lastDbSig) return;
+        _lastDbUpsertUtc = DateTime.UtcNow;
+        _lastDbSig = sig;
+
+        try
+        {
+            var row = new OrbitDeviceRecord
+            {
+                UserId = uid,
+                DeviceKey = LocalDeviceKey,
+                DisplayName = LocalDisplayName,
+                Platform = "windows",
+                FormFactor = "desktop",
+                Capabilities = _localCapabilities,
+                LastBatteryPct = payload.BatteryPct,
+                LastBatteryState = payload.BatteryState,
+                LastState = payload.State,
+                LastActiveModule = _localActiveModule,
+                LastSeenAt = DateTime.UtcNow,
+                IsActive = true
+            };
+            await _supabaseClient.From<OrbitDeviceRecord>()
+                .OnConflict(x => x.UserId)
+                .Upsert(row, new Supabase.Postgrest.QueryOptions { Returning = Supabase.Postgrest.QueryOptions.ReturnType.Minimal })
+                .ConfigureAwait(false);
+        }
+        catch { }
+    }
+
+    private async Task InsertDurableDropAsync(string? targetDeviceKey, string dropType, string? title, string? url, string? contentText)
+    {
+        string? uid = _activeUserId;
+        if (string.IsNullOrWhiteSpace(uid)) return;
+        try
+        {
+            var row = new OrbitDropRecord
+            {
+                UserId = uid,
+                SourceDeviceKey = LocalDeviceKey,
+                SourceDeviceName = LocalDisplayName,
+                TargetDeviceKey = targetDeviceKey == "all" ? null : targetDeviceKey,
+                DropType = dropType,
+                Title = title,
+                Url = url,
+                ContentText = contentText,
+                IsConsumed = false,
+                CreatedAt = DateTime.UtcNow,
+                ExpiresAt = DateTime.UtcNow.AddHours(24)
+            };
+            await _supabaseClient.From<OrbitDropRecord>()
+                .Insert(row, new Supabase.Postgrest.QueryOptions { Returning = Supabase.Postgrest.QueryOptions.ReturnType.Minimal })
+                .ConfigureAwait(false);
+        }
+        catch { }
+    }
+
+    private void RebuildMergedDevices()
+    {
+        var merged = OrbitConstellationEngine.MergeFleet(_dbRecords, _livePresences, LocalDeviceKey);
+        Devices = merged;
+        ActiveHandoffCandidate = OrbitConstellationEngine.SelectHandoffCandidate(merged, LocalDeviceKey);
+        NotifyStateChanged();
+    }
+
+    private void RecordProcessedCmdId(string cmdId)
+    {
+        _processedCmdSet.Add(cmdId);
+        _processedCmdOrder.Enqueue(cmdId);
+        while (_processedCmdOrder.Count > 100)
+        {
+            _processedCmdSet.Remove(_processedCmdOrder.Dequeue());
+        }
+    }
+
+    private void PrependUniqueDrop(OrbitDropItem item)
+    {
+        if (!_incomingDrops.Any(d => d.Id == item.Id))
+        {
+            _incomingDrops.Insert(0, item);
+            if (_incomingDrops.Count > 25) _incomingDrops.RemoveRange(25, _incomingDrops.Count - 25);
+        }
+    }
+
+    private string TargetName(string key)
+    {
+        return Devices.FirstOrDefault(d => d.DeviceKey == key)?.DisplayName ?? "Device";
+    }
+
+    private void NotifyStateChanged()
+    {
+        try { StateChanged?.Invoke(); } catch { }
+    }
+
+    // ── Win32 Presence Telemetry (Zero Extra NuGets) ─────────────────────────
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LASTINPUTINFO
+    {
+        public uint cbSize;
+        public uint dwTime;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SYSTEM_POWER_STATUS
+    {
+        public byte ACLineStatus;
+        public byte BatteryFlag;
+        public byte BatteryLifePercent;
+        public byte SystemStatusFlag;
+        public int BatteryLifeTime;
+        public int BatteryFullLifeTime;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr OpenInputDesktop(uint dwFlags, bool fInherit, uint dwDesiredAccess);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool CloseDesktop(IntPtr hDesktop);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS lpSystemPowerStatus);
+
+    private static OrbitActivityState ReadWindowsActivityState()
+    {
+        try
+        {
+            IntPtr hDesk = OpenInputDesktop(0, false, 0x0001);
+            if (hDesk == IntPtr.Zero)
+            {
+                return OrbitActivityState.Locked;
+            }
+            CloseDesktop(hDesk);
+
+            var lii = new LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf<LASTINPUTINFO>() };
+            if (GetLastInputInfo(ref lii))
+            {
+                uint idleMs = unchecked((uint)Environment.TickCount - lii.dwTime);
+                if (idleMs >= 180_000) return OrbitActivityState.Idle;
+            }
+        }
+        catch { }
+        return OrbitActivityState.Active;
+    }
+
+    private static (int? pct, OrbitBatteryState state) ReadWindowsBattery()
+    {
+        try
+        {
+            if (GetSystemPowerStatus(out var sps))
+            {
+                if (sps.BatteryFlag == 128) // No system battery
+                {
+                    return (null, OrbitBatteryState.Full);
+                }
+                int? pct = sps.BatteryLifePercent <= 100 ? sps.BatteryLifePercent : null;
+                OrbitBatteryState state = (sps.BatteryFlag & 8) != 0
+                    ? OrbitBatteryState.Charging
+                    : (sps.ACLineStatus == 1 ? OrbitBatteryState.Full : OrbitBatteryState.Unplugged);
+                return (pct, state);
+            }
+        }
+        catch { }
+        return (null, OrbitBatteryState.Unknown);
+    }
+}

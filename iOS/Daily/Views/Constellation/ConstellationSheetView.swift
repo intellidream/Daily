@@ -1,0 +1,426 @@
+import SwiftUI
+import UIKit
+import DailyCore
+
+public struct ConstellationSheetView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @ObservedObject private var constellation = OrbitConstellationService.shared
+    @ObservedObject private var settingsService = SettingsService.shared
+    @ObservedObject private var prismStore = PrismStore.shared
+
+    @State private var selectedTargetKey: String? = nil
+    @State private var quickDropText: String = ""
+
+    public var onSelectModule: ((NavigationTab) -> Void)?
+
+    public init(onSelectModule: ((NavigationTab) -> Void)? = nil) {
+        self.onSelectModule = onSelectModule
+    }
+
+    private func triggerHaptic() {
+        if settingsService.settings.hapticsEnabled {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        }
+    }
+
+    public var body: some View {
+        NavigationStack {
+            LiquidGlassBackground {
+                GeometryReader { geo in
+                    let isWide = horizontalSizeClass == .regular || geo.size.width >= 600
+                    if isWide {
+                        HStack(spacing: 16) {
+                            ScrollView(.vertical, showsIndicators: false) {
+                                VStack(alignment: .leading, spacing: 14) {
+                                    globalContinuityBar
+                                    fleetListSection
+                                }
+                                .padding(18)
+                            }
+                            .frame(maxWidth: .infinity)
+
+                            Divider().overlay(Color.white.opacity(0.1))
+
+                            ScrollView(.vertical, showsIndicators: false) {
+                                VStack(alignment: .leading, spacing: 14) {
+                                    targetControlDeck
+                                    incomingDropsSection
+                                    quickDropComposer
+                                }
+                                .padding(18)
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                    } else {
+                        ScrollView(.vertical, showsIndicators: false) {
+                            VStack(alignment: .leading, spacing: 14) {
+                                globalContinuityBar
+                                fleetListSection
+                                if selectedTargetDevice != nil {
+                                    targetControlDeck
+                                }
+                                if !constellation.incomingDrops.isEmpty {
+                                    incomingDropsSection
+                                }
+                                quickDropComposer
+                            }
+                            .padding(18)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Orbit Constellation")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        triggerHaptic()
+                        Task { await constellation.refreshFleetAndDrops() }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .foregroundColor(ThemeColors.accentCyan)
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                        .fontWeight(.semibold)
+                        .foregroundColor(ThemeColors.accentCyan)
+                }
+            }
+        }
+    }
+
+    private var selectedTargetDevice: OrbitConstellationDevice? {
+        guard let key = selectedTargetKey else { return nil }
+        return constellation.devices.first(where: { $0.deviceKey == key && !$0.isLocalDevice })
+    }
+
+    private var globalContinuityBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                let isVeiled = settingsService.settings.loreenVeilEnabled
+                Button {
+                    triggerHaptic()
+                    Task { await constellation.broadcastLoreenVeilAll(enabled: !isVeiled) }
+                } label: {
+                    Label(isVeiled ? "Veil Active (All)" : "Loreen Veil All", systemImage: isVeiled ? "eye.slash.fill" : "eye.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(isVeiled ? ThemeColors.accentCyan : .white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background((isVeiled ? ThemeColors.accentCyan : Color.white).opacity(0.14), in: Capsule())
+                        .overlay(Capsule().strokeBorder((isVeiled ? ThemeColors.accentCyan : Color.white).opacity(0.28), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    triggerHaptic()
+                    if let clip = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines), !clip.isEmpty {
+                        let isUrl = clip.lowercased().hasPrefix("http://") || clip.lowercased().hasPrefix("https://")
+                        Task {
+                            await constellation.sendDrop(
+                                text: clip,
+                                url: isUrl ? clip : nil,
+                                title: isUrl ? "Clipboard Link" : "Clipboard Text",
+                                type: isUrl ? .link : .clipboardText,
+                                targetDeviceKey: selectedTargetKey
+                            )
+                        }
+                    }
+                } label: {
+                    Label("Drop Clipboard", systemImage: "doc.on.clipboard")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color.white.opacity(0.11), in: Capsule())
+                }
+                .buttonStyle(.plain)
+
+                if let tab = prismStore.activeTab, !tab.isPrivate, !tab.url.isEmpty, tab.url != "about:blank" {
+                    Button {
+                        triggerHaptic()
+                        Task {
+                            await constellation.beamPrism(
+                                url: tab.url,
+                                title: tab.title.isEmpty ? tab.domain : tab.title,
+                                targetDeviceKey: selectedTargetKey
+                            )
+                        }
+                    } label: {
+                        Label("Beam Tab", systemImage: "paperplane.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(ThemeColors.accentBlue)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(ThemeColors.accentBlue.opacity(0.18), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private var fleetListSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("FLEET PRESENCE")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(.white.opacity(0.55))
+                Spacer()
+                Text(constellation.isConnected ? "Mesh Live" : "Connecting...")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(constellation.isConnected ? .green : .orange)
+            }
+
+            ForEach(constellation.devices) { device in
+                let isSelected = selectedTargetKey == device.deviceKey
+                HStack(spacing: 12) {
+                    ZStack(alignment: .bottomTrailing) {
+                        Image(systemName: device.platform.sfSymbolName)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(device.isOnline ? .white : .white.opacity(0.45))
+                            .frame(width: 36, height: 36)
+                            .background(Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+
+                        Circle()
+                            .fill(stateColor(device.state, online: device.isOnline))
+                            .frame(width: 9, height: 9)
+                            .overlay(Circle().stroke(Color.black.opacity(0.85), lineWidth: 1.5))
+                            .offset(x: 2, y: 2)
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(device.displayName)
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                            if device.isLocalDevice {
+                                Text("THIS")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundColor(ThemeColors.accentCyan)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(ThemeColors.accentCyan.opacity(0.16), in: Capsule())
+                            }
+                            if device.loreenVeil {
+                                Image(systemName: "eye.slash.fill")
+                                    .font(.system(size: 10))
+                                    .foregroundColor(ThemeColors.accentCyan)
+                            }
+                        }
+
+                        HStack(spacing: 6) {
+                            Text(device.isOnline ? device.state.displayLabel : "Offline")
+                                .foregroundColor(stateColor(device.state, online: device.isOnline))
+                            if let mod = device.activeModule, device.isOnline {
+                                Text("· \(mod.capitalized)")
+                                    .foregroundColor(.white.opacity(0.65))
+                            }
+                            if let handoff = device.handoff {
+                                Text("· \(handoff.title)")
+                                    .foregroundColor(ThemeColors.accentBlue)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .font(.system(size: 11.5, weight: .medium))
+                    }
+
+                    Spacer()
+
+                    if let bat = device.batteryPct {
+                        HStack(spacing: 3) {
+                            if device.batteryState == .charging {
+                                Image(systemName: "bolt.fill")
+                                    .font(.system(size: 10))
+                                    .foregroundColor(.green)
+                            }
+                            Text("\(bat)%")
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .foregroundColor(bat <= 15 ? .red : .white.opacity(0.8))
+                        }
+                    }
+                }
+                .padding(12)
+                .background(
+                    RoundedRectangle(cornerRadius: 14)
+                        .fill(isSelected ? Color.white.opacity(0.12) : Color.white.opacity(0.06))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14)
+                                .strokeBorder(isSelected ? ThemeColors.accentCyan.opacity(0.5) : Color.white.opacity(0.08), lineWidth: 1)
+                        )
+                )
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    guard !device.isLocalDevice else { return }
+                    triggerHaptic()
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        selectedTargetKey = (selectedTargetKey == device.deviceKey) ? nil : device.deviceKey
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var targetControlDeck: some View {
+        if let device = selectedTargetDevice {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("DIRECT \(device.displayName.uppercased())")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(.white.opacity(0.55))
+
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                    directorChip(device: device, title: "Prism", module: "prism", icon: "safari.fill")
+                    directorChip(device: device, title: "Cosmos", module: "cosmos", icon: "moon.stars.fill")
+                    directorChip(device: device, title: "TagDoS", module: "tagdos", icon: "checklist")
+                    directorChip(device: device, title: "Health", module: "health", icon: "heart.fill")
+                    directorChip(device: device, title: "Weather", module: "weather", icon: "cloud.sun.fill")
+                    Button {
+                        triggerHaptic()
+                        Task { await constellation.toggleLoreenVeilOnDevice(device.deviceKey, enabled: !device.loreenVeil) }
+                    } label: {
+                        Label(device.loreenVeil ? "Unveil" : "Veil", systemImage: device.loreenVeil ? "eye.fill" : "eye.slash")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(ThemeColors.accentCyan)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(ThemeColors.accentCyan.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(12)
+            .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("CONTINUITY DECK")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(.white.opacity(0.55))
+                Text("Tap any remote device to direct its screen, toggle Loreen Veil, or target a Prism Beam.")
+                    .font(.system(size: 12.5))
+                    .foregroundColor(.white.opacity(0.65))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+        }
+    }
+
+    private func directorChip(device: OrbitConstellationDevice, title: String, module: String, icon: String) -> some View {
+        Button {
+            triggerHaptic()
+            Task { await constellation.sendScreenDirector(module: module, targetDeviceKey: device.deviceKey) }
+        } label: {
+            Label(title, systemImage: icon)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var incomingDropsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("INCOMING DROPS")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(.white.opacity(0.55))
+
+            if constellation.incomingDrops.isEmpty {
+                Text("No pending drops.")
+                    .font(.system(size: 12))
+                    .foregroundColor(.white.opacity(0.5))
+            } else {
+                ForEach(constellation.incomingDrops.prefix(5)) { drop in
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("\(drop.dropType.displayLabel) · \(drop.sourceDeviceName)")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundColor(ThemeColors.accentCyan)
+                            Text(drop.title ?? drop.contentText ?? drop.url ?? "")
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundColor(.white)
+                                .lineLimit(2)
+                        }
+                        Spacer()
+                        if let url = drop.url, !url.isEmpty {
+                            Button("Open") {
+                                triggerHaptic()
+                                PrismStore.shared.requestOpenInPrism(url: url, title: drop.title, openInNewTab: true)
+                                onSelectModule?(.prism)
+                                Task { await constellation.consumeDrop(drop) }
+                                dismiss()
+                            }
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(ThemeColors.accentBlue)
+                        } else if let text = drop.contentText, !text.isEmpty {
+                            Button("Copy") {
+                                triggerHaptic()
+                                UIPasteboard.general.string = text
+                                Task { await constellation.consumeDrop(drop) }
+                            }
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(ThemeColors.accentCyan)
+                        }
+                        Button {
+                            Task { await constellation.consumeDrop(drop) }
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundColor(.white.opacity(0.45))
+                        }
+                    }
+                    .padding(10)
+                    .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+                }
+            }
+        }
+    }
+
+    private var quickDropComposer: some View {
+        HStack(spacing: 8) {
+            TextField("Send quick note or URL to fleet...", text: $quickDropText)
+                .font(.system(size: 13))
+                .foregroundColor(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(Color.white.opacity(0.08), in: Capsule())
+
+            Button {
+                let trimmed = quickDropText.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { return }
+                triggerHaptic()
+                quickDropText = ""
+                let isUrl = trimmed.lowercased().hasPrefix("http://") || trimmed.lowercased().hasPrefix("https://")
+                Task {
+                    await constellation.sendDrop(
+                        text: trimmed,
+                        url: isUrl ? trimmed : nil,
+                        title: isUrl ? "Shared Link" : "Quick Drop",
+                        type: isUrl ? .link : .quickNote,
+                        targetDeviceKey: selectedTargetKey
+                    )
+                }
+            } label: {
+                Image(systemName: "arrow.up.circle.fill")
+                    .font(.system(size: 28))
+                    .foregroundColor(quickDropText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .white.opacity(0.3) : ThemeColors.accentCyan)
+            }
+            .disabled(quickDropText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+    }
+
+    private func stateColor(_ state: OrbitActivityState, online: Bool) -> Color {
+        guard online else { return .gray }
+        switch state {
+        case .active: return .green
+        case .idle: return .orange
+        case .locked: return .yellow
+        case .background: return .cyan
+        case .offline: return .gray
+        }
+    }
+}

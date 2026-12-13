@@ -1,0 +1,641 @@
+package com.intellidream.daily.network
+
+import android.content.Context
+import android.os.Build
+import com.intellidream.daily.model.OrbitActivityState
+import com.intellidream.daily.model.OrbitBatteryState
+import com.intellidream.daily.model.OrbitCommandAck
+import com.intellidream.daily.model.OrbitConstellationDevice
+import com.intellidream.daily.model.OrbitConstellationEngine
+import com.intellidream.daily.model.OrbitDeviceCapabilities
+import com.intellidream.daily.model.OrbitDeviceFormFactor
+import com.intellidream.daily.model.OrbitDevicePlatform
+import com.intellidream.daily.model.OrbitDeviceRecord
+import com.intellidream.daily.model.OrbitDropItem
+import com.intellidream.daily.model.OrbitDropType
+import com.intellidream.daily.model.OrbitHandoffContext
+import com.intellidream.daily.model.OrbitPresencePayload
+import com.intellidream.daily.model.OrbitRemoteAction
+import com.intellidream.daily.model.OrbitRemoteCommand
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.RealtimeChannel
+import io.github.jan.supabase.realtime.broadcast
+import io.github.jan.supabase.realtime.broadcastFlow
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.postgresChangeFlow
+import io.github.jan.supabase.realtime.realtime
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
+import java.time.Instant
+import java.util.UUID
+
+class OrbitConstellationService(
+    private val context: Context,
+    private val clientManager: SupabaseClientManager = SupabaseClientManager
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        isLenient = true
+    }
+
+    private val prefs by lazy {
+        context.getSharedPreferences("orbit_constellation_prefs", Context.MODE_PRIVATE)
+    }
+
+    val localDeviceKey: String by lazy {
+        val existing = prefs.getString("device_key_v1", null)
+        if (!existing.isNullOrBlank()) {
+            existing
+        } else {
+            val fresh = "orbit-${UUID.randomUUID().toString().lowercase()}"
+            prefs.edit().putString("device_key_v1", fresh).apply()
+            fresh
+        }
+    }
+
+    private var localDisplayName: String = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+    private var localFormFactor: OrbitDeviceFormFactor = OrbitDeviceFormFactor.PHONE
+    private var localCapabilities = OrbitDeviceCapabilities(
+        canBeam = true,
+        canClipboard = true,
+        canScreenDirector = true,
+        canLoreenVeil = true,
+        canVolume = false,
+        canLock = false,
+        canFindRing = true
+    )
+
+    private var localState: OrbitActivityState = OrbitActivityState.ACTIVE
+    private var localBatteryPct: Int? = null
+    private var localBatteryState: OrbitBatteryState = OrbitBatteryState.UNKNOWN
+    private var localActiveModule: String = "dashboard"
+    private var localHandoff: OrbitHandoffContext? = null
+    private var localLoreenVeil: Boolean = false
+    private var localLastInteractionMs: Long = System.currentTimeMillis()
+
+    private val _devices = MutableStateFlow<List<OrbitConstellationDevice>>(emptyList())
+    val devices: StateFlow<List<OrbitConstellationDevice>> = _devices.asStateFlow()
+
+    private val _incomingDrops = MutableStateFlow<List<OrbitDropItem>>(emptyList())
+    val incomingDrops: StateFlow<List<OrbitDropItem>> = _incomingDrops.asStateFlow()
+
+    private val _activeHandoffCandidate = MutableStateFlow<OrbitConstellationDevice?>(null)
+    val activeHandoffCandidate: StateFlow<OrbitConstellationDevice?> = _activeHandoffCandidate.asStateFlow()
+
+    private val _isConnected = MutableStateFlow(false)
+    val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
+
+    private val _lastAckToast = MutableStateFlow<String?>(null)
+    val lastAckToast: StateFlow<String?> = _lastAckToast.asStateFlow()
+
+    var onLoreenVeilCommand: (suspend (Boolean) -> Boolean)? = null
+    var onPrismBeamCommand: (suspend (url: String, title: String?) -> Unit)? = null
+    var onScreenDirectorCommand: (suspend (module: String) -> Unit)? = null
+
+    private var realtimeChannel: RealtimeChannel? = null
+    private var dropsChannel: RealtimeChannel? = null
+    private val channelJobs = mutableListOf<Job>()
+    private var presencePublishJob: Job? = null
+    private var activeUserId: String? = null
+
+    private val livePresences = mutableMapOf<String, OrbitPresencePayload>()
+    private var dbRecords: List<OrbitDeviceRecord> = emptyList()
+    private val processedCmdOrder = ArrayDeque<String>()
+    private val processedCmdSet = mutableSetOf<String>()
+
+    private var lastDbUpsertMs: Long = 0L
+    private var lastDbSig: String = ""
+
+    fun configure(displayName: String, formFactor: OrbitDeviceFormFactor) {
+        localDisplayName = displayName.ifBlank { "Android" }
+        localFormFactor = formFactor
+        rebuildMergedDevices()
+    }
+
+    suspend fun start() {
+        val ready = clientManager.ensureSessionReady()
+        val userId = if (ready) clientManager.client.auth.currentUserOrNull()?.id?.lowercase() else null
+        if (userId.isNullOrBlank()) return
+
+        if (realtimeChannel != null && activeUserId == userId) {
+            publishPresenceNow()
+            return
+        }
+
+        stop()
+        activeUserId = userId
+
+        try {
+            val channel = clientManager.client.channel("orbit_remote:$userId") {
+                presence {
+                    key = localDeviceKey
+                }
+            }
+
+            val presenceFlow = channel.presenceChangeFlow()
+            val cmdFlow = channel.broadcastFlow<JsonObject>(event = "cmd")
+            val ackFlow = channel.broadcastFlow<JsonObject>(event = "ack")
+
+            channelJobs += scope.launch {
+                presenceFlow.collect { action ->
+                    action.joins.values.forEach { p ->
+                        runCatching { json.decodeFromJsonElement<OrbitPresencePayload>(p.state) }
+                            .getOrNull()
+                            ?.takeIf { it.deviceKey.isNotBlank() }
+                            ?.let { livePresences[it.deviceKey] = it }
+                    }
+                    action.leaves.values.forEach { p ->
+                        runCatching { json.decodeFromJsonElement<OrbitPresencePayload>(p.state) }
+                            .getOrNull()
+                            ?.takeIf { it.deviceKey.isNotBlank() && it.deviceKey != localDeviceKey }
+                            ?.let { livePresences.remove(it.deviceKey) }
+                    }
+                    livePresences[localDeviceKey] = buildPresencePayload()
+                    rebuildMergedDevices()
+                }
+            }
+
+            channelJobs += scope.launch {
+                cmdFlow.collect { raw ->
+                    handleIncomingBroadcastCommand(raw)
+                }
+            }
+
+            channelJobs += scope.launch {
+                ackFlow.collect { raw ->
+                    handleIncomingAck(raw)
+                }
+            }
+
+            channel.subscribe(blockUntilSubscribed = true)
+            realtimeChannel = channel
+            _isConnected.value = true
+
+            publishPresenceNow()
+            upsertLocalDeviceRecord(userId = userId, force = true)
+            fetchDurableFleetAndDrops(userId)
+            setupDropsRealtime(userId)
+        } catch (e: Exception) {
+            _isConnected.value = false
+            android.util.Log.w("OrbitConstellation", "Start failed: ${e.message}")
+        }
+    }
+
+    suspend fun stop() {
+        presencePublishJob?.cancel()
+        presencePublishJob = null
+        channelJobs.forEach { it.cancel() }
+        channelJobs.clear()
+
+        realtimeChannel?.let { ch ->
+            runCatching { ch.untrack() }
+            runCatching { clientManager.client.realtime.removeChannel(ch) }
+        }
+        realtimeChannel = null
+
+        dropsChannel?.let { ch ->
+            runCatching { clientManager.client.realtime.removeChannel(ch) }
+        }
+        dropsChannel = null
+        _isConnected.value = false
+    }
+
+    fun updateLocalState(
+        state: OrbitActivityState? = null,
+        batteryPct: Int? = null,
+        batteryState: OrbitBatteryState? = null,
+        activeModule: String? = null,
+        handoff: OrbitHandoffContext? = null,
+        clearHandoff: Boolean = false,
+        loreenVeil: Boolean? = null,
+        interactionOccurred: Boolean = false
+    ) {
+        if (state != null) localState = state
+        if (batteryPct != null) localBatteryPct = batteryPct.coerceIn(0, 100)
+        if (batteryState != null) localBatteryState = batteryState
+        if (activeModule != null) localActiveModule = activeModule
+        if (clearHandoff) {
+            localHandoff = null
+        } else if (handoff != null) {
+            localHandoff = handoff
+        }
+        if (loreenVeil != null) localLoreenVeil = loreenVeil
+        if (interactionOccurred) localLastInteractionMs = System.currentTimeMillis()
+
+        livePresences[localDeviceKey] = buildPresencePayload()
+        rebuildMergedDevices()
+
+        if (!_isConnected.value) return
+        presencePublishJob?.cancel()
+        presencePublishJob = scope.launch {
+            delay(1500L)
+            publishPresenceNow()
+            activeUserId?.let { upsertLocalDeviceRecord(it, force = false) }
+        }
+    }
+
+    suspend fun refreshFleetAndDrops() {
+        val uid = activeUserId ?: clientManager.client.auth.currentUserOrNull()?.id?.lowercase() ?: return
+        fetchDurableFleetAndDrops(uid)
+    }
+
+    suspend fun broadcastLoreenVeilAll(enabled: Boolean) {
+        onLoreenVeilCommand?.invoke(enabled)
+        updateLocalState(loreenVeil = enabled, interactionOccurred = true)
+
+        val cmd = OrbitRemoteCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = "all",
+            action = OrbitRemoteAction.LOREEN_VEIL_SET,
+            payload = mapOf("enabled" to enabled.toString()),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 30_000L
+        )
+        sendBroadcastCommand(cmd)
+        _lastAckToast.value = if (enabled) "Loreen Veil sent to fleet" else "Loreen Veil lifted across fleet"
+    }
+
+    suspend fun toggleLoreenVeilOnDevice(targetDeviceKey: String, enabled: Boolean) {
+        val cmd = OrbitRemoteCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = targetDeviceKey,
+            action = OrbitRemoteAction.LOREEN_VEIL_SET,
+            payload = mapOf("enabled" to enabled.toString()),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 30_000L
+        )
+        sendBroadcastCommand(cmd)
+    }
+
+    suspend fun beamPrism(url: String, title: String?, targetDeviceKey: String?) {
+        val target = targetDeviceKey ?: "all"
+        val cmd = OrbitRemoteCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = target,
+            action = OrbitRemoteAction.PRISM_BEAM,
+            payload = mapOf("url" to url, "title" to (title ?: url)),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 30_000L
+        )
+        sendBroadcastCommand(cmd)
+        insertDurableDrop(targetDeviceKey, OrbitDropType.PRISM_BEAM, title, url, null)
+        _lastAckToast.value = "Beamed to ${if (target == "all") "Constellation" else targetName(target)}"
+    }
+
+    suspend fun sendDrop(
+        text: String?,
+        url: String? = null,
+        title: String? = null,
+        type: OrbitDropType = OrbitDropType.CLIPBOARD_TEXT,
+        targetDeviceKey: String? = null
+    ) {
+        val target = targetDeviceKey ?: "all"
+        val payload = buildMap {
+            put("drop_type", type.wireValue)
+            if (!text.isNullOrBlank()) put("text", text)
+            if (!url.isNullOrBlank()) put("url", url)
+            if (!title.isNullOrBlank()) put("title", title)
+        }
+        val cmd = OrbitRemoteCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = target,
+            action = OrbitRemoteAction.ORBIT_DROP,
+            payload = payload,
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 30_000L
+        )
+        sendBroadcastCommand(cmd)
+        insertDurableDrop(targetDeviceKey, type, title, url, text)
+        _lastAckToast.value = "Drop sent to ${if (target == "all") "Constellation" else targetName(target)}"
+    }
+
+    suspend fun sendScreenDirector(module: String, targetDeviceKey: String) {
+        val cmd = OrbitRemoteCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = targetDeviceKey,
+            action = OrbitRemoteAction.SCREEN_DIRECTOR,
+            payload = mapOf("module" to module),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 15_000L
+        )
+        sendBroadcastCommand(cmd)
+        _lastAckToast.value = "Directed ${targetName(targetDeviceKey)} → $module"
+    }
+
+    suspend fun consumeDrop(drop: OrbitDropItem) {
+        _incomingDrops.value = _incomingDrops.value.filterNot { it.id == drop.id }
+        val uid = activeUserId ?: return
+        runCatching {
+            clientManager.client.postgrest["orbit_drops"].update(
+                { set("is_consumed", true) }
+            ) {
+                filter {
+                    eq("id", drop.id)
+                    eq("user_id", uid)
+                }
+            }
+        }
+    }
+
+    fun clearAckToast() {
+        _lastAckToast.value = null
+    }
+
+    private fun buildPresencePayload(): OrbitPresencePayload {
+        return OrbitPresencePayload(
+            deviceKey = localDeviceKey,
+            displayName = localDisplayName,
+            platform = OrbitDevicePlatform.ANDROID,
+            formFactor = localFormFactor,
+            state = localState,
+            batteryPct = localBatteryPct,
+            batteryState = localBatteryState,
+            activeModule = localActiveModule,
+            handoff = localHandoff,
+            loreenVeil = localLoreenVeil,
+            lastInteractionMs = localLastInteractionMs,
+            capabilities = localCapabilities
+        )
+    }
+
+    private suspend fun publishPresenceNow() {
+        val ch = realtimeChannel ?: return
+        val payload = buildPresencePayload()
+        livePresences[localDeviceKey] = payload
+        rebuildMergedDevices()
+        runCatching {
+            val obj = json.encodeToJsonElement(payload).jsonObject
+            ch.track(obj)
+        }
+    }
+
+    private suspend fun handleIncomingBroadcastCommand(raw: JsonObject) {
+        val inner = raw["payload"]?.jsonObject ?: raw
+        val cmd = runCatching { json.decodeFromJsonElement<OrbitRemoteCommand>(inner) }.getOrNull() ?: return
+        val nowMs = System.currentTimeMillis()
+        if (!OrbitConstellationEngine.shouldProcessCommand(cmd, localDeviceKey, nowMs, processedCmdSet)) {
+            return
+        }
+        recordProcessedCmdId(cmd.cmdId)
+
+        when (cmd.action) {
+            OrbitRemoteAction.LOREEN_VEIL_SET -> {
+                val enabled = cmd.payload["enabled"]?.equals("true", ignoreCase = true) == true
+                val applied = onLoreenVeilCommand?.invoke(enabled) ?: false
+                if (applied) {
+                    updateLocalState(loreenVeil = enabled)
+                    sendAck(cmd, true, if (enabled) "Loreen Veil enabled" else "Loreen Veil lifted")
+                } else {
+                    sendAck(cmd, false, "Loreen Veil locked on $localDisplayName")
+                }
+            }
+
+            OrbitRemoteAction.PRISM_BEAM -> {
+                val url = cmd.payload["url"]
+                if (!url.isNullOrBlank()) {
+                    val title = cmd.payload["title"]
+                    onPrismBeamCommand?.invoke(url, title)
+                    _lastAckToast.value = "Prism Beam from ${cmd.sourceDeviceName}"
+                    sendAck(cmd, true, "Opened in Prism")
+                }
+            }
+
+            OrbitRemoteAction.ORBIT_DROP -> {
+                val typeWire = cmd.payload["drop_type"] ?: "clipboard_text"
+                val dropType = OrbitDropType.entries.firstOrNull { it.wireValue == typeWire } ?: OrbitDropType.CLIPBOARD_TEXT
+                val item = OrbitDropItem(
+                    id = UUID.randomUUID().toString(),
+                    userId = activeUserId ?: "",
+                    sourceDeviceKey = cmd.sourceDeviceKey,
+                    sourceDeviceName = cmd.sourceDeviceName,
+                    targetDeviceKey = if (cmd.targetDeviceKey == "all") null else cmd.targetDeviceKey,
+                    dropType = dropType,
+                    title = cmd.payload["title"],
+                    url = cmd.payload["url"],
+                    contentText = cmd.payload["text"]
+                )
+                prependUniqueDrop(item)
+                _lastAckToast.value = "Drop from ${cmd.sourceDeviceName}"
+                sendAck(cmd, true, "Drop received")
+            }
+
+            OrbitRemoteAction.SCREEN_DIRECTOR -> {
+                val module = cmd.payload["module"]
+                if (!module.isNullOrBlank()) {
+                    onScreenDirectorCommand?.invoke(module)
+                    _lastAckToast.value = "${cmd.sourceDeviceName} → $module"
+                    sendAck(cmd, true, "Switched to $module")
+                }
+            }
+
+            else -> Unit
+        }
+    }
+
+    private fun handleIncomingAck(raw: JsonObject) {
+        val inner = raw["payload"]?.jsonObject ?: raw
+        val ack = runCatching { json.decodeFromJsonElement<OrbitCommandAck>(inner) }.getOrNull() ?: return
+        if (ack.deviceKey != localDeviceKey) {
+            _lastAckToast.value = "${ack.deviceName}: ${ack.message}"
+        }
+    }
+
+    private suspend fun sendBroadcastCommand(cmd: OrbitRemoteCommand) {
+        val ch = realtimeChannel ?: return
+        runCatching {
+            val obj = json.encodeToJsonElement(cmd).jsonObject
+            ch.broadcast("cmd", obj)
+        }
+    }
+
+    private suspend fun sendAck(cmd: OrbitRemoteCommand, ok: Boolean, message: String) {
+        val ch = realtimeChannel ?: return
+        runCatching {
+            val ack = OrbitCommandAck(cmd.cmdId, localDeviceKey, localDisplayName, ok, message)
+            ch.broadcast("ack", json.encodeToJsonElement(ack).jsonObject)
+        }
+    }
+
+    @Serializable
+    private data class DeviceUpsertRow(
+        @SerialName("user_id") val userId: String,
+        @SerialName("device_key") val deviceKey: String,
+        @SerialName("display_name") val displayName: String,
+        val platform: String,
+        @SerialName("form_factor") val formFactor: String,
+        val capabilities: OrbitDeviceCapabilities,
+        @SerialName("last_battery_pct") val lastBatteryPct: Int?,
+        @SerialName("last_battery_state") val lastBatteryState: String,
+        @SerialName("last_state") val lastState: String,
+        @SerialName("last_active_module") val lastActiveModule: String,
+        @SerialName("last_seen_at") val lastSeenAt: String,
+        @SerialName("is_active") val isActive: Boolean = true
+    )
+
+    @Serializable
+    private data class DropInsertRow(
+        @SerialName("user_id") val userId: String,
+        @SerialName("source_device_key") val sourceDeviceKey: String,
+        @SerialName("source_device_name") val sourceDeviceName: String,
+        @SerialName("target_device_key") val targetDeviceKey: String?,
+        @SerialName("drop_type") val dropType: String,
+        val title: String?,
+        val url: String?,
+        @SerialName("content_text") val contentText: String?
+    )
+
+    private suspend fun upsertLocalDeviceRecord(userId: String, force: Boolean) {
+        val sig = "${localState.wireValue}-${localBatteryPct ?: -1}-${localBatteryState.wireValue}-$localActiveModule"
+        val now = System.currentTimeMillis()
+        if (!force && (now - lastDbUpsertMs) < 300_000L && sig == lastDbSig) return
+        lastDbUpsertMs = now
+        lastDbSig = sig
+
+        val row = DeviceUpsertRow(
+            userId = userId,
+            deviceKey = localDeviceKey,
+            displayName = localDisplayName,
+            platform = OrbitDevicePlatform.ANDROID.wireValue,
+            formFactor = localFormFactor.wireValue,
+            capabilities = localCapabilities,
+            lastBatteryPct = localBatteryPct,
+            lastBatteryState = localBatteryState.wireValue,
+            lastState = localState.wireValue,
+            lastActiveModule = localActiveModule,
+            lastSeenAt = Instant.now().toString()
+        )
+        runCatching {
+            clientManager.client.postgrest["orbit_devices"].upsert(row) {
+                onConflict = "user_id,device_key"
+            }
+        }
+    }
+
+    private suspend fun fetchDurableFleetAndDrops(userId: String) {
+        runCatching {
+            val fetched = clientManager.client.postgrest["orbit_devices"].select {
+                filter {
+                    eq("user_id", userId)
+                    eq("is_active", true)
+                }
+                order("last_seen_at", Order.DESCENDING)
+            }.decodeList<OrbitDeviceRecord>()
+            dbRecords = fetched
+            rebuildMergedDevices()
+        }
+
+        runCatching {
+            val nowIso = Instant.now().toString()
+            val fetchedDrops = clientManager.client.postgrest["orbit_drops"].select {
+                filter {
+                    eq("user_id", userId)
+                    eq("is_consumed", false)
+                    gt("expires_at", nowIso)
+                }
+                order("created_at", Order.DESCENDING)
+                limit(20)
+            }.decodeList<OrbitDropItem>()
+
+            fetchedDrops.filter { drop ->
+                drop.sourceDeviceKey != localDeviceKey &&
+                    (drop.targetDeviceKey == null || drop.targetDeviceKey == "all" || drop.targetDeviceKey == localDeviceKey)
+            }.reversed().forEach { prependUniqueDrop(it) }
+        }
+    }
+
+    private suspend fun insertDurableDrop(
+        targetDeviceKey: String?,
+        dropType: OrbitDropType,
+        title: String?,
+        url: String?,
+        contentText: String?
+    ) {
+        val uid = activeUserId ?: return
+        val row = DropInsertRow(
+            userId = uid,
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = if (targetDeviceKey == "all") null else targetDeviceKey,
+            dropType = dropType.wireValue,
+            title = title,
+            url = url,
+            contentText = contentText
+        )
+        runCatching {
+            clientManager.client.postgrest["orbit_drops"].insert(row)
+        }
+    }
+
+    private suspend fun setupDropsRealtime(userId: String) {
+        if (dropsChannel != null) return
+        runCatching {
+            val ch = clientManager.client.channel("orbit_drops_$userId")
+            val changes = ch.postgresChangeFlow<PostgresAction>(schema = "public") {
+                table = "orbit_drops"
+            }
+            channelJobs += scope.launch {
+                changes.collect {
+                    fetchDurableFleetAndDrops(userId)
+                }
+            }
+            ch.subscribe(blockUntilSubscribed = false)
+            dropsChannel = ch
+        }
+    }
+
+    private fun rebuildMergedDevices() {
+        val merged = OrbitConstellationEngine.mergeFleet(dbRecords, livePresences, localDeviceKey)
+        _devices.value = merged
+        _activeHandoffCandidate.value = OrbitConstellationEngine.selectHandoffCandidate(merged, localDeviceKey)
+    }
+
+    private fun recordProcessedCmdId(cmdId: String) {
+        processedCmdSet.add(cmdId)
+        processedCmdOrder.addLast(cmdId)
+        if (processedCmdOrder.size > 100) {
+            val removed = processedCmdOrder.removeFirst()
+            processedCmdSet.remove(removed)
+        }
+    }
+
+    private fun prependUniqueDrop(item: OrbitDropItem) {
+        val current = _incomingDrops.value
+        if (current.none { it.id == item.id }) {
+            _incomingDrops.value = (listOf(item) + current).take(25)
+        }
+    }
+
+    private fun targetName(deviceKey: String): String {
+        return _devices.value.firstOrNull { it.deviceKey == deviceKey }?.displayName ?: "Device"
+    }
+}

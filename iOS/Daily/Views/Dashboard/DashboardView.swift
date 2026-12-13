@@ -10,6 +10,7 @@ public struct DashboardView: View {
     
     @State private var showingCustomizeSheet = false
     @State private var showingBriefingSheet = false
+    @State private var showingConstellationSheet = false
     
     private let forceSingleColumn: Bool
     private let onNavigateToWeather: () -> Void
@@ -61,7 +62,8 @@ public struct DashboardView: View {
                 HeaderGreetingView(
                     onAvatarTapped: onNavigateToSettings,
                     onCustomizeTapped: { showingCustomizeSheet = true },
-                    onBriefingTapped: { showingBriefingSheet = true }
+                    onBriefingTapped: { showingBriefingSheet = true },
+                    onConstellationTapped: { showingConstellationSheet = true }
                 )
                 
                 // Native Coalesced Row-Grid Architecture (100% 120 FPS ProMotion stability)
@@ -122,6 +124,18 @@ public struct DashboardView: View {
         }
         .sheet(isPresented: $showingBriefingSheet) {
             SmartBriefingOverlayView()
+        }
+        .sheet(isPresented: $showingConstellationSheet) {
+            ConstellationSheetView { tab in
+                switch tab {
+                case .prism: onNavigateToPrism()
+                case .cosmos: onNavigateToCosmos()
+                case .tagdos: onNavigateToTagdos()
+                case .health: onNavigateToHealth()
+                case .weather: onNavigateToWeather()
+                default: break
+                }
+            }
         }
         .onChange(of: briefingService.isBriefingPresented) { _, presented in
             if presented != showingBriefingSheet {

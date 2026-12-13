@@ -180,6 +180,25 @@
                         </Grid>
                     </Button>
 
+                    <!-- Orbit Constellation Quick Glance -->
+                    <Border Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="12" Padding="11,9">
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Grid.Column="0" Glyph="&#xE701;" FontFamily="Segoe Fluent Icons" FontSize="16" Foreground="#FF00E5FF" VerticalAlignment="Center"/>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                <TextBlock x:Name="GlanceConstellationTitle" Text="Constellation • 0 live" FontSize="12.5" FontWeight="SemiBold" Foreground="{ThemeResource AppFgColorBrush}"/>
+                                <TextBlock x:Name="GlanceConstellationSub" Text="Cross-device continuity &amp; veil" FontSize="10.5" Foreground="{ThemeResource AppFgMutedColorBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                            <Button Grid.Column="2" Click="GlanceConstellationVeilAll_Click" Background="#2400E5FF" BorderBrush="#4D00E5FF" BorderThickness="1" CornerRadius="10" Padding="8,4">
+                                <TextBlock x:Name="GlanceConstellationVeilLabel" Text="Veil All" FontSize="10.5" FontWeight="SemiBold" Foreground="#FF00E5FF"/>
+                            </Button>
+                        </Grid>
+                    </Border>
+
                     <!-- Prism Assisted Web Studio Quick Glance -->
                     <Button Click="PrismCard_Click"
                             AutomationProperties.Name="Open Prism Web Studio"

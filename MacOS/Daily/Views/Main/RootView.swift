@@ -4,7 +4,9 @@ import AppKit
 
 public struct RootView: View {
     @ObservedObject private var authService = AuthService.shared
+    @ObservedObject private var constellation = OrbitConstellationService.shared
     @State private var selectedTab: NavigationTab = .dashboard
+    @State private var isConstellationPopoverPresented: Bool = false
     @AppStorage("useDesktopSidebar") private var isSidebarVisible: Bool = false
     @AppStorage("useDualPaneWorkspace") private var isDualPaneEnabled: Bool = true
     @State private var isReadingArticleInNews: Bool = false
@@ -70,10 +72,18 @@ public struct RootView: View {
                         }
                         
                         // Main Workspace Area (Full-surface Observatory when Cosmos is active or Prism Full Research Split is toggled, otherwise Dual-Pane or Single-Column)
-                        if isDualPaneEnabled && selectedTab != .cosmos && !(selectedTab == .prism && isPrismFullResearchMode) {
-                            dualPaneWorkspaceView
-                        } else {
-                            singleColumnView
+                        ZStack(alignment: .top) {
+                            if isDualPaneEnabled && selectedTab != .cosmos && !(selectedTab == .prism && isPrismFullResearchMode) {
+                                dualPaneWorkspaceView
+                            } else {
+                                singleColumnView
+                            }
+
+                            ConstellationHandoffBanner { url, title in
+                                PrismStore.shared.requestOpenInPrism(url: url, title: title, openInNewTab: true)
+                                switchTab(.prism)
+                            }
+                            .padding(.top, 10)
                         }
                     }
                 }
@@ -106,6 +116,31 @@ public struct RootView: View {
                             .foregroundColor(isDualPaneEnabled ? ThemeColors.accentCyan : .white.opacity(0.85))
                     }
                     .help(isDualPaneEnabled ? "Switch to Single-Column Mode (⌘D)" : "Expand to Dual-Pane Co-Pilot Workspace (⌘D)")
+
+                    // Orbit Constellation Mesh Popover Button
+                    Button {
+                        NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+                        isConstellationPopoverPresented.toggle()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "dot.radiowaves.left.and.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(constellation.isConnected ? ThemeColors.accentCyan : .white.opacity(0.65))
+                            let onlineCount = constellation.devices.filter(\.isOnline).count
+                            if onlineCount > 0 {
+                                Text("\(onlineCount)")
+                                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                                    .foregroundColor(.white.opacity(0.9))
+                            }
+                        }
+                    }
+                    .help("Orbit Constellation (Fleet Presence & Continuity)")
+                    .popover(isPresented: $isConstellationPopoverPresented, arrowEdge: .bottom) {
+                        ConstellationPopoverView { tab in
+                            isConstellationPopoverPresented = false
+                            switchTab(tab)
+                        }
+                    }
                 }
             }
         }
@@ -229,6 +264,26 @@ public struct RootView: View {
                 }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .orbitConstellationNavigate)) { notification in
+            if let module = (notification.userInfo?["module"] as? String)?.lowercased() {
+                let mapped: NavigationTab? = switch module {
+                case "dashboard": .dashboard
+                case "finances", "money": .finances
+                case "tagdos", "notes": .tagdos
+                case "health": .health
+                case "habits": .habits
+                case "weather": .weather
+                case "cosmos": .cosmos
+                case "news": .news
+                case "prism": .prism
+                case "settings": .settings
+                default: nil
+                }
+                if let mapped {
+                    switchTab(mapped)
+                }
+            }
+        }
         .onReceive(TagdosStore.shared.$pendingNavigation) { target in
             if target != nil && selectedTab != .tagdos {
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
@@ -250,6 +305,11 @@ public struct RootView: View {
             if newTab != .prism {
                 isPrismFullResearchMode = false
             }
+            OrbitConstellationService.shared.updateLocalState(
+                activeModule: newTab.rawValue.lowercased(),
+                interactionOccurred: true
+            )
+            OrbitPresenceMonitor.shared.refreshTelemetry(interaction: true)
         }
         .environment(\.openURL, OpenURLAction { url in
             if selectedTab != .prism && selectedTab != .settings,

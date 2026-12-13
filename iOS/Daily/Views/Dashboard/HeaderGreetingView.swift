@@ -6,18 +6,22 @@ public struct HeaderGreetingView: View {
     @ObservedObject private var authService = AuthService.shared
     @ObservedObject private var settingsService = SettingsService.shared
     @ObservedObject private var briefingService = SmartBriefingService.shared
+    @ObservedObject private var constellation = OrbitConstellationService.shared
     private let onAvatarTapped: () -> Void
     private let onCustomizeTapped: (() -> Void)?
     private let onBriefingTapped: (() -> Void)?
+    private let onConstellationTapped: (() -> Void)?
     
     public init(
         onAvatarTapped: @escaping () -> Void = {},
         onCustomizeTapped: (() -> Void)? = nil,
-        onBriefingTapped: (() -> Void)? = nil
+        onBriefingTapped: (() -> Void)? = nil,
+        onConstellationTapped: (() -> Void)? = nil
     ) {
         self.onAvatarTapped = onAvatarTapped
         self.onCustomizeTapped = onCustomizeTapped
         self.onBriefingTapped = onBriefingTapped
+        self.onConstellationTapped = onConstellationTapped
     }
     
     private static let dateFormatter: DateFormatter = {
@@ -150,6 +154,49 @@ public struct HeaderGreetingView: View {
                 }
 
             HStack(spacing: 8) {
+                // Orbit Constellation Mesh Button
+                if let onConstellation = onConstellationTapped {
+                    Button {
+                        triggerHaptic()
+                        onConstellation()
+                    } label: {
+                        ZStack(alignment: .topTrailing) {
+                            Image(systemName: "dot.radiowaves.left.and.right")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(constellation.isConnected ? ThemeColors.accentCyan : .white.opacity(0.82))
+                                .frame(width: 40, height: 40)
+                                .background(
+                                    Circle()
+                                        .fill(Color(hex: "080F1E").opacity(0.72))
+                                        .overlay(Circle().fill(Color.white.opacity(0.08)))
+                                )
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(
+                                            LinearGradient(
+                                                colors: [Color.white.opacity(0.4), Color.white.opacity(0.1)],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            ),
+                                            lineWidth: 1
+                                        )
+                                )
+                                .shadow(color: Color.black.opacity(0.15), radius: 4, x: 0, y: 2)
+
+                            let onlineCount = constellation.devices.filter(\.isOnline).count
+                            if onlineCount > 0 {
+                                Text("\(onlineCount)")
+                                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                                    .foregroundColor(.black)
+                                    .frame(width: 15, height: 15)
+                                    .background(ThemeColors.accentCyan, in: Circle())
+                                    .offset(x: 2, y: -2)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 // Customize Dashboard Action Button
                 if let onCustomize = onCustomizeTapped {
                     Button {

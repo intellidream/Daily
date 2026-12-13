@@ -1,0 +1,94 @@
+<UserControl
+    x:Class="Daily_WinUI.Controls.ConstellationPanelControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <Border Width="360" MaxHeight="520"
+            Background="{ThemeResource CapsuleBackgroundBrush}"
+            BorderBrush="{ThemeResource CapsuleBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="16"
+            Padding="14">
+        <StackPanel Spacing="10">
+            <!-- Header -->
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <FontIcon Grid.Column="0" Glyph="&#xE701;" FontFamily="Segoe Fluent Icons" FontSize="15" Foreground="#FF00E5FF" Margin="0,0,8,0"/>
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="Orbit Constellation" FontSize="14" FontWeight="Bold" Foreground="{ThemeResource AppFgColorBrush}"/>
+                    <TextBlock x:Name="MeshStatusText" Text="Connecting to Mesh..." FontSize="11" Opacity="0.7" Foreground="{ThemeResource AppFgColorBrush}"/>
+                </StackPanel>
+                <Button Grid.Column="2" Click="RefreshBtn_Click" Background="#14FFFFFF" BorderThickness="0" CornerRadius="12" Padding="7,5" ToolTipService.ToolTip="Refresh Fleet &amp; Drops">
+                    <FontIcon Glyph="&#xE72C;" FontFamily="Segoe Fluent Icons" FontSize="11" Foreground="#FF00E5FF"/>
+                </Button>
+            </Grid>
+
+            <!-- Global Continuity Actions -->
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button x:Name="LoreenAllBtn" Click="LoreenAllBtn_Click" Background="#2400E5FF" BorderBrush="#4D00E5FF" BorderThickness="1" CornerRadius="14" Padding="10,5">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <FontIcon Glyph="&#xED1A;" FontFamily="Segoe Fluent Icons" FontSize="11" Foreground="#FF00E5FF"/>
+                        <TextBlock x:Name="LoreenAllLabel" Text="Loreen Veil All" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource AppFgColorBrush}"/>
+                    </StackPanel>
+                </Button>
+                <Button Click="DropClipboardBtn_Click" Background="#16FFFFFF" BorderBrush="#2AFFFFFF" BorderThickness="1" CornerRadius="14" Padding="10,5">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <FontIcon Glyph="&#xE77F;" FontFamily="Segoe Fluent Icons" FontSize="11" Foreground="{ThemeResource AppFgColorBrush}"/>
+                        <TextBlock Text="Drop Clipboard" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource AppFgColorBrush}"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="BeamTabBtn" Click="BeamTabBtn_Click" Visibility="Collapsed" Background="#223A82F6" BorderBrush="#4D3A82F6" BorderThickness="1" CornerRadius="14" Padding="10,5">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <FontIcon Glyph="&#xE724;" FontFamily="Segoe Fluent Icons" FontSize="11" Foreground="#FF60A5FA"/>
+                        <TextBlock Text="Beam Tab" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource AppFgColorBrush}"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+
+            <!-- Fleet List -->
+            <TextBlock Text="FLEET PRESENCE" FontSize="10" FontWeight="Bold" Opacity="0.55" Foreground="{ThemeResource AppFgColorBrush}"/>
+            <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="FleetListPanel" Spacing="6"/>
+            </ScrollViewer>
+
+            <!-- Target Screen Director -->
+            <Border x:Name="TargetDirectorCard" Visibility="Collapsed" Background="#12FFFFFF" CornerRadius="10" Padding="10">
+                <StackPanel Spacing="6">
+                    <TextBlock x:Name="TargetDirectorTitle" Text="DIRECT DEVICE" FontSize="10" FontWeight="Bold" Opacity="0.65" Foreground="{ThemeResource AppFgColorBrush}"/>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Button Tag="prism" Click="DirectModuleBtn_Click" Content="Prism" FontSize="11" Padding="8,4" CornerRadius="10"/>
+                        <Button Tag="cosmos" Click="DirectModuleBtn_Click" Content="Cosmos" FontSize="11" Padding="8,4" CornerRadius="10"/>
+                        <Button Tag="tagdos" Click="DirectModuleBtn_Click" Content="TagDoS" FontSize="11" Padding="8,4" CornerRadius="10"/>
+                        <Button Tag="health" Click="DirectModuleBtn_Click" Content="Health" FontSize="11" Padding="8,4" CornerRadius="10"/>
+                        <Button Click="ToggleTargetVeilBtn_Click" Content="Toggle Veil" FontSize="11" Padding="8,4" CornerRadius="10" Foreground="#FF00E5FF"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Incoming Drops -->
+            <StackPanel x:Name="IncomingDropsSection" Visibility="Collapsed" Spacing="6">
+                <TextBlock Text="INCOMING DROPS" FontSize="10" FontWeight="Bold" Opacity="0.55" Foreground="{ThemeResource AppFgColorBrush}"/>
+                <StackPanel x:Name="DropsListPanel" Spacing="5"/>
+            </StackPanel>
+
+            <!-- Quick Drop Composer -->
+            <Grid ColumnSpacing="6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="QuickDropInput" Grid.Column="0" PlaceholderText="Send quick note or URL..." CornerRadius="16" FontSize="12" KeyDown="QuickDropInput_KeyDown"/>
+                <Button Grid.Column="1" Click="SendQuickDropBtn_Click" Background="#2400E5FF" BorderThickness="0" CornerRadius="16" Padding="10,6">
+                    <FontIcon Glyph="&#xE724;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#FF00E5FF"/>
+                </Button>
+            </Grid>
+        </StackPanel>
+    </Border>
+</UserControl>

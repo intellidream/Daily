@@ -705,6 +705,8 @@ public partial class App : Application
 
         // Prism Assisted Web Studio Service
         services.AddSingleton<Daily_WinUI.Services.IPrismService, Daily_WinUI.Services.PrismService>();
+        services.AddSingleton<Daily_WinUI.Services.OrbitConstellationService>();
+        services.AddSingleton<Daily_WinUI.Services.IOrbitConstellationService>(sp => sp.GetRequiredService<Daily_WinUI.Services.OrbitConstellationService>());
         services.AddSingleton<Daily_WinUI.Services.NewsPerspectiveService>();
         
         // Calendar Service
@@ -863,6 +865,19 @@ public partial class App : Application
                 catch (Exception ex)
                 {
                     System.Diagnostics.Debug.WriteLine($"[App] Initial Prism sync failed: {ex.Message}");
+                }
+
+                try
+                {
+                    var constellationService = Services.GetService<Daily_WinUI.Services.IOrbitConstellationService>();
+                    if (constellationService != null)
+                    {
+                        await constellationService.StartAsync();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[App] Initial Constellation start failed: {ex.Message}");
                 }
 
                 try

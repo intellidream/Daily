@@ -1,0 +1,133 @@
+package com.intellidream.daily.model
+
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OrbitConstellationModelsTest {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    @Test
+    fun commandValidationGuardsTtlReplayAndSelfLoop() {
+        val nowMs = 1_765_660_000_000L
+        val localKey = "android-fold8"
+
+        val valid = OrbitRemoteCommand(
+            cmdId = "cmd-1",
+            sourceDeviceKey = "watchos-ultra2",
+            sourceDeviceName = "Apple Watch Ultra 2",
+            targetDeviceKey = "all",
+            action = OrbitRemoteAction.LOREEN_VEIL_SET,
+            payload = mapOf("enabled" to "true"),
+            issuedAtMs = nowMs - 1_000L,
+            ttlMs = 15_000L
+        )
+        assertTrue(OrbitConstellationEngine.shouldProcessCommand(valid, localKey, nowMs, emptySet()))
+        assertFalse(OrbitConstellationEngine.shouldProcessCommand(valid, localKey, nowMs, setOf("cmd-1")))
+
+        val stale = valid.copy(cmdId = "cmd-2", issuedAtMs = nowMs - 6_500L, ttlMs = 5_000L)
+        assertFalse(OrbitConstellationEngine.shouldProcessCommand(stale, localKey, nowMs, emptySet()))
+
+        val selfEcho = valid.copy(cmdId = "cmd-3", sourceDeviceKey = localKey)
+        assertFalse(OrbitConstellationEngine.shouldProcessCommand(selfEcho, localKey, nowMs, emptySet()))
+
+        val otherTarget = valid.copy(cmdId = "cmd-4", targetDeviceKey = "macos-mbp")
+        assertFalse(OrbitConstellationEngine.shouldProcessCommand(otherTarget, localKey, nowMs, emptySet()))
+    }
+
+    @Test
+    fun fleetMergeAndHandoffCandidateElection() {
+        val localKey = "android-fold8"
+        val dbRecords = listOf(
+            OrbitDeviceRecord(
+                id = "1",
+                userId = "user-1",
+                deviceKey = localKey,
+                displayName = "Galaxy Z Fold 8",
+                platform = OrbitDevicePlatform.ANDROID,
+                formFactor = OrbitDeviceFormFactor.FOLDABLE,
+                lastBatteryPct = 88,
+                lastBatteryState = OrbitBatteryState.UNPLUGGED,
+                lastState = OrbitActivityState.ACTIVE
+            ),
+            OrbitDeviceRecord(
+                id = "2",
+                userId = "user-1",
+                deviceKey = "windows-pc",
+                displayName = "Windows 11",
+                platform = OrbitDevicePlatform.WINDOWS,
+                formFactor = OrbitDeviceFormFactor.DESKTOP,
+                lastBatteryPct = 100,
+                lastBatteryState = OrbitBatteryState.FULL,
+                lastState = OrbitActivityState.OFFLINE
+            )
+        )
+
+        val livePresences = mapOf(
+            localKey to OrbitPresencePayload(
+                deviceKey = localKey,
+                displayName = "Galaxy Z Fold 8",
+                platform = OrbitDevicePlatform.ANDROID,
+                formFactor = OrbitDeviceFormFactor.FOLDABLE,
+                state = OrbitActivityState.ACTIVE,
+                batteryPct = 87,
+                lastInteractionMs = 1_765_660_010_000L
+            ),
+            "macos-mbp" to OrbitPresencePayload(
+                deviceKey = "macos-mbp",
+                displayName = "MacBook Pro",
+                platform = OrbitDevicePlatform.MACOS,
+                formFactor = OrbitDeviceFormFactor.DESKTOP,
+                state = OrbitActivityState.ACTIVE,
+                batteryPct = 80,
+                batteryState = OrbitBatteryState.CHARGING,
+                activeModule = "prism",
+                handoff = OrbitHandoffContext(
+                    type = "prism_tab",
+                    title = "Kotlin Multiplatform",
+                    url = "https://kotlinlang.org"
+                ),
+                lastInteractionMs = 1_765_660_020_000L
+            )
+        )
+
+        val fleet = OrbitConstellationEngine.mergeFleet(dbRecords, livePresences, localKey)
+        assertEquals(3, fleet.size)
+        assertEquals(localKey, fleet.first().deviceKey)
+        assertEquals(87, fleet.first().batteryPct)
+        assertEquals("windows-pc", fleet.last().deviceKey)
+        assertFalse(fleet.last().isOnline)
+
+        val candidate = OrbitConstellationEngine.selectHandoffCandidate(fleet, localKey)
+        assertEquals("macos-mbp", candidate?.deviceKey)
+        assertEquals("https://kotlinlang.org", candidate?.handoff?.url)
+    }
+
+    @Test
+    fun wireJsonRoundTrip() {
+        val payload = OrbitPresencePayload(
+            deviceKey = "wearos-pw5",
+            displayName = "Pixel Watch 5",
+            platform = OrbitDevicePlatform.WEAROS,
+            formFactor = OrbitDeviceFormFactor.WATCH,
+            state = OrbitActivityState.ACTIVE,
+            batteryPct = 76,
+            batteryState = OrbitBatteryState.UNPLUGGED,
+            activeModule = "constellation",
+            loreenVeil = true,
+            lastInteractionMs = 1_765_660_000_000L
+        )
+        val raw = json.encodeToString(payload)
+        assertTrue(raw.contains("\"device_key\":\"wearos-pw5\""))
+        assertTrue(raw.contains("\"loreen_veil\":true"))
+        val decoded = json.decodeFromString<OrbitPresencePayload>(raw)
+        assertEquals(payload, decoded)
+    }
+}

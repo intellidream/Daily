@@ -1,0 +1,613 @@
+package com.intellidream.daily.presentation.constellation
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.LaptopMac
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.PhoneIphone
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Watch
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.intellidream.daily.database.PrismRepository
+import com.intellidream.daily.designsystem.NavigationTab
+import com.intellidream.daily.designsystem.ThemeColors
+import com.intellidream.daily.model.AppSettings
+import com.intellidream.daily.model.OrbitActivityState
+import com.intellidream.daily.model.OrbitBatteryState
+import com.intellidream.daily.model.OrbitConstellationDevice
+import com.intellidream.daily.model.OrbitDevicePlatform
+import com.intellidream.daily.model.OrbitDropType
+import com.intellidream.daily.network.OrbitConstellationService
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ConstellationSheet(
+    constellationService: OrbitConstellationService,
+    prismRepository: PrismRepository,
+    settings: AppSettings,
+    onSelectTab: (NavigationTab) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val devices by constellationService.devices.collectAsStateWithLifecycle()
+    val drops by constellationService.incomingDrops.collectAsStateWithLifecycle()
+    val isConnected by constellationService.isConnected.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val isFoldable = LocalConfiguration.current.screenWidthDp >= 600
+
+    var selectedTargetKey by remember { mutableStateOf<String?>(null) }
+    var quickDropText by remember { mutableStateOf("") }
+    val selectedTarget = remember(devices, selectedTargetKey) {
+        devices.firstOrNull { it.deviceKey == selectedTargetKey && !it.isLocalDevice }
+    }
+    val activeTab = remember(prismRepository) { prismRepository.activeTab() }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color(0xFF0A1224),
+        contentColor = Color.White
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp, vertical = 8.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Devices,
+                    contentDescription = null,
+                    tint = ThemeColors.accentCyan,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Orbit Constellation",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = if (isConnected) "Mesh Live · ${devices.count { it.isOnline }} online" else "Connecting to Mesh...",
+                        fontSize = 11.5.sp,
+                        color = Color.White.copy(alpha = 0.65f)
+                    )
+                }
+                IconButton(onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    scope.launch { constellationService.refreshFleetAndDrops() }
+                }) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Refresh",
+                        tint = ThemeColors.accentCyan
+                    )
+                }
+            }
+
+            // Global Continuity Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val isVeiled = settings.loreenVeilEnabled
+                ActionChip(
+                    icon = if (isVeiled) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                    label = if (isVeiled) "Veil Active (All)" else "Loreen Veil All",
+                    accent = ThemeColors.accentCyan,
+                    highlighted = isVeiled
+                ) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    scope.launch { constellationService.broadcastLoreenVeilAll(!isVeiled) }
+                }
+
+                ActionChip(
+                    icon = Icons.Rounded.ContentPaste,
+                    label = "Drop Clipboard",
+                    accent = Color.White,
+                    highlighted = false
+                ) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                    if (clip.isNotEmpty()) {
+                        val isUrl = clip.startsWith("http://", true) || clip.startsWith("https://", true)
+                        scope.launch {
+                            constellationService.sendDrop(
+                                text = clip,
+                                url = if (isUrl) clip else null,
+                                title = if (isUrl) "Clipboard Link" else "Clipboard Text",
+                                type = if (isUrl) OrbitDropType.LINK else OrbitDropType.CLIPBOARD_TEXT,
+                                targetDeviceKey = selectedTargetKey
+                            )
+                        }
+                    }
+                }
+
+                if (activeTab != null && !activeTab.isPrivate && activeTab.url.isNotBlank() && activeTab.url != "about:blank") {
+                    ActionChip(
+                        icon = Icons.AutoMirrored.Rounded.Send,
+                        label = "Beam Tab",
+                        accent = ThemeColors.accentBlue,
+                        highlighted = true
+                    ) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        scope.launch {
+                            constellationService.beamPrism(
+                                url = activeTab.url,
+                                title = activeTab.title.ifBlank { activeTab.domain },
+                                targetDeviceKey = selectedTargetKey
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (isFoldable) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FleetSection(devices, selectedTargetKey) { key ->
+                            selectedTargetKey = if (selectedTargetKey == key) null else key
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TargetDeckSection(
+                            target = selectedTarget,
+                            onDirect = { module, key ->
+                                scope.launch { constellationService.sendScreenDirector(module, key) }
+                            },
+                            onToggleVeil = { key, enabled ->
+                                scope.launch { constellationService.toggleLoreenVeilOnDevice(key, enabled) }
+                            }
+                        )
+                        if (drops.isNotEmpty()) {
+                            DropsSection(drops, constellationService, prismRepository, onSelectTab, onDismiss)
+                        }
+                    }
+                }
+            } else {
+                FleetSection(devices, selectedTargetKey) { key ->
+                    selectedTargetKey = if (selectedTargetKey == key) null else key
+                }
+                if (selectedTarget != null) {
+                    TargetDeckSection(
+                        target = selectedTarget,
+                        onDirect = { module, key ->
+                            scope.launch { constellationService.sendScreenDirector(module, key) }
+                        },
+                        onToggleVeil = { key, enabled ->
+                            scope.launch { constellationService.toggleLoreenVeilOnDevice(key, enabled) }
+                        }
+                    )
+                }
+                if (drops.isNotEmpty()) {
+                    DropsSection(drops, constellationService, prismRepository, onSelectTab, onDismiss)
+                }
+            }
+
+            // Quick Drop Composer
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = quickDropText,
+                    onValueChange = { quickDropText = it },
+                    placeholder = { Text("Send quick note or URL...", fontSize = 13.sp, color = Color.White.copy(alpha = 0.45f)) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedBorderColor = ThemeColors.accentCyan,
+                        unfocusedBorderColor = Color.White.copy(alpha = 0.2f)
+                    ),
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = {
+                        val trimmed = quickDropText.trim()
+                        if (trimmed.isNotEmpty()) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            quickDropText = ""
+                            val isUrl = trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)
+                            scope.launch {
+                                constellationService.sendDrop(
+                                    text = trimmed,
+                                    url = if (isUrl) trimmed else null,
+                                    title = if (isUrl) "Shared Link" else "Quick Drop",
+                                    type = if (isUrl) OrbitDropType.LINK else OrbitDropType.QUICK_NOTE,
+                                    targetDeviceKey = selectedTargetKey
+                                )
+                            }
+                        }
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                        contentDescription = "Send Drop",
+                        tint = if (quickDropText.isBlank()) Color.White.copy(alpha = 0.35f) else ThemeColors.accentCyan
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun ActionChip(
+    icon: ImageVector,
+    label: String,
+    accent: Color,
+    highlighted: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (highlighted) accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.09f))
+            .border(1.dp, (if (highlighted) accent else Color.White).copy(alpha = 0.28f), CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
+        Text(text = label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun FleetSection(
+    devices: List<OrbitConstellationDevice>,
+    selectedTargetKey: String?,
+    onSelect: (String) -> Unit
+) {
+    Text(
+        text = "FLEET PRESENCE",
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.Bold,
+        color = Color.White.copy(alpha = 0.55f)
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        devices.forEach { device ->
+            val selected = selectedTargetKey == device.deviceKey
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (selected) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.06f))
+                    .border(
+                        1.dp,
+                        if (selected) ThemeColors.accentCyan.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.08f),
+                        RoundedCornerShape(14.dp)
+                    )
+                    .clickable(enabled = !device.isLocalDevice) { onSelect(device.deviceKey) }
+                    .padding(11.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.09f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = platformIcon(device.platform),
+                            contentDescription = null,
+                            tint = if (device.isOnline) Color.White else Color.White.copy(alpha = 0.45f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(x = 2.dp, y = 2.dp)
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(stateColor(device.state, device.isOnline))
+                            .border(1.5.dp, Color(0xFF0A1224), CircleShape)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = device.displayName,
+                            color = Color.White,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (device.isLocalDevice) {
+                            Text(
+                                text = "THIS",
+                                color = ThemeColors.accentCyan,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(ThemeColors.accentCyan.copy(alpha = 0.16f))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                        if (device.loreenVeil) {
+                            Icon(
+                                imageVector = Icons.Rounded.VisibilityOff,
+                                contentDescription = "Loreen Veil Active",
+                                tint = ThemeColors.accentCyan,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                    }
+
+                    val sub = buildString {
+                        append(if (device.isOnline) device.state.displayLabel else "Offline")
+                        if (device.isOnline && !device.activeModule.isNullOrBlank()) {
+                            append(" · ${device.activeModule!!.replaceFirstChar { it.uppercase() }}")
+                        }
+                        device.handoff?.let { append(" · ${it.title}") }
+                    }
+                    Text(
+                        text = sub,
+                        color = if (device.isOnline) Color.White.copy(alpha = 0.7f) else Color.Gray,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                device.batteryPct?.let { pct ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (device.batteryState == OrbitBatteryState.CHARGING) {
+                            Icon(
+                                imageVector = Icons.Rounded.Bolt,
+                                contentDescription = null,
+                                tint = Color(0xFF00E676),
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                        Text(
+                            text = "$pct%",
+                            color = if (pct <= 15) Color(0xFFFF453A) else Color.White.copy(alpha = 0.8f),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TargetDeckSection(
+    target: OrbitConstellationDevice?,
+    onDirect: (String, String) -> Unit,
+    onToggleVeil: (String, Boolean) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (target == null) {
+            Text("CONTINUITY DECK", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.55f))
+            Text(
+                text = "Tap any remote device to direct its screen or toggle Loreen Veil.",
+                fontSize = 12.sp,
+                color = Color.White.copy(alpha = 0.65f)
+            )
+        } else {
+            Text(
+                text = "DIRECT ${target.displayName.uppercase()}",
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White.copy(alpha = 0.55f)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf("prism" to "Prism", "cosmos" to "Cosmos", "tagdos" to "TagDoS", "health" to "Health").forEach { (mod, label) ->
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.1f))
+                            .clickable { onDirect(mod, target.deviceKey) }
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    ) {
+                        Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(ThemeColors.accentCyan.copy(alpha = 0.16f))
+                        .clickable { onToggleVeil(target.deviceKey, !target.loreenVeil) }
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = if (target.loreenVeil) "Unveil" else "Veil",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ThemeColors.accentCyan
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DropsSection(
+    drops: List<com.intellidream.daily.model.OrbitDropItem>,
+    constellationService: OrbitConstellationService,
+    prismRepository: PrismRepository,
+    onSelectTab: (NavigationTab) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    Text("INCOMING DROPS", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.55f))
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        drops.take(4).forEach { drop ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.07f))
+                    .padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${drop.dropType.displayLabel} · ${drop.sourceDeviceName}",
+                        color = ThemeColors.accentCyan,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = drop.title ?: drop.contentText ?: drop.url ?: "",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (!drop.url.isNullOrBlank()) {
+                    Text(
+                        text = "Open",
+                        color = ThemeColors.accentBlue,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clickable {
+                                prismRepository.requestOpenUrlInPrism(drop.url!!, drop.title, openInNewTab = true)
+                                onSelectTab(NavigationTab.Prism)
+                                scope.launch { constellationService.consumeDrop(drop) }
+                                onDismiss()
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                } else if (!drop.contentText.isNullOrBlank()) {
+                    IconButton(onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("Orbit Drop", drop.contentText))
+                        scope.launch { constellationService.consumeDrop(drop) }
+                    }) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = ThemeColors.accentCyan, modifier = Modifier.size(16.dp))
+                    }
+                }
+                IconButton(onClick = { scope.launch { constellationService.consumeDrop(drop) } }) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+    }
+}
+
+private fun platformIcon(platform: OrbitDevicePlatform): ImageVector = when (platform) {
+    OrbitDevicePlatform.IOS -> Icons.Rounded.PhoneIphone
+    OrbitDevicePlatform.ANDROID -> Icons.Rounded.PhoneAndroid
+    OrbitDevicePlatform.MACOS -> Icons.Rounded.LaptopMac
+    OrbitDevicePlatform.WINDOWS -> Icons.Rounded.Devices
+    OrbitDevicePlatform.WATCHOS, OrbitDevicePlatform.WEAROS -> Icons.Rounded.Watch
+}
+
+private fun stateColor(state: OrbitActivityState, online: Boolean): Color {
+    if (!online) return Color.Gray
+    return when (state) {
+        OrbitActivityState.ACTIVE -> Color(0xFF00E676)
+        OrbitActivityState.IDLE -> Color(0xFFFF9F0A)
+        OrbitActivityState.LOCKED -> Color(0xFFFFD60A)
+        OrbitActivityState.BACKGROUND -> ThemeColors.accentCyan
+        OrbitActivityState.OFFLINE -> Color.Gray
+    }
+}

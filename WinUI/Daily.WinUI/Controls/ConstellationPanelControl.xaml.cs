@@ -1,0 +1,338 @@
+using System;
+using System.Linq;
+using Daily.Models;
+using Daily_WinUI.Services;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.System;
+using Windows.UI;
+
+namespace Daily_WinUI.Controls;
+
+public sealed partial class ConstellationPanelControl : UserControl
+{
+    private IOrbitConstellationService? _constellation;
+    private IPrismService? _prismService;
+    private string? _selectedTargetKey;
+
+    public event Action<string, string?>? OpenPrismUrlRequested;
+
+    public ConstellationPanelControl()
+    {
+        InitializeComponent();
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        _constellation = App.Current?.Services?.GetService<IOrbitConstellationService>();
+        _prismService = App.Current?.Services?.GetService<IPrismService>();
+        if (_constellation != null)
+        {
+            _constellation.StateChanged -= OnConstellationStateChanged;
+            _constellation.StateChanged += OnConstellationStateChanged;
+        }
+        RefreshUI();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (_constellation != null)
+        {
+            _constellation.StateChanged -= OnConstellationStateChanged;
+        }
+    }
+
+    private void OnConstellationStateChanged()
+    {
+        DispatcherQueue?.TryEnqueue(RefreshUI);
+    }
+
+    public void RefreshUI()
+    {
+        if (_constellation == null) return;
+
+        int onlineCount = _constellation.Devices.Count(d => d.IsOnline);
+        MeshStatusText.Text = _constellation.IsConnected
+            ? $"Mesh Live · {onlineCount} online"
+            : "Connecting to Mesh...";
+
+        var settings = SettingsService.Load();
+        LoreenAllLabel.Text = (settings.LoreenVeilUnlocked && settings.LoreenVeilEnabled)
+            ? "Veil Active (All)"
+            : "Loreen Veil All";
+
+        var activeTab = _prismService?.ActiveTab;
+        bool hasBeamableTab = activeTab != null && !activeTab.IsPrivate && !string.IsNullOrWhiteSpace(activeTab.Url) && activeTab.Url != "about:blank";
+        BeamTabBtn.Visibility = hasBeamableTab ? Visibility.Visible : Visibility.Collapsed;
+
+        // Fleet list
+        FleetListPanel.Children.Clear();
+        foreach (var dev in _constellation.Devices)
+        {
+            bool isSelected = string.Equals(_selectedTargetKey, dev.DeviceKey, StringComparison.OrdinalIgnoreCase);
+            var border = new Border
+            {
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(9),
+                Background = new SolidColorBrush(isSelected ? Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF)),
+                BorderBrush = new SolidColorBrush(isSelected ? Color.FromArgb(0x88, 0x00, 0xE5, 0xFF) : Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF)),
+                BorderThickness = new Thickness(1)
+            };
+
+            var row = new Grid { ColumnSpacing = 8 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var icon = new FontIcon
+            {
+                Glyph = dev.Platform.FluentGlyph(),
+                FontFamily = new FontFamily("Segoe Fluent Icons"),
+                FontSize = 15,
+                Foreground = new SolidColorBrush(dev.IsOnline ? Colors.White : Color.FromArgb(0x70, 0xFF, 0xFF, 0xFF)),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(icon, 0);
+            row.Children.Add(icon);
+
+            var info = new StackPanel { Spacing = 1 };
+            var nameText = new TextBlock
+            {
+                Text = dev.IsLocalDevice ? $"{dev.DisplayName} (This)" : dev.DisplayName,
+                FontSize = 12,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(Colors.White),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            string sub = dev.IsOnline ? dev.State.DisplayLabel() : "Offline";
+            if (dev.IsOnline && !string.IsNullOrWhiteSpace(dev.ActiveModule)) sub += $" · {dev.ActiveModule}";
+            if (dev.Handoff != null) sub += $" · {dev.Handoff.Title}";
+            var subText = new TextBlock
+            {
+                Text = sub,
+                FontSize = 10.5,
+                Foreground = new SolidColorBrush(dev.IsOnline ? Color.FromArgb(0xAA, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x80, 0x8E, 0x8E, 0x93)),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            info.Children.Add(nameText);
+            info.Children.Add(subText);
+            Grid.SetColumn(info, 1);
+            row.Children.Add(info);
+
+            if (dev.BatteryPct.HasValue)
+            {
+                var batText = new TextBlock
+                {
+                    Text = dev.BatteryState == OrbitBatteryState.Charging ? $"⚡{dev.BatteryPct}%" : $"{dev.BatteryPct}%",
+                    FontSize = 11,
+                    FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                    Foreground = new SolidColorBrush(dev.BatteryPct <= 15 ? Color.FromArgb(0xFF, 0xFF, 0x45, 0x3A) : Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF)),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                Grid.SetColumn(batText, 2);
+                row.Children.Add(batText);
+            }
+
+            border.Child = row;
+            if (!dev.IsLocalDevice)
+            {
+                string key = dev.DeviceKey;
+                border.Tapped += (_, _) =>
+                {
+                    _selectedTargetKey = string.Equals(_selectedTargetKey, key, StringComparison.OrdinalIgnoreCase) ? null : key;
+                    RefreshUI();
+                };
+            }
+            FleetListPanel.Children.Add(border);
+        }
+
+        // Target Director Card
+        var target = _constellation.Devices.FirstOrDefault(d => string.Equals(d.DeviceKey, _selectedTargetKey, StringComparison.OrdinalIgnoreCase) && !d.IsLocalDevice);
+        if (target != null)
+        {
+            TargetDirectorCard.Visibility = Visibility.Visible;
+            TargetDirectorTitle.Text = $"DIRECT {target.DisplayName.ToUpperInvariant()}";
+        }
+        else
+        {
+            TargetDirectorCard.Visibility = Visibility.Collapsed;
+        }
+
+        // Drops
+        DropsListPanel.Children.Clear();
+        if (_constellation.IncomingDrops.Count > 0)
+        {
+            IncomingDropsSection.Visibility = Visibility.Visible;
+            foreach (var drop in _constellation.IncomingDrops.Take(3))
+            {
+                var dropGrid = new Grid { ColumnSpacing = 6 };
+                dropGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                dropGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                dropGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                var textStack = new StackPanel();
+                textStack.Children.Add(new TextBlock
+                {
+                    Text = $"{drop.DisplayTypeLabel} · {drop.SourceDeviceName}",
+                    FontSize = 10,
+                    FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                    Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0x00, 0xE5, 0xFF))
+                });
+                textStack.Children.Add(new TextBlock
+                {
+                    Text = drop.Title ?? drop.ContentText ?? drop.Url ?? string.Empty,
+                    FontSize = 11.5,
+                    Foreground = new SolidColorBrush(Colors.White),
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+                Grid.SetColumn(textStack, 0);
+                dropGrid.Children.Add(textStack);
+
+                if (!string.IsNullOrWhiteSpace(drop.Url))
+                {
+                    var openBtn = new Button { Content = "Open", FontSize = 10.5, Padding = new Thickness(8, 3, 8, 3), CornerRadius = new CornerRadius(10) };
+                    openBtn.Click += async (_, _) =>
+                    {
+                        OpenPrismUrlRequested?.Invoke(drop.Url!, drop.Title);
+                        if (_constellation != null) await _constellation.ConsumeDropAsync(drop);
+                    };
+                    Grid.SetColumn(openBtn, 1);
+                    dropGrid.Children.Add(openBtn);
+                }
+                else if (!string.IsNullOrWhiteSpace(drop.ContentText))
+                {
+                    var copyBtn = new Button { Content = "Copy", FontSize = 10.5, Padding = new Thickness(8, 3, 8, 3), CornerRadius = new CornerRadius(10) };
+                    copyBtn.Click += async (_, _) =>
+                    {
+                        var dp = new DataPackage();
+                        dp.SetText(drop.ContentText);
+                        Clipboard.SetContent(dp);
+                        if (_constellation != null) await _constellation.ConsumeDropAsync(drop);
+                    };
+                    Grid.SetColumn(copyBtn, 1);
+                    dropGrid.Children.Add(copyBtn);
+                }
+
+                var closeBtn = new Button { Content = "✕", FontSize = 10, Padding = new Thickness(6, 3, 6, 3), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0) };
+                closeBtn.Click += async (_, _) =>
+                {
+                    if (_constellation != null) await _constellation.ConsumeDropAsync(drop);
+                };
+                Grid.SetColumn(closeBtn, 2);
+                dropGrid.Children.Add(closeBtn);
+
+                DropsListPanel.Children.Add(new Border
+                {
+                    Background = new SolidColorBrush(Color.FromArgb(0x12, 0xFF, 0xFF, 0xFF)),
+                    CornerRadius = new CornerRadius(8),
+                    Padding = new Thickness(8),
+                    Child = dropGrid
+                });
+            }
+        }
+        else
+        {
+            IncomingDropsSection.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void RefreshBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_constellation != null) _ = _constellation.RefreshFleetAndDropsAsync();
+    }
+
+    private void LoreenAllBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_constellation == null) return;
+        var s = SettingsService.Load();
+        bool next = !(s.LoreenVeilUnlocked && s.LoreenVeilEnabled);
+        _ = _constellation.BroadcastLoreenVeilAllAsync(next);
+    }
+
+    private async void DropClipboardBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_constellation == null) return;
+        try
+        {
+            var view = Clipboard.GetContent();
+            if (view.Contains(StandardDataFormats.Text))
+            {
+                string clip = (await view.GetTextAsync()).Trim();
+                if (!string.IsNullOrWhiteSpace(clip))
+                {
+                    bool isUrl = clip.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                                 || clip.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+                    await _constellation.SendDropAsync(
+                        text: clip,
+                        url: isUrl ? clip : null,
+                        title: isUrl ? "Clipboard Link" : "Clipboard Text",
+                        dropType: isUrl ? "link" : "clipboard_text",
+                        targetDeviceKey: _selectedTargetKey);
+                }
+            }
+        }
+        catch { }
+    }
+
+    private void BeamTabBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_constellation == null || _prismService?.ActiveTab == null) return;
+        var tab = _prismService.ActiveTab;
+        if (!tab.IsPrivate && !string.IsNullOrWhiteSpace(tab.Url))
+        {
+            _ = _constellation.BeamPrismAsync(tab.Url, string.IsNullOrWhiteSpace(tab.Title) ? tab.Domain : tab.Title, _selectedTargetKey);
+        }
+    }
+
+    private void DirectModuleBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_constellation == null || string.IsNullOrWhiteSpace(_selectedTargetKey)) return;
+        if (sender is Button btn && btn.Tag is string mod)
+        {
+            _ = _constellation.SendScreenDirectorAsync(mod, _selectedTargetKey);
+        }
+    }
+
+    private void ToggleTargetVeilBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_constellation == null || string.IsNullOrWhiteSpace(_selectedTargetKey)) return;
+        var dev = _constellation.Devices.FirstOrDefault(d => d.DeviceKey == _selectedTargetKey);
+        if (dev != null)
+        {
+            _ = _constellation.ToggleLoreenVeilOnDeviceAsync(dev.DeviceKey, !dev.LoreenVeil);
+        }
+    }
+
+    private void QuickDropInput_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            SendQuickDrop();
+        }
+    }
+
+    private void SendQuickDropBtn_Click(object sender, RoutedEventArgs e) => SendQuickDrop();
+
+    private void SendQuickDrop()
+    {
+        if (_constellation == null) return;
+        string text = QuickDropInput.Text.Trim();
+        if (string.IsNullOrWhiteSpace(text)) return;
+        QuickDropInput.Text = string.Empty;
+        bool isUrl = text.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                     || text.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+        _ = _constellation.SendDropAsync(
+            text: text,
+            url: isUrl ? text : null,
+            title: isUrl ? "Shared Link" : "Quick Drop",
+            dropType: isUrl ? "link" : "quick_note",
+            targetDeviceKey: _selectedTargetKey);
+    }
+}

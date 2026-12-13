@@ -235,6 +235,23 @@
                     <FontIcon Glyph="&#xE82F;" FontFamily="Segoe Fluent Icons" FontSize="13"/>
                 </Button>
 
+                <!-- Orbit Constellation Mesh -->
+                <Button x:Name="TitleBarConstellationButton"
+                        Background="Transparent" BorderThickness="0"
+                        CornerRadius="0" Padding="10,0"
+                        VerticalAlignment="Stretch"
+                        ToolTipService.ToolTip="Orbit Constellation (Fleet Presence &amp; Continuity)">
+                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <FontIcon x:Name="TitleBarConstellationIcon" Glyph="&#xE701;" FontFamily="Segoe Fluent Icons" FontSize="13" Foreground="#FF00E5FF"/>
+                        <TextBlock x:Name="TitleBarConstellationCount" Text="" FontSize="10" FontWeight="Bold" Foreground="#FF00E5FF" VerticalAlignment="Center" Visibility="Collapsed"/>
+                    </StackPanel>
+                    <Button.Flyout>
+                        <Flyout>
+                            <controls:ConstellationPanelControl x:Name="TitleBarConstellationPanel" OpenPrismUrlRequested="ConstellationPanel_OpenPrismUrlRequested"/>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+
                 <!-- User account -->
                 <Button x:Name="TitleBarAccountButton"
                         Background="Transparent" BorderThickness="0"
@@ -322,9 +339,28 @@
                                          CollapseRequested="OnSidebarCollapseRequested"
                                          SettingsRequested="OnSidebarSettingsRequested" />
 
-            <!-- Central Content Area -->
+                <!-- Central Content Area -->
             <Grid Grid.Column="1">
                 <Frame x:Name="RootFrame" x:FieldModifier="public" Opacity="0.0" />
+
+                <!-- Orbit Constellation Handoff / Toast Pill -->
+                <Button x:Name="ConstellationHandoffPill"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Top"
+                        Margin="0,10,0,0"
+                        Canvas.ZIndex="1001"
+                        Visibility="Collapsed"
+                        Click="ConstellationHandoffPill_Click"
+                        Background="#CC0A1224"
+                        BorderBrush="#6600E5FF"
+                        BorderThickness="1"
+                        CornerRadius="16"
+                        Padding="12,6">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE701;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#FF00E5FF"/>
+                        <TextBlock x:Name="ConstellationHandoffText" Text="" FontSize="11.5" FontWeight="SemiBold" Foreground="White" MaxWidth="280" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                </Button>
 
                 <!-- Floating Liquid Glass Navigation Capsule (Docked at bottom) -->
                 <controls:FloatingGlassCapsule x:Name="NavCapsule"

@@ -51,6 +51,10 @@ class DailyApp : Application() {
         private set
     lateinit var prismRepository: com.intellidream.daily.database.PrismRepository
         private set
+    lateinit var orbitConstellationService: com.intellidream.daily.network.OrbitConstellationService
+        private set
+    lateinit var androidPresenceMonitor: com.intellidream.daily.presentation.constellation.AndroidPresenceMonitor
+        private set
 
     private val appScope = CoroutineScope(Dispatchers.IO)
 
@@ -208,6 +212,14 @@ class DailyApp : Application() {
         }
         prismRemoteService = com.intellidream.daily.network.PrismRemoteService()
         prismRepository = com.intellidream.daily.database.PrismRepository(this, dailyDatabase.prismDao())
+        orbitConstellationService = com.intellidream.daily.network.OrbitConstellationService(this)
+        androidPresenceMonitor = com.intellidream.daily.presentation.constellation.AndroidPresenceMonitor(
+            context = this,
+            constellationService = orbitConstellationService,
+            settingsRepository = settingsRepository,
+            prismRepository = prismRepository
+        )
+        androidPresenceMonitor.configureIfNeeded()
         prismRepository.syncHandler = object : com.intellidream.daily.database.PrismSyncHandler {
             override suspend fun fetchClipsDelta(userId: String, watermarkIso: String?) =
                 prismRemoteService.fetchClipsDelta(userId, watermarkIso)
@@ -293,6 +305,8 @@ class DailyApp : Application() {
                         smartLedgerRepository.setUserId(uid)
                         tagdosRepository.currentUserId = uid
                         tagdosRepository.syncWithSupabase(uid)
+                        orbitConstellationService.start()
+                        androidPresenceMonitor.refreshTelemetry(interaction = false)
                     }
                 }
             }

@@ -1,0 +1,117 @@
+package com.intellidream.daily.presentation.constellation
+
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.Build
+import com.intellidream.daily.database.PrismRepository
+import com.intellidream.daily.database.SettingsRepository
+import com.intellidream.daily.model.OrbitActivityState
+import com.intellidream.daily.model.OrbitBatteryState
+import com.intellidream.daily.model.OrbitDeviceFormFactor
+import com.intellidream.daily.model.OrbitHandoffContext
+import com.intellidream.daily.network.OrbitConstellationService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+class AndroidPresenceMonitor(
+    private val context: Context,
+    private val constellationService: OrbitConstellationService,
+    private val settingsRepository: SettingsRepository,
+    private val prismRepository: PrismRepository
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var isConfigured = false
+
+    fun configureIfNeeded(isFoldable: Boolean = false) {
+        if (isConfigured) return
+        isConfigured = true
+
+        val modelName = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android"
+        val brand = Build.MANUFACTURER?.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() } ?: ""
+        val displayName = if (brand.isNotEmpty() && !modelName.startsWith(brand, ignoreCase = true)) {
+            "$brand $modelName"
+        } else {
+            modelName
+        }
+
+        constellationService.configure(
+            displayName = displayName,
+            formFactor = if (isFoldable) OrbitDeviceFormFactor.FOLDABLE else OrbitDeviceFormFactor.PHONE
+        )
+
+        constellationService.onLoreenVeilCommand = { enabled ->
+            val current = settingsRepository.getLatest()
+            if (current.loreenVeilUnlocked) {
+                settingsRepository.updateSettings { it.copy(loreenVeilEnabled = enabled) }
+                true
+            } else {
+                false
+            }
+        }
+    }
+
+    fun onForegroundStarted(isFoldable: Boolean = false) {
+        configureIfNeeded(isFoldable)
+        scope.launch {
+            constellationService.start()
+            refreshTelemetry(interaction = true)
+        }
+    }
+
+    fun onBackgroundStopped() {
+        constellationService.updateLocalState(
+            state = OrbitActivityState.BACKGROUND,
+            interactionOccurred = false
+        )
+        scope.launch {
+            constellationService.stop()
+        }
+    }
+
+    fun refreshTelemetry(interaction: Boolean = false, activeModule: String? = null) {
+        val (pct, batState) = readBattery()
+        val tab = prismRepository.activeTab()
+        val handoff = if (tab != null && !tab.isPrivate && tab.url.isNotBlank() && tab.url != "about:blank") {
+            OrbitHandoffContext(
+                type = "prism_tab",
+                title = tab.title.ifBlank { tab.domain },
+                url = tab.url
+            )
+        } else {
+            null
+        }
+        val veilActive = settingsRepository.settings.value.isLoreenVeilActiveForTagdos
+
+        constellationService.updateLocalState(
+            state = OrbitActivityState.ACTIVE,
+            batteryPct = pct,
+            batteryState = batState,
+            activeModule = activeModule,
+            handoff = handoff,
+            clearHandoff = handoff == null,
+            loreenVeil = veilActive,
+            interactionOccurred = interaction
+        )
+    }
+
+    private fun readBattery(): Pair<Int?, OrbitBatteryState> {
+        val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            ?: return Pair(null, OrbitBatteryState.UNKNOWN)
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        val pct = if (level >= 0 && scale > 0) ((level * 100f) / scale).toInt() else null
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val batState = when (status) {
+            BatteryManager.BATTERY_STATUS_CHARGING -> OrbitBatteryState.CHARGING
+            BatteryManager.BATTERY_STATUS_FULL -> OrbitBatteryState.FULL
+            BatteryManager.BATTERY_STATUS_DISCHARGING,
+            BatteryManager.BATTERY_STATUS_NOT_CHARGING -> OrbitBatteryState.UNPLUGGED
+            else -> OrbitBatteryState.UNKNOWN
+        }
+        return Pair(pct, batState)
+    }
+}

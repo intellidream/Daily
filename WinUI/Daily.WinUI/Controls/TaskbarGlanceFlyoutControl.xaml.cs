@@ -28,6 +28,7 @@ namespace Daily_WinUI.Controls
         private IHealthHubService? _healthHubService;
         private ISettingsService? _settingsService;
         private IRefreshService? _refreshService;
+        private IOrbitConstellationService? _constellationService;
         private DispatcherTimer? _liveRefreshTimer;
         private bool _eventsSubscribed = false;
         private DateTime _lastRemoteSyncUtc = DateTime.MinValue;
@@ -55,12 +56,17 @@ namespace Daily_WinUI.Controls
             Daily_WinUI.Services.SettingsService.SettingsChanged -= OnLoreenSettingsChanged;
             Daily_WinUI.Services.SettingsService.SettingsChanged += OnLoreenSettingsChanged;
             UpdateLoreenGlanceButton(Daily_WinUI.Services.SettingsService.Load());
+            UpdateGlanceConstellationSummary();
             _ = LoadTelemetryAsync(forceRemoteHealth: true);
         }
 
         private void TaskbarGlanceFlyoutControl_Unloaded(object sender, RoutedEventArgs e)
         {
             Daily_WinUI.Services.SettingsService.SettingsChanged -= OnLoreenSettingsChanged;
+            if (_constellationService != null)
+            {
+                _constellationService.StateChanged -= OnGlanceConstellationStateChanged;
+            }
         }
 
         private void OnLoreenSettingsChanged(Daily_WinUI.Services.AppSettings updated)
@@ -91,6 +97,37 @@ namespace Daily_WinUI.Controls
             UpdateLoreenGlanceButton(s);
         }
 
+        private void OnGlanceConstellationStateChanged()
+        {
+            DispatcherQueue?.TryEnqueue(UpdateGlanceConstellationSummary);
+        }
+
+        private void UpdateGlanceConstellationSummary()
+        {
+            if (GlanceConstellationTitle == null || GlanceConstellationSub == null || GlanceConstellationVeilLabel == null) return;
+            var s = Daily_WinUI.Services.SettingsService.Load();
+            GlanceConstellationVeilLabel.Text = (s.LoreenVeilUnlocked && s.LoreenVeilEnabled) ? "Unveil All" : "Veil All";
+            if (_constellationService == null)
+            {
+                GlanceConstellationTitle.Text = "Constellation • Offline";
+                return;
+            }
+            int online = System.Linq.Enumerable.Count(_constellationService.Devices, d => d.IsOnline);
+            GlanceConstellationTitle.Text = $"Constellation • {online} live";
+            var remote = System.Linq.Enumerable.FirstOrDefault(_constellationService.Devices, d => !d.IsLocalDevice && d.IsOnline);
+            GlanceConstellationSub.Text = remote != null
+                ? $"{remote.DisplayName} ({remote.State.DisplayLabel()})"
+                : "Cross-device continuity & veil";
+        }
+
+        private void GlanceConstellationVeilAll_Click(object sender, RoutedEventArgs e)
+        {
+            if (_constellationService == null) return;
+            var s = Daily_WinUI.Services.SettingsService.Load();
+            bool next = !(s.LoreenVeilUnlocked && s.LoreenVeilEnabled);
+            _ = _constellationService.BroadcastLoreenVeilAllAsync(next);
+        }
+
         private void ResolveServices()
         {
             try
@@ -104,6 +141,12 @@ namespace Daily_WinUI.Controls
                     _healthHubService = sp.GetService<IHealthHubService>() ?? (_healthService as IHealthHubService);
                     _settingsService = sp.GetService<ISettingsService>();
                     _refreshService = sp.GetService<IRefreshService>();
+                    _constellationService = sp.GetService<IOrbitConstellationService>();
+                    if (_constellationService != null)
+                    {
+                        _constellationService.StateChanged -= OnGlanceConstellationStateChanged;
+                        _constellationService.StateChanged += OnGlanceConstellationStateChanged;
+                    }
                     SubscribeLiveEvents();
                 }
             }

@@ -1,0 +1,200 @@
+import XCTest
+@testable import DailyCore
+
+final class OrbitConstellationTests: XCTestCase {
+
+    func testCommandValidationGuardsTTLReplayAndSelfLoop() {
+        let nowMs: Int64 = 1_765_660_000_000
+        let localKey = "macos-local"
+
+        let validCmd = OrbitRemoteCommand(
+            cmdId: "cmd-1",
+            sourceDeviceKey: "watchos-ultra2",
+            sourceDeviceName: "Apple Watch Ultra 2",
+            targetDeviceKey: "all",
+            action: .loreenVeilSet,
+            payload: ["enabled": "true"],
+            issuedAtMs: nowMs - 1_000,
+            ttlMs: 15_000
+        )
+
+        XCTAssertTrue(
+            OrbitConstellationEngine.shouldProcessCommand(
+                validCmd,
+                localDeviceKey: localKey,
+                nowMs: nowMs,
+                processedCmdIds: []
+            )
+        )
+
+        // Duplicate cmdId rejected
+        XCTAssertFalse(
+            OrbitConstellationEngine.shouldProcessCommand(
+                validCmd,
+                localDeviceKey: localKey,
+                nowMs: nowMs,
+                processedCmdIds: ["cmd-1"]
+            )
+        )
+
+        // Expired TTL rejected
+        let staleCmd = OrbitRemoteCommand(
+            cmdId: "cmd-2",
+            sourceDeviceKey: "watchos-ultra2",
+            sourceDeviceName: "Apple Watch Ultra 2",
+            targetDeviceKey: localKey,
+            action: .lockDevice,
+            issuedAtMs: nowMs - 6_500,
+            ttlMs: 5_000
+        )
+        XCTAssertFalse(
+            OrbitConstellationEngine.shouldProcessCommand(
+                staleCmd,
+                localDeviceKey: localKey,
+                nowMs: nowMs,
+                processedCmdIds: []
+            )
+        )
+
+        // Self-originated echo rejected
+        let selfCmd = OrbitRemoteCommand(
+            cmdId: "cmd-3",
+            sourceDeviceKey: localKey,
+            sourceDeviceName: "MacBook",
+            targetDeviceKey: "all",
+            action: .loreenVeilSet,
+            issuedAtMs: nowMs,
+            ttlMs: 15_000
+        )
+        XCTAssertFalse(
+            OrbitConstellationEngine.shouldProcessCommand(
+                selfCmd,
+                localDeviceKey: localKey,
+                nowMs: nowMs,
+                processedCmdIds: []
+            )
+        )
+
+        // Command targeted to another device rejected
+        let otherTargetCmd = OrbitRemoteCommand(
+            cmdId: "cmd-4",
+            sourceDeviceKey: "watchos-ultra2",
+            sourceDeviceName: "Ultra 2",
+            targetDeviceKey: "windows-pc",
+            action: .prismBeam,
+            issuedAtMs: nowMs,
+            ttlMs: 15_000
+        )
+        XCTAssertFalse(
+            OrbitConstellationEngine.shouldProcessCommand(
+                otherTargetCmd,
+                localDeviceKey: localKey,
+                nowMs: nowMs,
+                processedCmdIds: []
+            )
+        )
+    }
+
+    func testFleetMergeAndHandoffCandidateElection() {
+        let localKey = "ios-schmitz"
+        let now = Date()
+        let dbRecords = [
+            OrbitDeviceRecord(
+                userId: "user-1",
+                deviceKey: localKey,
+                displayName: "Schmitz",
+                platform: .ios,
+                formFactor: .phone,
+                lastBatteryPct: 90,
+                lastBatteryState: .unplugged,
+                lastState: .active,
+                lastSeenAt: now
+            ),
+            OrbitDeviceRecord(
+                userId: "user-1",
+                deviceKey: "windows-desktop",
+                displayName: "Windows 11",
+                platform: .windows,
+                formFactor: .desktop,
+                lastBatteryPct: 100,
+                lastBatteryState: .full,
+                lastState: .offline,
+                lastSeenAt: now.addingTimeInterval(-3600)
+            )
+        ]
+
+        let livePresences: [String: OrbitPresencePayload] = [
+            localKey: OrbitPresencePayload(
+                deviceKey: localKey,
+                displayName: "Schmitz",
+                platform: .ios,
+                formFactor: .phone,
+                state: .active,
+                batteryPct: 91,
+                batteryState: .unplugged,
+                activeModule: "dashboard",
+                lastInteractionMs: 1_765_660_010_000
+            ),
+            "macos-mbp": OrbitPresencePayload(
+                deviceKey: "macos-mbp",
+                displayName: "MacBook Pro",
+                platform: .macos,
+                formFactor: .desktop,
+                state: .active,
+                batteryPct: 82,
+                batteryState: .charging,
+                activeModule: "prism",
+                handoff: OrbitHandoffContext(
+                    type: "prism_tab",
+                    title: "Swift 6 Concurrency",
+                    url: "https://swift.org"
+                ),
+                loreenVeil: false,
+                lastInteractionMs: 1_765_660_020_000
+            )
+        ]
+
+        let fleet = OrbitConstellationEngine.mergeFleet(
+            dbRecords: dbRecords,
+            livePresences: livePresences,
+            localDeviceKey: localKey
+        )
+
+        XCTAssertEqual(fleet.count, 3)
+        XCTAssertEqual(fleet.first?.deviceKey, localKey)
+        XCTAssertEqual(fleet.first?.batteryPct, 91)
+        XCTAssertEqual(fleet.last?.deviceKey, "windows-desktop")
+        XCTAssertFalse(fleet.last?.isOnline ?? true)
+
+        let candidate = OrbitConstellationEngine.selectHandoffCandidate(
+            from: fleet,
+            localDeviceKey: localKey
+        )
+        XCTAssertEqual(candidate?.deviceKey, "macos-mbp")
+        XCTAssertEqual(candidate?.handoff?.url, "https://swift.org")
+    }
+
+    func testWireJsonRoundTrip() throws {
+        let payload = OrbitPresencePayload(
+            deviceKey: "wearos-pw5",
+            displayName: "Pixel Watch 5",
+            platform: .wearos,
+            formFactor: .watch,
+            state: .active,
+            batteryPct: 76,
+            batteryState: .unplugged,
+            activeModule: "constellation",
+            loreenVeil: true,
+            lastInteractionMs: 1_765_660_000_000,
+            capabilities: OrbitDeviceCapabilities(canBeam: false, canLock: false, canFindRing: true)
+        )
+
+        let encoded = try JSONEncoder().encode(payload)
+        let json = try XCTUnwrap(String(data: encoded, encoding: .utf8))
+        XCTAssertTrue(json.contains("\"device_key\":\"wearos-pw5\""))
+        XCTAssertTrue(json.contains("\"loreen_veil\":true"))
+
+        let decoded = try JSONDecoder().decode(OrbitPresencePayload.self, from: encoded)
+        XCTAssertEqual(decoded, payload)
+    }
+}

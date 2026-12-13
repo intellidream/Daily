@@ -55,6 +55,7 @@ public sealed partial class MainWindow : Window
 
         InitializeTaskbarIcon();
         SetupThemeWatcher();
+        WireOrbitConstellation();
 
         if (this.Content is UIElement rootContent)
         {
@@ -484,6 +485,21 @@ public sealed partial class MainWindow : Window
         NavCapsule.SetSelectedTab(tabIndex);
         AppSidebar.SetSelectedTab(tabIndex);
 
+        string moduleKey = tabIndex switch
+        {
+            2 => "finances",
+            3 => "tagdos",
+            4 => "health",
+            5 => "habits",
+            6 => "weather",
+            7 => "news",
+            8 => "calendar",
+            9 => "cosmos",
+            10 => "prism",
+            _ => "dashboard"
+        };
+        App.Current?.Services?.GetService<Services.IOrbitConstellationService>()?.UpdateLocalContext(activeModule: moduleKey, interactionOccurred: true);
+
         Type targetPageType = tabIndex switch
         {
             1 => typeof(MainPage),
@@ -653,6 +669,107 @@ public sealed partial class MainWindow : Window
         if (!s.LoreenVeilUnlocked) return;
         s.LoreenVeilEnabled = !s.LoreenVeilEnabled;
         Services.SettingsService.Save(s);
+        App.Current?.Services?.GetService<Services.IOrbitConstellationService>()?.UpdateLocalContext(interactionOccurred: true);
+    }
+
+    // ── Orbit Constellation Wiring ────────────────────────────────────────────
+
+    private string? _pendingHandoffUrl;
+
+    private void WireOrbitConstellation()
+    {
+        var constellation = App.Current?.Services?.GetService<Services.IOrbitConstellationService>();
+        if (constellation == null) return;
+
+        constellation.StateChanged += () => DispatcherQueue.TryEnqueue(UpdateConstellationBannerAndBadge);
+        constellation.ScreenDirectorRequested += module =>
+        {
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                int tab = module.ToLowerInvariant() switch
+                {
+                    "finances" or "money" => 2,
+                    "tagdos" or "notes" => 3,
+                    "health" => 4,
+                    "habits" => 5,
+                    "weather" => 6,
+                    "news" => 7,
+                    "calendar" => 8,
+                    "cosmos" => 9,
+                    "prism" => 10,
+                    _ => 1
+                };
+                ShowAndActivate();
+                NavigateToTab(tab);
+            });
+        };
+        constellation.PrismBeamRequested += (url, _) =>
+        {
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                ShowAndActivate();
+                NavigateToTab(10);
+            });
+        };
+        UpdateConstellationBannerAndBadge();
+    }
+
+    private void UpdateConstellationBannerAndBadge()
+    {
+        var constellation = App.Current?.Services?.GetService<Services.IOrbitConstellationService>();
+        if (constellation == null) return;
+
+        int onlineCount = System.Linq.Enumerable.Count(constellation.Devices, d => d.IsOnline);
+        if (TitleBarConstellationCount != null)
+        {
+            TitleBarConstellationCount.Text = onlineCount > 0 ? onlineCount.ToString() : string.Empty;
+            TitleBarConstellationCount.Visibility = onlineCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        if (ConstellationHandoffPill == null || ConstellationHandoffText == null) return;
+
+        if (!string.IsNullOrWhiteSpace(constellation.LastAckToast))
+        {
+            _pendingHandoffUrl = null;
+            ConstellationHandoffText.Text = constellation.LastAckToast;
+            ConstellationHandoffPill.Visibility = Visibility.Visible;
+            return;
+        }
+
+        var candidate = constellation.ActiveHandoffCandidate;
+        var prismService = App.Current?.Services?.GetService<Services.IPrismService>();
+        if (candidate?.Handoff?.Url is string url && !string.IsNullOrWhiteSpace(url) && prismService?.ActiveTab?.Url != url)
+        {
+            _pendingHandoffUrl = url;
+            ConstellationHandoffText.Text = $"Continue from {candidate.DisplayName}: {candidate.Handoff.Title}";
+            ConstellationHandoffPill.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            _pendingHandoffUrl = null;
+            ConstellationHandoffPill.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void ConstellationHandoffPill_Click(object sender, RoutedEventArgs e)
+    {
+        var constellation = App.Current?.Services?.GetService<Services.IOrbitConstellationService>();
+        if (!string.IsNullOrWhiteSpace(_pendingHandoffUrl))
+        {
+            App.Current?.Services?.GetService<Services.IPrismService>()?.RequestOpenUrlInPrism(_pendingHandoffUrl, openInNewTab: true);
+            NavigateToTab(10);
+        }
+        else
+        {
+            constellation?.ClearAckToast();
+        }
+        ConstellationHandoffPill.Visibility = Visibility.Collapsed;
+    }
+
+    private void ConstellationPanel_OpenPrismUrlRequested(string url, string? _)
+    {
+        App.Current?.Services?.GetService<Services.IPrismService>()?.RequestOpenUrlInPrism(url, openInNewTab: true);
+        NavigateToTab(10);
     }
 
     // ── Window management ─────────────────────────────────────────────────────

@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
@@ -51,6 +52,9 @@ fun HeaderGreetingView(
     onAvatarTapped: () -> Unit,
     onCustomizeTapped: () -> Unit,
     onBriefingTapped: () -> Unit,
+    onConstellationTapped: (() -> Unit)? = null,
+    constellationOnlineCount: Int = 0,
+    constellationConnected: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
@@ -212,11 +216,62 @@ fun HeaderGreetingView(
                 }
         )
 
-        // Right: Two 40x40 Circle Glass Action Buttons (Customize Grid & Settings)
+        // Right: Glass Action Buttons (Constellation, Customize Grid & Settings)
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (onConstellationTapped != null) {
+                Box(
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .shadow(4.dp, CircleShape)
+                            .clip(CircleShape)
+                            .background(Color(0xFF080F1E).copy(alpha = 0.72f))
+                            .border(
+                                1.dp,
+                                Brush.linearGradient(
+                                    listOf(Color.White.copy(alpha = 0.40f), Color.White.copy(alpha = 0.10f))
+                                ),
+                                CircleShape
+                            )
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onConstellationTapped()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Devices,
+                            contentDescription = "Orbit Constellation",
+                            tint = if (constellationConnected) ThemeColors.accentCyan else Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    if (constellationOnlineCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = 2.dp, y = (-2).dp)
+                                .size(15.dp)
+                                .clip(CircleShape)
+                                .background(ThemeColors.accentCyan),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "$constellationOnlineCount",
+                                color = Color.Black,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
             // Customize Button
             Box(
                 modifier = Modifier

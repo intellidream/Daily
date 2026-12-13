@@ -24,6 +24,8 @@ public struct MenuBarCompanionView: View {
     @ObservedObject private var weatherService = WeatherService.shared
     @ObservedObject private var tagdosStore = TagdosStore.shared
     @ObservedObject private var settingsService = SettingsService.shared
+    @ObservedObject private var constellation = OrbitConstellationService.shared
+    @State private var isConstellationExpanded: Bool = false
     
     @State private var tagdosMode: TagdosEntryMode = .note
     @State private var quickEntryText: String = ""
@@ -138,6 +140,9 @@ public struct MenuBarCompanionView: View {
                         
                         // 1b. Cosmos Night Sky Quick Glance
                         cosmosGlanceRow
+
+                        // 1c. Orbit Constellation Quick Mesh Row
+                        constellationQuickRow
                         
                         // 2. Hydration Tracker Quick Log (Bubbles)
                         waterIntakeCard
@@ -250,6 +255,104 @@ public struct MenuBarCompanionView: View {
                 .contentShape(RoundedRectangle(cornerRadius: 14))
             }
             .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: - 1c. Orbit Constellation Quick Mesh Row
+    @ViewBuilder
+    private var constellationQuickRow: some View {
+        let onlineDevices = constellation.devices.filter(\.isOnline)
+        GlassCard(cornerRadius: 14, padding: 11) {
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: "dot.radiowaves.left.and.right")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(constellation.isConnected ? ThemeColors.accentCyan : .white.opacity(0.6))
+
+                    Text("Constellation · \(onlineDevices.count) live")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white)
+
+                    Spacer()
+
+                    Button {
+                        triggerHaptic()
+                        let nextVeil = !settingsService.settings.loreenVeilEnabled
+                        Task { await constellation.broadcastLoreenVeilAll(enabled: nextVeil) }
+                    } label: {
+                        Text(settingsService.settings.loreenVeilEnabled ? "Unveil All" : "Veil All")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundColor(ThemeColors.accentCyan)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(ThemeColors.accentCyan.opacity(0.14), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        triggerHaptic()
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            isConstellationExpanded.toggle()
+                        }
+                    } label: {
+                        Image(systemName: isConstellationExpanded ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(.white.opacity(0.65))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if isConstellationExpanded {
+                    VStack(spacing: 5) {
+                        ForEach(constellation.devices.prefix(5)) { dev in
+                            HStack(spacing: 6) {
+                                Image(systemName: dev.platform.sfSymbolName)
+                                    .font(.system(size: 11))
+                                    .foregroundColor(dev.isOnline ? .white : .white.opacity(0.45))
+                                Text(dev.displayName)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundColor(.white.opacity(0.9))
+                                    .lineLimit(1)
+                                Spacer()
+                                if let bat = dev.batteryPct {
+                                    Text("\(bat)%")
+                                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                        .foregroundColor(bat <= 15 ? .red : .white.opacity(0.65))
+                                }
+                                Text(dev.isOnline ? dev.state.displayLabel : "Offline")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundColor(dev.isOnline ? Color.green : Color.gray)
+                            }
+                        }
+
+                        if let clip = NSPasteboard.general.string(forType: .string),
+                           !clip.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Button {
+                                triggerHaptic()
+                                let trimmed = clip.trimmingCharacters(in: .whitespacesAndNewlines)
+                                let isUrl = trimmed.lowercased().hasPrefix("http://") || trimmed.lowercased().hasPrefix("https://")
+                                Task {
+                                    await constellation.sendDrop(
+                                        text: trimmed,
+                                        url: isUrl ? trimmed : nil,
+                                        title: isUrl ? "Clipboard Link" : "Clipboard Text",
+                                        type: isUrl ? .link : .clipboardText
+                                    )
+                                }
+                            } label: {
+                                Label("Drop Clipboard to Fleet", systemImage: "doc.on.clipboard")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundColor(.white)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 5)
+                                    .background(Color.white.opacity(0.10), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.top, 2)
+                        }
+                    }
+                }
+            }
         }
     }
     
