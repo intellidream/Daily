@@ -2,6 +2,7 @@ import SwiftUI
 import WatchKit
 
 struct WatchConstellationView: View {
+    var isActive: Bool = true
     @ObservedObject private var store = WatchConstellationStore.shared
     @State private var selectedTarget: WatchOrbitDevice? = nil
     @State private var quickDropText: String = ""
@@ -54,7 +55,7 @@ struct WatchConstellationView: View {
 
                 Section("FLEET") {
                     if store.devices.isEmpty {
-                        Text("Connecting to Mesh...")
+                        Text(store.isConnected || store.statusBanner == nil ? "Connecting to Mesh..." : "Tap ↻ to connect")
                             .font(.system(size: 11.5))
                             .foregroundColor(.secondary)
                     } else {
@@ -90,7 +91,9 @@ struct WatchConstellationView: View {
             }
             .navigationTitle("Mesh")
             .onAppear {
-                store.onViewAppear()
+                if isActive {
+                    store.onViewAppear()
+                }
             }
             .onDisappear {
                 store.onViewDisappear()

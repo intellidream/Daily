@@ -34,7 +34,7 @@ struct ContentView: View {
                     WatchOrbitHubView()
                         .tag(4)
 
-                    WatchConstellationView()
+                    WatchConstellationView(isActive: selectedTab == 5)
                         .tag(5)
                     
                     AboutView()
@@ -42,7 +42,9 @@ struct ContentView: View {
                 }
                 .tabViewStyle(.page(indexDisplayMode: .automatic))
                 .onChange(of: selectedTab) { _, newTab in
-                    if newTab != 5 {
+                    if newTab == 5 {
+                        WatchConstellationStore.shared.onViewAppear()
+                    } else {
                         WatchConstellationStore.shared.onViewDisappear()
                     }
                     if newTab == 2 {

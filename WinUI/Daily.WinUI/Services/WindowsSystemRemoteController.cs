@@ -35,6 +35,11 @@ internal static class WindowsSystemRemoteController
                 int targetPct = level.HasValue
                     ? Math.Clamp(level.Value, 0, 100)
                     : Math.Clamp(currentPct + (delta ?? 0), 0, 100);
+                if (targetPct > 0)
+                {
+                    volume.GetMute(out bool isMuted);
+                    if (isMuted) volume.SetMute(false, Guid.Empty);
+                }
                 Marshal.ThrowExceptionForHR(volume.SetMasterVolumeLevelScalar(targetPct / 100f, Guid.Empty));
                 return (true, $"Volume {targetPct}%");
             }
@@ -85,7 +90,9 @@ internal static class WindowsSystemRemoteController
     public static (bool ok, string message) HandleLock()
     {
         bool ok = LockWorkStation();
-        return (ok, ok ? "Workstation locked" : "LockWorkStation failed");
+        if (ok) return (true, "Workstation locked");
+        int err = Marshal.GetLastWin32Error();
+        return (false, $"LockWorkStation failed (err {err})");
     }
 
     public static (bool ok, string message) HandleSlide(string direction)

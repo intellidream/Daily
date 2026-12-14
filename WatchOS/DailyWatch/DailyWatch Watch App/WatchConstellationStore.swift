@@ -14,6 +14,8 @@ public struct WatchOrbitCapabilities: Codable, Hashable, Sendable {
     public var canVolume: Bool = false
     public var canLock: Bool = false
     public var canFindRing: Bool = true
+    public var canMedia: Bool = false
+    public var canSlides: Bool = false
 
     enum CodingKeys: String, CodingKey {
         case canBeam = "can_beam"
@@ -23,6 +25,23 @@ public struct WatchOrbitCapabilities: Codable, Hashable, Sendable {
         case canVolume = "can_volume"
         case canLock = "can_lock"
         case canFindRing = "can_find_ring"
+        case canMedia = "can_media"
+        case canSlides = "can_slides"
+    }
+
+    public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        canBeam = try c.decodeIfPresent(Bool.self, forKey: .canBeam) ?? false
+        canClipboard = try c.decodeIfPresent(Bool.self, forKey: .canClipboard) ?? true
+        canScreenDirector = try c.decodeIfPresent(Bool.self, forKey: .canScreenDirector) ?? false
+        canLoreenVeil = try c.decodeIfPresent(Bool.self, forKey: .canLoreenVeil) ?? true
+        canVolume = try c.decodeIfPresent(Bool.self, forKey: .canVolume) ?? false
+        canLock = try c.decodeIfPresent(Bool.self, forKey: .canLock) ?? false
+        canFindRing = try c.decodeIfPresent(Bool.self, forKey: .canFindRing) ?? true
+        canMedia = try c.decodeIfPresent(Bool.self, forKey: .canMedia) ?? false
+        canSlides = try c.decodeIfPresent(Bool.self, forKey: .canSlides) ?? false
     }
 }
 
@@ -168,6 +187,7 @@ public final class WatchConstellationStore: ObservableObject {
     private var realtimeChannel: RealtimeChannelV2?
     private var channelTasks: [Task<Void, Never>] = []
     private var idleDisconnectTask: Task<Void, Never>?
+    private var isConnecting: Bool = false
     private var livePresences: [String: WatchOrbitPresencePayload] = [:]
     private var dbRecords: [WatchOrbitDeviceRecord] = []
 
@@ -265,9 +285,23 @@ public final class WatchConstellationStore: ObservableObject {
         }
     }
 
+    private func resolvedUserId() -> String? {
+        if let uid = WatchSessionManager.shared.currentUserId?.uuidString.lowercased(), !uid.isEmpty {
+            return uid
+        }
+        if let token = WatchSessionManager.shared.activeAccessToken,
+           let extracted = WatchSessionManager.shared.extractUserId(from: token)?.uuidString.lowercased(),
+           !extracted.isEmpty {
+            return extracted
+        }
+        return nil
+    }
+
     private func connectOnDemand() async {
+        guard !isConnecting else { return }
         guard let client = WatchSessionManager.shared.supabaseClient,
-              let userId = WatchSessionManager.shared.currentUserId?.uuidString.lowercased() else {
+              let userId = resolvedUserId() else {
+            statusBanner = "Sign in to link Mesh"
             return
         }
 
@@ -276,9 +310,17 @@ public final class WatchConstellationStore: ObservableObject {
             return
         }
 
+        isConnecting = true
+        defer { isConnecting = false }
+
         await disconnect()
+        await fetchDurableFleet(userIdOverride: userId)
 
         let key = localDeviceKey
+        if let token = WatchSessionManager.shared.activeAccessToken, !token.isEmpty {
+            await client.realtimeV2.setAuth(token)
+        }
+
         let channel = client.channel("orbit_remote:\(userId)") { config in
             config.presence.key = key
         }
@@ -291,6 +333,9 @@ public final class WatchConstellationStore: ObservableObject {
             try await channel.subscribeWithError()
             realtimeChannel = channel
             isConnected = true
+            if statusBanner?.hasPrefix("Mesh offline:") == true || statusBanner == "Sign in to link Mesh" {
+                statusBanner = nil
+            }
 
             let pTask = Task { [weak self] in
                 for await action in presenceStream {
@@ -311,9 +356,10 @@ public final class WatchConstellationStore: ObservableObject {
 
             await publishPresence(channel: channel)
             await upsertWatchRecord(client: client, userId: userId)
-            await fetchDurableFleet()
+            await fetchDurableFleet(userIdOverride: userId)
         } catch {
             isConnected = false
+            statusBanner = "Mesh offline: \(String(error.localizedDescription.prefix(48)))"
         }
     }
 
@@ -462,7 +508,7 @@ public final class WatchConstellationStore: ObservableObject {
             action: "volume_set",
             payload: payload,
             issuedAtMs: Int64(Date().timeIntervalSince1970 * 1000),
-            ttlMs: 5_000
+            ttlMs: 10_000
         )
         await sendBroadcast(cmd)
         WKInterfaceDevice.current().play(.click)
@@ -480,7 +526,7 @@ public final class WatchConstellationStore: ObservableObject {
             action: "media_toggle",
             payload: ["op": op],
             issuedAtMs: Int64(Date().timeIntervalSince1970 * 1000),
-            ttlMs: 5_000
+            ttlMs: 10_000
         )
         await sendBroadcast(cmd)
         WKInterfaceDevice.current().play(.click)
@@ -498,7 +544,7 @@ public final class WatchConstellationStore: ObservableObject {
             action: "slide_step",
             payload: ["direction": direction],
             issuedAtMs: Int64(Date().timeIntervalSince1970 * 1000),
-            ttlMs: 5_000
+            ttlMs: 10_000
         )
         await sendBroadcast(cmd)
         WKInterfaceDevice.current().play(.click)
@@ -516,7 +562,7 @@ public final class WatchConstellationStore: ObservableObject {
             action: "lock_device",
             payload: [:],
             issuedAtMs: Int64(Date().timeIntervalSince1970 * 1000),
-            ttlMs: 5_000
+            ttlMs: 10_000
         )
         await sendBroadcast(cmd)
         WKInterfaceDevice.current().play(.notification)
@@ -574,7 +620,7 @@ public final class WatchConstellationStore: ObservableObject {
     }
 
     private func handleIncomingCommand(_ raw: JSONObject) async {
-        let inner = raw["payload"]?.objectValue ?? raw
+        let inner = (raw["cmd_id"] != nil || raw["action"] != nil) ? raw : (raw["payload"]?.objectValue ?? raw)
         guard let data = try? JSONEncoder().encode(inner),
               let cmd = try? JSONDecoder().decode(WatchOrbitCommand.self, from: data) else {
             return
@@ -622,7 +668,7 @@ public final class WatchConstellationStore: ObservableObject {
     }
 
     private func handleIncomingAck(_ raw: JSONObject) {
-        let inner = raw["payload"]?.objectValue ?? raw
+        let inner = (raw["cmd_id"] != nil && raw["device_key"] != nil) ? raw : (raw["payload"]?.objectValue ?? raw)
         guard let data = try? JSONEncoder().encode(inner),
               let ack = try? JSONDecoder().decode(WatchOrbitAck.self, from: data) else {
             return
@@ -719,23 +765,61 @@ public final class WatchConstellationStore: ObservableObject {
             last_seen_at: ISO8601DateFormatter().string(from: Date()),
             is_active: true
         )
-        try? await client.from("orbit_devices")
-            .upsert(row, onConflict: "user_id,device_key", returning: .minimal)
-            .execute()
+        do {
+            try await client.from("orbit_devices")
+                .upsert(row, onConflict: "user_id,device_key", returning: .minimal)
+                .execute()
+        } catch {
+            guard let token = WatchSessionManager.shared.activeAccessToken, !token.isEmpty else { return }
+            var comps = URLComponents(url: WatchSessionManager.shared.supabaseUrl.appendingPathComponent("rest/v1/orbit_devices"), resolvingAgainstBaseURL: false)
+            comps?.queryItems = [URLQueryItem(name: "on_conflict", value: "user_id,device_key")]
+            guard let url = comps?.url else { return }
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.timeoutInterval = 10
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            req.setValue(WatchSessionManager.shared.supabaseAnonKey, forHTTPHeaderField: "apikey")
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.setValue("resolution=merge-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
+            req.httpBody = try? JSONEncoder().encode(row)
+            _ = try? await URLSession.shared.data(for: req)
+        }
     }
 
-    private func fetchDurableFleet() async {
-        guard let client = WatchSessionManager.shared.supabaseClient,
-              let userId = WatchSessionManager.shared.currentUserId?.uuidString.lowercased() else {
+    private func fetchDurableFleet(userIdOverride: String? = nil) async {
+        guard let userId = userIdOverride ?? resolvedUserId() else {
             return
         }
-        if let rows: [WatchOrbitDeviceRecord] = try? await client.from("orbit_devices")
+        if let client = WatchSessionManager.shared.supabaseClient,
+           let rows: [WatchOrbitDeviceRecord] = try? await client.from("orbit_devices")
             .select()
             .eq("user_id", value: userId)
             .eq("is_active", value: true)
             .order("last_seen_at", ascending: false)
             .execute()
             .value {
+            dbRecords = rows
+            rebuildDevices()
+            return
+        }
+        guard let token = WatchSessionManager.shared.activeAccessToken, !token.isEmpty else { return }
+        var comps = URLComponents(url: WatchSessionManager.shared.supabaseUrl.appendingPathComponent("rest/v1/orbit_devices"), resolvingAgainstBaseURL: false)
+        comps?.queryItems = [
+            URLQueryItem(name: "select", value: "*"),
+            URLQueryItem(name: "user_id", value: "eq.\(userId)"),
+            URLQueryItem(name: "is_active", value: "eq.true"),
+            URLQueryItem(name: "order", value: "last_seen_at.desc")
+        ]
+        guard let url = comps?.url else { return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        req.timeoutInterval = 10
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue(WatchSessionManager.shared.supabaseAnonKey, forHTTPHeaderField: "apikey")
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let (data, resp) = try? await URLSession.shared.data(for: req),
+           let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
+           let rows = try? JSONDecoder().decode([WatchOrbitDeviceRecord].self, from: data) {
             dbRecords = rows
             rebuildDevices()
         }

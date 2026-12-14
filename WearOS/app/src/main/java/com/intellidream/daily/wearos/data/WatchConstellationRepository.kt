@@ -179,6 +179,8 @@ class WatchConstellationRepository private constructor(private val context: Cont
     private var channel: RealtimeChannel? = null
     private val channelJobs = mutableListOf<Job>()
     private var idleJob: Job? = null
+    @Volatile
+    private var isConnecting: Boolean = false
     private val livePresences = mutableMapOf<String, WearOrbitPresencePayload>()
     private var dbRecords: List<WearOrbitDeviceRecord> = emptyList()
     private val processedCmdOrder = ArrayDeque<String>()
@@ -227,6 +229,7 @@ class WatchConstellationRepository private constructor(private val context: Cont
     }
 
     private suspend fun connectOnDemand() {
+        if (isConnecting) return
         val sessionMgr = WatchSessionManager.getInstance(context)
         val userId = sessionMgr.currentUserId.value?.lowercase() ?: return
         val client = sessionMgr.supabaseClient
@@ -236,59 +239,69 @@ class WatchConstellationRepository private constructor(private val context: Cont
             return
         }
 
-        disconnect()
+        isConnecting = true
+        try {
+            disconnect()
+            fetchDurableFleet()
 
-        runCatching {
-            val ch = client.channel("orbit_remote:$userId") {
-                presence { key = localDeviceKey }
-            }
-            val presenceFlow = ch.presenceChangeFlow()
-            val cmdFlow = ch.broadcastFlow<JsonObject>(event = "cmd")
-            val ackFlow = ch.broadcastFlow<JsonObject>(event = "ack")
+            runCatching {
+                val ch = client.channel("orbit_remote:$userId") {
+                    presence { key = localDeviceKey }
+                }
+                val presenceFlow = ch.presenceChangeFlow()
+                val cmdFlow = ch.broadcastFlow<JsonObject>(event = "cmd")
+                val ackFlow = ch.broadcastFlow<JsonObject>(event = "ack")
 
-            channelJobs += scope.launch {
-                presenceFlow.collect { action ->
-                    val joins = action.joins.values.mapNotNull { p ->
-                        runCatching { json.decodeFromJsonElement<WearOrbitPresencePayload>(p.state) }.getOrNull()
-                    }.filter { it.deviceKey.isNotBlank() }
-                    val leaves = action.leaves.values.mapNotNull { p ->
-                        runCatching { json.decodeFromJsonElement<WearOrbitPresencePayload>(p.state) }.getOrNull()
-                    }.filter { it.deviceKey.isNotBlank() }
-                    val joinedKeys = joins.map { it.deviceKey }.toSet()
-                    leaves.forEach { leave ->
-                        if (leave.deviceKey != localDeviceKey && !joinedKeys.contains(leave.deviceKey)) {
-                            livePresences.remove(leave.deviceKey)
+                channelJobs += scope.launch {
+                    presenceFlow.collect { action ->
+                        val joins = action.joins.values.mapNotNull { p ->
+                            runCatching { json.decodeFromJsonElement<WearOrbitPresencePayload>(p.state) }.getOrNull()
+                        }.filter { it.deviceKey.isNotBlank() }
+                        val leaves = action.leaves.values.mapNotNull { p ->
+                            runCatching { json.decodeFromJsonElement<WearOrbitPresencePayload>(p.state) }.getOrNull()
+                        }.filter { it.deviceKey.isNotBlank() }
+                        val joinedKeys = joins.map { it.deviceKey }.toSet()
+                        leaves.forEach { leave ->
+                            if (leave.deviceKey != localDeviceKey && !joinedKeys.contains(leave.deviceKey)) {
+                                livePresences.remove(leave.deviceKey)
+                            }
+                        }
+                        joins.forEach { join ->
+                            livePresences[join.deviceKey] = join
+                        }
+                        rebuildDevices()
+                    }
+                }
+
+                channelJobs += scope.launch {
+                    cmdFlow.collect { handleIncomingCommand(it) }
+                }
+                channelJobs += scope.launch {
+                    ackFlow.collect { handleIncomingAck(it) }
+                }
+
+                ch.subscribe(blockUntilSubscribed = true)
+                channel = ch
+                _isConnected.value = true
+                if (_statusBanner.value?.startsWith("Offline:") == true) {
+                    _statusBanner.value = null
+                }
+                publishPresence(ch)
+                runCatching {
+                    FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                        if (!token.isNullOrBlank() && token != localPushToken) {
+                            scope.launch { registerPushToken(token) }
                         }
                     }
-                    joins.forEach { join ->
-                        livePresences[join.deviceKey] = join
-                    }
-                    rebuildDevices()
                 }
+                upsertWatchRecord(userId)
+                fetchDurableFleet()
+            }.onFailure { err ->
+                _isConnected.value = false
+                _statusBanner.value = "Offline: ${err.message?.take(32) ?: "retry"}"
             }
-
-            channelJobs += scope.launch {
-                cmdFlow.collect { handleIncomingCommand(it) }
-            }
-            channelJobs += scope.launch {
-                ackFlow.collect { handleIncomingAck(it) }
-            }
-
-            ch.subscribe(blockUntilSubscribed = true)
-            channel = ch
-            _isConnected.value = true
-            publishPresence(ch)
-            runCatching {
-                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
-                    if (!token.isNullOrBlank() && token != localPushToken) {
-                        scope.launch { registerPushToken(token) }
-                    }
-                }
-            }
-            upsertWatchRecord(userId)
-            fetchDurableFleet()
-        }.onFailure {
-            _isConnected.value = false
+        } finally {
+            isConnecting = false
         }
     }
 
@@ -407,7 +420,7 @@ class WatchConstellationRepository private constructor(private val context: Cont
             action = "volume_set",
             payload = payload,
             issuedAtMs = System.currentTimeMillis(),
-            ttlMs = 5_000L
+            ttlMs = 10_000L
         )
         sendBroadcast(cmd)
         _statusBanner.value = when {
@@ -428,7 +441,7 @@ class WatchConstellationRepository private constructor(private val context: Cont
             action = "media_toggle",
             payload = mapOf("op" to op),
             issuedAtMs = System.currentTimeMillis(),
-            ttlMs = 5_000L
+            ttlMs = 10_000L
         )
         sendBroadcast(cmd)
         _statusBanner.value = "Media $op"
@@ -445,7 +458,7 @@ class WatchConstellationRepository private constructor(private val context: Cont
             action = "slide_step",
             payload = mapOf("direction" to direction),
             issuedAtMs = System.currentTimeMillis(),
-            ttlMs = 5_000L
+            ttlMs = 10_000L
         )
         sendBroadcast(cmd)
         _statusBanner.value = "Slide $direction"
@@ -462,7 +475,7 @@ class WatchConstellationRepository private constructor(private val context: Cont
             action = "lock_device",
             payload = emptyMap(),
             issuedAtMs = System.currentTimeMillis(),
-            ttlMs = 5_000L
+            ttlMs = 10_000L
         )
         sendBroadcast(cmd)
         _statusBanner.value = "Lock sent"
@@ -494,7 +507,7 @@ class WatchConstellationRepository private constructor(private val context: Cont
     }
 
     private suspend fun handleIncomingCommand(raw: JsonObject) {
-        val inner = raw["payload"]?.jsonObject ?: raw
+        val inner = if (raw.containsKey("cmd_id") || raw.containsKey("action")) raw else (raw["payload"]?.jsonObject ?: raw)
         val cmd = runCatching { json.decodeFromJsonElement<WearOrbitCommand>(inner) }.getOrNull() ?: return
         val now = System.currentTimeMillis()
         if (cmd.sourceDeviceKey == localDeviceKey) return
@@ -522,7 +535,7 @@ class WatchConstellationRepository private constructor(private val context: Cont
     }
 
     private fun handleIncomingAck(raw: JsonObject) {
-        val inner = raw["payload"]?.jsonObject ?: raw
+        val inner = if (raw.containsKey("cmd_id") && raw.containsKey("device_key")) raw else (raw["payload"]?.jsonObject ?: raw)
         val ack = runCatching { json.decodeFromJsonElement<WearOrbitAck>(inner) }.getOrNull() ?: return
         if (ack.deviceKey != localDeviceKey) {
             _statusBanner.value = "${ack.deviceName}: ${ack.message}"

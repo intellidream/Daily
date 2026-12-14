@@ -517,7 +517,7 @@ class OrbitConstellationService(
             action = OrbitRemoteAction.VOLUME_SET,
             payload = payload,
             issuedAtMs = System.currentTimeMillis(),
-            ttlMs = 5_000L
+            ttlMs = 10_000L
         )
         val label = when {
             muted != null -> "Mute toggle"
@@ -538,7 +538,7 @@ class OrbitConstellationService(
             action = OrbitRemoteAction.MEDIA_TOGGLE,
             payload = mapOf("op" to op),
             issuedAtMs = System.currentTimeMillis(),
-            ttlMs = 5_000L
+            ttlMs = 10_000L
         )
         reportLocalNotice("Media $op → ${targetName(targetDeviceKey)}")
         if (!_isConnected.value) start()
@@ -554,7 +554,7 @@ class OrbitConstellationService(
             action = OrbitRemoteAction.SLIDE_STEP,
             payload = mapOf("direction" to direction),
             issuedAtMs = System.currentTimeMillis(),
-            ttlMs = 5_000L
+            ttlMs = 10_000L
         )
         reportLocalNotice("Slide $direction → ${targetName(targetDeviceKey)}")
         if (!_isConnected.value) start()
@@ -570,7 +570,7 @@ class OrbitConstellationService(
             action = OrbitRemoteAction.LOCK_DEVICE,
             payload = emptyMap(),
             issuedAtMs = System.currentTimeMillis(),
-            ttlMs = 5_000L
+            ttlMs = 10_000L
         )
         reportLocalNotice("Locking ${targetName(targetDeviceKey)}...")
         if (!_isConnected.value) start()
@@ -660,7 +660,7 @@ class OrbitConstellationService(
     }
 
     private suspend fun handleIncomingBroadcastCommand(raw: JsonObject) {
-        val inner = raw["payload"]?.jsonObject ?: raw
+        val inner = if (raw.containsKey("cmd_id") || raw.containsKey("action")) raw else (raw["payload"]?.jsonObject ?: raw)
         val cmd = runCatching { json.decodeFromJsonElement<OrbitRemoteCommand>(inner) }.getOrNull() ?: return
         val nowMs = System.currentTimeMillis()
         if (!OrbitConstellationEngine.shouldProcessCommand(cmd, localDeviceKey, nowMs, processedCmdSet)) {
@@ -743,7 +743,7 @@ class OrbitConstellationService(
     }
 
     private fun handleIncomingAck(raw: JsonObject) {
-        val inner = raw["payload"]?.jsonObject ?: raw
+        val inner = if (raw.containsKey("cmd_id") && raw.containsKey("device_key")) raw else (raw["payload"]?.jsonObject ?: raw)
         val ack = runCatching { json.decodeFromJsonElement<OrbitCommandAck>(inner) }.getOrNull() ?: return
         if (ack.deviceKey != localDeviceKey) {
             reportLocalNotice("${ack.deviceName}: ${ack.message}", isError = !ack.ok)

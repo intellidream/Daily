@@ -513,7 +513,7 @@ public final class OrbitConstellationService: ObservableObject {
             targetDeviceKey: targetDeviceKey,
             action: .volumeSet,
             payload: payload,
-            ttlMs: 5_000
+            ttlMs: 10_000
         )
         let label = muted != nil ? "Mute toggle" : (delta != nil ? "Vol \(delta! >= 0 ? "+" : "")\(delta!)%" : "Vol \(level ?? 0)%")
         reportLocalNotice("\(label) → \(targetName(for: targetDeviceKey))")
@@ -528,7 +528,7 @@ public final class OrbitConstellationService: ObservableObject {
             targetDeviceKey: targetDeviceKey,
             action: .mediaToggle,
             payload: ["op": op],
-            ttlMs: 5_000
+            ttlMs: 10_000
         )
         reportLocalNotice("Media \(op) → \(targetName(for: targetDeviceKey))")
         if !isConnected { await start() }
@@ -542,7 +542,7 @@ public final class OrbitConstellationService: ObservableObject {
             targetDeviceKey: targetDeviceKey,
             action: .slideStep,
             payload: ["direction": direction],
-            ttlMs: 5_000
+            ttlMs: 10_000
         )
         reportLocalNotice("Slide \(direction) → \(targetName(for: targetDeviceKey))")
         if !isConnected { await start() }
@@ -556,7 +556,7 @@ public final class OrbitConstellationService: ObservableObject {
             targetDeviceKey: targetDeviceKey,
             action: .lockDevice,
             payload: [:],
-            ttlMs: 5_000
+            ttlMs: 10_000
         )
         reportLocalNotice("Locking \(targetName(for: targetDeviceKey))...")
         if !isConnected { await start() }
@@ -683,7 +683,7 @@ public final class OrbitConstellationService: ObservableObject {
     }
 
     private func handleIncomingBroadcastCommand(_ raw: JSONObject) async {
-        let inner = raw["payload"]?.objectValue ?? raw
+        let inner = (raw["cmd_id"] != nil || raw["action"] != nil) ? raw : (raw["payload"]?.objectValue ?? raw)
         guard let data = try? JSONEncoder().encode(inner),
               let cmd = try? JSONDecoder().decode(OrbitRemoteCommand.self, from: data) else {
             return
@@ -838,7 +838,7 @@ public final class OrbitConstellationService: ObservableObject {
     }
 
     private func handleIncomingAck(_ raw: JSONObject) {
-        let inner = raw["payload"]?.objectValue ?? raw
+        let inner = (raw["cmd_id"] != nil && raw["device_key"] != nil) ? raw : (raw["payload"]?.objectValue ?? raw)
         guard let data = try? JSONEncoder().encode(inner),
               let ack = try? JSONDecoder().decode(OrbitCommandAck.self, from: data) else {
             return

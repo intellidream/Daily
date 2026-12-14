@@ -8,6 +8,8 @@ import IOKit.ps
 import UserNotifications
 
 private enum OrbitMacAudioController {
+    private static var preMuteVolume: Float = 0.5
+
     private static func defaultOutputDeviceID() -> AudioDeviceID? {
         var deviceID = AudioDeviceID(0)
         var size = UInt32(MemoryLayout<AudioDeviceID>.size)
@@ -44,6 +46,21 @@ private enum OrbitMacAudioController {
         )
     }
 
+    private static func muteAddress(element: AudioObjectPropertyElement) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyMute,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: element
+        )
+    }
+
+    private static func isPropertySettable(_ deviceID: AudioDeviceID, address: inout AudioObjectPropertyAddress) -> Bool {
+        guard AudioObjectHasProperty(deviceID, &address) else { return false }
+        var settable: DarwinBoolean = false
+        guard AudioObjectIsPropertySettable(deviceID, &address, &settable) == noErr else { return false }
+        return settable.boolValue
+    }
+
     private static func getVolumeScalar(_ deviceID: AudioDeviceID) -> Float? {
         var vAddr = virtualMainVolumeAddress()
         if AudioObjectHasProperty(deviceID, &vAddr) {
@@ -70,7 +87,7 @@ private enum OrbitMacAudioController {
         var value = Float32(max(0.0, min(1.0, scalar)))
         let size = UInt32(MemoryLayout<Float32>.size)
         var vAddr = virtualMainVolumeAddress()
-        if AudioObjectHasProperty(deviceID, &vAddr) {
+        if isPropertySettable(deviceID, address: &vAddr) {
             if AudioObjectSetPropertyData(deviceID, &vAddr, 0, nil, size, &value) == noErr {
                 return true
             }
@@ -78,7 +95,7 @@ private enum OrbitMacAudioController {
         var applied = false
         for el: AudioObjectPropertyElement in [0, 1, 2] {
             var addr = volumeAddress(for: deviceID, element: el)
-            if AudioObjectHasProperty(deviceID, &addr) {
+            if isPropertySettable(deviceID, address: &addr) {
                 if AudioObjectSetPropertyData(deviceID, &addr, 0, nil, size, &value) == noErr {
                     applied = true
                 }
@@ -88,27 +105,49 @@ private enum OrbitMacAudioController {
     }
 
     private static func getMuted(_ deviceID: AudioDeviceID) -> Bool? {
-        var addr = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyMute,
-            mScope: kAudioDevicePropertyScopeOutput,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        guard AudioObjectHasProperty(deviceID, &addr) else { return nil }
-        var muted: UInt32 = 0
-        var size = UInt32(MemoryLayout<UInt32>.size)
-        guard AudioObjectGetPropertyData(deviceID, &addr, 0, nil, &size, &muted) == noErr else { return nil }
-        return muted != 0
+        for el: AudioObjectPropertyElement in [0, 1, 2] {
+            var addr = muteAddress(element: el)
+            guard AudioObjectHasProperty(deviceID, &addr) else { continue }
+            var muted: UInt32 = 0
+            var size = UInt32(MemoryLayout<UInt32>.size)
+            if AudioObjectGetPropertyData(deviceID, &addr, 0, nil, &size, &muted) == noErr {
+                return muted != 0
+            }
+        }
+        return nil
     }
 
     private static func setMuted(_ deviceID: AudioDeviceID, muted: Bool) -> Bool {
-        var addr = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyMute,
-            mScope: kAudioDevicePropertyScopeOutput,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        guard AudioObjectHasProperty(deviceID, &addr) else { return false }
         var val: UInt32 = muted ? 1 : 0
-        return AudioObjectSetPropertyData(deviceID, &addr, 0, nil, UInt32(MemoryLayout<UInt32>.size), &val) == noErr
+        let size = UInt32(MemoryLayout<UInt32>.size)
+        var mainAddr = muteAddress(element: 0)
+        if isPropertySettable(deviceID, address: &mainAddr) {
+            if AudioObjectSetPropertyData(deviceID, &mainAddr, 0, nil, size, &val) == noErr {
+                return true
+            }
+        }
+        var channelApplied = false
+        for el: AudioObjectPropertyElement in [1, 2] {
+            var addr = muteAddress(element: el)
+            if isPropertySettable(deviceID, address: &addr) {
+                if AudioObjectSetPropertyData(deviceID, &addr, 0, nil, size, &val) == noErr {
+                    channelApplied = true
+                }
+            }
+        }
+        if channelApplied {
+            return true
+        }
+        // Fallback for Bluetooth/HDMI devices that expose volume scalar without settable hardware mute
+        if muted {
+            if let current = getVolumeScalar(deviceID), current > 0.01 {
+                preMuteVolume = current
+            }
+            return setVolumeScalar(deviceID, scalar: 0.0)
+        } else {
+            let restore = preMuteVolume > 0.01 ? preMuteVolume : 0.5
+            return setVolumeScalar(deviceID, scalar: restore)
+        }
     }
 
     static func handle(level: Int?, delta: Int?, muted: String?) -> (ok: Bool, message: String) {
@@ -116,13 +155,20 @@ private enum OrbitMacAudioController {
             return (false, "No audio output device")
         }
         if let muted, !muted.isEmpty {
-            let currentMute = getMuted(dev) ?? false
-            let nextMute = muted.lowercased() == "toggle" ? !currentMute : (muted.lowercased() == "true")
+            let hwMuted = getMuted(dev)
+            let isCurrentlyMuted = hwMuted ?? ((getVolumeScalar(dev) ?? 0.5) <= 0.005)
+            let nextMute = muted.lowercased() == "toggle" ? !isCurrentlyMuted : (muted.lowercased() == "true")
             let ok = setMuted(dev, muted: nextMute)
             return (ok, ok ? (nextMute ? "Mac Muted" : "Mac Unmuted") : "Mute unsupported on output")
         }
         let currentPct = Int(((getVolumeScalar(dev) ?? 0.5) * 100.0).rounded())
         let targetPct = OrbitConstellationEngine.clampVolumePercent(level: level, delta: delta, current: currentPct)
+        if targetPct > 0 {
+            preMuteVolume = Float(targetPct) / 100.0
+            if getMuted(dev) == true {
+                _ = setMuted(dev, muted: false)
+            }
+        }
         let ok = setVolumeScalar(dev, scalar: Float(targetPct) / 100.0)
         return (ok, ok ? "Volume \(targetPct)%" : "Volume adjustment unsupported")
     }

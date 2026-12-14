@@ -18,7 +18,11 @@ using Supabase.Realtime.Models;
 
 namespace Daily_WinUI.Services;
 
-public sealed class OrbitRealtimeBroadcast : BaseBroadcast { }
+public sealed class OrbitRealtimeBroadcast : BaseBroadcast
+{
+    [JsonProperty("type")]
+    public string Type { get; set; } = "broadcast";
+}
 
 public sealed class OrbitRealtimePresence : BasePresence
 {
@@ -190,7 +194,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
             }
 
             var channel = _supabaseClient.Realtime.Channel($"orbit_remote:{userId}");
-            var broadcast = channel.Register<OrbitRealtimeBroadcast>(broadcastSelf: false, broadcastAck: false);
+            var broadcast = channel.Register<OrbitRealtimeBroadcast>(broadcastSelf: false, broadcastAck: true);
             var presence = channel.Register<OrbitRealtimePresence>(LocalDeviceKey);
 
             broadcast.AddBroadcastEventHandler((sender, baseBroadcast) =>
@@ -502,7 +506,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
             TargetDeviceKey = targetDeviceKey,
             Action = "volume_set",
             Payload = payload,
-            TtlMs = 5_000
+            TtlMs = 10_000
         };
         await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
         LastAckToast = $"Volume → {TargetName(targetDeviceKey)}";
@@ -518,7 +522,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
             TargetDeviceKey = targetDeviceKey,
             Action = "media_toggle",
             Payload = new Dictionary<string, string> { ["op"] = op },
-            TtlMs = 5_000
+            TtlMs = 10_000
         };
         await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
         LastAckToast = $"Media {op} → {TargetName(targetDeviceKey)}";
@@ -534,7 +538,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
             TargetDeviceKey = targetDeviceKey,
             Action = "slide_step",
             Payload = new Dictionary<string, string> { ["direction"] = direction },
-            TtlMs = 5_000
+            TtlMs = 10_000
         };
         await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
         LastAckToast = $"Slide {direction} → {TargetName(targetDeviceKey)}";
@@ -550,7 +554,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
             TargetDeviceKey = targetDeviceKey,
             Action = "lock_device",
             Payload = new Dictionary<string, string>(),
-            TtlMs = 5_000
+            TtlMs = 10_000
         };
         await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
         LastAckToast = $"Locking {TargetName(targetDeviceKey)}...";
@@ -788,16 +792,18 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
     {
         try
         {
-            string eventName = baseBroadcast.Event ?? string.Empty;
-            string rawJson = JsonConvert.SerializeObject(baseBroadcast.Payload ?? (sender as RealtimeBroadcast<OrbitRealtimeBroadcast>)?.Current()?.Payload);
+            var current = (sender as RealtimeBroadcast<OrbitRealtimeBroadcast>)?.Current();
+            string eventName = baseBroadcast.Event ?? current?.Event ?? string.Empty;
+            var rawPayload = baseBroadcast.Payload ?? current?.Payload;
+            string rawJson = JsonConvert.SerializeObject(rawPayload);
             if (string.IsNullOrWhiteSpace(rawJson) || rawJson == "null") return;
 
             var jObj = JObject.Parse(rawJson);
-            var inner = jObj["payload"] as JObject ?? jObj;
 
             if (eventName == "ack")
             {
-                var ack = inner.ToObject<OrbitCommandAck>();
+                var ackObj = (jObj["cmd_id"] != null && jObj["device_key"] != null) ? jObj : (jObj["payload"] as JObject ?? jObj);
+                var ack = ackObj.ToObject<OrbitCommandAck>();
                 if (ack != null && !string.Equals(ack.DeviceKey, LocalDeviceKey, StringComparison.OrdinalIgnoreCase))
                 {
                     LastAckToast = $"{ack.DeviceName}: {ack.Message}";
@@ -807,6 +813,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
             }
 
             if (eventName != "cmd") return;
+            var inner = (jObj["cmd_id"] != null || jObj["action"] != null) ? jObj : (jObj["payload"] as JObject ?? jObj);
             var cmd = inner.ToObject<OrbitRemoteCommand>();
             if (cmd == null) return;
 
@@ -926,7 +933,10 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                 }
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[OrbitConstellation] HandleBroadcastAsync error: {ex.Message}");
+        }
     }
 
     private async Task SendBroadcastAsync(string eventName, object payload)
@@ -934,9 +944,19 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         if (_broadcast == null) return;
         try
         {
-            await _broadcast.Send(eventName, payload).ConfigureAwait(false);
+            var dict = JObject.FromObject(payload).ToObject<Dictionary<string, object>>() ?? new Dictionary<string, object>();
+            var envelope = new OrbitRealtimeBroadcast
+            {
+                Type = "broadcast",
+                Event = eventName,
+                Payload = dict
+            };
+            await _broadcast.Send(eventName, envelope).ConfigureAwait(false);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[OrbitConstellation] Broadcast send error ({eventName}): {ex.Message}");
+        }
     }
 
     private async Task SendAckAsync(OrbitRemoteCommand cmd, bool ok, string message)
@@ -981,8 +1001,12 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                 IsActive = true
             };
             await _supabaseClient.From<OrbitDeviceRecord>()
-                .OnConflict(x => x.UserId)
-                .Upsert(row, new Supabase.Postgrest.QueryOptions { Returning = Supabase.Postgrest.QueryOptions.ReturnType.Minimal })
+                .Upsert(row, new Supabase.Postgrest.QueryOptions
+                {
+                    Upsert = true,
+                    OnConflict = "user_id,device_key",
+                    Returning = Supabase.Postgrest.QueryOptions.ReturnType.Minimal
+                })
                 .ConfigureAwait(false);
         }
         catch { }
