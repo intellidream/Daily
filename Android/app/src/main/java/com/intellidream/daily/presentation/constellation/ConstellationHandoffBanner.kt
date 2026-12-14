@@ -43,20 +43,53 @@ fun ConstellationHandoffBanner(
     modifier: Modifier = Modifier
 ) {
     val toast by constellationService.lastAckToast.collectAsStateWithLifecycle()
+    val ringAlert by constellationService.activeFindRingAlert.collectAsStateWithLifecycle()
     val candidate by constellationService.activeHandoffCandidate.collectAsStateWithLifecycle()
     val currentUrl = prismRepository.activeTab()?.url
 
-    val showCandidate = toast == null &&
+    val showCandidate = ringAlert == null &&
+        toast == null &&
         candidate?.handoff?.url != null &&
         candidate?.handoff?.url != currentUrl
 
     AnimatedVisibility(
-        visible = toast != null || showCandidate,
+        visible = ringAlert != null || toast != null || showCandidate,
         enter = fadeIn() + slideInVertically { -it },
         exit = fadeOut() + slideOutVertically { -it },
         modifier = modifier
     ) {
-        if (toast != null) {
+        if (ringAlert != null) {
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color(0xD9060B16))
+                    .border(1.5.dp, Color(0xFFFF9F0A), CircleShape)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Ringing from ${ringAlert?.sourceDeviceName}",
+                    color = Color.White,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 180.dp)
+                )
+                Text(
+                    text = "Stop",
+                    color = Color.Black,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color(0xFFFF9F0A))
+                        .clickable { constellationService.stopFindRing() }
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                )
+            }
+        } else if (toast != null) {
             Row(
                 modifier = Modifier
                     .clip(CircleShape)

@@ -12,7 +12,34 @@ public struct ConstellationHandoffBanner: View {
 
     public var body: some View {
         VStack(spacing: 6) {
-            if let toast = constellation.lastAckToast {
+            if let ring = constellation.activeFindRingAlert {
+                HStack(spacing: 10) {
+                    Image(systemName: "bell.and.waves.left.and.right.fill")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(.orange)
+                    Text("Ringing from \(ring.sourceDeviceName)")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                    Button("Stop") {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        constellation.stopFindRing()
+                    }
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Color.orange, in: Capsule())
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(
+                    Capsule()
+                        .fill(Color.black.opacity(0.84))
+                        .overlay(Capsule().strokeBorder(Color.orange.opacity(0.75), lineWidth: 1.5))
+                )
+                .transition(.move(edge: .top).combined(with: .opacity))
+            } else if let toast = constellation.lastAckToast {
                 HStack(spacing: 8) {
                     Image(systemName: "dot.radiowaves.left.and.right")
                         .font(.system(size: 11, weight: .bold))

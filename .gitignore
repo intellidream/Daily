@@ -301,3 +301,8 @@ DerivedData*/
 supabase/.temp/
 .supabase/
 
+# Orbit Constellation Push Credentials (local only — never commit)
+**/google-services.json
+*.p8
+*firebase-adminsdk*.json
+

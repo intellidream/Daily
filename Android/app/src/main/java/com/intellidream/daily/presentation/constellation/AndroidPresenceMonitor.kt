@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
+import com.google.firebase.messaging.FirebaseMessaging
 import com.intellidream.daily.database.PrismRepository
 import com.intellidream.daily.database.SettingsRepository
 import com.intellidream.daily.model.OrbitActivityState
@@ -52,6 +53,21 @@ class AndroidPresenceMonitor(
                 false
             }
         }
+
+        constellationService.onFindPingReceived = { alert ->
+            OrbitFindRinger.startRinging(context, alert.sourceDeviceName)
+        }
+        constellationService.onFindRingStopped = {
+            OrbitFindRinger.stop(context)
+        }
+
+        runCatching {
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                if (!token.isNullOrBlank()) {
+                    scope.launch { constellationService.registerPushToken(token) }
+                }
+            }
+        }
     }
 
     fun onForegroundStarted(isFoldable: Boolean = false) {
@@ -96,6 +112,9 @@ class AndroidPresenceMonitor(
             loreenVeil = veilActive,
             interactionOccurred = interaction
         )
+        scope.launch {
+            constellationService.evaluateAndDispatchBatteryGuardian(pct, batState)
+        }
     }
 
     private fun readBattery(): Pair<Int?, OrbitBatteryState> {

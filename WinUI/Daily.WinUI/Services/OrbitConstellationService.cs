@@ -2,9 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Daily.Configuration;
 using Daily.Models;
 using Daily.Services.Auth;
 using Newtonsoft.Json;
@@ -92,6 +95,11 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
     private long _localLastInteractionMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     private DateTime _lastDbUpsertUtc = DateTime.MinValue;
     private string _lastDbSig = string.Empty;
+    private CancellationTokenSource? _findRingCts;
+    private bool _lowBatteryAlertSent;
+    private bool _fullBatteryAlertSent;
+    private DateTime _lastGuardianSentUtc = DateTime.MinValue;
+    private static readonly HttpClient _httpClient = new();
 
     public string LocalDeviceKey { get; }
     public string LocalDisplayName { get; }
@@ -100,6 +108,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
     public IReadOnlyList<OrbitDropItem> IncomingDrops => _incomingDrops;
     public OrbitConstellationDevice? ActiveHandoffCandidate { get; private set; }
     public string? LastAckToast { get; private set; }
+    public string? ActiveFindRingSource { get; private set; }
 
     public event Action? StateChanged;
     public event Action<string>? ScreenDirectorRequested;
@@ -217,6 +226,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                 {
                     await PublishPresenceNowAsync().ConfigureAwait(false);
                     await UpsertLocalDeviceRecordAsync(force: false).ConfigureAwait(false);
+                    await EvaluateAndDispatchBatteryGuardianAsync().ConfigureAwait(false);
                 });
             }, null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
 
@@ -438,6 +448,155 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         NotifyStateChanged();
     }
 
+    public async Task SendFindPingAsync(string targetDeviceKey)
+    {
+        string cmdId = Guid.NewGuid().ToString("D").ToLowerInvariant();
+        string targetLabel = targetDeviceKey == "all" ? "All Devices" : TargetName(targetDeviceKey);
+        LastAckToast = $"Ringing {targetLabel}...";
+        NotifyStateChanged();
+
+        var cmd = new OrbitRemoteCommand
+        {
+            CmdId = cmdId,
+            SourceDeviceKey = LocalDeviceKey,
+            SourceDeviceName = LocalDisplayName,
+            TargetDeviceKey = targetDeviceKey,
+            Action = "find_ping",
+            Payload = new Dictionary<string, string> { ["title"] = "Find My Device" },
+            TtlMs = 30_000
+        };
+        var broadcastTask = SendBroadcastAsync("cmd", cmd);
+        var pushTask = InvokeRemoteDispatchAsync(
+            "find_ping",
+            targetDeviceKey,
+            "Find My Device",
+            $"{LocalDisplayName} is ringing this device",
+            cmdId);
+        await Task.WhenAll(broadcastTask, pushTask).ConfigureAwait(false);
+    }
+
+    public void StopFindRing()
+    {
+        _findRingCts?.Cancel();
+        _findRingCts?.Dispose();
+        _findRingCts = null;
+        if (ActiveFindRingSource != null)
+        {
+            ActiveFindRingSource = null;
+            NotifyStateChanged();
+        }
+    }
+
+    private void StartFindRingLoop(string sourceDeviceName)
+    {
+        StopFindRing();
+        ActiveFindRingSource = sourceDeviceName;
+        LastAckToast = $"{sourceDeviceName} is ringing this PC";
+        NotifyStateChanged();
+
+        var cts = new CancellationTokenSource();
+        _findRingCts = cts;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                for (int i = 0; i < 16 && !cts.Token.IsCancellationRequested; i++)
+                {
+                    try { System.Media.SystemSounds.Exclamation.Play(); } catch { }
+                    await Task.Delay(1200, cts.Token).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException) { }
+            finally
+            {
+                if (ReferenceEquals(_findRingCts, cts))
+                {
+                    ActiveFindRingSource = null;
+                    NotifyStateChanged();
+                }
+            }
+        });
+    }
+
+    private async Task EvaluateAndDispatchBatteryGuardianAsync()
+    {
+        var (pct, batState) = ReadWindowsBattery();
+        if (!pct.HasValue) return;
+
+        if (pct.Value >= 25 || batState == OrbitBatteryState.Charging || batState == OrbitBatteryState.Full)
+        {
+            _lowBatteryAlertSent = false;
+        }
+        if (batState == OrbitBatteryState.Unplugged && pct.Value <= 92)
+        {
+            _fullBatteryAlertSent = false;
+        }
+
+        bool cooldownOk = (DateTime.UtcNow - _lastGuardianSentUtc).TotalMinutes >= 45;
+        if (!cooldownOk) return;
+
+        if (batState == OrbitBatteryState.Unplugged && pct.Value <= 15 && !_lowBatteryAlertSent)
+        {
+            _lowBatteryAlertSent = true;
+            _lastGuardianSentUtc = DateTime.UtcNow;
+            await InvokeRemoteDispatchAsync(
+                "battery_guardian",
+                "active",
+                $"{LocalDisplayName} Battery Low ({pct.Value}%)",
+                $"Plug in {LocalDisplayName} soon.",
+                Guid.NewGuid().ToString("D").ToLowerInvariant()).ConfigureAwait(false);
+        }
+        else if ((batState == OrbitBatteryState.Charging || batState == OrbitBatteryState.Full) && pct.Value >= 99 && !_fullBatteryAlertSent)
+        {
+            _fullBatteryAlertSent = true;
+            _lastGuardianSentUtc = DateTime.UtcNow;
+            await InvokeRemoteDispatchAsync(
+                "battery_guardian",
+                "active",
+                $"{LocalDisplayName} Charged ({pct.Value}%)",
+                "Battery is full and ready to unplug.",
+                Guid.NewGuid().ToString("D").ToLowerInvariant()).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<int> InvokeRemoteDispatchAsync(
+        string action,
+        string targetDeviceKey,
+        string title,
+        string body,
+        string cmdId)
+    {
+        string? token = _supabaseClient.Auth.CurrentSession?.AccessToken;
+        if (string.IsNullOrWhiteSpace(token)) return 0;
+
+        try
+        {
+            var payload = new
+            {
+                action,
+                source_device_key = LocalDeviceKey,
+                source_device_name = LocalDisplayName,
+                target_device_key = targetDeviceKey,
+                title,
+                body,
+                cmd_id = cmdId
+            };
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"{Secrets.SupabaseUrl}/functions/v1/orbit-remote-dispatch");
+            req.Headers.Add("Authorization", $"Bearer {token}");
+            req.Headers.Add("apikey", Secrets.SupabaseKey);
+            req.Content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json");
+            using var resp = await _httpClient.SendAsync(req).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) return 0;
+            var jsonStr = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            var jObj = JObject.Parse(jsonStr);
+            return jObj["sent"]?.Value<int>() ?? 0;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
     public async Task ConsumeDropAsync(OrbitDropItem drop)
     {
         _incomingDrops.RemoveAll(d => d.Id == drop.Id);
@@ -653,6 +812,13 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                         NotifyStateChanged();
                         await SendAckAsync(cmd, true, $"Switched to {mod}").ConfigureAwait(false);
                     }
+                    break;
+                }
+
+                case "find_ping":
+                {
+                    StartFindRingLoop(cmd.SourceDeviceName);
+                    await SendAckAsync(cmd, true, "Ringing now").ConfigureAwait(false);
                     break;
                 }
             }

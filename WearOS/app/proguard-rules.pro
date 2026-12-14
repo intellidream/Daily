@@ -33,3 +33,4 @@
 # Horologist & Wear Compose
 -keep class com.google.android.horologist.** { *; }
 -keep class androidx.wear.compose.** { *; }
+-keep class com.google.firebase.messaging.** { *; }

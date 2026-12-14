@@ -324,7 +324,21 @@ public struct ConstellationPopoverView: View {
             }
 
             if isSelected && !device.isLocalDevice {
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
+                    Button {
+                        NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+                        Task { await constellation.sendFindPing(targetDeviceKey: device.deviceKey) }
+                    } label: {
+                        Label("Ring", systemImage: "bell.and.waves.left.and.right.fill")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(.orange)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background(Color.orange.opacity(0.16), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Ring \(device.displayName)")
+
                     screenDirectorButton(device: device, title: "Prism", module: "prism")
                     screenDirectorButton(device: device, title: "Cosmos", module: "cosmos")
                     screenDirectorButton(device: device, title: "TagDoS", module: "tagdos")

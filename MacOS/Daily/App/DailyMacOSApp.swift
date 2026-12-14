@@ -185,6 +185,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func applicationDidFinishLaunching(_ notification: Notification) {
         if terminateIfDuplicateInstance() { return }
         UNUserNotificationCenter.current().delegate = self
+        Task {
+            _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+            await MainActor.run {
+                NSApp.registerForRemoteNotifications()
+            }
+        }
+    }
+
+    func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        let hex = deviceToken.map { String(format: "%02x", $0) }.joined()
+        #if DEBUG
+        let pushEnv = "sandbox"
+        #else
+        let pushEnv = "production"
+        #endif
+        let topic = Bundle.main.bundleIdentifier
+        Task { @MainActor in
+            await OrbitConstellationService.shared.registerPushToken(
+                tokenHex: hex,
+                provider: "apns",
+                env: pushEnv,
+                topic: topic
+            )
+        }
+    }
+
+    func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        print("[APNs macOS] Registration notice: \(error.localizedDescription)")
+    }
+
+    func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
+        if let action = userInfo["orbit_action"] as? String, action == "find_ping" {
+            let sourceKey = (userInfo["source_device_key"] as? String) ?? "remote"
+            let sourceName = (userInfo["source_device_name"] as? String) ?? "Orbit Device"
+            let cmdId = (userInfo["cmd_id"] as? String) ?? UUID().uuidString.lowercased()
+            Task { @MainActor in
+                OrbitConstellationService.shared.handleIncomingFindPing(
+                    sourceDeviceKey: sourceKey,
+                    sourceDeviceName: sourceName,
+                    cmdId: cmdId
+                )
+            }
+        }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -209,7 +252,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        let deepLink = response.notification.request.content.userInfo["deepLink"] as? String
+        let userInfo = response.notification.request.content.userInfo
+        if let action = userInfo["orbit_action"] as? String, action == "find_ping" {
+            Task { @MainActor in
+                OrbitConstellationService.shared.stopFindRing()
+                MacOSWindowManager.shared.activateMainWindow()
+            }
+            completionHandler()
+            return
+        }
+        let deepLink = userInfo["deepLink"] as? String
         if let deepLink, let url = URL(string: deepLink) {
             Task { @MainActor in
                 let lower = deepLink.lowercased()

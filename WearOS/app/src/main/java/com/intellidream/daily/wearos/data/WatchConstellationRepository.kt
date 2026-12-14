@@ -6,6 +6,8 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
 import androidx.compose.runtime.Immutable
+import com.google.firebase.messaging.FirebaseMessaging
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.realtime.RealtimeChannel
@@ -17,18 +19,24 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.time.Instant
 import java.util.UUID
 
@@ -175,6 +183,21 @@ class WatchConstellationRepository private constructor(private val context: Cont
     private var dbRecords: List<WearOrbitDeviceRecord> = emptyList()
     private val processedCmdOrder = ArrayDeque<String>()
     private val processedCmdSet = mutableSetOf<String>()
+    private var localPushProvider: String = prefs.getString("wear_orbit_push_provider_v1", "none") ?: "none"
+    private var localPushToken: String? = prefs.getString("wear_orbit_push_token_v1", null)
+
+    suspend fun registerPushToken(token: String) {
+        val cleaned = token.trim()
+        if (cleaned.isEmpty()) return
+        localPushProvider = "fcm"
+        localPushToken = cleaned
+        prefs.edit()
+            .putString("wear_orbit_push_provider_v1", "fcm")
+            .putString("wear_orbit_push_token_v1", cleaned)
+            .apply()
+        val userId = WatchSessionManager.getInstance(context).currentUserId.value?.lowercase() ?: return
+        upsertWatchRecord(userId)
+    }
 
     fun onScreenActive() {
         resetIdleDisconnectTimer()
@@ -255,6 +278,13 @@ class WatchConstellationRepository private constructor(private val context: Cont
             channel = ch
             _isConnected.value = true
             publishPresence(ch)
+            runCatching {
+                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                    if (!token.isNullOrBlank() && token != localPushToken) {
+                        scope.launch { registerPushToken(token) }
+                    }
+                }
+            }
             upsertWatchRecord(userId)
             fetchDurableFleet()
         }.onFailure {
@@ -328,6 +358,39 @@ class WatchConstellationRepository private constructor(private val context: Cont
         _statusBanner.value = "Directed → $module"
     }
 
+    suspend fun sendFindPing(targetKey: String) {
+        resetIdleDisconnectTimer()
+        if (!_isConnected.value) connectOnDemand()
+        val cmdId = UUID.randomUUID().toString().lowercase()
+        val cmd = WearOrbitCommand(
+            cmdId = cmdId,
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = targetKey,
+            action = "find_ping",
+            payload = mapOf("title" to "Find My Device"),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 30_000L
+        )
+        _statusBanner.value = "Ringing device..."
+        _hapticAckPulse.value += 1
+        coroutineScope {
+            val b = async { sendBroadcast(cmd) }
+            val p = async {
+                invokeRemoteDispatch(
+                    action = "find_ping",
+                    targetKey = targetKey,
+                    title = "Find My Device",
+                    body = "$localDisplayName is ringing this device",
+                    cmdId = cmdId
+                )
+            }
+            b.await()
+            p.await()
+        }
+        _statusBanner.value = "Ring sent ✓"
+    }
+
     private fun buildPresencePayload(): WearOrbitPresencePayload {
         val (pct, batState) = readBattery()
         return WearOrbitPresencePayload(
@@ -372,6 +435,12 @@ class WatchConstellationRepository private constructor(private val context: Cont
             val ch = channel ?: return
             val ack = WearOrbitAck(cmd.cmdId, localDeviceKey, localDisplayName, true, if (enabled) "Veiled" else "Unveiled")
             runCatching { ch.broadcast("ack", json.encodeToJsonElement(ack).jsonObject) }
+        } else if (cmd.action == "find_ping") {
+            _statusBanner.value = "Ringing from ${cmd.sourceDeviceName}"
+            _hapticAckPulse.value += 1
+            val ch = channel ?: return
+            val ack = WearOrbitAck(cmd.cmdId, localDeviceKey, localDisplayName, true, "Ringing Watch")
+            runCatching { ch.broadcast("ack", json.encodeToJsonElement(ack).jsonObject) }
         }
     }
 
@@ -396,6 +465,9 @@ class WatchConstellationRepository private constructor(private val context: Cont
         @SerialName("display_name") val displayName: String,
         val platform: String,
         @SerialName("form_factor") val formFactor: String,
+        @SerialName("push_provider") val pushProvider: String = "none",
+        @SerialName("push_token") val pushToken: String? = null,
+        @SerialName("push_env") val pushEnv: String = "production",
         val capabilities: WearOrbitCapabilities,
         @SerialName("last_battery_pct") val lastBatteryPct: Int?,
         @SerialName("last_battery_state") val lastBatteryState: String,
@@ -413,6 +485,9 @@ class WatchConstellationRepository private constructor(private val context: Cont
             displayName = localDisplayName,
             platform = "wearos",
             formFactor = "watch",
+            pushProvider = localPushProvider,
+            pushToken = localPushToken,
+            pushEnv = "production",
             capabilities = p.capabilities,
             lastBatteryPct = p.batteryPct,
             lastBatteryState = p.batteryState,
@@ -423,6 +498,53 @@ class WatchConstellationRepository private constructor(private val context: Cont
         runCatching {
             WatchSessionManager.getInstance(context).supabaseClient.postgrest["orbit_devices"]
                 .upsert(row) { onConflict = "user_id,device_key" }
+        }
+    }
+
+    @Serializable
+    private data class WearDispatchPayload(
+        val action: String,
+        @SerialName("source_device_key") val sourceDeviceKey: String,
+        @SerialName("source_device_name") val sourceDeviceName: String,
+        @SerialName("target_device_key") val targetDeviceKey: String,
+        val title: String,
+        val body: String,
+        @SerialName("cmd_id") val cmdId: String
+    )
+
+    private suspend fun invokeRemoteDispatch(
+        action: String,
+        targetKey: String,
+        title: String,
+        body: String,
+        cmdId: String
+    ) = withContext(Dispatchers.IO) {
+        val mgr = WatchSessionManager.getInstance(context)
+        val token = mgr.supabaseClient.auth.currentAccessTokenOrNull() ?: return@withContext
+        val bodyStr = json.encodeToString(
+            WearDispatchPayload(
+                action = action,
+                sourceDeviceKey = localDeviceKey,
+                sourceDeviceName = localDisplayName,
+                targetDeviceKey = targetKey,
+                title = title,
+                body = body,
+                cmdId = cmdId
+            )
+        )
+        runCatching {
+            val conn = (URL("https://akkfouifxztnfwwiclwg.supabase.co/functions/v1/orbit-remote-dispatch").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 8000
+                readTimeout = 8000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Authorization", "Bearer $token")
+                setRequestProperty("apikey", "sb_publishable_6FzrRSdmsH4arDhZS09PSQ_QK_I31DG")
+            }
+            conn.outputStream.use { it.write(bodyStr.toByteArray(Charsets.UTF_8)) }
+            conn.responseCode
+            conn.disconnect()
         }
     }
 

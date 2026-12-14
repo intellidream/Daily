@@ -1,7 +1,49 @@
 import Foundation
 import UIKit
 import SwiftUI
+import AudioToolbox
+import AVFoundation
+import UserNotifications
 import DailyCore
+
+@MainActor
+private final class OrbitIOSFindRinger {
+    static let shared = OrbitIOSFindRinger()
+    private var ringTask: Task<Void, Never>?
+
+    func startRinging(sourceDeviceName: String) {
+        stop()
+        try? AVAudioSession.sharedInstance().setCategory(.playback, options: [.duckOthers])
+        try? AVAudioSession.sharedInstance().setActive(true)
+
+        let content = UNMutableNotificationContent()
+        content.title = "Find My Device"
+        content.body = "\(sourceDeviceName) is ringing this device"
+        content.sound = .default
+        content.userInfo = ["orbit_action": "find_ping"]
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: "orbit-find-ring", content: content, trigger: nil)
+        )
+
+        ringTask = Task { @MainActor in
+            let feedback = UINotificationFeedbackGenerator()
+            for _ in 0..<20 {
+                guard !Task.isCancelled else { break }
+                AudioServicesPlayAlertSound(1005)
+                feedback.notificationOccurred(.warning)
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+            }
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+
+    func stop() {
+        ringTask?.cancel()
+        ringTask = nil
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["orbit-find-ring"])
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+}
 
 /// Monitors iOS Presence telemetry (foreground/background, battery level & charging state)
 /// and manages battery-safe Realtime lifecycle on scene transitions.
@@ -47,6 +89,21 @@ public final class IOSPresenceMonitor {
         observers.append(
             center.addObserver(forName: UIDevice.batteryStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in self?.refreshTelemetry(interaction: false) }
+            }
+        )
+        observers.append(
+            center.addObserver(forName: .orbitConstellationFindPingReceived, object: nil, queue: .main) { notification in
+                let alert = notification.object as? OrbitFindRingAlert
+                Task { @MainActor in
+                    OrbitIOSFindRinger.shared.startRinging(sourceDeviceName: alert?.sourceDeviceName ?? "Orbit Device")
+                }
+            }
+        )
+        observers.append(
+            center.addObserver(forName: .orbitConstellationFindRingStopped, object: nil, queue: .main) { _ in
+                Task { @MainActor in
+                    OrbitIOSFindRinger.shared.stop()
+                }
             }
         )
     }
@@ -98,5 +155,11 @@ public final class IOSPresenceMonitor {
             handoff: .some(handoff),
             interactionOccurred: interaction
         )
+        Task {
+            await OrbitConstellationService.shared.evaluateAndDispatchBatteryGuardian(
+                batteryPct: pct,
+                batteryState: batState
+            )
+        }
     }
 }

@@ -73,6 +73,16 @@ public sealed partial class ConstellationPanelControl : UserControl
             StatusBanner.Visibility = Visibility.Collapsed;
         }
 
+        if (!string.IsNullOrWhiteSpace(_constellation.ActiveFindRingSource))
+        {
+            FindRingBanner.Visibility = Visibility.Visible;
+            FindRingBannerText.Text = $"Ringing from {_constellation.ActiveFindRingSource}";
+        }
+        else
+        {
+            FindRingBanner.Visibility = Visibility.Collapsed;
+        }
+
         var settings = SettingsService.Load();
         LoreenAllLabel.Text = (settings.LoreenVeilUnlocked && settings.LoreenVeilEnabled)
             ? "Veil Active (All)"
@@ -311,6 +321,17 @@ public sealed partial class ConstellationPanelControl : UserControl
         {
             _ = _constellation.SendScreenDirectorAsync(mod, _selectedTargetKey);
         }
+    }
+
+    private void RingTargetBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_constellation == null || string.IsNullOrWhiteSpace(_selectedTargetKey)) return;
+        _ = _constellation.SendFindPingAsync(_selectedTargetKey);
+    }
+
+    private void StopFindRingBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _constellation?.StopFindRing();
     }
 
     private void ToggleTargetVeilBtn_Click(object sender, RoutedEventArgs e)

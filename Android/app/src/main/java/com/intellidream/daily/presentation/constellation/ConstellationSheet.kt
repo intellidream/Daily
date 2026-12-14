@@ -295,6 +295,10 @@ fun ConstellationSheet(
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         TargetDeckSection(
                             target = selectedTarget,
+                            onRing = { key ->
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                scope.launch { constellationService.sendFindPing(key) }
+                            },
                             onDirect = { module, key ->
                                 scope.launch { constellationService.sendScreenDirector(module, key) }
                             },
@@ -314,6 +318,10 @@ fun ConstellationSheet(
                 if (selectedTarget != null) {
                     TargetDeckSection(
                         target = selectedTarget,
+                        onRing = { key ->
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            scope.launch { constellationService.sendFindPing(key) }
+                        },
                         onDirect = { module, key ->
                             scope.launch { constellationService.sendScreenDirector(module, key) }
                         },
@@ -532,6 +540,7 @@ private fun FleetSection(
 @Composable
 private fun TargetDeckSection(
     target: OrbitConstellationDevice?,
+    onRing: (String) -> Unit,
     onDirect: (String, String) -> Unit,
     onToggleVeil: (String, Boolean) -> Unit
 ) {
@@ -563,6 +572,15 @@ private fun TargetDeckSection(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFFFF9F0A).copy(alpha = 0.22f))
+                        .clickable { onRing(target.deviceKey) }
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                ) {
+                    Text("Ring", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF9F0A))
+                }
                 listOf("prism" to "Prism", "cosmos" to "Cosmos", "tagdos" to "TagDoS", "health" to "Health").forEach { (mod, label) ->
                     Box(
                         modifier = Modifier

@@ -14,6 +14,7 @@ public interface IOrbitConstellationService
     IReadOnlyList<OrbitDropItem> IncomingDrops { get; }
     OrbitConstellationDevice? ActiveHandoffCandidate { get; }
     string? LastAckToast { get; }
+    string? ActiveFindRingSource { get; }
 
     event Action? StateChanged;
     event Action<string>? ScreenDirectorRequested;
@@ -28,6 +29,8 @@ public interface IOrbitConstellationService
     Task BeamPrismAsync(string url, string? title, string? targetDeviceKey = null);
     Task SendDropAsync(string? text, string? url = null, string? title = null, string dropType = "clipboard_text", string? targetDeviceKey = null);
     Task SendScreenDirectorAsync(string module, string targetDeviceKey);
+    Task SendFindPingAsync(string targetDeviceKey);
+    void StopFindRing();
     Task ConsumeDropAsync(OrbitDropItem drop);
     void ClearAckToast();
 }

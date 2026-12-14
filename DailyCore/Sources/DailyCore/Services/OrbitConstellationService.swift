@@ -18,6 +18,7 @@ public final class OrbitConstellationService: ObservableObject {
     @Published public private(set) var lastStatusIsError: Bool = false
     @Published public private(set) var lastStatusUpdatedAt: Date = .distantPast
     @Published public private(set) var remoteLoreenVeilRequested: Bool?
+    @Published public private(set) var activeFindRingAlert: OrbitFindRingAlert?
 
     // MARK: - Local Device Identity
 
@@ -34,6 +35,11 @@ public final class OrbitConstellationService: ObservableObject {
     private var localActiveModule: String = "dashboard"
     private var localHandoff: OrbitHandoffContext?
     private var localLastInteractionMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    private var localPushProvider: String = "none"
+    private var localPushToken: String?
+    private var localPushEnv: String = "production"
+    private var localApnsTopic: String?
+    private var guardianState = OrbitBatteryGuardianState()
 
     // MARK: - Runtime Channels & Buffers
 
@@ -69,6 +75,34 @@ public final class OrbitConstellationService: ObservableObject {
             defaults.set(fresh, forKey: deviceKeyDefaultsKey)
             self.localDeviceKey = fresh
         }
+        self.localPushProvider = defaults.string(forKey: "orbit_constellation_push_provider_v1") ?? "none"
+        self.localPushToken = defaults.string(forKey: "orbit_constellation_push_token_v1")
+        self.localPushEnv = defaults.string(forKey: "orbit_constellation_push_env_v1") ?? "production"
+        self.localApnsTopic = defaults.string(forKey: "orbit_constellation_apns_topic_v1")
+    }
+
+    /// Registers a native APNs (hex) device token and persists it to `orbit_devices`.
+    public func registerPushToken(
+        tokenHex: String,
+        provider: String = "apns",
+        env: String,
+        topic: String?
+    ) async {
+        let cleaned = tokenHex.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+        localPushProvider = provider
+        localPushToken = cleaned
+        localPushEnv = env
+        localApnsTopic = topic
+
+        let defaults = GroupDefaults.shared.userDefaults
+        defaults.set(provider, forKey: "orbit_constellation_push_provider_v1")
+        defaults.set(cleaned, forKey: "orbit_constellation_push_token_v1")
+        defaults.set(env, forKey: "orbit_constellation_push_env_v1")
+        if let topic {
+            defaults.set(topic, forKey: "orbit_constellation_apns_topic_v1")
+        }
+        await upsertLocalDeviceRecord(force: true)
     }
 
     // MARK: - Lifecycle & Configuration
@@ -407,6 +441,87 @@ public final class OrbitConstellationService: ObservableObject {
         await sendBroadcastCommand(cmd)
     }
 
+    public func sendFindPing(targetDeviceKey: String) async {
+        let cmdId = UUID().uuidString.lowercased()
+        let targetLabel = targetDeviceKey == "all" ? "All Devices" : targetName(for: targetDeviceKey)
+        reportLocalNotice("Ringing \(targetLabel)...")
+
+        let cmd = OrbitRemoteCommand(
+            cmdId: cmdId,
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetDeviceKey,
+            action: .findPing,
+            payload: ["title": "Find My Device"],
+            ttlMs: 30_000
+        )
+
+        if !isConnected {
+            await start()
+        }
+        async let broadcastTask: Void = sendBroadcastCommand(cmd)
+        async let pushTask: Int = invokeRemoteDispatch(
+            action: "find_ping",
+            targetDeviceKey: targetDeviceKey,
+            title: "Find My Device",
+            body: "\(localDisplayName) is ringing this device",
+            cmdId: cmdId
+        )
+        _ = await broadcastTask
+        let pushCount = await pushTask
+        if pushCount > 0 {
+            reportLocalNotice("Ring sent → \(targetLabel) (Push + Live)")
+        }
+    }
+
+    public func handleIncomingFindPing(sourceDeviceKey: String, sourceDeviceName: String, cmdId: String) {
+        guard sourceDeviceKey != localDeviceKey else { return }
+        let alert = OrbitFindRingAlert(
+            id: cmdId,
+            sourceDeviceKey: sourceDeviceKey,
+            sourceDeviceName: sourceDeviceName,
+            startedAt: Date()
+        )
+        activeFindRingAlert = alert
+        NotificationCenter.default.post(name: .orbitConstellationFindPingReceived, object: alert)
+        reportLocalNotice("\(sourceDeviceName) is ringing this device")
+    }
+
+    public func stopFindRing() {
+        guard activeFindRingAlert != nil else { return }
+        activeFindRingAlert = nil
+        NotificationCenter.default.post(name: .orbitConstellationFindRingStopped, object: nil)
+    }
+
+    public func evaluateAndDispatchBatteryGuardian(batteryPct: Int?, batteryState: OrbitBatteryState) async {
+        let result = OrbitConstellationEngine.evaluateBatteryGuardian(
+            pct: batteryPct,
+            batteryState: batteryState,
+            state: guardianState
+        )
+        guardianState = result.nextState
+        guard let event = result.event, let pct = batteryPct else { return }
+
+        let title: String
+        let body: String
+        switch event {
+        case .lowBattery:
+            title = "\(localDisplayName) Battery Low (\(pct)%)"
+            body = "Plug in \(localDisplayName) soon."
+        case .chargedFull:
+            title = "\(localDisplayName) Charged (\(pct)%)"
+            body = "Battery is full and ready to unplug."
+        }
+        _ = await invokeRemoteDispatch(
+            action: "battery_guardian",
+            targetDeviceKey: "active",
+            title: title,
+            body: body,
+            cmdId: UUID().uuidString.lowercased(),
+            extra: ["guardian_event": event.rawValue, "battery_pct": "\(pct)"]
+        )
+    }
+
     public func consumeDrop(_ drop: OrbitDropItem) async {
         incomingDrops.removeAll { $0.id == drop.id }
         guard let userId = await effectiveUserIdAsync() else { return }
@@ -523,6 +638,14 @@ public final class OrbitConstellationService: ObservableObject {
                 await sendAck(for: cmd, ok: true, message: "Switched to \(module)")
             }
 
+        case .findPing:
+            handleIncomingFindPing(
+                sourceDeviceKey: cmd.sourceDeviceKey,
+                sourceDeviceName: cmd.sourceDeviceName,
+                cmdId: cmd.cmdId
+            )
+            await sendAck(for: cmd, ok: true, message: "Ringing now")
+
         default:
             break
         }
@@ -579,6 +702,10 @@ public final class OrbitConstellationService: ObservableObject {
             let display_name: String
             let platform: String
             let form_factor: String
+            let push_provider: String
+            let push_token: String?
+            let push_env: String
+            let apns_topic: String?
             let capabilities: OrbitDeviceCapabilities
             let last_battery_pct: Int?
             let last_battery_state: String
@@ -594,6 +721,10 @@ public final class OrbitConstellationService: ObservableObject {
             display_name: localDisplayName,
             platform: localPlatform.rawValue,
             form_factor: localFormFactor.rawValue,
+            push_provider: localPushProvider,
+            push_token: localPushToken,
+            push_env: localPushEnv,
+            apns_topic: localApnsTopic,
             capabilities: localCapabilities,
             last_battery_pct: localBatteryPct,
             last_battery_state: localBatteryState.rawValue,
@@ -801,6 +932,65 @@ public final class OrbitConstellationService: ObservableObject {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard clean.count > limit else { return clean }
         return String(clean.prefix(limit - 1)) + "…"
+    }
+
+    @discardableResult
+    private func invokeRemoteDispatch(
+        action: String,
+        targetDeviceKey: String,
+        title: String,
+        body: String,
+        cmdId: String,
+        extra: [String: String] = [:]
+    ) async -> Int {
+        guard let session = try? await SupabaseService.shared.client.auth.session else { return 0 }
+        let endpoint = SupabaseService.shared.supabaseUrl
+            .appendingPathComponent("functions")
+            .appendingPathComponent("v1")
+            .appendingPathComponent("orbit-remote-dispatch")
+
+        struct BodyPayload: Encodable {
+            let action: String
+            let source_device_key: String
+            let source_device_name: String
+            let target_device_key: String
+            let title: String
+            let body: String
+            let cmd_id: String
+            let extra: [String: String]
+        }
+
+        struct DispatchResp: Decodable {
+            let sent: Int?
+        }
+
+        var req = URLRequest(url: endpoint)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 12
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
+        req.setValue(SupabaseService.shared.supabaseAnonKey, forHTTPHeaderField: "apikey")
+        req.httpBody = try? JSONEncoder().encode(
+            BodyPayload(
+                action: action,
+                source_device_key: localDeviceKey,
+                source_device_name: localDisplayName,
+                target_device_key: targetDeviceKey,
+                title: title,
+                body: body,
+                cmd_id: cmdId,
+                extra: extra
+            )
+        )
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: req)
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else { return 0 }
+            let decoded = try? JSONDecoder().decode(DispatchResp.self, from: data)
+            return decoded?.sent ?? 0
+        } catch {
+            return 0
+        }
     }
 
     private func effectiveUserIdAsync() async -> String? {

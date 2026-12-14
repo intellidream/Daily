@@ -1,9 +1,72 @@
 import SwiftUI
+import UIKit
 import UserNotifications
 import DailyCore
 #if canImport(WidgetKit)
 import WidgetKit
 #endif
+
+private final class DailyAppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        Task {
+            _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+            await MainActor.run {
+                application.registerForRemoteNotifications()
+            }
+        }
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        let hex = deviceToken.map { String(format: "%02x", $0) }.joined()
+        #if DEBUG
+        let pushEnv = "sandbox"
+        #else
+        let pushEnv = "production"
+        #endif
+        let topic = Bundle.main.bundleIdentifier
+        Task { @MainActor in
+            await OrbitConstellationService.shared.registerPushToken(
+                tokenHex: hex,
+                provider: "apns",
+                env: pushEnv,
+                topic: topic
+            )
+        }
+    }
+
+    func application(
+        _ application: UIApplication,
+        didFailToRegisterForRemoteNotificationsWithError error: Error
+    ) {
+        print("[APNs iOS] Registration notice: \(error.localizedDescription)")
+    }
+
+    func application(
+        _ application: UIApplication,
+        didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+        fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+    ) {
+        if let action = userInfo["orbit_action"] as? String, action == "find_ping" {
+            let sourceKey = (userInfo["source_device_key"] as? String) ?? "remote"
+            let sourceName = (userInfo["source_device_name"] as? String) ?? "Orbit Device"
+            let cmdId = (userInfo["cmd_id"] as? String) ?? UUID().uuidString.lowercased()
+            Task { @MainActor in
+                OrbitConstellationService.shared.handleIncomingFindPing(
+                    sourceDeviceKey: sourceKey,
+                    sourceDeviceName: sourceName,
+                    cmdId: cmdId
+                )
+            }
+            completionHandler(.newData)
+            return
+        }
+        completionHandler(.noData)
+    }
+}
 
 private final class DailyNotificationDelegate: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
     static let shared = DailyNotificationDelegate()
@@ -21,7 +84,15 @@ private final class DailyNotificationDelegate: NSObject, UNUserNotificationCente
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        let deepLink = response.notification.request.content.userInfo["deepLink"] as? String
+        let userInfo = response.notification.request.content.userInfo
+        if let action = userInfo["orbit_action"] as? String, action == "find_ping" {
+            Task { @MainActor in
+                OrbitConstellationService.shared.stopFindRing()
+            }
+            completionHandler()
+            return
+        }
+        let deepLink = userInfo["deepLink"] as? String
         if let deepLink, let url = URL(string: deepLink) {
             Task { @MainActor in
                 if deepLink.lowercased().contains("tagdos") {
@@ -36,6 +107,7 @@ private final class DailyNotificationDelegate: NSObject, UNUserNotificationCente
 
 @main
 struct DailyApp: App {
+    @UIApplicationDelegateAdaptor(DailyAppDelegate.self) private var appDelegate
     @ObservedObject private var settingsService = SettingsService.shared
     @Environment(\.scenePhase) private var scenePhase
     

@@ -180,4 +180,31 @@ class OrbitConstellationModelsTest {
         assertEquals(null, updated["ios-schmitz"])
         assertEquals(localKey, updated[localKey]?.deviceKey)
     }
+
+    @Test
+    fun batteryGuardianHysteresisAndCooldown() {
+        val t0 = 1_765_700_000_000L
+        var state = OrbitBatteryGuardianState()
+
+        val (ev1, s1) = OrbitConstellationEngine.evaluateBatteryGuardian(14, OrbitBatteryState.UNPLUGGED, state, nowMs = t0)
+        assertEquals(OrbitBatteryGuardianEvent.LOW_BATTERY, ev1)
+        state = s1
+
+        val (ev2, s2) = OrbitConstellationEngine.evaluateBatteryGuardian(13, OrbitBatteryState.UNPLUGGED, state, nowMs = t0 + 3_600_000L)
+        assertEquals(null, ev2)
+        state = s2
+
+        val (ev3, s3) = OrbitConstellationEngine.evaluateBatteryGuardian(25, OrbitBatteryState.CHARGING, state, nowMs = t0 + 600_000L)
+        assertEquals(null, ev3)
+        assertFalse(s3.lowAlertSent)
+        state = s3
+
+        val (ev4, s4) = OrbitConstellationEngine.evaluateBatteryGuardian(99, OrbitBatteryState.CHARGING, state, nowMs = t0 + 2_800_000L)
+        assertEquals(OrbitBatteryGuardianEvent.CHARGED_FULL, ev4)
+        state = s4
+
+        val (ev5, s5) = OrbitConstellationEngine.evaluateBatteryGuardian(90, OrbitBatteryState.UNPLUGGED, state, nowMs = t0 + 3_200_000L)
+        assertEquals(null, ev5)
+        assertFalse(s5.fullAlertSent)
+    }
 }

@@ -219,6 +219,22 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <service
+            android:name=".presentation.constellation.OrbitFirebaseMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".presentation.constellation.OrbitStopRingReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.intellidream.daily.ACTION_STOP_FIND_RING" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

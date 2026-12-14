@@ -179,6 +179,11 @@ public final class WatchConstellationStore: ObservableObject {
         UserDefaults(suiteName: "group.com.intellidream.daily") ?? UserDefaults.standard
     }
 
+    private var localPushProvider: String = "none"
+    private var localPushToken: String?
+    private var localPushEnv: String = "production"
+    private var localApnsTopic: String?
+
     private init() {
         if let saved = UserDefaults.standard.string(forKey: deviceKeyDefaultsKey), !saved.isEmpty {
             self.localDeviceKey = saved
@@ -188,6 +193,39 @@ public final class WatchConstellationStore: ObservableObject {
             self.localDeviceKey = fresh
         }
         self.globalLoreenVeilOn = defaults.bool(forKey: "loreen_veil_enabled")
+        self.localPushProvider = UserDefaults.standard.string(forKey: "watch_orbit_push_provider_v1") ?? "none"
+        self.localPushToken = UserDefaults.standard.string(forKey: "watch_orbit_push_token_v1")
+        self.localPushEnv = UserDefaults.standard.string(forKey: "watch_orbit_push_env_v1") ?? "production"
+        self.localApnsTopic = UserDefaults.standard.string(forKey: "watch_orbit_apns_topic_v1")
+    }
+
+    public func registerPushToken(tokenHex: String, env: String, topic: String?) async {
+        let cleaned = tokenHex.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+        localPushProvider = "apns"
+        localPushToken = cleaned
+        localPushEnv = env
+        localApnsTopic = topic
+        UserDefaults.standard.set("apns", forKey: "watch_orbit_push_provider_v1")
+        UserDefaults.standard.set(cleaned, forKey: "watch_orbit_push_token_v1")
+        UserDefaults.standard.set(env, forKey: "watch_orbit_push_env_v1")
+        if let topic {
+            UserDefaults.standard.set(topic, forKey: "watch_orbit_apns_topic_v1")
+        }
+        if let client = WatchSessionManager.shared.supabaseClient,
+           let userId = WatchSessionManager.shared.currentUserId?.uuidString.lowercased() {
+            await upsertWatchRecord(client: client, userId: userId)
+        }
+    }
+
+    public func triggerWristRingAlert(sourceDeviceName: String) {
+        statusBanner = "Ringing from \(sourceDeviceName)"
+        Task { @MainActor in
+            for _ in 0..<6 {
+                WKInterfaceDevice.current().play(.notification)
+                try? await Task.sleep(nanoseconds: 700_000_000)
+            }
+        }
     }
 
     /// Connects ONLY while the Constellation tab is visible on wrist.
@@ -381,6 +419,34 @@ public final class WatchConstellationStore: ObservableObject {
         statusBanner = "Drop sent"
     }
 
+    public func sendFindPing(targetKey: String) async {
+        resetIdleDisconnectTimer()
+        if !isConnected { await connectOnDemand() }
+        let cmdId = UUID().uuidString.lowercased()
+        let cmd = WatchOrbitCommand(
+            cmdId: cmdId,
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetKey,
+            action: "find_ping",
+            payload: ["title": "Find My Device"],
+            issuedAtMs: Int64(Date().timeIntervalSince1970 * 1000),
+            ttlMs: 30_000
+        )
+        WKInterfaceDevice.current().play(.click)
+        statusBanner = "Ringing device..."
+        async let b: Void = sendBroadcast(cmd)
+        async let p: Void = invokeRemoteDispatch(
+            action: "find_ping",
+            targetKey: targetKey,
+            title: "Find My Device",
+            body: "\(localDisplayName) is ringing this device",
+            cmdId: cmdId
+        )
+        _ = await (b, p)
+        statusBanner = "Ring sent ✓"
+    }
+
     // MARK: - Internals
 
     private func buildPresencePayload() -> WatchOrbitPresencePayload {
@@ -464,6 +530,18 @@ public final class WatchConstellationStore: ObservableObject {
                 )
                 try? await ch.broadcast(event: "ack", message: ack)
             }
+        } else if cmd.action == "find_ping" {
+            triggerWristRingAlert(sourceDeviceName: cmd.sourceDeviceName)
+            if let ch = realtimeChannel {
+                let ack = WatchOrbitAck(
+                    cmdId: cmd.cmdId,
+                    deviceKey: localDeviceKey,
+                    deviceName: localDisplayName,
+                    ok: true,
+                    message: "Ringing Watch"
+                )
+                try? await ch.broadcast(event: "ack", message: ack)
+            }
         }
     }
 
@@ -484,6 +562,49 @@ public final class WatchConstellationStore: ObservableObject {
         try? await ch.broadcast(event: "cmd", message: cmd)
     }
 
+    private func invokeRemoteDispatch(
+        action: String,
+        targetKey: String,
+        title: String,
+        body: String,
+        cmdId: String
+    ) async {
+        guard let token = WatchSessionManager.shared.activeAccessToken, !token.isEmpty else { return }
+        let endpoint = WatchSessionManager.shared.supabaseUrl
+            .appendingPathComponent("functions")
+            .appendingPathComponent("v1")
+            .appendingPathComponent("orbit-remote-dispatch")
+
+        struct DispatchPayload: Encodable {
+            let action: String
+            let source_device_key: String
+            let source_device_name: String
+            let target_device_key: String
+            let title: String
+            let body: String
+            let cmd_id: String
+        }
+
+        var req = URLRequest(url: endpoint)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 12
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue(WatchSessionManager.shared.supabaseAnonKey, forHTTPHeaderField: "apikey")
+        req.httpBody = try? JSONEncoder().encode(
+            DispatchPayload(
+                action: action,
+                source_device_key: localDeviceKey,
+                source_device_name: localDisplayName,
+                target_device_key: targetKey,
+                title: title,
+                body: body,
+                cmd_id: cmdId
+            )
+        )
+        _ = try? await URLSession.shared.data(for: req)
+    }
+
     private func upsertWatchRecord(client: SupabaseClient, userId: String) async {
         let p = buildPresencePayload()
         struct UpsertRow: Encodable {
@@ -492,6 +613,10 @@ public final class WatchConstellationStore: ObservableObject {
             let display_name: String
             let platform: String
             let form_factor: String
+            let push_provider: String
+            let push_token: String?
+            let push_env: String
+            let apns_topic: String?
             let capabilities: WatchOrbitCapabilities
             let last_battery_pct: Int?
             let last_battery_state: String
@@ -506,6 +631,10 @@ public final class WatchConstellationStore: ObservableObject {
             display_name: localDisplayName,
             platform: "watchos",
             form_factor: "watch",
+            push_provider: localPushProvider,
+            push_token: localPushToken,
+            push_env: localPushEnv,
+            apns_topic: localApnsTopic,
             capabilities: p.capabilities,
             last_battery_pct: p.batteryPct,
             last_battery_state: p.batteryState,

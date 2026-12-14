@@ -1,6 +1,8 @@
 [versions]
 agp = "9.4.0"
 kotlin = "2.2.10"
+googleServices = "4.4.2"
+firebaseMessaging = "24.1.0"
 coreKtx = "1.13.1"
 lifecycle = "2.8.2"
 activityCompose = "1.9.0"
@@ -79,6 +81,9 @@ androidx-glance-material3 = { group = "androidx.glance", name = "glance-material
 # Window & Foldables
 androidx-window = { group = "androidx.window", name = "window", version.ref = "window" }
 
+# Firebase Cloud Messaging
+firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging", version.ref = "firebaseMessaging" }
+
 # Testing
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxJunit" }
@@ -92,3 +97,4 @@ jetbrains-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = 
 jetbrains-kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }

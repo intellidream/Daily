@@ -1,7 +1,49 @@
 import SwiftUI
 import WatchKit
+import UserNotifications
 
-class ExtensionDelegate: NSObject, WKExtensionDelegate {
+class ExtensionDelegate: NSObject, WKApplicationDelegate {
+    func applicationDidFinishLaunching() {
+        Task {
+            _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+            await MainActor.run {
+                WKApplication.shared().registerForRemoteNotifications()
+            }
+        }
+    }
+
+    func didRegisterForRemoteNotifications(withDeviceToken deviceToken: Data) {
+        let hex = deviceToken.map { String(format: "%02x", $0) }.joined()
+        #if DEBUG
+        let pushEnv = "sandbox"
+        #else
+        let pushEnv = "production"
+        #endif
+        let topic = Bundle.main.bundleIdentifier
+        Task { @MainActor in
+            await WatchConstellationStore.shared.registerPushToken(
+                tokenHex: hex,
+                env: pushEnv,
+                topic: topic
+            )
+        }
+    }
+
+    func didFailToRegisterForRemoteNotificationsWithError(_ error: Error) {
+        print("[APNs watchOS] Registration notice: \(error.localizedDescription)")
+    }
+
+    func didReceiveRemoteNotification(_ userInfo: [AnyHashable: Any]) async -> WKBackgroundFetchResult {
+        if let action = userInfo["orbit_action"] as? String, action == "find_ping" {
+            let sourceName = (userInfo["source_device_name"] as? String) ?? "Orbit Device"
+            await MainActor.run {
+                WatchConstellationStore.shared.triggerWristRingAlert(sourceDeviceName: sourceName)
+            }
+            return .newData
+        }
+        return .noData
+    }
+
     func handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>) {
         for task in backgroundTasks {
             switch task {
@@ -32,7 +74,7 @@ class ExtensionDelegate: NSObject, WKExtensionDelegate {
 
 @main
 struct DailyWatchApp: App {
-    @WKExtensionDelegateAdaptor(ExtensionDelegate.self) var extensionDelegate
+    @WKApplicationDelegateAdaptor(ExtensionDelegate.self) var extensionDelegate
     
     // Initialize our WCSessionManager and WatchHabitStore on app start
     @StateObject private var sessionManager = WatchSessionManager.shared

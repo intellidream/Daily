@@ -178,6 +178,24 @@ data class OrbitCommandAck(
     val message: String
 )
 
+data class OrbitFindRingAlert(
+    val id: String,
+    val sourceDeviceKey: String,
+    val sourceDeviceName: String,
+    val startedAtMs: Long = System.currentTimeMillis()
+)
+
+enum class OrbitBatteryGuardianEvent(val wireValue: String) {
+    LOW_BATTERY("low_battery"),
+    CHARGED_FULL("charged_full")
+}
+
+data class OrbitBatteryGuardianState(
+    val lowAlertSent: Boolean = false,
+    val fullAlertSent: Boolean = false,
+    val lastSentAtMs: Long = 0L
+)
+
 object OrbitConstellationEngine {
     fun shouldProcessCommand(
         command: OrbitRemoteCommand,
@@ -274,6 +292,47 @@ object OrbitConstellationEngine {
             }
         }
         return next
+    }
+
+    fun evaluateBatteryGuardian(
+        pct: Int?,
+        batteryState: OrbitBatteryState,
+        state: OrbitBatteryGuardianState,
+        nowMs: Long = System.currentTimeMillis(),
+        cooldownMs: Long = 2_700_000L
+    ): Pair<OrbitBatteryGuardianEvent?, OrbitBatteryGuardianState> {
+        if (pct == null) return null to state
+        var lowSent = state.lowAlertSent
+        var fullSent = state.fullAlertSent
+        var lastSent = state.lastSentAtMs
+
+        if (pct >= 25 || batteryState == OrbitBatteryState.CHARGING || batteryState == OrbitBatteryState.FULL) {
+            lowSent = false
+        }
+        if (batteryState == OrbitBatteryState.UNPLUGGED && pct <= 92) {
+            fullSent = false
+        }
+
+        val cooldownElapsed = (nowMs - lastSent) >= cooldownMs
+        if (batteryState == OrbitBatteryState.UNPLUGGED && pct <= 15 && !lowSent && cooldownElapsed) {
+            return OrbitBatteryGuardianEvent.LOW_BATTERY to OrbitBatteryGuardianState(
+                lowAlertSent = true,
+                fullAlertSent = fullSent,
+                lastSentAtMs = nowMs
+            )
+        }
+        if ((batteryState == OrbitBatteryState.CHARGING || batteryState == OrbitBatteryState.FULL) && pct >= 99 && !fullSent && cooldownElapsed) {
+            return OrbitBatteryGuardianEvent.CHARGED_FULL to OrbitBatteryGuardianState(
+                lowAlertSent = lowSent,
+                fullAlertSent = true,
+                lastSentAtMs = nowMs
+            )
+        }
+        return null to OrbitBatteryGuardianState(
+            lowAlertSent = lowSent,
+            fullAlertSent = fullSent,
+            lastSentAtMs = lastSent
+        )
     }
 
     fun selectHandoffCandidate(

@@ -6,6 +6,39 @@ public extension Notification.Name {
     static let orbitConstellationNavigate = Notification.Name("com.intellidream.daily.orbitConstellationNavigate")
     static let orbitConstellationDropReceived = Notification.Name("com.intellidream.daily.orbitConstellationDropReceived")
     static let orbitConstellationLoreenChanged = Notification.Name("com.intellidream.daily.orbitConstellationLoreenChanged")
+    static let orbitConstellationFindPingReceived = Notification.Name("com.intellidream.daily.orbitConstellationFindPingReceived")
+    static let orbitConstellationFindRingStopped = Notification.Name("com.intellidream.daily.orbitConstellationFindRingStopped")
+}
+
+public struct OrbitFindRingAlert: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let sourceDeviceKey: String
+    public let sourceDeviceName: String
+    public let startedAt: Date
+
+    public init(id: String, sourceDeviceKey: String, sourceDeviceName: String, startedAt: Date = Date()) {
+        self.id = id
+        self.sourceDeviceKey = sourceDeviceKey
+        self.sourceDeviceName = sourceDeviceName
+        self.startedAt = startedAt
+    }
+}
+
+public enum OrbitBatteryGuardianEvent: String, Codable, Sendable {
+    case lowBattery = "low_battery"
+    case chargedFull = "charged_full"
+}
+
+public struct OrbitBatteryGuardianState: Hashable, Sendable {
+    public var lowAlertSent: Bool
+    public var fullAlertSent: Bool
+    public var lastSentAt: Date
+
+    public init(lowAlertSent: Bool = false, fullAlertSent: Bool = false, lastSentAt: Date = .distantPast) {
+        self.lowAlertSent = lowAlertSent
+        self.fullAlertSent = fullAlertSent
+        self.lastSentAt = lastSentAt
+    }
 }
 
 // MARK: - Canonical Platform & State Enums
@@ -619,6 +652,39 @@ public enum OrbitConstellationEngine {
             next[join.deviceKey] = join
         }
         return next
+    }
+
+    /// Evaluates battery telemetry with hysteresis + 45-minute cooldown to prevent alert spam.
+    public static func evaluateBatteryGuardian(
+        pct: Int?,
+        batteryState: OrbitBatteryState,
+        state: OrbitBatteryGuardianState,
+        now: Date = Date(),
+        cooldownSeconds: TimeInterval = 2700
+    ) -> (event: OrbitBatteryGuardianEvent?, nextState: OrbitBatteryGuardianState) {
+        guard let pct else { return (nil, state) }
+        var next = state
+
+        // Reset hysteresis thresholds once battery recovers or unplugs
+        if pct >= 25 || batteryState == .charging || batteryState == .full {
+            next.lowAlertSent = false
+        }
+        if batteryState == .unplugged && pct <= 92 {
+            next.fullAlertSent = false
+        }
+
+        let cooldownElapsed = now.timeIntervalSince(next.lastSentAt) >= cooldownSeconds
+        if batteryState == .unplugged && pct <= 15 && !next.lowAlertSent && cooldownElapsed {
+            next.lowAlertSent = true
+            next.lastSentAt = now
+            return (.lowBattery, next)
+        }
+        if (batteryState == .charging || batteryState == .full) && pct >= 99 && !next.fullAlertSent && cooldownElapsed {
+            next.fullAlertSent = true
+            next.lastSentAt = now
+            return (.chargedFull, next)
+        }
+        return (nil, next)
     }
 
     /// Selects the most recently active remote device offering a non-empty Handoff context.

@@ -256,4 +256,34 @@ final class OrbitConstellationTests: XCTestCase {
         XCTAssertNil(updated["android-fold8"])
         XCTAssertNotNil(updated[localKey])
     }
+
+    func testBatteryGuardianHysteresisAndCooldown() {
+        let t0 = Date(timeIntervalSince1970: 1_765_700_000)
+        var state = OrbitBatteryGuardianState()
+
+        // Drop to 14% unplugged triggers low_battery once
+        let r1 = OrbitConstellationEngine.evaluateBatteryGuardian(pct: 14, batteryState: .unplugged, state: state, now: t0)
+        XCTAssertEqual(r1.event, .lowBattery)
+        state = r1.nextState
+
+        // Still at 13% -> suppressed even later
+        let r2 = OrbitConstellationEngine.evaluateBatteryGuardian(pct: 13, batteryState: .unplugged, state: state, now: t0.addingTimeInterval(3600))
+        XCTAssertNil(r2.event)
+        state = r2.nextState
+
+        // Charging resets lowAlertSent; hitting 99% within cooldown is suppressed, after 46m emits chargedFull
+        let r3 = OrbitConstellationEngine.evaluateBatteryGuardian(pct: 25, batteryState: .charging, state: state, now: t0.addingTimeInterval(600))
+        XCTAssertNil(r3.event)
+        XCTAssertFalse(r3.nextState.lowAlertSent)
+        state = r3.nextState
+
+        let r4 = OrbitConstellationEngine.evaluateBatteryGuardian(pct: 99, batteryState: .charging, state: state, now: t0.addingTimeInterval(2800))
+        XCTAssertEqual(r4.event, .chargedFull)
+        state = r4.nextState
+
+        // Unplugging at 90% resets fullAlertSent
+        let r5 = OrbitConstellationEngine.evaluateBatteryGuardian(pct: 90, batteryState: .unplugged, state: state, now: t0.addingTimeInterval(3200))
+        XCTAssertNil(r5.event)
+        XCTAssertFalse(r5.nextState.fullAlertSent)
+    }
 }

@@ -390,6 +390,19 @@ public struct ConstellationSheetView: View {
                     .foregroundColor(.white.opacity(0.55))
 
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                    Button {
+                        triggerSuccessHaptic()
+                        Task { await constellation.sendFindPing(targetDeviceKey: device.deviceKey) }
+                    } label: {
+                        Label("Ring", systemImage: "bell.and.waves.left.and.right.fill")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(.orange)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(Color.orange.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    .buttonStyle(.plain)
+
                     directorChip(device: device, title: "Prism", module: "prism", icon: "safari.fill")
                     directorChip(device: device, title: "Cosmos", module: "cosmos", icon: "moon.stars.fill")
                     directorChip(device: device, title: "TagDoS", module: "tagdos", icon: "checklist")

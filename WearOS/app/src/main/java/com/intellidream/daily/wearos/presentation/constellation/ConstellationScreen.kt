@@ -289,6 +289,27 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
                 Button(
                     onClick = {
                         SoundAndHapticFeedback.playClick(context, view)
+                        scope.launch { repo.sendFindPing(target.deviceKey) }
+                        selectedTarget = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        backgroundColor = Color(0x33FF9F0A),
+                        contentColor = Color(0xFFFF9F0A)
+                    ),
+                    modifier = Modifier.fillMaxWidth(0.88f).height(34.dp)
+                ) {
+                    Text(
+                        text = "Ring Device",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        SoundAndHapticFeedback.playClick(context, view)
                         scope.launch { repo.toggleLoreenVeilOnDevice(target.deviceKey, !target.loreenVeil) }
                         selectedTarget = null
                     },

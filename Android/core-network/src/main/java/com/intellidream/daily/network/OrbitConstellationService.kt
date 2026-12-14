@@ -3,6 +3,8 @@ package com.intellidream.daily.network
 import android.content.Context
 import android.os.Build
 import com.intellidream.daily.model.OrbitActivityState
+import com.intellidream.daily.model.OrbitBatteryGuardianEvent
+import com.intellidream.daily.model.OrbitBatteryGuardianState
 import com.intellidream.daily.model.OrbitBatteryState
 import com.intellidream.daily.model.OrbitCommandAck
 import com.intellidream.daily.model.OrbitConstellationDevice
@@ -13,6 +15,7 @@ import com.intellidream.daily.model.OrbitDevicePlatform
 import com.intellidream.daily.model.OrbitDeviceRecord
 import com.intellidream.daily.model.OrbitDropItem
 import com.intellidream.daily.model.OrbitDropType
+import com.intellidream.daily.model.OrbitFindRingAlert
 import com.intellidream.daily.model.OrbitHandoffContext
 import com.intellidream.daily.model.OrbitPresencePayload
 import com.intellidream.daily.model.OrbitRemoteAction
@@ -38,6 +41,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -113,9 +121,14 @@ class OrbitConstellationService(
     private val _lastStatusIsError = MutableStateFlow(false)
     val lastStatusIsError: StateFlow<Boolean> = _lastStatusIsError.asStateFlow()
 
+    private val _activeFindRingAlert = MutableStateFlow<OrbitFindRingAlert?>(null)
+    val activeFindRingAlert: StateFlow<OrbitFindRingAlert?> = _activeFindRingAlert.asStateFlow()
+
     var onLoreenVeilCommand: (suspend (Boolean) -> Boolean)? = null
     var onPrismBeamCommand: (suspend (url: String, title: String?) -> Unit)? = null
     var onScreenDirectorCommand: (suspend (module: String) -> Unit)? = null
+    var onFindPingReceived: ((OrbitFindRingAlert) -> Unit)? = null
+    var onFindRingStopped: (() -> Unit)? = null
 
     private var realtimeChannel: RealtimeChannel? = null
     private var dropsChannel: RealtimeChannel? = null
@@ -135,6 +148,24 @@ class OrbitConstellationService(
     private var localDropPushGuardUntilMs: Long = 0L
     private var dropsRefetchJob: Job? = null
     private var toastDismissJob: Job? = null
+
+    private var localPushProvider: String = prefs.getString("push_provider_v1", "none") ?: "none"
+    private var localPushToken: String? = prefs.getString("push_token_v1", null)
+    private var guardianState = OrbitBatteryGuardianState()
+    private val httpClient by lazy { OkHttpClient() }
+
+    suspend fun registerPushToken(token: String) {
+        val cleaned = token.trim()
+        if (cleaned.isEmpty()) return
+        localPushProvider = "fcm"
+        localPushToken = cleaned
+        prefs.edit()
+            .putString("push_provider_v1", "fcm")
+            .putString("push_token_v1", cleaned)
+            .apply()
+        val uid = activeUserId ?: clientManager.client.auth.currentUserOrNull()?.id?.lowercase() ?: return
+        upsertLocalDeviceRecord(userId = uid, force = true)
+    }
 
     fun configure(displayName: String, formFactor: OrbitDeviceFormFactor) {
         localDisplayName = displayName.ifBlank { "Android" }
@@ -415,6 +446,84 @@ class OrbitConstellationService(
         sendBroadcastCommand(cmd)
     }
 
+    suspend fun sendFindPing(targetDeviceKey: String) {
+        val cmdId = UUID.randomUUID().toString().lowercase()
+        val targetLabel = if (targetDeviceKey == "all") "All Devices" else targetName(targetDeviceKey)
+        reportLocalNotice("Ringing $targetLabel...")
+        val cmd = OrbitRemoteCommand(
+            cmdId = cmdId,
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = targetDeviceKey,
+            action = OrbitRemoteAction.FIND_PING,
+            payload = mapOf("title" to "Find My Device"),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 30_000L
+        )
+        if (!_isConnected.value) start()
+        coroutineScope {
+            val b = async { sendBroadcastCommand(cmd) }
+            val p = async {
+                invokeRemoteDispatch(
+                    action = "find_ping",
+                    targetDeviceKey = targetDeviceKey,
+                    title = "Find My Device",
+                    body = "$localDisplayName is ringing this device",
+                    cmdId = cmdId
+                )
+            }
+            b.await()
+            val sent = p.await()
+            if (sent > 0) {
+                reportLocalNotice("Ring sent → $targetLabel (Push + Live)")
+            }
+        }
+    }
+
+    fun handleIncomingFindPing(sourceDeviceKey: String, sourceDeviceName: String, cmdId: String) {
+        if (sourceDeviceKey == localDeviceKey) return
+        val alert = OrbitFindRingAlert(
+            id = cmdId,
+            sourceDeviceKey = sourceDeviceKey,
+            sourceDeviceName = sourceDeviceName
+        )
+        _activeFindRingAlert.value = alert
+        onFindPingReceived?.invoke(alert)
+        reportLocalNotice("$sourceDeviceName is ringing this device")
+    }
+
+    fun stopFindRing() {
+        if (_activeFindRingAlert.value != null) {
+            _activeFindRingAlert.value = null
+        }
+        onFindRingStopped?.invoke()
+    }
+
+    suspend fun evaluateAndDispatchBatteryGuardian(batteryPct: Int?, batteryState: OrbitBatteryState) {
+        val (event, nextState) = OrbitConstellationEngine.evaluateBatteryGuardian(
+            pct = batteryPct,
+            batteryState = batteryState,
+            state = guardianState
+        )
+        guardianState = nextState
+        if (event == null || batteryPct == null) return
+
+        val (title, body) = when (event) {
+            OrbitBatteryGuardianEvent.LOW_BATTERY ->
+                "$localDisplayName Battery Low ($batteryPct%)" to "Plug in $localDisplayName soon."
+            OrbitBatteryGuardianEvent.CHARGED_FULL ->
+                "$localDisplayName Charged ($batteryPct%)" to "Battery is full and ready to unplug."
+        }
+        invokeRemoteDispatch(
+            action = "battery_guardian",
+            targetDeviceKey = "active",
+            title = title,
+            body = body,
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            extra = mapOf("guardian_event" to event.wireValue, "battery_pct" to batteryPct.toString())
+        )
+    }
+
     suspend fun consumeDrop(drop: OrbitDropItem) {
         _incomingDrops.value = _incomingDrops.value.filterNot { it.id == drop.id }
         val uid = activeUserId ?: return
@@ -532,6 +641,11 @@ class OrbitConstellationService(
                 }
             }
 
+            OrbitRemoteAction.FIND_PING -> {
+                handleIncomingFindPing(cmd.sourceDeviceKey, cmd.sourceDeviceName, cmd.cmdId)
+                sendAck(cmd, true, "Ringing now")
+            }
+
             else -> Unit
         }
     }
@@ -567,6 +681,9 @@ class OrbitConstellationService(
         @SerialName("display_name") val displayName: String,
         val platform: String,
         @SerialName("form_factor") val formFactor: String,
+        @SerialName("push_provider") val pushProvider: String = "none",
+        @SerialName("push_token") val pushToken: String? = null,
+        @SerialName("push_env") val pushEnv: String = "production",
         val capabilities: OrbitDeviceCapabilities,
         @SerialName("last_battery_pct") val lastBatteryPct: Int?,
         @SerialName("last_battery_state") val lastBatteryState: String,
@@ -602,6 +719,9 @@ class OrbitConstellationService(
             displayName = localDisplayName,
             platform = OrbitDevicePlatform.ANDROID.wireValue,
             formFactor = localFormFactor.wireValue,
+            pushProvider = localPushProvider,
+            pushToken = localPushToken,
+            pushEnv = "production",
             capabilities = localCapabilities,
             lastBatteryPct = localBatteryPct,
             lastBatteryState = localBatteryState.wireValue,
@@ -733,6 +853,57 @@ class OrbitConstellationService(
     private fun truncatedLabel(text: String, limit: Int = 26): String {
         val clean = text.trim()
         return if (clean.length <= limit) clean else clean.take(limit - 1) + "…"
+    }
+
+    @Serializable
+    private data class RemoteDispatchRequest(
+        val action: String,
+        @SerialName("source_device_key") val sourceDeviceKey: String,
+        @SerialName("source_device_name") val sourceDeviceName: String,
+        @SerialName("target_device_key") val targetDeviceKey: String,
+        val title: String,
+        val body: String,
+        @SerialName("cmd_id") val cmdId: String,
+        val extra: Map<String, String> = emptyMap()
+    )
+
+    @Serializable
+    private data class RemoteDispatchResponse(val sent: Int = 0)
+
+    private suspend fun invokeRemoteDispatch(
+        action: String,
+        targetDeviceKey: String,
+        title: String,
+        body: String,
+        cmdId: String,
+        extra: Map<String, String> = emptyMap()
+    ): Int = withContext(Dispatchers.IO) {
+        val token = clientManager.client.auth.currentAccessTokenOrNull() ?: return@withContext 0
+        val payloadJson = json.encodeToString(
+            RemoteDispatchRequest(
+                action = action,
+                sourceDeviceKey = localDeviceKey,
+                sourceDeviceName = localDisplayName,
+                targetDeviceKey = targetDeviceKey,
+                title = title,
+                body = body,
+                cmdId = cmdId,
+                extra = extra
+            )
+        )
+        runCatching {
+            val req = Request.Builder()
+                .url("${SupabaseClientManager.SUPABASE_URL}/functions/v1/orbit-remote-dispatch")
+                .addHeader("Authorization", "Bearer $token")
+                .addHeader("apikey", SupabaseClientManager.SUPABASE_ANON_KEY)
+                .post(payloadJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@runCatching 0
+                val raw = resp.body?.string().orEmpty()
+                json.decodeFromString<RemoteDispatchResponse>(raw).sent
+            }
+        }.getOrDefault(0)
     }
 
     private fun recordProcessedCmdId(cmdId: String) {

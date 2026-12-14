@@ -5,6 +5,43 @@ import CoreGraphics
 import IOKit.ps
 import UserNotifications
 
+@MainActor
+private final class OrbitMacFindRinger {
+    static let shared = OrbitMacFindRinger()
+    private var ringTask: Task<Void, Never>?
+
+    func startRinging(sourceDeviceName: String) {
+        stop()
+
+        let content = UNMutableNotificationContent()
+        content.title = "Find My Mac"
+        content.body = "\(sourceDeviceName) is ringing this Mac"
+        content.sound = .default
+        content.userInfo = ["orbit_action": "find_ping", "deepLink": "daily://constellation"]
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: "orbit-find-ring-mac", content: content, trigger: nil)
+        )
+
+        ringTask = Task { @MainActor in
+            for _ in 0..<20 {
+                guard !Task.isCancelled else { break }
+                if let sound = NSSound(named: "Glass") ?? NSSound(named: "Ping") {
+                    sound.play()
+                } else {
+                    NSSound.beep()
+                }
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+            }
+        }
+    }
+
+    func stop() {
+        ringTask?.cancel()
+        ringTask = nil
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["orbit-find-ring-mac"])
+    }
+}
+
 /// Monitors macOS Presence state (active / idle / locked / sleeping) and battery telemetry
 /// strictly within App Sandbox boundaries (zero private APIs, 0.0% idle CPU).
 @MainActor
@@ -89,6 +126,27 @@ public final class OrbitPresenceMonitor {
             }
         }
 
+        NotificationCenter.default.addObserver(
+            forName: .orbitConstellationFindPingReceived,
+            object: nil,
+            queue: .main
+        ) { notification in
+            let alert = notification.object as? OrbitFindRingAlert
+            Task { @MainActor in
+                OrbitMacFindRinger.shared.startRinging(sourceDeviceName: alert?.sourceDeviceName ?? "Orbit Device")
+            }
+        }
+
+        NotificationCenter.default.addObserver(
+            forName: .orbitConstellationFindRingStopped,
+            object: nil,
+            queue: .main
+        ) { _ in
+            Task { @MainActor in
+                OrbitMacFindRinger.shared.stop()
+            }
+        }
+
         // Lean 30s heartbeat check (only updates when state/battery changes)
         heartbeatTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             Task { @MainActor in
@@ -132,6 +190,12 @@ public final class OrbitPresenceMonitor {
             handoff: .some(handoff),
             interactionOccurred: interaction || (derivedState == .active && idleSeconds < 15)
         )
+        Task {
+            await OrbitConstellationService.shared.evaluateAndDispatchBatteryGuardian(
+                batteryPct: pct,
+                batteryState: batState
+            )
+        }
     }
 
     private func postDropNotificationIfInactive(_ drop: OrbitDropItem) {

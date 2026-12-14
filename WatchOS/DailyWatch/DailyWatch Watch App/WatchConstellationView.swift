@@ -102,6 +102,18 @@ struct WatchConstellationView: View {
                             .lineLimit(1)
 
                         Button {
+                            Task { await store.sendFindPing(targetKey: target.deviceKey) }
+                        } label: {
+                            Label("Ring Device", systemImage: "bell.and.waves.left.and.right.fill")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(.orange)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.orange.opacity(0.22))
+
+                        Button {
                             Task { await store.toggleLoreenVeilOnDevice(target.deviceKey, enabled: !target.loreenVeil) }
                         } label: {
                             Label(target.loreenVeil ? "Lift Veil" : "Enable Veil", systemImage: target.loreenVeil ? "eye.fill" : "eye.slash")
