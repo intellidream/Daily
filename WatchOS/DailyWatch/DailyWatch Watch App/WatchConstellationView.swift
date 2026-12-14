@@ -423,98 +423,147 @@ private struct WatchCrownVolumeSheet: View {
     var body: some View {
         let isMuted = store.isMuted(target.deviceKey)
         let accent: Color = isMuted ? Color(hex: "#FF453A") : Color(hex: "#00E5FF")
+        let clamped = max(0.0, min(1.0, crownVolume / 100.0))
+        let isIosNoVol = target.platform == "ios" && !target.capabilities.canVolume
+        let statusColor: Color = isMuted ? Color(hex: "#FF453A") : (isIosNoVol ? Color(hex: "#FF9F0A") : accent.opacity(0.9))
+        let speakerIcon: String = {
+            if isMuted { return "speaker.slash.fill" }
+            if crownVolume <= 0 { return "speaker.fill" }
+            if crownVolume < 35 { return "speaker.wave.1.fill" }
+            if crownVolume < 70 { return "speaker.wave.2.fill" }
+            return "speaker.wave.3.fill"
+        }()
+        let statusLabel: String = isMuted ? "MUTED" : (isIosNoVol ? "iOS NO VOL" : "CROWN")
 
         ZStack {
-            Color.black.ignoresSafeArea()
+            ZStack {
+                Color.black
+                RadialGradient(
+                    colors: [
+                        accent.opacity(isMuted ? 0.22 : (0.10 + 0.16 * clamped)),
+                        Color.clear
+                    ],
+                    center: UnitPoint(x: 0.5, y: 0.40),
+                    startRadius: 8,
+                    endRadius: 120
+                )
+            }
+            .ignoresSafeArea()
 
             GeometryReader { geo in
-                let ringSize = max(106, min(geo.size.width - 36, geo.size.height - 54))
-                VStack(spacing: 10) {
+                let arcSpan: Double = 240.0 / 360.0
+                let arcSize = min(geo.size.width - 14, geo.size.height - 12)
+
+                ZStack(alignment: .top) {
                     ZStack {
                         Circle()
-                            .stroke(Color.white.opacity(0.12), lineWidth: 7)
+                            .trim(from: 0, to: arcSpan)
+                            .stroke(
+                                Color.white.opacity(0.14),
+                                style: StrokeStyle(lineWidth: 9, lineCap: .round)
+                            )
+                            .rotationEffect(.degrees(150))
 
                         Circle()
-                            .trim(from: 0, to: max(0.0, min(1.0, crownVolume / 100.0)))
-                            .stroke(accent, style: StrokeStyle(lineWidth: 7, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                            .shadow(color: accent.opacity(0.32), radius: 5)
-                            .animation(.easeOut(duration: 0.12), value: crownVolume)
+                            .trim(from: 0, to: arcSpan)
+                            .stroke(
+                                Color.white.opacity(0.16),
+                                style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [2, 9])
+                            )
+                            .rotationEffect(.degrees(150))
+                            .padding(13)
+
+                        if clamped > 0 {
+                            Circle()
+                                .trim(from: 0, to: clamped * arcSpan)
+                                .stroke(
+                                    accent,
+                                    style: StrokeStyle(lineWidth: 9, lineCap: .round)
+                                )
+                                .rotationEffect(.degrees(150))
+                                .shadow(color: accent.opacity(0.45), radius: 7)
+                                .animation(.easeOut(duration: 0.12), value: crownVolume)
+                        }
 
                         VStack(spacing: 2) {
                             Text(target.displayName)
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundColor(.white.opacity(0.78))
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundColor(.white.opacity(0.76))
                                 .lineLimit(1)
                                 .truncationMode(.tail)
 
-                            Text("\(Int(crownVolume.rounded()))%")
-                                .font(.system(size: 30, weight: .bold, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundColor(accent)
-                                .minimumScaleFactor(0.75)
-                                .lineLimit(1)
-
-                            if target.platform == "ios" && !target.capabilities.canVolume {
-                                Text("iOS NO VOL")
-                                    .font(.system(size: 8.5, weight: .bold))
-                                    .tracking(0.6)
-                                    .foregroundColor(Color(hex: "#FF9F0A"))
+                            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                                Text("\(Int(crownVolume.rounded()))")
+                                    .font(.system(size: 44, weight: .bold, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundColor(.white)
+                                    .minimumScaleFactor(0.7)
                                     .lineLimit(1)
-                            } else {
-                                Text("TURN CROWN")
-                                    .font(.system(size: 8.5, weight: .bold))
-                                    .tracking(0.8)
-                                    .foregroundColor(.white.opacity(0.55))
-                                    .lineLimit(1)
+                                Text("%")
+                                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                                    .foregroundColor(accent)
                             }
-                        }
-                        .frame(maxWidth: ringSize * 0.74)
-                    }
-                    .frame(width: ringSize, height: ringSize)
 
-                    HStack(spacing: 8) {
-                        watchIconPillButton(
-                            icon: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                            tint: isMuted ? Color(hex: "#FF453A") : Color(hex: "#00E5FF"),
-                            bgColor: isMuted ? Color(hex: "#FF453A").opacity(0.20) : Color(hex: "#1A2234"),
-                            borderColor: isMuted ? Color(hex: "#FF453A").opacity(0.45) : Color.white.opacity(0.08)
-                        ) {
-                            crownFocus = .dial
-                            Task { await store.toggleMute(targetKey: target.deviceKey) }
-                        }
-                        .frame(width: 46, height: 34)
-
-                        Button {
-                            WKInterfaceDevice.current().play(.click)
-                            let finalLevel = max(0, min(100, Int(crownVolume.rounded())))
-                            if crownDebounceTask != nil, lastSentLevel != finalLevel {
-                                crownDebounceTask?.cancel()
-                                lastSentLevel = finalLevel
-                                let targetKey = target.deviceKey
-                                Task { await store.sendVolume(level: finalLevel, targetKey: targetKey) }
-                            } else {
-                                crownDebounceTask?.cancel()
-                            }
-                            crownFocus = nil
-                            dismiss()
-                        } label: {
                             HStack(spacing: 4) {
-                                Image(systemName: "slider.horizontal.3")
-                                    .font(.system(size: 11, weight: .semibold))
-                                Text("Done")
-                                    .font(.system(size: 11.5, weight: .bold))
+                                Image(systemName: speakerIcon)
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(statusColor)
+                                Text(statusLabel)
+                                    .font(.system(size: 9, weight: .bold))
+                                    .tracking(0.8)
+                                    .foregroundColor(statusColor)
+                                    .lineLimit(1)
                             }
-                            .foregroundColor(.black)
-                            .padding(.horizontal, 14)
-                            .frame(height: 34)
-                            .background(Color(hex: "#00E5FF"), in: Capsule())
                         }
-                        .buttonStyle(.plain)
+                        .frame(maxWidth: arcSize * 0.68)
+                        .offset(y: -8)
+                    }
+                    .frame(width: arcSize, height: arcSize)
+                    .padding(.top, 2)
+
+                    VStack {
+                        Spacer(minLength: 0)
+                        HStack(spacing: 10) {
+                            watchIconPillButton(
+                                icon: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                                tint: isMuted ? Color(hex: "#FF453A") : Color(hex: "#00E5FF"),
+                                bgColor: isMuted ? Color(hex: "#FF453A").opacity(0.20) : Color(hex: "#1A2234"),
+                                borderColor: isMuted ? Color(hex: "#FF453A").opacity(0.45) : Color.white.opacity(0.08)
+                            ) {
+                                crownFocus = .dial
+                                Task { await store.toggleMute(targetKey: target.deviceKey) }
+                            }
+                            .frame(width: 48, height: 34)
+
+                            Button {
+                                WKInterfaceDevice.current().play(.click)
+                                let finalLevel = max(0, min(100, Int(crownVolume.rounded())))
+                                if crownDebounceTask != nil, lastSentLevel != finalLevel {
+                                    crownDebounceTask?.cancel()
+                                    lastSentLevel = finalLevel
+                                    let targetKey = target.deviceKey
+                                    Task { await store.sendVolume(level: finalLevel, targetKey: targetKey) }
+                                } else {
+                                    crownDebounceTask?.cancel()
+                                }
+                                crownFocus = nil
+                                dismiss()
+                            } label: {
+                                Text("Done")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundColor(.black)
+                                    .padding(.horizontal, 20)
+                                    .frame(height: 34)
+                                    .background(Color(hex: "#00E5FF"), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.bottom, 10)
                     }
                 }
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
+                .frame(width: geo.size.width, height: geo.size.height)
             }
+            .ignoresSafeArea(edges: .bottom)
         }
         .contentShape(Rectangle())
         .onTapGesture {
