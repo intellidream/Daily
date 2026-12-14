@@ -153,7 +153,37 @@ private final class MacOSLifecycleCoordinator {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+    fileprivate static func olderRunningInstance() -> NSRunningApplication? {
+        guard let bundleId = Bundle.main.bundleIdentifier else { return nil }
+        let current = NSRunningApplication.current
+        let currentPid = current.processIdentifier
+        let currentLaunch = current.launchDate ?? Date()
+
+        return NSRunningApplication
+            .runningApplications(withBundleIdentifier: bundleId)
+            .first { other in
+                guard other.processIdentifier != currentPid, !other.isTerminated else { return false }
+                let otherLaunch = other.launchDate ?? .distantPast
+                if otherLaunch != currentLaunch {
+                    return otherLaunch < currentLaunch
+                }
+                return other.processIdentifier < currentPid
+            }
+    }
+
+    private func terminateIfDuplicateInstance() -> Bool {
+        guard let existing = Self.olderRunningInstance() else { return false }
+        existing.activate(options: [.activateAllWindows])
+        NSApp.terminate(nil)
+        return true
+    }
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        _ = terminateIfDuplicateInstance()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if terminateIfDuplicateInstance() { return }
         UNUserNotificationCenter.current().delegate = self
     }
 
@@ -182,9 +212,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let deepLink = response.notification.request.content.userInfo["deepLink"] as? String
         if let deepLink, let url = URL(string: deepLink) {
             Task { @MainActor in
-                if deepLink.lowercased().contains("tagdos") {
+                let lower = deepLink.lowercased()
+                if lower.contains("tagdos") {
                     TagdosStore.shared.handleDeepLink(url: url)
                     MacOSWindowManager.shared.activateMainWindow(selectingTab: .tagdos)
+                } else if lower.contains("prism") {
+                    if let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                       let targetUrl = comps.queryItems?.first(where: { $0.name == "url" })?.value,
+                       !targetUrl.isEmpty {
+                        PrismStore.shared.requestOpenInPrism(url: targetUrl, openInNewTab: true)
+                    }
+                    MacOSWindowManager.shared.activateMainWindow(selectingTab: .prism)
+                } else if lower.contains("constellation") {
+                    MacOSWindowManager.shared.activateMainWindow()
                 }
             }
         }
@@ -203,6 +243,11 @@ struct DailyMacOSApp: App {
     @Environment(\.openWindow) private var openWindow
     
     public init() {
+        // Prevent a second macOS instance from opening duplicate sockets/timers before AppDelegate terminates it
+        if AppDelegate.olderRunningInstance() != nil {
+            return
+        }
+
         LoreenFontRegistry.registerIfNeeded()
         // macOS operates in 100% remote consumer mode for health vitals
         // (no local HealthKit daemon on macOS; telemetry arrives via Supabase sync)

@@ -197,4 +197,63 @@ final class OrbitConstellationTests: XCTestCase {
         let decoded = try JSONDecoder().decode(OrbitPresencePayload.self, from: encoded)
         XCTAssertEqual(decoded, payload)
     }
+
+    func testPresenceDiffSimultaneousJoinAndLeaveRetainsDevice() {
+        let localKey = "ios-schmitz"
+        let macOld = OrbitPresencePayload(
+            deviceKey: "macos-mbp",
+            displayName: "MacBook Pro",
+            platform: .macos,
+            formFactor: .desktop,
+            state: .active,
+            batteryPct: 80,
+            activeModule: "dashboard",
+            lastInteractionMs: 1_000
+        )
+        let macNew = OrbitPresencePayload(
+            deviceKey: "macos-mbp",
+            displayName: "MacBook Pro",
+            platform: .macos,
+            formFactor: .desktop,
+            state: .active,
+            batteryPct: 79,
+            activeModule: "prism",
+            lastInteractionMs: 2_000
+        )
+        let androidOld = OrbitPresencePayload(
+            deviceKey: "android-fold8",
+            displayName: "Galaxy Z Fold 8",
+            platform: .android,
+            formFactor: .foldable,
+            state: .active,
+            lastInteractionMs: 1_000
+        )
+        let localPayload = OrbitPresencePayload(
+            deviceKey: localKey,
+            displayName: "Schmitz",
+            platform: .ios,
+            formFactor: .phone,
+            state: .active,
+            lastInteractionMs: 1_500
+        )
+
+        let current: [String: OrbitPresencePayload] = [
+            localKey: localPayload,
+            "macos-mbp": macOld,
+            "android-fold8": androidOld
+        ]
+
+        // macos-mbp emits a simultaneous leave (old ref) + join (new ref) while android-fold8 genuinely leaves
+        let updated = OrbitConstellationEngine.applyPresenceDiff(
+            current: current,
+            joins: [macNew],
+            leaves: [macOld, androidOld, localPayload],
+            localDeviceKey: localKey
+        )
+
+        XCTAssertEqual(updated["macos-mbp"]?.activeModule, "prism")
+        XCTAssertEqual(updated["macos-mbp"]?.batteryPct, 79)
+        XCTAssertNil(updated["android-fold8"])
+        XCTAssertNotNil(updated[localKey])
+    }
 }

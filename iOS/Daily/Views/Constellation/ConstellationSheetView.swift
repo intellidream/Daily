@@ -7,10 +7,11 @@ public struct ConstellationSheetView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @ObservedObject private var constellation = OrbitConstellationService.shared
     @ObservedObject private var settingsService = SettingsService.shared
-    @ObservedObject private var prismStore = PrismStore.shared
 
     @State private var selectedTargetKey: String? = nil
     @State private var quickDropText: String = ""
+    @State private var beamableTab: (url: String, title: String)? = nil
+    @State private var recentActionBadge: String? = nil
 
     public var onSelectModule: ((NavigationTab) -> Void)?
 
@@ -24,51 +25,98 @@ public struct ConstellationSheetView: View {
         }
     }
 
+    private func triggerSuccessHaptic() {
+        if settingsService.settings.hapticsEnabled {
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        }
+    }
+
+    private func triggerWarningHaptic() {
+        if settingsService.settings.hapticsEnabled {
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        }
+    }
+
+    private func refreshBeamableTab() {
+        if let tab = PrismStore.shared.activeTab, !tab.isPrivate, !tab.url.isEmpty, tab.url != "about:blank" {
+            beamableTab = (tab.url, tab.title.isEmpty ? tab.domain : tab.title)
+        } else {
+            beamableTab = nil
+        }
+    }
+
+    private func flashActionBadge(_ key: String) {
+        recentActionBadge = key
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_600_000_000)
+            if recentActionBadge == key { recentActionBadge = nil }
+        }
+    }
+
     public var body: some View {
         NavigationStack {
-            LiquidGlassBackground {
-                GeometryReader { geo in
-                    let isWide = horizontalSizeClass == .regular || geo.size.width >= 600
-                    if isWide {
-                        HStack(spacing: 16) {
-                            ScrollView(.vertical, showsIndicators: false) {
-                                VStack(alignment: .leading, spacing: 14) {
-                                    globalContinuityBar
-                                    fleetListSection
-                                }
-                                .padding(18)
-                            }
-                            .frame(maxWidth: .infinity)
+            ZStack {
+                LinearGradient(
+                    stops: [
+                        .init(color: ThemeColors.bgStop0, location: 0.0),
+                        .init(color: ThemeColors.bgStop2, location: 0.55),
+                        .init(color: ThemeColors.bgStop3, location: 1.0)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea()
 
-                            Divider().overlay(Color.white.opacity(0.1))
-
-                            ScrollView(.vertical, showsIndicators: false) {
-                                VStack(alignment: .leading, spacing: 14) {
-                                    targetControlDeck
-                                    incomingDropsSection
-                                    quickDropComposer
-                                }
-                                .padding(18)
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                    } else {
+                if horizontalSizeClass == .regular {
+                    HStack(spacing: 16) {
                         ScrollView(.vertical, showsIndicators: false) {
                             VStack(alignment: .leading, spacing: 14) {
+                                if let status = constellation.lastAckToast, !status.isEmpty {
+                                    inlineStatusBanner(status)
+                                }
+                                targetIndicatorBar
                                 globalContinuityBar
                                 fleetListSection
-                                if selectedTargetDevice != nil {
-                                    targetControlDeck
-                                }
-                                if !constellation.incomingDrops.isEmpty {
-                                    incomingDropsSection
-                                }
+                            }
+                            .padding(18)
+                        }
+                        .frame(maxWidth: .infinity)
+
+                        Divider().overlay(Color.white.opacity(0.1))
+
+                        ScrollView(.vertical, showsIndicators: false) {
+                            VStack(alignment: .leading, spacing: 14) {
+                                targetControlDeck
+                                incomingDropsSection
                                 quickDropComposer
                             }
                             .padding(18)
                         }
+                        .frame(maxWidth: .infinity)
+                    }
+                } else {
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 14) {
+                            if let status = constellation.lastAckToast, !status.isEmpty {
+                                inlineStatusBanner(status)
+                            }
+                            targetIndicatorBar
+                            globalContinuityBar
+                            fleetListSection
+                            if selectedTargetDevice != nil {
+                                targetControlDeck
+                            }
+                            if !constellation.incomingDrops.isEmpty {
+                                incomingDropsSection
+                            }
+                            quickDropComposer
+                        }
+                        .padding(18)
                     }
                 }
+            }
+            .onAppear {
+                refreshBeamableTab()
             }
             .navigationTitle("Orbit Constellation")
             .navigationBarTitleDisplayMode(.inline)
@@ -89,6 +137,62 @@ public struct ConstellationSheetView: View {
                 }
             }
         }
+    }
+
+    private func inlineStatusBanner(_ message: String) -> some View {
+        let isErr = constellation.lastStatusIsError
+        let tint: Color = isErr ? .orange : .green
+        return HStack(spacing: 10) {
+            Image(systemName: isErr ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundColor(tint)
+            Text(message)
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundColor(.white)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Button {
+                constellation.clearAckToast()
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 14))
+                    .foregroundColor(.white.opacity(0.55))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(tint.opacity(0.38), lineWidth: 1))
+    }
+
+    private var targetIndicatorBar: some View {
+        let remoteOnline = constellation.devices.filter { !$0.isLocalDevice && $0.isOnline }.count
+        return HStack(spacing: 8) {
+            Image(systemName: selectedTargetDevice?.platform.sfSymbolName ?? "dot.radiowaves.left.and.right")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundColor(ThemeColors.accentCyan)
+            if let target = selectedTargetDevice {
+                Text("Target: \(target.displayName)")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.white)
+                Spacer()
+                Button("All Fleet") {
+                    triggerHaptic()
+                    withAnimation(.easeInOut(duration: 0.18)) { selectedTargetKey = nil }
+                }
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(ThemeColors.accentCyan)
+            } else {
+                Text(remoteOnline > 0 ? "Target: All Fleet (\(remoteOnline) online)" : "Target: 24h Drop Inbox (no remote device online)")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(.white.opacity(0.75))
+                Spacer()
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
     }
 
     private var selectedTargetDevice: OrbitConstellationDevice? {
@@ -115,49 +219,62 @@ public struct ConstellationSheetView: View {
                 .buttonStyle(.plain)
 
                 Button {
-                    triggerHaptic()
-                    if let clip = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines), !clip.isEmpty {
-                        let isUrl = clip.lowercased().hasPrefix("http://") || clip.lowercased().hasPrefix("https://")
-                        Task {
-                            await constellation.sendDrop(
-                                text: clip,
-                                url: isUrl ? clip : nil,
-                                title: isUrl ? "Clipboard Link" : "Clipboard Text",
-                                type: isUrl ? .link : .clipboardText,
-                                targetDeviceKey: selectedTargetKey
-                            )
-                        }
+                    let textClip = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    let urlClip = UIPasteboard.general.url?.absoluteString.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    let clip = !textClip.isEmpty ? textClip : urlClip
+                    guard !clip.isEmpty else {
+                        triggerWarningHaptic()
+                        constellation.reportLocalNotice("Clipboard is empty — copy text or a link first", isError: true)
+                        return
+                    }
+                    triggerSuccessHaptic()
+                    flashActionBadge("clip")
+                    let isUrl = clip.lowercased().hasPrefix("http://") || clip.lowercased().hasPrefix("https://")
+                    Task {
+                        await constellation.sendDrop(
+                            text: clip,
+                            url: isUrl ? clip : nil,
+                            title: isUrl ? "Clipboard Link" : "Clipboard Text",
+                            type: isUrl ? .link : .clipboardText,
+                            targetDeviceKey: selectedTargetKey
+                        )
                     }
                 } label: {
-                    Label("Drop Clipboard", systemImage: "doc.on.clipboard")
+                    let isDone = recentActionBadge == "clip"
+                    Label(isDone ? "Dropped" : "Drop Clipboard", systemImage: isDone ? "checkmark.circle.fill" : "doc.on.clipboard")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.white)
+                        .foregroundColor(isDone ? .green : .white)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .background(Color.white.opacity(0.11), in: Capsule())
+                        .background((isDone ? Color.green : Color.white).opacity(isDone ? 0.22 : 0.11), in: Capsule())
                 }
                 .buttonStyle(.plain)
 
-                if let tab = prismStore.activeTab, !tab.isPrivate, !tab.url.isEmpty, tab.url != "about:blank" {
-                    Button {
-                        triggerHaptic()
-                        Task {
-                            await constellation.beamPrism(
-                                url: tab.url,
-                                title: tab.title.isEmpty ? tab.domain : tab.title,
-                                targetDeviceKey: selectedTargetKey
-                            )
-                        }
-                    } label: {
-                        Label("Beam Tab", systemImage: "paperplane.fill")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(ThemeColors.accentBlue)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(ThemeColors.accentBlue.opacity(0.18), in: Capsule())
+                Button {
+                    guard let tab = beamableTab else {
+                        triggerWarningHaptic()
+                        constellation.reportLocalNotice("Open a non-private page in Prism to beam it", isError: true)
+                        return
                     }
-                    .buttonStyle(.plain)
+                    triggerSuccessHaptic()
+                    flashActionBadge("beam")
+                    Task {
+                        await constellation.beamPrism(
+                            url: tab.url,
+                            title: tab.title,
+                            targetDeviceKey: selectedTargetKey
+                        )
+                    }
+                } label: {
+                    let isDone = recentActionBadge == "beam"
+                    Label(isDone ? "Beamed" : "Beam Tab", systemImage: isDone ? "checkmark.circle.fill" : "paperplane.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(isDone ? .green : (beamableTab != nil ? ThemeColors.accentBlue : .white.opacity(0.45)))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background((isDone ? Color.green : ThemeColors.accentBlue).opacity(beamableTab != nil ? 0.18 : 0.07), in: Capsule())
                 }
+                .buttonStyle(.plain)
             }
         }
     }

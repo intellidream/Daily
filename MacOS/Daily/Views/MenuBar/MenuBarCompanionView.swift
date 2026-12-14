@@ -325,30 +325,39 @@ public struct MenuBarCompanionView: View {
                             }
                         }
 
-                        if let clip = NSPasteboard.general.string(forType: .string),
-                           !clip.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Button {
-                                triggerHaptic()
-                                let trimmed = clip.trimmingCharacters(in: .whitespacesAndNewlines)
-                                let isUrl = trimmed.lowercased().hasPrefix("http://") || trimmed.lowercased().hasPrefix("https://")
-                                Task {
-                                    await constellation.sendDrop(
-                                        text: trimmed,
-                                        url: isUrl ? trimmed : nil,
-                                        title: isUrl ? "Clipboard Link" : "Clipboard Text",
-                                        type: isUrl ? .link : .clipboardText
-                                    )
-                                }
-                            } label: {
-                                Label("Drop Clipboard to Fleet", systemImage: "doc.on.clipboard")
-                                    .font(.system(size: 10.5, weight: .semibold))
-                                    .foregroundColor(.white)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 5)
-                                    .background(Color.white.opacity(0.10), in: Capsule())
+                        Button {
+                            triggerHaptic()
+                            let rawClip = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                            guard !rawClip.isEmpty else {
+                                constellation.reportLocalNotice("Clipboard is empty", isError: true)
+                                return
                             }
-                            .buttonStyle(.plain)
-                            .padding(.top, 2)
+                            let isUrl = rawClip.lowercased().hasPrefix("http://") || rawClip.lowercased().hasPrefix("https://")
+                            Task {
+                                await constellation.sendDrop(
+                                    text: rawClip,
+                                    url: isUrl ? rawClip : nil,
+                                    title: isUrl ? "Clipboard Link" : "Clipboard Text",
+                                    type: isUrl ? .link : .clipboardText
+                                )
+                            }
+                        } label: {
+                            Label("Drop Clipboard to Fleet", systemImage: "doc.on.clipboard")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 5)
+                                .background(Color.white.opacity(0.10), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 2)
+
+                        if let status = constellation.lastAckToast, !status.isEmpty {
+                            Text(status)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundColor(constellation.lastStatusIsError ? Color.orange : ThemeColors.accentCyan)
+                                .lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                 }

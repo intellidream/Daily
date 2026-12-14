@@ -15,6 +15,8 @@ public final class OrbitConstellationService: ObservableObject {
     @Published public private(set) var activeHandoffCandidate: OrbitConstellationDevice?
     @Published public private(set) var isConnected: Bool = false
     @Published public private(set) var lastAckToast: String?
+    @Published public private(set) var lastStatusIsError: Bool = false
+    @Published public private(set) var lastStatusUpdatedAt: Date = .distantPast
     @Published public private(set) var remoteLoreenVeilRequested: Bool?
 
     // MARK: - Local Device Identity
@@ -46,9 +48,16 @@ public final class OrbitConstellationService: ObservableObject {
     private var processedCmdSet: Set<String> = []
     private let maxProcessedCmdHistory = 100
 
+    private static let isoFormatter = ISO8601DateFormatter()
+
     private var pendingPresenceTask: Task<Void, Never>?
+    private var dropsRefetchTask: Task<Void, Never>?
+    private var toastDismissTask: Task<Void, Never>?
     private var lastDbUpsertDate: Date = .distantPast
     private var lastDbStateSignature: String = ""
+    private var lastPublishedPresenceSignature: String = ""
+    private var lastPublishedPresenceDate: Date = .distantPast
+    private var localDropPushGuardUntil: Date = .distantPast
     private var isConfigured = false
 
     private init() {
@@ -136,6 +145,10 @@ public final class OrbitConstellationService: ObservableObject {
     public func stop() async {
         pendingPresenceTask?.cancel()
         pendingPresenceTask = nil
+        dropsRefetchTask?.cancel()
+        dropsRefetchTask = nil
+        toastDismissTask?.cancel()
+        toastDismissTask = nil
 
         for task in channelTasks {
             task.cancel()
@@ -174,11 +187,16 @@ public final class OrbitConstellationService: ObservableObject {
         }
 
         // Update local entry immediately for responsive UI
-        livePresences[localDeviceKey] = buildPresencePayload()
+        let payload = buildPresencePayload()
+        livePresences[localDeviceKey] = payload
         rebuildMergedDevices()
 
         guard isConnected else { return }
-        scheduleDebouncedPresencePublish()
+        let sig = presenceSignature(for: payload)
+        let shouldPublishForHeartbeat = interactionOccurred && Date().timeIntervalSince(lastPublishedPresenceDate) >= 60
+        if sig != lastPublishedPresenceSignature || shouldPublishForHeartbeat {
+            scheduleDebouncedPresencePublish()
+        }
     }
 
     public func refreshFleetAndDrops() async {
@@ -213,15 +231,34 @@ public final class OrbitConstellationService: ObservableObject {
         )
     }
 
+    private func presenceSignature(for payload: OrbitPresencePayload) -> String {
+        "\(payload.state.rawValue)|\(payload.batteryPct ?? -1)|\(payload.batteryState.rawValue)|\(payload.activeModule ?? "")|\(payload.handoff?.url ?? "")|\(payload.handoff?.title ?? "")|\(payload.loreenVeil)"
+    }
+
     private func publishPresenceNow() async {
         guard let channel = realtimeChannel else { return }
         let payload = buildPresencePayload()
+        let sig = presenceSignature(for: payload)
         livePresences[localDeviceKey] = payload
         rebuildMergedDevices()
         do {
             try await channel.track(payload)
+            lastPublishedPresenceSignature = sig
+            lastPublishedPresenceDate = Date()
         } catch {
             print("[OrbitConstellation] Failed to track presence: \(error)")
+        }
+    }
+
+    public func reportLocalNotice(_ message: String, isError: Bool = false) {
+        lastStatusIsError = isError
+        lastAckToast = message
+        lastStatusUpdatedAt = Date()
+        toastDismissTask?.cancel()
+        toastDismissTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.clearAckToast()
         }
     }
 
@@ -244,8 +281,9 @@ public final class OrbitConstellationService: ObservableObject {
             payload: ["enabled": enabled ? "true" : "false"],
             ttlMs: 30_000
         )
+        reportLocalNotice(enabled ? "Loreen Veil sent to fleet" : "Loreen Veil lifted across fleet")
+        if !isConnected { await start() }
         await sendBroadcastCommand(cmd)
-        lastAckToast = enabled ? "Loreen Veil sent to fleet" : "Loreen Veil lifted across fleet"
     }
 
     public func toggleLoreenVeilOnDevice(_ targetDeviceKey: String, enabled: Bool) async {
@@ -257,11 +295,14 @@ public final class OrbitConstellationService: ObservableObject {
             payload: ["enabled": enabled ? "true" : "false"],
             ttlMs: 30_000
         )
+        reportLocalNotice("\(enabled ? "Veil" : "Unveil") sent → \(targetName(for: targetDeviceKey))")
+        if !isConnected { await start() }
         await sendBroadcastCommand(cmd)
     }
 
     public func beamPrism(url: String, title: String?, targetDeviceKey: String?) async {
         let target = targetDeviceKey ?? "all"
+        let dropId = UUID()
         let cmd = OrbitRemoteCommand(
             sourceDeviceKey: localDeviceKey,
             sourceDeviceName: localDisplayName,
@@ -269,21 +310,35 @@ public final class OrbitConstellationService: ObservableObject {
             action: .prismBeam,
             payload: [
                 "url": url,
-                "title": title ?? url
+                "title": title ?? url,
+                "drop_id": dropId.uuidString.lowercased()
             ],
             ttlMs: 30_000
         )
-        await sendBroadcastCommand(cmd)
 
-        // Also persist in 24h inbox so sleeping/offline targets receive it upon wake
-        await insertDurableDrop(
+        let destLabel = destinationLabel(for: target)
+        let shortTitle = Self.truncatedLabel(title ?? url)
+        let onlineRemotes = onlineRemoteCount(for: targetDeviceKey)
+        reportLocalNotice(
+            onlineRemotes > 0
+                ? "Beamed \"\(shortTitle)\" → \(destLabel)"
+                : "Saved \"\(shortTitle)\" to 24h Inbox · \(destLabel) offline (delivers on wake)"
+        )
+        localDropPushGuardUntil = Date().addingTimeInterval(2.5)
+
+        if !isConnected {
+            await start()
+        }
+        async let broadcastTask: Void = sendBroadcastCommand(cmd)
+        async let persistTask: Void = insertDurableDrop(
+            id: dropId,
             targetDeviceKey: targetDeviceKey,
             dropType: .prismBeam,
             title: title,
             url: url,
             contentText: nil
         )
-        lastAckToast = "Beamed to \(target == "all" ? "Constellation" : targetName(for: target))"
+        _ = await (broadcastTask, persistTask)
     }
 
     public func sendDrop(
@@ -294,7 +349,11 @@ public final class OrbitConstellationService: ObservableObject {
         targetDeviceKey: String? = nil
     ) async {
         let target = targetDeviceKey ?? "all"
-        var payload: [String: String] = ["drop_type": type.rawValue]
+        let dropId = UUID()
+        var payload: [String: String] = [
+            "drop_type": type.rawValue,
+            "drop_id": dropId.uuidString.lowercased()
+        ]
         if let text, !text.isEmpty { payload["text"] = text }
         if let url, !url.isEmpty { payload["url"] = url }
         if let title, !title.isEmpty { payload["title"] = title }
@@ -307,15 +366,29 @@ public final class OrbitConstellationService: ObservableObject {
             payload: payload,
             ttlMs: 30_000
         )
-        await sendBroadcastCommand(cmd)
-        await insertDurableDrop(
+
+        let destLabel = destinationLabel(for: target)
+        let onlineRemotes = onlineRemoteCount(for: targetDeviceKey)
+        reportLocalNotice(
+            onlineRemotes > 0
+                ? "Dropped \(type.displayLabel) → \(destLabel)"
+                : "Saved \(type.displayLabel) to 24h Inbox · \(destLabel) offline (delivers on wake)"
+        )
+        localDropPushGuardUntil = Date().addingTimeInterval(2.5)
+
+        if !isConnected {
+            await start()
+        }
+        async let broadcastTask: Void = sendBroadcastCommand(cmd)
+        async let persistTask: Void = insertDurableDrop(
+            id: dropId,
             targetDeviceKey: targetDeviceKey,
             dropType: type,
             title: title,
             url: url,
             contentText: text
         )
-        lastAckToast = "Drop sent to \(target == "all" ? "Constellation" : targetName(for: target))"
+        _ = await (broadcastTask, persistTask)
     }
 
     public func sendScreenDirector(module: String, targetDeviceKey: String) async {
@@ -327,8 +400,11 @@ public final class OrbitConstellationService: ObservableObject {
             payload: ["module": module],
             ttlMs: 15_000
         )
+        reportLocalNotice("Directed \(targetName(for: targetDeviceKey)) → \(module.capitalized)")
+        if !isConnected {
+            await start()
+        }
         await sendBroadcastCommand(cmd)
-        lastAckToast = "Directed \(targetName(for: targetDeviceKey)) → \(module.capitalized)"
     }
 
     public func consumeDrop(_ drop: OrbitDropItem) async {
@@ -351,23 +427,20 @@ public final class OrbitConstellationService: ObservableObject {
 
     public func clearAckToast() {
         lastAckToast = nil
+        lastStatusIsError = false
     }
 
     // MARK: - Inbound Presence & Command Bus Handlers
 
     private func handlePresenceAction(_ action: any PresenceAction) {
-        if let joins = try? action.decodeJoins(as: OrbitPresencePayload.self, ignoreOtherTypes: true) {
-            for payload in joins where !payload.deviceKey.isEmpty {
-                livePresences[payload.deviceKey] = payload
-            }
-        }
-        if let leaves = try? action.decodeLeaves(as: OrbitPresencePayload.self, ignoreOtherTypes: true) {
-            for payload in leaves where !payload.deviceKey.isEmpty {
-                if payload.deviceKey != localDeviceKey {
-                    livePresences.removeValue(forKey: payload.deviceKey)
-                }
-            }
-        }
+        let joins = (try? action.decodeJoins(as: OrbitPresencePayload.self, ignoreOtherTypes: true)) ?? []
+        let leaves = (try? action.decodeLeaves(as: OrbitPresencePayload.self, ignoreOtherTypes: true)) ?? []
+        livePresences = OrbitConstellationEngine.applyPresenceDiff(
+            current: livePresences,
+            joins: joins,
+            leaves: leaves,
+            localDeviceKey: localDeviceKey
+        )
         livePresences[localDeviceKey] = buildPresencePayload()
         rebuildMergedDevices()
     }
@@ -422,7 +495,9 @@ public final class OrbitConstellationService: ObservableObject {
         case .orbitDrop:
             let typeRaw = cmd.payload["drop_type"] ?? OrbitDropType.clipboardText.rawValue
             let dropType = OrbitDropType(rawValue: typeRaw) ?? .clipboardText
+            let dropId = cmd.payload["drop_id"].flatMap(UUID.init(uuidString:)) ?? UUID()
             let item = OrbitDropItem(
+                id: dropId,
                 userId: activeUserId ?? "",
                 sourceDeviceKey: cmd.sourceDeviceKey,
                 sourceDeviceName: cmd.sourceDeviceName,
@@ -434,7 +509,7 @@ public final class OrbitConstellationService: ObservableObject {
             )
             prependUniqueDrop(item)
             NotificationCenter.default.post(name: .orbitConstellationDropReceived, object: item)
-            lastAckToast = "Drop from \(cmd.sourceDeviceName)"
+            reportLocalNotice("Drop from \(cmd.sourceDeviceName)")
             await sendAck(for: cmd, ok: true, message: "Drop received")
 
         case .screenDirector:
@@ -444,7 +519,7 @@ public final class OrbitConstellationService: ObservableObject {
                     object: nil,
                     userInfo: ["module": module]
                 )
-                lastAckToast = "\(cmd.sourceDeviceName) → \(module.capitalized)"
+                reportLocalNotice("\(cmd.sourceDeviceName) → \(module.capitalized)")
                 await sendAck(for: cmd, ok: true, message: "Switched to \(module)")
             }
 
@@ -460,7 +535,7 @@ public final class OrbitConstellationService: ObservableObject {
             return
         }
         if ack.deviceKey != localDeviceKey {
-            lastAckToast = "\(ack.deviceName): \(ack.message)"
+            reportLocalNotice("\(ack.deviceName): \(ack.message)", isError: !ack.ok)
         }
     }
 
@@ -524,7 +599,7 @@ public final class OrbitConstellationService: ObservableObject {
             last_battery_state: localBatteryState.rawValue,
             last_state: localState.rawValue,
             last_active_module: localActiveModule,
-            last_seen_at: ISO8601DateFormatter().string(from: Date()),
+            last_seen_at: Self.isoFormatter.string(from: Date()),
             is_active: true
         )
 
@@ -539,6 +614,12 @@ public final class OrbitConstellationService: ObservableObject {
     }
 
     private func fetchDurableFleetAndDrops(userId: String) async {
+        async let fleetTask: Void = fetchDurableFleet(userId: userId)
+        async let dropsTask: Void = fetchDurableDrops(userId: userId)
+        _ = await (fleetTask, dropsTask)
+    }
+
+    private func fetchDurableFleet(userId: String) async {
         let client = SupabaseService.shared.client
         do {
             let fetchedDevices: [OrbitDeviceRecord] = try await client
@@ -554,9 +635,12 @@ public final class OrbitConstellationService: ObservableObject {
         } catch {
             // Non-fatal before SQL migration
         }
+    }
 
+    private func fetchDurableDrops(userId: String) async {
+        let client = SupabaseService.shared.client
         do {
-            let nowIso = ISO8601DateFormatter().string(from: Date())
+            let nowIso = Self.isoFormatter.string(from: Date())
             let fetchedDrops: [OrbitDropItem] = try await client
                 .from("orbit_drops")
                 .select()
@@ -581,6 +665,7 @@ public final class OrbitConstellationService: ObservableObject {
     }
 
     private func insertDurableDrop(
+        id: UUID,
         targetDeviceKey: String?,
         dropType: OrbitDropType,
         title: String?,
@@ -589,6 +674,7 @@ public final class OrbitConstellationService: ObservableObject {
     ) async {
         guard let userId = await effectiveUserIdAsync() else { return }
         struct InsertDrop: Encodable {
+            let id: String
             let user_id: String
             let source_device_key: String
             let source_device_name: String
@@ -600,6 +686,7 @@ public final class OrbitConstellationService: ObservableObject {
         }
 
         let row = InsertDrop(
+            id: id.uuidString.lowercased(),
             user_id: userId,
             source_device_key: localDeviceKey,
             source_device_name: localDisplayName,
@@ -635,7 +722,16 @@ public final class OrbitConstellationService: ObservableObject {
             dropsRealtimeChannel = ch
             let task = Task { [weak self] in
                 for await _ in changes {
-                    await self?.fetchDurableFleetAndDrops(userId: userId)
+                    guard let self else { break }
+                    if Date() < self.localDropPushGuardUntil {
+                        continue
+                    }
+                    self.dropsRefetchTask?.cancel()
+                    self.dropsRefetchTask = Task { @MainActor [weak self] in
+                        try? await Task.sleep(nanoseconds: 300_000_000)
+                        guard !Task.isCancelled else { return }
+                        await self?.fetchDurableDrops(userId: userId)
+                    }
                 }
             }
             channelTasks.append(task)
@@ -652,11 +748,16 @@ public final class OrbitConstellationService: ObservableObject {
             livePresences: livePresences,
             localDeviceKey: localDeviceKey
         )
-        self.devices = merged
-        self.activeHandoffCandidate = OrbitConstellationEngine.selectHandoffCandidate(
+        if self.devices != merged {
+            self.devices = merged
+        }
+        let candidate = OrbitConstellationEngine.selectHandoffCandidate(
             from: merged,
             localDeviceKey: localDeviceKey
         )
+        if self.activeHandoffCandidate != candidate {
+            self.activeHandoffCandidate = candidate
+        }
     }
 
     private func recordProcessedCmdId(_ cmdId: String) {
@@ -679,6 +780,27 @@ public final class OrbitConstellationService: ObservableObject {
 
     private func targetName(for deviceKey: String) -> String {
         devices.first(where: { $0.deviceKey == deviceKey })?.displayName ?? "Device"
+    }
+
+    private func destinationLabel(for target: String) -> String {
+        if target == "all" {
+            let count = onlineRemoteCount(for: nil)
+            return count > 0 ? "Fleet (\(count) online)" : "Fleet"
+        }
+        return targetName(for: target)
+    }
+
+    private func onlineRemoteCount(for targetDeviceKey: String?) -> Int {
+        if let key = targetDeviceKey, key != "all" {
+            return devices.contains(where: { $0.deviceKey == key && $0.isOnline }) ? 1 : 0
+        }
+        return devices.filter { !$0.isLocalDevice && $0.isOnline }.count
+    }
+
+    private static func truncatedLabel(_ text: String, limit: Int = 26) -> String {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard clean.count > limit else { return clean }
+        return String(clean.prefix(limit - 1)) + "…"
     }
 
     private func effectiveUserIdAsync() async -> String? {

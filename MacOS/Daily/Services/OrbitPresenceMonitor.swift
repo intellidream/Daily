@@ -3,6 +3,7 @@ import AppKit
 import DailyCore
 import CoreGraphics
 import IOKit.ps
+import UserNotifications
 
 /// Monitors macOS Presence state (active / idle / locked / sleeping) and battery telemetry
 /// strictly within App Sandbox boundaries (zero private APIs, 0.0% idle CPU).
@@ -76,6 +77,18 @@ public final class OrbitPresenceMonitor {
             }
         )
 
+        // Surface local notification when an Orbit Drop arrives while Mac Daily is inactive
+        NotificationCenter.default.addObserver(
+            forName: .orbitConstellationDropReceived,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let drop = notification.object as? OrbitDropItem else { return }
+            Task { @MainActor in
+                self?.postDropNotificationIfInactive(drop)
+            }
+        }
+
         // Lean 30s heartbeat check (only updates when state/battery changes)
         heartbeatTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             Task { @MainActor in
@@ -89,7 +102,7 @@ public final class OrbitPresenceMonitor {
         }
     }
 
-    public func refreshTelemetry(interaction: Bool = false) {
+    public func refreshTelemetry(interaction: Bool = false, activeModule: String? = nil) {
         let idleSeconds = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .null)
         let derivedState: OrbitActivityState
         if isLocked {
@@ -115,9 +128,30 @@ public final class OrbitPresenceMonitor {
             state: derivedState,
             batteryPct: pct,
             batteryState: batState,
+            activeModule: activeModule,
             handoff: .some(handoff),
             interactionOccurred: interaction || (derivedState == .active && idleSeconds < 15)
         )
+    }
+
+    private func postDropNotificationIfInactive(_ drop: OrbitDropItem) {
+        guard !NSApp.isActive else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "\(drop.dropType.displayLabel) · \(drop.sourceDeviceName)"
+        content.body = drop.title ?? drop.contentText ?? drop.url ?? "New Orbit Drop"
+        content.sound = .default
+        if let url = drop.url, !url.isEmpty,
+           let encoded = url.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+            content.userInfo = ["deepLink": "daily://prism?url=\(encoded)"]
+        } else {
+            content.userInfo = ["deepLink": "daily://constellation"]
+        }
+        let req = UNNotificationRequest(
+            identifier: "orbit-drop-\(drop.id.uuidString.lowercased())",
+            content: content,
+            trigger: nil
+        )
+        UNUserNotificationCenter.current().add(req)
     }
 
     private func readMacBattery() -> (Int?, OrbitBatteryState) {

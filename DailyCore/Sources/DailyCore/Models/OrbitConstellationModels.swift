@@ -595,8 +595,30 @@ public enum OrbitConstellationEngine {
             if rhs.state == .active && lhs.state != .active {
                 return false
             }
-            return lhs.lastInteractionMs > rhs.lastInteractionMs
+            if lhs.lastInteractionMs != rhs.lastInteractionMs {
+                return lhs.lastInteractionMs > rhs.lastInteractionMs
+            }
+            return lhs.deviceKey < rhs.deviceKey
         }
+    }
+
+    /// Applies a Phoenix Presence diff (`joins` + `leaves`) without dropping devices
+    /// that simultaneously leave an old ref and join a new ref on heartbeat/update.
+    public static func applyPresenceDiff(
+        current: [String: OrbitPresencePayload],
+        joins: [OrbitPresencePayload],
+        leaves: [OrbitPresencePayload],
+        localDeviceKey: String
+    ) -> [String: OrbitPresencePayload] {
+        let joinedKeys = Set(joins.map(\.deviceKey).filter { !$0.isEmpty })
+        var next = current
+        for leave in leaves where !leave.deviceKey.isEmpty && leave.deviceKey != localDeviceKey && !joinedKeys.contains(leave.deviceKey) {
+            next.removeValue(forKey: leave.deviceKey)
+        }
+        for join in joins where !join.deviceKey.isEmpty {
+            next[join.deviceKey] = join
+        }
+        return next
     }
 
     /// Selects the most recently active remote device offering a non-empty Handoff context.

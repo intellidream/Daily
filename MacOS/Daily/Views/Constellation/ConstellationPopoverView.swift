@@ -5,10 +5,11 @@ import DailyCore
 public struct ConstellationPopoverView: View {
     @ObservedObject private var constellation = OrbitConstellationService.shared
     @ObservedObject private var settingsService = SettingsService.shared
-    @ObservedObject private var prismStore = PrismStore.shared
 
     @State private var selectedTargetKey: String? = nil
     @State private var quickDropText: String = ""
+    @State private var beamableTab: (url: String, title: String)? = nil
+    @State private var recentActionBadge: String? = nil
 
     public var onSelectModule: ((NavigationTab) -> Void)?
 
@@ -19,6 +20,10 @@ public struct ConstellationPopoverView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             headerSection
+            if let status = constellation.lastAckToast, !status.isEmpty {
+                inlineStatusBanner(status)
+            }
+            targetIndicatorBar
             globalContinuityBar
             fleetListSection
             if !constellation.incomingDrops.isEmpty {
@@ -30,6 +35,82 @@ public struct ConstellationPopoverView: View {
         .frame(width: 390)
         .background(Color(nsColor: .windowBackgroundColor).opacity(0.65))
         .background(.ultraThinMaterial)
+        .onAppear {
+            refreshBeamableTab()
+        }
+    }
+
+    private func refreshBeamableTab() {
+        if let tab = PrismStore.shared.activeTab, !tab.isPrivate, !tab.url.isEmpty, tab.url != "about:blank" {
+            beamableTab = (tab.url, tab.title.isEmpty ? tab.domain : tab.title)
+        } else {
+            beamableTab = nil
+        }
+    }
+
+    private func flashActionBadge(_ key: String) {
+        recentActionBadge = key
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if recentActionBadge == key { recentActionBadge = nil }
+        }
+    }
+
+    private func inlineStatusBanner(_ message: String) -> some View {
+        let isErr = constellation.lastStatusIsError
+        let tint: Color = isErr ? .orange : .green
+        return HStack(spacing: 8) {
+            Image(systemName: isErr ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                .font(.system(size: 11.5, weight: .bold))
+                .foregroundColor(tint)
+            Text(message)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(.white)
+                .lineLimit(2)
+            Spacer(minLength: 4)
+            Button {
+                constellation.clearAckToast()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundColor(.white.opacity(0.6))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(tint.opacity(0.35), lineWidth: 1))
+    }
+
+    private var targetIndicatorBar: some View {
+        let selected = constellation.devices.first(where: { $0.deviceKey == selectedTargetKey && !$0.isLocalDevice })
+        let remoteOnline = constellation.devices.filter { !$0.isLocalDevice && $0.isOnline }.count
+        return HStack(spacing: 6) {
+            Image(systemName: selected == nil ? "dot.radiowaves.left.and.right" : selected!.platform.sfSymbolName)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundColor(ThemeColors.accentCyan)
+            if let selected {
+                Text("Target: \(selected.displayName)")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundColor(.white)
+                Spacer()
+                Button("All") {
+                    selectedTargetKey = nil
+                }
+                .font(.system(size: 10, weight: .bold))
+                .foregroundColor(ThemeColors.accentCyan)
+                .buttonStyle(.plain)
+            } else {
+                Text(remoteOnline > 0 ? "Target: All Online (\(remoteOnline))" : "Target: 24h Drop Inbox (no other online)")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundColor(.white.opacity(0.7))
+                Spacer()
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(Color.white.opacity(0.05), in: Capsule())
     }
 
     private var headerSection: some View {
@@ -87,60 +168,70 @@ public struct ConstellationPopoverView: View {
             .buttonStyle(.plain)
 
             Button {
-                if let clip = NSPasteboard.general.string(forType: .string), !clip.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
-                    let trimmed = clip.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let isUrl = trimmed.lowercased().hasPrefix("http://") || trimmed.lowercased().hasPrefix("https://")
-                    Task {
-                        await constellation.sendDrop(
-                            text: trimmed,
-                            url: isUrl ? trimmed : nil,
-                            title: isUrl ? "Clipboard Link" : "Clipboard Text",
-                            type: isUrl ? .link : .clipboardText,
-                            targetDeviceKey: selectedTargetKey
-                        )
-                    }
+                let rawClip = (NSPasteboard.general.string(forType: .string) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !rawClip.isEmpty else {
+                    NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+                    constellation.reportLocalNotice("Clipboard is empty — copy text or a link first", isError: true)
+                    return
+                }
+                NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+                flashActionBadge("clip")
+                let isUrl = rawClip.lowercased().hasPrefix("http://") || rawClip.lowercased().hasPrefix("https://")
+                Task {
+                    await constellation.sendDrop(
+                        text: rawClip,
+                        url: isUrl ? rawClip : nil,
+                        title: isUrl ? "Clipboard Link" : "Clipboard Text",
+                        type: isUrl ? .link : .clipboardText,
+                        targetDeviceKey: selectedTargetKey
+                    )
                 }
             } label: {
+                let isDone = recentActionBadge == "clip"
                 HStack(spacing: 5) {
-                    Image(systemName: "doc.on.clipboard")
+                    Image(systemName: isDone ? "checkmark" : "doc.on.clipboard")
                         .font(.system(size: 11, weight: .semibold))
-                    Text("Drop Clipboard")
+                    Text(isDone ? "Dropped" : "Drop Clipboard")
                         .font(.system(size: 11, weight: .semibold))
                         .lineLimit(1)
                 }
-                .foregroundColor(.white.opacity(0.9))
+                .foregroundColor(isDone ? .green : .white.opacity(0.9))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background(Color.white.opacity(0.10), in: Capsule())
+                .background((isDone ? Color.green : Color.white).opacity(isDone ? 0.18 : 0.10), in: Capsule())
             }
             .buttonStyle(.plain)
 
-            if let tab = prismStore.activeTab, !tab.isPrivate, !tab.url.isEmpty, tab.url != "about:blank" {
-                Button {
-                    NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
-                    Task {
-                        await constellation.beamPrism(
-                            url: tab.url,
-                            title: tab.title.isEmpty ? tab.domain : tab.title,
-                            targetDeviceKey: selectedTargetKey
-                        )
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "paperplane.fill")
-                            .font(.system(size: 10, weight: .bold))
-                        Text("Beam Tab")
-                            .font(.system(size: 11, weight: .semibold))
-                            .lineLimit(1)
-                    }
-                    .foregroundColor(ThemeColors.accentBlue)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(ThemeColors.accentBlue.opacity(0.16), in: Capsule())
+            Button {
+                guard let tab = beamableTab else {
+                    NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+                    constellation.reportLocalNotice("Open a non-private page in Prism to beam", isError: true)
+                    return
                 }
-                .buttonStyle(.plain)
+                NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+                flashActionBadge("beam")
+                Task {
+                    await constellation.beamPrism(
+                        url: tab.url,
+                        title: tab.title,
+                        targetDeviceKey: selectedTargetKey
+                    )
+                }
+            } label: {
+                let isDone = recentActionBadge == "beam"
+                HStack(spacing: 4) {
+                    Image(systemName: isDone ? "checkmark" : "paperplane.fill")
+                        .font(.system(size: 10, weight: .bold))
+                    Text(isDone ? "Beamed" : "Beam Tab")
+                        .font(.system(size: 11, weight: .semibold))
+                        .lineLimit(1)
+                }
+                .foregroundColor(isDone ? .green : (beamableTab != nil ? ThemeColors.accentBlue : .white.opacity(0.45)))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background((isDone ? Color.green : ThemeColors.accentBlue).opacity(beamableTab != nil ? 0.16 : 0.06), in: Capsule())
             }
+            .buttonStyle(.plain)
         }
     }
 

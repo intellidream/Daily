@@ -90,6 +90,8 @@ fun ConstellationSheet(
     val devices by constellationService.devices.collectAsStateWithLifecycle()
     val drops by constellationService.incomingDrops.collectAsStateWithLifecycle()
     val isConnected by constellationService.isConnected.collectAsStateWithLifecycle()
+    val lastAckToast by constellationService.lastAckToast.collectAsStateWithLifecycle()
+    val lastStatusIsError by constellationService.lastStatusIsError.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -153,6 +155,71 @@ fun ConstellationSheet(
                 }
             }
 
+            if (!lastAckToast.isNullOrBlank()) {
+                val tint = if (lastStatusIsError) Color(0xFFFF9F0A) else Color(0xFF34C759)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(tint.copy(alpha = 0.16f))
+                        .border(1.dp, tint.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = lastAckToast.orEmpty(),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = { constellationService.clearAckToast() },
+                        modifier = Modifier.size(22.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Dismiss",
+                            tint = Color.White.copy(alpha = 0.65f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+
+            // Active Target Bar
+            val remoteOnline = devices.count { !it.isLocalDevice && it.isOnline }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (selectedTarget != null) {
+                        "Target: ${selectedTarget.displayName}"
+                    } else if (remoteOnline > 0) {
+                        "Target: All Fleet ($remoteOnline online)"
+                    } else {
+                        "Target: 24h Drop Inbox (no remote online)"
+                    },
+                    fontSize = 11.5.sp,
+                    color = Color.White.copy(alpha = 0.8f),
+                    modifier = Modifier.weight(1f)
+                )
+                if (selectedTarget != null) {
+                    Text(
+                        text = "All Fleet",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = ThemeColors.accentCyan,
+                        modifier = Modifier.clickable { selectedTargetKey = null }
+                    )
+                }
+            }
+
             // Global Continuity Bar
             Row(
                 modifier = Modifier
@@ -191,6 +258,8 @@ fun ConstellationSheet(
                                 targetDeviceKey = selectedTargetKey
                             )
                         }
+                    } else {
+                        constellationService.reportLocalNotice("Clipboard is empty — copy text or a link first", isError = true)
                     }
                 }
 

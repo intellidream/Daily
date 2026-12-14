@@ -183,8 +183,16 @@ public struct HeaderGreetingView: View {
                                 )
                                 .shadow(color: Color.black.opacity(0.15), radius: 4, x: 0, y: 2)
 
+                            let dropCount = constellation.incomingDrops.count
                             let onlineCount = constellation.devices.filter(\.isOnline).count
-                            if onlineCount > 0 {
+                            if dropCount > 0 {
+                                Text("\(dropCount)")
+                                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                                    .foregroundColor(.white)
+                                    .frame(width: 15, height: 15)
+                                    .background(ThemeColors.accentBlue, in: Circle())
+                                    .offset(x: 2, y: -2)
+                            } else if onlineCount > 0 {
                                 Text("\(onlineCount)")
                                     .font(.system(size: 9, weight: .bold, design: .rounded))
                                     .foregroundColor(.black)

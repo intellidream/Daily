@@ -31,6 +31,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -108,6 +110,9 @@ class OrbitConstellationService(
     private val _lastAckToast = MutableStateFlow<String?>(null)
     val lastAckToast: StateFlow<String?> = _lastAckToast.asStateFlow()
 
+    private val _lastStatusIsError = MutableStateFlow(false)
+    val lastStatusIsError: StateFlow<Boolean> = _lastStatusIsError.asStateFlow()
+
     var onLoreenVeilCommand: (suspend (Boolean) -> Boolean)? = null
     var onPrismBeamCommand: (suspend (url: String, title: String?) -> Unit)? = null
     var onScreenDirectorCommand: (suspend (module: String) -> Unit)? = null
@@ -125,6 +130,11 @@ class OrbitConstellationService(
 
     private var lastDbUpsertMs: Long = 0L
     private var lastDbSig: String = ""
+    private var lastPublishedSig: String = ""
+    private var lastPublishedMs: Long = 0L
+    private var localDropPushGuardUntilMs: Long = 0L
+    private var dropsRefetchJob: Job? = null
+    private var toastDismissJob: Job? = null
 
     fun configure(displayName: String, formFactor: OrbitDeviceFormFactor) {
         localDisplayName = displayName.ifBlank { "Android" }
@@ -158,18 +168,20 @@ class OrbitConstellationService(
 
             channelJobs += scope.launch {
                 presenceFlow.collect { action ->
-                    action.joins.values.forEach { p ->
-                        runCatching { json.decodeFromJsonElement<OrbitPresencePayload>(p.state) }
-                            .getOrNull()
-                            ?.takeIf { it.deviceKey.isNotBlank() }
-                            ?.let { livePresences[it.deviceKey] = it }
+                    val joins = action.joins.values.mapNotNull { p ->
+                        runCatching { json.decodeFromJsonElement<OrbitPresencePayload>(p.state) }.getOrNull()
                     }
-                    action.leaves.values.forEach { p ->
-                        runCatching { json.decodeFromJsonElement<OrbitPresencePayload>(p.state) }
-                            .getOrNull()
-                            ?.takeIf { it.deviceKey.isNotBlank() && it.deviceKey != localDeviceKey }
-                            ?.let { livePresences.remove(it.deviceKey) }
+                    val leaves = action.leaves.values.mapNotNull { p ->
+                        runCatching { json.decodeFromJsonElement<OrbitPresencePayload>(p.state) }.getOrNull()
                     }
+                    val updated = OrbitConstellationEngine.applyPresenceDiff(
+                        current = livePresences,
+                        joins = joins,
+                        leaves = leaves,
+                        localDeviceKey = localDeviceKey
+                    )
+                    livePresences.clear()
+                    livePresences.putAll(updated)
                     livePresences[localDeviceKey] = buildPresencePayload()
                     rebuildMergedDevices()
                 }
@@ -204,6 +216,10 @@ class OrbitConstellationService(
     suspend fun stop() {
         presencePublishJob?.cancel()
         presencePublishJob = null
+        dropsRefetchJob?.cancel()
+        dropsRefetchJob = null
+        toastDismissJob?.cancel()
+        toastDismissJob = null
         channelJobs.forEach { it.cancel() }
         channelJobs.clear()
 
@@ -242,15 +258,33 @@ class OrbitConstellationService(
         if (loreenVeil != null) localLoreenVeil = loreenVeil
         if (interactionOccurred) localLastInteractionMs = System.currentTimeMillis()
 
-        livePresences[localDeviceKey] = buildPresencePayload()
+        val payload = buildPresencePayload()
+        livePresences[localDeviceKey] = payload
         rebuildMergedDevices()
 
         if (!_isConnected.value) return
-        presencePublishJob?.cancel()
-        presencePublishJob = scope.launch {
-            delay(1500L)
-            publishPresenceNow()
-            activeUserId?.let { upsertLocalDeviceRecord(it, force = false) }
+        val sig = presenceSignature(payload)
+        val shouldHeartbeat = interactionOccurred && (System.currentTimeMillis() - lastPublishedMs) >= 60_000L
+        if (sig != lastPublishedSig || shouldHeartbeat) {
+            presencePublishJob?.cancel()
+            presencePublishJob = scope.launch {
+                delay(1500L)
+                publishPresenceNow()
+                activeUserId?.let { upsertLocalDeviceRecord(it, force = false) }
+            }
+        }
+    }
+
+    fun reportLocalNotice(message: String, isError: Boolean = false) {
+        _lastStatusIsError.value = isError
+        _lastAckToast.value = message
+        toastDismissJob?.cancel()
+        toastDismissJob = scope.launch {
+            delay(5_000L)
+            if (_lastAckToast.value == message) {
+                _lastAckToast.value = null
+                _lastStatusIsError.value = false
+            }
         }
     }
 
@@ -273,8 +307,9 @@ class OrbitConstellationService(
             issuedAtMs = System.currentTimeMillis(),
             ttlMs = 30_000L
         )
+        reportLocalNotice(if (enabled) "Loreen Veil sent to fleet" else "Loreen Veil lifted across fleet")
+        if (!_isConnected.value) start()
         sendBroadcastCommand(cmd)
-        _lastAckToast.value = if (enabled) "Loreen Veil sent to fleet" else "Loreen Veil lifted across fleet"
     }
 
     suspend fun toggleLoreenVeilOnDevice(targetDeviceKey: String, enabled: Boolean) {
@@ -288,24 +323,38 @@ class OrbitConstellationService(
             issuedAtMs = System.currentTimeMillis(),
             ttlMs = 30_000L
         )
+        reportLocalNotice("${if (enabled) "Veil" else "Unveil"} sent → ${targetName(targetDeviceKey)}")
+        if (!_isConnected.value) start()
         sendBroadcastCommand(cmd)
     }
 
     suspend fun beamPrism(url: String, title: String?, targetDeviceKey: String?) {
         val target = targetDeviceKey ?: "all"
+        val dropId = UUID.randomUUID().toString().lowercase()
         val cmd = OrbitRemoteCommand(
             cmdId = UUID.randomUUID().toString().lowercase(),
             sourceDeviceKey = localDeviceKey,
             sourceDeviceName = localDisplayName,
             targetDeviceKey = target,
             action = OrbitRemoteAction.PRISM_BEAM,
-            payload = mapOf("url" to url, "title" to (title ?: url)),
+            payload = mapOf("url" to url, "title" to (title ?: url), "drop_id" to dropId),
             issuedAtMs = System.currentTimeMillis(),
             ttlMs = 30_000L
         )
-        sendBroadcastCommand(cmd)
-        insertDurableDrop(targetDeviceKey, OrbitDropType.PRISM_BEAM, title, url, null)
-        _lastAckToast.value = "Beamed to ${if (target == "all") "Constellation" else targetName(target)}"
+        val destLabel = destinationLabel(target)
+        val onlineRemotes = onlineRemoteCount(targetDeviceKey)
+        reportLocalNotice(
+            if (onlineRemotes > 0) "Beamed \"${truncatedLabel(title ?: url)}\" → $destLabel"
+            else "Saved to 24h Inbox · $destLabel offline (delivers on wake)"
+        )
+        localDropPushGuardUntilMs = System.currentTimeMillis() + 2500L
+        if (!_isConnected.value) start()
+        coroutineScope {
+            val b = async { sendBroadcastCommand(cmd) }
+            val d = async { insertDurableDrop(dropId, targetDeviceKey, OrbitDropType.PRISM_BEAM, title, url, null) }
+            b.await()
+            d.await()
+        }
     }
 
     suspend fun sendDrop(
@@ -316,8 +365,10 @@ class OrbitConstellationService(
         targetDeviceKey: String? = null
     ) {
         val target = targetDeviceKey ?: "all"
+        val dropId = UUID.randomUUID().toString().lowercase()
         val payload = buildMap {
             put("drop_type", type.wireValue)
+            put("drop_id", dropId)
             if (!text.isNullOrBlank()) put("text", text)
             if (!url.isNullOrBlank()) put("url", url)
             if (!title.isNullOrBlank()) put("title", title)
@@ -332,9 +383,20 @@ class OrbitConstellationService(
             issuedAtMs = System.currentTimeMillis(),
             ttlMs = 30_000L
         )
-        sendBroadcastCommand(cmd)
-        insertDurableDrop(targetDeviceKey, type, title, url, text)
-        _lastAckToast.value = "Drop sent to ${if (target == "all") "Constellation" else targetName(target)}"
+        val destLabel = destinationLabel(target)
+        val onlineRemotes = onlineRemoteCount(targetDeviceKey)
+        reportLocalNotice(
+            if (onlineRemotes > 0) "Dropped ${type.displayLabel} → $destLabel"
+            else "Saved ${type.displayLabel} to 24h Inbox · $destLabel offline (delivers on wake)"
+        )
+        localDropPushGuardUntilMs = System.currentTimeMillis() + 2500L
+        if (!_isConnected.value) start()
+        coroutineScope {
+            val b = async { sendBroadcastCommand(cmd) }
+            val d = async { insertDurableDrop(dropId, targetDeviceKey, type, title, url, text) }
+            b.await()
+            d.await()
+        }
     }
 
     suspend fun sendScreenDirector(module: String, targetDeviceKey: String) {
@@ -348,8 +410,9 @@ class OrbitConstellationService(
             issuedAtMs = System.currentTimeMillis(),
             ttlMs = 15_000L
         )
+        reportLocalNotice("Directed ${targetName(targetDeviceKey)} → $module")
+        if (!_isConnected.value) start()
         sendBroadcastCommand(cmd)
-        _lastAckToast.value = "Directed ${targetName(targetDeviceKey)} → $module"
     }
 
     suspend fun consumeDrop(drop: OrbitDropItem) {
@@ -368,7 +431,10 @@ class OrbitConstellationService(
     }
 
     fun clearAckToast() {
+        toastDismissJob?.cancel()
+        toastDismissJob = null
         _lastAckToast.value = null
+        _lastStatusIsError.value = false
     }
 
     private fun buildPresencePayload(): OrbitPresencePayload {
@@ -388,14 +454,21 @@ class OrbitConstellationService(
         )
     }
 
+    private fun presenceSignature(payload: OrbitPresencePayload): String {
+        return "${payload.state.wireValue}|${payload.batteryPct ?: -1}|${payload.batteryState.wireValue}|${payload.activeModule ?: ""}|${payload.handoff?.url ?: ""}|${payload.handoff?.title ?: ""}|${payload.loreenVeil}"
+    }
+
     private suspend fun publishPresenceNow() {
         val ch = realtimeChannel ?: return
         val payload = buildPresencePayload()
+        val sig = presenceSignature(payload)
         livePresences[localDeviceKey] = payload
         rebuildMergedDevices()
         runCatching {
             val obj = json.encodeToJsonElement(payload).jsonObject
             ch.track(obj)
+            lastPublishedSig = sig
+            lastPublishedMs = System.currentTimeMillis()
         }
     }
 
@@ -425,7 +498,7 @@ class OrbitConstellationService(
                 if (!url.isNullOrBlank()) {
                     val title = cmd.payload["title"]
                     onPrismBeamCommand?.invoke(url, title)
-                    _lastAckToast.value = "Prism Beam from ${cmd.sourceDeviceName}"
+                    reportLocalNotice("Prism Beam from ${cmd.sourceDeviceName}")
                     sendAck(cmd, true, "Opened in Prism")
                 }
             }
@@ -433,8 +506,9 @@ class OrbitConstellationService(
             OrbitRemoteAction.ORBIT_DROP -> {
                 val typeWire = cmd.payload["drop_type"] ?: "clipboard_text"
                 val dropType = OrbitDropType.entries.firstOrNull { it.wireValue == typeWire } ?: OrbitDropType.CLIPBOARD_TEXT
+                val dropId = cmd.payload["drop_id"]?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
                 val item = OrbitDropItem(
-                    id = UUID.randomUUID().toString(),
+                    id = dropId,
                     userId = activeUserId ?: "",
                     sourceDeviceKey = cmd.sourceDeviceKey,
                     sourceDeviceName = cmd.sourceDeviceName,
@@ -445,7 +519,7 @@ class OrbitConstellationService(
                     contentText = cmd.payload["text"]
                 )
                 prependUniqueDrop(item)
-                _lastAckToast.value = "Drop from ${cmd.sourceDeviceName}"
+                reportLocalNotice("Drop from ${cmd.sourceDeviceName}")
                 sendAck(cmd, true, "Drop received")
             }
 
@@ -453,7 +527,7 @@ class OrbitConstellationService(
                 val module = cmd.payload["module"]
                 if (!module.isNullOrBlank()) {
                     onScreenDirectorCommand?.invoke(module)
-                    _lastAckToast.value = "${cmd.sourceDeviceName} → $module"
+                    reportLocalNotice("${cmd.sourceDeviceName} → $module")
                     sendAck(cmd, true, "Switched to $module")
                 }
             }
@@ -466,7 +540,7 @@ class OrbitConstellationService(
         val inner = raw["payload"]?.jsonObject ?: raw
         val ack = runCatching { json.decodeFromJsonElement<OrbitCommandAck>(inner) }.getOrNull() ?: return
         if (ack.deviceKey != localDeviceKey) {
-            _lastAckToast.value = "${ack.deviceName}: ${ack.message}"
+            reportLocalNotice("${ack.deviceName}: ${ack.message}", isError = !ack.ok)
         }
     }
 
@@ -504,6 +578,7 @@ class OrbitConstellationService(
 
     @Serializable
     private data class DropInsertRow(
+        val id: String,
         @SerialName("user_id") val userId: String,
         @SerialName("source_device_key") val sourceDeviceKey: String,
         @SerialName("source_device_name") val sourceDeviceName: String,
@@ -541,7 +616,14 @@ class OrbitConstellationService(
         }
     }
 
-    private suspend fun fetchDurableFleetAndDrops(userId: String) {
+    private suspend fun fetchDurableFleetAndDrops(userId: String) = coroutineScope {
+        val f = async { fetchDurableFleet(userId) }
+        val d = async { fetchDurableDrops(userId) }
+        f.await()
+        d.await()
+    }
+
+    private suspend fun fetchDurableFleet(userId: String) {
         runCatching {
             val fetched = clientManager.client.postgrest["orbit_devices"].select {
                 filter {
@@ -553,7 +635,9 @@ class OrbitConstellationService(
             dbRecords = fetched
             rebuildMergedDevices()
         }
+    }
 
+    private suspend fun fetchDurableDrops(userId: String) {
         runCatching {
             val nowIso = Instant.now().toString()
             val fetchedDrops = clientManager.client.postgrest["orbit_drops"].select {
@@ -574,6 +658,7 @@ class OrbitConstellationService(
     }
 
     private suspend fun insertDurableDrop(
+        id: String,
         targetDeviceKey: String?,
         dropType: OrbitDropType,
         title: String?,
@@ -582,6 +667,7 @@ class OrbitConstellationService(
     ) {
         val uid = activeUserId ?: return
         val row = DropInsertRow(
+            id = id,
             userId = uid,
             sourceDeviceKey = localDeviceKey,
             sourceDeviceName = localDisplayName,
@@ -605,7 +691,12 @@ class OrbitConstellationService(
             }
             channelJobs += scope.launch {
                 changes.collect {
-                    fetchDurableFleetAndDrops(userId)
+                    if (System.currentTimeMillis() < localDropPushGuardUntilMs) return@collect
+                    dropsRefetchJob?.cancel()
+                    dropsRefetchJob = scope.launch {
+                        delay(300L)
+                        fetchDurableDrops(userId)
+                    }
                 }
             }
             ch.subscribe(blockUntilSubscribed = false)
@@ -615,8 +706,33 @@ class OrbitConstellationService(
 
     private fun rebuildMergedDevices() {
         val merged = OrbitConstellationEngine.mergeFleet(dbRecords, livePresences, localDeviceKey)
-        _devices.value = merged
-        _activeHandoffCandidate.value = OrbitConstellationEngine.selectHandoffCandidate(merged, localDeviceKey)
+        if (_devices.value != merged) {
+            _devices.value = merged
+        }
+        val candidate = OrbitConstellationEngine.selectHandoffCandidate(merged, localDeviceKey)
+        if (_activeHandoffCandidate.value != candidate) {
+            _activeHandoffCandidate.value = candidate
+        }
+    }
+
+    private fun destinationLabel(target: String): String {
+        if (target == "all") {
+            val count = onlineRemoteCount(null)
+            return if (count > 0) "Fleet ($count online)" else "Fleet"
+        }
+        return targetName(target)
+    }
+
+    private fun onlineRemoteCount(targetDeviceKey: String?): Int {
+        if (!targetDeviceKey.isNullOrBlank() && targetDeviceKey != "all") {
+            return if (_devices.value.any { it.deviceKey == targetDeviceKey && it.isOnline }) 1 else 0
+        }
+        return _devices.value.count { !it.isLocalDevice && it.isOnline }
+    }
+
+    private fun truncatedLabel(text: String, limit: Int = 26): String {
+        val clean = text.trim()
+        return if (clean.length <= limit) clean else clean.take(limit - 1) + "…"
     }
 
     private fun recordProcessedCmdId(cmdId: String) {

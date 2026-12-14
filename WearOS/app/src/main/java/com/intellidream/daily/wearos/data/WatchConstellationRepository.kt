@@ -225,17 +225,20 @@ class WatchConstellationRepository private constructor(private val context: Cont
 
             channelJobs += scope.launch {
                 presenceFlow.collect { action ->
-                    action.joins.values.forEach { p ->
-                        runCatching { json.decodeFromJsonElement<WearOrbitPresencePayload>(p.state) }
-                            .getOrNull()
-                            ?.takeIf { it.deviceKey.isNotBlank() }
-                            ?.let { livePresences[it.deviceKey] = it }
+                    val joins = action.joins.values.mapNotNull { p ->
+                        runCatching { json.decodeFromJsonElement<WearOrbitPresencePayload>(p.state) }.getOrNull()
+                    }.filter { it.deviceKey.isNotBlank() }
+                    val leaves = action.leaves.values.mapNotNull { p ->
+                        runCatching { json.decodeFromJsonElement<WearOrbitPresencePayload>(p.state) }.getOrNull()
+                    }.filter { it.deviceKey.isNotBlank() }
+                    val joinedKeys = joins.map { it.deviceKey }.toSet()
+                    leaves.forEach { leave ->
+                        if (leave.deviceKey != localDeviceKey && !joinedKeys.contains(leave.deviceKey)) {
+                            livePresences.remove(leave.deviceKey)
+                        }
                     }
-                    action.leaves.values.forEach { p ->
-                        runCatching { json.decodeFromJsonElement<WearOrbitPresencePayload>(p.state) }
-                            .getOrNull()
-                            ?.takeIf { it.deviceKey.isNotBlank() && it.deviceKey != localDeviceKey }
-                            ?.let { livePresences.remove(it.deviceKey) }
+                    joins.forEach { join ->
+                        livePresences[join.deviceKey] = join
                     }
                     rebuildDevices()
                 }

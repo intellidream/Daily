@@ -130,4 +130,54 @@ class OrbitConstellationModelsTest {
         val decoded = json.decodeFromString<OrbitPresencePayload>(raw)
         assertEquals(payload, decoded)
     }
+
+    @Test
+    fun presenceDiffSimultaneousJoinAndLeaveRetainsDevice() {
+        val localKey = "android-fold8"
+        val macOld = OrbitPresencePayload(
+            deviceKey = "macos-mbp",
+            displayName = "MacBook Pro",
+            platform = OrbitDevicePlatform.MACOS,
+            formFactor = OrbitDeviceFormFactor.DESKTOP,
+            state = OrbitActivityState.ACTIVE,
+            batteryPct = 80,
+            activeModule = "dashboard",
+            lastInteractionMs = 1_000L
+        )
+        val macNew = macOld.copy(batteryPct = 79, activeModule = "prism", lastInteractionMs = 2_000L)
+        val iosOld = OrbitPresencePayload(
+            deviceKey = "ios-schmitz",
+            displayName = "Schmitz",
+            platform = OrbitDevicePlatform.IOS,
+            formFactor = OrbitDeviceFormFactor.PHONE,
+            state = OrbitActivityState.ACTIVE,
+            lastInteractionMs = 1_000L
+        )
+        val localPayload = OrbitPresencePayload(
+            deviceKey = localKey,
+            displayName = "Galaxy Z Fold 8",
+            platform = OrbitDevicePlatform.ANDROID,
+            formFactor = OrbitDeviceFormFactor.FOLDABLE,
+            state = OrbitActivityState.ACTIVE,
+            lastInteractionMs = 1_500L
+        )
+
+        val current = mapOf(
+            localKey to localPayload,
+            "macos-mbp" to macOld,
+            "ios-schmitz" to iosOld
+        )
+
+        val updated = OrbitConstellationEngine.applyPresenceDiff(
+            current = current,
+            joins = listOf(macNew),
+            leaves = listOf(macOld, iosOld, localPayload),
+            localDeviceKey = localKey
+        )
+
+        assertEquals("prism", updated["macos-mbp"]?.activeModule)
+        assertEquals(79, updated["macos-mbp"]?.batteryPct)
+        assertEquals(null, updated["ios-schmitz"])
+        assertEquals(localKey, updated[localKey]?.deviceKey)
+    }
 }

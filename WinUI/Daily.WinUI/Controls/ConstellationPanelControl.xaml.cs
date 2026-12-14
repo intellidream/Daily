@@ -63,6 +63,16 @@ public sealed partial class ConstellationPanelControl : UserControl
             ? $"Mesh Live · {onlineCount} online"
             : "Connecting to Mesh...";
 
+        if (!string.IsNullOrWhiteSpace(_constellation.LastAckToast))
+        {
+            StatusBanner.Visibility = Visibility.Visible;
+            StatusBannerText.Text = _constellation.LastAckToast;
+        }
+        else
+        {
+            StatusBanner.Visibility = Visibility.Collapsed;
+        }
+
         var settings = SettingsService.Load();
         LoreenAllLabel.Text = (settings.LoreenVeilUnlocked && settings.LoreenVeilEnabled)
             ? "Veil Active (All)"
@@ -275,8 +285,11 @@ public sealed partial class ConstellationPanelControl : UserControl
                         title: isUrl ? "Clipboard Link" : "Clipboard Text",
                         dropType: isUrl ? "link" : "clipboard_text",
                         targetDeviceKey: _selectedTargetKey);
+                    return;
                 }
             }
+            StatusBanner.Visibility = Visibility.Visible;
+            StatusBannerText.Text = "Clipboard is empty — copy text or a link first.";
         }
         catch { }
     }

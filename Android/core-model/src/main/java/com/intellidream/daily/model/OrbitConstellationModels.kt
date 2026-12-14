@@ -246,9 +246,34 @@ object OrbitConstellationEngine {
                 lhs.isOnline != rhs.isOnline -> if (lhs.isOnline) -1 else 1
                 (lhs.state == OrbitActivityState.ACTIVE) != (rhs.state == OrbitActivityState.ACTIVE) ->
                     if (lhs.state == OrbitActivityState.ACTIVE) -1 else 1
-                else -> rhs.lastInteractionMs.compareTo(lhs.lastInteractionMs)
+                lhs.lastInteractionMs != rhs.lastInteractionMs -> rhs.lastInteractionMs.compareTo(lhs.lastInteractionMs)
+                else -> lhs.deviceKey.compareTo(rhs.deviceKey)
             }
         }
+    }
+
+    fun applyPresenceDiff(
+        current: Map<String, OrbitPresencePayload>,
+        joins: List<OrbitPresencePayload>,
+        leaves: List<OrbitPresencePayload>,
+        localDeviceKey: String
+    ): Map<String, OrbitPresencePayload> {
+        val joinedKeys = joins.map { it.deviceKey }.filter { it.isNotBlank() }.toSet()
+        val next = LinkedHashMap(current)
+        for (leave in leaves) {
+            if (leave.deviceKey.isNotBlank() &&
+                leave.deviceKey != localDeviceKey &&
+                !joinedKeys.contains(leave.deviceKey)
+            ) {
+                next.remove(leave.deviceKey)
+            }
+        }
+        for (join in joins) {
+            if (join.deviceKey.isNotBlank()) {
+                next[join.deviceKey] = join
+            }
+        }
+        return next
     }
 
     fun selectHandoffCandidate(

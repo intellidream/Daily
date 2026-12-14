@@ -419,15 +419,14 @@ public final class WatchConstellationStore: ObservableObject {
     }
 
     private func handlePresenceAction(_ action: any PresenceAction) {
-        if let joins = try? action.decodeJoins(as: WatchOrbitPresencePayload.self, ignoreOtherTypes: true) {
-            for p in joins where !p.deviceKey.isEmpty {
-                livePresences[p.deviceKey] = p
-            }
+        let joins = (try? action.decodeJoins(as: WatchOrbitPresencePayload.self, ignoreOtherTypes: true)) ?? []
+        let leaves = (try? action.decodeLeaves(as: WatchOrbitPresencePayload.self, ignoreOtherTypes: true)) ?? []
+        let joinedKeys = Set(joins.map(\.deviceKey).filter { !$0.isEmpty })
+        for p in leaves where !p.deviceKey.isEmpty && p.deviceKey != localDeviceKey && !joinedKeys.contains(p.deviceKey) {
+            livePresences.removeValue(forKey: p.deviceKey)
         }
-        if let leaves = try? action.decodeLeaves(as: WatchOrbitPresencePayload.self, ignoreOtherTypes: true) {
-            for p in leaves where !p.deviceKey.isEmpty && p.deviceKey != localDeviceKey {
-                livePresences.removeValue(forKey: p.deviceKey)
-            }
+        for p in joins where !p.deviceKey.isEmpty {
+            livePresences[p.deviceKey] = p
         }
         rebuildDevices()
     }

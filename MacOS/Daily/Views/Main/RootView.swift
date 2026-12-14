@@ -132,6 +132,11 @@ public struct RootView: View {
                                     .font(.system(size: 10.5, weight: .bold, design: .rounded))
                                     .foregroundColor(.white.opacity(0.9))
                             }
+                            if !constellation.incomingDrops.isEmpty {
+                                Text("· \(constellation.incomingDrops.count)")
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                                    .foregroundColor(ThemeColors.accentCyan)
+                            }
                         }
                     }
                     .help("Orbit Constellation (Fleet Presence & Continuity)")
@@ -281,6 +286,7 @@ public struct RootView: View {
                 }
                 if let mapped {
                     switchTab(mapped)
+                    MacOSWindowManager.shared.activateMainWindow(selectingTab: mapped)
                 }
             }
         }
@@ -305,11 +311,10 @@ public struct RootView: View {
             if newTab != .prism {
                 isPrismFullResearchMode = false
             }
-            OrbitConstellationService.shared.updateLocalState(
-                activeModule: newTab.rawValue.lowercased(),
-                interactionOccurred: true
+            OrbitPresenceMonitor.shared.refreshTelemetry(
+                interaction: true,
+                activeModule: newTab.rawValue.lowercased()
             )
-            OrbitPresenceMonitor.shared.refreshTelemetry(interaction: true)
         }
         .environment(\.openURL, OpenURLAction { url in
             if selectedTab != .prism && selectedTab != .settings,
