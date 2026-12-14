@@ -87,6 +87,14 @@
                         <Button Tag="health" Click="DirectModuleBtn_Click" Content="Health" FontSize="11" Padding="8,4" CornerRadius="10"/>
                         <Button Click="ToggleTargetVeilBtn_Click" Content="Toggle Veil" FontSize="11" Padding="8,4" CornerRadius="10" Foreground="#FF00E5FF"/>
                     </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Button Tag="-10" Click="RemoteVolumeBtn_Click" Content="Vol -" FontSize="11" Padding="7,4" CornerRadius="10"/>
+                        <Button Tag="mute" Click="RemoteVolumeBtn_Click" Content="Mute" FontSize="11" Padding="7,4" CornerRadius="10"/>
+                        <Button Tag="10" Click="RemoteVolumeBtn_Click" Content="Vol +" FontSize="11" Padding="7,4" CornerRadius="10"/>
+                        <Button Tag="previous" Click="RemoteMediaBtn_Click" Content="⏮" FontSize="11" Padding="7,4" CornerRadius="10"/>
+                        <Button Tag="play_pause" Click="RemoteMediaBtn_Click" Content="⏯" FontSize="11" Padding="7,4" CornerRadius="10"/>
+                        <Button Tag="next" Click="RemoteMediaBtn_Click" Content="⏭" FontSize="11" Padding="7,4" CornerRadius="10"/>
+                    </StackPanel>
                 </StackPanel>
             </Border>
 

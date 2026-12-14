@@ -19,6 +19,14 @@ public final class OrbitConstellationService: ObservableObject {
     @Published public private(set) var lastStatusUpdatedAt: Date = .distantPast
     @Published public private(set) var remoteLoreenVeilRequested: Bool?
     @Published public private(set) var activeFindRingAlert: OrbitFindRingAlert?
+    @Published public private(set) var activeBreathingSession: OrbitSyncedBreathingSession?
+
+    public var onVolumeCommand: ((_ level: Int?, _ delta: Int?, _ muted: String?) -> (ok: Bool, message: String))?
+    public var onMediaCommand: ((_ op: String) -> (ok: Bool, message: String))?
+    public var onSlideCommand: ((_ direction: String) -> (ok: Bool, message: String))?
+    public var onShortcutCommand: ((_ name: String) -> (ok: Bool, message: String))?
+    public var onLockCommand: (() -> (ok: Bool, message: String))?
+    public var onSyncedBreathingCommand: ((OrbitSyncedBreathingSession?) -> Void)?
 
     // MARK: - Local Device Identity
 
@@ -493,6 +501,120 @@ public final class OrbitConstellationService: ObservableObject {
         NotificationCenter.default.post(name: .orbitConstellationFindRingStopped, object: nil)
     }
 
+    public func sendVolume(level: Int? = nil, delta: Int? = nil, muted: String? = nil, targetDeviceKey: String) async {
+        var payload: [String: String] = [:]
+        if let level { payload["level"] = "\(max(0, min(100, level)))" }
+        if let delta { payload["delta"] = "\(delta)" }
+        if let muted, !muted.isEmpty { payload["muted"] = muted }
+
+        let cmd = OrbitRemoteCommand(
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetDeviceKey,
+            action: .volumeSet,
+            payload: payload,
+            ttlMs: 5_000
+        )
+        let label = muted != nil ? "Mute toggle" : (delta != nil ? "Vol \(delta! >= 0 ? "+" : "")\(delta!)%" : "Vol \(level ?? 0)%")
+        reportLocalNotice("\(label) → \(targetName(for: targetDeviceKey))")
+        if !isConnected { await start() }
+        await sendBroadcastCommand(cmd)
+    }
+
+    public func sendMedia(op: String, targetDeviceKey: String) async {
+        let cmd = OrbitRemoteCommand(
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetDeviceKey,
+            action: .mediaToggle,
+            payload: ["op": op],
+            ttlMs: 5_000
+        )
+        reportLocalNotice("Media \(op) → \(targetName(for: targetDeviceKey))")
+        if !isConnected { await start() }
+        await sendBroadcastCommand(cmd)
+    }
+
+    public func sendSlide(direction: String, targetDeviceKey: String) async {
+        let cmd = OrbitRemoteCommand(
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetDeviceKey,
+            action: .slideStep,
+            payload: ["direction": direction],
+            ttlMs: 5_000
+        )
+        reportLocalNotice("Slide \(direction) → \(targetName(for: targetDeviceKey))")
+        if !isConnected { await start() }
+        await sendBroadcastCommand(cmd)
+    }
+
+    public func sendLockDevice(targetDeviceKey: String) async {
+        let cmd = OrbitRemoteCommand(
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetDeviceKey,
+            action: .lockDevice,
+            payload: [:],
+            ttlMs: 5_000
+        )
+        reportLocalNotice("Locking \(targetName(for: targetDeviceKey))...")
+        if !isConnected { await start() }
+        await sendBroadcastCommand(cmd)
+    }
+
+    public func sendShortcut(name: String, targetDeviceKey: String) async {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let cmd = OrbitRemoteCommand(
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetDeviceKey,
+            action: .shortcutRun,
+            payload: ["name": trimmed],
+            ttlMs: 15_000
+        )
+        reportLocalNotice("Shortcut \"\(trimmed)\" → \(targetName(for: targetDeviceKey))")
+        if !isConnected { await start() }
+        await sendBroadcastCommand(cmd)
+    }
+
+    public func sendSyncedBreathing(
+        active: Bool,
+        durationSec: Int = 60,
+        label: String = "Orbit Focus Breath",
+        targetDeviceKey: String = "all"
+    ) async {
+        let cmdId = UUID().uuidString.lowercased()
+        let session: OrbitSyncedBreathingSession? = active
+            ? OrbitSyncedBreathingSession(
+                id: cmdId,
+                sourceDeviceName: localDisplayName,
+                label: label,
+                durationSec: durationSec
+            )
+            : nil
+        activeBreathingSession = session
+        onSyncedBreathingCommand?(session)
+
+        let cmd = OrbitRemoteCommand(
+            cmdId: cmdId,
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetDeviceKey,
+            action: .syncedBreathing,
+            payload: [
+                "active": active ? "true" : "false",
+                "duration_sec": "\(durationSec)",
+                "label": label
+            ],
+            ttlMs: 15_000
+        )
+        reportLocalNotice(active ? "Started Focus Breath (\(durationSec)s)" : "Stopped Focus Breath")
+        if !isConnected { await start() }
+        await sendBroadcastCommand(cmd)
+    }
+
     public func evaluateAndDispatchBatteryGuardian(batteryPct: Int?, batteryState: OrbitBatteryState) async {
         let result = OrbitConstellationEngine.evaluateBatteryGuardian(
             pct: batteryPct,
@@ -646,8 +768,72 @@ public final class OrbitConstellationService: ObservableObject {
             )
             await sendAck(for: cmd, ok: true, message: "Ringing now")
 
-        default:
-            break
+        case .volumeSet:
+            let level = cmd.payload["level"].flatMap(Int.init)
+            let delta = cmd.payload["delta"].flatMap(Int.init)
+            let muted = cmd.payload["muted"]
+            if let handler = onVolumeCommand {
+                let res = handler(level, delta, muted)
+                await sendAck(for: cmd, ok: res.ok, message: res.message)
+            } else {
+                await sendAck(for: cmd, ok: false, message: "Volume control unavailable on \(localDisplayName)")
+            }
+
+        case .mediaToggle:
+            let op = cmd.payload["op"] ?? "play_pause"
+            if let handler = onMediaCommand {
+                let res = handler(op)
+                await sendAck(for: cmd, ok: res.ok, message: res.message)
+            } else {
+                await sendAck(for: cmd, ok: false, message: "Media control unavailable on \(localDisplayName)")
+            }
+
+        case .slideStep:
+            let dir = cmd.payload["direction"] ?? "next"
+            if let handler = onSlideCommand {
+                let res = handler(dir)
+                await sendAck(for: cmd, ok: res.ok, message: res.message)
+            } else {
+                await sendAck(for: cmd, ok: false, message: "Slide control unavailable on \(localDisplayName)")
+            }
+
+        case .shortcutRun:
+            let name = cmd.payload["name"] ?? ""
+            if !name.isEmpty, let handler = onShortcutCommand {
+                let res = handler(name)
+                await sendAck(for: cmd, ok: res.ok, message: res.message)
+            } else {
+                await sendAck(for: cmd, ok: false, message: "Shortcuts unavailable on \(localDisplayName)")
+            }
+
+        case .lockDevice:
+            if let handler = onLockCommand {
+                let res = handler()
+                await sendAck(for: cmd, ok: res.ok, message: res.message)
+            } else {
+                await sendAck(for: cmd, ok: false, message: "Lock requires Mac/Windows native handler")
+            }
+
+        case .syncedBreathing:
+            let active = (cmd.payload["active"] ?? "false").lowercased() == "true"
+            if active {
+                let dur = Int(cmd.payload["duration_sec"] ?? "60") ?? 60
+                let label = cmd.payload["label"] ?? "Orbit Focus Breath"
+                let session = OrbitSyncedBreathingSession(
+                    id: cmd.cmdId,
+                    sourceDeviceName: cmd.sourceDeviceName,
+                    label: label,
+                    durationSec: dur
+                )
+                activeBreathingSession = session
+                onSyncedBreathingCommand?(session)
+                reportLocalNotice("Focus Breath started by \(cmd.sourceDeviceName)")
+                await sendAck(for: cmd, ok: true, message: "Breathing synced")
+            } else {
+                activeBreathingSession = nil
+                onSyncedBreathingCommand?(nil)
+                await sendAck(for: cmd, ok: true, message: "Breathing stopped")
+            }
         }
     }
 

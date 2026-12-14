@@ -275,6 +275,21 @@ public struct ConstellationSheetView: View {
                         .background((isDone ? Color.green : ThemeColors.accentBlue).opacity(beamableTab != nil ? 0.18 : 0.07), in: Capsule())
                 }
                 .buttonStyle(.plain)
+
+                Button {
+                    triggerHaptic()
+                    let nextActive = constellation.activeBreathingSession == nil
+                    Task { await constellation.sendSyncedBreathing(active: nextActive) }
+                } label: {
+                    let breathing = constellation.activeBreathingSession != nil
+                    Label(breathing ? "Stop Breath" : "Breathe Live", systemImage: "wind")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(breathing ? .orange : ThemeColors.accentCyan)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background((breathing ? Color.orange : ThemeColors.accentCyan).opacity(0.16), in: Capsule())
+                }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -421,6 +436,60 @@ public struct ConstellationSheetView: View {
                     }
                     .buttonStyle(.plain)
                 }
+
+                if device.capabilities.canVolume || device.capabilities.canMedia || device.capabilities.canSlides || device.capabilities.canLock {
+                    Text("SYSTEM REMOTE")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(.white.opacity(0.5))
+                        .padding(.top, 4)
+
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                        if device.capabilities.canVolume {
+                            remoteChip(title: "Vol -10%", icon: "speaker.wave.1.fill") {
+                                Task { await constellation.sendVolume(delta: -10, targetDeviceKey: device.deviceKey) }
+                            }
+                            remoteChip(title: "Mute", icon: "speaker.slash.fill") {
+                                Task { await constellation.sendVolume(muted: "toggle", targetDeviceKey: device.deviceKey) }
+                            }
+                            remoteChip(title: "Vol +10%", icon: "speaker.wave.3.fill") {
+                                Task { await constellation.sendVolume(delta: 10, targetDeviceKey: device.deviceKey) }
+                            }
+                        }
+                        if device.capabilities.canMedia {
+                            remoteChip(title: "Prev", icon: "backward.fill") {
+                                Task { await constellation.sendMedia(op: "previous", targetDeviceKey: device.deviceKey) }
+                            }
+                            remoteChip(title: "Play/Pause", icon: "playpause.fill") {
+                                Task { await constellation.sendMedia(op: "play_pause", targetDeviceKey: device.deviceKey) }
+                            }
+                            remoteChip(title: "Next", icon: "forward.fill") {
+                                Task { await constellation.sendMedia(op: "next", targetDeviceKey: device.deviceKey) }
+                            }
+                        }
+                        if device.capabilities.canSlides {
+                            remoteChip(title: "Slide ◀", icon: "arrow.left.square.fill") {
+                                Task { await constellation.sendSlide(direction: "prev", targetDeviceKey: device.deviceKey) }
+                            }
+                            remoteChip(title: "Slide ▶", icon: "arrow.right.square.fill") {
+                                Task { await constellation.sendSlide(direction: "next", targetDeviceKey: device.deviceKey) }
+                            }
+                        }
+                        if device.capabilities.canLock {
+                            Button {
+                                triggerWarningHaptic()
+                                Task { await constellation.sendLockDevice(targetDeviceKey: device.deviceKey) }
+                            } label: {
+                                Label("Lock PC", systemImage: "lock.fill")
+                                    .font(.system(size: 11.5, weight: .bold))
+                                    .foregroundColor(.red)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                                    .background(Color.red.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
             }
             .padding(12)
             .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
@@ -447,6 +516,23 @@ public struct ConstellationSheetView: View {
             Label(title, systemImage: icon)
                 .font(.system(size: 11.5, weight: .semibold))
                 .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func remoteChip(title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button {
+            triggerHaptic()
+            action()
+        } label: {
+            Label(title, systemImage: icon)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
                 .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))

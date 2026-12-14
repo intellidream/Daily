@@ -31,6 +31,10 @@ public interface IOrbitConstellationService
     Task SendScreenDirectorAsync(string module, string targetDeviceKey);
     Task SendFindPingAsync(string targetDeviceKey);
     void StopFindRing();
+    Task SendVolumeAsync(int? level, int? delta, string? muted, string targetDeviceKey);
+    Task SendMediaAsync(string op, string targetDeviceKey);
+    Task SendSlideAsync(string direction, string targetDeviceKey);
+    Task SendLockDeviceAsync(string targetDeviceKey);
     Task ConsumeDropAsync(OrbitDropItem drop);
     void ClearAckToast();
 }

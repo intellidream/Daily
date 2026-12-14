@@ -2,8 +2,131 @@ import Foundation
 import AppKit
 import DailyCore
 import CoreGraphics
+import CoreAudio
+import AudioToolbox
 import IOKit.ps
 import UserNotifications
+
+private enum OrbitMacAudioController {
+    private static func defaultOutputDeviceID() -> AudioDeviceID? {
+        var deviceID = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let status = AudioObjectGetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject),
+            &address,
+            0,
+            nil,
+            &size,
+            &deviceID
+        )
+        guard status == noErr, deviceID != 0 else { return nil }
+        return deviceID
+    }
+
+    private static func volumeAddress(for deviceID: AudioDeviceID, element: AudioObjectPropertyElement) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyVolumeScalar,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: element
+        )
+    }
+
+    private static func virtualMainVolumeAddress() -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(
+            mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+    }
+
+    private static func getVolumeScalar(_ deviceID: AudioDeviceID) -> Float? {
+        var vAddr = virtualMainVolumeAddress()
+        if AudioObjectHasProperty(deviceID, &vAddr) {
+            var scalar: Float32 = 0
+            var size = UInt32(MemoryLayout<Float32>.size)
+            if AudioObjectGetPropertyData(deviceID, &vAddr, 0, nil, &size, &scalar) == noErr {
+                return scalar
+            }
+        }
+        for el: AudioObjectPropertyElement in [0, 1, 2] {
+            var addr = volumeAddress(for: deviceID, element: el)
+            if AudioObjectHasProperty(deviceID, &addr) {
+                var scalar: Float32 = 0
+                var size = UInt32(MemoryLayout<Float32>.size)
+                if AudioObjectGetPropertyData(deviceID, &addr, 0, nil, &size, &scalar) == noErr {
+                    return scalar
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func setVolumeScalar(_ deviceID: AudioDeviceID, scalar: Float) -> Bool {
+        var value = Float32(max(0.0, min(1.0, scalar)))
+        let size = UInt32(MemoryLayout<Float32>.size)
+        var vAddr = virtualMainVolumeAddress()
+        if AudioObjectHasProperty(deviceID, &vAddr) {
+            if AudioObjectSetPropertyData(deviceID, &vAddr, 0, nil, size, &value) == noErr {
+                return true
+            }
+        }
+        var applied = false
+        for el: AudioObjectPropertyElement in [0, 1, 2] {
+            var addr = volumeAddress(for: deviceID, element: el)
+            if AudioObjectHasProperty(deviceID, &addr) {
+                if AudioObjectSetPropertyData(deviceID, &addr, 0, nil, size, &value) == noErr {
+                    applied = true
+                }
+            }
+        }
+        return applied
+    }
+
+    private static func getMuted(_ deviceID: AudioDeviceID) -> Bool? {
+        var addr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyMute,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        guard AudioObjectHasProperty(deviceID, &addr) else { return nil }
+        var muted: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(deviceID, &addr, 0, nil, &size, &muted) == noErr else { return nil }
+        return muted != 0
+    }
+
+    private static func setMuted(_ deviceID: AudioDeviceID, muted: Bool) -> Bool {
+        var addr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyMute,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        guard AudioObjectHasProperty(deviceID, &addr) else { return false }
+        var val: UInt32 = muted ? 1 : 0
+        return AudioObjectSetPropertyData(deviceID, &addr, 0, nil, UInt32(MemoryLayout<UInt32>.size), &val) == noErr
+    }
+
+    static func handle(level: Int?, delta: Int?, muted: String?) -> (ok: Bool, message: String) {
+        guard let dev = defaultOutputDeviceID() else {
+            return (false, "No audio output device")
+        }
+        if let muted, !muted.isEmpty {
+            let currentMute = getMuted(dev) ?? false
+            let nextMute = muted.lowercased() == "toggle" ? !currentMute : (muted.lowercased() == "true")
+            let ok = setMuted(dev, muted: nextMute)
+            return (ok, ok ? (nextMute ? "Mac Muted" : "Mac Unmuted") : "Mute unsupported on output")
+        }
+        let currentPct = Int(((getVolumeScalar(dev) ?? 0.5) * 100.0).rounded())
+        let targetPct = OrbitConstellationEngine.clampVolumePercent(level: level, delta: delta, current: currentPct)
+        let ok = setVolumeScalar(dev, scalar: Float(targetPct) / 100.0)
+        return (ok, ok ? "Volume \(targetPct)%" : "Volume adjustment unsupported")
+    }
+}
 
 @MainActor
 private final class OrbitMacFindRinger {
@@ -74,9 +197,23 @@ public final class OrbitPresenceMonitor {
                 canLoreenVeil: true,
                 canVolume: true,
                 canLock: false,
-                canFindRing: true
+                canFindRing: true,
+                canMedia: false,
+                canSlides: false
             )
         )
+
+        OrbitConstellationService.shared.onVolumeCommand = { level, delta, muted in
+            OrbitMacAudioController.handle(level: level, delta: delta, muted: muted)
+        }
+        OrbitConstellationService.shared.onShortcutCommand = { name in
+            guard let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+                  let url = URL(string: "shortcuts://run-shortcut?name=\(encoded)") else {
+                return (false, "Invalid shortcut name")
+            }
+            let opened = NSWorkspace.shared.open(url)
+            return (opened, opened ? "Running \(name)" : "Failed to open Shortcuts")
+        }
 
         let wsCenter = NSWorkspace.shared.notificationCenter
         workspaceObservers.append(

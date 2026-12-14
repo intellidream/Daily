@@ -391,6 +391,83 @@ class WatchConstellationRepository private constructor(private val context: Cont
         _statusBanner.value = "Ring sent ✓"
     }
 
+    suspend fun sendVolume(level: Int? = null, delta: Int? = null, muted: String? = null, targetKey: String) {
+        resetIdleDisconnectTimer()
+        if (!_isConnected.value) connectOnDemand()
+        val payload = buildMap {
+            if (level != null) put("level", level.coerceIn(0, 100).toString())
+            if (delta != null) put("delta", delta.toString())
+            if (!muted.isNullOrBlank()) put("muted", muted)
+        }
+        val cmd = WearOrbitCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = targetKey,
+            action = "volume_set",
+            payload = payload,
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 5_000L
+        )
+        sendBroadcast(cmd)
+        _statusBanner.value = when {
+            muted != null -> "Mute toggled"
+            delta != null -> "Vol ${if (delta >= 0) "+" else ""}$delta%"
+            else -> "Vol ${level ?: 0}%"
+        }
+    }
+
+    suspend fun sendMedia(op: String, targetKey: String) {
+        resetIdleDisconnectTimer()
+        if (!_isConnected.value) connectOnDemand()
+        val cmd = WearOrbitCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = targetKey,
+            action = "media_toggle",
+            payload = mapOf("op" to op),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 5_000L
+        )
+        sendBroadcast(cmd)
+        _statusBanner.value = "Media $op"
+    }
+
+    suspend fun sendSlide(direction: String, targetKey: String) {
+        resetIdleDisconnectTimer()
+        if (!_isConnected.value) connectOnDemand()
+        val cmd = WearOrbitCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = targetKey,
+            action = "slide_step",
+            payload = mapOf("direction" to direction),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 5_000L
+        )
+        sendBroadcast(cmd)
+        _statusBanner.value = "Slide $direction"
+    }
+
+    suspend fun sendLockDevice(targetKey: String) {
+        resetIdleDisconnectTimer()
+        if (!_isConnected.value) connectOnDemand()
+        val cmd = WearOrbitCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = targetKey,
+            action = "lock_device",
+            payload = emptyMap(),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 5_000L
+        )
+        sendBroadcast(cmd)
+        _statusBanner.value = "Lock sent"
+    }
+
     private fun buildPresencePayload(): WearOrbitPresencePayload {
         val (pct, batState) = readBattery()
         return WearOrbitPresencePayload(
@@ -600,13 +677,15 @@ class WatchConstellationRepository private constructor(private val context: Cont
                 isOnline = online
             )
         }
-        _devices.value = map.values.sortedWith { lhs, rhs ->
+        val sorted = map.values.sortedWith { lhs, rhs ->
             when {
                 lhs.isLocal != rhs.isLocal -> if (lhs.isLocal) -1 else 1
                 lhs.isOnline != rhs.isOnline -> if (lhs.isOnline) -1 else 1
                 else -> lhs.displayName.compareTo(rhs.displayName)
             }
         }
+        _devices.value = sorted
+        prefs.edit().putInt("constellation_online_count", sorted.count { it.isOnline }).apply()
     }
 
     private fun readBattery(): Pair<Int?, String> {

@@ -4,6 +4,9 @@ import SwiftUI
 import AudioToolbox
 import AVFoundation
 import UserNotifications
+#if canImport(ActivityKit)
+import ActivityKit
+#endif
 import DailyCore
 
 @MainActor
@@ -106,6 +109,34 @@ public final class IOSPresenceMonitor {
                 }
             }
         )
+
+        OrbitConstellationService.shared.onSyncedBreathingCommand = { session in
+            Task { @MainActor in
+                Self.handleBreathingLiveActivity(session: session)
+            }
+        }
+    }
+
+    private static func handleBreathingLiveActivity(session: OrbitSyncedBreathingSession?) {
+        #if canImport(ActivityKit)
+        if #available(iOS 16.2, *) {
+            Task {
+                for existing in Activity<OrbitBreathingActivityAttributes>.activities {
+                    await existing.end(nil, dismissalPolicy: .immediate)
+                }
+                guard let session, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+                let endsAt = Date().addingTimeInterval(TimeInterval(max(10, session.durationSec)))
+                let attrs = OrbitBreathingActivityAttributes(sessionId: session.id, title: session.label)
+                let state = OrbitBreathingActivityAttributes.ContentState(
+                    phaseLabel: "Inhale · Exhale 4-4",
+                    endsAt: endsAt,
+                    sourceDeviceName: session.sourceDeviceName
+                )
+                let content = ActivityContent(state: state, staleDate: endsAt)
+                _ = try? Activity.request(attributes: attrs, content: content, pushType: nil)
+            }
+        }
+        #endif
     }
 
     public func handleScenePhase(_ phase: ScenePhase) {

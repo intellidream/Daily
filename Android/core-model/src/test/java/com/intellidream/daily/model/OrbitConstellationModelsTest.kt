@@ -207,4 +207,24 @@ class OrbitConstellationModelsTest {
         assertEquals(null, ev5)
         assertFalse(s5.fullAlertSent)
     }
+
+    @Test
+    fun volumeClampAndMilestone3WireRoundTrip() {
+        assertEquals(100, OrbitConstellationEngine.clampVolumePercent(140, null, 50))
+        assertEquals(0, OrbitConstellationEngine.clampVolumePercent(-10, null, 50))
+        assertEquals(100, OrbitConstellationEngine.clampVolumePercent(null, 20, 90))
+        assertEquals(0, OrbitConstellationEngine.clampVolumePercent(null, -20, 10))
+        assertEquals(55, OrbitConstellationEngine.clampVolumePercent(null, 10, 45))
+
+        val caps = OrbitDeviceCapabilities(
+            canVolume = true,
+            canLock = true,
+            canMedia = true,
+            canSlides = true
+        )
+        val raw = json.encodeToString(caps)
+        assertEquals(caps, json.decodeFromString<OrbitDeviceCapabilities>(raw))
+        assertEquals("slide_step", OrbitRemoteAction.SLIDE_STEP.wireValue)
+        assertEquals("shortcut_run", OrbitRemoteAction.SHORTCUT_RUN.wireValue)
+    }
 }

@@ -49,7 +49,9 @@ data class OrbitDeviceCapabilities(
     @SerialName("can_loreen_veil") val canLoreenVeil: Boolean = true,
     @SerialName("can_volume") val canVolume: Boolean = false,
     @SerialName("can_lock") val canLock: Boolean = false,
-    @SerialName("can_find_ring") val canFindRing: Boolean = true
+    @SerialName("can_find_ring") val canFindRing: Boolean = true,
+    @SerialName("can_media") val canMedia: Boolean = false,
+    @SerialName("can_slides") val canSlides: Boolean = false
 )
 
 @Serializable
@@ -154,7 +156,9 @@ enum class OrbitRemoteAction(val wireValue: String) {
     @SerialName("find_ping") FIND_PING("find_ping"),
     @SerialName("volume_set") VOLUME_SET("volume_set"),
     @SerialName("media_toggle") MEDIA_TOGGLE("media_toggle"),
-    @SerialName("lock_device") LOCK_DEVICE("lock_device")
+    @SerialName("lock_device") LOCK_DEVICE("lock_device"),
+    @SerialName("slide_step") SLIDE_STEP("slide_step"),
+    @SerialName("shortcut_run") SHORTCUT_RUN("shortcut_run")
 }
 
 @Serializable
@@ -333,6 +337,10 @@ object OrbitConstellationEngine {
             fullAlertSent = fullSent,
             lastSentAtMs = lastSent
         )
+    }
+
+    fun clampVolumePercent(level: Int?, delta: Int?, current: Int): Int {
+        return level?.coerceIn(0, 100) ?: (current + (delta ?: 0)).coerceIn(0, 100)
     }
 
     fun selectHandoffCandidate(

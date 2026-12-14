@@ -41,6 +41,28 @@ public struct OrbitBatteryGuardianState: Hashable, Sendable {
     }
 }
 
+public struct OrbitSyncedBreathingSession: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let sourceDeviceName: String
+    public let label: String
+    public let durationSec: Int
+    public let startedAt: Date
+
+    public init(
+        id: String,
+        sourceDeviceName: String,
+        label: String,
+        durationSec: Int,
+        startedAt: Date = Date()
+    ) {
+        self.id = id
+        self.sourceDeviceName = sourceDeviceName
+        self.label = label
+        self.durationSec = durationSec
+        self.startedAt = startedAt
+    }
+}
+
 // MARK: - Canonical Platform & State Enums
 
 public enum OrbitDevicePlatform: String, Codable, Sendable, CaseIterable {
@@ -120,6 +142,8 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
     public var canVolume: Bool
     public var canLock: Bool
     public var canFindRing: Bool
+    public var canMedia: Bool
+    public var canSlides: Bool
 
     enum CodingKeys: String, CodingKey {
         case canBeam = "can_beam"
@@ -129,6 +153,8 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
         case canVolume = "can_volume"
         case canLock = "can_lock"
         case canFindRing = "can_find_ring"
+        case canMedia = "can_media"
+        case canSlides = "can_slides"
     }
 
     public init(
@@ -138,7 +164,9 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
         canLoreenVeil: Bool = true,
         canVolume: Bool = false,
         canLock: Bool = false,
-        canFindRing: Bool = true
+        canFindRing: Bool = true,
+        canMedia: Bool = false,
+        canSlides: Bool = false
     ) {
         self.canBeam = canBeam
         self.canClipboard = canClipboard
@@ -147,6 +175,8 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
         self.canVolume = canVolume
         self.canLock = canLock
         self.canFindRing = canFindRing
+        self.canMedia = canMedia
+        self.canSlides = canSlides
     }
 
     public init(from decoder: Decoder) throws {
@@ -158,6 +188,8 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
         canVolume = try c.decodeIfPresent(Bool.self, forKey: .canVolume) ?? false
         canLock = try c.decodeIfPresent(Bool.self, forKey: .canLock) ?? false
         canFindRing = try c.decodeIfPresent(Bool.self, forKey: .canFindRing) ?? true
+        canMedia = try c.decodeIfPresent(Bool.self, forKey: .canMedia) ?? false
+        canSlides = try c.decodeIfPresent(Bool.self, forKey: .canSlides) ?? false
     }
 }
 
@@ -458,6 +490,8 @@ public enum OrbitRemoteAction: String, Codable, Sendable {
     case volumeSet = "volume_set"
     case mediaToggle = "media_toggle"
     case lockDevice = "lock_device"
+    case slideStep = "slide_step"
+    case shortcutRun = "shortcut_run"
 }
 
 public struct OrbitRemoteCommand: Codable, Hashable, Sendable {
@@ -685,6 +719,14 @@ public enum OrbitConstellationEngine {
             return (.chargedFull, next)
         }
         return (nil, next)
+    }
+
+    /// Computes clamped system volume percentage (0...100) from absolute `level` or relative `delta`.
+    public static func clampVolumePercent(level: Int?, delta: Int?, current: Int) -> Int {
+        if let level {
+            return max(0, min(100, level))
+        }
+        return max(0, min(100, current + (delta ?? 0)))
     }
 
     /// Selects the most recently active remote device offering a non-empty Handoff context.

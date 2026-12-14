@@ -168,6 +168,12 @@ public sealed class OrbitDeviceCapabilities
 
     [JsonProperty("can_find_ring")]
     public bool CanFindRing { get; set; } = true;
+
+    [JsonProperty("can_media")]
+    public bool CanMedia { get; set; }
+
+    [JsonProperty("can_slides")]
+    public bool CanSlides { get; set; }
 }
 
 public sealed class OrbitHandoffContext

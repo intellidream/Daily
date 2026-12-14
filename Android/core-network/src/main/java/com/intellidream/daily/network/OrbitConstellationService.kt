@@ -90,9 +90,11 @@ class OrbitConstellationService(
         canClipboard = true,
         canScreenDirector = true,
         canLoreenVeil = true,
-        canVolume = false,
+        canVolume = true,
         canLock = false,
-        canFindRing = true
+        canFindRing = true,
+        canMedia = true,
+        canSlides = false
     )
 
     private var localState: OrbitActivityState = OrbitActivityState.ACTIVE
@@ -129,6 +131,8 @@ class OrbitConstellationService(
     var onScreenDirectorCommand: (suspend (module: String) -> Unit)? = null
     var onFindPingReceived: ((OrbitFindRingAlert) -> Unit)? = null
     var onFindRingStopped: (() -> Unit)? = null
+    var onVolumeCommand: ((level: Int?, delta: Int?, muted: String?) -> Pair<Boolean, String>)? = null
+    var onMediaCommand: ((op: String) -> Pair<Boolean, String>)? = null
 
     private var realtimeChannel: RealtimeChannel? = null
     private var dropsChannel: RealtimeChannel? = null
@@ -499,6 +503,80 @@ class OrbitConstellationService(
         onFindRingStopped?.invoke()
     }
 
+    suspend fun sendVolume(level: Int? = null, delta: Int? = null, muted: String? = null, targetDeviceKey: String) {
+        val payload = buildMap {
+            if (level != null) put("level", level.coerceIn(0, 100).toString())
+            if (delta != null) put("delta", delta.toString())
+            if (!muted.isNullOrBlank()) put("muted", muted)
+        }
+        val cmd = OrbitRemoteCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = targetDeviceKey,
+            action = OrbitRemoteAction.VOLUME_SET,
+            payload = payload,
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 5_000L
+        )
+        val label = when {
+            muted != null -> "Mute toggle"
+            delta != null -> "Vol ${if (delta >= 0) "+" else ""}$delta%"
+            else -> "Vol ${level ?: 0}%"
+        }
+        reportLocalNotice("$label → ${targetName(targetDeviceKey)}")
+        if (!_isConnected.value) start()
+        sendBroadcastCommand(cmd)
+    }
+
+    suspend fun sendMedia(op: String, targetDeviceKey: String) {
+        val cmd = OrbitRemoteCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = targetDeviceKey,
+            action = OrbitRemoteAction.MEDIA_TOGGLE,
+            payload = mapOf("op" to op),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 5_000L
+        )
+        reportLocalNotice("Media $op → ${targetName(targetDeviceKey)}")
+        if (!_isConnected.value) start()
+        sendBroadcastCommand(cmd)
+    }
+
+    suspend fun sendSlide(direction: String, targetDeviceKey: String) {
+        val cmd = OrbitRemoteCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = targetDeviceKey,
+            action = OrbitRemoteAction.SLIDE_STEP,
+            payload = mapOf("direction" to direction),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 5_000L
+        )
+        reportLocalNotice("Slide $direction → ${targetName(targetDeviceKey)}")
+        if (!_isConnected.value) start()
+        sendBroadcastCommand(cmd)
+    }
+
+    suspend fun sendLockDevice(targetDeviceKey: String) {
+        val cmd = OrbitRemoteCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = targetDeviceKey,
+            action = OrbitRemoteAction.LOCK_DEVICE,
+            payload = emptyMap(),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 5_000L
+        )
+        reportLocalNotice("Locking ${targetName(targetDeviceKey)}...")
+        if (!_isConnected.value) start()
+        sendBroadcastCommand(cmd)
+    }
+
     suspend fun evaluateAndDispatchBatteryGuardian(batteryPct: Int?, batteryState: OrbitBatteryState) {
         val (event, nextState) = OrbitConstellationEngine.evaluateBatteryGuardian(
             pct = batteryPct,
@@ -644,6 +722,20 @@ class OrbitConstellationService(
             OrbitRemoteAction.FIND_PING -> {
                 handleIncomingFindPing(cmd.sourceDeviceKey, cmd.sourceDeviceName, cmd.cmdId)
                 sendAck(cmd, true, "Ringing now")
+            }
+
+            OrbitRemoteAction.VOLUME_SET -> {
+                val lvl = cmd.payload["level"]?.toIntOrNull()
+                val delta = cmd.payload["delta"]?.toIntOrNull()
+                val muted = cmd.payload["muted"]
+                val (ok, msg) = onVolumeCommand?.invoke(lvl, delta, muted) ?: (false to "Volume handler unavailable")
+                sendAck(cmd, ok, msg)
+            }
+
+            OrbitRemoteAction.MEDIA_TOGGLE -> {
+                val op = cmd.payload["op"] ?: "play_pause"
+                val (ok, msg) = onMediaCommand?.invoke(op) ?: (false to "Media handler unavailable")
+                sendAck(cmd, ok, msg)
             }
 
             else -> Unit

@@ -447,6 +447,82 @@ public final class WatchConstellationStore: ObservableObject {
         statusBanner = "Ring sent ✓"
     }
 
+    public func sendVolume(level: Int? = nil, delta: Int? = nil, muted: String? = nil, targetKey: String) async {
+        resetIdleDisconnectTimer()
+        if !isConnected { await connectOnDemand() }
+        var payload: [String: String] = [:]
+        if let level { payload["level"] = "\(max(0, min(100, level)))" }
+        if let delta { payload["delta"] = "\(delta)" }
+        if let muted, !muted.isEmpty { payload["muted"] = muted }
+        let cmd = WatchOrbitCommand(
+            cmdId: UUID().uuidString.lowercased(),
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetKey,
+            action: "volume_set",
+            payload: payload,
+            issuedAtMs: Int64(Date().timeIntervalSince1970 * 1000),
+            ttlMs: 5_000
+        )
+        await sendBroadcast(cmd)
+        WKInterfaceDevice.current().play(.click)
+        statusBanner = muted != nil ? "Mute toggled" : (delta != nil ? "Vol \(delta! >= 0 ? "+" : "")\(delta!)%" : "Vol \(level ?? 0)%")
+    }
+
+    public func sendMedia(op: String, targetKey: String) async {
+        resetIdleDisconnectTimer()
+        if !isConnected { await connectOnDemand() }
+        let cmd = WatchOrbitCommand(
+            cmdId: UUID().uuidString.lowercased(),
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetKey,
+            action: "media_toggle",
+            payload: ["op": op],
+            issuedAtMs: Int64(Date().timeIntervalSince1970 * 1000),
+            ttlMs: 5_000
+        )
+        await sendBroadcast(cmd)
+        WKInterfaceDevice.current().play(.click)
+        statusBanner = "Media \(op)"
+    }
+
+    public func sendSlide(direction: String, targetKey: String) async {
+        resetIdleDisconnectTimer()
+        if !isConnected { await connectOnDemand() }
+        let cmd = WatchOrbitCommand(
+            cmdId: UUID().uuidString.lowercased(),
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetKey,
+            action: "slide_step",
+            payload: ["direction": direction],
+            issuedAtMs: Int64(Date().timeIntervalSince1970 * 1000),
+            ttlMs: 5_000
+        )
+        await sendBroadcast(cmd)
+        WKInterfaceDevice.current().play(.click)
+        statusBanner = "Slide \(direction)"
+    }
+
+    public func sendLockDevice(targetKey: String) async {
+        resetIdleDisconnectTimer()
+        if !isConnected { await connectOnDemand() }
+        let cmd = WatchOrbitCommand(
+            cmdId: UUID().uuidString.lowercased(),
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetKey,
+            action: "lock_device",
+            payload: [:],
+            issuedAtMs: Int64(Date().timeIntervalSince1970 * 1000),
+            ttlMs: 5_000
+        )
+        await sendBroadcast(cmd)
+        WKInterfaceDevice.current().play(.notification)
+        statusBanner = "Lock sent"
+    }
+
     // MARK: - Internals
 
     private func buildPresencePayload() -> WatchOrbitPresencePayload {

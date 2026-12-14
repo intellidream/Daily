@@ -87,7 +87,9 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         CanLoreenVeil = true,
         CanVolume = true,
         CanLock = true,
-        CanFindRing = true
+        CanFindRing = true,
+        CanMedia = true,
+        CanSlides = true
     };
 
     private string _localActiveModule = "dashboard";
@@ -487,6 +489,74 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         }
     }
 
+    public async Task SendVolumeAsync(int? level, int? delta, string? muted, string targetDeviceKey)
+    {
+        var payload = new Dictionary<string, string>();
+        if (level.HasValue) payload["level"] = Math.Clamp(level.Value, 0, 100).ToString();
+        if (delta.HasValue) payload["delta"] = delta.Value.ToString();
+        if (!string.IsNullOrWhiteSpace(muted)) payload["muted"] = muted;
+        var cmd = new OrbitRemoteCommand
+        {
+            SourceDeviceKey = LocalDeviceKey,
+            SourceDeviceName = LocalDisplayName,
+            TargetDeviceKey = targetDeviceKey,
+            Action = "volume_set",
+            Payload = payload,
+            TtlMs = 5_000
+        };
+        await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
+        LastAckToast = $"Volume → {TargetName(targetDeviceKey)}";
+        NotifyStateChanged();
+    }
+
+    public async Task SendMediaAsync(string op, string targetDeviceKey)
+    {
+        var cmd = new OrbitRemoteCommand
+        {
+            SourceDeviceKey = LocalDeviceKey,
+            SourceDeviceName = LocalDisplayName,
+            TargetDeviceKey = targetDeviceKey,
+            Action = "media_toggle",
+            Payload = new Dictionary<string, string> { ["op"] = op },
+            TtlMs = 5_000
+        };
+        await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
+        LastAckToast = $"Media {op} → {TargetName(targetDeviceKey)}";
+        NotifyStateChanged();
+    }
+
+    public async Task SendSlideAsync(string direction, string targetDeviceKey)
+    {
+        var cmd = new OrbitRemoteCommand
+        {
+            SourceDeviceKey = LocalDeviceKey,
+            SourceDeviceName = LocalDisplayName,
+            TargetDeviceKey = targetDeviceKey,
+            Action = "slide_step",
+            Payload = new Dictionary<string, string> { ["direction"] = direction },
+            TtlMs = 5_000
+        };
+        await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
+        LastAckToast = $"Slide {direction} → {TargetName(targetDeviceKey)}";
+        NotifyStateChanged();
+    }
+
+    public async Task SendLockDeviceAsync(string targetDeviceKey)
+    {
+        var cmd = new OrbitRemoteCommand
+        {
+            SourceDeviceKey = LocalDeviceKey,
+            SourceDeviceName = LocalDisplayName,
+            TargetDeviceKey = targetDeviceKey,
+            Action = "lock_device",
+            Payload = new Dictionary<string, string>(),
+            TtlMs = 5_000
+        };
+        await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
+        LastAckToast = $"Locking {TargetName(targetDeviceKey)}...";
+        NotifyStateChanged();
+    }
+
     private void StartFindRingLoop(string sourceDeviceName)
     {
         StopFindRing();
@@ -819,6 +889,39 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                 {
                     StartFindRingLoop(cmd.SourceDeviceName);
                     await SendAckAsync(cmd, true, "Ringing now").ConfigureAwait(false);
+                    break;
+                }
+
+                case "volume_set":
+                {
+                    int? lvl = cmd.Payload.TryGetValue("level", out var lvStr) && int.TryParse(lvStr, out var lv) ? lv : null;
+                    int? dlt = cmd.Payload.TryGetValue("delta", out var dlStr) && int.TryParse(dlStr, out var dl) ? dl : null;
+                    cmd.Payload.TryGetValue("muted", out var mutedStr);
+                    var (ok, msg) = WindowsSystemRemoteController.HandleVolume(lvl, dlt, mutedStr);
+                    await SendAckAsync(cmd, ok, msg).ConfigureAwait(false);
+                    break;
+                }
+
+                case "media_toggle":
+                {
+                    string op = cmd.Payload.TryGetValue("op", out var opVal) ? opVal : "play_pause";
+                    var (ok, msg) = await WindowsSystemRemoteController.HandleMediaAsync(op).ConfigureAwait(false);
+                    await SendAckAsync(cmd, ok, msg).ConfigureAwait(false);
+                    break;
+                }
+
+                case "slide_step":
+                {
+                    string dir = cmd.Payload.TryGetValue("direction", out var dirVal) ? dirVal : "next";
+                    var (ok, msg) = WindowsSystemRemoteController.HandleSlide(dir);
+                    await SendAckAsync(cmd, ok, msg).ConfigureAwait(false);
+                    break;
+                }
+
+                case "lock_device":
+                {
+                    var (ok, msg) = WindowsSystemRemoteController.HandleLock();
+                    await SendAckAsync(cmd, ok, msg).ConfigureAwait(false);
                     break;
                 }
             }

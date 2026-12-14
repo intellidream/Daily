@@ -344,6 +344,27 @@ public sealed partial class ConstellationPanelControl : UserControl
         }
     }
 
+    private void RemoteVolumeBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_constellation == null || string.IsNullOrWhiteSpace(_selectedTargetKey)) return;
+        if (sender is Button btn && btn.Tag is string tag)
+        {
+            if (tag == "mute")
+                _ = _constellation.SendVolumeAsync(null, null, "toggle", _selectedTargetKey);
+            else if (int.TryParse(tag, out int delta))
+                _ = _constellation.SendVolumeAsync(null, delta, null, _selectedTargetKey);
+        }
+    }
+
+    private void RemoteMediaBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_constellation == null || string.IsNullOrWhiteSpace(_selectedTargetKey)) return;
+        if (sender is Button btn && btn.Tag is string op)
+        {
+            _ = _constellation.SendMediaAsync(op, _selectedTargetKey);
+        }
+    }
+
     private void QuickDropInput_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == VirtualKey.Enter)

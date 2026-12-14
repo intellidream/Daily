@@ -286,4 +286,29 @@ final class OrbitConstellationTests: XCTestCase {
         XCTAssertNil(r5.event)
         XCTAssertFalse(r5.nextState.fullAlertSent)
     }
+
+    func testVolumeClampAndMilestone3WireRoundTrip() throws {
+        XCTAssertEqual(OrbitConstellationEngine.clampVolumePercent(level: 140, delta: nil, current: 50), 100)
+        XCTAssertEqual(OrbitConstellationEngine.clampVolumePercent(level: -12, delta: nil, current: 50), 0)
+        XCTAssertEqual(OrbitConstellationEngine.clampVolumePercent(level: nil, delta: 15, current: 90), 100)
+        XCTAssertEqual(OrbitConstellationEngine.clampVolumePercent(level: nil, delta: -20, current: 10), 0)
+        XCTAssertEqual(OrbitConstellationEngine.clampVolumePercent(level: nil, delta: 10, current: 45), 55)
+
+        let caps = OrbitDeviceCapabilities(
+            canBeam: true,
+            canClipboard: true,
+            canScreenDirector: true,
+            canLoreenVeil: true,
+            canVolume: true,
+            canLock: true,
+            canFindRing: true,
+            canMedia: true,
+            canSlides: true
+        )
+        let data = try JSONEncoder().encode(caps)
+        let decoded = try JSONDecoder().decode(OrbitDeviceCapabilities.self, from: data)
+        XCTAssertEqual(decoded, caps)
+        XCTAssertEqual(OrbitRemoteAction.slideStep.rawValue, "slide_step")
+        XCTAssertEqual(OrbitRemoteAction.shortcutRun.rawValue, "shortcut_run")
+    }
 }

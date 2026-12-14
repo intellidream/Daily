@@ -5,6 +5,8 @@ struct WatchConstellationView: View {
     @ObservedObject private var store = WatchConstellationStore.shared
     @State private var selectedTarget: WatchOrbitDevice? = nil
     @State private var quickDropText: String = ""
+    @State private var crownVolume: Double = 50
+    @State private var crownDebounceTask: Task<Void, Never>? = nil
 
     var body: some View {
         NavigationStack {
@@ -138,6 +140,86 @@ struct WatchConstellationView: View {
                                 quickDropText = ""
                                 Task { await store.sendQuickDrop(text: txt, targetKey: target.deviceKey) }
                             }
+
+                        Divider()
+
+                        VStack(spacing: 5) {
+                            Text("Crown Volume · \(Int(crownVolume))%")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(.cyan)
+                                .lineLimit(1)
+                            HStack(spacing: 5) {
+                                Button("Vol -") {
+                                    crownVolume = max(0, crownVolume - 10)
+                                    Task { await store.sendVolume(delta: -10, targetKey: target.deviceKey) }
+                                }
+                                .buttonStyle(.bordered)
+                                Button("Mute") {
+                                    Task { await store.sendVolume(muted: "toggle", targetKey: target.deviceKey) }
+                                }
+                                .buttonStyle(.bordered)
+                                Button("Vol +") {
+                                    crownVolume = min(100, crownVolume + 10)
+                                    Task { await store.sendVolume(delta: 10, targetKey: target.deviceKey) }
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .lineLimit(1)
+                        }
+                        .focusable(true)
+                        .digitalCrownRotation(
+                            $crownVolume,
+                            from: 0,
+                            through: 100,
+                            by: 5,
+                            sensitivity: .medium,
+                            isContinuous: false,
+                            isHapticFeedbackEnabled: true
+                        )
+                        .onChange(of: crownVolume) { _, newVal in
+                            crownDebounceTask?.cancel()
+                            let targetKey = target.deviceKey
+                            let level = Int(newVal.rounded())
+                            crownDebounceTask = Task {
+                                try? await Task.sleep(nanoseconds: 220_000_000)
+                                guard !Task.isCancelled else { return }
+                                await store.sendVolume(level: level, targetKey: targetKey)
+                            }
+                        }
+
+                        HStack(spacing: 5) {
+                            Button("⏮") { Task { await store.sendMedia(op: "previous", targetKey: target.deviceKey) } }
+                            Button("⏯") { Task { await store.sendMedia(op: "play_pause", targetKey: target.deviceKey) } }
+                            Button("⏭") { Task { await store.sendMedia(op: "next", targetKey: target.deviceKey) } }
+                        }
+                        .buttonStyle(.bordered)
+                        .font(.system(size: 12))
+
+                        HStack(spacing: 5) {
+                            Button("Slide ◀") { Task { await store.sendSlide(direction: "prev", targetKey: target.deviceKey) } }
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                            Button("Slide ▶") { Task { await store.sendSlide(direction: "next", targetKey: target.deviceKey) } }
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                        .buttonStyle(.bordered)
+                        .font(.system(size: 10.5, weight: .semibold))
+
+                        if target.platform == "windows" {
+                            Button {
+                                Task { await store.sendLockDevice(targetKey: target.deviceKey) }
+                            } label: {
+                                Label("Lock PC", systemImage: "lock.fill")
+                                    .font(.system(size: 11.5, weight: .bold))
+                                    .foregroundColor(.red)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(.red.opacity(0.22))
+                        }
                     }
                     .padding(.horizontal, 4)
                 }

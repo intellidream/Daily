@@ -60,6 +60,12 @@ class AndroidPresenceMonitor(
         constellationService.onFindRingStopped = {
             OrbitFindRinger.stop(context)
         }
+        constellationService.onVolumeCommand = { level, delta, muted ->
+            OrbitSystemRemoteController.handleVolume(context, level, delta, muted)
+        }
+        constellationService.onMediaCommand = { op ->
+            OrbitSystemRemoteController.handleMedia(context, op)
+        }
 
         runCatching {
             FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->

@@ -304,6 +304,22 @@ fun ConstellationSheet(
                             },
                             onToggleVeil = { key, enabled ->
                                 scope.launch { constellationService.toggleLoreenVeilOnDevice(key, enabled) }
+                            },
+                            onVolume = { key, delta, muted ->
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                scope.launch { constellationService.sendVolume(delta = delta, muted = muted, targetDeviceKey = key) }
+                            },
+                            onMedia = { key, op ->
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                scope.launch { constellationService.sendMedia(op, key) }
+                            },
+                            onSlide = { key, dir ->
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                scope.launch { constellationService.sendSlide(dir, key) }
+                            },
+                            onLock = { key ->
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                scope.launch { constellationService.sendLockDevice(key) }
                             }
                         )
                         if (drops.isNotEmpty()) {
@@ -327,6 +343,22 @@ fun ConstellationSheet(
                         },
                         onToggleVeil = { key, enabled ->
                             scope.launch { constellationService.toggleLoreenVeilOnDevice(key, enabled) }
+                        },
+                        onVolume = { key, delta, muted ->
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            scope.launch { constellationService.sendVolume(delta = delta, muted = muted, targetDeviceKey = key) }
+                        },
+                        onMedia = { key, op ->
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            scope.launch { constellationService.sendMedia(op, key) }
+                        },
+                        onSlide = { key, dir ->
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            scope.launch { constellationService.sendSlide(dir, key) }
+                        },
+                        onLock = { key ->
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            scope.launch { constellationService.sendLockDevice(key) }
                         }
                     )
                 }
@@ -542,7 +574,11 @@ private fun TargetDeckSection(
     target: OrbitConstellationDevice?,
     onRing: (String) -> Unit,
     onDirect: (String, String) -> Unit,
-    onToggleVeil: (String, Boolean) -> Unit
+    onToggleVeil: (String, Boolean) -> Unit,
+    onVolume: (String, Int?, String?) -> Unit,
+    onMedia: (String, String) -> Unit,
+    onSlide: (String, String) -> Unit,
+    onLock: (String) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -607,7 +643,55 @@ private fun TargetDeckSection(
                     )
                 }
             }
+
+            if (target.capabilities.canVolume || target.capabilities.canMedia || target.capabilities.canSlides || target.capabilities.canLock) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (target.capabilities.canVolume) {
+                        RemoteDeckChip("Vol -") { onVolume(target.deviceKey, -10, null) }
+                        RemoteDeckChip("Mute") { onVolume(target.deviceKey, null, "toggle") }
+                        RemoteDeckChip("Vol +") { onVolume(target.deviceKey, 10, null) }
+                    }
+                    if (target.capabilities.canMedia) {
+                        RemoteDeckChip("⏮") { onMedia(target.deviceKey, "previous") }
+                        RemoteDeckChip("⏯") { onMedia(target.deviceKey, "play_pause") }
+                        RemoteDeckChip("⏭") { onMedia(target.deviceKey, "next") }
+                    }
+                    if (target.capabilities.canSlides) {
+                        RemoteDeckChip("Slide ◀") { onSlide(target.deviceKey, "prev") }
+                        RemoteDeckChip("Slide ▶") { onSlide(target.deviceKey, "next") }
+                    }
+                    if (target.capabilities.canLock) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFFFF453A).copy(alpha = 0.22f))
+                                .clickable { onLock(target.deviceKey) }
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                        ) {
+                            Text("Lock PC", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF453A))
+                        }
+                    }
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun RemoteDeckChip(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color.White.copy(alpha = 0.1f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 7.dp)
+    ) {
+        Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
     }
 }
 

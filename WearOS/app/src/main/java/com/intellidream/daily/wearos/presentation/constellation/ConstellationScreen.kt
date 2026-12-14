@@ -1,5 +1,6 @@
 package com.intellidream.daily.wearos.presentation.constellation
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,6 +33,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,8 +41,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -268,10 +273,27 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
         onDismissRequest = { selectedTarget = null }
     ) {
         if (target != null) {
+            var rotaryVol by remember(target.deviceKey) { mutableIntStateOf(50) }
+            val rotaryFocus = remember(target.deviceKey) { FocusRequester() }
+            LaunchedEffect(target.deviceKey) {
+                runCatching { rotaryFocus.requestFocus() }
+            }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black)
+                    .focusRequester(rotaryFocus)
+                    .onRotaryScrollEvent { ev ->
+                        val step = if (ev.verticalScrollPixels > 0f) 5 else -5
+                        val next = (rotaryVol + step).coerceIn(0, 100)
+                        if (next != rotaryVol) {
+                            rotaryVol = next
+                            SoundAndHapticFeedback.playClick(context, view)
+                            scope.launch { repo.sendVolume(level = next, targetKey = target.deviceKey) }
+                        }
+                        true
+                    }
+                    .focusable()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 14.dp, vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -350,6 +372,77 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
                         SoundAndHapticFeedback.playClick(context, view)
                         scope.launch { repo.sendScreenDirector("health", target.deviceKey) }
                         selectedTarget = null
+                    }
+                }
+
+                Text(
+                    text = "Rotary Volume · $rotaryVol%",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF00E5FF),
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    DirectorChip("Vol -") {
+                        SoundAndHapticFeedback.playClick(context, view)
+                        rotaryVol = (rotaryVol - 10).coerceIn(0, 100)
+                        scope.launch { repo.sendVolume(delta = -10, targetKey = target.deviceKey) }
+                    }
+                    DirectorChip("Mute") {
+                        SoundAndHapticFeedback.playClick(context, view)
+                        scope.launch { repo.sendVolume(muted = "toggle", targetKey = target.deviceKey) }
+                    }
+                    DirectorChip("Vol +") {
+                        SoundAndHapticFeedback.playClick(context, view)
+                        rotaryVol = (rotaryVol + 10).coerceIn(0, 100)
+                        scope.launch { repo.sendVolume(delta = 10, targetKey = target.deviceKey) }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    DirectorChip("⏮") {
+                        SoundAndHapticFeedback.playClick(context, view)
+                        scope.launch { repo.sendMedia("previous", target.deviceKey) }
+                    }
+                    DirectorChip("⏯") {
+                        SoundAndHapticFeedback.playClick(context, view)
+                        scope.launch { repo.sendMedia("play_pause", target.deviceKey) }
+                    }
+                    DirectorChip("⏭") {
+                        SoundAndHapticFeedback.playClick(context, view)
+                        scope.launch { repo.sendMedia("next", target.deviceKey) }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    DirectorChip("Slide ◀") {
+                        SoundAndHapticFeedback.playClick(context, view)
+                        scope.launch { repo.sendSlide("prev", target.deviceKey) }
+                    }
+                    DirectorChip("Slide ▶") {
+                        SoundAndHapticFeedback.playClick(context, view)
+                        scope.launch { repo.sendSlide("next", target.deviceKey) }
+                    }
+                }
+                if (target.platform == "windows") {
+                    Button(
+                        onClick = {
+                            SoundAndHapticFeedback.playClick(context, view)
+                            scope.launch { repo.sendLockDevice(target.deviceKey) }
+                            selectedTarget = null
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            backgroundColor = Color(0x33FF453A),
+                            contentColor = Color(0xFFFF453A)
+                        ),
+                        modifier = Modifier.fillMaxWidth(0.88f).height(34.dp)
+                    ) {
+                        Text(
+                            text = "Lock PC",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }
