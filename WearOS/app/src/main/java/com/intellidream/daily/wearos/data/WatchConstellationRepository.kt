@@ -176,6 +176,9 @@ class WatchConstellationRepository private constructor(private val context: Cont
     private val _hapticAckPulse = MutableStateFlow(0)
     val hapticAckPulse: StateFlow<Int> = _hapticAckPulse.asStateFlow()
 
+    private val _mutedDevices = MutableStateFlow<Set<String>>(emptySet())
+    val mutedDevices: StateFlow<Set<String>> = _mutedDevices.asStateFlow()
+
     private var channel: RealtimeChannel? = null
     private val channelJobs = mutableListOf<Job>()
     private var idleJob: Job? = null
@@ -404,9 +407,25 @@ class WatchConstellationRepository private constructor(private val context: Cont
         _statusBanner.value = "Ring sent ✓"
     }
 
+    suspend fun toggleMute(targetKey: String) {
+        val nextMuted = !_mutedDevices.value.contains(targetKey)
+        _mutedDevices.value = if (nextMuted) {
+            _mutedDevices.value + targetKey
+        } else {
+            _mutedDevices.value - targetKey
+        }
+        sendVolume(muted = if (nextMuted) "true" else "false", targetKey = targetKey)
+    }
+
     suspend fun sendVolume(level: Int? = null, delta: Int? = null, muted: String? = null, targetKey: String) {
         resetIdleDisconnectTimer()
         if (!_isConnected.value) connectOnDemand()
+        val mutedLower = muted?.lowercase()
+        when {
+            mutedLower == "true" -> _mutedDevices.value = _mutedDevices.value + targetKey
+            mutedLower == "false" -> _mutedDevices.value = _mutedDevices.value - targetKey
+            (delta ?: 0) > 0 || (level ?: 0) > 0 -> _mutedDevices.value = _mutedDevices.value - targetKey
+        }
         val payload = buildMap {
             if (level != null) put("level", level.coerceIn(0, 100).toString())
             if (delta != null) put("delta", delta.toString())
@@ -424,6 +443,8 @@ class WatchConstellationRepository private constructor(private val context: Cont
         )
         sendBroadcast(cmd)
         _statusBanner.value = when {
+            mutedLower == "true" -> "Muted"
+            mutedLower == "false" -> "Unmuted"
             muted != null -> "Mute toggled"
             delta != null -> "Vol ${if (delta >= 0) "+" else ""}$delta%"
             else -> "Vol ${level ?: 0}%"
@@ -538,6 +559,14 @@ class WatchConstellationRepository private constructor(private val context: Cont
         val inner = if (raw.containsKey("cmd_id") && raw.containsKey("device_key")) raw else (raw["payload"]?.jsonObject ?: raw)
         val ack = runCatching { json.decodeFromJsonElement<WearOrbitAck>(inner) }.getOrNull() ?: return
         if (ack.deviceKey != localDeviceKey) {
+            if (ack.ok) {
+                val msg = ack.message.lowercase()
+                if (msg.contains("unmuted")) {
+                    _mutedDevices.value = _mutedDevices.value - ack.deviceKey
+                } else if (msg.contains("muted")) {
+                    _mutedDevices.value = _mutedDevices.value + ack.deviceKey
+                }
+            }
             _statusBanner.value = "${ack.deviceName}: ${ack.message}"
             _hapticAckPulse.value += 1
         }

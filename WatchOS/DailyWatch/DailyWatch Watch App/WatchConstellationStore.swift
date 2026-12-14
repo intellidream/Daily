@@ -198,15 +198,27 @@ public final class WatchConstellationStore: ObservableObject {
     @Published public private(set) var isConnected: Bool = false
     @Published public private(set) var statusBanner: String? = nil
     @Published public var globalLoreenVeilOn: Bool = false
+    @Published public private(set) var mutedDevices: Set<String> = []
 
     private let deviceKeyDefaultsKey = "watch_orbit_device_key_v1"
+    private let fleetCacheDefaultsKey = "watch_orbit_fleet_cache_v1"
     public let localDeviceKey: String
     private let localDisplayName: String = "Apple Watch"
 
     private var pollingTask: Task<Void, Never>?
     private var idleDisconnectTask: Task<Void, Never>?
     private var isConnecting: Bool = false
+    private var lastUpsertDate: Date = .distantPast
     private var dbRecords: [WatchOrbitDeviceRecord] = []
+
+    private let httpSession: URLSession = {
+        let cfg = URLSessionConfiguration.default
+        cfg.httpMaximumConnectionsPerHost = 4
+        cfg.timeoutIntervalForRequest = 8
+        cfg.timeoutIntervalForResource = 12
+        cfg.waitsForConnectivity = false
+        return URLSession(configuration: cfg)
+    }()
 
     private static let isoFractionalFormatter: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
@@ -242,6 +254,15 @@ public final class WatchConstellationStore: ObservableObject {
         self.localPushToken = UserDefaults.standard.string(forKey: "watch_orbit_push_token_v1")
         self.localPushEnv = UserDefaults.standard.string(forKey: "watch_orbit_push_env_v1") ?? "production"
         self.localApnsTopic = UserDefaults.standard.string(forKey: "watch_orbit_apns_topic_v1")
+        if let cachedData = UserDefaults.standard.data(forKey: fleetCacheDefaultsKey),
+           let cachedRows = try? JSONDecoder().decode([WatchOrbitDeviceRecord].self, from: cachedData) {
+            self.dbRecords = cachedRows
+            rebuildDevices()
+        }
+    }
+
+    public func isMuted(_ deviceKey: String) -> Bool {
+        mutedDevices.contains(deviceKey)
     }
 
     public func registerPushToken(tokenHex: String, env: String, topic: String?) async {
@@ -258,7 +279,7 @@ public final class WatchConstellationStore: ObservableObject {
             UserDefaults.standard.set(topic, forKey: "watch_orbit_apns_topic_v1")
         }
         if let userId = resolvedUserId() {
-            await upsertWatchRecord(userId: userId)
+            await upsertWatchRecord(userId: userId, force: true)
         }
     }
 
@@ -342,13 +363,14 @@ public final class WatchConstellationStore: ObservableObject {
         isConnecting = true
         defer { isConnecting = false }
 
-        let fetched = await fetchDurableFleet(userIdOverride: userId)
+        async let fleetTask: Bool = fetchDurableFleet(userIdOverride: userId)
+        async let upsertTask: Void = upsertWatchRecord(userId: userId, force: false)
+        let (fetched, _) = await (fleetTask, upsertTask)
         isConnected = fetched
         if fetched && (statusBanner?.hasPrefix("Mesh offline:") == true || statusBanner == "Sign in to link Mesh") {
             statusBanner = nil
         }
 
-        await upsertWatchRecord(userId: userId)
         startActivePolling(userId: userId)
     }
 
@@ -377,6 +399,8 @@ public final class WatchConstellationStore: ObservableObject {
         resetIdleDisconnectTimer()
         globalLoreenVeilOn = enabled
         defaults.set(enabled, forKey: "loreen_veil_enabled")
+        WKInterfaceDevice.current().play(.click)
+        statusBanner = enabled ? "Veil → fleet..." : "Unveil → fleet..."
 
         let cmd = WatchOrbitCommand(
             cmdId: UUID().uuidString.lowercased(),
@@ -389,14 +413,17 @@ public final class WatchConstellationStore: ObservableObject {
             ttlMs: 30_000
         )
         let ok = await sendBroadcast(cmd)
-        WKInterfaceDevice.current().play(ok ? .success : .failure)
         if ok {
             statusBanner = enabled ? "Veil sent to fleet ✓" : "Unveiled fleet ✓"
+        } else {
+            WKInterfaceDevice.current().play(.failure)
         }
     }
 
     public func toggleLoreenVeilOnDevice(_ targetKey: String, enabled: Bool) async {
         resetIdleDisconnectTimer()
+        WKInterfaceDevice.current().play(.click)
+        statusBanner = enabled ? "Enabling Veil..." : "Lifting Veil..."
         let cmd = WatchOrbitCommand(
             cmdId: UUID().uuidString.lowercased(),
             sourceDeviceKey: localDeviceKey,
@@ -408,14 +435,17 @@ public final class WatchConstellationStore: ObservableObject {
             ttlMs: 30_000
         )
         let ok = await sendBroadcast(cmd)
-        WKInterfaceDevice.current().play(ok ? .success : .failure)
         if ok {
             statusBanner = enabled ? "Veil sent ✓" : "Unveil sent ✓"
+        } else {
+            WKInterfaceDevice.current().play(.failure)
         }
     }
 
     public func sendScreenDirector(module: String, targetKey: String) async {
         resetIdleDisconnectTimer()
+        WKInterfaceDevice.current().play(.click)
+        statusBanner = "Directing → \(module.capitalized)..."
         let cmd = WatchOrbitCommand(
             cmdId: UUID().uuidString.lowercased(),
             sourceDeviceKey: localDeviceKey,
@@ -427,9 +457,10 @@ public final class WatchConstellationStore: ObservableObject {
             ttlMs: 15_000
         )
         let ok = await sendBroadcast(cmd)
-        WKInterfaceDevice.current().play(ok ? .success : .failure)
         if ok {
             statusBanner = "Directed → \(module.capitalized) ✓"
+        } else {
+            WKInterfaceDevice.current().play(.failure)
         }
     }
 
@@ -437,6 +468,8 @@ public final class WatchConstellationStore: ObservableObject {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         resetIdleDisconnectTimer()
+        WKInterfaceDevice.current().play(.click)
+        statusBanner = "Sending drop..."
 
         let target = targetKey ?? "all"
         let isUrl = trimmed.lowercased().hasPrefix("http://") || trimmed.lowercased().hasPrefix("https://")
@@ -497,8 +530,47 @@ public final class WatchConstellationStore: ObservableObject {
         }
     }
 
+    public func toggleMute(targetKey: String) async {
+        let wasMuted = mutedDevices.contains(targetKey)
+        let nextMuted = !wasMuted
+        if nextMuted {
+            mutedDevices.insert(targetKey)
+        } else {
+            mutedDevices.remove(targetKey)
+        }
+        WKInterfaceDevice.current().play(.click)
+        statusBanner = nextMuted ? "Muting..." : "Unmuting..."
+        let ok = await sendVolumeInternal(muted: nextMuted ? "true" : "false", targetKey: targetKey)
+        if !ok {
+            if wasMuted {
+                mutedDevices.insert(targetKey)
+            } else {
+                mutedDevices.remove(targetKey)
+            }
+            WKInterfaceDevice.current().play(.failure)
+        }
+    }
+
     public func sendVolume(level: Int? = nil, delta: Int? = nil, muted: String? = nil, targetKey: String) async {
+        _ = await sendVolumeInternal(level: level, delta: delta, muted: muted, targetKey: targetKey)
+    }
+
+    @discardableResult
+    private func sendVolumeInternal(level: Int? = nil, delta: Int? = nil, muted: String? = nil, targetKey: String) async -> Bool {
         resetIdleDisconnectTimer()
+        if let muted = muted?.lowercased() {
+            if muted == "true" {
+                mutedDevices.insert(targetKey)
+            } else if muted == "false" {
+                mutedDevices.remove(targetKey)
+            }
+        } else if (delta ?? 0) > 0 || (level ?? 0) > 0 {
+            mutedDevices.remove(targetKey)
+        }
+
+        WKInterfaceDevice.current().play(.click)
+        statusBanner = muted == "true" ? "Muting..." : (muted == "false" ? "Unmuting..." : (delta != nil ? "Vol \(delta! >= 0 ? "+" : "")\(delta!)%..." : "Vol \(level ?? 0)%..."))
+
         var payload: [String: String] = [:]
         if let level { payload["level"] = "\(max(0, min(100, level)))" }
         if let delta { payload["delta"] = "\(delta)" }
@@ -514,14 +586,22 @@ public final class WatchConstellationStore: ObservableObject {
             ttlMs: 10_000
         )
         let ok = await sendBroadcast(cmd)
-        WKInterfaceDevice.current().play(ok ? .click : .failure)
         if ok {
-            statusBanner = muted != nil ? "Mute toggled ✓" : (delta != nil ? "Vol \(delta! >= 0 ? "+" : "")\(delta!)% ✓" : "Vol \(level ?? 0)% ✓")
+            if let muted = muted?.lowercased() {
+                statusBanner = muted == "true" ? "Muted ✓" : (muted == "false" ? "Unmuted ✓" : "Mute toggled ✓")
+            } else {
+                statusBanner = delta != nil ? "Vol \(delta! >= 0 ? "+" : "")\(delta!)% ✓" : "Vol \(level ?? 0)% ✓"
+            }
+        } else {
+            WKInterfaceDevice.current().play(.failure)
         }
+        return ok
     }
 
     public func sendMedia(op: String, targetKey: String) async {
         resetIdleDisconnectTimer()
+        WKInterfaceDevice.current().play(.click)
+        statusBanner = "Media \(op)..."
         let cmd = WatchOrbitCommand(
             cmdId: UUID().uuidString.lowercased(),
             sourceDeviceKey: localDeviceKey,
@@ -533,14 +613,17 @@ public final class WatchConstellationStore: ObservableObject {
             ttlMs: 10_000
         )
         let ok = await sendBroadcast(cmd)
-        WKInterfaceDevice.current().play(ok ? .click : .failure)
         if ok {
             statusBanner = "Media \(op) ✓"
+        } else {
+            WKInterfaceDevice.current().play(.failure)
         }
     }
 
     public func sendSlide(direction: String, targetKey: String) async {
         resetIdleDisconnectTimer()
+        WKInterfaceDevice.current().play(.click)
+        statusBanner = "Slide \(direction)..."
         let cmd = WatchOrbitCommand(
             cmdId: UUID().uuidString.lowercased(),
             sourceDeviceKey: localDeviceKey,
@@ -552,14 +635,17 @@ public final class WatchConstellationStore: ObservableObject {
             ttlMs: 10_000
         )
         let ok = await sendBroadcast(cmd)
-        WKInterfaceDevice.current().play(ok ? .click : .failure)
         if ok {
             statusBanner = "Slide \(direction) ✓"
+        } else {
+            WKInterfaceDevice.current().play(.failure)
         }
     }
 
     public func sendLockDevice(targetKey: String) async {
         resetIdleDisconnectTimer()
+        WKInterfaceDevice.current().play(.notification)
+        statusBanner = "Locking device..."
         let cmd = WatchOrbitCommand(
             cmdId: UUID().uuidString.lowercased(),
             sourceDeviceKey: localDeviceKey,
@@ -571,9 +657,10 @@ public final class WatchConstellationStore: ObservableObject {
             ttlMs: 10_000
         )
         let ok = await sendBroadcast(cmd)
-        WKInterfaceDevice.current().play(ok ? .notification : .failure)
         if ok {
             statusBanner = "Lock sent ✓"
+        } else {
+            WKInterfaceDevice.current().play(.failure)
         }
     }
 
@@ -650,7 +737,7 @@ public final class WatchConstellationStore: ObservableObject {
         )
 
         do {
-            let (_, resp) = try await URLSession.shared.data(for: req)
+            let (_, resp) = try await httpSession.data(for: req)
             if let http = resp as? HTTPURLResponse {
                 if (200...299).contains(http.statusCode) {
                     isConnected = true
@@ -707,11 +794,13 @@ public final class WatchConstellationStore: ObservableObject {
                 cmd_id: cmdId
             )
         )
-        _ = try? await URLSession.shared.data(for: req)
+        _ = try? await httpSession.data(for: req)
     }
 
-    private func upsertWatchRecord(userId: String) async {
+    private func upsertWatchRecord(userId: String, force: Bool = false) async {
+        guard force || Date().timeIntervalSince(lastUpsertDate) >= 120 else { return }
         guard let token = resolvedAccessToken() else { return }
+        lastUpsertDate = Date()
         let p = buildPresencePayload()
         struct UpsertRow: Encodable {
             let user_id: String
@@ -763,7 +852,7 @@ public final class WatchConstellationStore: ObservableObject {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("resolution=merge-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
         req.httpBody = try? JSONEncoder().encode(row)
-        _ = try? await URLSession.shared.data(for: req)
+        _ = try? await httpSession.data(for: req)
     }
 
     @discardableResult
@@ -785,19 +874,20 @@ public final class WatchConstellationStore: ObservableObject {
         guard let url = comps?.url else { return false }
         var req = URLRequest(url: url)
         req.httpMethod = "GET"
-        req.timeoutInterval = 10
+        req.timeoutInterval = 8
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue(WatchSessionManager.shared.supabaseAnonKey, forHTTPHeaderField: "apikey")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         do {
-            let (data, resp) = try await URLSession.shared.data(for: req)
+            let (data, resp) = try await httpSession.data(for: req)
             guard let http = resp as? HTTPURLResponse else { return false }
             guard (200...299).contains(http.statusCode) else {
                 statusBanner = "Mesh offline (HTTP \(http.statusCode))"
                 return false
             }
             let rows = try JSONDecoder().decode([WatchOrbitDeviceRecord].self, from: data)
+            UserDefaults.standard.set(data, forKey: fleetCacheDefaultsKey)
             dbRecords = rows
             rebuildDevices()
             return true
@@ -834,13 +924,13 @@ public final class WatchConstellationStore: ObservableObject {
         )
         var req = URLRequest(url: WatchSessionManager.shared.supabaseUrl.appendingPathComponent("rest/v1/orbit_drops"))
         req.httpMethod = "POST"
-        req.timeoutInterval = 10
+        req.timeoutInterval = 8
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue(WatchSessionManager.shared.supabaseAnonKey, forHTTPHeaderField: "apikey")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("return=minimal", forHTTPHeaderField: "Prefer")
         req.httpBody = try? JSONEncoder().encode(row)
-        _ = try? await URLSession.shared.data(for: req)
+        _ = try? await httpSession.data(for: req)
     }
 
     private static func parseIsoDate(_ value: String?) -> Date? {
@@ -898,10 +988,13 @@ public final class WatchConstellationStore: ObservableObject {
             )
         }
 
-        devices = built.sorted { lhs, rhs in
+        let sorted = built.sorted { lhs, rhs in
             if lhs.isLocal != rhs.isLocal { return lhs.isLocal }
             if lhs.isOnline != rhs.isOnline { return lhs.isOnline }
             return lhs.displayName < rhs.displayName
+        }
+        if devices != sorted {
+            devices = sorted
         }
     }
 }

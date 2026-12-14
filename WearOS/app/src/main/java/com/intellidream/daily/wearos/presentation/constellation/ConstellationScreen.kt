@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.filled.PhoneIphone
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Tune
@@ -94,6 +96,7 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
     val statusBanner by repo.statusBanner.collectAsState()
     val globalVeilOn by repo.globalLoreenVeilOn.collectAsState()
     val ackPulse by repo.hapticAckPulse.collectAsState()
+    val mutedDevices by repo.mutedDevices.collectAsState()
 
     var selectedTarget by remember { mutableStateOf<WearOrbitDeviceUi?>(null) }
     val scope = rememberCoroutineScope()
@@ -440,12 +443,13 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
                             }
 
                             item {
+                                val isTargetMuted = mutedDevices.contains(target.deviceKey)
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     modifier = Modifier.fillMaxWidth(0.92f)
                                 ) {
                                     IconPillChip(
-                                        icon = Icons.Filled.VolumeDown,
+                                        icon = Icons.Filled.Remove,
                                         contentDescription = "Volume Down",
                                         modifier = Modifier.weight(1f)
                                     ) {
@@ -454,15 +458,17 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
                                         scope.launch { repo.sendVolume(delta = -10, targetKey = target.deviceKey) }
                                     }
                                     IconPillChip(
-                                        icon = Icons.Filled.VolumeOff,
-                                        contentDescription = "Mute",
+                                        icon = if (isTargetMuted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
+                                        contentDescription = if (isTargetMuted) "Unmute" else "Mute",
+                                        tint = if (isTargetMuted) Color(0xFFFF453A) else Color(0xFF00E5FF),
+                                        bgColor = if (isTargetMuted) Color(0x33FF453A) else Color(0xFF1A2234),
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         SoundAndHapticFeedback.playClick(context, view)
-                                        scope.launch { repo.sendVolume(muted = "toggle", targetKey = target.deviceKey) }
+                                        scope.launch { repo.toggleMute(target.deviceKey) }
                                     }
                                     IconPillChip(
-                                        icon = Icons.Filled.VolumeUp,
+                                        icon = Icons.Filled.Add,
                                         contentDescription = "Volume Up",
                                         modifier = Modifier.weight(1f)
                                     ) {
