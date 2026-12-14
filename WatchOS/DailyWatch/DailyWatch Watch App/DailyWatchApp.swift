@@ -2,8 +2,9 @@ import SwiftUI
 import WatchKit
 import UserNotifications
 
-class ExtensionDelegate: NSObject, WKApplicationDelegate {
+class ExtensionDelegate: NSObject, WKApplicationDelegate, UNUserNotificationCenterDelegate {
     func applicationDidFinishLaunching() {
+        UNUserNotificationCenter.current().delegate = self
         Task {
             _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
             await MainActor.run {
@@ -12,13 +13,29 @@ class ExtensionDelegate: NSObject, WKApplicationDelegate {
         }
     }
 
+    private func detectApnsEnvironment() -> String {
+        if let profileURL = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+           let content = try? String(contentsOf: profileURL, encoding: .isoLatin1),
+           let keyRange = content.range(of: "<key>aps-environment</key>") {
+            let tail = content[keyRange.upperBound...]
+            let window = tail.prefix(160)
+            if window.contains("<string>development</string>") {
+                return "sandbox"
+            }
+            if window.contains("<string>production</string>") {
+                return "production"
+            }
+        }
+        #if DEBUG
+        return "sandbox"
+        #else
+        return "production"
+        #endif
+    }
+
     func didRegisterForRemoteNotifications(withDeviceToken deviceToken: Data) {
         let hex = deviceToken.map { String(format: "%02x", $0) }.joined()
-        #if DEBUG
-        let pushEnv = "sandbox"
-        #else
-        let pushEnv = "production"
-        #endif
+        let pushEnv = detectApnsEnvironment()
         let topic = Bundle.main.bundleIdentifier
         Task { @MainActor in
             await WatchConstellationStore.shared.registerPushToken(
@@ -31,6 +48,32 @@ class ExtensionDelegate: NSObject, WKApplicationDelegate {
 
     func didFailToRegisterForRemoteNotificationsWithError(_ error: Error) {
         print("[APNs watchOS] Registration notice: \(error.localizedDescription)")
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        let userInfo = notification.request.content.userInfo
+        if let action = userInfo["orbit_action"] as? String, action == "find_ping" {
+            let sourceName = (userInfo["source_device_name"] as? String) ?? "Orbit Device"
+            await MainActor.run {
+                WatchConstellationStore.shared.triggerWristRingAlert(sourceDeviceName: sourceName)
+            }
+        }
+        return [.banner, .sound, .list]
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        let userInfo = response.notification.request.content.userInfo
+        if let action = userInfo["orbit_action"] as? String, action == "find_ping" {
+            await MainActor.run {
+                WatchConstellationStore.shared.stopWristRingAlert()
+            }
+        }
     }
 
     func didReceiveRemoteNotification(_ userInfo: [AnyHashable: Any]) async -> WKBackgroundFetchResult {
@@ -95,6 +138,7 @@ struct DailyWatchApp: App {
             if newPhase == .active {
                 // Proactively refresh the Supabase session after watchOS sleep
                 sessionManager.onAppBecameActive()
+                WKApplication.shared().registerForRemoteNotifications()
                 
                 // Eagerly flush any offline habits and refresh throttled habit state
                 // (Health telemetry is synced exclusively through the companion iPhone over BLE)

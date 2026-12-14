@@ -199,6 +199,7 @@ public final class WatchConstellationStore: ObservableObject {
     @Published public private(set) var statusBanner: String? = nil
     @Published public var globalLoreenVeilOn: Bool = false
     @Published public private(set) var mutedDevices: Set<String> = []
+    @Published public private(set) var activeRingSource: String? = nil
 
     private let deviceKeyDefaultsKey = "watch_orbit_device_key_v1"
     private let fleetCacheDefaultsKey = "watch_orbit_fleet_cache_v1"
@@ -207,6 +208,7 @@ public final class WatchConstellationStore: ObservableObject {
 
     private var pollingTask: Task<Void, Never>?
     private var idleDisconnectTask: Task<Void, Never>?
+    private var ringTask: Task<Void, Never>?
     private var isConnecting: Bool = false
     private var lastUpsertDate: Date = .distantPast
     private var dbRecords: [WatchOrbitDeviceRecord] = []
@@ -284,12 +286,27 @@ public final class WatchConstellationStore: ObservableObject {
     }
 
     public func triggerWristRingAlert(sourceDeviceName: String) {
+        ringTask?.cancel()
+        activeRingSource = sourceDeviceName
         statusBanner = "Ringing from \(sourceDeviceName)"
-        Task { @MainActor in
-            for _ in 0..<6 {
+        ringTask = Task { @MainActor [weak self] in
+            for _ in 0..<10 {
+                if Task.isCancelled { break }
                 WKInterfaceDevice.current().play(.notification)
-                try? await Task.sleep(nanoseconds: 700_000_000)
+                try? await Task.sleep(nanoseconds: 650_000_000)
             }
+            if !Task.isCancelled {
+                self?.activeRingSource = nil
+            }
+        }
+    }
+
+    public func stopWristRingAlert() {
+        ringTask?.cancel()
+        ringTask = nil
+        activeRingSource = nil
+        if statusBanner?.hasPrefix("Ringing from") == true {
+            statusBanner = nil
         }
     }
 
@@ -516,17 +533,22 @@ public final class WatchConstellationStore: ObservableObject {
         WKInterfaceDevice.current().play(.click)
         statusBanner = "Ringing device..."
         async let b: Bool = sendBroadcast(cmd)
-        async let p: Void = invokeRemoteDispatch(
+        async let p: (sent: Int, failed: Int, reason: String?)? = invokeRemoteDispatch(
             action: "find_ping",
             targetKey: targetKey,
             title: "Find My Device",
             body: "\(localDisplayName) is ringing this device",
             cmdId: cmdId
         )
-        let (ok, _) = await (b, p)
-        WKInterfaceDevice.current().play(ok ? .success : .failure)
-        if ok {
-            statusBanner = "Ring sent ✓"
+        let (ok, pushResult) = await (b, p)
+        let pushSent = pushResult?.sent ?? 0
+        WKInterfaceDevice.current().play((ok || pushSent > 0) ? .success : .failure)
+        if pushSent > 0 {
+            statusBanner = "Ring sent (Push ✓)"
+        } else if ok {
+            statusBanner = "Ring sent (Live)"
+        } else {
+            statusBanner = "Ring failed"
         }
     }
 
@@ -760,8 +782,8 @@ public final class WatchConstellationStore: ObservableObject {
         title: String,
         body: String,
         cmdId: String
-    ) async {
-        guard let token = resolvedAccessToken() else { return }
+    ) async -> (sent: Int, failed: Int, reason: String?)? {
+        guard let token = resolvedAccessToken() else { return nil }
         let endpoint = WatchSessionManager.shared.supabaseUrl
             .appendingPathComponent("functions")
             .appendingPathComponent("v1")
@@ -775,6 +797,12 @@ public final class WatchConstellationStore: ObservableObject {
             let title: String
             let body: String
             let cmd_id: String
+        }
+
+        struct DispatchResponse: Decodable {
+            let sent: Int?
+            let failed: Int?
+            let reason: String?
         }
 
         var req = URLRequest(url: endpoint)
@@ -794,7 +822,13 @@ public final class WatchConstellationStore: ObservableObject {
                 cmd_id: cmdId
             )
         )
-        _ = try? await httpSession.data(for: req)
+        guard let (data, resp) = try? await httpSession.data(for: req),
+              let http = resp as? HTTPURLResponse,
+              (200...299).contains(http.statusCode),
+              let decoded = try? JSONDecoder().decode(DispatchResponse.self, from: data) else {
+            return nil
+        }
+        return (decoded.sent ?? 0, decoded.failed ?? 0, decoded.reason)
     }
 
     private func upsertWatchRecord(userId: String, force: Bool = false) async {

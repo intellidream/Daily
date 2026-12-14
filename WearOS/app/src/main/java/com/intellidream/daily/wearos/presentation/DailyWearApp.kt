@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
 import androidx.wear.compose.foundation.HierarchicalFocusCoordinator
 import androidx.wear.compose.material.MaterialTheme
+import com.intellidream.daily.wearos.data.WatchConstellationRepository
 import com.intellidream.daily.wearos.data.WatchSessionManager
 import com.intellidream.daily.wearos.presentation.about.AboutScreen
 import com.intellidream.daily.wearos.presentation.constellation.ConstellationScreen
@@ -43,6 +44,12 @@ fun DailyWearApp(targetPage: Int = -1) {
     val isAuthenticated by sessionManager.isAuthenticated.collectAsState()
     val isPairing by sessionManager.isPairing.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    LaunchedEffect(isAuthenticated) {
+        if (isAuthenticated) {
+            WatchConstellationRepository.getInstance(context).ensurePushTokenSynced()
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->

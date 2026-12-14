@@ -3,9 +3,16 @@ package com.intellidream.daily.wearos.data
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.Ringtone
+import android.media.RingtoneManager
+import android.media.ToneGenerator
 import android.os.Build
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -15,8 +22,202 @@ import com.google.firebase.messaging.RemoteMessage
 import com.intellidream.daily.wearos.presentation.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+
+object WearFindRinger {
+    const val CHANNEL_FIND = "orbit_wear_find_v2"
+    const val CHANNEL_ALERTS = "orbit_wear_alerts"
+    const val ACTION_STOP_RING = "com.intellidream.daily.wearos.ACTION_STOP_FIND_RING"
+    private const val FIND_NOTIF_ID = 7749
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var ringtone: Ringtone? = null
+    private var toneGenerator: ToneGenerator? = null
+    private var ringJob: Job? = null
+
+    fun startRinging(context: Context, sourceDeviceName: String) {
+        val appCtx = context.applicationContext
+        stop(appCtx)
+
+        var startedRingtone = false
+        runCatching {
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val rt = RingtoneManager.getRingtone(appCtx, uri)
+            if (rt != null) {
+                rt.audioAttributes = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    rt.isLooping = true
+                }
+                rt.play()
+                ringtone = rt
+                startedRingtone = true
+            }
+        }
+
+        vibrateWristPattern(appCtx)
+        postFindNotification(appCtx, sourceDeviceName)
+
+        ringJob = scope.launch {
+            if (!startedRingtone) {
+                val tg = runCatching { ToneGenerator(AudioManager.STREAM_ALARM, 90) }.getOrNull()
+                toneGenerator = tg
+                var elapsed = 0L
+                while (isActive && elapsed < 15_000L) {
+                    runCatching { tg?.startTone(ToneGenerator.TONE_PROP_BEEP2, 350) }
+                    delay(800L)
+                    elapsed += 800L
+                }
+            } else {
+                delay(15_000L)
+            }
+            stop(appCtx)
+        }
+    }
+
+    fun stop(context: Context) {
+        ringJob?.cancel()
+        ringJob = null
+        runCatching { ringtone?.stop() }
+        ringtone = null
+        runCatching {
+            toneGenerator?.stopTone()
+            toneGenerator?.release()
+        }
+        toneGenerator = null
+
+        val appCtx = context.applicationContext
+        runCatching {
+            val vibrator = getVibrator(appCtx)
+            vibrator?.cancel()
+        }
+        runCatching {
+            val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            nm?.cancel(FIND_NOTIF_ID)
+        }
+    }
+
+    private fun getVibrator(ctx: Context): Vibrator? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+
+    private fun vibrateWristPattern(ctx: Context) {
+        runCatching {
+            val vibrator = getVibrator(ctx) ?: return
+            val pattern = longArrayOf(0, 450, 200, 450, 200, 450, 500)
+            val effect = VibrationEffect.createWaveform(pattern, 0)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val attrs = VibrationAttributes.Builder()
+                    .setUsage(VibrationAttributes.USAGE_ALARM)
+                    .build()
+                vibrator.vibrate(effect, attrs)
+            } else {
+                vibrator.vibrate(effect)
+            }
+        }
+    }
+
+    private fun postFindNotification(appCtx: Context, sourceDeviceName: String) {
+        val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(CHANNEL_FIND) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_FIND,
+                    "Find My Watch",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "High-priority Find My Watch alerts from Orbit devices"
+                    enableVibration(true)
+                }
+            )
+        }
+
+        val stopIntent = Intent(appCtx, WearStopRingReceiver::class.java).apply {
+            action = ACTION_STOP_RING
+        }
+        val stopPi = PendingIntent.getBroadcast(
+            appCtx,
+            7750,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val openIntent = Intent(appCtx, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val openPi = PendingIntent.getActivity(
+            appCtx,
+            FIND_NOTIF_ID,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notif = NotificationCompat.Builder(appCtx, CHANNEL_FIND)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("Find My Watch")
+            .setContentText("$sourceDeviceName is ringing your watch")
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setAutoCancel(true)
+            .setContentIntent(openPi)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopPi)
+            .build()
+        nm.notify(FIND_NOTIF_ID, notif)
+    }
+
+    fun postAlertNotification(
+        appCtx: Context,
+        id: Int,
+        title: String,
+        body: String
+    ) {
+        val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(CHANNEL_ALERTS) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ALERTS,
+                    "Orbit Alerts",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                )
+            )
+        }
+        val intent = Intent(appCtx, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pi = PendingIntent.getActivity(
+            appCtx,
+            id,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notif = NotificationCompat.Builder(appCtx, CHANNEL_ALERTS)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+        nm.notify(id, notif)
+    }
+}
+
+class WearStopRingReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        WearFindRinger.stop(context)
+    }
+}
 
 class WearFirebaseMessagingService : FirebaseMessagingService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -36,84 +237,18 @@ class WearFirebaseMessagingService : FirebaseMessagingService() {
 
         when (action) {
             "find_ping" -> {
-                vibrateWristPattern(applicationContext)
-                postWearNotification(
-                    id = 7749,
-                    channelId = CHANNEL_FIND,
-                    channelName = "Find My Watch",
-                    title = "Find My Watch",
-                    body = "$sourceName is ringing your watch",
-                    highPriority = true
-                )
+                WearFindRinger.startRinging(applicationContext, sourceName)
             }
             "battery_guardian", "wake_drop" -> {
                 val title = data["title"] ?: "Orbit Constellation"
                 val body = data["body"] ?: "Activity from $sourceName"
-                postWearNotification(
+                WearFindRinger.postAlertNotification(
+                    appCtx = applicationContext,
                     id = (System.currentTimeMillis() % 100_000).toInt(),
-                    channelId = CHANNEL_ALERTS,
-                    channelName = "Orbit Alerts",
                     title = title,
-                    body = body,
-                    highPriority = false
+                    body = body
                 )
             }
         }
-    }
-
-    private fun vibrateWristPattern(ctx: Context) {
-        runCatching {
-            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                (ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            }
-            val pattern = longArrayOf(0, 450, 200, 450, 200, 450, 200, 450, 200, 600)
-            vibrator?.vibrate(VibrationEffect.createWaveform(pattern, -1))
-        }
-    }
-
-    private fun postWearNotification(
-        id: Int,
-        channelId: String,
-        channelName: String,
-        title: String,
-        body: String,
-        highPriority: Boolean
-    ) {
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(channelId) == null) {
-            nm.createNotificationChannel(
-                NotificationChannel(
-                    channelId,
-                    channelName,
-                    if (highPriority) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT
-                )
-            )
-        }
-        val intent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
-        val pi = PendingIntent.getActivity(
-            this,
-            id,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val notif = NotificationCompat.Builder(this, channelId)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setPriority(if (highPriority) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
-            .setAutoCancel(true)
-            .setContentIntent(pi)
-            .build()
-        nm.notify(id, notif)
-    }
-
-    companion object {
-        private const val CHANNEL_FIND = "orbit_wear_find"
-        private const val CHANNEL_ALERTS = "orbit_wear_alerts"
     }
 }

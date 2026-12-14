@@ -415,14 +415,38 @@ Deno.serve(async (req: Request) => {
           outcomes.push({ device_key: dev.device_key, ok: false, error: 'apns_secrets_not_configured' });
           continue;
         }
-        const r = await sendApnsPush(dev, apnsJwt, action, sourceDeviceKey, sourceDeviceName, title, msgBody, cmdId, extra);
+        let usedEnv = dev.push_env;
+        let r = await sendApnsPush(dev, apnsJwt, action, sourceDeviceKey, sourceDeviceName, title, msgBody, cmdId, extra);
+        if (!r.ok && r.status === 400 && (r.error || '').includes('BadDeviceToken')) {
+          const altEnv = dev.push_env === 'sandbox' ? 'production' : 'sandbox';
+          const retryRes = await sendApnsPush(
+            { ...dev, push_env: altEnv },
+            apnsJwt,
+            action,
+            sourceDeviceKey,
+            sourceDeviceName,
+            title,
+            msgBody,
+            cmdId,
+            extra
+          );
+          if (retryRes.ok) {
+            r = retryRes;
+            usedEnv = altEnv;
+            await supabase
+              .from('orbit_devices')
+              .update({ push_env: altEnv })
+              .eq('id', dev.id)
+              .eq('user_id', userId);
+          }
+        }
         if (r.ok) sent++;
         else failed++;
-        if (r.shouldPrune) {
+        if (!r.ok && r.shouldPrune) {
           pruned++;
           await supabase.from('orbit_devices').update({ push_token: null }).eq('id', dev.id).eq('user_id', userId);
         }
-        outcomes.push({ device_key: dev.device_key, provider: 'apns', env: dev.push_env, ...r });
+        outcomes.push({ device_key: dev.device_key, provider: 'apns', env: usedEnv, ...r });
       } else if (dev.push_provider === 'fcm') {
         if (!fcmToken || !fcmProjectId) {
           failed++;

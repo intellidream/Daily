@@ -34,7 +34,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
@@ -190,6 +192,19 @@ class WatchConstellationRepository private constructor(private val context: Cont
     private val processedCmdSet = mutableSetOf<String>()
     private var localPushProvider: String = prefs.getString("wear_orbit_push_provider_v1", "none") ?: "none"
     private var localPushToken: String? = prefs.getString("wear_orbit_push_token_v1", null)
+    @Volatile
+    private var hasSyncedPushTokenThisSession: Boolean = false
+
+    fun ensurePushTokenSynced() {
+        runCatching {
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                val cleaned = token?.trim().orEmpty()
+                if (cleaned.isNotEmpty() && (!hasSyncedPushTokenThisSession || cleaned != localPushToken)) {
+                    scope.launch { registerPushToken(cleaned) }
+                }
+            }
+        }
+    }
 
     suspend fun registerPushToken(token: String) {
         val cleaned = token.trim()
@@ -202,6 +217,7 @@ class WatchConstellationRepository private constructor(private val context: Cont
             .apply()
         val userId = WatchSessionManager.getInstance(context).currentUserId.value?.lowercase() ?: return
         upsertWatchRecord(userId)
+        hasSyncedPushTokenThisSession = true
     }
 
     fun onScreenActive() {
@@ -290,13 +306,7 @@ class WatchConstellationRepository private constructor(private val context: Cont
                     _statusBanner.value = null
                 }
                 publishPresence(ch)
-                runCatching {
-                    FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
-                        if (!token.isNullOrBlank() && token != localPushToken) {
-                            scope.launch { registerPushToken(token) }
-                        }
-                    }
-                }
+                ensurePushTokenSynced()
                 upsertWatchRecord(userId)
                 fetchDurableFleet()
             }.onFailure { err ->
@@ -402,9 +412,9 @@ class WatchConstellationRepository private constructor(private val context: Cont
                 )
             }
             b.await()
-            p.await()
+            val sent = p.await()
+            _statusBanner.value = if (sent > 0) "Ring sent (Push ✓)" else "Ring sent (Live)"
         }
-        _statusBanner.value = "Ring sent ✓"
     }
 
     suspend fun toggleMute(targetKey: String) {
@@ -549,6 +559,7 @@ class WatchConstellationRepository private constructor(private val context: Cont
         } else if (cmd.action == "find_ping") {
             _statusBanner.value = "Ringing from ${cmd.sourceDeviceName}"
             _hapticAckPulse.value += 1
+            WearFindRinger.startRinging(context, cmd.sourceDeviceName)
             val ch = channel ?: return
             val ack = WearOrbitAck(cmd.cmdId, localDeviceKey, localDisplayName, true, "Ringing Watch")
             runCatching { ch.broadcast("ack", json.encodeToJsonElement(ack).jsonObject) }
@@ -637,9 +648,9 @@ class WatchConstellationRepository private constructor(private val context: Cont
         title: String,
         body: String,
         cmdId: String
-    ) = withContext(Dispatchers.IO) {
+    ): Int = withContext(Dispatchers.IO) {
         val mgr = WatchSessionManager.getInstance(context)
-        val token = mgr.supabaseClient.auth.currentAccessTokenOrNull() ?: return@withContext
+        val token = mgr.supabaseClient.auth.currentAccessTokenOrNull() ?: return@withContext -1
         val bodyStr = json.encodeToString(
             WearDispatchPayload(
                 action = action,
@@ -662,9 +673,18 @@ class WatchConstellationRepository private constructor(private val context: Cont
                 setRequestProperty("apikey", "sb_publishable_6FzrRSdmsH4arDhZS09PSQ_QK_I31DG")
             }
             conn.outputStream.use { it.write(bodyStr.toByteArray(Charsets.UTF_8)) }
-            conn.responseCode
+            val code = conn.responseCode
+            val sent = if (code in 200..299) {
+                val respText = conn.inputStream.bufferedReader().use { it.readText() }
+                runCatching {
+                    json.parseToJsonElement(respText).jsonObject["sent"]?.jsonPrimitive?.intOrNull ?: 0
+                }.getOrDefault(0)
+            } else {
+                -1
+            }
             conn.disconnect()
-        }
+            sent
+        }.getOrDefault(-1)
     }
 
     private suspend fun fetchDurableFleet() {
