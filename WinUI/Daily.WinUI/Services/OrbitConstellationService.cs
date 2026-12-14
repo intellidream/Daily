@@ -68,6 +68,9 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
     private readonly Supabase.Client _supabaseClient;
     private readonly ISupabaseSessionGuardian _sessionGuardian;
     private readonly IPrismService _prismService;
+    private readonly AIManager _aiManager;
+    private readonly OrbitLanFastLaneService _lanFastLane = new();
+    private readonly SemaphoreSlim _aiOffloadLock = new(1, 1);
 
     private RealtimeChannel? _channel;
     private RealtimeBroadcast<OrbitRealtimeBroadcast>? _broadcast;
@@ -93,7 +96,9 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         CanLock = true,
         CanFindRing = true,
         CanMedia = true,
-        CanSlides = true
+        CanSlides = true,
+        CanAiOffload = true,
+        CanCameraShutter = false
     };
 
     private string _localActiveModule = "dashboard";
@@ -102,6 +107,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
     private DateTime _lastDbUpsertUtc = DateTime.MinValue;
     private string _lastDbSig = string.Empty;
     private CancellationTokenSource? _findRingCts;
+    private CancellationTokenSource? _breathingCts;
     private bool _lowBatteryAlertSent;
     private bool _fullBatteryAlertSent;
     private DateTime _lastGuardianSentUtc = DateTime.MinValue;
@@ -115,6 +121,9 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
     public OrbitConstellationDevice? ActiveHandoffCandidate { get; private set; }
     public string? LastAckToast { get; private set; }
     public string? ActiveFindRingSource { get; private set; }
+    public string? ActiveBreathingPhase { get; private set; }
+    public bool LanFastLaneEnabled { get; private set; }
+    public int LanPeerCount => _lanFastLane.PeerCount;
 
     public event Action? StateChanged;
     public event Action<string>? ScreenDirectorRequested;
@@ -123,13 +132,22 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
     public OrbitConstellationService(
         Supabase.Client supabaseClient,
         ISupabaseSessionGuardian sessionGuardian,
-        IPrismService prismService)
+        IPrismService prismService,
+        AIManager aiManager)
     {
         _supabaseClient = supabaseClient;
         _sessionGuardian = sessionGuardian;
         _prismService = prismService;
+        _aiManager = aiManager;
         LocalDeviceKey = LoadOrCreateDeviceKey();
         LocalDisplayName = string.IsNullOrWhiteSpace(Environment.MachineName) ? "Windows 11" : Environment.MachineName;
+        LanFastLaneEnabled = LoadLanFastLanePreference();
+
+        _lanFastLane.PeersChanged += NotifyStateChanged;
+        _lanFastLane.IncomingMessageReceived += (ev, payload) =>
+        {
+            _ = ProcessUnwrappedBroadcastAsync(ev, payload);
+        };
 
         _authListener = OnAuthStateChanged;
         _supabaseClient.Auth.AddStateChangedListener(_authListener);
@@ -171,6 +189,20 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         {
             return $"orbit-{Guid.NewGuid():D}".ToLowerInvariant();
         }
+    }
+
+    private static string LanPrefPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Daily.WinUI",
+        "orbit_lan_enabled.txt");
+
+    private static bool LoadLanFastLanePreference()
+    {
+        try
+        {
+            return File.Exists(LanPrefPath) && string.Equals(File.ReadAllText(LanPrefPath).Trim(), "true", StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
     }
 
     public async Task StartAsync()
@@ -239,6 +271,10 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
             await PublishPresenceNowAsync().ConfigureAwait(false);
             await UpsertLocalDeviceRecordAsync(force: true).ConfigureAwait(false);
             await RefreshFleetAndDropsAsync().ConfigureAwait(false);
+            if (LanFastLaneEnabled)
+            {
+                await _lanFastLane.StartAsync(userId, LocalDeviceKey, "windows").ConfigureAwait(false);
+            }
             NotifyStateChanged();
         }
         catch (Exception ex)
@@ -268,6 +304,8 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         _channel = null;
         _broadcast = null;
         _presence = null;
+        _lanFastLane.Stop();
+        StopBreathingVisual();
         IsConnected = false;
         NotifyStateChanged();
         await Task.CompletedTask;
@@ -561,6 +599,116 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         NotifyStateChanged();
     }
 
+    public async Task SetLanFastLaneEnabledAsync(bool enabled)
+    {
+        LanFastLaneEnabled = enabled;
+        try { File.WriteAllText(LanPrefPath, enabled ? "true" : "false"); } catch { }
+        if (enabled)
+        {
+            string? uid = _activeUserId ?? _supabaseClient.Auth.CurrentUser?.Id?.ToLowerInvariant();
+            if (!string.IsNullOrWhiteSpace(uid))
+            {
+                await _lanFastLane.StartAsync(uid, LocalDeviceKey, "windows").ConfigureAwait(false);
+                LastAckToast = "LAN Fast Lane enabled";
+            }
+        }
+        else
+        {
+            _lanFastLane.Stop();
+            LastAckToast = "LAN Fast Lane off";
+        }
+        NotifyStateChanged();
+    }
+
+    public async Task SendSyncedBreathingAsync(bool active, int durationSec = 64, string label = "Orbit Focus Breath")
+    {
+        if (active) StartBreathingVisual(durationSec, LocalDisplayName);
+        else StopBreathingVisual();
+
+        var cmd = new OrbitRemoteCommand
+        {
+            SourceDeviceKey = LocalDeviceKey,
+            SourceDeviceName = LocalDisplayName,
+            TargetDeviceKey = "all",
+            Action = "synced_breathing",
+            Payload = new Dictionary<string, string>
+            {
+                ["active"] = active ? "true" : "false",
+                ["duration_sec"] = durationSec.ToString(),
+                ["label"] = label
+            },
+            TtlMs = 15_000
+        };
+        await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
+        LastAckToast = active ? $"Started Focus Breath ({durationSec}s)" : "Stopped Focus Breath";
+        NotifyStateChanged();
+    }
+
+    public async Task SendCameraShutterAsync(string op, int delaySec, string targetDeviceKey)
+    {
+        var cmd = new OrbitRemoteCommand
+        {
+            SourceDeviceKey = LocalDeviceKey,
+            SourceDeviceName = LocalDisplayName,
+            TargetDeviceKey = targetDeviceKey,
+            Action = "camera_shutter",
+            Payload = new Dictionary<string, string>
+            {
+                ["op"] = op,
+                ["delay_sec"] = Math.Clamp(delaySec, 0, 10).ToString()
+            },
+            TtlMs = 15_000
+        };
+        await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
+        LastAckToast = $"Shutter ({op}) → {TargetName(targetDeviceKey)}";
+        NotifyStateChanged();
+    }
+
+    private void StartBreathingVisual(int durationSec, string sourceDeviceName)
+    {
+        StopBreathingVisual();
+        var cts = new CancellationTokenSource();
+        _breathingCts = cts;
+        int cycles = Math.Max(1, Math.Max(16, durationSec) / 16);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                for (int i = 0; i < cycles && !cts.Token.IsCancellationRequested; i++)
+                {
+                    foreach (var phase in new[] { "Inhale (4s)", "Hold (4s)", "Exhale (4s)", "Hold (4s)" })
+                    {
+                        if (cts.Token.IsCancellationRequested) break;
+                        ActiveBreathingPhase = $"{phase} · {sourceDeviceName}";
+                        NotifyStateChanged();
+                        await Task.Delay(4000, cts.Token).ConfigureAwait(false);
+                    }
+                }
+            }
+            catch (OperationCanceledException) { }
+            finally
+            {
+                if (ReferenceEquals(_breathingCts, cts))
+                {
+                    ActiveBreathingPhase = null;
+                    NotifyStateChanged();
+                }
+            }
+        });
+    }
+
+    private void StopBreathingVisual()
+    {
+        _breathingCts?.Cancel();
+        _breathingCts?.Dispose();
+        _breathingCts = null;
+        if (ActiveBreathingPhase != null)
+        {
+            ActiveBreathingPhase = null;
+            NotifyStateChanged();
+        }
+    }
+
     private void StartFindRingLoop(string sourceDeviceName)
     {
         StopFindRing();
@@ -799,7 +947,18 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
             if (string.IsNullOrWhiteSpace(rawJson) || rawJson == "null") return;
 
             var jObj = JObject.Parse(rawJson);
+            await ProcessUnwrappedBroadcastAsync(eventName, jObj).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[OrbitConstellation] HandleBroadcastAsync error: {ex.Message}");
+        }
+    }
 
+    private async Task ProcessUnwrappedBroadcastAsync(string eventName, JObject jObj)
+    {
+        try
+        {
             if (eventName == "ack")
             {
                 var ackObj = (jObj["cmd_id"] != null && jObj["device_key"] != null) ? jObj : (jObj["payload"] as JObject ?? jObj);
@@ -931,6 +1090,37 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                     await SendAckAsync(cmd, ok, msg).ConfigureAwait(false);
                     break;
                 }
+
+                case "synced_breathing":
+                {
+                    bool active = cmd.Payload.TryGetValue("active", out var actVal) && actVal.Equals("true", StringComparison.OrdinalIgnoreCase);
+                    if (active)
+                    {
+                        int dur = cmd.Payload.TryGetValue("duration_sec", out var ds) && int.TryParse(ds, out var parsed) ? parsed : 64;
+                        StartBreathingVisual(dur, cmd.SourceDeviceName);
+                        LastAckToast = $"Focus Breath started by {cmd.SourceDeviceName}";
+                        NotifyStateChanged();
+                        await SendAckAsync(cmd, true, "Breathing synced").ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        StopBreathingVisual();
+                        await SendAckAsync(cmd, true, "Breathing stopped").ConfigureAwait(false);
+                    }
+                    break;
+                }
+
+                case "ai_offload_request":
+                {
+                    string prompt = cmd.Payload.TryGetValue("prompt", out var pVal) ? pVal : string.Empty;
+                    if (string.IsNullOrWhiteSpace(prompt))
+                    {
+                        await SendAckAsync(cmd, false, "Empty AI prompt").ConfigureAwait(false);
+                        break;
+                    }
+                    _ = Task.Run(() => HandleAiOffloadRequestAsync(cmd, prompt));
+                    break;
+                }
             }
         }
         catch (Exception ex)
@@ -939,12 +1129,73 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         }
     }
 
+    private async Task HandleAiOffloadRequestAsync(OrbitRemoteCommand cmd, string prompt)
+    {
+        await _aiOffloadLock.WaitAsync().ConfigureAwait(false);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            await SendAckAsync(cmd, true, $"Running on {_aiManager.ActiveEngineName}...").ConfigureAwait(false);
+            await _aiManager.InitializeAsync().ConfigureAwait(false);
+
+            string fullPrompt = $"You are Daily's concise Windows 11 local AI assistant. Reply concisely and clearly in plain text.\n\nRequest from {cmd.SourceDeviceName}:\n{prompt}";
+            string response = await _aiManager.GenerateBriefingAsync(fullPrompt).ConfigureAwait(false);
+            sw.Stop();
+
+            string trimmed = (response ?? string.Empty).Trim();
+            if (trimmed.Length > 1500) trimmed = trimmed[..1500] + "…";
+            string engine = string.IsNullOrWhiteSpace(_aiManager.ActiveEngineName) ? "Windows AI" : _aiManager.ActiveEngineName;
+
+            var reply = new OrbitRemoteCommand
+            {
+                SourceDeviceKey = LocalDeviceKey,
+                SourceDeviceName = LocalDisplayName,
+                TargetDeviceKey = cmd.SourceDeviceKey,
+                Action = "ai_offload_result",
+                Payload = new Dictionary<string, string>
+                {
+                    ["request_cmd_id"] = cmd.CmdId,
+                    ["engine"] = engine,
+                    ["text"] = trimmed,
+                    ["latency_ms"] = sw.ElapsedMilliseconds.ToString()
+                },
+                TtlMs = 60_000
+            };
+            await SendBroadcastAsync("cmd", reply).ConfigureAwait(false);
+            LastAckToast = $"AI offload served for {cmd.SourceDeviceName} ({engine})";
+            NotifyStateChanged();
+            await SendAckAsync(cmd, true, $"AI ready ({engine})").ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            await SendAckAsync(cmd, false, $"AI offload error: {ex.Message}").ConfigureAwait(false);
+        }
+        finally
+        {
+            _aiOffloadLock.Release();
+        }
+    }
+
     private async Task SendBroadcastAsync(string eventName, object payload)
     {
+        var jPayload = JObject.FromObject(payload);
+        if (LanFastLaneEnabled)
+        {
+            string? lanTarget = eventName == "cmd"
+                ? (jPayload["target_device_key"]?.ToString())
+                : (payload is OrbitCommandAck ackObj ? ackObj.DeviceKey : null);
+            if (eventName == "cmd" && !string.IsNullOrWhiteSpace(lanTarget) && !string.Equals(lanTarget, "all", StringComparison.OrdinalIgnoreCase))
+            {
+                if (await _lanFastLane.SendAsync("cmd", jPayload, lanTarget).ConfigureAwait(false))
+                {
+                    return;
+                }
+            }
+        }
         if (_broadcast == null) return;
         try
         {
-            var dict = JObject.FromObject(payload).ToObject<Dictionary<string, object>>() ?? new Dictionary<string, object>();
+            var dict = jPayload.ToObject<Dictionary<string, object>>() ?? new Dictionary<string, object>();
             var envelope = new OrbitRealtimeBroadcast
             {
                 Type = "broadcast",
@@ -969,6 +1220,13 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
             Ok = ok,
             Message = message
         };
+        if (LanFastLaneEnabled && !string.IsNullOrWhiteSpace(cmd.SourceDeviceKey))
+        {
+            if (await _lanFastLane.SendAsync("ack", JObject.FromObject(ack), cmd.SourceDeviceKey).ConfigureAwait(false))
+            {
+                return;
+            }
+        }
         await SendBroadcastAsync("ack", ack).ConfigureAwait(false);
     }
 

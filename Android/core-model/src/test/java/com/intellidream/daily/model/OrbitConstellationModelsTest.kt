@@ -227,4 +227,30 @@ class OrbitConstellationModelsTest {
         assertEquals("slide_step", OrbitRemoteAction.SLIDE_STEP.wireValue)
         assertEquals("shortcut_run", OrbitRemoteAction.SHORTCUT_RUN.wireValue)
     }
+
+    @Test
+    fun milestone4WireContractsAiPromptAndLanAuth() {
+        val legacy = json.decodeFromString<OrbitDeviceCapabilities>(
+            """{"can_beam":true,"can_clipboard":true}"""
+        )
+        assertFalse(legacy.canAiOffload)
+        assertFalse(legacy.canCameraShutter)
+
+        val m4 = OrbitDeviceCapabilities(canAiOffload = true, canCameraShutter = true)
+        val decoded = json.decodeFromString<OrbitDeviceCapabilities>(json.encodeToString(m4))
+        assertTrue(decoded.canAiOffload)
+        assertTrue(decoded.canCameraShutter)
+
+        assertEquals("ai_offload_request", OrbitRemoteAction.AI_OFFLOAD_REQUEST.wireValue)
+        assertEquals("ai_offload_result", OrbitRemoteAction.AI_OFFLOAD_RESULT.wireValue)
+        assertEquals("camera_shutter", OrbitRemoteAction.CAMERA_SHUTTER.wireValue)
+
+        val t1 = OrbitConstellationEngine.computeLanAuthToken("ABC-123-USER")
+        val t2 = OrbitConstellationEngine.computeLanAuthToken("  abc-123-user ")
+        assertEquals(t1, t2)
+        assertEquals(32, t1.length)
+
+        val sanitized = OrbitConstellationEngine.sanitizeAiPrompt("  " + "a".repeat(700) + "  ")
+        assertEquals(600, sanitized.length)
+    }
 }

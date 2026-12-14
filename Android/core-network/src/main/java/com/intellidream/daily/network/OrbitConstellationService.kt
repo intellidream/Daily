@@ -3,9 +3,11 @@ package com.intellidream.daily.network
 import android.content.Context
 import android.os.Build
 import com.intellidream.daily.model.OrbitActivityState
+import com.intellidream.daily.model.OrbitAiOffloadResult
 import com.intellidream.daily.model.OrbitBatteryGuardianEvent
 import com.intellidream.daily.model.OrbitBatteryGuardianState
 import com.intellidream.daily.model.OrbitBatteryState
+import com.intellidream.daily.model.OrbitCameraShutterRequest
 import com.intellidream.daily.model.OrbitCommandAck
 import com.intellidream.daily.model.OrbitConstellationDevice
 import com.intellidream.daily.model.OrbitConstellationEngine
@@ -20,6 +22,7 @@ import com.intellidream.daily.model.OrbitHandoffContext
 import com.intellidream.daily.model.OrbitPresencePayload
 import com.intellidream.daily.model.OrbitRemoteAction
 import com.intellidream.daily.model.OrbitRemoteCommand
+import com.intellidream.daily.model.OrbitSyncedBreathingSession
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
@@ -94,7 +97,9 @@ class OrbitConstellationService(
         canLock = false,
         canFindRing = true,
         canMedia = true,
-        canSlides = false
+        canSlides = false,
+        canAiOffload = false,
+        canCameraShutter = true
     )
 
     private var localState: OrbitActivityState = OrbitActivityState.ACTIVE
@@ -125,6 +130,37 @@ class OrbitConstellationService(
 
     private val _activeFindRingAlert = MutableStateFlow<OrbitFindRingAlert?>(null)
     val activeFindRingAlert: StateFlow<OrbitFindRingAlert?> = _activeFindRingAlert.asStateFlow()
+
+    private val _activeBreathingSession = MutableStateFlow<OrbitSyncedBreathingSession?>(null)
+    val activeBreathingSession: StateFlow<OrbitSyncedBreathingSession?> = _activeBreathingSession.asStateFlow()
+
+    private val _lastAiOffloadResult = MutableStateFlow<OrbitAiOffloadResult?>(null)
+    val lastAiOffloadResult: StateFlow<OrbitAiOffloadResult?> = _lastAiOffloadResult.asStateFlow()
+
+    private val _isAiOffloadPending = MutableStateFlow(false)
+    val isAiOffloadPending: StateFlow<Boolean> = _isAiOffloadPending.asStateFlow()
+
+    private val _pendingCameraRequest = MutableStateFlow<OrbitCameraShutterRequest?>(null)
+    val pendingCameraRequest: StateFlow<OrbitCameraShutterRequest?> = _pendingCameraRequest.asStateFlow()
+
+    private val _lanFastLaneEnabled = MutableStateFlow(prefs.getBoolean("lan_fast_lane_enabled_v1", false))
+    val lanFastLaneEnabled: StateFlow<Boolean> = _lanFastLaneEnabled.asStateFlow()
+
+    private val lanFastLane = OrbitLanFastLaneManager(context).apply {
+        onIncomingMessage = { event, payloadJson ->
+            val obj = runCatching { json.parseToJsonElement(payloadJson).jsonObject }.getOrNull()
+            if (obj != null) {
+                scope.launch {
+                    if (event == "cmd") {
+                        handleIncomingBroadcastCommand(obj)
+                    } else if (event == "ack") {
+                        handleIncomingAck(obj)
+                    }
+                }
+            }
+        }
+    }
+    val lanPeerCount: StateFlow<Int> = lanFastLane.peerCount
 
     var onLoreenVeilCommand: (suspend (Boolean) -> Boolean)? = null
     var onPrismBeamCommand: (suspend (url: String, title: String?) -> Unit)? = null
@@ -242,6 +278,9 @@ class OrbitConstellationService(
             upsertLocalDeviceRecord(userId = userId, force = true)
             fetchDurableFleetAndDrops(userId)
             setupDropsRealtime(userId)
+            if (_lanFastLaneEnabled.value) {
+                lanFastLane.start(userId, localDeviceKey, OrbitDevicePlatform.ANDROID.wireValue)
+            }
         } catch (e: Exception) {
             _isConnected.value = false
             android.util.Log.w("OrbitConstellation", "Start failed: ${e.message}")
@@ -268,6 +307,7 @@ class OrbitConstellationService(
             runCatching { clientManager.client.realtime.removeChannel(ch) }
         }
         dropsChannel = null
+        lanFastLane.stop()
         _isConnected.value = false
     }
 
@@ -577,6 +617,94 @@ class OrbitConstellationService(
         sendBroadcastCommand(cmd)
     }
 
+    suspend fun setLanFastLaneEnabled(enabled: Boolean) {
+        _lanFastLaneEnabled.value = enabled
+        prefs.edit().putBoolean("lan_fast_lane_enabled_v1", enabled).apply()
+        if (enabled) {
+            val uid = activeUserId ?: clientManager.client.auth.currentUserOrNull()?.id?.lowercase()
+            if (!uid.isNullOrBlank()) {
+                lanFastLane.start(uid, localDeviceKey, OrbitDevicePlatform.ANDROID.wireValue)
+                reportLocalNotice("LAN Fast Lane enabled")
+            }
+        } else {
+            lanFastLane.stop()
+            reportLocalNotice("LAN Fast Lane off")
+        }
+    }
+
+    suspend fun sendSyncedBreathing(active: Boolean, durationSec: Int = 64, label: String = "Orbit Focus Breath") {
+        val cmdId = UUID.randomUUID().toString().lowercase()
+        _activeBreathingSession.value = if (active) {
+            OrbitSyncedBreathingSession(cmdId, localDisplayName, label, durationSec)
+        } else null
+
+        val cmd = OrbitRemoteCommand(
+            cmdId = cmdId,
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = "all",
+            action = OrbitRemoteAction.SYNCED_BREATHING,
+            payload = mapOf(
+                "active" to active.toString(),
+                "duration_sec" to durationSec.toString(),
+                "label" to label
+            ),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 15_000L
+        )
+        reportLocalNotice(if (active) "Started Focus Breath (${durationSec}s)" else "Stopped Focus Breath")
+        if (!_isConnected.value) start()
+        sendBroadcastCommand(cmd)
+    }
+
+    suspend fun sendAiOffload(prompt: String, mode: String = "brief", targetDeviceKey: String) {
+        val clean = OrbitConstellationEngine.sanitizeAiPrompt(prompt)
+        if (clean.isEmpty()) {
+            reportLocalNotice("Enter a prompt for Windows 11 AI", isError = true)
+            return
+        }
+        _isAiOffloadPending.value = true
+        val cmd = OrbitRemoteCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = targetDeviceKey,
+            action = OrbitRemoteAction.AI_OFFLOAD_REQUEST,
+            payload = mapOf("prompt" to clean, "mode" to mode),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 45_000L
+        )
+        reportLocalNotice("Offloading to ${targetName(targetDeviceKey)} NPU...")
+        if (!_isConnected.value) start()
+        sendBroadcastCommand(cmd)
+    }
+
+    suspend fun sendCameraShutter(op: String = "snap", delaySec: Int = 0, targetDeviceKey: String) {
+        val clamped = delaySec.coerceIn(0, 10)
+        val cmd = OrbitRemoteCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = targetDeviceKey,
+            action = OrbitRemoteAction.CAMERA_SHUTTER,
+            payload = mapOf("op" to op, "delay_sec" to clamped.toString()),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 15_000L
+        )
+        reportLocalNotice("Shutter ($op) → ${targetName(targetDeviceKey)}")
+        if (!_isConnected.value) start()
+        sendBroadcastCommand(cmd)
+    }
+
+    fun clearPendingCameraRequest() {
+        _pendingCameraRequest.value = null
+    }
+
+    fun clearAiOffloadResult() {
+        _lastAiOffloadResult.value = null
+        _isAiOffloadPending.value = false
+    }
+
     suspend fun evaluateAndDispatchBatteryGuardian(batteryPct: Int?, batteryState: OrbitBatteryState) {
         val (event, nextState) = OrbitConstellationEngine.evaluateBatteryGuardian(
             pct = batteryPct,
@@ -738,6 +866,55 @@ class OrbitConstellationService(
                 sendAck(cmd, ok, msg)
             }
 
+            OrbitRemoteAction.SYNCED_BREATHING -> {
+                val active = cmd.payload["active"]?.equals("true", ignoreCase = true) == true
+                if (active) {
+                    val dur = cmd.payload["duration_sec"]?.toIntOrNull() ?: 64
+                    val label = cmd.payload["label"] ?: "Orbit Focus Breath"
+                    _activeBreathingSession.value = OrbitSyncedBreathingSession(cmd.cmdId, cmd.sourceDeviceName, label, dur)
+                    reportLocalNotice("Focus Breath started by ${cmd.sourceDeviceName}")
+                    sendAck(cmd, true, "Breathing synced")
+                } else {
+                    _activeBreathingSession.value = null
+                    sendAck(cmd, true, "Breathing stopped")
+                }
+            }
+
+            OrbitRemoteAction.AI_OFFLOAD_REQUEST -> {
+                sendAck(cmd, false, "NPU AI offload runs on Windows 11")
+            }
+
+            OrbitRemoteAction.AI_OFFLOAD_RESULT -> {
+                val reqCmdId = cmd.payload["request_cmd_id"] ?: cmd.cmdId
+                val engine = cmd.payload["engine"] ?: "Windows AI"
+                val text = cmd.payload["text"] ?: ""
+                val latency = cmd.payload["latency_ms"]?.toIntOrNull() ?: 0
+                _isAiOffloadPending.value = false
+                _lastAiOffloadResult.value = OrbitAiOffloadResult(
+                    id = cmd.cmdId,
+                    requestCmdId = reqCmdId,
+                    sourceDeviceName = cmd.sourceDeviceName,
+                    engine = engine,
+                    text = text,
+                    latencyMs = latency
+                )
+                reportLocalNotice("AI ready ($engine)")
+            }
+
+            OrbitRemoteAction.CAMERA_SHUTTER -> {
+                val op = cmd.payload["op"] ?: "snap"
+                val delaySec = (cmd.payload["delay_sec"]?.toIntOrNull() ?: 0).coerceIn(0, 10)
+                _pendingCameraRequest.value = OrbitCameraShutterRequest(
+                    id = cmd.cmdId,
+                    sourceDeviceKey = cmd.sourceDeviceKey,
+                    sourceDeviceName = cmd.sourceDeviceName,
+                    op = op,
+                    delaySec = delaySec
+                )
+                reportLocalNotice("Camera ($op) from ${cmd.sourceDeviceName}")
+                sendAck(cmd, true, "Camera triggered ($op)")
+            }
+
             else -> Unit
         }
     }
@@ -751,6 +928,12 @@ class OrbitConstellationService(
     }
 
     private suspend fun sendBroadcastCommand(cmd: OrbitRemoteCommand) {
+        if (_lanFastLaneEnabled.value && cmd.targetDeviceKey != "all") {
+            val payloadStr = json.encodeToString(cmd)
+            if (lanFastLane.send("cmd", payloadStr, cmd.targetDeviceKey)) {
+                return
+            }
+        }
         val ch = realtimeChannel ?: return
         runCatching {
             val obj = json.encodeToJsonElement(cmd).jsonObject
@@ -759,9 +942,15 @@ class OrbitConstellationService(
     }
 
     private suspend fun sendAck(cmd: OrbitRemoteCommand, ok: Boolean, message: String) {
+        val ack = OrbitCommandAck(cmd.cmdId, localDeviceKey, localDisplayName, ok, message)
+        if (_lanFastLaneEnabled.value) {
+            val payloadStr = json.encodeToString(ack)
+            if (lanFastLane.send("ack", payloadStr, cmd.sourceDeviceKey)) {
+                return
+            }
+        }
         val ch = realtimeChannel ?: return
         runCatching {
-            val ack = OrbitCommandAck(cmd.cmdId, localDeviceKey, localDisplayName, ok, message)
             ch.broadcast("ack", json.encodeToJsonElement(ack).jsonObject)
         }
     }

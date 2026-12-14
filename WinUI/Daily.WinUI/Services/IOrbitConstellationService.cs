@@ -15,6 +15,9 @@ public interface IOrbitConstellationService
     OrbitConstellationDevice? ActiveHandoffCandidate { get; }
     string? LastAckToast { get; }
     string? ActiveFindRingSource { get; }
+    string? ActiveBreathingPhase { get; }
+    bool LanFastLaneEnabled { get; }
+    int LanPeerCount { get; }
 
     event Action? StateChanged;
     event Action<string>? ScreenDirectorRequested;
@@ -35,6 +38,9 @@ public interface IOrbitConstellationService
     Task SendMediaAsync(string op, string targetDeviceKey);
     Task SendSlideAsync(string direction, string targetDeviceKey);
     Task SendLockDeviceAsync(string targetDeviceKey);
+    Task SendSyncedBreathingAsync(bool active, int durationSec = 64, string label = "Orbit Focus Breath");
+    Task SendCameraShutterAsync(string op, int delaySec, string targetDeviceKey);
+    Task SetLanFastLaneEnabledAsync(bool enabled);
     Task ConsumeDropAsync(OrbitDropItem drop);
     void ClearAckToast();
 }

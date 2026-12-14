@@ -311,4 +311,38 @@ final class OrbitConstellationTests: XCTestCase {
         XCTAssertEqual(OrbitRemoteAction.slideStep.rawValue, "slide_step")
         XCTAssertEqual(OrbitRemoteAction.shortcutRun.rawValue, "shortcut_run")
     }
+
+    func testMilestone4WireContractsAiPromptAndLanAuth() throws {
+        // Default decoding preserves M4 capability flags as false for older payloads
+        let legacyJson = #"{"can_beam":true,"can_clipboard":true,"can_screen_director":true,"can_loreen_veil":true}"#
+        let legacyCaps = try JSONDecoder().decode(OrbitDeviceCapabilities.self, from: Data(legacyJson.utf8))
+        XCTAssertFalse(legacyCaps.canAiOffload)
+        XCTAssertFalse(legacyCaps.canCameraShutter)
+
+        let m4Caps = OrbitDeviceCapabilities(
+            canVolume: true,
+            canMedia: true,
+            canSlides: true,
+            canAiOffload: true,
+            canCameraShutter: true
+        )
+        let m4Encoded = try JSONEncoder().encode(m4Caps)
+        let m4Decoded = try JSONDecoder().decode(OrbitDeviceCapabilities.self, from: m4Encoded)
+        XCTAssertTrue(m4Decoded.canAiOffload)
+        XCTAssertTrue(m4Decoded.canCameraShutter)
+
+        XCTAssertEqual(OrbitRemoteAction.aiOffloadRequest.rawValue, "ai_offload_request")
+        XCTAssertEqual(OrbitRemoteAction.aiOffloadResult.rawValue, "ai_offload_result")
+        XCTAssertEqual(OrbitRemoteAction.cameraShutter.rawValue, "camera_shutter")
+
+        // Deterministic LAN token across platforms (32 lowercase hex chars, case-insensitive userId)
+        let tokA = OrbitConstellationEngine.computeLanAuthToken(userId: "ABC-123-USER")
+        let tokB = OrbitConstellationEngine.computeLanAuthToken(userId: "  abc-123-user ")
+        XCTAssertEqual(tokA, tokB)
+        XCTAssertEqual(tokA.count, 32)
+
+        // Prompt sanitization caps cleanly at 600 chars
+        let longPrompt = "  " + String(repeating: "x", count: 720) + "  "
+        XCTAssertEqual(OrbitConstellationEngine.sanitizeAiPrompt(longPrompt).count, 600)
+    }
 }

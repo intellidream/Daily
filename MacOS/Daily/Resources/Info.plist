@@ -42,6 +42,12 @@
 	<string>DayOne uses your location to provide accurate local weather forecasts and atmospheric conditions.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>DayOne uses your location to provide accurate local weather forecasts and atmospheric conditions.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>DayOne uses the local network for optional Orbit Constellation LAN Fast Lane peer discovery when enabled.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_orbit-mesh._tcp</string>
+	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

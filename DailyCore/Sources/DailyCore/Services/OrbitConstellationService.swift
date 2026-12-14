@@ -20,6 +20,12 @@ public final class OrbitConstellationService: ObservableObject {
     @Published public private(set) var remoteLoreenVeilRequested: Bool?
     @Published public private(set) var activeFindRingAlert: OrbitFindRingAlert?
     @Published public private(set) var activeBreathingSession: OrbitSyncedBreathingSession?
+    @Published public private(set) var lastAiOffloadResult: OrbitAiOffloadResult?
+    @Published public private(set) var isAiOffloadPending: Bool = false
+    @Published public private(set) var pendingCameraRequest: OrbitCameraShutterRequest?
+    @Published public var lanFastLaneEnabled: Bool = false
+    @Published public private(set) var lanPeerCount: Int = 0
+    @Published public private(set) var lanPeerKeys: Set<String> = []
 
     public var onVolumeCommand: ((_ level: Int?, _ delta: Int?, _ muted: String?) -> (ok: Bool, message: String))?
     public var onMediaCommand: ((_ op: String) -> (ok: Bool, message: String))?
@@ -27,10 +33,14 @@ public final class OrbitConstellationService: ObservableObject {
     public var onShortcutCommand: ((_ name: String) -> (ok: Bool, message: String))?
     public var onLockCommand: (() -> (ok: Bool, message: String))?
     public var onSyncedBreathingCommand: ((OrbitSyncedBreathingSession?) -> Void)?
+    public var onCameraShutterCommand: ((OrbitCameraShutterRequest) -> Void)?
 
     // MARK: - Local Device Identity
 
     private let deviceKeyDefaultsKey = "orbit_constellation_device_key_v1"
+    private let lanFastLaneDefaultsKey = "orbit_lan_fast_lane_enabled_v1"
+    private let lanFastLane = OrbitLanFastLaneService()
+    private var lanCancellables: Set<AnyCancellable> = []
     public private(set) var localDeviceKey: String
     public private(set) var localDisplayName: String = "Orbit Device"
     public private(set) var localPlatform: OrbitDevicePlatform = .macos
@@ -87,6 +97,35 @@ public final class OrbitConstellationService: ObservableObject {
         self.localPushToken = defaults.string(forKey: "orbit_constellation_push_token_v1")
         self.localPushEnv = defaults.string(forKey: "orbit_constellation_push_env_v1") ?? "production"
         self.localApnsTopic = defaults.string(forKey: "orbit_constellation_apns_topic_v1")
+        self.lanFastLaneEnabled = defaults.bool(forKey: lanFastLaneDefaultsKey)
+
+        lanFastLane.$peerCount
+            .receive(on: RunLoop.main)
+            .sink { [weak self] count in
+                self?.lanPeerCount = count
+            }
+            .store(in: &lanCancellables)
+
+        lanFastLane.$lanPeerKeys
+            .receive(on: RunLoop.main)
+            .sink { [weak self] keys in
+                self?.lanPeerKeys = keys
+            }
+            .store(in: &lanCancellables)
+
+        lanFastLane.onIncomingMessage = { [weak self] event, payloadData in
+            guard let self,
+                  let jsonObj = try? JSONDecoder().decode(JSONObject.self, from: payloadData) else {
+                return
+            }
+            Task { @MainActor in
+                if event == "cmd" {
+                    await self.handleIncomingBroadcastCommand(jsonObj)
+                } else if event == "ack" {
+                    self.handleIncomingAck(jsonObj)
+                }
+            }
+        }
     }
 
     /// Registers a native APNs (hex) device token and persists it to `orbit_devices`.
@@ -178,6 +217,9 @@ public final class OrbitConstellationService: ObservableObject {
             await upsertLocalDeviceRecord(force: true)
             await fetchDurableFleetAndDrops(userId: userId)
             await setupDropsRealtime(userId: userId)
+            if lanFastLaneEnabled {
+                lanFastLane.start(userId: userId, localDeviceKey: localDeviceKey, platform: localPlatform.rawValue)
+            }
         } catch {
             self.isConnected = false
             print("[OrbitConstellation] Failed to subscribe to orbit_remote:\(userId): \(error)")
@@ -206,6 +248,7 @@ public final class OrbitConstellationService: ObservableObject {
             await SupabaseService.shared.client.removeChannel(dropsCh)
             dropsRealtimeChannel = nil
         }
+        lanFastLane.stop()
         isConnected = false
     }
 
@@ -615,6 +658,64 @@ public final class OrbitConstellationService: ObservableObject {
         await sendBroadcastCommand(cmd)
     }
 
+    public func setLanFastLaneEnabled(_ enabled: Bool) async {
+        lanFastLaneEnabled = enabled
+        GroupDefaults.shared.userDefaults.set(enabled, forKey: lanFastLaneDefaultsKey)
+        if enabled {
+            if let userId = await effectiveUserIdAsync() {
+                lanFastLane.start(userId: userId, localDeviceKey: localDeviceKey, platform: localPlatform.rawValue)
+                reportLocalNotice("LAN Fast Lane enabled")
+            }
+        } else {
+            lanFastLane.stop()
+            reportLocalNotice("LAN Fast Lane off")
+        }
+    }
+
+    public func sendAiOffload(prompt: String, mode: String = "brief", targetDeviceKey: String) async {
+        let cleanPrompt = OrbitConstellationEngine.sanitizeAiPrompt(prompt)
+        guard !cleanPrompt.isEmpty else {
+            reportLocalNotice("Enter a prompt for Windows 11 AI", isError: true)
+            return
+        }
+        isAiOffloadPending = true
+        let cmd = OrbitRemoteCommand(
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetDeviceKey,
+            action: .aiOffloadRequest,
+            payload: ["prompt": cleanPrompt, "mode": mode],
+            ttlMs: 45_000
+        )
+        reportLocalNotice("Offloading to \(targetName(for: targetDeviceKey)) NPU...")
+        if !isConnected { await start() }
+        await sendBroadcastCommand(cmd)
+    }
+
+    public func sendCameraShutter(op: String = "snap", delaySec: Int = 0, targetDeviceKey: String) async {
+        let clampedDelay = max(0, min(10, delaySec))
+        let cmd = OrbitRemoteCommand(
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetDeviceKey,
+            action: .cameraShutter,
+            payload: ["op": op, "delay_sec": "\(clampedDelay)"],
+            ttlMs: 15_000
+        )
+        reportLocalNotice("Shutter (\(op)) → \(targetName(for: targetDeviceKey))")
+        if !isConnected { await start() }
+        await sendBroadcastCommand(cmd)
+    }
+
+    public func clearPendingCameraRequest() {
+        pendingCameraRequest = nil
+    }
+
+    public func clearAiOffloadResult() {
+        lastAiOffloadResult = nil
+        isAiOffloadPending = false
+    }
+
     public func evaluateAndDispatchBatteryGuardian(batteryPct: Int?, batteryState: OrbitBatteryState) async {
         let result = OrbitConstellationEngine.evaluateBatteryGuardian(
             pct: batteryPct,
@@ -834,6 +935,40 @@ public final class OrbitConstellationService: ObservableObject {
                 onSyncedBreathingCommand?(nil)
                 await sendAck(for: cmd, ok: true, message: "Breathing stopped")
             }
+
+        case .aiOffloadRequest:
+            await sendAck(for: cmd, ok: false, message: "NPU AI offload runs on Windows 11")
+
+        case .aiOffloadResult:
+            let reqCmdId = cmd.payload["request_cmd_id"] ?? cmd.cmdId
+            let engine = cmd.payload["engine"] ?? "Windows AI"
+            let text = cmd.payload["text"] ?? ""
+            let latency = Int(cmd.payload["latency_ms"] ?? "0") ?? 0
+            isAiOffloadPending = false
+            lastAiOffloadResult = OrbitAiOffloadResult(
+                id: cmd.cmdId,
+                requestCmdId: reqCmdId,
+                sourceDeviceName: cmd.sourceDeviceName,
+                engine: engine,
+                text: text,
+                latencyMs: latency
+            )
+            reportLocalNotice("AI ready (\(engine))")
+
+        case .cameraShutter:
+            let op = cmd.payload["op"] ?? "snap"
+            let delaySec = Int(cmd.payload["delay_sec"] ?? "0") ?? 0
+            let req = OrbitCameraShutterRequest(
+                id: cmd.cmdId,
+                sourceDeviceKey: cmd.sourceDeviceKey,
+                sourceDeviceName: cmd.sourceDeviceName,
+                op: op,
+                delaySec: max(0, min(10, delaySec))
+            )
+            pendingCameraRequest = req
+            onCameraShutterCommand?(req)
+            reportLocalNotice("Camera (\(op)) from \(cmd.sourceDeviceName)")
+            await sendAck(for: cmd, ok: true, message: "Camera triggered (\(op))")
         }
     }
 
@@ -849,6 +984,12 @@ public final class OrbitConstellationService: ObservableObject {
     }
 
     private func sendBroadcastCommand(_ cmd: OrbitRemoteCommand) async {
+        if lanFastLaneEnabled,
+           cmd.targetDeviceKey != "all",
+           let data = try? JSONEncoder().encode(cmd),
+           await lanFastLane.send(event: "cmd", payloadJSON: data, toDeviceKey: cmd.targetDeviceKey) {
+            return
+        }
         guard let channel = realtimeChannel else { return }
         do {
             try await channel.broadcast(event: "cmd", message: cmd)
@@ -858,7 +999,6 @@ public final class OrbitConstellationService: ObservableObject {
     }
 
     private func sendAck(for cmd: OrbitRemoteCommand, ok: Bool, message: String) async {
-        guard let channel = realtimeChannel else { return }
         let ack = OrbitCommandAck(
             cmdId: cmd.cmdId,
             deviceKey: localDeviceKey,
@@ -866,6 +1006,12 @@ public final class OrbitConstellationService: ObservableObject {
             ok: ok,
             message: message
         )
+        if lanFastLaneEnabled,
+           let data = try? JSONEncoder().encode(ack),
+           await lanFastLane.send(event: "ack", payloadJSON: data, toDeviceKey: cmd.sourceDeviceKey) {
+            return
+        }
+        guard let channel = realtimeChannel else { return }
         try? await channel.broadcast(event: "ack", message: ack)
     }
 

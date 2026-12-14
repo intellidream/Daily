@@ -5,6 +5,10 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.compose.runtime.Immutable
 import com.google.firebase.messaging.FirebaseMessaging
 import io.github.jan.supabase.auth.auth
@@ -22,6 +26,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -181,9 +186,13 @@ class WatchConstellationRepository private constructor(private val context: Cont
     private val _mutedDevices = MutableStateFlow<Set<String>>(emptySet())
     val mutedDevices: StateFlow<Set<String>> = _mutedDevices.asStateFlow()
 
+    private val _activeBreathingPhase = MutableStateFlow<String?>(null)
+    val activeBreathingPhase: StateFlow<String?> = _activeBreathingPhase.asStateFlow()
+
     private var channel: RealtimeChannel? = null
     private val channelJobs = mutableListOf<Job>()
     private var idleJob: Job? = null
+    private var breathingJob: Job? = null
     @Volatile
     private var isConnecting: Boolean = false
     private val livePresences = mutableMapOf<String, WearOrbitPresencePayload>()
@@ -512,6 +521,89 @@ class WatchConstellationRepository private constructor(private val context: Cont
         _statusBanner.value = "Lock sent"
     }
 
+    suspend fun sendSyncedBreathing(active: Boolean, durationSec: Int = 64) {
+        resetIdleDisconnectTimer()
+        if (active) startLocalBreathingCadence(durationSec) else stopLocalBreathing()
+        if (!_isConnected.value) connectOnDemand()
+        val cmd = WearOrbitCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = "all",
+            action = "synced_breathing",
+            payload = mapOf(
+                "active" to active.toString(),
+                "duration_sec" to durationSec.toString(),
+                "label" to "Orbit Focus Breath"
+            ),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 15_000L
+        )
+        sendBroadcast(cmd)
+        _statusBanner.value = if (active) "Focus Breath (${durationSec}s)" else "Breath stopped"
+    }
+
+    fun stopLocalBreathing() {
+        breathingJob?.cancel()
+        breathingJob = null
+        _activeBreathingPhase.value = null
+    }
+
+    private fun startLocalBreathingCadence(durationSec: Int) {
+        stopLocalBreathing()
+        val cycles = (durationSec.coerceAtLeast(16)) / 16
+        breathingJob = scope.launch {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+            val phases = listOf(
+                "Inhale · 4s" to 180L,
+                "Hold · 4s" to 60L,
+                "Exhale · 4s" to 260L,
+                "Hold · 4s" to 60L
+            )
+            repeat(cycles.coerceAtLeast(1)) {
+                for ((label, ms) in phases) {
+                    if (!isActive) return@launch
+                    _activeBreathingPhase.value = label
+                    runCatching {
+                        val eff = VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            vibrator?.vibrate(
+                                eff,
+                                VibrationAttributes.Builder().setUsage(VibrationAttributes.USAGE_ALARM).build()
+                            )
+                        } else {
+                            vibrator?.vibrate(eff)
+                        }
+                    }
+                    delay(4000L)
+                }
+            }
+            _activeBreathingPhase.value = null
+        }
+    }
+
+    suspend fun sendCameraShutter(op: String, delaySec: Int, targetKey: String) {
+        resetIdleDisconnectTimer()
+        if (!_isConnected.value) connectOnDemand()
+        val cmd = WearOrbitCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = targetKey,
+            action = "camera_shutter",
+            payload = mapOf("op" to op, "delay_sec" to delaySec.coerceIn(0, 10).toString()),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 15_000L
+        )
+        sendBroadcast(cmd)
+        _statusBanner.value = "Shutter ($op) sent"
+    }
+
     private fun buildPresencePayload(): WearOrbitPresencePayload {
         val (pct, batState) = readBattery()
         return WearOrbitPresencePayload(
@@ -562,6 +654,18 @@ class WatchConstellationRepository private constructor(private val context: Cont
             WearFindRinger.startRinging(context, cmd.sourceDeviceName)
             val ch = channel ?: return
             val ack = WearOrbitAck(cmd.cmdId, localDeviceKey, localDisplayName, true, "Ringing Watch")
+            runCatching { ch.broadcast("ack", json.encodeToJsonElement(ack).jsonObject) }
+        } else if (cmd.action == "synced_breathing") {
+            val active = cmd.payload["active"]?.equals("true", ignoreCase = true) == true
+            if (active) {
+                val dur = cmd.payload["duration_sec"]?.toIntOrNull() ?: 64
+                startLocalBreathingCadence(dur)
+                _statusBanner.value = "Breath: ${cmd.sourceDeviceName}"
+            } else {
+                stopLocalBreathing()
+            }
+            val ch = channel ?: return
+            val ack = WearOrbitAck(cmd.cmdId, localDeviceKey, localDisplayName, true, if (active) "Breathing synced" else "Breathing stopped")
             runCatching { ch.broadcast("ack", json.encodeToJsonElement(ack).jsonObject) }
         }
     }

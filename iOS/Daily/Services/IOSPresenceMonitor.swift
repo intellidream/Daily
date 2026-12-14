@@ -56,6 +56,7 @@ public final class IOSPresenceMonitor {
 
     private var isConfigured = false
     private var observers: [NSObjectProtocol] = []
+    private static var breathingHapticsTask: Task<Void, Never>?
 
     private init() {}
 
@@ -79,7 +80,8 @@ public final class IOSPresenceMonitor {
                 canLoreenVeil: true,
                 canVolume: false,
                 canLock: false,
-                canFindRing: true
+                canFindRing: true,
+                canCameraShutter: true
             )
         )
 
@@ -118,6 +120,33 @@ public final class IOSPresenceMonitor {
     }
 
     private static func handleBreathingLiveActivity(session: OrbitSyncedBreathingSession?) {
+        breathingHapticsTask?.cancel()
+        breathingHapticsTask = nil
+
+        if let session {
+            let totalSec = max(16, session.durationSec)
+            breathingHapticsTask = Task { @MainActor in
+                let soft = UIImpactFeedbackGenerator(style: .soft)
+                let light = UIImpactFeedbackGenerator(style: .light)
+                let rigid = UIImpactFeedbackGenerator(style: .rigid)
+                let cycles = max(1, totalSec / 16)
+                for _ in 0..<cycles {
+                    if Task.isCancelled { break }
+                    soft.impactOccurred(intensity: 0.9)
+                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                    if Task.isCancelled { break }
+                    light.impactOccurred(intensity: 0.55)
+                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                    if Task.isCancelled { break }
+                    rigid.impactOccurred(intensity: 0.8)
+                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                    if Task.isCancelled { break }
+                    light.impactOccurred(intensity: 0.45)
+                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                }
+            }
+        }
+
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *) {
             Task {

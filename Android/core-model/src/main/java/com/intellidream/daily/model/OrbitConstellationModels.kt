@@ -2,6 +2,7 @@ package com.intellidream.daily.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import java.security.MessageDigest
 
 @Serializable
 enum class OrbitDevicePlatform(val wireValue: String, val displayLabel: String) {
@@ -51,7 +52,9 @@ data class OrbitDeviceCapabilities(
     @SerialName("can_lock") val canLock: Boolean = false,
     @SerialName("can_find_ring") val canFindRing: Boolean = true,
     @SerialName("can_media") val canMedia: Boolean = false,
-    @SerialName("can_slides") val canSlides: Boolean = false
+    @SerialName("can_slides") val canSlides: Boolean = false,
+    @SerialName("can_ai_offload") val canAiOffload: Boolean = false,
+    @SerialName("can_camera_shutter") val canCameraShutter: Boolean = false
 )
 
 @Serializable
@@ -158,7 +161,10 @@ enum class OrbitRemoteAction(val wireValue: String) {
     @SerialName("media_toggle") MEDIA_TOGGLE("media_toggle"),
     @SerialName("lock_device") LOCK_DEVICE("lock_device"),
     @SerialName("slide_step") SLIDE_STEP("slide_step"),
-    @SerialName("shortcut_run") SHORTCUT_RUN("shortcut_run")
+    @SerialName("shortcut_run") SHORTCUT_RUN("shortcut_run"),
+    @SerialName("ai_offload_request") AI_OFFLOAD_REQUEST("ai_offload_request"),
+    @SerialName("ai_offload_result") AI_OFFLOAD_RESULT("ai_offload_result"),
+    @SerialName("camera_shutter") CAMERA_SHUTTER("camera_shutter")
 }
 
 @Serializable
@@ -187,6 +193,33 @@ data class OrbitFindRingAlert(
     val sourceDeviceKey: String,
     val sourceDeviceName: String,
     val startedAtMs: Long = System.currentTimeMillis()
+)
+
+data class OrbitSyncedBreathingSession(
+    val id: String,
+    val sourceDeviceName: String,
+    val label: String,
+    val durationSec: Int,
+    val startedAtMs: Long = System.currentTimeMillis()
+)
+
+data class OrbitAiOffloadResult(
+    val id: String,
+    val requestCmdId: String,
+    val sourceDeviceName: String,
+    val engine: String,
+    val text: String,
+    val latencyMs: Int = 0,
+    val receivedAtMs: Long = System.currentTimeMillis()
+)
+
+data class OrbitCameraShutterRequest(
+    val id: String,
+    val sourceDeviceKey: String,
+    val sourceDeviceName: String,
+    val op: String = "snap",
+    val delaySec: Int = 0,
+    val receivedAtMs: Long = System.currentTimeMillis()
 )
 
 enum class OrbitBatteryGuardianEvent(val wireValue: String) {
@@ -355,5 +388,16 @@ object OrbitConstellationEngine {
                     it.handoff.title.isNotBlank()
             }
             .maxByOrNull { it.lastInteractionMs }
+    }
+
+    fun computeLanAuthToken(userId: String): String {
+        val input = "${userId.trim().lowercase()}:orbit-lan-v1"
+        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }.take(32)
+    }
+
+    fun sanitizeAiPrompt(raw: String): String {
+        val trimmed = raw.trim()
+        return if (trimmed.length <= 600) trimmed else trimmed.take(600)
     }
 }

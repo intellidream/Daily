@@ -1297,6 +1297,15 @@ fun DailyRootScreen(
             )
         }
 
+        val pendingCamReq by constellationService.pendingCameraRequest.collectAsStateWithLifecycle()
+        if (pendingCamReq != null) {
+            com.intellidream.daily.presentation.constellation.OrbitRemoteCameraDialog(
+                request = pendingCamReq,
+                constellationService = constellationService,
+                onDismiss = { constellationService.clearPendingCameraRequest() }
+            )
+        }
+
         if (showConstellationSheet) {
             com.intellidream.daily.presentation.constellation.ConstellationSheet(
                 constellationService = constellationService,

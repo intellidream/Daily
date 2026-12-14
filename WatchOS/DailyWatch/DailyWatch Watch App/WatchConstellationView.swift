@@ -54,6 +54,23 @@ struct WatchConstellationView: View {
 
                     Button {
                         WKInterfaceDevice.current().play(.click)
+                        let next = store.activeBreathingPhase == nil
+                        Task { await store.sendSyncedBreathing(active: next) }
+                    } label: {
+                        let breathing = store.activeBreathingPhase != nil
+                        Image(systemName: "wind")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(breathing ? .black : Color(hex: "#00E5FF"))
+                            .frame(width: 34, height: 34)
+                            .background(breathing ? Color(hex: "#00E5FF") : Color(hex: "#1A2234"), in: Circle())
+                            .overlay(
+                                Circle().stroke(Color(hex: "#00E5FF").opacity(breathing ? 0.8 : 0.25), lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        WKInterfaceDevice.current().play(.click)
                         store.refreshNow()
                     } label: {
                         Image(systemName: "arrow.clockwise")
@@ -64,6 +81,31 @@ struct WatchConstellationView: View {
                             .overlay(
                                 Circle().stroke(Color.white.opacity(0.08), lineWidth: 1)
                             )
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if let phase = store.activeBreathingPhase {
+                    Button {
+                        WKInterfaceDevice.current().play(.click)
+                        Task { await store.sendSyncedBreathing(active: false) }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "wind")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text("\(phase) · Stop")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                        }
+                        .foregroundColor(Color(hex: "#00E5FF"))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 30)
+                        .padding(.horizontal, 10)
+                        .background(Color(hex: "#00E5FF").opacity(0.16), in: Capsule())
+                        .overlay(
+                            Capsule().stroke(Color(hex: "#00E5FF").opacity(0.40), lineWidth: 1)
+                        )
                     }
                     .buttonStyle(.plain)
                 }
@@ -305,6 +347,17 @@ struct WatchConstellationView: View {
                             }
                             pillActionButton(icon: "chevron.right", label: "Next") {
                                 Task { await store.sendSlide(direction: "next", targetKey: target.deviceKey) }
+                            }
+                        }
+
+                        if target.platform == "ios" || target.platform == "android" || target.capabilities.canCameraShutter {
+                            HStack(spacing: 6) {
+                                pillActionButton(icon: "camera.fill", label: "Snap") {
+                                    Task { await store.sendCameraShutter(op: "snap", delaySec: 0, targetKey: target.deviceKey) }
+                                }
+                                pillActionButton(icon: "timer", label: "3s") {
+                                    Task { await store.sendCameraShutter(op: "snap", delaySec: 3, targetKey: target.deviceKey) }
+                                }
                             }
                         }
 

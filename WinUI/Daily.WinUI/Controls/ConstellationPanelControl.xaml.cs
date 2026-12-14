@@ -83,6 +83,21 @@ public sealed partial class ConstellationPanelControl : UserControl
             FindRingBanner.Visibility = Visibility.Collapsed;
         }
 
+        if (!string.IsNullOrWhiteSpace(_constellation.ActiveBreathingPhase))
+        {
+            BreathingBanner.Visibility = Visibility.Visible;
+            BreathingBannerText.Text = _constellation.ActiveBreathingPhase;
+            BreatheSyncLabel.Text = "Stop Breath";
+        }
+        else
+        {
+            BreathingBanner.Visibility = Visibility.Collapsed;
+            BreatheSyncLabel.Text = "Breathe";
+        }
+
+        LanToggleLabel.Text = _constellation.LanFastLaneEnabled ? $"LAN · {_constellation.LanPeerCount}" : "LAN Off";
+        LanToggleLabel.Foreground = new SolidColorBrush(_constellation.LanFastLaneEnabled ? Color.FromArgb(0xFF, 0x00, 0xE6, 0x76) : Color.FromArgb(0xFF, 0xAA, 0xAA, 0xAA));
+
         var settings = SettingsService.Load();
         LoreenAllLabel.Text = (settings.LoreenVeilUnlocked && settings.LoreenVeilEnabled)
             ? "Veil Active (All)"
@@ -179,10 +194,13 @@ public sealed partial class ConstellationPanelControl : UserControl
         {
             TargetDirectorCard.Visibility = Visibility.Visible;
             TargetDirectorTitle.Text = $"DIRECT {target.DisplayName.ToUpperInvariant()}";
+            bool isCameraCapable = target.Platform is OrbitDevicePlatform.Ios or OrbitDevicePlatform.Android || target.Capabilities.CanCameraShutter;
+            ShutterRow.Visibility = isCameraCapable ? Visibility.Visible : Visibility.Collapsed;
         }
         else
         {
             TargetDirectorCard.Visibility = Visibility.Collapsed;
+            ShutterRow.Visibility = Visibility.Collapsed;
         }
 
         // Drops
@@ -362,6 +380,37 @@ public sealed partial class ConstellationPanelControl : UserControl
         if (sender is Button btn && btn.Tag is string op)
         {
             _ = _constellation.SendMediaAsync(op, _selectedTargetKey);
+        }
+    }
+
+    private void LanToggleBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_constellation == null) return;
+        _ = _constellation.SetLanFastLaneEnabledAsync(!_constellation.LanFastLaneEnabled);
+    }
+
+    private void BreatheSyncBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_constellation == null) return;
+        bool nextActive = string.IsNullOrWhiteSpace(_constellation.ActiveBreathingPhase);
+        _ = _constellation.SendSyncedBreathingAsync(nextActive);
+    }
+
+    private void StopBreathingBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_constellation == null) return;
+        _ = _constellation.SendSyncedBreathingAsync(false);
+    }
+
+    private void RemoteShutterBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_constellation == null || string.IsNullOrWhiteSpace(_selectedTargetKey)) return;
+        if (sender is Button btn && btn.Tag is string spec)
+        {
+            var parts = spec.Split(':');
+            string op = parts[0];
+            int delaySec = parts.Length > 1 && int.TryParse(parts[1], out int d) ? d : 0;
+            _ = _constellation.SendCameraShutterAsync(op, delaySec, _selectedTargetKey);
         }
     }
 

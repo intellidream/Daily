@@ -76,6 +76,16 @@
 	<string>DayOne visualizes your steps, heart rate, sleep architecture, and biometric vitals directly from HealthKit.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>DayOne records your daily hydration intake and wellness metrics to keep your health dashboard and Apple Health synchronized.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>DayOne uses the camera when you trigger or open the Orbit Constellation remote camera shutter.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>DayOne saves photos captured via the Orbit Constellation remote camera shutter to your Photo Library.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>DayOne uses the local network for optional Orbit Constellation LAN Fast Lane peer discovery when enabled.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_orbit-mesh._tcp</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

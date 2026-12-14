@@ -11,6 +11,7 @@ public struct DashboardView: View {
     @State private var showingCustomizeSheet = false
     @State private var showingBriefingSheet = false
     @State private var showingConstellationSheet = false
+    @ObservedObject private var constellation = OrbitConstellationService.shared
     
     private let forceSingleColumn: Bool
     private let onNavigateToWeather: () -> Void
@@ -135,6 +136,16 @@ public struct DashboardView: View {
                 case .weather: onNavigateToWeather()
                 default: break
                 }
+            }
+        }
+        .fullScreenCover(
+            isPresented: Binding(
+                get: { constellation.pendingCameraRequest != nil },
+                set: { if !$0 { constellation.clearPendingCameraRequest() } }
+            )
+        ) {
+            OrbitRemoteCameraView(request: constellation.pendingCameraRequest) {
+                constellation.clearPendingCameraRequest()
             }
         }
         .onChange(of: briefingService.isBriefingPresented) { _, presented in

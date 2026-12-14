@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -104,6 +107,7 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
     val globalVeilOn by repo.globalLoreenVeilOn.collectAsState()
     val ackPulse by repo.hapticAckPulse.collectAsState()
     val mutedDevices by repo.mutedDevices.collectAsState()
+    val breathingPhase by repo.activeBreathingPhase.collectAsState()
 
     var selectedTarget by remember { mutableStateOf<WearOrbitDeviceUi?>(null) }
     val scope = rememberCoroutineScope()
@@ -192,6 +196,25 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
                     Button(
                         onClick = {
                             SoundAndHapticFeedback.playClick(context, view)
+                            val next = breathingPhase == null
+                            scope.launch { repo.sendSyncedBreathing(active = next) }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            backgroundColor = if (breathingPhase != null) Color(0xFF00E5FF) else Color(0xFF1A2234),
+                            contentColor = if (breathingPhase != null) Color.Black else Color(0xFF00E5FF)
+                        ),
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Air,
+                            contentDescription = "Breathe",
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            SoundAndHapticFeedback.playClick(context, view)
                             repo.refreshNow()
                         },
                         colors = ButtonDefaults.buttonColors(
@@ -205,6 +228,22 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
                             contentDescription = "Refresh",
                             modifier = Modifier.size(15.dp)
                         )
+                    }
+                }
+            }
+
+            val phaseText = breathingPhase
+            if (phaseText != null) {
+                item {
+                    PillActionChip(
+                        icon = Icons.Filled.Air,
+                        label = "$phaseText · Stop",
+                        tint = Color(0xFF00E5FF),
+                        bgColor = Color(0x2800E5FF),
+                        modifier = Modifier.fillMaxWidth(0.92f)
+                    ) {
+                        SoundAndHapticFeedback.playClick(context, view)
+                        scope.launch { repo.sendSyncedBreathing(active = false) }
                     }
                 }
             }
@@ -536,6 +575,32 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
                                         ) {
                                             SoundAndHapticFeedback.playClick(context, view)
                                             scope.launch { repo.sendSlide("next", target.deviceKey) }
+                                        }
+                                    }
+                                }
+
+                                if (target.platform == "ios" || target.platform == "android") {
+                                    item {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.fillMaxWidth(0.92f)
+                                        ) {
+                                            PillActionChip(
+                                                icon = Icons.Filled.CameraAlt,
+                                                label = "Snap",
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendCameraShutter("snap", 0, target.deviceKey) }
+                                            }
+                                            PillActionChip(
+                                                icon = Icons.Filled.Timer,
+                                                label = "3s",
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendCameraShutter("snap", 3, target.deviceKey) }
+                                            }
                                         }
                                     }
                                 }

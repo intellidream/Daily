@@ -15,6 +15,7 @@ public struct WatchOrbitCapabilities: Codable, Hashable, Sendable {
     public var canFindRing: Bool = true
     public var canMedia: Bool = false
     public var canSlides: Bool = false
+    public var canCameraShutter: Bool = false
 
     enum CodingKeys: String, CodingKey {
         case canBeam = "can_beam"
@@ -26,6 +27,7 @@ public struct WatchOrbitCapabilities: Codable, Hashable, Sendable {
         case canFindRing = "can_find_ring"
         case canMedia = "can_media"
         case canSlides = "can_slides"
+        case canCameraShutter = "can_camera_shutter"
     }
 
     public init() {}
@@ -41,6 +43,7 @@ public struct WatchOrbitCapabilities: Codable, Hashable, Sendable {
         canFindRing = try c.decodeIfPresent(Bool.self, forKey: .canFindRing) ?? true
         canMedia = try c.decodeIfPresent(Bool.self, forKey: .canMedia) ?? false
         canSlides = try c.decodeIfPresent(Bool.self, forKey: .canSlides) ?? false
+        canCameraShutter = try c.decodeIfPresent(Bool.self, forKey: .canCameraShutter) ?? false
     }
 }
 
@@ -200,6 +203,7 @@ public final class WatchConstellationStore: ObservableObject {
     @Published public var globalLoreenVeilOn: Bool = false
     @Published public private(set) var mutedDevices: Set<String> = []
     @Published public private(set) var activeRingSource: String? = nil
+    @Published public private(set) var activeBreathingPhase: String? = nil
 
     private let deviceKeyDefaultsKey = "watch_orbit_device_key_v1"
     private let fleetCacheDefaultsKey = "watch_orbit_fleet_cache_v1"
@@ -209,6 +213,7 @@ public final class WatchConstellationStore: ObservableObject {
     private var pollingTask: Task<Void, Never>?
     private var idleDisconnectTask: Task<Void, Never>?
     private var ringTask: Task<Void, Never>?
+    private var breathingTask: Task<Void, Never>?
     private var isConnecting: Bool = false
     private var lastUpsertDate: Date = .distantPast
     private var dbRecords: [WatchOrbitDeviceRecord] = []
@@ -681,6 +686,87 @@ public final class WatchConstellationStore: ObservableObject {
         let ok = await sendBroadcast(cmd)
         if ok {
             statusBanner = "Lock sent ✓"
+        } else {
+            WKInterfaceDevice.current().play(.failure)
+        }
+    }
+
+    public func sendSyncedBreathing(active: Bool, durationSec: Int = 64) async {
+        resetIdleDisconnectTimer()
+        if active {
+            startLocalBreathingCadence(durationSec: durationSec)
+        } else {
+            stopLocalBreathing()
+        }
+        WKInterfaceDevice.current().play(.click)
+        statusBanner = active ? "Focus Breath (\(durationSec)s)..." : "Stopping Breath..."
+        let cmd = WatchOrbitCommand(
+            cmdId: UUID().uuidString.lowercased(),
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: "all",
+            action: "synced_breathing",
+            payload: [
+                "active": active ? "true" : "false",
+                "duration_sec": "\(durationSec)",
+                "label": "Orbit Focus Breath"
+            ],
+            issuedAtMs: Int64(Date().timeIntervalSince1970 * 1000),
+            ttlMs: 15_000
+        )
+        let ok = await sendBroadcast(cmd)
+        if ok {
+            statusBanner = active ? "Focus Breath synced ✓" : "Breath stopped ✓"
+        }
+    }
+
+    public func stopLocalBreathing() {
+        breathingTask?.cancel()
+        breathingTask = nil
+        activeBreathingPhase = nil
+    }
+
+    private func startLocalBreathingCadence(durationSec: Int) {
+        stopLocalBreathing()
+        let cycles = max(1, max(16, durationSec) / 16)
+        breathingTask = Task { @MainActor [weak self] in
+            let phases: [(String, WKHapticType)] = [
+                ("Inhale · 4s", .directionUp),
+                ("Hold · 4s", .click),
+                ("Exhale · 4s", .directionDown),
+                ("Hold · 4s", .click)
+            ]
+            for _ in 0..<cycles {
+                for (label, haptic) in phases {
+                    if Task.isCancelled { break }
+                    self?.activeBreathingPhase = label
+                    WKInterfaceDevice.current().play(haptic)
+                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                }
+            }
+            if !Task.isCancelled {
+                self?.activeBreathingPhase = nil
+            }
+        }
+    }
+
+    public func sendCameraShutter(op: String, delaySec: Int, targetKey: String) async {
+        resetIdleDisconnectTimer()
+        WKInterfaceDevice.current().play(.click)
+        statusBanner = "Shutter (\(op))..."
+        let cmd = WatchOrbitCommand(
+            cmdId: UUID().uuidString.lowercased(),
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetKey,
+            action: "camera_shutter",
+            payload: ["op": op, "delay_sec": "\(max(0, min(10, delaySec)))"],
+            issuedAtMs: Int64(Date().timeIntervalSince1970 * 1000),
+            ttlMs: 15_000
+        )
+        let ok = await sendBroadcast(cmd)
+        if ok {
+            statusBanner = "Shutter sent ✓"
         } else {
             WKInterfaceDevice.current().play(.failure)
         }

@@ -25,9 +25,14 @@
                     <TextBlock Text="Orbit Constellation" FontSize="14" FontWeight="Bold" Foreground="{ThemeResource AppFgColorBrush}"/>
                     <TextBlock x:Name="MeshStatusText" Text="Connecting to Mesh..." FontSize="11" Opacity="0.7" Foreground="{ThemeResource AppFgColorBrush}"/>
                 </StackPanel>
-                <Button Grid.Column="2" Click="RefreshBtn_Click" Background="#14FFFFFF" BorderThickness="0" CornerRadius="12" Padding="7,5" ToolTipService.ToolTip="Refresh Fleet &amp; Drops">
-                    <FontIcon Glyph="&#xE72C;" FontFamily="Segoe Fluent Icons" FontSize="11" Foreground="#FF00E5FF"/>
-                </Button>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5">
+                    <Button x:Name="LanToggleBtn" Click="LanToggleBtn_Click" Background="#14FFFFFF" BorderThickness="0" CornerRadius="12" Padding="8,5" ToolTipService.ToolTip="Toggle opt-in LAN Fast Lane">
+                        <TextBlock x:Name="LanToggleLabel" Text="LAN Off" FontSize="10.5" FontWeight="Bold" Foreground="#FFAAAAAA"/>
+                    </Button>
+                    <Button Click="RefreshBtn_Click" Background="#14FFFFFF" BorderThickness="0" CornerRadius="12" Padding="7,5" ToolTipService.ToolTip="Refresh Fleet &amp; Drops">
+                        <FontIcon Glyph="&#xE72C;" FontFamily="Segoe Fluent Icons" FontSize="11" Foreground="#FF00E5FF"/>
+                    </Button>
+                </StackPanel>
             </Grid>
 
             <!-- Inline Feedback Banner -->
@@ -44,6 +49,18 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="FindRingBannerText" Grid.Column="0" Text="" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" Foreground="White"/>
                     <Button Grid.Column="1" Click="StopFindRingBtn_Click" Content="Stop" Background="#FFFF9F0A" Foreground="Black" FontSize="10.5" FontWeight="Bold" Padding="9,3" CornerRadius="10"/>
+                </Grid>
+            </Border>
+
+            <!-- Synced Breathing Phase Banner -->
+            <Border x:Name="BreathingBanner" Visibility="Collapsed" Background="#2400E5FF" BorderBrush="#6600E5FF" BorderThickness="1" CornerRadius="10" Padding="10,6">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="BreathingBannerText" Grid.Column="0" Text="" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" Foreground="#FF00E5FF"/>
+                    <Button Grid.Column="1" Click="StopBreathingBtn_Click" Content="Stop" Background="#FF00E5FF" Foreground="Black" FontSize="10.5" FontWeight="Bold" Padding="9,3" CornerRadius="10"/>
                 </Grid>
             </Border>
 
@@ -66,6 +83,9 @@
                         <FontIcon Glyph="&#xE724;" FontFamily="Segoe Fluent Icons" FontSize="11" Foreground="#FF60A5FA"/>
                         <TextBlock Text="Beam Tab" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource AppFgColorBrush}"/>
                     </StackPanel>
+                </Button>
+                <Button x:Name="BreatheSyncBtn" Click="BreatheSyncBtn_Click" Background="#1E00E5FF" BorderBrush="#4400E5FF" BorderThickness="1" CornerRadius="14" Padding="9,5">
+                    <TextBlock x:Name="BreatheSyncLabel" Text="Breathe" FontSize="11" FontWeight="SemiBold" Foreground="#FF00E5FF"/>
                 </Button>
             </StackPanel>
 
@@ -94,6 +114,12 @@
                         <Button Tag="previous" Click="RemoteMediaBtn_Click" Content="⏮" FontSize="11" Padding="7,4" CornerRadius="10"/>
                         <Button Tag="play_pause" Click="RemoteMediaBtn_Click" Content="⏯" FontSize="11" Padding="7,4" CornerRadius="10"/>
                         <Button Tag="next" Click="RemoteMediaBtn_Click" Content="⏭" FontSize="11" Padding="7,4" CornerRadius="10"/>
+                    </StackPanel>
+                    <StackPanel x:Name="ShutterRow" Visibility="Collapsed" Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="Shutter:" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Opacity="0.7" Foreground="{ThemeResource AppFgColorBrush}"/>
+                        <Button Tag="snap:0" Click="RemoteShutterBtn_Click" Content="Snap" FontSize="11" Padding="8,4" CornerRadius="10"/>
+                        <Button Tag="snap:3" Click="RemoteShutterBtn_Click" Content="3s Timer" FontSize="11" Padding="8,4" CornerRadius="10"/>
+                        <Button Tag="flip:0" Click="RemoteShutterBtn_Click" Content="Flip" FontSize="11" Padding="8,4" CornerRadius="10"/>
                     </StackPanel>
                 </StackPanel>
             </Border>

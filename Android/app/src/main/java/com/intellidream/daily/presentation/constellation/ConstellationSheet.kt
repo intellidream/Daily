@@ -26,17 +26,22 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.LaptopMac
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PhoneIphone
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Watch
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -92,6 +97,11 @@ fun ConstellationSheet(
     val isConnected by constellationService.isConnected.collectAsStateWithLifecycle()
     val lastAckToast by constellationService.lastAckToast.collectAsStateWithLifecycle()
     val lastStatusIsError by constellationService.lastStatusIsError.collectAsStateWithLifecycle()
+    val activeBreathing by constellationService.activeBreathingSession.collectAsStateWithLifecycle()
+    val aiOffloadResult by constellationService.lastAiOffloadResult.collectAsStateWithLifecycle()
+    val isAiOffloadPending by constellationService.isAiOffloadPending.collectAsStateWithLifecycle()
+    val lanEnabled by constellationService.lanFastLaneEnabled.collectAsStateWithLifecycle()
+    val lanPeerCount by constellationService.lanPeerCount.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -99,6 +109,8 @@ fun ConstellationSheet(
 
     var selectedTargetKey by remember { mutableStateOf<String?>(null) }
     var quickDropText by remember { mutableStateOf("") }
+    var aiPromptText by remember { mutableStateOf("") }
+    var showLocalCamera by remember { mutableStateOf(false) }
     val selectedTarget = remember(devices, selectedTargetKey) {
         devices.firstOrNull { it.deviceKey == selectedTargetKey && !it.isLocalDevice }
     }
@@ -280,6 +292,75 @@ fun ConstellationSheet(
                         }
                     }
                 }
+
+                ActionChip(
+                    icon = Icons.Rounded.SelfImprovement,
+                    label = if (activeBreathing != null) "Stop Breath" else "Breathe Sync",
+                    accent = if (activeBreathing != null) Color(0xFFFF9F0A) else ThemeColors.accentCyan,
+                    highlighted = activeBreathing != null
+                ) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    scope.launch { constellationService.sendSyncedBreathing(active = activeBreathing == null) }
+                }
+
+                ActionChip(
+                    icon = Icons.Rounded.Lan,
+                    label = if (lanEnabled) "LAN · $lanPeerCount" else "LAN Off",
+                    accent = if (lanEnabled) Color(0xFF00E676) else Color.White.copy(alpha = 0.7f),
+                    highlighted = lanEnabled
+                ) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    scope.launch { constellationService.setLanFastLaneEnabled(!lanEnabled) }
+                }
+
+                ActionChip(
+                    icon = Icons.Rounded.CameraAlt,
+                    label = "Camera",
+                    accent = Color.White,
+                    highlighted = false
+                ) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    showLocalCamera = true
+                }
+            }
+
+            if (aiOffloadResult != null) {
+                val res = aiOffloadResult!!
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF9C27B0).copy(alpha = 0.16f))
+                        .border(1.dp, Color(0xFFCE93D8).copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Rounded.Memory, contentDescription = null, tint = Color(0xFFCE93D8), modifier = Modifier.size(15.dp))
+                        Text(
+                            text = "${res.sourceDeviceName} · ${res.engine}" + if (res.latencyMs > 0) " (${res.latencyMs}ms)" else "",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "Copy",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ThemeColors.accentCyan,
+                            modifier = Modifier.clickable {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("Orbit AI", res.text))
+                                constellationService.reportLocalNotice("Copied AI response")
+                            }
+                        )
+                        IconButton(onClick = { constellationService.clearAiOffloadResult() }, modifier = Modifier.size(20.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(13.dp))
+                        }
+                    }
+                    Text(text = res.text, fontSize = 12.sp, color = Color.White.copy(alpha = 0.92f))
+                }
             }
 
             if (isFoldable) {
@@ -320,6 +401,27 @@ fun ConstellationSheet(
                             onLock = { key ->
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 scope.launch { constellationService.sendLockDevice(key) }
+                            },
+                            onShutter = { key, op, delaySec ->
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                scope.launch { constellationService.sendCameraShutter(op, delaySec, key) }
+                            },
+                            onAskAi = { key, prompt, mode ->
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                scope.launch { constellationService.sendAiOffload(prompt, mode, key) }
+                            },
+                            isAiPending = isAiOffloadPending,
+                            aiPromptText = aiPromptText,
+                            onAiPromptChange = { aiPromptText = it },
+                            onSummarizeClipboardAi = { key ->
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                                if (clip.isEmpty()) {
+                                    constellationService.reportLocalNotice("Clipboard is empty", isError = true)
+                                } else {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    scope.launch { constellationService.sendAiOffload("Summarize concisely:\n$clip", "summarize", key) }
+                                }
                             }
                         )
                         if (drops.isNotEmpty()) {
@@ -359,6 +461,27 @@ fun ConstellationSheet(
                         onLock = { key ->
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             scope.launch { constellationService.sendLockDevice(key) }
+                        },
+                        onShutter = { key, op, delaySec ->
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            scope.launch { constellationService.sendCameraShutter(op, delaySec, key) }
+                        },
+                        onAskAi = { key, prompt, mode ->
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            scope.launch { constellationService.sendAiOffload(prompt, mode, key) }
+                        },
+                        isAiPending = isAiOffloadPending,
+                        aiPromptText = aiPromptText,
+                        onAiPromptChange = { aiPromptText = it },
+                        onSummarizeClipboardAi = { key ->
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                            if (clip.isEmpty()) {
+                                constellationService.reportLocalNotice("Clipboard is empty", isError = true)
+                            } else {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                scope.launch { constellationService.sendAiOffload("Summarize concisely:\n$clip", "summarize", key) }
+                            }
                         }
                     )
                 }
@@ -415,6 +538,14 @@ fun ConstellationSheet(
             }
             Spacer(modifier = Modifier.height(8.dp))
         }
+    }
+
+    if (showLocalCamera) {
+        OrbitRemoteCameraDialog(
+            request = null,
+            constellationService = constellationService,
+            onDismiss = { showLocalCamera = false }
+        )
     }
 }
 
@@ -578,7 +709,13 @@ private fun TargetDeckSection(
     onVolume: (String, Int?, String?) -> Unit,
     onMedia: (String, String) -> Unit,
     onSlide: (String, String) -> Unit,
-    onLock: (String) -> Unit
+    onLock: (String) -> Unit,
+    onShutter: (String, String, Int) -> Unit,
+    onAskAi: (String, String, String) -> Unit,
+    isAiPending: Boolean,
+    aiPromptText: String,
+    onAiPromptChange: (String) -> Unit,
+    onSummarizeClipboardAi: (String) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -674,6 +811,71 @@ private fun TargetDeckSection(
                                 .padding(horizontal = 10.dp, vertical = 7.dp)
                         ) {
                             Text("Lock PC", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF453A))
+                        }
+                    }
+                }
+            }
+
+            if (target.platform == OrbitDevicePlatform.IOS || target.platform == OrbitDevicePlatform.ANDROID || target.capabilities.canCameraShutter) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Shutter:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.65f))
+                    RemoteDeckChip("Snap") { onShutter(target.deviceKey, "snap", 0) }
+                    RemoteDeckChip("Timer 3s") { onShutter(target.deviceKey, "snap", 3) }
+                    RemoteDeckChip("Flip") { onShutter(target.deviceKey, "flip", 0) }
+                }
+            }
+
+            if (target.platform == OrbitDevicePlatform.WINDOWS || target.capabilities.canAiOffload) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF9C27B0).copy(alpha = 0.14f))
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Memory, contentDescription = null, tint = Color(0xFFCE93D8), modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text("Ask Win11 AI (NPU)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
+                        if (isAiPending) {
+                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Color(0xFFCE93D8))
+                        } else {
+                            RemoteDeckChip("Summarize Clip") { onSummarizeClipboardAi(target.deviceKey) }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = aiPromptText,
+                            onValueChange = onAiPromptChange,
+                            placeholder = { Text("Prompt Phi-Silica NPU...", fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f)) },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                focusedBorderColor = Color(0xFFCE93D8),
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.2f)
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        RemoteDeckChip("Ask") {
+                            val p = aiPromptText
+                            onAiPromptChange("")
+                            onAskAi(target.deviceKey, p, "brief")
                         }
                     }
                 }

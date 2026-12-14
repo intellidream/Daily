@@ -8,6 +8,7 @@ public struct ConstellationPopoverView: View {
 
     @State private var selectedTargetKey: String? = nil
     @State private var quickDropText: String = ""
+    @State private var aiPromptText: String = ""
     @State private var beamableTab: (url: String, title: String)? = nil
     @State private var recentActionBadge: String? = nil
 
@@ -25,6 +26,9 @@ public struct ConstellationPopoverView: View {
             }
             targetIndicatorBar
             globalContinuityBar
+            if let aiResult = constellation.lastAiOffloadResult {
+                aiResultCard(aiResult)
+            }
             fleetListSection
             if !constellation.incomingDrops.isEmpty {
                 incomingDropsSection
@@ -129,6 +133,26 @@ public struct ConstellationPopoverView: View {
             }
 
             Spacer()
+
+            Button {
+                NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+                let next = !constellation.lanFastLaneEnabled
+                Task { await constellation.setLanFastLaneEnabled(next) }
+            } label: {
+                let lanOn = constellation.lanFastLaneEnabled
+                HStack(spacing: 4) {
+                    Image(systemName: lanOn ? "bolt.horizontal.fill" : "bolt.horizontal")
+                        .font(.system(size: 10, weight: .bold))
+                    Text(lanOn ? "LAN · \(constellation.lanPeerCount)" : "LAN Off")
+                        .font(.system(size: 10, weight: .bold))
+                }
+                .foregroundColor(lanOn ? Color.green : .white.opacity(0.65))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background((lanOn ? Color.green : Color.white).opacity(lanOn ? 0.16 : 0.08), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .help("Toggle opt-in LAN Fast Lane (_orbit-mesh._tcp) for zero cloud egress")
 
             Button {
                 NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
@@ -426,6 +450,86 @@ public struct ConstellationPopoverView: View {
                             }
                         }
                     }
+
+                    if device.platform == .ios || device.platform == .android || device.capabilities.canCameraShutter {
+                        HStack(spacing: 5) {
+                            Label("Shutter", systemImage: "camera.fill")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(.white.opacity(0.72))
+                            remoteActionChip("Snap") {
+                                Task { await constellation.sendCameraShutter(op: "snap", delaySec: 0, targetDeviceKey: device.deviceKey) }
+                            }
+                            remoteActionChip("3s") {
+                                Task { await constellation.sendCameraShutter(op: "snap", delaySec: 3, targetDeviceKey: device.deviceKey) }
+                            }
+                            remoteActionChip("Flip") {
+                                Task { await constellation.sendCameraShutter(op: "flip", delaySec: 0, targetDeviceKey: device.deviceKey) }
+                            }
+                            Spacer()
+                        }
+                    }
+
+                    if device.platform == .windows || device.capabilities.canAiOffload {
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(spacing: 5) {
+                                Image(systemName: "cpu")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(.purple)
+                                Text("Ask Win11 AI (NPU)")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(.white.opacity(0.82))
+                                Spacer()
+                                if constellation.isAiOffloadPending {
+                                    ProgressView()
+                                        .controlSize(.mini)
+                                } else {
+                                    remoteActionChip("Summarize Clip") {
+                                        let clip = (NSPasteboard.general.string(forType: .string) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                                        guard !clip.isEmpty else {
+                                            constellation.reportLocalNotice("Clipboard is empty", isError: true)
+                                            return
+                                        }
+                                        Task {
+                                            await constellation.sendAiOffload(
+                                                prompt: "Summarize concisely:\n\(clip)",
+                                                mode: "summarize",
+                                                targetDeviceKey: device.deviceKey
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            HStack(spacing: 5) {
+                                TextField("Prompt Windows 11 Phi-Silica...", text: $aiPromptText)
+                                    .textFieldStyle(.plain)
+                                    .font(.system(size: 11))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 5)
+                                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                                    .onSubmit {
+                                        let q = aiPromptText
+                                        aiPromptText = ""
+                                        Task { await constellation.sendAiOffload(prompt: q, mode: "brief", targetDeviceKey: device.deviceKey) }
+                                    }
+
+                                Button("Ask") {
+                                    let q = aiPromptText
+                                    aiPromptText = ""
+                                    NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+                                    Task { await constellation.sendAiOffload(prompt: q, mode: "brief", targetDeviceKey: device.deviceKey) }
+                                }
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 5)
+                                .background(Color.purple.opacity(0.35), in: Capsule())
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(7)
+                        .background(Color.purple.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
+                    }
                 }
                 .padding(.top, 2)
             }
@@ -476,6 +580,53 @@ public struct ConstellationPopoverView: View {
                 .background(Color.white.opacity(0.10), in: Capsule())
         }
         .buttonStyle(.plain)
+    }
+
+    private func aiResultCard(_ res: OrbitAiOffloadResult) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Image(systemName: "cpu.fill")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(.purple)
+                Text("\(res.sourceDeviceName) · \(res.engine)")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(.white)
+                if res.latencyMs > 0 {
+                    Text("\(res.latencyMs)ms")
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundColor(.white.opacity(0.55))
+                }
+                Spacer()
+                Button("Copy") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(res.text, forType: .string)
+                    constellation.reportLocalNotice("Copied AI response")
+                }
+                .font(.system(size: 9.5, weight: .bold))
+                .foregroundColor(ThemeColors.accentCyan)
+                .buttonStyle(.plain)
+
+                Button {
+                    constellation.clearAiOffloadResult()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundColor(.white.opacity(0.55))
+                }
+                .buttonStyle(.plain)
+            }
+            ScrollView(.vertical, showsIndicators: true) {
+                Text(res.text)
+                    .font(.system(size: 11))
+                    .foregroundColor(.white.opacity(0.92))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+            }
+            .frame(maxHeight: 90)
+        }
+        .padding(9)
+        .background(Color.purple.opacity(0.16), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.purple.opacity(0.38), lineWidth: 1))
     }
 
     private var incomingDropsSection: some View {

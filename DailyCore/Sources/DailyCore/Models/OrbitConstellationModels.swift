@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CryptoKit)
+import CryptoKit
+#endif
 
 // MARK: - Notifications
 
@@ -60,6 +63,59 @@ public struct OrbitSyncedBreathingSession: Identifiable, Hashable, Sendable {
         self.label = label
         self.durationSec = durationSec
         self.startedAt = startedAt
+    }
+}
+
+public struct OrbitAiOffloadResult: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let requestCmdId: String
+    public let sourceDeviceName: String
+    public let engine: String
+    public let text: String
+    public let latencyMs: Int
+    public let receivedAt: Date
+
+    public init(
+        id: String = UUID().uuidString.lowercased(),
+        requestCmdId: String,
+        sourceDeviceName: String,
+        engine: String,
+        text: String,
+        latencyMs: Int = 0,
+        receivedAt: Date = Date()
+    ) {
+        self.id = id
+        self.requestCmdId = requestCmdId
+        self.sourceDeviceName = sourceDeviceName
+        self.engine = engine
+        self.text = text
+        self.latencyMs = latencyMs
+        self.receivedAt = receivedAt
+    }
+}
+
+public struct OrbitCameraShutterRequest: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let sourceDeviceKey: String
+    public let sourceDeviceName: String
+    public let op: String
+    public let delaySec: Int
+    public let receivedAt: Date
+
+    public init(
+        id: String = UUID().uuidString.lowercased(),
+        sourceDeviceKey: String,
+        sourceDeviceName: String,
+        op: String = "snap",
+        delaySec: Int = 0,
+        receivedAt: Date = Date()
+    ) {
+        self.id = id
+        self.sourceDeviceKey = sourceDeviceKey
+        self.sourceDeviceName = sourceDeviceName
+        self.op = op
+        self.delaySec = delaySec
+        self.receivedAt = receivedAt
     }
 }
 
@@ -144,6 +200,8 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
     public var canFindRing: Bool
     public var canMedia: Bool
     public var canSlides: Bool
+    public var canAiOffload: Bool
+    public var canCameraShutter: Bool
 
     enum CodingKeys: String, CodingKey {
         case canBeam = "can_beam"
@@ -155,6 +213,8 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
         case canFindRing = "can_find_ring"
         case canMedia = "can_media"
         case canSlides = "can_slides"
+        case canAiOffload = "can_ai_offload"
+        case canCameraShutter = "can_camera_shutter"
     }
 
     public init(
@@ -166,7 +226,9 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
         canLock: Bool = false,
         canFindRing: Bool = true,
         canMedia: Bool = false,
-        canSlides: Bool = false
+        canSlides: Bool = false,
+        canAiOffload: Bool = false,
+        canCameraShutter: Bool = false
     ) {
         self.canBeam = canBeam
         self.canClipboard = canClipboard
@@ -177,6 +239,8 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
         self.canFindRing = canFindRing
         self.canMedia = canMedia
         self.canSlides = canSlides
+        self.canAiOffload = canAiOffload
+        self.canCameraShutter = canCameraShutter
     }
 
     public init(from decoder: Decoder) throws {
@@ -190,6 +254,8 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
         canFindRing = try c.decodeIfPresent(Bool.self, forKey: .canFindRing) ?? true
         canMedia = try c.decodeIfPresent(Bool.self, forKey: .canMedia) ?? false
         canSlides = try c.decodeIfPresent(Bool.self, forKey: .canSlides) ?? false
+        canAiOffload = try c.decodeIfPresent(Bool.self, forKey: .canAiOffload) ?? false
+        canCameraShutter = try c.decodeIfPresent(Bool.self, forKey: .canCameraShutter) ?? false
     }
 }
 
@@ -492,6 +558,9 @@ public enum OrbitRemoteAction: String, Codable, Sendable {
     case lockDevice = "lock_device"
     case slideStep = "slide_step"
     case shortcutRun = "shortcut_run"
+    case aiOffloadRequest = "ai_offload_request"
+    case aiOffloadResult = "ai_offload_result"
+    case cameraShutter = "camera_shutter"
 }
 
 public struct OrbitRemoteCommand: Codable, Hashable, Sendable {
@@ -743,5 +812,28 @@ public enum OrbitConstellationEngine {
             }
             .sorted { $0.lastInteractionMs > $1.lastInteractionMs }
             .first
+    }
+
+    /// Computes a deterministic 32-char hex auth token for same-account LAN Fast Lane peers.
+    public static func computeLanAuthToken(userId: String) -> String {
+        let input = "\(userId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()):orbit-lan-v1"
+        #if canImport(CryptoKit)
+        let digest = SHA256.hash(data: Data(input.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined().prefix(32).description
+        #else
+        var hash: UInt64 = 14695981039346656037
+        for b in input.utf8 {
+            hash ^= UInt64(b)
+            hash &*= 1099511628211
+        }
+        return String(format: "%016llx%016llx", hash, ~hash)
+        #endif
+    }
+
+    /// Trims and caps an AI Offload prompt to 600 characters so Realtime/LAN payloads remain lean.
+    public static func sanitizeAiPrompt(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count > 600 else { return trimmed }
+        return String(trimmed.prefix(600))
     }
 }

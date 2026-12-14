@@ -5,6 +5,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import com.google.firebase.messaging.FirebaseMessaging
 import com.intellidream.daily.database.PrismRepository
 import com.intellidream.daily.database.SettingsRepository
@@ -15,7 +18,10 @@ import com.intellidream.daily.model.OrbitHandoffContext
 import com.intellidream.daily.network.OrbitConstellationService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class AndroidPresenceMonitor(
@@ -26,6 +32,7 @@ class AndroidPresenceMonitor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var isConfigured = false
+    private var breathingJob: Job? = null
 
     fun configureIfNeeded(isFoldable: Boolean = false) {
         if (isConfigured) return
@@ -65,6 +72,38 @@ class AndroidPresenceMonitor(
         }
         constellationService.onMediaCommand = { op ->
             OrbitSystemRemoteController.handleMedia(context, op)
+        }
+
+        scope.launch {
+            constellationService.activeBreathingSession.collect { session ->
+                breathingJob?.cancel()
+                breathingJob = null
+                if (session != null) {
+                    val cycles = (session.durationSec.coerceAtLeast(16)) / 16
+                    breathingJob = scope.launch {
+                        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+                        } else {
+                            @Suppress("DEPRECATION")
+                            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                        }
+                        repeat(cycles.coerceAtLeast(1)) {
+                            if (!isActive) return@launch
+                            vibrator?.vibrate(VibrationEffect.createOneShot(180, 140))
+                            delay(4000L)
+                            if (!isActive) return@launch
+                            vibrator?.vibrate(VibrationEffect.createOneShot(60, 80))
+                            delay(4000L)
+                            if (!isActive) return@launch
+                            vibrator?.vibrate(VibrationEffect.createOneShot(260, 190))
+                            delay(4000L)
+                            if (!isActive) return@launch
+                            vibrator?.vibrate(VibrationEffect.createOneShot(60, 80))
+                            delay(4000L)
+                        }
+                    }
+                }
+            }
         }
 
         runCatching {

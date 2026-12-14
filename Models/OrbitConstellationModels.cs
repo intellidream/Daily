@@ -174,6 +174,12 @@ public sealed class OrbitDeviceCapabilities
 
     [JsonProperty("can_slides")]
     public bool CanSlides { get; set; }
+
+    [JsonProperty("can_ai_offload")]
+    public bool CanAiOffload { get; set; }
+
+    [JsonProperty("can_camera_shutter")]
+    public bool CanCameraShutter { get; set; }
 }
 
 public sealed class OrbitHandoffContext
@@ -485,5 +491,12 @@ public static class OrbitConstellationEngine
                         && !string.IsNullOrWhiteSpace(d.Handoff.Title))
             .OrderByDescending(d => d.LastInteractionMs)
             .FirstOrDefault();
+    }
+
+    public static string ComputeLanAuthToken(string userId)
+    {
+        string input = $"{(userId ?? string.Empty).Trim().ToLowerInvariant()}:orbit-lan-v1";
+        byte[] hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(input));
+        return Convert.ToHexString(hash).ToLowerInvariant()[..32];
     }
 }
