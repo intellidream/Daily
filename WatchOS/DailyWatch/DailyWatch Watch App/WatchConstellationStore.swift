@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import Combine
+import Supabase
 import WatchKit
 
 // MARK: - Canonical Wire & UI Models
@@ -51,6 +52,19 @@ public struct WatchOrbitHandoff: Codable, Hashable, Sendable {
     public var type: String
     public var title: String
     public var url: String?
+
+    public init(type: String = "prism_tab", title: String = "", url: String? = nil) {
+        self.type = type
+        self.title = title
+        self.url = url
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        type = try c.decodeIfPresent(String.self, forKey: .type) ?? "prism_tab"
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        url = try c.decodeIfPresent(String.self, forKey: .url)
+    }
 }
 
 public struct WatchOrbitPresencePayload: Codable, Hashable, Sendable {
@@ -80,6 +94,62 @@ public struct WatchOrbitPresencePayload: Codable, Hashable, Sendable {
         case loreenVeil = "loreen_veil"
         case lastInteractionMs = "last_interaction_ms"
         case capabilities
+    }
+
+    public init(
+        deviceKey: String,
+        displayName: String = "Orbit Device",
+        platform: String = "ios",
+        formFactor: String = "phone",
+        state: String = "active",
+        batteryPct: Int? = nil,
+        batteryState: String = "unknown",
+        activeModule: String? = nil,
+        handoff: WatchOrbitHandoff? = nil,
+        loreenVeil: Bool = false,
+        lastInteractionMs: Int64 = 0,
+        capabilities: WatchOrbitCapabilities = WatchOrbitCapabilities()
+    ) {
+        self.deviceKey = deviceKey
+        self.displayName = displayName
+        self.platform = platform
+        self.formFactor = formFactor
+        self.state = state
+        self.batteryPct = batteryPct
+        self.batteryState = batteryState
+        self.activeModule = activeModule
+        self.handoff = handoff
+        self.loreenVeil = loreenVeil
+        self.lastInteractionMs = lastInteractionMs
+        self.capabilities = capabilities
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        deviceKey = try c.decodeIfPresent(String.self, forKey: .deviceKey) ?? ""
+        displayName = try c.decodeIfPresent(String.self, forKey: .displayName) ?? "Orbit Device"
+        platform = try c.decodeIfPresent(String.self, forKey: .platform) ?? "ios"
+        formFactor = try c.decodeIfPresent(String.self, forKey: .formFactor) ?? "phone"
+        state = try c.decodeIfPresent(String.self, forKey: .state) ?? "active"
+        if let pct = try? c.decodeIfPresent(Int.self, forKey: .batteryPct) {
+            batteryPct = pct
+        } else if let pctD = try? c.decodeIfPresent(Double.self, forKey: .batteryPct) {
+            batteryPct = Int(pctD.rounded())
+        } else {
+            batteryPct = nil
+        }
+        batteryState = try c.decodeIfPresent(String.self, forKey: .batteryState) ?? "unknown"
+        activeModule = try c.decodeIfPresent(String.self, forKey: .activeModule)
+        handoff = try? c.decodeIfPresent(WatchOrbitHandoff.self, forKey: .handoff)
+        loreenVeil = (try? c.decodeIfPresent(Bool.self, forKey: .loreenVeil)) ?? false
+        if let ms = try? c.decodeIfPresent(Int64.self, forKey: .lastInteractionMs) {
+            lastInteractionMs = ms
+        } else if let msD = try? c.decodeIfPresent(Double.self, forKey: .lastInteractionMs) {
+            lastInteractionMs = Int64(msD)
+        } else {
+            lastInteractionMs = 0
+        }
+        capabilities = (try? c.decodeIfPresent(WatchOrbitCapabilities.self, forKey: .capabilities)) ?? WatchOrbitCapabilities()
     }
 }
 
@@ -211,12 +281,20 @@ public final class WatchConstellationStore: ObservableObject {
     private let localDisplayName: String = "Apple Watch"
 
     private var pollingTask: Task<Void, Never>?
+    private var realtimeConnectTask: Task<Void, Never>?
+    private var realtimeChannel: RealtimeChannelV2?
+    private var channelTasks: [Task<Void, Never>] = []
     private var idleDisconnectTask: Task<Void, Never>?
     private var ringTask: Task<Void, Never>?
     private var breathingTask: Task<Void, Never>?
     private var isConnecting: Bool = false
     private var lastUpsertDate: Date = .distantPast
     private var dbRecords: [WatchOrbitDeviceRecord] = []
+    private var livePresences: [String: WatchOrbitPresencePayload] = [:]
+    private var hasLivePresenceSnapshot: Bool = false
+    private var loreenVeilOverrides: [String: Bool] = [:]
+    private var processedCmdOrder: [String] = []
+    private var processedCmdSet: Set<String> = []
 
     private let httpSession: URLSession = {
         let cfg = URLSessionConfiguration.default
@@ -382,29 +460,112 @@ public final class WatchConstellationStore: ObservableObject {
             return
         }
 
+        if let ch = realtimeChannel, isConnected {
+            try? await ch.track(buildPresencePayload())
+            _ = await fetchDurableFleet(userIdOverride: userId)
+            return
+        }
+
         isConnecting = true
         defer { isConnecting = false }
 
         async let fleetTask: Bool = fetchDurableFleet(userIdOverride: userId)
         async let upsertTask: Void = upsertWatchRecord(userId: userId, force: false)
         let (fetched, _) = await (fleetTask, upsertTask)
-        isConnected = fetched
+        isConnected = fetched || realtimeChannel != nil
         if fetched && (statusBanner?.hasPrefix("Mesh offline:") == true || statusBanner == "Sign in to link Mesh") {
             statusBanner = nil
         }
 
         startActivePolling(userId: userId)
+        realtimeConnectTask?.cancel()
+        realtimeConnectTask = Task { [weak self] in
+            await self?.startRealtimePresence(userId: userId)
+        }
+    }
+
+    private func startRealtimePresence(userId: String) async {
+        guard let client = WatchSessionManager.shared.supabaseClient,
+              let token = resolvedAccessToken(), !token.isEmpty else {
+            return
+        }
+
+        await teardownRealtimeChannel()
+
+        await client.realtimeV2.setAuth(token)
+        guard !Task.isCancelled else { return }
+
+        let key = localDeviceKey
+        let channel = client.channel("orbit_remote:\(userId)") { config in
+            config.presence.key = key
+        }
+
+        let presenceStream = channel.presenceChange()
+        let cmdStream = channel.broadcastStream(event: "cmd")
+        let ackStream = channel.broadcastStream(event: "ack")
+
+        let pTask = Task { @MainActor [weak self] in
+            for await action in presenceStream {
+                self?.handlePresenceAction(action)
+            }
+        }
+        let cTask = Task { @MainActor [weak self] in
+            for await raw in cmdStream {
+                await self?.handleIncomingCommand(raw)
+            }
+        }
+        let aTask = Task { @MainActor [weak self] in
+            for await raw in ackStream {
+                self?.handleIncomingAck(raw)
+            }
+        }
+        channelTasks = [pTask, cTask, aTask]
+
+        do {
+            try await channel.subscribeWithError()
+            guard !Task.isCancelled else {
+                for t in channelTasks { t.cancel() }
+                channelTasks.removeAll()
+                await client.removeChannel(channel)
+                return
+            }
+            realtimeChannel = channel
+            isConnected = true
+            hasLivePresenceSnapshot = true
+            if statusBanner?.hasPrefix("Mesh offline:") == true || statusBanner == "Sign in to link Mesh" {
+                statusBanner = nil
+            }
+            let payload = buildPresencePayload()
+            livePresences[localDeviceKey] = payload
+            rebuildDevices()
+            try? await channel.track(payload)
+        } catch {
+            await teardownRealtimeChannel()
+            hasLivePresenceSnapshot = false
+        }
+    }
+
+    private func teardownRealtimeChannel() async {
+        for t in channelTasks { t.cancel() }
+        channelTasks.removeAll()
+
+        if let ch = realtimeChannel, let client = WatchSessionManager.shared.supabaseClient {
+            await ch.untrack()
+            await client.removeChannel(ch)
+        }
+        realtimeChannel = nil
     }
 
     private func startActivePolling(userId: String) {
         pollingTask?.cancel()
         pollingTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 10_000_000_000)
-                guard !Task.isCancelled else { break }
                 guard let self else { break }
+                let intervalNs: UInt64 = self.hasLivePresenceSnapshot ? 20_000_000_000 : 10_000_000_000
+                try? await Task.sleep(nanoseconds: intervalNs)
+                guard !Task.isCancelled else { break }
                 let ok = await self.fetchDurableFleet(userIdOverride: userId)
-                self.isConnected = ok
+                self.isConnected = ok || self.realtimeChannel != nil
             }
         }
     }
@@ -412,6 +573,11 @@ public final class WatchConstellationStore: ObservableObject {
     public func disconnect() async {
         pollingTask?.cancel()
         pollingTask = nil
+        realtimeConnectTask?.cancel()
+        realtimeConnectTask = nil
+        await teardownRealtimeChannel()
+        hasLivePresenceSnapshot = false
+        livePresences.removeAll()
         isConnected = false
     }
 
@@ -421,6 +587,16 @@ public final class WatchConstellationStore: ObservableObject {
         resetIdleDisconnectTimer()
         globalLoreenVeilOn = enabled
         defaults.set(enabled, forKey: "loreen_veil_enabled")
+        for d in devices where !d.isLocal {
+            loreenVeilOverrides[d.deviceKey] = enabled
+        }
+        for key in Array(livePresences.keys) {
+            livePresences[key]?.loreenVeil = enabled
+        }
+        rebuildDevices()
+        if let ch = realtimeChannel {
+            try? await ch.track(buildPresencePayload())
+        }
         WKInterfaceDevice.current().play(.click)
         statusBanner = enabled ? "Veil → fleet..." : "Unveil → fleet..."
 
@@ -444,6 +620,9 @@ public final class WatchConstellationStore: ObservableObject {
 
     public func toggleLoreenVeilOnDevice(_ targetKey: String, enabled: Bool) async {
         resetIdleDisconnectTimer()
+        loreenVeilOverrides[targetKey] = enabled
+        livePresences[targetKey]?.loreenVeil = enabled
+        rebuildDevices()
         WKInterfaceDevice.current().play(.click)
         statusBanner = enabled ? "Enabling Veil..." : "Lifting Veil..."
         let cmd = WatchOrbitCommand(
@@ -460,6 +639,8 @@ public final class WatchConstellationStore: ObservableObject {
         if ok {
             statusBanner = enabled ? "Veil sent ✓" : "Unveil sent ✓"
         } else {
+            loreenVeilOverrides.removeValue(forKey: targetKey)
+            rebuildDevices()
             WKInterfaceDevice.current().play(.failure)
         }
     }
@@ -1058,59 +1239,182 @@ public final class WatchConstellationStore: ObservableObject {
         return isoFractionalFormatter.date(from: value) ?? isoBasicFormatter.date(from: value)
     }
 
+    private func handlePresenceAction(_ action: any PresenceAction) {
+        let joins = ((try? action.decodeJoins(as: WatchOrbitPresencePayload.self, ignoreOtherTypes: true)) ?? [])
+            .filter { !$0.deviceKey.isEmpty }
+        let leaves = ((try? action.decodeLeaves(as: WatchOrbitPresencePayload.self, ignoreOtherTypes: true)) ?? [])
+            .filter { !$0.deviceKey.isEmpty }
+
+        let joinedKeys = Set(joins.map(\.deviceKey))
+        for leave in leaves where leave.deviceKey != localDeviceKey && !joinedKeys.contains(leave.deviceKey) {
+            livePresences.removeValue(forKey: leave.deviceKey)
+        }
+        for join in joins {
+            livePresences[join.deviceKey] = join
+            loreenVeilOverrides.removeValue(forKey: join.deviceKey)
+        }
+        livePresences[localDeviceKey] = buildPresencePayload()
+        hasLivePresenceSnapshot = true
+        rebuildDevices()
+    }
+
+    private func handleIncomingAck(_ raw: JSONObject) {
+        let inner = (raw["cmd_id"] != nil && raw["device_key"] != nil) ? raw : (raw["payload"]?.objectValue ?? raw)
+        guard let data = try? JSONEncoder().encode(inner),
+              let ack = try? JSONDecoder().decode(WatchOrbitAck.self, from: data) else {
+            return
+        }
+        guard ack.deviceKey != localDeviceKey else { return }
+
+        if ack.ok {
+            let msg = ack.message.lowercased()
+            if msg.contains("unmuted") {
+                mutedDevices.remove(ack.deviceKey)
+            } else if msg.contains("muted") {
+                mutedDevices.insert(ack.deviceKey)
+            }
+            if msg.contains("unveiled") || msg.contains("veil lifted") {
+                loreenVeilOverrides[ack.deviceKey] = false
+                livePresences[ack.deviceKey]?.loreenVeil = false
+                rebuildDevices()
+            } else if msg.contains("veiled") || msg.contains("veil enabled") {
+                loreenVeilOverrides[ack.deviceKey] = true
+                livePresences[ack.deviceKey]?.loreenVeil = true
+                rebuildDevices()
+            }
+        }
+        statusBanner = "\(ack.deviceName): \(ack.message)"
+        WKInterfaceDevice.current().play(.click)
+    }
+
+    private func handleIncomingCommand(_ raw: JSONObject) async {
+        let inner = (raw["cmd_id"] != nil || raw["action"] != nil) ? raw : (raw["payload"]?.objectValue ?? raw)
+        guard let data = try? JSONEncoder().encode(inner),
+              let cmd = try? JSONDecoder().decode(WatchOrbitCommand.self, from: data) else {
+            return
+        }
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        guard cmd.sourceDeviceKey != localDeviceKey else { return }
+        guard cmd.targetDeviceKey == "all" || cmd.targetDeviceKey == localDeviceKey else { return }
+        guard !processedCmdSet.contains(cmd.cmdId), (nowMs - cmd.issuedAtMs) <= cmd.ttlMs else { return }
+
+        processedCmdSet.insert(cmd.cmdId)
+        processedCmdOrder.append(cmd.cmdId)
+        if processedCmdOrder.count > 50 {
+            let removed = processedCmdOrder.removeFirst()
+            processedCmdSet.remove(removed)
+        }
+
+        if cmd.action == "loreen_veil_set" {
+            let enabled = (cmd.payload["enabled"] ?? "false").lowercased() == "true"
+            globalLoreenVeilOn = enabled
+            defaults.set(enabled, forKey: "loreen_veil_enabled")
+            livePresences[localDeviceKey] = buildPresencePayload()
+            rebuildDevices()
+            if let ch = realtimeChannel {
+                try? await ch.track(buildPresencePayload())
+            }
+            await sendBroadcastAck(for: cmd, ok: true, message: enabled ? "Veiled" : "Unveiled")
+        } else if cmd.action == "find_ping" {
+            triggerWristRingAlert(sourceDeviceName: cmd.sourceDeviceName)
+            await sendBroadcastAck(for: cmd, ok: true, message: "Ringing Watch")
+        } else if cmd.action == "synced_breathing" {
+            let active = (cmd.payload["active"] ?? "false").lowercased() == "true"
+            if active {
+                let dur = Int(cmd.payload["duration_sec"] ?? "64") ?? 64
+                startLocalBreathingCadence(durationSec: dur)
+                statusBanner = "Breath: \(cmd.sourceDeviceName)"
+            } else {
+                stopLocalBreathing()
+            }
+            await sendBroadcastAck(for: cmd, ok: true, message: active ? "Breathing synced" : "Breathing stopped")
+        }
+    }
+
+    private func sendBroadcastAck(for cmd: WatchOrbitCommand, ok: Bool, message: String) async {
+        let ack = WatchOrbitAck(
+            cmdId: cmd.cmdId,
+            deviceKey: localDeviceKey,
+            deviceName: localDisplayName,
+            ok: ok,
+            message: message
+        )
+        if let ch = realtimeChannel {
+            try? await ch.broadcast(event: "ack", message: ack)
+        }
+    }
+
     private func rebuildDevices() {
         let now = Date()
-        var built: [WatchOrbitDevice] = []
-        var seenLocal = false
+        var merged: [String: WatchOrbitDevice] = [:]
 
         for r in dbRecords where r.isActive {
             let isLocal = r.deviceKey == localDeviceKey
-            if isLocal { seenLocal = true }
             let seenDate = Self.parseIsoDate(r.lastSeenAt)
             let isRecentlySeen = seenDate.map { now.timeIntervalSince($0) <= 600 } ?? false
-            let online = isLocal || (r.lastState != "offline" && isRecentlySeen)
+            let online = isLocal || (!hasLivePresenceSnapshot && r.lastState != "offline" && isRecentlySeen)
             let state = isLocal ? "active" : (online ? r.lastState : "offline")
-            built.append(
-                WatchOrbitDevice(
-                    deviceKey: r.deviceKey,
-                    displayName: r.displayName,
-                    platform: r.platform,
-                    state: state,
-                    batteryPct: r.lastBatteryPct,
-                    batteryState: r.lastBatteryState ?? "unknown",
-                    activeModule: r.lastActiveModule,
-                    handoffTitle: nil,
-                    loreenVeil: isLocal ? globalLoreenVeilOn : false,
-                    capabilities: r.capabilities ?? WatchOrbitCapabilities(),
-                    isLocal: isLocal,
-                    isOnline: online
-                )
+            merged[r.deviceKey] = WatchOrbitDevice(
+                deviceKey: r.deviceKey,
+                displayName: r.displayName,
+                platform: r.platform,
+                state: state,
+                batteryPct: r.lastBatteryPct,
+                batteryState: r.lastBatteryState ?? "unknown",
+                activeModule: r.lastActiveModule,
+                handoffTitle: nil,
+                loreenVeil: isLocal ? globalLoreenVeilOn : (loreenVeilOverrides[r.deviceKey] ?? false),
+                capabilities: r.capabilities ?? WatchOrbitCapabilities(),
+                isLocal: isLocal,
+                isOnline: online
             )
         }
 
-        if !seenLocal {
+        for (key, p) in livePresences {
+            let dk = p.deviceKey.isEmpty ? key : p.deviceKey
+            let isLocal = dk == localDeviceKey
+            let existing = merged[dk]
+            let online = isLocal || p.state != "offline"
+            let state = isLocal ? "active" : p.state
+            merged[dk] = WatchOrbitDevice(
+                deviceKey: dk,
+                displayName: p.displayName.isEmpty ? (existing?.displayName ?? "Orbit Device") : p.displayName,
+                platform: p.platform.isEmpty ? (existing?.platform ?? "ios") : p.platform,
+                state: state,
+                batteryPct: p.batteryPct ?? existing?.batteryPct,
+                batteryState: p.batteryState == "unknown" ? (existing?.batteryState ?? "unknown") : p.batteryState,
+                activeModule: p.activeModule ?? existing?.activeModule,
+                handoffTitle: p.handoff?.title,
+                loreenVeil: isLocal ? globalLoreenVeilOn : (loreenVeilOverrides[dk] ?? p.loreenVeil),
+                capabilities: p.capabilities,
+                isLocal: isLocal,
+                isOnline: online
+            )
+        }
+
+        if merged[localDeviceKey] == nil {
             let p = buildPresencePayload()
-            built.append(
-                WatchOrbitDevice(
-                    deviceKey: localDeviceKey,
-                    displayName: localDisplayName,
-                    platform: "watchos",
-                    state: "active",
-                    batteryPct: p.batteryPct,
-                    batteryState: p.batteryState,
-                    activeModule: "constellation",
-                    handoffTitle: nil,
-                    loreenVeil: globalLoreenVeilOn,
-                    capabilities: p.capabilities,
-                    isLocal: true,
-                    isOnline: true
-                )
+            merged[localDeviceKey] = WatchOrbitDevice(
+                deviceKey: localDeviceKey,
+                displayName: localDisplayName,
+                platform: "watchos",
+                state: "active",
+                batteryPct: p.batteryPct,
+                batteryState: p.batteryState,
+                activeModule: "constellation",
+                handoffTitle: nil,
+                loreenVeil: globalLoreenVeilOn,
+                capabilities: p.capabilities,
+                isLocal: true,
+                isOnline: true
             )
         }
 
-        let sorted = built.sorted { lhs, rhs in
+        let sorted = merged.values.sorted { lhs, rhs in
             if lhs.isLocal != rhs.isLocal { return lhs.isLocal }
             if lhs.isOnline != rhs.isOnline { return lhs.isOnline }
+            if lhs.state == "active" && rhs.state != "active" { return true }
+            if rhs.state == "active" && lhs.state != "active" { return false }
             return lhs.displayName < rhs.displayName
         }
         if devices != sorted {

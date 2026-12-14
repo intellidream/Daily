@@ -165,7 +165,7 @@ struct WatchConstellationView: View {
             store.onViewDisappear()
         }
         .sheet(item: $selectedTarget) { target in
-            WatchTargetControlSheet(target: target)
+            WatchTargetControlSheet(initialTarget: target)
         }
     }
 
@@ -190,8 +190,15 @@ struct WatchConstellationView: View {
 
             Spacer(minLength: 4)
 
+            if device.loreenVeil {
+                Image(systemName: "eye.slash.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(Color(hex: "#00E5FF"))
+            }
+
             if let bat = device.batteryPct {
-                Text("\(bat)%")
+                let batLabel = device.batteryState == "charging" ? "⚡\(bat)%" : "\(bat)%"
+                Text(batLabel)
                     .font(.system(size: 10.5, weight: .bold, design: .rounded))
                     .foregroundColor(bat <= 15 ? Color(hex: "#FF453A") : .white.opacity(0.75))
                     .lineLimit(1)
@@ -224,12 +231,16 @@ struct WatchConstellationView: View {
 }
 
 private struct WatchTargetControlSheet: View {
-    let target: WatchOrbitDevice
+    let initialTarget: WatchOrbitDevice
     @ObservedObject private var store = WatchConstellationStore.shared
     @State private var quickDropText: String = ""
     @State private var showQuickDropField: Bool = false
     @State private var crownVolume: Double = 50
     @State private var showCrownVolumeSheet: Bool = false
+
+    private var target: WatchOrbitDevice {
+        store.devices.first(where: { $0.deviceKey == initialTarget.deviceKey }) ?? initialTarget
+    }
 
     var body: some View {
         let isMuted = store.isMuted(target.deviceKey)
