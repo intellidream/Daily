@@ -7,6 +7,7 @@ struct WatchConstellationView: View {
     @State private var selectedTarget: WatchOrbitDevice? = nil
     @State private var quickDropText: String = ""
     @State private var crownVolume: Double = 50
+    @State private var crownVolumeMode: Bool = false
     @State private var crownDebounceTask: Task<Void, Never>? = nil
 
     var body: some View {
@@ -106,6 +107,13 @@ struct WatchConstellationView: View {
                             .foregroundColor(.cyan)
                             .lineLimit(1)
 
+                        if let status = store.statusBanner {
+                            Text(status)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundColor(.cyan)
+                                .lineLimit(2)
+                        }
+
                         Button {
                             Task { await store.sendFindPing(targetKey: target.deviceKey) }
                         } label: {
@@ -113,7 +121,7 @@ struct WatchConstellationView: View {
                                 .font(.system(size: 12, weight: .bold))
                                 .foregroundColor(.orange)
                                 .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
+                                .minimumScaleFactor(0.85)
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(.orange.opacity(0.22))
@@ -124,16 +132,14 @@ struct WatchConstellationView: View {
                             Label(target.loreenVeil ? "Lift Veil" : "Enable Veil", systemImage: target.loreenVeil ? "eye.fill" : "eye.slash")
                                 .font(.system(size: 12, weight: .semibold))
                                 .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
+                                .minimumScaleFactor(0.85)
                         }
 
-                        HStack(spacing: 6) {
-                            directorBtn("Prism", module: "prism", target: target)
-                            directorBtn("Cosmos", module: "cosmos", target: target)
-                        }
-                        HStack(spacing: 6) {
-                            directorBtn("TagDoS", module: "tagdos", target: target)
-                            directorBtn("Health", module: "health", target: target)
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                            directorBtn("Prism", icon: "safari.fill", module: "prism", target: target)
+                            directorBtn("Cosmos", icon: "moon.stars.fill", module: "cosmos", target: target)
+                            directorBtn("TagDoS", icon: "checklist", module: "tagdos", target: target)
+                            directorBtn("Health", icon: "heart.fill", module: "health", target: target)
                         }
 
                         TextField("Voice / Scribble Drop", text: $quickDropText)
@@ -146,71 +152,116 @@ struct WatchConstellationView: View {
 
                         Divider()
 
-                        VStack(spacing: 5) {
-                            Text("Crown Volume · \(Int(crownVolume))%")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundColor(.cyan)
+                        VStack(spacing: 6) {
+                            Button {
+                                crownVolumeMode.toggle()
+                                WKInterfaceDevice.current().play(.click)
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: crownVolumeMode ? "digitalcrown.arrow.clockwise.fill" : "speaker.wave.2.fill")
+                                    Text(crownVolumeMode ? "Crown Vol · \(Int(crownVolume))% (Active)" : "Crown Vol · \(Int(crownVolume))%")
+                                }
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundColor(crownVolumeMode ? .black : .cyan)
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 5)
+                                .padding(.horizontal, 8)
+                                .background(crownVolumeMode ? Color.cyan : Color.cyan.opacity(0.16), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .focusable(crownVolumeMode)
+                            .digitalCrownRotation(
+                                $crownVolume,
+                                from: 0,
+                                through: 100,
+                                by: 5,
+                                sensitivity: .medium,
+                                isContinuous: false,
+                                isHapticFeedbackEnabled: true
+                            )
+                            .onChange(of: crownVolume) { _, newVal in
+                                guard crownVolumeMode else { return }
+                                crownDebounceTask?.cancel()
+                                let targetKey = target.deviceKey
+                                let level = Int(newVal.rounded())
+                                crownDebounceTask = Task {
+                                    try? await Task.sleep(nanoseconds: 220_000_000)
+                                    guard !Task.isCancelled else { return }
+                                    await store.sendVolume(level: level, targetKey: targetKey)
+                                }
+                            }
+
                             HStack(spacing: 5) {
-                                Button("Vol -") {
+                                Button {
                                     crownVolume = max(0, crownVolume - 10)
                                     Task { await store.sendVolume(delta: -10, targetKey: target.deviceKey) }
+                                } label: {
+                                    Text("Vol -")
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.8)
                                 }
-                                .buttonStyle(.bordered)
-                                Button("Mute") {
+                                Button {
                                     Task { await store.sendVolume(muted: "toggle", targetKey: target.deviceKey) }
+                                } label: {
+                                    Text("Mute")
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.8)
                                 }
-                                .buttonStyle(.bordered)
-                                Button("Vol +") {
+                                Button {
                                     crownVolume = min(100, crownVolume + 10)
                                     Task { await store.sendVolume(delta: 10, targetKey: target.deviceKey) }
+                                } label: {
+                                    Text("Vol +")
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.8)
                                 }
-                                .buttonStyle(.bordered)
                             }
+                            .buttonStyle(.bordered)
                             .font(.system(size: 10.5, weight: .semibold))
-                            .lineLimit(1)
-                        }
-                        .focusable(true)
-                        .digitalCrownRotation(
-                            $crownVolume,
-                            from: 0,
-                            through: 100,
-                            by: 5,
-                            sensitivity: .medium,
-                            isContinuous: false,
-                            isHapticFeedbackEnabled: true
-                        )
-                        .onChange(of: crownVolume) { _, newVal in
-                            crownDebounceTask?.cancel()
-                            let targetKey = target.deviceKey
-                            let level = Int(newVal.rounded())
-                            crownDebounceTask = Task {
-                                try? await Task.sleep(nanoseconds: 220_000_000)
-                                guard !Task.isCancelled else { return }
-                                await store.sendVolume(level: level, targetKey: targetKey)
-                            }
                         }
 
                         HStack(spacing: 5) {
-                            Button("⏮") { Task { await store.sendMedia(op: "previous", targetKey: target.deviceKey) } }
-                            Button("⏯") { Task { await store.sendMedia(op: "play_pause", targetKey: target.deviceKey) } }
-                            Button("⏭") { Task { await store.sendMedia(op: "next", targetKey: target.deviceKey) } }
+                            Button { Task { await store.sendMedia(op: "previous", targetKey: target.deviceKey) } } label: {
+                                Image(systemName: "backward.fill")
+                            }
+                            Button { Task { await store.sendMedia(op: "play_pause", targetKey: target.deviceKey) } } label: {
+                                Image(systemName: "playpause.fill")
+                            }
+                            Button { Task { await store.sendMedia(op: "next", targetKey: target.deviceKey) } } label: {
+                                Image(systemName: "forward.fill")
+                            }
                         }
                         .buttonStyle(.bordered)
                         .font(.system(size: 12))
 
-                        HStack(spacing: 5) {
-                            Button("Slide ◀") { Task { await store.sendSlide(direction: "prev", targetKey: target.deviceKey) } }
+                        HStack(spacing: 6) {
+                            Button {
+                                Task { await store.sendSlide(direction: "prev", targetKey: target.deviceKey) }
+                            } label: {
+                                Label("Prev", systemImage: "chevron.left")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                    .frame(maxWidth: .infinity)
+                            }
+                            Button {
+                                Task { await store.sendSlide(direction: "next", targetKey: target.deviceKey) }
+                            } label: {
+                                HStack(spacing: 3) {
+                                    Text("Next")
+                                    Image(systemName: "chevron.right")
+                                }
+                                .font(.system(size: 10.5, weight: .semibold))
                                 .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                            Button("Slide ▶") { Task { await store.sendSlide(direction: "next", targetKey: target.deviceKey) } }
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
+                                .minimumScaleFactor(0.8)
+                                .frame(maxWidth: .infinity)
+                            }
                         }
                         .buttonStyle(.bordered)
-                        .font(.system(size: 10.5, weight: .semibold))
 
-                        if target.platform == "windows" {
+                        if target.platform == "windows" || target.capabilities.canLock {
                             Button {
                                 Task { await store.sendLockDevice(targetKey: target.deviceKey) }
                             } label: {
@@ -218,7 +269,7 @@ struct WatchConstellationView: View {
                                     .font(.system(size: 11.5, weight: .bold))
                                     .foregroundColor(.red)
                                     .lineLimit(1)
-                                    .fixedSize(horizontal: true, vertical: false)
+                                    .minimumScaleFactor(0.85)
                             }
                             .buttonStyle(.bordered)
                             .tint(.red.opacity(0.22))
@@ -226,19 +277,28 @@ struct WatchConstellationView: View {
                     }
                     .padding(.horizontal, 4)
                 }
+                .onDisappear {
+                    crownVolumeMode = false
+                    crownDebounceTask?.cancel()
+                }
             }
         }
     }
 
-    private func directorBtn(_ title: String, module: String, target: WatchOrbitDevice) -> some View {
+    private func directorBtn(_ title: String, icon: String, module: String, target: WatchOrbitDevice) -> some View {
         Button {
             Task { await store.sendScreenDirector(module: module, targetKey: target.deviceKey) }
         } label: {
-            Text(title)
-                .font(.system(size: 11, weight: .semibold))
+            Label(title, systemImage: icon)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundColor(.white)
                 .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
+                .minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 7)
+                .padding(.horizontal, 4)
+                .background(Color.white.opacity(0.12), in: Capsule())
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.plain)
     }
 }

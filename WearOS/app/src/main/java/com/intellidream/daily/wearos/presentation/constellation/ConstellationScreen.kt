@@ -15,18 +15,31 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LaptopMac
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PhoneIphone
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.VolumeDown
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Watch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -52,6 +65,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
+import androidx.wear.compose.foundation.HierarchicalFocusCoordinator
 import androidx.wear.compose.material.Button
 import androidx.wear.compose.material.ButtonDefaults
 import androidx.wear.compose.material.Icon
@@ -67,7 +82,7 @@ import com.intellidream.daily.wearos.data.WearOrbitDeviceUi
 import com.intellidream.daily.wearos.util.SoundAndHapticFeedback
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalHorologistApi::class)
+@OptIn(ExperimentalHorologistApi::class, ExperimentalWearFoundationApi::class)
 @Composable
 fun ConstellationScreen(isPageActive: Boolean = true) {
     val context = LocalContext.current
@@ -274,175 +289,261 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
     ) {
         if (target != null) {
             var rotaryVol by remember(target.deviceKey) { mutableIntStateOf(50) }
+            var crownVolMode by remember(target.deviceKey) { mutableStateOf(false) }
             val rotaryFocus = remember(target.deviceKey) { FocusRequester() }
-            LaunchedEffect(target.deviceKey) {
-                runCatching { rotaryFocus.requestFocus() }
+            val dialogColumnState = rememberResponsiveColumnState(
+                rotaryMode = ScalingLazyColumnState.RotaryMode.Scroll
+            )
+            LaunchedEffect(crownVolMode) {
+                if (crownVolMode) {
+                    runCatching { rotaryFocus.requestFocus() }
+                }
             }
-            Column(
+
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black)
-                    .focusRequester(rotaryFocus)
-                    .onRotaryScrollEvent { ev ->
-                        val step = if (ev.verticalScrollPixels > 0f) 5 else -5
-                        val next = (rotaryVol + step).coerceIn(0, 100)
-                        if (next != rotaryVol) {
-                            rotaryVol = next
-                            SoundAndHapticFeedback.playClick(context, view)
-                            scope.launch { repo.sendVolume(level = next, targetKey = target.deviceKey) }
-                        }
-                        true
-                    }
-                    .focusable()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp, vertical = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = target.displayName,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF00E5FF),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                HierarchicalFocusCoordinator(requiresFocus = { !crownVolMode }) {
+                    ScreenScaffold(scrollState = dialogColumnState) {
+                        ScalingLazyColumn(
+                            columnState = dialogColumnState,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            item {
+                                Text(
+                                    text = target.displayName,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF00E5FF),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
 
-                Button(
-                    onClick = {
-                        SoundAndHapticFeedback.playClick(context, view)
-                        scope.launch { repo.sendFindPing(target.deviceKey) }
-                        selectedTarget = null
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        backgroundColor = Color(0x33FF9F0A),
-                        contentColor = Color(0xFFFF9F0A)
-                    ),
-                    modifier = Modifier.fillMaxWidth(0.88f).height(34.dp)
-                ) {
-                    Text(
-                        text = "Ring Device",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
+                            if (statusBanner != null) {
+                                item {
+                                    Text(
+                                        text = statusBanner ?: "",
+                                        fontSize = 10.sp,
+                                        color = Color(0xFF00E5FF),
+                                        maxLines = 2,
+                                        lineHeight = 13.sp
+                                    )
+                                }
+                            }
 
-                Button(
-                    onClick = {
-                        SoundAndHapticFeedback.playClick(context, view)
-                        scope.launch { repo.toggleLoreenVeilOnDevice(target.deviceKey, !target.loreenVeil) }
-                        selectedTarget = null
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        backgroundColor = Color(0x2800E5FF),
-                        contentColor = Color(0xFF00E5FF)
-                    ),
-                    modifier = Modifier.fillMaxWidth(0.88f).height(34.dp)
-                ) {
-                    Text(
-                        text = if (target.loreenVeil) "Lift Veil" else "Enable Veil",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
+                            item {
+                                PillActionChip(
+                                    icon = Icons.Filled.NotificationsActive,
+                                    label = "Ring Device",
+                                    tint = Color(0xFFFF9F0A),
+                                    bgColor = Color(0x33FF9F0A),
+                                    modifier = Modifier.fillMaxWidth(0.92f)
+                                ) {
+                                    SoundAndHapticFeedback.playClick(context, view)
+                                    scope.launch { repo.sendFindPing(target.deviceKey) }
+                                }
+                            }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    DirectorChip("Prism") {
-                        SoundAndHapticFeedback.playClick(context, view)
-                        scope.launch { repo.sendScreenDirector("prism", target.deviceKey) }
-                        selectedTarget = null
-                    }
-                    DirectorChip("Cosmos") {
-                        SoundAndHapticFeedback.playClick(context, view)
-                        scope.launch { repo.sendScreenDirector("cosmos", target.deviceKey) }
-                        selectedTarget = null
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    DirectorChip("TagDoS") {
-                        SoundAndHapticFeedback.playClick(context, view)
-                        scope.launch { repo.sendScreenDirector("tagdos", target.deviceKey) }
-                        selectedTarget = null
-                    }
-                    DirectorChip("Health") {
-                        SoundAndHapticFeedback.playClick(context, view)
-                        scope.launch { repo.sendScreenDirector("health", target.deviceKey) }
-                        selectedTarget = null
-                    }
-                }
+                            item {
+                                PillActionChip(
+                                    icon = if (target.loreenVeil) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                                    label = if (target.loreenVeil) "Lift Veil" else "Enable Veil",
+                                    tint = Color(0xFF00E5FF),
+                                    bgColor = Color(0x2800E5FF),
+                                    modifier = Modifier.fillMaxWidth(0.92f)
+                                ) {
+                                    SoundAndHapticFeedback.playClick(context, view)
+                                    scope.launch { repo.toggleLoreenVeilOnDevice(target.deviceKey, !target.loreenVeil) }
+                                }
+                            }
 
-                Text(
-                    text = "Rotary Volume · $rotaryVol%",
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF00E5FF),
-                    maxLines = 1,
-                    softWrap = false
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    DirectorChip("Vol -") {
-                        SoundAndHapticFeedback.playClick(context, view)
-                        rotaryVol = (rotaryVol - 10).coerceIn(0, 100)
-                        scope.launch { repo.sendVolume(delta = -10, targetKey = target.deviceKey) }
-                    }
-                    DirectorChip("Mute") {
-                        SoundAndHapticFeedback.playClick(context, view)
-                        scope.launch { repo.sendVolume(muted = "toggle", targetKey = target.deviceKey) }
-                    }
-                    DirectorChip("Vol +") {
-                        SoundAndHapticFeedback.playClick(context, view)
-                        rotaryVol = (rotaryVol + 10).coerceIn(0, 100)
-                        scope.launch { repo.sendVolume(delta = 10, targetKey = target.deviceKey) }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    DirectorChip("⏮") {
-                        SoundAndHapticFeedback.playClick(context, view)
-                        scope.launch { repo.sendMedia("previous", target.deviceKey) }
-                    }
-                    DirectorChip("⏯") {
-                        SoundAndHapticFeedback.playClick(context, view)
-                        scope.launch { repo.sendMedia("play_pause", target.deviceKey) }
-                    }
-                    DirectorChip("⏭") {
-                        SoundAndHapticFeedback.playClick(context, view)
-                        scope.launch { repo.sendMedia("next", target.deviceKey) }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    DirectorChip("Slide ◀") {
-                        SoundAndHapticFeedback.playClick(context, view)
-                        scope.launch { repo.sendSlide("prev", target.deviceKey) }
-                    }
-                    DirectorChip("Slide ▶") {
-                        SoundAndHapticFeedback.playClick(context, view)
-                        scope.launch { repo.sendSlide("next", target.deviceKey) }
-                    }
-                }
-                if (target.platform == "windows") {
-                    Button(
-                        onClick = {
-                            SoundAndHapticFeedback.playClick(context, view)
-                            scope.launch { repo.sendLockDevice(target.deviceKey) }
-                            selectedTarget = null
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            backgroundColor = Color(0x33FF453A),
-                            contentColor = Color(0xFFFF453A)
-                        ),
-                        modifier = Modifier.fillMaxWidth(0.88f).height(34.dp)
-                    ) {
-                        Text(
-                            text = "Lock PC",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                            item {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth(0.92f)
+                                ) {
+                                    PillActionChip(
+                                        icon = Icons.Filled.Public,
+                                        label = "Prism",
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        SoundAndHapticFeedback.playClick(context, view)
+                                        scope.launch { repo.sendScreenDirector("prism", target.deviceKey) }
+                                    }
+                                    PillActionChip(
+                                        icon = Icons.Filled.NightsStay,
+                                        label = "Cosmos",
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        SoundAndHapticFeedback.playClick(context, view)
+                                        scope.launch { repo.sendScreenDirector("cosmos", target.deviceKey) }
+                                    }
+                                }
+                            }
+
+                            item {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth(0.92f)
+                                ) {
+                                    PillActionChip(
+                                        icon = Icons.Filled.Checklist,
+                                        label = "TagDoS",
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        SoundAndHapticFeedback.playClick(context, view)
+                                        scope.launch { repo.sendScreenDirector("tagdos", target.deviceKey) }
+                                    }
+                                    PillActionChip(
+                                        icon = Icons.Filled.Favorite,
+                                        label = "Health",
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        SoundAndHapticFeedback.playClick(context, view)
+                                        scope.launch { repo.sendScreenDirector("health", target.deviceKey) }
+                                    }
+                                }
+                            }
+
+                            item {
+                                val modeModifier = if (crownVolMode) {
+                                    Modifier
+                                        .fillMaxWidth(0.92f)
+                                        .focusRequester(rotaryFocus)
+                                        .onRotaryScrollEvent { ev ->
+                                            val step = if (ev.verticalScrollPixels > 0f) 5 else -5
+                                            val next = (rotaryVol + step).coerceIn(0, 100)
+                                            if (next != rotaryVol) {
+                                                rotaryVol = next
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendVolume(level = next, targetKey = target.deviceKey) }
+                                            }
+                                            true
+                                        }
+                                        .focusable()
+                                } else {
+                                    Modifier.fillMaxWidth(0.92f)
+                                }
+                                PillActionChip(
+                                    icon = Icons.Filled.Tune,
+                                    label = if (crownVolMode) "Crown Vol · $rotaryVol% (Active)" else "Crown Vol · $rotaryVol%",
+                                    tint = if (crownVolMode) Color.Black else Color(0xFF00E5FF),
+                                    bgColor = if (crownVolMode) Color(0xFF00E5FF) else Color(0x2200E5FF),
+                                    modifier = modeModifier
+                                ) {
+                                    SoundAndHapticFeedback.playClick(context, view)
+                                    crownVolMode = !crownVolMode
+                                }
+                            }
+
+                            item {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth(0.92f)
+                                ) {
+                                    IconPillChip(
+                                        icon = Icons.Filled.VolumeDown,
+                                        contentDescription = "Volume Down",
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        SoundAndHapticFeedback.playClick(context, view)
+                                        rotaryVol = (rotaryVol - 10).coerceIn(0, 100)
+                                        scope.launch { repo.sendVolume(delta = -10, targetKey = target.deviceKey) }
+                                    }
+                                    IconPillChip(
+                                        icon = Icons.Filled.VolumeOff,
+                                        contentDescription = "Mute",
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        SoundAndHapticFeedback.playClick(context, view)
+                                        scope.launch { repo.sendVolume(muted = "toggle", targetKey = target.deviceKey) }
+                                    }
+                                    IconPillChip(
+                                        icon = Icons.Filled.VolumeUp,
+                                        contentDescription = "Volume Up",
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        SoundAndHapticFeedback.playClick(context, view)
+                                        rotaryVol = (rotaryVol + 10).coerceIn(0, 100)
+                                        scope.launch { repo.sendVolume(delta = 10, targetKey = target.deviceKey) }
+                                    }
+                                }
+                            }
+
+                            item {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth(0.92f)
+                                ) {
+                                    IconPillChip(
+                                        icon = Icons.Filled.SkipPrevious,
+                                        contentDescription = "Previous",
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        SoundAndHapticFeedback.playClick(context, view)
+                                        scope.launch { repo.sendMedia("previous", target.deviceKey) }
+                                    }
+                                    IconPillChip(
+                                        icon = Icons.Filled.PlayArrow,
+                                        contentDescription = "Play/Pause",
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        SoundAndHapticFeedback.playClick(context, view)
+                                        scope.launch { repo.sendMedia("play_pause", target.deviceKey) }
+                                    }
+                                    IconPillChip(
+                                        icon = Icons.Filled.SkipNext,
+                                        contentDescription = "Next",
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        SoundAndHapticFeedback.playClick(context, view)
+                                        scope.launch { repo.sendMedia("next", target.deviceKey) }
+                                    }
+                                }
+                            }
+
+                            item {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth(0.92f)
+                                ) {
+                                    PillActionChip(
+                                        icon = Icons.Filled.ChevronLeft,
+                                        label = "Prev",
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        SoundAndHapticFeedback.playClick(context, view)
+                                        scope.launch { repo.sendSlide("prev", target.deviceKey) }
+                                    }
+                                    PillActionChip(
+                                        icon = Icons.Filled.ChevronRight,
+                                        label = "Next",
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        SoundAndHapticFeedback.playClick(context, view)
+                                        scope.launch { repo.sendSlide("next", target.deviceKey) }
+                                    }
+                                }
+                            }
+
+                            if (target.platform == "windows") {
+                                item {
+                                    PillActionChip(
+                                        icon = Icons.Filled.Lock,
+                                        label = "Lock PC",
+                                        tint = Color(0xFFFF453A),
+                                        bgColor = Color(0x33FF453A),
+                                        modifier = Modifier.fillMaxWidth(0.92f)
+                                    ) {
+                                        SoundAndHapticFeedback.playClick(context, view)
+                                        scope.launch { repo.sendLockDevice(target.deviceKey) }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -451,22 +552,67 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
 }
 
 @Composable
-private fun DirectorChip(label: String, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        colors = ButtonDefaults.buttonColors(
-            backgroundColor = Color(0xFF1A2234),
-            contentColor = Color.White
-        ),
-        modifier = Modifier.height(32.dp)
+private fun PillActionChip(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    tint: Color = Color.White,
+    bgColor: Color = Color(0xFF1A2234),
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(17.dp))
+            .background(bgColor)
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(17.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
     ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(13.dp)
+        )
+        Spacer(Modifier.width(4.dp))
         Text(
             text = label,
-            fontSize = 11.sp,
+            fontSize = 10.5.sp,
             fontWeight = FontWeight.SemiBold,
+            color = tint,
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.padding(horizontal = 8.dp)
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun IconPillChip(
+    icon: ImageVector,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    tint: Color = Color.White,
+    bgColor: Color = Color(0xFF1A2234),
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(17.dp))
+            .background(bgColor)
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(17.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(16.dp)
         )
     }
 }
