@@ -180,6 +180,9 @@ public sealed class OrbitDeviceCapabilities
 
     [JsonProperty("can_camera_shutter")]
     public bool CanCameraShutter { get; set; }
+
+    [JsonProperty("loreen_veil_active")]
+    public bool LoreenVeilActive { get; set; }
 }
 
 public sealed class OrbitHandoffContext
@@ -441,7 +444,7 @@ public static class OrbitConstellationEngine
                 BatteryState = OrbitBatteryStateExtensions.FromWireValue(record.LastBatteryState),
                 ActiveModule = record.LastActiveModule,
                 Handoff = null,
-                LoreenVeil = false,
+                LoreenVeil = record.Capabilities?.LoreenVeilActive ?? false,
                 LastInteractionMs = new DateTimeOffset(DateTime.SpecifyKind(record.LastSeenAt, DateTimeKind.Utc)).ToUnixTimeMilliseconds(),
                 Capabilities = record.Capabilities ?? new OrbitDeviceCapabilities(),
                 IsLocalDevice = record.DeviceKey == localDeviceKey,

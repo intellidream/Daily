@@ -202,6 +202,7 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
     public var canSlides: Bool
     public var canAiOffload: Bool
     public var canCameraShutter: Bool
+    public var loreenVeilActive: Bool
 
     enum CodingKeys: String, CodingKey {
         case canBeam = "can_beam"
@@ -215,6 +216,7 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
         case canSlides = "can_slides"
         case canAiOffload = "can_ai_offload"
         case canCameraShutter = "can_camera_shutter"
+        case loreenVeilActive = "loreen_veil_active"
     }
 
     public init(
@@ -228,7 +230,8 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
         canMedia: Bool = false,
         canSlides: Bool = false,
         canAiOffload: Bool = false,
-        canCameraShutter: Bool = false
+        canCameraShutter: Bool = false,
+        loreenVeilActive: Bool = false
     ) {
         self.canBeam = canBeam
         self.canClipboard = canClipboard
@@ -241,6 +244,7 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
         self.canSlides = canSlides
         self.canAiOffload = canAiOffload
         self.canCameraShutter = canCameraShutter
+        self.loreenVeilActive = loreenVeilActive
     }
 
     public init(from decoder: Decoder) throws {
@@ -256,6 +260,7 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
         canSlides = try c.decodeIfPresent(Bool.self, forKey: .canSlides) ?? false
         canAiOffload = try c.decodeIfPresent(Bool.self, forKey: .canAiOffload) ?? false
         canCameraShutter = try c.decodeIfPresent(Bool.self, forKey: .canCameraShutter) ?? false
+        loreenVeilActive = try c.decodeIfPresent(Bool.self, forKey: .loreenVeilActive) ?? false
     }
 }
 
@@ -684,7 +689,7 @@ public enum OrbitConstellationEngine {
                 batteryState: record.lastBatteryState ?? .unknown,
                 activeModule: record.lastActiveModule,
                 handoff: nil,
-                loreenVeil: false,
+                loreenVeil: record.capabilities.loreenVeilActive,
                 lastInteractionMs: Int64(record.lastSeenAt.timeIntervalSince1970 * 1000),
                 lastSeenAt: record.lastSeenAt,
                 capabilities: record.capabilities,

@@ -178,7 +178,7 @@ public final class OrbitConstellationService: ObservableObject {
             return
         }
 
-        await stop()
+        await stop(markOffline: false)
         activeUserId = userId
 
         let client = SupabaseService.shared.client
@@ -227,12 +227,21 @@ public final class OrbitConstellationService: ObservableObject {
     }
 
     public func stop() async {
+        await stop(markOffline: true)
+    }
+
+    private func stop(markOffline: Bool) async {
         pendingPresenceTask?.cancel()
         pendingPresenceTask = nil
         dropsRefetchTask?.cancel()
         dropsRefetchTask = nil
         toastDismissTask?.cancel()
         toastDismissTask = nil
+
+        if markOffline, activeUserId != nil {
+            localState = .offline
+            await upsertLocalDeviceRecord(force: true)
+        }
 
         for task in channelTasks {
             task.cancel()
@@ -279,7 +288,8 @@ public final class OrbitConstellationService: ObservableObject {
         guard isConnected else { return }
         let sig = presenceSignature(for: payload)
         let shouldPublishForHeartbeat = interactionOccurred && Date().timeIntervalSince(lastPublishedPresenceDate) >= 60
-        if sig != lastPublishedPresenceSignature || shouldPublishForHeartbeat {
+        let needsDbHeartbeat = localState != .offline && Date().timeIntervalSince(lastDbUpsertDate) >= 240
+        if sig != lastPublishedPresenceSignature || shouldPublishForHeartbeat || needsDbHeartbeat {
             scheduleDebouncedPresencePublish()
         }
     }
@@ -300,7 +310,10 @@ public final class OrbitConstellationService: ObservableObject {
     }
 
     private func buildPresencePayload() -> OrbitPresencePayload {
-        OrbitPresencePayload(
+        let veilActive = SettingsService.shared.settings.isLoreenVeilActiveForTagdos
+        var caps = localCapabilities
+        caps.loreenVeilActive = veilActive
+        return OrbitPresencePayload(
             deviceKey: localDeviceKey,
             displayName: localDisplayName,
             platform: localPlatform,
@@ -310,9 +323,9 @@ public final class OrbitConstellationService: ObservableObject {
             batteryState: localBatteryState,
             activeModule: localActiveModule,
             handoff: localHandoff,
-            loreenVeil: SettingsService.shared.settings.isLoreenVeilActiveForTagdos,
+            loreenVeil: veilActive,
             lastInteractionMs: localLastInteractionMs,
-            capabilities: localCapabilities
+            capabilities: caps
         )
     }
 
@@ -355,7 +368,8 @@ public final class OrbitConstellationService: ObservableObject {
                 s.loreenVeilEnabled = enabled
             }
             NotificationCenter.default.post(name: .orbitConstellationLoreenChanged, object: enabled)
-            scheduleDebouncedPresencePublish()
+            await publishPresenceNow()
+            await upsertLocalDeviceRecord(force: true)
         }
 
         let cmd = OrbitRemoteCommand(
@@ -811,7 +825,8 @@ public final class OrbitConstellationService: ObservableObject {
                 }
                 remoteLoreenVeilRequested = enabled
                 NotificationCenter.default.post(name: .orbitConstellationLoreenChanged, object: enabled)
-                scheduleDebouncedPresencePublish()
+                await publishPresenceNow()
+                await upsertLocalDeviceRecord(force: true)
                 await sendAck(for: cmd, ok: true, message: enabled ? "Loreen Veil enabled" : "Loreen Veil lifted")
             } else {
                 await sendAck(for: cmd, ok: false, message: "Loreen Veil not unlocked on \(localDisplayName)")
@@ -1019,14 +1034,18 @@ public final class OrbitConstellationService: ObservableObject {
 
     private func upsertLocalDeviceRecord(force: Bool) async {
         guard let userId = await effectiveUserIdAsync() else { return }
-        let sig = "\(localState.rawValue)-\(localBatteryPct ?? -1)-\(localBatteryState.rawValue)-\(localActiveModule)"
+        let veilActive = SettingsService.shared.settings.isLoreenVeilActiveForTagdos
+        let sig = "\(localState.rawValue)-\(localBatteryPct ?? -1)-\(localBatteryState.rawValue)-\(localActiveModule)-\(veilActive)"
         let elapsed = Date().timeIntervalSince(lastDbUpsertDate)
-        if !force && elapsed < 300 && sig == lastDbStateSignature {
+        if !force && elapsed < 240 && sig == lastDbStateSignature {
             return
         }
 
         lastDbUpsertDate = Date()
         lastDbStateSignature = sig
+
+        var caps = localCapabilities
+        caps.loreenVeilActive = veilActive
 
         struct UpsertRow: Encodable {
             let user_id: String
@@ -1057,7 +1076,7 @@ public final class OrbitConstellationService: ObservableObject {
             push_token: localPushToken,
             push_env: localPushEnv,
             apns_topic: localApnsTopic,
-            capabilities: localCapabilities,
+            capabilities: caps,
             last_battery_pct: localBatteryPct,
             last_battery_state: localBatteryState.rawValue,
             last_state: localState.rawValue,

@@ -339,8 +339,10 @@ class OrbitConstellationService(
 
         if (!_isConnected.value) return
         val sig = presenceSignature(payload)
-        val shouldHeartbeat = interactionOccurred && (System.currentTimeMillis() - lastPublishedMs) >= 60_000L
-        if (sig != lastPublishedSig || shouldHeartbeat) {
+        val nowMs = System.currentTimeMillis()
+        val shouldHeartbeat = interactionOccurred && (nowMs - lastPublishedMs) >= 60_000L
+        val needsDbHeartbeat = localState != OrbitActivityState.OFFLINE && (nowMs - lastDbUpsertMs) >= 240_000L
+        if (sig != lastPublishedSig || shouldHeartbeat || needsDbHeartbeat) {
             presencePublishJob?.cancel()
             presencePublishJob = scope.launch {
                 delay(1500L)
@@ -765,7 +767,7 @@ class OrbitConstellationService(
             handoff = localHandoff,
             loreenVeil = localLoreenVeil,
             lastInteractionMs = localLastInteractionMs,
-            capabilities = localCapabilities
+            capabilities = localCapabilities.copy(loreenVeilActive = localLoreenVeil)
         )
     }
 
@@ -802,6 +804,8 @@ class OrbitConstellationService(
                 val applied = onLoreenVeilCommand?.invoke(enabled) ?: false
                 if (applied) {
                     updateLocalState(loreenVeil = enabled)
+                    publishPresenceNow()
+                    activeUserId?.let { upsertLocalDeviceRecord(it, force = true) }
                     sendAck(cmd, true, if (enabled) "Loreen Veil enabled" else "Loreen Veil lifted")
                 } else {
                     sendAck(cmd, false, "Loreen Veil locked on $localDisplayName")
@@ -988,9 +992,9 @@ class OrbitConstellationService(
     )
 
     private suspend fun upsertLocalDeviceRecord(userId: String, force: Boolean) {
-        val sig = "${localState.wireValue}-${localBatteryPct ?: -1}-${localBatteryState.wireValue}-$localActiveModule"
+        val sig = "${localState.wireValue}-${localBatteryPct ?: -1}-${localBatteryState.wireValue}-$localActiveModule-$localLoreenVeil"
         val now = System.currentTimeMillis()
-        if (!force && (now - lastDbUpsertMs) < 300_000L && sig == lastDbSig) return
+        if (!force && (now - lastDbUpsertMs) < 240_000L && sig == lastDbSig) return
         lastDbUpsertMs = now
         lastDbSig = sig
 
@@ -1003,7 +1007,7 @@ class OrbitConstellationService(
             pushProvider = localPushProvider,
             pushToken = localPushToken,
             pushEnv = "production",
-            capabilities = localCapabilities,
+            capabilities = localCapabilities.copy(loreenVeilActive = localLoreenVeil),
             lastBatteryPct = localBatteryPct,
             lastBatteryState = localBatteryState.wireValue,
             lastState = localState.wireValue,

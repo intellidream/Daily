@@ -17,6 +17,7 @@ public struct WatchOrbitCapabilities: Codable, Hashable, Sendable {
     public var canMedia: Bool = false
     public var canSlides: Bool = false
     public var canCameraShutter: Bool = false
+    public var loreenVeilActive: Bool = false
 
     enum CodingKeys: String, CodingKey {
         case canBeam = "can_beam"
@@ -29,9 +30,12 @@ public struct WatchOrbitCapabilities: Codable, Hashable, Sendable {
         case canMedia = "can_media"
         case canSlides = "can_slides"
         case canCameraShutter = "can_camera_shutter"
+        case loreenVeilActive = "loreen_veil_active"
     }
 
-    public init() {}
+    public init(loreenVeilActive: Bool = false) {
+        self.loreenVeilActive = loreenVeilActive
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -45,6 +49,7 @@ public struct WatchOrbitCapabilities: Codable, Hashable, Sendable {
         canMedia = try c.decodeIfPresent(Bool.self, forKey: .canMedia) ?? false
         canSlides = try c.decodeIfPresent(Bool.self, forKey: .canSlides) ?? false
         canCameraShutter = try c.decodeIfPresent(Bool.self, forKey: .canCameraShutter) ?? false
+        loreenVeilActive = try c.decodeIfPresent(Bool.self, forKey: .loreenVeilActive) ?? false
     }
 }
 
@@ -269,6 +274,7 @@ public final class WatchConstellationStore: ObservableObject {
 
     @Published public private(set) var devices: [WatchOrbitDevice] = []
     @Published public private(set) var isConnected: Bool = false
+    @Published public private(set) var isRealtimeLive: Bool = false
     @Published public private(set) var statusBanner: String? = nil
     @Published public var globalLoreenVeilOn: Bool = false
     @Published public private(set) var mutedDevices: Set<String> = []
@@ -293,6 +299,8 @@ public final class WatchConstellationStore: ObservableObject {
     private var livePresences: [String: WatchOrbitPresencePayload] = [:]
     private var hasLivePresenceSnapshot: Bool = false
     private var loreenVeilOverrides: [String: Bool] = [:]
+    private var loreenOverrideTimestamps: [String: Date] = [:]
+    private var lastManualGlobalVeilDate: Date = .distantPast
     private var processedCmdOrder: [String] = []
     private var processedCmdSet: Set<String> = []
 
@@ -417,6 +425,11 @@ public final class WatchConstellationStore: ObservableObject {
                 await connectOnDemand()
             } else {
                 _ = await fetchDurableFleet()
+                if realtimeChannel == nil && realtimeConnectTask == nil, let userId = resolvedUserId() {
+                    realtimeConnectTask = Task { [weak self] in
+                        await self?.startRealtimePresence(userId: userId)
+                    }
+                }
             }
         }
     }
@@ -424,7 +437,7 @@ public final class WatchConstellationStore: ObservableObject {
     private func resetIdleDisconnectTimer() {
         idleDisconnectTask?.cancel()
         idleDisconnectTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 30_000_000_000)
+            try? await Task.sleep(nanoseconds: 45_000_000_000)
             guard !Task.isCancelled else { return }
             await self?.disconnect()
         }
@@ -531,17 +544,13 @@ public final class WatchConstellationStore: ObservableObject {
             }
             realtimeChannel = channel
             isConnected = true
-            hasLivePresenceSnapshot = true
             if statusBanner?.hasPrefix("Mesh offline:") == true || statusBanner == "Sign in to link Mesh" {
                 statusBanner = nil
             }
             let payload = buildPresencePayload()
-            livePresences[localDeviceKey] = payload
-            rebuildDevices()
             try? await channel.track(payload)
         } catch {
             await teardownRealtimeChannel()
-            hasLivePresenceSnapshot = false
         }
     }
 
@@ -554,6 +563,8 @@ public final class WatchConstellationStore: ObservableObject {
             await client.removeChannel(ch)
         }
         realtimeChannel = nil
+        hasLivePresenceSnapshot = false
+        isRealtimeLive = false
     }
 
     private func startActivePolling(userId: String) {
@@ -576,7 +587,6 @@ public final class WatchConstellationStore: ObservableObject {
         realtimeConnectTask?.cancel()
         realtimeConnectTask = nil
         await teardownRealtimeChannel()
-        hasLivePresenceSnapshot = false
         livePresences.removeAll()
         isConnected = false
     }
@@ -585,10 +595,13 @@ public final class WatchConstellationStore: ObservableObject {
 
     public func broadcastLoreenVeilAll(enabled: Bool) async {
         resetIdleDisconnectTimer()
+        let now = Date()
+        lastManualGlobalVeilDate = now
         globalLoreenVeilOn = enabled
         defaults.set(enabled, forKey: "loreen_veil_enabled")
         for d in devices where !d.isLocal {
             loreenVeilOverrides[d.deviceKey] = enabled
+            loreenOverrideTimestamps[d.deviceKey] = now
         }
         for key in Array(livePresences.keys) {
             livePresences[key]?.loreenVeil = enabled
@@ -613,6 +626,10 @@ public final class WatchConstellationStore: ObservableObject {
         let ok = await sendBroadcast(cmd)
         if ok {
             statusBanner = enabled ? "Veil sent to fleet ✓" : "Unveiled fleet ✓"
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 1_800_000_000)
+                _ = await self?.fetchDurableFleet()
+            }
         } else {
             WKInterfaceDevice.current().play(.failure)
         }
@@ -620,7 +637,9 @@ public final class WatchConstellationStore: ObservableObject {
 
     public func toggleLoreenVeilOnDevice(_ targetKey: String, enabled: Bool) async {
         resetIdleDisconnectTimer()
+        let now = Date()
         loreenVeilOverrides[targetKey] = enabled
+        loreenOverrideTimestamps[targetKey] = now
         livePresences[targetKey]?.loreenVeil = enabled
         rebuildDevices()
         WKInterfaceDevice.current().play(.click)
@@ -638,8 +657,13 @@ public final class WatchConstellationStore: ObservableObject {
         let ok = await sendBroadcast(cmd)
         if ok {
             statusBanner = enabled ? "Veil sent ✓" : "Unveil sent ✓"
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 1_800_000_000)
+                _ = await self?.fetchDurableFleet()
+            }
         } else {
             loreenVeilOverrides.removeValue(forKey: targetKey)
+            loreenOverrideTimestamps.removeValue(forKey: targetKey)
             rebuildDevices()
             WKInterfaceDevice.current().play(.failure)
         }
@@ -979,7 +1003,7 @@ public final class WatchConstellationStore: ObservableObject {
             handoff: nil,
             loreenVeil: globalLoreenVeilOn,
             lastInteractionMs: Int64(Date().timeIntervalSince1970 * 1000),
-            capabilities: WatchOrbitCapabilities()
+            capabilities: WatchOrbitCapabilities(loreenVeilActive: globalLoreenVeilOn)
         )
     }
 
@@ -1252,9 +1276,11 @@ public final class WatchConstellationStore: ObservableObject {
         for join in joins {
             livePresences[join.deviceKey] = join
             loreenVeilOverrides.removeValue(forKey: join.deviceKey)
+            loreenOverrideTimestamps.removeValue(forKey: join.deviceKey)
         }
         livePresences[localDeviceKey] = buildPresencePayload()
         hasLivePresenceSnapshot = true
+        isRealtimeLive = true
         rebuildDevices()
     }
 
@@ -1275,10 +1301,12 @@ public final class WatchConstellationStore: ObservableObject {
             }
             if msg.contains("unveiled") || msg.contains("veil lifted") {
                 loreenVeilOverrides[ack.deviceKey] = false
+                loreenOverrideTimestamps[ack.deviceKey] = Date()
                 livePresences[ack.deviceKey]?.loreenVeil = false
                 rebuildDevices()
             } else if msg.contains("veiled") || msg.contains("veil enabled") {
                 loreenVeilOverrides[ack.deviceKey] = true
+                loreenOverrideTimestamps[ack.deviceKey] = Date()
                 livePresences[ack.deviceKey]?.loreenVeil = true
                 rebuildDevices()
             }
@@ -1354,6 +1382,9 @@ public final class WatchConstellationStore: ObservableObject {
             let isRecentlySeen = seenDate.map { now.timeIntervalSince($0) <= 600 } ?? false
             let online = isLocal || (!hasLivePresenceSnapshot && r.lastState != "offline" && isRecentlySeen)
             let state = isLocal ? "active" : (online ? r.lastState : "offline")
+            let dbVeil = r.capabilities?.loreenVeilActive ?? false
+            let hasFreshOverride = loreenOverrideTimestamps[r.deviceKey].map { now.timeIntervalSince($0) < 10 } ?? false
+            let resolvedVeil = isLocal ? globalLoreenVeilOn : (hasFreshOverride ? (loreenVeilOverrides[r.deviceKey] ?? dbVeil) : dbVeil)
             merged[r.deviceKey] = WatchOrbitDevice(
                 deviceKey: r.deviceKey,
                 displayName: r.displayName,
@@ -1363,7 +1394,7 @@ public final class WatchConstellationStore: ObservableObject {
                 batteryState: r.lastBatteryState ?? "unknown",
                 activeModule: r.lastActiveModule,
                 handoffTitle: nil,
-                loreenVeil: isLocal ? globalLoreenVeilOn : (loreenVeilOverrides[r.deviceKey] ?? false),
+                loreenVeil: resolvedVeil,
                 capabilities: r.capabilities ?? WatchOrbitCapabilities(),
                 isLocal: isLocal,
                 isOnline: online
@@ -1376,6 +1407,8 @@ public final class WatchConstellationStore: ObservableObject {
             let existing = merged[dk]
             let online = isLocal || p.state != "offline"
             let state = isLocal ? "active" : p.state
+            let hasFreshOverride = loreenOverrideTimestamps[dk].map { now.timeIntervalSince($0) < 10 } ?? false
+            let resolvedVeil = isLocal ? globalLoreenVeilOn : (hasFreshOverride ? (loreenVeilOverrides[dk] ?? p.loreenVeil) : p.loreenVeil)
             merged[dk] = WatchOrbitDevice(
                 deviceKey: dk,
                 displayName: p.displayName.isEmpty ? (existing?.displayName ?? "Orbit Device") : p.displayName,
@@ -1385,7 +1418,7 @@ public final class WatchConstellationStore: ObservableObject {
                 batteryState: p.batteryState == "unknown" ? (existing?.batteryState ?? "unknown") : p.batteryState,
                 activeModule: p.activeModule ?? existing?.activeModule,
                 handoffTitle: p.handoff?.title,
-                loreenVeil: isLocal ? globalLoreenVeilOn : (loreenVeilOverrides[dk] ?? p.loreenVeil),
+                loreenVeil: resolvedVeil,
                 capabilities: p.capabilities,
                 isLocal: isLocal,
                 isOnline: online
@@ -1419,6 +1452,16 @@ public final class WatchConstellationStore: ObservableObject {
         }
         if devices != sorted {
             devices = sorted
+        }
+        if now.timeIntervalSince(lastManualGlobalVeilDate) >= 8 {
+            let onlineNonWatch = sorted.filter { !$0.isLocal && $0.isOnline && $0.platform != "watchos" && $0.platform != "wearos" }
+            if !onlineNonWatch.isEmpty {
+                let fleetAllVeiled = onlineNonWatch.allSatisfy(\.loreenVeil)
+                if globalLoreenVeilOn != fleetAllVeiled {
+                    globalLoreenVeilOn = fleetAllVeiled
+                    defaults.set(fleetAllVeiled, forKey: "loreen_veil_enabled")
+                }
+            }
         }
     }
 }

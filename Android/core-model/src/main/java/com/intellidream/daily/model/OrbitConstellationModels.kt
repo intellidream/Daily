@@ -54,7 +54,8 @@ data class OrbitDeviceCapabilities(
     @SerialName("can_media") val canMedia: Boolean = false,
     @SerialName("can_slides") val canSlides: Boolean = false,
     @SerialName("can_ai_offload") val canAiOffload: Boolean = false,
-    @SerialName("can_camera_shutter") val canCameraShutter: Boolean = false
+    @SerialName("can_camera_shutter") val canCameraShutter: Boolean = false,
+    @SerialName("loreen_veil_active") val loreenVeilActive: Boolean = false
 )
 
 @Serializable
@@ -267,7 +268,7 @@ object OrbitConstellationEngine {
                 batteryState = record.lastBatteryState ?: OrbitBatteryState.UNKNOWN,
                 activeModule = record.lastActiveModule,
                 handoff = null,
-                loreenVeil = false,
+                loreenVeil = record.capabilities.loreenVeilActive,
                 lastInteractionMs = 0L,
                 capabilities = record.capabilities,
                 isLocalDevice = record.deviceKey == localDeviceKey,

@@ -55,7 +55,8 @@ data class WearOrbitCapabilities(
     @SerialName("can_loreen_veil") val canLoreenVeil: Boolean = true,
     @SerialName("can_volume") val canVolume: Boolean = false,
     @SerialName("can_lock") val canLock: Boolean = false,
-    @SerialName("can_find_ring") val canFindRing: Boolean = true
+    @SerialName("can_find_ring") val canFindRing: Boolean = true,
+    @SerialName("loreen_veil_active") val loreenVeilActive: Boolean = false
 )
 
 @Serializable
@@ -618,7 +619,7 @@ class WatchConstellationRepository private constructor(private val context: Cont
             handoff = null,
             loreenVeil = _globalLoreenVeilOn.value,
             lastInteractionMs = System.currentTimeMillis(),
-            capabilities = WearOrbitCapabilities()
+            capabilities = WearOrbitCapabilities(loreenVeilActive = _globalLoreenVeilOn.value)
         )
     }
 
@@ -817,9 +818,9 @@ class WatchConstellationRepository private constructor(private val context: Cont
                 displayName = if (isLocal) "$localDisplayName (This)" else r.displayName,
                 platform = r.platform,
                 subtitle = if (isLocal) "Active" else "Offline",
-                batteryLabel = bat?.let { "$it%" },
+                batteryLabel = bat?.let { if (r.lastBatteryState == "charging") "⚡$it%" else "$it%" },
                 isLowBattery = bat != null && bat <= 15,
-                loreenVeil = false,
+                loreenVeil = isLocal && _globalLoreenVeilOn.value,
                 isLocal = isLocal,
                 isOnline = false
             )

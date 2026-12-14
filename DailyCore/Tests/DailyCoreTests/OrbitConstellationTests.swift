@@ -318,18 +318,21 @@ final class OrbitConstellationTests: XCTestCase {
         let legacyCaps = try JSONDecoder().decode(OrbitDeviceCapabilities.self, from: Data(legacyJson.utf8))
         XCTAssertFalse(legacyCaps.canAiOffload)
         XCTAssertFalse(legacyCaps.canCameraShutter)
+        XCTAssertFalse(legacyCaps.loreenVeilActive)
 
         let m4Caps = OrbitDeviceCapabilities(
             canVolume: true,
             canMedia: true,
             canSlides: true,
             canAiOffload: true,
-            canCameraShutter: true
+            canCameraShutter: true,
+            loreenVeilActive: true
         )
         let m4Encoded = try JSONEncoder().encode(m4Caps)
         let m4Decoded = try JSONDecoder().decode(OrbitDeviceCapabilities.self, from: m4Encoded)
         XCTAssertTrue(m4Decoded.canAiOffload)
         XCTAssertTrue(m4Decoded.canCameraShutter)
+        XCTAssertTrue(m4Decoded.loreenVeilActive)
 
         XCTAssertEqual(OrbitRemoteAction.aiOffloadRequest.rawValue, "ai_offload_request")
         XCTAssertEqual(OrbitRemoteAction.aiOffloadResult.rawValue, "ai_offload_result")

@@ -14,7 +14,7 @@ struct WatchConstellationView: View {
                     Circle()
                         .fill(store.isConnected ? Color(hex: "#00E676") : Color(hex: "#FF9F0A"))
                         .frame(width: 6, height: 6)
-                    Text("CONSTELLATION")
+                    Text(store.isRealtimeLive ? "CONSTELLATION · LIVE" : "CONSTELLATION")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundColor(Color(hex: "#00E5FF"))
                         .tracking(0.6)
