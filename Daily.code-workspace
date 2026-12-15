@@ -8,6 +8,7 @@
 		"chat.tools.terminal.autoApprove": {
 			"hexdump": true
 		},
-		"liveServer.settings.port": 5501
+		"liveServer.settings.port": 5501,
+		"java.configuration.updateBuildConfiguration": "interactive"
 	}
 }
