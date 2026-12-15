@@ -7,8 +7,11 @@ using Windows.Graphics;
 using System.Runtime.InteropServices;
 using System.IO;
 using System.Diagnostics;
+using System.Runtime.InteropServices.WindowsRuntime;
 using H.NotifyIcon;
 using Microsoft.Extensions.DependencyInjection;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
 
 // To learn more about WinUI, the WinUI project structure,
 // and more about our project templates, see: http://aka.ms/winui-project-info.
@@ -56,6 +59,8 @@ public sealed partial class MainWindow : Window
         InitializeTaskbarIcon();
         SetupThemeWatcher();
         WireOrbitConstellation();
+        FeedbackService.Shared.StateChanged += () => DispatcherQueue.TryEnqueue(UpdateQuickFeedbackOrbVisibility);
+        UpdateQuickFeedbackOrbVisibility();
 
         if (this.Content is UIElement rootContent)
         {
@@ -403,6 +408,7 @@ public sealed partial class MainWindow : Window
                     {
                         App.LogDiagnostic("NavigateAfterHydrationAsync: Navigating to MainPage");
                         RootFrame.Navigate(typeof(MainPage));
+                        _ = FeedbackService.Shared.RefreshAdminStatusAsync();
                     }
                     else
                     {
@@ -441,8 +447,14 @@ public sealed partial class MainWindow : Window
         {
             AppTitleBar.Opacity = 0.0;
             AppTitleBar.IsHitTestVisible = false;
+            BottomDockPanel.Visibility = Visibility.Collapsed;
             NavCapsule.Visibility = Visibility.Collapsed;
+            QuickFeedbackOrbButton.Visibility = Visibility.Collapsed;
             AppSidebar.Visibility = Visibility.Collapsed;
+            if (App.SupabaseClient?.Auth?.CurrentSession == null)
+            {
+                FeedbackService.Shared.ResetOnSignOut();
+            }
         }
         else
         {
@@ -451,6 +463,7 @@ public sealed partial class MainWindow : Window
                 AppTitleBar.Opacity = 1.0;
                 AppTitleBar.IsHitTestVisible = true;
             }
+            BottomDockPanel.Visibility = Visibility.Visible;
 
             int tab = e.SourcePageType switch
             {
@@ -473,6 +486,8 @@ public sealed partial class MainWindow : Window
 
             // Capsule is visible when sidebar is collapsed (except on Cosmos & Prism pages where full screen HUD/WebView owns the viewport)
             NavCapsule.Visibility = (AppSidebar.Visibility == Visibility.Visible || tab == 9 || tab == 10) ? Visibility.Collapsed : Visibility.Visible;
+            UpdateQuickFeedbackOrbVisibility();
+            _ = FeedbackService.Shared.RefreshAdminStatusAsync();
         }
     }
 
@@ -539,6 +554,7 @@ public sealed partial class MainWindow : Window
             AppSidebar.Visibility = Visibility.Visible;
             NavCapsule.Visibility = Visibility.Collapsed;
         }
+        UpdateQuickFeedbackOrbVisibility();
     }
 
     public async Task TriggerCurrentViewRefreshAsync()
@@ -644,6 +660,104 @@ public sealed partial class MainWindow : Window
     private void OnSidebarTabSelected(object sender, int tabIndex) => NavigateToTab(tabIndex);
     private void OnSidebarCollapseRequested(object sender, EventArgs e) => ToggleSidebar();
     private void OnSidebarSettingsRequested(object sender, EventArgs e) => OpenSettings();
+    private void OnSidebarFeedbackRequested(object sender, EventArgs e) => OpenQuickFeedbackCapture();
+    private void QuickFeedbackOrbButton_Click(object sender, RoutedEventArgs e) => OpenQuickFeedbackCapture();
+    private void OrbSendFeedbackMenuItem_Click(object sender, RoutedEventArgs e) => OpenQuickFeedbackCapture();
+    private void OrbFeedbackHubMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var win = new SettingsWindow("Feedback");
+        win.Activate();
+    }
+
+    private async void OrbAdminMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (await FeedbackService.Shared.UnlockAdminIfNeededAsync())
+        {
+            OpenDetailWindow(typeof(Views.FeedbackAdminPage));
+        }
+    }
+
+    private void OnAcceleratorCtrlShiftF(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        OpenQuickFeedbackCapture();
+    }
+
+    private void UpdateQuickFeedbackOrbVisibility()
+    {
+        bool isLogin = RootFrame.Content is Views.LoginPage;
+        bool showOrb = !isLogin
+            && FeedbackService.Shared.ShowQuickFeedbackButton
+            && AppSidebar.Visibility != Visibility.Visible;
+        QuickFeedbackOrbButton.Visibility = showOrb ? Visibility.Visible : Visibility.Collapsed;
+        OrbAdminMenuItem.Visibility = FeedbackService.Shared.IsAdmin ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async Task<byte[]?> CaptureRootFrameJpegAsync()
+    {
+        try
+        {
+            var rtb = new RenderTargetBitmap();
+            await rtb.RenderAsync(RootFrame);
+            if (rtb.PixelWidth <= 0 || rtb.PixelHeight <= 0) return null;
+
+            var pixelBuffer = await rtb.GetPixelsAsync();
+            var rawPixels = pixelBuffer.ToArray();
+
+            using var stream = new InMemoryRandomAccessStream();
+            var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, stream);
+            encoder.SetPixelData(
+                BitmapPixelFormat.Bgra8,
+                BitmapAlphaMode.Premultiplied,
+                (uint)rtb.PixelWidth,
+                (uint)rtb.PixelHeight,
+                96,
+                96,
+                rawPixels);
+            await encoder.FlushAsync();
+
+            stream.Seek(0);
+            var bytes = new byte[stream.Size];
+            using var reader = new DataReader(stream.GetInputStreamAt(0));
+            await reader.LoadAsync((uint)stream.Size);
+            reader.ReadBytes(bytes);
+            return bytes.Length > 0 ? bytes : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public async void OpenQuickFeedbackCapture()
+    {
+        if (RootFrame.Content is Views.LoginPage) return;
+
+        string module = _currentTabIndex switch
+        {
+            2 => "finances",
+            3 => "tagdos",
+            4 => "health",
+            5 => "habits",
+            6 => "weather",
+            7 => "news",
+            8 => "other",
+            9 => "cosmos",
+            10 => "prism",
+            _ => "dashboard"
+        };
+
+        var snapBytes = await CaptureRootFrameJpegAsync();
+        var root = this.Content as FrameworkElement;
+        var activeTheme = root?.RequestedTheme ?? ElementTheme.Default;
+        if (activeTheme == ElementTheme.Default)
+        {
+            activeTheme = root?.ActualTheme ?? ElementTheme.Dark;
+        }
+
+        var win = new Views.FeedbackCaptureWindow(module, snapBytes, CaptureRootFrameJpegAsync, activeTheme);
+        win.Activate();
+    }
     private void OnCapsuleTabSelected(object sender, int tabIndex) => NavigateToTab(tabIndex);
     private void TaskbarGlanceControl_RequestCloseFlyout(object sender, EventArgs e) { }
     public Frame MainFrame => RootFrame;

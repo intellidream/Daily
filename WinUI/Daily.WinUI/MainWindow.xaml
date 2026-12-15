@@ -326,6 +326,7 @@
                 <KeyboardAccelerator Modifiers="Control" Key="R" Invoked="OnAcceleratorCtrlR" />
                 <KeyboardAccelerator Modifiers="Control" Key="N" Invoked="OnAcceleratorCtrlN" />
                 <KeyboardAccelerator Modifiers="Control,Shift" Key="L" Invoked="OnAcceleratorCtrlShiftL" />
+                <KeyboardAccelerator Modifiers="Control,Shift" Key="F" Invoked="OnAcceleratorCtrlShiftF" />
             </Grid.KeyboardAccelerators>
 
             <Grid.ColumnDefinitions>
@@ -337,7 +338,8 @@
             <controls:DesktopSidebarView x:Name="AppSidebar" Grid.Column="0" Visibility="Collapsed"
                                          TabSelected="OnSidebarTabSelected"
                                          CollapseRequested="OnSidebarCollapseRequested"
-                                         SettingsRequested="OnSidebarSettingsRequested" />
+                                         SettingsRequested="OnSidebarSettingsRequested"
+                                         FeedbackRequested="OnSidebarFeedbackRequested" />
 
                 <!-- Central Content Area -->
             <Grid Grid.Column="1">
@@ -362,14 +364,51 @@
                     </StackPanel>
                 </Button>
 
-                <!-- Floating Liquid Glass Navigation Capsule (Docked at bottom) -->
-                <controls:FloatingGlassCapsule x:Name="NavCapsule"
-                                               HorizontalAlignment="Center"
-                                               VerticalAlignment="Bottom"
-                                               Margin="0,0,0,24"
-                                               Canvas.ZIndex="1000"
-                                               IsHitTestVisible="True"
-                                               TabSelected="OnCapsuleTabSelected" />
+                <!-- Floating Liquid Glass Navigation Capsule + Quick Feedback Orb (Docked at bottom) -->
+                <StackPanel x:Name="BottomDockPanel"
+                            Orientation="Horizontal"
+                            Spacing="10"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Bottom"
+                            Margin="0,0,0,24"
+                            Canvas.ZIndex="1000">
+                    <controls:FloatingGlassCapsule x:Name="NavCapsule"
+                                                   IsHitTestVisible="True"
+                                                   TabSelected="OnCapsuleTabSelected" />
+
+                    <Button x:Name="QuickFeedbackOrbButton"
+                            Width="44"
+                            Height="44"
+                            CornerRadius="22"
+                            Padding="0"
+                            VerticalAlignment="Center"
+                            Click="QuickFeedbackOrbButton_Click"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            ToolTipService.ToolTip="Quick Feedback (Ctrl+Shift+F) — Right-click for Hub">
+                        <Button.ContextFlyout>
+                            <MenuFlyout>
+                                <MenuFlyoutItem Text="Send Feedback (Ctrl+Shift+F)" Click="OrbSendFeedbackMenuItem_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE939;" FontFamily="Segoe Fluent Icons" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem Text="My Feedback &amp; Feature Board" Click="OrbFeedbackHubMenuItem_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE7C3;" FontFamily="Segoe Fluent Icons" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem x:Name="OrbAdminMenuItem" Text="Feedback Admin Hub" Visibility="Collapsed" Click="OrbAdminMenuItem_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE72E;" FontFamily="Segoe Fluent Icons" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                            </MenuFlyout>
+                        </Button.ContextFlyout>
+                        <FontIcon Glyph="&#xE939;" FontFamily="Segoe Fluent Icons" FontSize="16" Foreground="#00E5FF" />
+                    </Button>
+                </StackPanel>
             </Grid>
         </Grid>
 

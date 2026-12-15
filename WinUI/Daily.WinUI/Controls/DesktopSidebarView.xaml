@@ -223,8 +223,23 @@
             <!-- Divider -->
             <Rectangle Grid.Row="3" Height="1" Fill="{ThemeResource SidebarBorderBrush}" Margin="0,12,0,12" />
 
-            <!-- Footer: Settings -->
+            <!-- Footer: Feedback & Settings -->
             <StackPanel Grid.Row="4" Spacing="4">
+
+                <Button x:Name="SidebarFeedbackButton" Click="SidebarFeedbackButton_Click"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                        Background="Transparent" BorderThickness="0" CornerRadius="8" Padding="10,8">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Grid.Column="0" Glyph="&#xE939;" FontFamily="Segoe Fluent Icons" FontSize="13" Foreground="{ThemeResource AppFgMutedColorBrush}" Margin="0,0,12,0"/>
+                        <TextBlock Grid.Column="1" Text="Feedback Hub" FontSize="12" Foreground="{ThemeResource AppFgMutedColorBrush}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="2" Text="Ctrl+Shift+F" FontSize="10" Foreground="{ThemeResource AppFgMutedColorBrush}" VerticalAlignment="Center" Opacity="0.6"/>
+                    </Grid>
+                </Button>
 
                 <Button x:Name="SidebarSettingsButton" Click="SidebarSettingsButton_Click"
                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"

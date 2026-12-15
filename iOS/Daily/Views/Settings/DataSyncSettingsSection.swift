@@ -5,11 +5,14 @@ public struct DataSyncSettingsSection: View {
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var settingsService = SettingsService.shared
     @ObservedObject private var adminService = SupabaseAdminService.shared
+    @ObservedObject private var feedbackService = FeedbackService.shared
+    @ObservedObject private var authService = AuthService.shared
     @State private var isSyncing: Bool = false
     @State private var syncStatusMessage: String? = nil
     @State private var showResetConfirmation: Bool = false
     @State private var showAdminLoginSheet: Bool = false
     @State private var showAdminConsoleSheet: Bool = false
+    @State private var showFeedbackAdminSheet: Bool = false
     
     public init() {}
     
@@ -151,6 +154,48 @@ public struct DataSyncSettingsSection: View {
                 }
                 .buttonStyle(.plain)
 
+                if feedbackService.isAdmin {
+                    Divider()
+                        .background(Color.white.opacity(0.15))
+
+                    Button {
+                        openFeedbackAdminConsole()
+                    } label: {
+                        HStack(spacing: 12) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 9)
+                                    .fill(ThemeColors.accentBlue.opacity(0.14))
+                                    .frame(width: 32, height: 32)
+                                Image(systemName: "tray.2.fill")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundColor(ThemeColors.accentBlue)
+                            }
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Feedback Hub (Admin)")
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundColor(.white)
+                                Text("Triage feedback, media, replies & AI Digest")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(ThemeColors.fgMutedDark)
+                                    .lineLimit(1)
+                            }
+
+                            Spacer()
+
+                            HStack(spacing: 4) {
+                                Text("Hub")
+                                    .font(.system(size: 12, weight: .semibold))
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 10, weight: .bold))
+                            }
+                            .foregroundColor(ThemeColors.accentBlue)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 Divider()
                     .background(Color.white.opacity(0.15))
                 
@@ -184,11 +229,28 @@ public struct DataSyncSettingsSection: View {
         .fullScreenCover(isPresented: $showAdminConsoleSheet) {
             SupabaseAdminConsoleView()
         }
+        .fullScreenCover(isPresented: $showFeedbackAdminSheet) {
+            FeedbackAdminConsoleView()
+        }
+        .task {
+            await feedbackService.refreshAdminStatus()
+        }
+        .onChange(of: authService.isAuthenticated) { _, isAuth in
+            if isAuth {
+                Task { await feedbackService.refreshAdminStatus(force: true) }
+            } else {
+                feedbackService.resetOnSignOut()
+            }
+        }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .background {
                 adminService.lock()
                 if adminService.credentials.requireBiometrics {
                     showAdminConsoleSheet = false
+                }
+                feedbackService.lockAdmin()
+                if feedbackService.requireAdminBiometrics {
+                    showFeedbackAdminSheet = false
                 }
             }
         }
@@ -203,6 +265,14 @@ public struct DataSyncSettingsSection: View {
             }
         } else {
             showAdminLoginSheet = true
+        }
+    }
+
+    private func openFeedbackAdminConsole() {
+        Task {
+            if await feedbackService.unlockAdminIfNeeded() {
+                showFeedbackAdminSheet = true
+            }
         }
     }
     

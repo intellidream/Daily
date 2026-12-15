@@ -42,6 +42,10 @@
 	<string>DayOne uses your location to provide accurate local weather forecasts and atmospheric conditions.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>DayOne uses your location to provide accurate local weather forecasts and atmospheric conditions.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>DayOne uses the microphone for optional voice dictation and voice feedback notes in Feedback Hub.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>DayOne uses on-device speech recognition to transcribe your voice feedback locally without uploading audio unless you opt in.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>DayOne uses the local network for optional Orbit Constellation LAN Fast Lane peer discovery when enabled.</string>
 	<key>NSBonjourServices</key>

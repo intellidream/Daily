@@ -47,6 +47,10 @@ public struct SettingsView: View {
                         // Cosmos & Night Sky Observatory Section
                         MacCosmosObservatorySettingsSection()
                             .id("cosmos_settings")
+
+                        // Feedback Hub & Feature Board Section
+                        FeedbackSettingsSection()
+                            .id("feedback")
                         
                         // Data & Cloud Sync Section
                         DataSyncSettingsSection()

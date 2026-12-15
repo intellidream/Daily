@@ -5,6 +5,7 @@ import AppKit
 public struct RootView: View {
     @ObservedObject private var authService = AuthService.shared
     @ObservedObject private var constellation = OrbitConstellationService.shared
+    @ObservedObject private var feedbackService = FeedbackService.shared
     @State private var selectedTab: NavigationTab = .dashboard
     @State private var isConstellationPopoverPresented: Bool = false
     @AppStorage("useDesktopSidebar") private var isSidebarVisible: Bool = false
@@ -13,6 +14,12 @@ public struct RootView: View {
     @State private var isNavCapsuleExpandedWhileReading: Bool = false
     @State private var isHoveringNavBubble: Bool = false
     @State private var isPrismFullResearchMode: Bool = false
+    @State private var showFeedbackCaptureSheet: Bool = false
+    @State private var feedbackCaptureModuleOverride: FeedbackModule? = nil
+    @State private var suggestedFeedbackSnapshot: Data? = nil
+    @State private var showFeedbackUserHubSheet: Bool = false
+    @State private var feedbackUserHubTab: FeedbackUserHubTab = .myFeedback
+    @State private var showFeedbackAdminSheet: Bool = false
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
     
@@ -146,6 +153,16 @@ public struct RootView: View {
                             switchTab(tab)
                         }
                     }
+
+                    Button {
+                        NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+                        openQuickFeedbackCapture(moduleOverride: nil)
+                    } label: {
+                        Image(systemName: "exclamationmark.bubble")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.8))
+                    }
+                    .help("Send Feedback (⌘⇧F)")
                 }
             }
         }
@@ -192,6 +209,9 @@ public struct RootView: View {
                         _ = await (w, h, hab, f, s, p)
                     }
                 }.keyboardShortcut("r", modifiers: .command)
+                Button("") {
+                    openQuickFeedbackCapture(moduleOverride: nil)
+                }.keyboardShortcut("f", modifiers: [.command, .shift])
             }
             .opacity(0)
             .allowsHitTesting(false)
@@ -261,6 +281,31 @@ public struct RootView: View {
         .onAppear {
             MacOSWindowManager.shared.openWindowAction = openWindow
             MacOSWindowManager.shared.dismissWindowAction = dismissWindow
+            if authService.isAuthenticated {
+                Task { await FeedbackService.shared.refreshAdminStatus() }
+            }
+        }
+        .onChange(of: authService.isAuthenticated) { _, isAuth in
+            if isAuth {
+                Task { await FeedbackService.shared.refreshAdminStatus(force: true) }
+            } else {
+                FeedbackService.shared.resetOnSignOut()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .dailyOpenFeedbackCapture)) { notification in
+            openQuickFeedbackCapture(moduleOverride: notification.object as? FeedbackModule)
+        }
+        .sheet(isPresented: $showFeedbackCaptureSheet) {
+            FeedbackQuickCaptureSheet(
+                initialModule: feedbackCaptureModuleOverride ?? feedbackModule(for: selectedTab),
+                suggestedSnapshotData: suggestedFeedbackSnapshot
+            )
+        }
+        .sheet(isPresented: $showFeedbackUserHubSheet) {
+            FeedbackHubUserSheet(initialTab: feedbackUserHubTab)
+        }
+        .sheet(isPresented: $showFeedbackAdminSheet) {
+            FeedbackAdminConsoleView()
         }
         .onReceive(NotificationCenter.default.publisher(for: .dailySelectTab)) { notification in
             if let tab = notification.object as? NavigationTab {
@@ -330,6 +375,53 @@ public struct RootView: View {
         })
     }
     
+    private func openQuickFeedbackCapture(moduleOverride: FeedbackModule?) {
+        feedbackCaptureModuleOverride = moduleOverride
+        suggestedFeedbackSnapshot = FeedbackQuickCaptureSheet.captureMainWindowJPEG()
+        showFeedbackCaptureSheet = true
+    }
+
+    @ViewBuilder
+    private var quickFeedbackOrb: some View {
+        if feedbackService.showQuickFeedbackButton {
+            QuickFeedbackFloatingOrb(
+                onQuickCapture: {
+                    openQuickFeedbackCapture(moduleOverride: nil)
+                },
+                onOpenMyFeedback: {
+                    feedbackUserHubTab = .myFeedback
+                    showFeedbackUserHubSheet = true
+                },
+                onOpenFeatureBoard: {
+                    feedbackUserHubTab = .featureBoard
+                    showFeedbackUserHubSheet = true
+                },
+                onOpenAdminHub: {
+                    Task {
+                        if await feedbackService.unlockAdminIfNeeded() {
+                            showFeedbackAdminSheet = true
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    private func feedbackModule(for tab: NavigationTab) -> FeedbackModule {
+        switch tab {
+        case .dashboard: return .dashboard
+        case .finances: return .finances
+        case .tagdos: return .tagdos
+        case .health: return .health
+        case .habits: return .habits
+        case .weather: return .weather
+        case .cosmos: return .cosmos
+        case .news: return .news
+        case .prism: return .prism
+        case .settings: return .settings
+        }
+    }
+
     // MARK: - Retracted Navigation Bubble (shown when reading news)
     
     private var navigationBubble: some View {
@@ -417,12 +509,15 @@ public struct RootView: View {
                 
                 // Floating Navigation Capsule in Master Cockpit
                 if !isSidebarVisible {
-                    FloatingGlassCapsule(selectedTab: $selectedTab)
-                        .padding(.bottom, 20)
-                        .transition(.asymmetric(
-                            insertion: .move(edge: .bottom).combined(with: .opacity),
-                            removal: .move(edge: .bottom).combined(with: .opacity)
-                        ))
+                    HStack(spacing: 10) {
+                        FloatingGlassCapsule(selectedTab: $selectedTab)
+                        quickFeedbackOrb
+                    }
+                    .padding(.bottom, 20)
+                    .transition(.asymmetric(
+                        insertion: .move(edge: .bottom).combined(with: .opacity),
+                        removal: .move(edge: .bottom).combined(with: .opacity)
+                    ))
                 }
             }
             .frame(minWidth: 420, maxWidth: 500)
@@ -551,6 +646,7 @@ public struct RootView: View {
                     if isNavCapsuleExpandedWhileReading {
                         HStack(spacing: 8) {
                             FloatingGlassCapsule(selectedTab: $selectedTab)
+                            quickFeedbackOrb
                             
                             // Collapse / Retract Button while reading
                             Button {
@@ -591,12 +687,15 @@ public struct RootView: View {
                             ))
                     }
                 } else {
-                    FloatingGlassCapsule(selectedTab: $selectedTab)
-                        .padding(.bottom, 20)
-                        .transition(.asymmetric(
-                            insertion: .move(edge: .bottom).combined(with: .opacity),
-                            removal: .move(edge: .bottom).combined(with: .opacity)
-                        ))
+                    HStack(spacing: 10) {
+                        FloatingGlassCapsule(selectedTab: $selectedTab)
+                        quickFeedbackOrb
+                    }
+                    .padding(.bottom, 20)
+                    .transition(.asymmetric(
+                        insertion: .move(edge: .bottom).combined(with: .opacity),
+                        removal: .move(edge: .bottom).combined(with: .opacity)
+                    ))
                 }
             }
         }

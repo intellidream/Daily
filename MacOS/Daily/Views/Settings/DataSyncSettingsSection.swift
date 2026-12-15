@@ -4,11 +4,14 @@ import DailyCore
 public struct DataSyncSettingsSection: View {
     @ObservedObject private var settingsService = SettingsService.shared
     @ObservedObject private var adminService = SupabaseAdminService.shared
+    @ObservedObject private var feedbackService = FeedbackService.shared
+    @ObservedObject private var authService = AuthService.shared
     @State private var isSyncing: Bool = false
     @State private var syncStatusMessage: String? = nil
     @State private var showResetConfirmation: Bool = false
     @State private var showAdminLoginSheet: Bool = false
     @State private var showAdminConsoleSheet: Bool = false
+    @State private var showFeedbackAdminSheet: Bool = false
     
     public init() {}
     
@@ -156,6 +159,54 @@ public struct DataSyncSettingsSection: View {
                     .buttonStyle(.plain)
                 }
 
+                if feedbackService.isAdmin {
+                    Divider()
+                        .background(Color.white.opacity(0.15))
+
+                    HStack(spacing: 12) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 9)
+                                .fill(ThemeColors.accentBlue.opacity(0.14))
+                                .frame(width: 32, height: 32)
+                            Image(systemName: "tray.2.fill")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(ThemeColors.accentBlue)
+                        }
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Feedback Hub (Admin)")
+                                .font(.system(size: 13.5, weight: .medium))
+                                .foregroundColor(.white)
+                            Text("Triage user feedback, screenshots, audio, public board & AI Digest")
+                                .font(.system(size: 11))
+                                .foregroundColor(ThemeColors.fgMutedDark)
+                                .lineLimit(1)
+                        }
+
+                        Spacer()
+
+                        Button {
+                            openFeedbackAdminConsole()
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text("Open Hub")
+                                    .font(.system(size: 12, weight: .semibold))
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 10, weight: .bold))
+                            }
+                            .foregroundColor(ThemeColors.accentBlue)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(
+                                Capsule()
+                                    .fill(ThemeColors.accentBlue.opacity(0.12))
+                                    .overlay(Capsule().strokeBorder(ThemeColors.accentBlue.opacity(0.28), lineWidth: 1))
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
                 Divider()
                     .background(Color.white.opacity(0.15))
                 
@@ -189,6 +240,19 @@ public struct DataSyncSettingsSection: View {
         .sheet(isPresented: $showAdminConsoleSheet) {
             SupabaseAdminConsoleView()
         }
+        .sheet(isPresented: $showFeedbackAdminSheet) {
+            FeedbackAdminConsoleView()
+        }
+        .task {
+            await feedbackService.refreshAdminStatus()
+        }
+        .onChange(of: authService.isAuthenticated) { _, isAuth in
+            if isAuth {
+                Task { await feedbackService.refreshAdminStatus(force: true) }
+            } else {
+                feedbackService.resetOnSignOut()
+            }
+        }
         .onAppear {
             if ProcessInfo.processInfo.arguments.contains("-openSupabaseAdmin") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -207,6 +271,14 @@ public struct DataSyncSettingsSection: View {
             }
         } else {
             showAdminLoginSheet = true
+        }
+    }
+
+    private func openFeedbackAdminConsole() {
+        Task {
+            if await feedbackService.unlockAdminIfNeeded() {
+                showFeedbackAdminSheet = true
+            }
         }
     }
     

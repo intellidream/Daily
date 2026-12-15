@@ -33,15 +33,33 @@ public sealed partial class DataSyncSettingsPage : Page
         base.OnNavigatedTo(e);
         _admin.StateChanged -= OnAdminStateChanged;
         _admin.StateChanged += OnAdminStateChanged;
+        FeedbackService.Shared.StateChanged -= OnFeedbackAdminStateChanged;
+        FeedbackService.Shared.StateChanged += OnFeedbackAdminStateChanged;
 
         RefreshGeneralSyncUi();
         await _admin.InitializeAsync();
         RefreshAdminRowUi();
+
+        await FeedbackService.Shared.RefreshAdminStatusAsync();
+        RefreshFeedbackAdminRowUi();
     }
 
     private void DataSyncSettingsPage_Unloaded(object sender, RoutedEventArgs e)
     {
         _admin.StateChanged -= OnAdminStateChanged;
+        FeedbackService.Shared.StateChanged -= OnFeedbackAdminStateChanged;
+    }
+
+    private void OnFeedbackAdminStateChanged()
+    {
+        DispatcherQueue?.TryEnqueue(RefreshFeedbackAdminRowUi);
+    }
+
+    private void RefreshFeedbackAdminRowUi()
+    {
+        FeedbackAdminRowBorder.Visibility = FeedbackService.Shared.IsAdmin
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private void OnAdminStateChanged()
@@ -260,5 +278,13 @@ public sealed partial class DataSyncSettingsPage : Page
     {
         _admin.Disconnect();
         RefreshAdminRowUi();
+    }
+
+    private async void OpenFeedbackAdminButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (await FeedbackService.Shared.UnlockAdminIfNeededAsync())
+        {
+            Frame?.Navigate(typeof(FeedbackAdminPage));
+        }
     }
 }

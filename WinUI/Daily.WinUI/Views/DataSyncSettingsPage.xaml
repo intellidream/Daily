@@ -175,6 +175,52 @@
                 </Grid>
             </Border>
 
+            <!-- Admin-Only Feedback Hub Card -->
+            <Border x:Name="FeedbackAdminRowBorder"
+                    Visibility="Collapsed"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="18">
+                <Grid ColumnSpacing="14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0"
+                            Width="40"
+                            Height="40"
+                            CornerRadius="8"
+                            Background="#2200E5FF"
+                            BorderBrush="#5500E5FF"
+                            BorderThickness="1"
+                            VerticalAlignment="Center">
+                        <FontIcon Glyph="&#xE939;" FontFamily="Segoe Fluent Icons" FontSize="17" Foreground="#00E5FF" />
+                    </Border>
+
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <TextBlock Text="Feedback Hub (Admin)" FontWeight="SemiBold" FontSize="14" />
+                            <Border Background="#2210B981" BorderBrush="#5510B981" BorderThickness="1" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
+                                <TextBlock Text="ADMIN" FontSize="9.5" FontWeight="Bold" Foreground="#10B981" />
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Text="Triage bug reports, inspect redacted media, generate AI digests, and curate Feature Board proposals."
+                                   FontSize="12" Opacity="0.68" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <Button Grid.Column="2"
+                            x:Name="OpenFeedbackAdminButton"
+                            Content="Open Admin Hub"
+                            Style="{StaticResource AccentButtonStyle}"
+                            VerticalAlignment="Center"
+                            Click="OpenFeedbackAdminButton_Click" />
+                </Grid>
+            </Border>
+
         </StackPanel>
     </ScrollViewer>
 </Page>

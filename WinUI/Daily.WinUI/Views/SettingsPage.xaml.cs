@@ -15,6 +15,7 @@ public sealed partial class SettingsPage : Page
         { "Cosmos",        typeof(CosmosSettingsPage) },
         { "LoreenVeil",    typeof(LoreenVeilSettingsPage) },
         { "Account",       typeof(AboutPage) },
+        { "Feedback",      typeof(FeedbackSettingsPage) },
         { "Data",          typeof(DataSyncSettingsPage) },
         { "Debug",         typeof(DebugSettingsPage) },
     };

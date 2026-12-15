@@ -35,6 +35,13 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Feedback
+import com.intellidream.daily.model.FeedbackModule
+import com.intellidream.daily.network.FeedbackRepository
+import com.intellidream.daily.presentation.feedback.AndroidFeedbackUserTab
+import com.intellidream.daily.presentation.feedback.FeedbackAdminScreen
+import com.intellidream.daily.presentation.feedback.FeedbackHubUserSheet
+import com.intellidream.daily.presentation.feedback.FeedbackQuickCaptureSheet
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -47,6 +54,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -208,6 +216,11 @@ fun SettingsScreen(
                         settings = settings,
                         onUpdateSettings = onUpdateSettings
                     )
+                }
+
+                // 7.5. Feedback Hub & Feature Board Section
+                item {
+                    FeedbackSettingsCard(isAuthenticated = userProfile != null)
                 }
 
                 // 8. Data & Cloud Synchronization Section (Penultimate)
@@ -770,10 +783,21 @@ private fun CloudSyncSettingsCard(
     val adminRepo = remember {
         com.intellidream.daily.network.SupabaseAdminRepository.shared.also { it.initializeIfNeeded(context) }
     }
+    val feedbackRepo = remember {
+        FeedbackRepository.shared.also { it.initializeIfNeeded(context) }
+    }
     val adminCreds by adminRepo.credentials.collectAsState()
     val adminSnapshot by adminRepo.snapshot.collectAsState()
+    val isFeedbackAdmin by feedbackRepo.isAdmin.collectAsState()
+    val requireFeedbackBiometrics by feedbackRepo.requireAdminBiometrics.collectAsState()
+    val isFeedbackUnlocked by feedbackRepo.isAdminUnlockedInMemory.collectAsState()
     var showAdminLoginSheet by remember { mutableStateOf(false) }
     var showAdminConsole by remember { mutableStateOf(false) }
+    var showFeedbackAdminConsole by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        feedbackRepo.refreshAdminStatus()
+    }
 
     val coroutineScope = rememberCoroutineScope()
     var pingLatencyMs by remember { mutableStateOf<Long?>(null) }
@@ -825,6 +849,38 @@ private fun CloudSyncSettingsCard(
                 showAdminConsole = false
             }
         )
+    }
+
+    if (showFeedbackAdminConsole) {
+        FeedbackAdminScreen(
+            onDismiss = {
+                feedbackRepo.lockAdmin()
+                showFeedbackAdminConsole = false
+            }
+        )
+    }
+
+    val onOpenFeedbackAdmin = {
+        if (requireFeedbackBiometrics && !isFeedbackUnlocked) {
+            val act = BiometricAuthHelper.getActivity(context)
+            if (act != null && BiometricAuthHelper.isBiometricAvailable(act)) {
+                BiometricAuthHelper.prompt(
+                    activity = act,
+                    title = "Feedback Admin Hub",
+                    subtitle = "Confirm identity to triage user feedback",
+                    onSuccess = {
+                        feedbackRepo.unlockAdminDirectly()
+                        showFeedbackAdminConsole = true
+                    },
+                    onError = {}
+                )
+            } else {
+                feedbackRepo.unlockAdminDirectly()
+                showFeedbackAdminConsole = true
+            }
+        } else {
+            showFeedbackAdminConsole = true
+        }
     }
 
     GlassCard(
@@ -969,6 +1025,154 @@ private fun CloudSyncSettingsCard(
                         fontWeight = FontWeight.SemiBold
                     )
                 }
+            }
+
+            if (isFeedbackAdmin) {
+                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenFeedbackAdmin() },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = "Feedback Hub (Admin)",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Triage feedback, screenshots, audio, public board & AI Digest",
+                            color = ThemeColors.textMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(ThemeColors.accentBlue.copy(alpha = 0.16f))
+                            .border(1.dp, ThemeColors.accentBlue.copy(alpha = 0.35f), CircleShape)
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Hub",
+                            color = ThemeColors.accentBlue,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeedbackSettingsCard(isAuthenticated: Boolean) {
+    val context = LocalContext.current
+    val feedbackRepo = remember { FeedbackRepository.shared.also { it.initializeIfNeeded(context) } }
+    val showQuickButton by feedbackRepo.showQuickFeedbackButton.collectAsState()
+    var showCaptureSheet by remember { mutableStateOf(false) }
+    var showUserHubSheet by remember { mutableStateOf(false) }
+    var initialHubTab by remember { mutableStateOf(AndroidFeedbackUserTab.MY_FEEDBACK) }
+
+    if (showCaptureSheet) {
+        FeedbackQuickCaptureSheet(
+            initialModule = FeedbackModule.SETTINGS,
+            isAuthenticated = isAuthenticated,
+            onDismiss = { showCaptureSheet = false }
+        )
+    }
+
+    if (showUserHubSheet) {
+        FeedbackHubUserSheet(
+            initialTab = initialHubTab,
+            isAuthenticated = isAuthenticated,
+            onDismiss = { showUserHubSheet = false }
+        )
+    }
+
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 20.dp,
+        padding = 18.dp
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SectionHeader(icon = Icons.Rounded.Feedback, title = "Feedback Hub & Feature Board")
+            Text(
+                text = "Send fast text or on-device voice feedback, blur screenshots, inspect exact telemetry, track replies, or vote on features.",
+                color = ThemeColors.textSecondary,
+                fontSize = 12.sp
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(ThemeColors.accentCyan.copy(alpha = 0.2f))
+                    .border(1.dp, ThemeColors.accentCyan.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                    .clickable { showCaptureSheet = true }
+                    .padding(vertical = 11.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Send Feedback", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White.copy(alpha = 0.07f))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                        .clickable {
+                            initialHubTab = AndroidFeedbackUserTab.MY_FEEDBACK
+                            showUserHubSheet = true
+                        }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("My Feedback", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White.copy(alpha = 0.07f))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                        .clickable {
+                            initialHubTab = AndroidFeedbackUserTab.FEATURE_BOARD
+                            showUserHubSheet = true
+                        }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Feature Board", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Show Quick Feedback Button", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                    Text("Shows a floating glass Feedback orb beside the navigation bar.", color = ThemeColors.textMuted, fontSize = 11.sp)
+                }
+                Switch(
+                    checked = showQuickButton,
+                    onCheckedChange = { feedbackRepo.setShowQuickFeedbackButton(it) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = ThemeColors.accentCyan)
+                )
             }
         }
     }

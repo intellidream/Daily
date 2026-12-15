@@ -3,10 +3,20 @@ import DailyCore
 
 public struct RootView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var authService = AuthService.shared
+    @ObservedObject private var feedbackService = FeedbackService.shared
     @State private var selectedTab: NavigationTab = .dashboard
     @State private var isCosmosNavExpanded: Bool = false
     @State private var isPrismFullResearchMode: Bool = false
+    @State private var showFeedbackCaptureSheet: Bool = false
+    @State private var feedbackCaptureModuleOverride: FeedbackModule? = nil
+    @State private var pendingScreenshotData: Data? = nil
+    @State private var suggestedFeedbackSnapshot: Data? = nil
+    @State private var showScreenshotPromptBanner: Bool = false
+    @State private var showFeedbackUserHubSheet: Bool = false
+    @State private var feedbackUserHubTab: FeedbackUserHubTab = .myFeedback
+    @State private var showFeedbackAdminSheet: Bool = false
     
     public init() {
         let args = ProcessInfo.processInfo.arguments
@@ -173,6 +183,33 @@ public struct RootView: View {
                                 }
                             }
                             .padding(.top, 6)
+
+                            if showScreenshotPromptBanner {
+                                Button {
+                                    withAnimation { showScreenshotPromptBanner = false }
+                                    feedbackCaptureModuleOverride = nil
+                                    showFeedbackCaptureSheet = true
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: "exclamationmark.bubble.fill")
+                                            .foregroundColor(ThemeColors.accentCyan)
+                                        Text("Report feedback with screenshot?")
+                                            .font(.system(size: 12.5, weight: .semibold))
+                                            .foregroundColor(.white)
+                                    }
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 9)
+                                    .background(
+                                        Capsule()
+                                            .fill(Color.black.opacity(0.75))
+                                            .background(.ultraThinMaterial, in: Capsule())
+                                            .overlay(Capsule().strokeBorder(ThemeColors.accentCyan.opacity(0.45), lineWidth: 1))
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                                .padding(.top, 12)
+                                .transition(.move(edge: .top).combined(with: .opacity))
+                            }
                         }
                         .onAppear {
                             IOSPresenceMonitor.shared.configureIfNeeded(isFoldable: isFoldable)
@@ -197,6 +234,56 @@ public struct RootView: View {
                             selectedTab = tab
                         }
                     }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .dailyOpenFeedbackCapture)) { notification in
+                    feedbackCaptureModuleOverride = notification.object as? FeedbackModule
+                    pendingScreenshotData = nil
+                    suggestedFeedbackSnapshot = FeedbackQuickCaptureSheet.captureKeyWindowJPEG()
+                    showFeedbackCaptureSheet = true
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.userDidTakeScreenshotNotification)) { _ in
+                    pendingScreenshotData = FeedbackQuickCaptureSheet.captureKeyWindowJPEG()
+                    suggestedFeedbackSnapshot = nil
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                        showScreenshotPromptBanner = true
+                    }
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 4_000_000_000)
+                        withAnimation { showScreenshotPromptBanner = false }
+                    }
+                }
+                .task {
+                    if authService.isAuthenticated {
+                        await FeedbackService.shared.refreshAdminStatus()
+                    }
+                }
+                .onChange(of: authService.isAuthenticated) { _, isAuth in
+                    if isAuth {
+                        Task { await FeedbackService.shared.refreshAdminStatus(force: true) }
+                    } else {
+                        FeedbackService.shared.resetOnSignOut()
+                    }
+                }
+                .onChange(of: scenePhase) { _, newPhase in
+                    if newPhase == .background {
+                        feedbackService.lockAdmin()
+                        if feedbackService.requireAdminBiometrics {
+                            showFeedbackAdminSheet = false
+                        }
+                    }
+                }
+                .sheet(isPresented: $showFeedbackCaptureSheet) {
+                    FeedbackQuickCaptureSheet(
+                        initialModule: feedbackCaptureModuleOverride ?? feedbackModule(for: selectedTab),
+                        preattachedImageData: pendingScreenshotData,
+                        suggestedSnapshotData: suggestedFeedbackSnapshot
+                    )
+                }
+                .sheet(isPresented: $showFeedbackUserHubSheet) {
+                    FeedbackHubUserSheet(initialTab: feedbackUserHubTab)
+                }
+                .fullScreenCover(isPresented: $showFeedbackAdminSheet) {
+                    FeedbackAdminConsoleView()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .orbitConstellationNavigate)) { notification in
                     if let module = (notification.userInfo?["module"] as? String)?.lowercased() {
@@ -445,8 +532,11 @@ public struct RootView: View {
             if selectedTab == .cosmos {
                 cosmosNavigationOverlay
             } else if selectedTab != .prism {
-                FloatingGlassCapsule(selectedTab: $selectedTab)
-                    .padding(.bottom, 24)
+                HStack(spacing: 10) {
+                    FloatingGlassCapsule(selectedTab: $selectedTab)
+                    quickFeedbackOrb
+                }
+                .padding(.bottom, 24)
             }
         }
     }
@@ -494,6 +584,7 @@ public struct RootView: View {
         if isCosmosNavExpanded {
             HStack(spacing: 8) {
                 FloatingGlassCapsule(selectedTab: $selectedTab)
+                quickFeedbackOrb
                 
                 Button {
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
@@ -595,8 +686,11 @@ public struct RootView: View {
                 )
                 
                 // Option A: Floating Glass Capsule anchored at bottom of Master pane
-                FloatingGlassCapsule(selectedTab: $selectedTab)
-                    .padding(.bottom, 24)
+                HStack(spacing: 10) {
+                    FloatingGlassCapsule(selectedTab: $selectedTab)
+                    quickFeedbackOrb
+                }
+                .padding(.bottom, 24)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.leading, 16)
@@ -698,9 +792,53 @@ public struct RootView: View {
         }
     }
     
+    @ViewBuilder
+    private var quickFeedbackOrb: some View {
+        if feedbackService.showQuickFeedbackButton {
+            QuickFeedbackFloatingOrb(
+                onQuickCapture: {
+                    feedbackCaptureModuleOverride = nil
+                    pendingScreenshotData = nil
+                    suggestedFeedbackSnapshot = FeedbackQuickCaptureSheet.captureKeyWindowJPEG()
+                    showFeedbackCaptureSheet = true
+                },
+                onOpenMyFeedback: {
+                    feedbackUserHubTab = .myFeedback
+                    showFeedbackUserHubSheet = true
+                },
+                onOpenFeatureBoard: {
+                    feedbackUserHubTab = .featureBoard
+                    showFeedbackUserHubSheet = true
+                },
+                onOpenAdminHub: {
+                    Task {
+                        if await feedbackService.unlockAdminIfNeeded() {
+                            showFeedbackAdminSheet = true
+                        }
+                    }
+                }
+            )
+        }
+    }
+
     private func navigateToDashboard() {
         withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
             selectedTab = .dashboard
+        }
+    }
+
+    private func feedbackModule(for tab: NavigationTab) -> FeedbackModule {
+        switch tab {
+        case .dashboard: return .dashboard
+        case .finances: return .finances
+        case .tagdos: return .tagdos
+        case .health: return .health
+        case .habits: return .habits
+        case .weather: return .weather
+        case .cosmos: return .cosmos
+        case .news: return .news
+        case .prism: return .prism
+        case .settings: return .settings
         }
     }
 }

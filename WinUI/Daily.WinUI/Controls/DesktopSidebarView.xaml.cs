@@ -14,6 +14,7 @@ namespace Daily_WinUI.Controls
         public event EventHandler<int>? TabSelected;
         public event EventHandler? CollapseRequested;
         public event EventHandler? SettingsRequested;
+        public event EventHandler? FeedbackRequested;
 
         public int SelectedTabIndex => _selectedTabIndex;
 
@@ -36,6 +37,11 @@ namespace Daily_WinUI.Controls
                 SetSelectedTab(index);
                 TabSelected?.Invoke(this, index);
             }
+        }
+
+        private void SidebarFeedbackButton_Click(object sender, RoutedEventArgs e)
+        {
+            FeedbackRequested?.Invoke(this, EventArgs.Empty);
         }
 
         private void SidebarSettingsButton_Click(object sender, RoutedEventArgs e)

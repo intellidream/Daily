@@ -10,6 +10,8 @@
 	<array>
 		<string>7LZ9ZT2Z5B.group.com.intellidream.daily</string>
 	</array>
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
 	<key>com.apple.security.network.client</key>
 	<true/>
 	<key>com.apple.security.network.server</key>

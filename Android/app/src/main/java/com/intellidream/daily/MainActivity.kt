@@ -76,6 +76,15 @@ import com.intellidream.daily.network.WeatherRepository
 import com.intellidream.daily.network.WeatherRepository.CoordinatesResult
 import com.intellidream.daily.presentation.LoginScreen
 import com.intellidream.daily.presentation.SettingsScreen
+import com.intellidream.daily.presentation.BiometricAuthHelper
+import com.intellidream.daily.presentation.feedback.AndroidFeedbackUserTab
+import com.intellidream.daily.presentation.feedback.FeedbackAdminScreen
+import com.intellidream.daily.presentation.feedback.FeedbackHubUserSheet
+import com.intellidream.daily.presentation.feedback.FeedbackMediaHelper
+import com.intellidream.daily.presentation.feedback.FeedbackQuickCaptureSheet
+import com.intellidream.daily.presentation.feedback.QuickFeedbackFloatingOrb
+import com.intellidream.daily.model.FeedbackModule
+import com.intellidream.daily.network.FeedbackRepository
 import com.intellidream.daily.presentation.dashboard.CustomizeDashboardScreen
 import com.intellidream.daily.presentation.dashboard.DashboardView
 import com.intellidream.daily.presentation.weather.WeatherDetailView
@@ -716,6 +725,72 @@ fun DailyRootScreen(
         }
     }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val feedbackScope = rememberCoroutineScope()
+    val feedbackRepo = remember { FeedbackRepository.shared.also { it.initializeIfNeeded(context) } }
+    val showQuickFeedbackButton by feedbackRepo.showQuickFeedbackButton.collectAsStateWithLifecycle()
+    val isFeedbackAdmin by feedbackRepo.isAdmin.collectAsStateWithLifecycle()
+    val requireFeedbackBiometrics by feedbackRepo.requireAdminBiometrics.collectAsStateWithLifecycle()
+    val isFeedbackUnlocked by feedbackRepo.isAdminUnlockedInMemory.collectAsStateWithLifecycle()
+
+    var showFeedbackCaptureSheet by remember { mutableStateOf(false) }
+    var suggestedFeedbackSnapshot by remember { mutableStateOf<ByteArray?>(null) }
+    var showFeedbackUserHubSheet by remember { mutableStateOf(false) }
+    var feedbackUserHubTab by remember { mutableStateOf(AndroidFeedbackUserTab.MY_FEEDBACK) }
+    var showFeedbackAdminScreen by remember { mutableStateOf(false) }
+
+    LaunchedEffect(userProfile?.id) {
+        if (userProfile != null) {
+            feedbackRepo.refreshAdminStatus(force = true)
+        } else {
+            feedbackRepo.resetOnSignOut()
+        }
+    }
+
+    fun mapFeedbackModule(tab: NavigationTab): FeedbackModule = when (tab) {
+        NavigationTab.Dashboard -> FeedbackModule.DASHBOARD
+        NavigationTab.Finances -> FeedbackModule.FINANCES
+        NavigationTab.Tagdos -> FeedbackModule.TAGDOS
+        NavigationTab.Health -> FeedbackModule.HEALTH
+        NavigationTab.Habits -> FeedbackModule.HABITS
+        NavigationTab.Weather -> FeedbackModule.WEATHER
+        NavigationTab.Cosmos -> FeedbackModule.COSMOS
+        NavigationTab.News -> FeedbackModule.NEWS
+        NavigationTab.Prism -> FeedbackModule.PRISM
+        NavigationTab.Settings -> FeedbackModule.SETTINGS
+    }
+
+    val openQuickFeedback: () -> Unit = {
+        val act = BiometricAuthHelper.getActivity(context)
+        feedbackScope.launch {
+            suggestedFeedbackSnapshot = if (act != null) FeedbackMediaHelper.captureWindowJpeg(act) else null
+            showFeedbackCaptureSheet = true
+        }
+    }
+
+    val openFeedbackAdmin: () -> Unit = {
+        if (requireFeedbackBiometrics && !isFeedbackUnlocked) {
+            val act = BiometricAuthHelper.getActivity(context)
+            if (act != null && BiometricAuthHelper.isBiometricAvailable(act)) {
+                BiometricAuthHelper.prompt(
+                    activity = act,
+                    title = "Feedback Admin Hub",
+                    subtitle = "Confirm identity to triage user feedback",
+                    onSuccess = {
+                        feedbackRepo.unlockAdminDirectly()
+                        showFeedbackAdminScreen = true
+                    },
+                    onError = {}
+                )
+            } else {
+                feedbackRepo.unlockAdminDirectly()
+                showFeedbackAdminScreen = true
+            }
+        } else {
+            showFeedbackAdminScreen = true
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -855,19 +930,39 @@ fun DailyRootScreen(
                     )
 
                     // Option A: Floating Glass Capsule anchored at bottom of Master pane
-                    FloatingGlassCapsule(
-                        selectedTab = selectedTab,
-                        onTabSelected = { tab ->
-                            showFoldableBriefing = false
-                            onSetShowSettings?.invoke(false)
-                            onSetShowCustomize?.invoke(false)
-                            onSelectTab(tab)
-                        },
+                    Row(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
-                            .padding(bottom = 16.dp)
-                    )
+                            .padding(bottom = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FloatingGlassCapsule(
+                            selectedTab = selectedTab,
+                            onTabSelected = { tab ->
+                                showFoldableBriefing = false
+                                onSetShowSettings?.invoke(false)
+                                onSetShowCustomize?.invoke(false)
+                                onSelectTab(tab)
+                            }
+                        )
+                        if (showQuickFeedbackButton) {
+                            QuickFeedbackFloatingOrb(
+                                isAdmin = isFeedbackAdmin,
+                                onQuickCapture = openQuickFeedback,
+                                onOpenMyFeedback = {
+                                    feedbackUserHubTab = AndroidFeedbackUserTab.MY_FEEDBACK
+                                    showFeedbackUserHubSheet = true
+                                },
+                                onOpenFeatureBoard = {
+                                    feedbackUserHubTab = AndroidFeedbackUserTab.FEATURE_BOARD
+                                    showFeedbackUserHubSheet = true
+                                },
+                                onOpenAdminHub = openFeedbackAdmin
+                            )
+                        }
+                    }
                 }
 
                 // --- 2. Subtle Crease / Hinge Divider ---
@@ -1273,14 +1368,34 @@ fun DailyRootScreen(
 
             // Floating Glass Capsule Navigation at the bottom (Centered on phone mode, hidden in immersive Cosmos)
             if (selectedTab != NavigationTab.Cosmos) {
-                FloatingGlassCapsule(
-                    selectedTab = selectedTab,
-                    onTabSelected = onSelectTab,
+                Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(bottom = 16.dp)
-                )
+                        .padding(bottom = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FloatingGlassCapsule(
+                        selectedTab = selectedTab,
+                        onTabSelected = onSelectTab
+                    )
+                    if (showQuickFeedbackButton) {
+                        QuickFeedbackFloatingOrb(
+                            isAdmin = isFeedbackAdmin,
+                            onQuickCapture = openQuickFeedback,
+                            onOpenMyFeedback = {
+                                feedbackUserHubTab = AndroidFeedbackUserTab.MY_FEEDBACK
+                                showFeedbackUserHubSheet = true
+                            },
+                            onOpenFeatureBoard = {
+                                feedbackUserHubTab = AndroidFeedbackUserTab.FEATURE_BOARD
+                                showFeedbackUserHubSheet = true
+                            },
+                            onOpenAdminHub = openFeedbackAdmin
+                        )
+                    }
+                }
             }
 
             com.intellidream.daily.presentation.constellation.ConstellationHandoffBanner(
@@ -1313,6 +1428,32 @@ fun DailyRootScreen(
                 settings = settings,
                 onSelectTab = onSelectTab,
                 onDismiss = { showConstellationSheet = false }
+            )
+        }
+
+        if (showFeedbackCaptureSheet) {
+            FeedbackQuickCaptureSheet(
+                initialModule = mapFeedbackModule(selectedTab),
+                isAuthenticated = userProfile != null,
+                suggestedSnapshotBytes = suggestedFeedbackSnapshot,
+                onDismiss = { showFeedbackCaptureSheet = false }
+            )
+        }
+
+        if (showFeedbackUserHubSheet) {
+            FeedbackHubUserSheet(
+                initialTab = feedbackUserHubTab,
+                isAuthenticated = userProfile != null,
+                onDismiss = { showFeedbackUserHubSheet = false }
+            )
+        }
+
+        if (showFeedbackAdminScreen) {
+            FeedbackAdminScreen(
+                onDismiss = {
+                    feedbackRepo.lockAdmin()
+                    showFeedbackAdminScreen = false
+                }
             )
         }
     }

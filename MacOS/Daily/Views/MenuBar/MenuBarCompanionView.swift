@@ -108,6 +108,25 @@ public struct MenuBarCompanionView: View {
                         .buttonStyle(.plain)
                         .help("Toggle Loreen Veil (⌘⇧L)")
                     }
+
+                    Button {
+                        openFullApp(nil)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                            NotificationCenter.default.post(name: .dailyOpenFeedbackCapture, object: FeedbackModule.dashboard)
+                        }
+                    } label: {
+                        Image(systemName: "exclamationmark.bubble")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(Color.white.opacity(0.75))
+                            .frame(width: 24, height: 24)
+                            .background(Color.white.opacity(0.1), in: Circle())
+                            .overlay {
+                                Circle().strokeBorder(Color.white.opacity(0.2), lineWidth: 1)
+                            }
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Send Feedback (⌘⇧F)")
                     
                     Button {
                         openFullApp(nil)

@@ -29,6 +29,35 @@ public struct MacOSSidebarView: View {
             navigationListView
             
             Spacer()
+
+            Button {
+                triggerHaptic()
+                NotificationCenter.default.post(name: .dailyOpenFeedbackCapture, object: nil)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "bubble.left.and.exclamationmark.bubble.right.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(ThemeColors.accentCyan)
+                        .frame(width: 20)
+                    Text("Feedback Hub")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.white.opacity(0.9))
+                    Spacer()
+                    Text("⌘⇧F")
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundColor(ThemeColors.fgMutedDark)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(ThemeColors.accentCyan.opacity(0.22), lineWidth: 1)
+                )
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 12)
+            .help("Send Feedback (⌘⇧F)")
             
             userFooterView
         }

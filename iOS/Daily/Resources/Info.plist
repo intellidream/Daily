@@ -35,7 +35,11 @@
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>DayOne uses Face ID to securely protect the Supabase Admin Console and cloud database telemetry.</string>
+	<string>DayOne uses Face ID to securely protect the Supabase Admin Console, Feedback Admin Hub, and cloud database telemetry.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>DayOne uses the microphone for optional voice dictation and voice feedback notes in Feedback Hub.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>DayOne uses on-device speech recognition to transcribe your voice feedback locally without uploading audio unless you opt in.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSSupportsLiveActivities</key>
