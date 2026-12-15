@@ -24,83 +24,84 @@ public struct FeedbackHubUserSheet: View {
     }
 
     public var body: some View {
-        NavigationStack {
-            ZStack {
-                LinearGradient(
-                    colors: [ThemeColors.bgStop0, ThemeColors.bgStop1, ThemeColors.bgStop2],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .ignoresSafeArea()
+        ZStack {
+            LinearGradient(
+                colors: [ThemeColors.bgStop0, ThemeColors.bgStop1, ThemeColors.bgStop2],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
 
-                VStack(spacing: 0) {
-                    topBar
-                    Divider().background(Color.white.opacity(0.12))
+            VStack(spacing: 0) {
+                topBar
+                Divider().background(Color.white.opacity(0.12))
 
-                    if let deleteError {
-                        Text(deleteError)
-                            .font(.system(size: 12))
-                            .foregroundColor(.red)
-                            .padding(10)
-                    }
-
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 14) {
-                            if !authService.isAuthenticated {
-                                signInPrompt
-                            } else if selectedTab == .myFeedback {
-                                myFeedbackView
-                            } else {
-                                featureBoardView
-                            }
-                        }
-                        .padding(20)
-                    }
+                if let err = deleteError ?? feedbackService.lastErrorMessage {
+                    Text(err)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.red)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.red.opacity(0.14))
                 }
-            }
-            .frame(minWidth: 700, idealWidth: 760, minHeight: 620, idealHeight: 700)
-            .task {
-                if authService.isAuthenticated {
-                    await feedbackService.fetchMyFeedback()
-                    await feedbackService.fetchProposals()
-                }
-            }
-            .sheet(isPresented: $showCaptureSheet) {
-                FeedbackQuickCaptureSheet(initialModule: .settings)
-            }
-            .confirmationDialog(
-                "Permanently delete this feedback (GDPR Art. 17)?",
-                isPresented: Binding(get: { deleteTarget != nil }, set: { if !$0 { deleteTarget = nil } }),
-                titleVisibility: .visible
-            ) {
-                Button("Delete Permanently", role: .destructive) {
-                    if let target = deleteTarget {
-                        Task {
-                            do {
-                                try await feedbackService.deleteMyFeedback(id: target.id)
-                            } catch {
-                                deleteError = error.localizedDescription
-                            }
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if !authService.isAuthenticated {
+                            signInPrompt
+                        } else if selectedTab == .myFeedback {
+                            myFeedbackView
+                        } else {
+                            featureBoardView
                         }
                     }
-                    deleteTarget = nil
+                    .padding(20)
                 }
-                Button("Cancel", role: .cancel) { deleteTarget = nil }
-            } message: {
-                Text("Removes the feedback text, diagnostics, and all attached screenshots/audio from Supabase Storage immediately.")
             }
+        }
+        .frame(minWidth: 700, idealWidth: 760, minHeight: 620, idealHeight: 700)
+        .task {
+            if authService.isAuthenticated {
+                await feedbackService.fetchMyFeedback()
+                await feedbackService.fetchProposals()
+            }
+        }
+        .sheet(isPresented: $showCaptureSheet) {
+            FeedbackQuickCaptureSheet(initialModule: .settings)
+        }
+        .confirmationDialog(
+            "Permanently delete this feedback (GDPR Art. 17)?",
+            isPresented: Binding(get: { deleteTarget != nil }, set: { if !$0 { deleteTarget = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Delete Permanently", role: .destructive) {
+                if let target = deleteTarget {
+                    Task {
+                        do {
+                            try await feedbackService.deleteMyFeedback(id: target.id)
+                        } catch {
+                            deleteError = error.localizedDescription
+                        }
+                    }
+                }
+                deleteTarget = nil
+            }
+            Button("Cancel", role: .cancel) { deleteTarget = nil }
+        } message: {
+            Text("Removes the feedback text, diagnostics, and all attached screenshots/audio from Supabase Storage immediately.")
         }
     }
 
     private var topBar: some View {
         HStack(spacing: 12) {
-            Picker("Tab", selection: $selectedTab) {
+            Picker("", selection: $selectedTab) {
                 ForEach(FeedbackUserHubTab.allCases) { tab in
                     Text(tab.rawValue).tag(tab)
                 }
             }
+            .labelsHidden()
             .pickerStyle(.segmented)
-            .frame(width: 260)
+            .frame(width: 250)
 
             Spacer()
 
@@ -114,21 +115,44 @@ public struct FeedbackHubUserSheet: View {
                 }
             } label: {
                 Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(ThemeColors.accentCyan)
+                    .padding(7)
+                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
             }
             .buttonStyle(.plain)
 
             Button {
                 showCaptureSheet = true
             } label: {
-                Label("New", systemImage: "plus")
-                    .font(.system(size: 12, weight: .semibold))
+                HStack(spacing: 5) {
+                    Image(systemName: "plus")
+                    Text("New")
+                        .lineLimit(1)
+                }
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundColor(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [ThemeColors.accentCyan, ThemeColors.accentBlue],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                )
             }
-            .buttonStyle(GlassButtonStyle(variant: .primary, cornerRadius: 8))
+            .buttonStyle(.plain)
 
             Button("Done") { dismiss() }
                 .buttonStyle(.plain)
+                .font(.system(size: 12.5, weight: .medium))
                 .foregroundColor(ThemeColors.fgMutedDark)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)

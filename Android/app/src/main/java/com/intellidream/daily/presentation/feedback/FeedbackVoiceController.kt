@@ -158,62 +158,69 @@ class FeedbackVoiceController(private val context: Context) {
             statusError = "On-device speech recognition is unavailable on this device."
             return
         }
-        val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
-        speechRecognizer = recognizer
+        try {
+            val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+            speechRecognizer = recognizer
 
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLocale.tag)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLocale.tag)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                }
             }
+
+            recognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {}
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+
+                override fun onError(error: Int) {
+                    isRecording = false
+                    if (error != SpeechRecognizer.ERROR_CLIENT && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                        statusError = "Speech recognition stopped (code $error)."
+                    }
+                }
+
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val spoken = partialResults
+                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()
+                        ?.trim()
+                        .orEmpty()
+                    if (spoken.isNotEmpty()) {
+                        val combined = if (baseTextBeforeDictation.isEmpty()) spoken else "$baseTextBeforeDictation $spoken"
+                        onTextChanged(combined)
+                    }
+                }
+
+                override fun onResults(results: Bundle?) {
+                    val spoken = results
+                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()
+                        ?.trim()
+                        .orEmpty()
+                    if (spoken.isNotEmpty()) {
+                        val combined = if (baseTextBeforeDictation.isEmpty()) spoken else "$baseTextBeforeDictation $spoken"
+                        onTextChanged(combined)
+                    }
+                    isRecording = false
+                }
+            })
+
+            isRecording = true
+            elapsedSeconds = 0f
+            recognizer.startListening(intent)
+        } catch (e: Exception) {
+            runCatching { speechRecognizer?.destroy() }
+            speechRecognizer = null
+            isRecording = false
+            statusError = "Voice recognition unavailable: ${e.message ?: "check microphone & speech services"}."
         }
-
-        recognizer.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) {}
-            override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(rmsdB: Float) {}
-            override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() {}
-            override fun onEvent(eventType: Int, params: Bundle?) {}
-
-            override fun onError(error: Int) {
-                isRecording = false
-                if (error != SpeechRecognizer.ERROR_CLIENT && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                    statusError = "Speech recognition stopped (code $error)."
-                }
-            }
-
-            override fun onPartialResults(partialResults: Bundle?) {
-                val spoken = partialResults
-                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()
-                    ?.trim()
-                    .orEmpty()
-                if (spoken.isNotEmpty()) {
-                    val combined = if (baseTextBeforeDictation.isEmpty()) spoken else "$baseTextBeforeDictation $spoken"
-                    onTextChanged(combined)
-                }
-            }
-
-            override fun onResults(results: Bundle?) {
-                val spoken = results
-                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()
-                    ?.trim()
-                    .orEmpty()
-                if (spoken.isNotEmpty()) {
-                    val combined = if (baseTextBeforeDictation.isEmpty()) spoken else "$baseTextBeforeDictation $spoken"
-                    onTextChanged(combined)
-                }
-                isRecording = false
-            }
-        })
-
-        isRecording = true
-        elapsedSeconds = 0f
-        recognizer.startListening(intent)
     }
 
     private fun startCompressedAudioRecording(scope: CoroutineScope) {

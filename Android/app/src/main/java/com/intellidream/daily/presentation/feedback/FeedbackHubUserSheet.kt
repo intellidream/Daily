@@ -87,6 +87,7 @@ fun FeedbackHubUserSheet(
     val isLoadingMine by repo.isLoadingMyFeedback.collectAsState()
     val proposals by repo.proposals.collectAsState()
     val isLoadingProps by repo.isLoadingProposals.collectAsState()
+    val repoError by repo.lastErrorMessage.collectAsState()
 
     LaunchedEffect(isAuthenticated) {
         if (isAuthenticated) {
@@ -184,13 +185,23 @@ fun FeedbackHubUserSheet(
                                 .padding(vertical = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(tab.title, color = if (sel) Color.White else ThemeColors.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(tab.title, color = if (sel) Color.White else ThemeColors.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
                     }
                 }
 
-                deleteError?.let {
-                    Text(it, color = Color(0xFFFF6B6B), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                (deleteError ?: repoError)?.let { err ->
+                    Text(
+                        err,
+                        color = Color(0xFFFF6B6B),
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0x28EF4444))
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
                 }
 
                 Column(

@@ -97,6 +97,8 @@ public sealed partial class FeedbackAdminPage : Page
     {
         InboxViewGrid.Visibility = Visibility.Visible;
         ProposalsViewScroll.Visibility = Visibility.Collapsed;
+        ModeInboxBtn.Style = Application.Current.Resources["AccentButtonStyle"] as Style;
+        ModeProposalsBtn.Style = null;
         await LoadInboxAsync();
     }
 
@@ -104,6 +106,8 @@ public sealed partial class FeedbackAdminPage : Page
     {
         InboxViewGrid.Visibility = Visibility.Collapsed;
         ProposalsViewScroll.Visibility = Visibility.Visible;
+        ModeInboxBtn.Style = null;
+        ModeProposalsBtn.Style = Application.Current.Resources["AccentButtonStyle"] as Style;
         await LoadAdminProposalsAsync();
     }
 
@@ -145,7 +149,9 @@ public sealed partial class FeedbackAdminPage : Page
 
             var page = await FeedbackService.Shared.FetchAdminInboxAsync(status, "all", module, search);
             UpdateGeminiBadge(page.GeminiConfigured);
-            InboxSummaryText.Text = $"{page.TotalCount} total • {page.NewCount} new • {page.CriticalCount} critical";
+            NewCountText.Text = $"{page.NewCount} New";
+            CriticalCountText.Text = $"{page.CriticalCount} Critical";
+            TotalCountText.Text = $"{page.TotalCount} Total";
 
             RenderInboxList(page.Items);
         }

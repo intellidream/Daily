@@ -156,7 +156,7 @@ fun FeedbackAdminScreen(
                 .navigationBarsPadding()
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Header
+                // Header Row 1: Done + Title + AI Digest Pill + Refresh
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -168,57 +168,69 @@ fun FeedbackAdminScreen(
                         repo.lockAdmin()
                         onDismiss()
                     }) {
-                        Text("Done", color = ThemeColors.accentCyan, fontWeight = FontWeight.Bold)
+                        Text("Done", color = ThemeColors.accentCyan, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Feedback Hub · Admin", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
-                        Text(
-                            "$newCount new · $criticalCount crit · $totalCount total",
-                            color = ThemeColors.textMuted,
-                            fontSize = 10.5.sp,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-                    Row {
-                        IconButton(onClick = {
-                            showDigestDialog = true
-                            scope.launch { repo.generateAIDigest() }
-                        }) {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = "AI Digest", tint = ThemeColors.accentCyan)
-                        }
-                        IconButton(onClick = {
-                            scope.launch {
-                                runCatching { repo.sweepExpiredMedia() }.onSuccess {
-                                    statusToast = "Swept ${it.purgedAttachments} expired attachment(s)."
-                                }.onFailure {
-                                    statusToast = it.message
+                    Text("Feedback Hub · Admin", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(ThemeColors.accentCyan.copy(alpha = 0.16f))
+                                .border(1.dp, ThemeColors.accentCyan.copy(alpha = 0.35f), CircleShape)
+                                .clickable {
+                                    showDigestDialog = true
+                                    scope.launch { repo.generateAIDigest() }
                                 }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = ThemeColors.accentCyan, modifier = Modifier.size(14.dp))
+                                Text("AI Digest", color = ThemeColors.accentCyan, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             }
-                        }) {
-                            Icon(Icons.Rounded.DeleteSweep, contentDescription = "Sweep Media", tint = ThemeColors.textSecondary)
                         }
-                        IconButton(onClick = { refreshInbox() }) {
+                        IconButton(onClick = { refreshInbox() }, modifier = Modifier.size(34.dp)) {
                             Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = ThemeColors.accentCyan)
                         }
                     }
                 }
 
-                // Engine badge + Biometric switch + Tabs
+                // Header Row 2: KPI Badges + Engine Pill + Biometric Lock + Sweep
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        if (isGeminiConfigured) "Gemini 2.5 Flash Active" else "Deterministic AI (Key Pending)",
-                        color = if (isGeminiConfigured) ThemeColors.success else ThemeColors.warning,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Biometric Lock", color = ThemeColors.textSecondary, fontSize = 11.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AdminKpiBadge("$newCount New", ThemeColors.accentCyan)
+                        AdminKpiBadge("$criticalCount Crit", Color(0xFFFF6B6B))
+                        AdminKpiBadge("$totalCount Total", Color.White)
+                        Text(
+                            if (isGeminiConfigured) "Gemini" else "Det.",
+                            color = if (isGeminiConfigured) ThemeColors.success else ThemeColors.warning,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        IconButton(
+                            onClick = {
+                                scope.launch {
+                                    runCatching { repo.sweepExpiredMedia() }.onSuccess {
+                                        statusToast = "Swept ${it.purgedAttachments} expired attachment(s)."
+                                    }.onFailure {
+                                        statusToast = it.message
+                                    }
+                                }
+                            },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(Icons.Rounded.DeleteSweep, contentDescription = "Sweep Media", tint = ThemeColors.textSecondary, modifier = Modifier.size(18.dp))
+                        }
+                        Text("Lock", color = ThemeColors.textSecondary, fontSize = 11.sp, maxLines = 1)
                         Switch(
                             checked = requireBiometrics,
                             onCheckedChange = { wantEnable ->
@@ -812,26 +824,26 @@ private fun AdminDetailInspector(
                                 }
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = ThemeColors.accentCyan)
+                        colors = ButtonDefaults.buttonColors(containerColor = ThemeColors.accentCyan),
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Text("Save", color = Color.Black, fontWeight = FontWeight.Bold)
+                        Text("Save Triage", color = Color.Black, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
 
                     Button(
                         onClick = { showPromoteDialog = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = ThemeColors.accentBlue)
+                        colors = ButtonDefaults.buttonColors(containerColor = ThemeColors.accentBlue),
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Text("Promote", color = Color.White)
+                        Text("Promote", color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
-
-                    Spacer(Modifier.weight(1f))
 
                     TextButton(onClick = {
                         scope.launch {
                             runCatching { repo.deleteMyFeedback(item.id) }.onSuccess { onDeleted() }
                         }
                     }) {
-                        Text("Delete", color = Color(0xFFFF6B6B))
+                        Text("Delete", color = Color(0xFFFF6B6B), fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                 }
             }
@@ -875,6 +887,26 @@ private fun AdminDetailInspector(
             dismissButton = {
                 TextButton(onClick = { showPromoteDialog = false }) { Text("Cancel") }
             }
+        )
+    }
+}
+
+@Composable
+private fun AdminKpiBadge(text: String, color: Color) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(color.copy(alpha = 0.14f))
+            .border(1.dp, color.copy(alpha = 0.32f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 7.dp, vertical = 3.dp)
+    ) {
+        Text(
+            text = text,
+            color = color,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1
         )
     }
 }

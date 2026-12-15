@@ -77,13 +77,13 @@ public final class FeedbackVoiceController: NSObject, ObservableObject, @preconc
         }
 
         statusError = nil
-        let micOk = await requestMicrophonePermission()
+        let micOk = await Self.requestMicrophonePermissionAsync()
         guard micOk else {
             statusError = "Microphone permission is required for voice feedback."
             return
         }
 
-        let sttStatus = await requestSpeechPermission()
+        let sttStatus = await Self.requestSpeechPermissionAsync()
         if sttStatus != .authorized && !attachOriginalAudio {
             statusError = "Speech recognition permission denied. Enable it in System Settings or attach audio."
             return
@@ -195,15 +195,19 @@ public final class FeedbackVoiceController: NSObject, ObservableObject, @preconc
 
         let inputNode = engine.inputNode
         let format = inputNode.outputFormat(forBus: 0)
-        inputNode.removeTap(onBus: 0)
-        inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak request] buffer, _ in
-            request?.append(buffer)
+        guard format.sampleRate > 0, format.channelCount > 0 else {
+            statusError = "Microphone input format unavailable."
+            deactivateAudioSessionIfNeeded()
+            return
         }
+        Self.installAudioTap(on: inputNode, format: format, request: request)
 
         do {
             engine.prepare()
             try engine.start()
         } catch {
+            inputNode.removeTap(onBus: 0)
+            deactivateAudioSessionIfNeeded()
             statusError = "Microphone engine failed: \(error.localizedDescription)"
             return
         }
@@ -213,20 +217,17 @@ public final class FeedbackVoiceController: NSObject, ObservableObject, @preconc
         self.elapsedSeconds = 0
         self.isRecording = true
 
-        self.recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
-            guard let self else { return }
-            Task { @MainActor in
-                if let result {
-                    let spoken = result.bestTranscription.formattedString.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.recognitionTask = Self.startRecognitionTask(recognizer: recognizer, request: request) { [weak self] spoken, isFinal, errorMsg in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if let spoken {
                     let combined = self.baseTextBeforeDictation.isEmpty
                         ? spoken
                         : "\(self.baseTextBeforeDictation) \(spoken)"
                     self.onTranscriptUpdate?(combined)
                 }
-                if error != nil || (result?.isFinal ?? false) {
-                    if self.isRecording {
-                        self.stopRecording()
-                    }
+                if (errorMsg != nil || isFinal), self.isRecording {
+                    self.stopRecording()
                 }
             }
         }
@@ -284,19 +285,18 @@ public final class FeedbackVoiceController: NSObject, ObservableObject, @preconc
         if recognizer.supportsOnDeviceRecognition {
             req.requiresOnDeviceRecognition = true
         }
-        recognizer.recognitionTask(with: req) { [weak self] result, error in
-            guard let self else { return }
-            Task { @MainActor in
-                if let result, result.isFinal {
-                    let spoken = result.bestTranscription.formattedString.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !spoken.isEmpty {
+        _ = Self.startRecognitionTask(recognizer: recognizer, request: req) { [weak self] spoken, isFinal, errorMsg in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if isFinal {
+                    if let spoken, !spoken.isEmpty {
                         let combined = self.baseTextBeforeDictation.isEmpty
                             ? spoken
                             : "\(self.baseTextBeforeDictation) \(spoken)"
                         self.onTranscriptUpdate?(combined)
                     }
                     self.isTranscribingFile = false
-                } else if error != nil {
+                } else if errorMsg != nil {
                     self.isTranscribingFile = false
                 }
             }
@@ -330,9 +330,33 @@ public final class FeedbackVoiceController: NSObject, ObservableObject, @preconc
         #endif
     }
 
-    // MARK: - Permissions
+    // MARK: - Nonisolated Audio / Speech Helpers (Prevent Swift 6 @MainActor Queue Crashes)
 
-    private func requestMicrophonePermission() async -> Bool {
+    private nonisolated static func installAudioTap(
+        on inputNode: AVAudioInputNode,
+        format: AVAudioFormat,
+        request: SFSpeechAudioBufferRecognitionRequest
+    ) {
+        inputNode.removeTap(onBus: 0)
+        inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+            request.append(buffer)
+        }
+    }
+
+    private nonisolated static func startRecognitionTask(
+        recognizer: SFSpeechRecognizer,
+        request: SFSpeechRecognitionRequest,
+        onEvent: @escaping @Sendable (String?, Bool, String?) -> Void
+    ) -> SFSpeechRecognitionTask {
+        recognizer.recognitionTask(with: request) { result, error in
+            let spoken = result?.bestTranscription.formattedString.trimmingCharacters(in: .whitespacesAndNewlines)
+            let isFinal = result?.isFinal ?? false
+            let errorMsg = error?.localizedDescription
+            onEvent(spoken, isFinal, errorMsg)
+        }
+    }
+
+    private nonisolated static func requestMicrophonePermissionAsync() async -> Bool {
         #if os(iOS)
         return await withCheckedContinuation { cont in
             AVAudioApplication.requestRecordPermission { granted in
@@ -351,7 +375,7 @@ public final class FeedbackVoiceController: NSObject, ObservableObject, @preconc
         #endif
     }
 
-    private func requestSpeechPermission() async -> SFSpeechRecognizerAuthorizationStatus {
+    private nonisolated static func requestSpeechPermissionAsync() async -> SFSpeechRecognizerAuthorizationStatus {
         await withCheckedContinuation { cont in
             SFSpeechRecognizer.requestAuthorization { status in
                 cont.resume(returning: status)

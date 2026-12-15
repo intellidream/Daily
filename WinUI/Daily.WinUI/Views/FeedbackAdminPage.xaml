@@ -15,64 +15,82 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Sticky Top Console Bar -->
+        <!-- Sticky 2-Row Top Console Bar -->
         <Border Grid.Row="0"
                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                 BorderThickness="0,0,0,1"
                 Padding="20,12">
-            <Grid ColumnSpacing="12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+            <StackPanel Spacing="10">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
-                <Button x:Name="BackButton" Click="BackButton_Click" Padding="10,6" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <FontIcon Glyph="&#xE72B;" FontFamily="Segoe Fluent Icons" FontSize="12" />
-                        <TextBlock Text="Back" FontSize="12" />
-                    </StackPanel>
-                </Button>
-
-                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                        <TextBlock Text="Feedback Hub Admin" FontSize="17" FontWeight="SemiBold" />
-                        <Border x:Name="GeminiBadgeBorder" Background="#22F59E0B" BorderBrush="#55F59E0B" BorderThickness="1" CornerRadius="10" Padding="7,2" VerticalAlignment="Center">
-                            <TextBlock x:Name="GeminiBadgeText" Text="DETERMINISTIC" FontSize="10" FontWeight="Bold" Foreground="#F59E0B" />
-                        </Border>
-                    </StackPanel>
-                    <TextBlock x:Name="InboxSummaryText" Text="Loading feedback inbox..." FontSize="11.5" Opacity="0.68" />
-                </StackPanel>
-
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <Button x:Name="ModeInboxBtn" Click="ModeInboxBtn_Click" Padding="10,6" Content="Inbox" />
-                    <Button x:Name="ModeProposalsBtn" Click="ModeProposalsBtn_Click" Padding="10,6" Content="Feature Board" />
-
-                    <Button x:Name="DigestBtn" Click="DigestBtn_Click" Style="{StaticResource AccentButtonStyle}" Padding="10,6">
+                    <Button x:Name="BackButton" Click="BackButton_Click" Padding="10,6" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <FontIcon Glyph="&#xE945;" FontFamily="Segoe Fluent Icons" FontSize="12" />
-                            <TextBlock Text="AI Digest" FontSize="12" />
+                            <FontIcon Glyph="&#xE72B;" FontFamily="Segoe Fluent Icons" FontSize="12" />
+                            <TextBlock Text="Back" FontSize="12" />
                         </StackPanel>
                     </Button>
 
-                    <Button x:Name="SweepBtn" Click="SweepBtn_Click" Padding="10,6" ToolTipService.ToolTip="Purge expired 30-day audio clips">
-                        <TextBlock Text="Sweep Media" FontSize="12" />
-                    </Button>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBlock Text="Feedback Hub Admin" FontSize="17" FontWeight="SemiBold" />
+                        <Border x:Name="GeminiBadgeBorder" Background="#22F59E0B" BorderBrush="#55F59E0B" BorderThickness="1" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
+                            <TextBlock x:Name="GeminiBadgeText" Text="DETERMINISTIC" FontSize="10" FontWeight="Bold" Foreground="#F59E0B" />
+                        </Border>
+                    </StackPanel>
 
-                    <ToggleSwitch x:Name="RequireHelloToggle"
-                                  OffContent="Hello"
-                                  OnContent="Hello"
-                                  Toggled="RequireHelloToggle_Toggled"
-                                  ToolTipService.ToolTip="Require Windows Hello / PIN to open Feedback Admin Console"
-                                  VerticalAlignment="Center"
-                                  Margin="4,0" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Button x:Name="ModeInboxBtn" Click="ModeInboxBtn_Click" Padding="12,6" Style="{StaticResource AccentButtonStyle}" Content="Inbox" />
+                        <Button x:Name="ModeProposalsBtn" Click="ModeProposalsBtn_Click" Padding="12,6" Content="Feature Board" />
 
-                    <Button x:Name="RefreshBtn" Click="RefreshBtn_Click" Padding="9,6" ToolTipService.ToolTip="Refresh">
-                        <FontIcon Glyph="&#xE72C;" FontFamily="Segoe Fluent Icons" FontSize="13" />
-                    </Button>
-                </StackPanel>
-            </Grid>
+                        <Button x:Name="DigestBtn" Click="DigestBtn_Click" Padding="10,6">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon Glyph="&#xE945;" FontFamily="Segoe Fluent Icons" FontSize="12" />
+                                <TextBlock Text="AI Digest" FontSize="12" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="RefreshBtn" Click="RefreshBtn_Click" Padding="9,6" ToolTipService.ToolTip="Refresh">
+                            <FontIcon Glyph="&#xE72C;" FontFamily="Segoe Fluent Icons" FontSize="13" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Border Background="#1838BDF8" BorderBrush="#4438BDF8" BorderThickness="1" CornerRadius="6" Padding="8,3">
+                            <TextBlock x:Name="NewCountText" Text="0 New" FontSize="11.5" FontWeight="SemiBold" Foreground="#38BDF8" />
+                        </Border>
+                        <Border Background="#18EF4444" BorderBrush="#44EF4444" BorderThickness="1" CornerRadius="6" Padding="8,3">
+                            <TextBlock x:Name="CriticalCountText" Text="0 Critical" FontSize="11.5" FontWeight="SemiBold" Foreground="#F87171" />
+                        </Border>
+                        <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6" Padding="8,3">
+                            <TextBlock x:Name="TotalCountText" Text="0 Total" FontSize="11.5" FontWeight="SemiBold" />
+                        </Border>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <Button x:Name="SweepBtn" Click="SweepBtn_Click" Padding="10,5" ToolTipService.ToolTip="Purge expired 30-day audio clips">
+                            <TextBlock Text="Sweep Media" FontSize="12" />
+                        </Button>
+                        <ToggleSwitch x:Name="RequireHelloToggle"
+                                      OffContent="Windows Hello"
+                                      OnContent="Windows Hello"
+                                      Toggled="RequireHelloToggle_Toggled"
+                                      ToolTipService.ToolTip="Require Windows Hello / PIN to open Feedback Admin Console"
+                                      VerticalAlignment="Center" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
         </Border>
 
         <!-- Error / Info Banner -->

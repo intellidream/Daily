@@ -577,7 +577,16 @@ public sealed class FeedbackCaptureWindow : Window
         {
             _isRecording = false;
             _dictateButton.Content = "Dictate / Voice";
-            ShowError($"Speech dictation unavailable: {ex.Message}");
+            try { _speechRecognizer?.Dispose(); } catch { }
+            _speechRecognizer = null;
+            if (ex.HResult == unchecked((int)0x80045509))
+            {
+                ShowError("Enable Online Speech Recognition in Windows Settings -> Privacy & Security -> Speech, or check \"Attach original voice recording\".");
+            }
+            else
+            {
+                ShowError($"Speech dictation unavailable: {ex.Message}");
+            }
         }
     }
 

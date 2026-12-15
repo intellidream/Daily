@@ -42,10 +42,13 @@ public struct FeedbackHubUserSheet: View {
                         }
                         .pickerStyle(.segmented)
 
-                        if let deleteError {
-                            Text(deleteError)
-                                .font(.system(size: 12))
+                        if let err = deleteError ?? feedbackService.lastErrorMessage {
+                            Text(err)
+                                .font(.system(size: 12, weight: .medium))
                                 .foregroundColor(.red)
+                                .padding(10)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Color.red.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
                         }
 
                         if !authService.isAuthenticated {

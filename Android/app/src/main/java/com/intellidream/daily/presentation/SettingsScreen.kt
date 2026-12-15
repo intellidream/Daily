@@ -64,8 +64,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -1034,20 +1036,40 @@ private fun CloudSyncSettingsCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onOpenFeedbackAdmin() },
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(ThemeColors.accentBlue.copy(alpha = 0.16f))
+                            .border(1.dp, ThemeColors.accentBlue.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Feedback,
+                            contentDescription = null,
+                            tint = ThemeColors.accentBlue,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Feedback Hub (Admin)",
                             color = Color.White,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Triage feedback, screenshots, audio, public board & AI Digest",
+                            text = "Triage feedback, media, replies & AI Digest",
                             color = ThemeColors.textMuted,
-                            fontSize = 11.sp
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -1060,10 +1082,11 @@ private fun CloudSyncSettingsCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Hub",
+                            text = "Open Hub",
                             color = ThemeColors.accentBlue,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
                         )
                     }
                 }
@@ -1114,46 +1137,80 @@ private fun FeedbackSettingsCard(isAuthenticated: Boolean) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(ThemeColors.accentCyan.copy(alpha = 0.2f))
-                    .border(1.dp, ThemeColors.accentCyan.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(ThemeColors.accentCyan, ThemeColors.accentBlue)
+                        )
+                    )
                     .clickable { showCaptureSheet = true }
-                    .padding(vertical = 11.dp),
+                    .padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text("Send Feedback", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Feedback,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        "Send Feedback",
+                        color = Color.White,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
             }
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color.White.copy(alpha = 0.07f))
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(11.dp))
                         .clickable {
                             initialHubTab = AndroidFeedbackUserTab.MY_FEEDBACK
                             showUserHubSheet = true
                         }
-                        .padding(vertical = 10.dp),
+                        .padding(horizontal = 8.dp, vertical = 11.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("My Feedback", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "My Feedback",
+                        color = Color.White,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color.White.copy(alpha = 0.07f))
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(11.dp))
                         .clickable {
                             initialHubTab = AndroidFeedbackUserTab.FEATURE_BOARD
                             showUserHubSheet = true
                         }
-                        .padding(vertical = 10.dp),
+                        .padding(horizontal = 8.dp, vertical = 11.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Feature Board", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Feature Board",
+                        color = Color.White,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 

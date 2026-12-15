@@ -45,61 +45,59 @@ public struct FeedbackAdminConsoleView: View {
     public init() {}
 
     public var body: some View {
-        NavigationStack {
-            ZStack {
-                LinearGradient(
-                    colors: [ThemeColors.bgStop0, ThemeColors.bgStop1, ThemeColors.bgStop2],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .ignoresSafeArea()
+        ZStack {
+            LinearGradient(
+                colors: [ThemeColors.bgStop0, ThemeColors.bgStop1, ThemeColors.bgStop2],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
 
-                VStack(spacing: 0) {
-                    topToolbar
-                    Divider().background(Color.white.opacity(0.12))
+            VStack(spacing: 0) {
+                topToolbar
+                Divider().background(Color.white.opacity(0.12))
 
-                    if let toast = statusToast {
-                        HStack {
-                            Image(systemName: "info.circle.fill")
-                                .foregroundColor(ThemeColors.accentCyan)
-                            Text(toast)
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(.white)
-                            Spacer()
-                        }
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 7)
-                        .background(ThemeColors.accentCyan.opacity(0.15))
+                if let toast = statusToast {
+                    HStack {
+                        Image(systemName: "info.circle.fill")
+                            .foregroundColor(ThemeColors.accentCyan)
+                        Text(toast)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(.white)
+                        Spacer()
                     }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 7)
+                    .background(ThemeColors.accentCyan.opacity(0.15))
+                }
 
-                    if activeTab == .inbox {
-                        inboxSplitView
-                    } else {
-                        proposalsManagementView
-                    }
+                if activeTab == .inbox {
+                    inboxSplitView
+                } else {
+                    proposalsManagementView
                 }
             }
-            .frame(minWidth: 960, idealWidth: 1120, maxWidth: 1360, minHeight: 680, idealHeight: 800)
-            .task {
-                isTouchIdOn = feedbackService.requireAdminBiometrics
-                await feedbackService.fetchAdminInbox()
-                if selectedItemId == nil, let first = feedbackService.adminInbox.first {
-                    await selectItem(first.id)
-                }
+        }
+        .frame(minWidth: 960, idealWidth: 1140, maxWidth: 1380, minHeight: 680, idealHeight: 800)
+        .task {
+            isTouchIdOn = feedbackService.requireAdminBiometrics
+            await feedbackService.fetchAdminInbox()
+            if selectedItemId == nil, let first = feedbackService.adminInbox.first {
+                await selectItem(first.id)
             }
-            .onDisappear {
-                stopAudio()
-                feedbackService.lockAdmin()
-            }
-            .sheet(isPresented: $showDigestSheet) {
-                MacFeedbackDigestSheet()
-            }
-            .sheet(isPresented: $showPromoteSheet) {
-                if let detail {
-                    MacPromoteProposalSheet(item: detail) { created in
-                        statusToast = "Promoted to Feature Board: \(created.title)"
-                        Task { await refreshInbox() }
-                    }
+        }
+        .onDisappear {
+            stopAudio()
+            feedbackService.lockAdmin()
+        }
+        .sheet(isPresented: $showDigestSheet) {
+            MacFeedbackDigestSheet()
+        }
+        .sheet(isPresented: $showPromoteSheet) {
+            if let detail {
+                MacPromoteProposalSheet(item: detail) { created in
+                    statusToast = "Promoted to Feature Board: \(created.title)"
+                    Task { await refreshInbox() }
                 }
             }
         }
@@ -108,20 +106,20 @@ public struct FeedbackAdminConsoleView: View {
     // MARK: - Top Toolbar
 
     private var topToolbar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             HStack(spacing: 10) {
                 Image(systemName: "tray.2.fill")
                     .font(.system(size: 16, weight: .bold))
                     .foregroundColor(ThemeColors.accentCyan)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Feedback Hub · Admin Console")
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Feedback Hub · Admin")
                         .font(.system(size: 15, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
-                    HStack(spacing: 8) {
-                        Text("\(feedbackService.adminNewCount) new · \(feedbackService.adminCriticalCount) critical · \(feedbackService.adminTotalCount) total")
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundColor(ThemeColors.fgMutedDark)
-                        Text(feedbackService.isGeminiConfigured ? "Gemini 2.5 Flash Active" : "Deterministic AI (Gemini Key Pending)")
+                    HStack(spacing: 6) {
+                        toolbarKpiBadge("\(feedbackService.adminNewCount) new", color: ThemeColors.accentCyan)
+                        toolbarKpiBadge("\(feedbackService.adminCriticalCount) crit", color: .red)
+                        toolbarKpiBadge("\(feedbackService.adminTotalCount) total", color: .white.opacity(0.85))
+                        Text(feedbackService.isGeminiConfigured ? "Gemini 2.5 Flash" : "Deterministic AI")
                             .font(.system(size: 10, weight: .bold))
                             .foregroundColor(feedbackService.isGeminiConfigured ? ThemeColors.success : ThemeColors.warning)
                             .padding(.horizontal, 6)
@@ -131,13 +129,14 @@ public struct FeedbackAdminConsoleView: View {
                 }
             }
 
-            Picker("View", selection: $activeTab) {
+            Picker("", selection: $activeTab) {
                 ForEach(AdminConsoleTab.allCases) { tab in
                     Text(tab.rawValue).tag(tab)
                 }
             }
+            .labelsHidden()
             .pickerStyle(.segmented)
-            .frame(width: 240)
+            .frame(width: 230)
             .onChange(of: activeTab) { _, newTab in
                 if newTab == .proposals {
                     Task { await feedbackService.fetchProposals(forceRefresh: true) }
@@ -166,10 +165,22 @@ public struct FeedbackAdminConsoleView: View {
                 showDigestSheet = true
                 Task { await feedbackService.generateAIDigest() }
             } label: {
-                Label("AI Digest", systemImage: "sparkles")
-                    .font(.system(size: 12, weight: .semibold))
+                HStack(spacing: 5) {
+                    Image(systemName: "sparkles")
+                    Text("AI Digest")
+                        .lineLimit(1)
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.white.opacity(0.08))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                )
             }
-            .buttonStyle(GlassButtonStyle(variant: .secondary, cornerRadius: 8))
+            .buttonStyle(.plain)
 
             Button {
                 Task {
@@ -181,26 +192,72 @@ public struct FeedbackAdminConsoleView: View {
                     }
                 }
             } label: {
-                Label("Sweep Media", systemImage: "trash.slash")
-                    .font(.system(size: 12, weight: .semibold))
+                HStack(spacing: 5) {
+                    Image(systemName: "trash.slash")
+                    Text("Sweep Media")
+                        .lineLimit(1)
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.white.opacity(0.08))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                )
             }
-            .buttonStyle(GlassButtonStyle(variant: .secondary, cornerRadius: 8))
+            .buttonStyle(.plain)
 
             Button {
                 Task { await refreshInbox() }
             } label: {
                 Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(ThemeColors.accentCyan)
+                    .padding(7)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.white.opacity(0.08))
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                    )
             }
-            .buttonStyle(GlassButtonStyle(variant: .secondary, cornerRadius: 8))
+            .buttonStyle(.plain)
 
-            Button("Done") {
+            Button {
                 feedbackService.lockAdmin()
                 dismiss()
+            } label: {
+                Text("Done")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [ThemeColors.accentCyan, ThemeColors.accentBlue],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                    )
             }
-            .buttonStyle(GlassButtonStyle(variant: .primary, cornerRadius: 8))
+            .buttonStyle(.plain)
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
+    }
+
+    private func toolbarKpiBadge(_ text: String, color: Color) -> some View {
+        Text(text)
+            .font(.system(size: 10, weight: .bold, design: .monospaced))
+            .foregroundColor(color)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Color.white.opacity(0.07), in: Capsule())
     }
 
     // MARK: - Split View (Inbox + Detail)
@@ -230,36 +287,51 @@ public struct FeedbackAdminConsoleView: View {
                 .frame(maxWidth: 240)
                 .onSubmit { Task { await refreshInbox() } }
 
-            Picker("Status", selection: $filterStatus) {
+            Picker("", selection: $filterStatus) {
                 Text("All Status").tag("all")
                 ForEach(FeedbackStatus.allCases) { s in Text(s.displayName).tag(s.rawValue) }
             }
-            .frame(width: 130)
+            .labelsHidden()
+            .frame(width: 125)
 
-            Picker("Kind", selection: $filterKind) {
+            Picker("", selection: $filterKind) {
                 Text("All Kinds").tag("all")
                 ForEach(FeedbackKind.allCases) { k in Text(k.displayName).tag(k.rawValue) }
             }
-            .frame(width: 120)
+            .labelsHidden()
+            .frame(width: 115)
 
-            Picker("Module", selection: $filterModule) {
+            Picker("", selection: $filterModule) {
                 Text("All Modules").tag("all")
                 ForEach(FeedbackModule.allCases) { m in Text(m.displayName).tag(m.rawValue) }
             }
-            .frame(width: 140)
+            .labelsHidden()
+            .frame(width: 135)
 
-            Picker("Platform", selection: $filterPlatform) {
+            Picker("", selection: $filterPlatform) {
                 Text("All Platforms").tag("all")
                 ForEach(FeedbackPlatform.allCases) { p in Text(p.displayName).tag(p.rawValue) }
             }
-            .frame(width: 130)
+            .labelsHidden()
+            .frame(width: 125)
 
             Spacer()
 
-            Button("Apply") {
+            Button {
                 Task { await refreshInbox() }
+            } label: {
+                Text("Apply")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.white.opacity(0.08))
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                    )
             }
-            .buttonStyle(GlassButtonStyle(variant: .secondary, cornerRadius: 8))
+            .buttonStyle(.plain)
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 9)
@@ -422,9 +494,19 @@ public struct FeedbackAdminConsoleView: View {
                                             HStack(spacing: 5) {
                                                 if isLoadingMedia { ProgressView().scaleEffect(0.65) }
                                                 Text(isLoadingMedia ? "Loading..." : "Load Attachments (Lazy)")
+                                                    .lineLimit(1)
                                             }
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundColor(ThemeColors.accentCyan)
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 6)
+                                            .background(
+                                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                    .fill(ThemeColors.accentCyan.opacity(0.12))
+                                                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(ThemeColors.accentCyan.opacity(0.32), lineWidth: 1))
+                                            )
                                         }
-                                        .buttonStyle(GlassButtonStyle(variant: .secondary, cornerRadius: 8))
+                                        .buttonStyle(.plain)
                                     }
                                 }
 
@@ -441,12 +523,22 @@ public struct FeedbackAdminConsoleView: View {
                                                 Button {
                                                     toggleMediaAudio(media)
                                                 } label: {
-                                                    Label(
-                                                        playingMediaId == media.attachmentId ? "Stop Audio" : "Play Audio (\(Int(media.durationSec ?? 0))s · \(media.sizeBytes / 1024) KB)",
-                                                        systemImage: playingMediaId == media.attachmentId ? "stop.fill" : "play.fill"
+                                                    HStack(spacing: 5) {
+                                                        Image(systemName: playingMediaId == media.attachmentId ? "stop.fill" : "play.fill")
+                                                        Text(playingMediaId == media.attachmentId ? "Stop Audio" : "Play Audio (\(Int(media.durationSec ?? 0))s · \(media.sizeBytes / 1024) KB)")
+                                                            .lineLimit(1)
+                                                    }
+                                                    .font(.system(size: 12, weight: .semibold))
+                                                    .foregroundColor(.white)
+                                                    .padding(.horizontal, 10)
+                                                    .padding(.vertical, 6)
+                                                    .background(
+                                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                            .fill(Color.white.opacity(0.08))
+                                                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
                                                     )
                                                 }
-                                                .buttonStyle(GlassButtonStyle(variant: .secondary, cornerRadius: 8))
+                                                .buttonStyle(.plain)
                                                 Spacer()
                                             }
                                         } else if let urlStr = media.signedUrl, let url = URL(string: urlStr) {
@@ -538,17 +630,43 @@ public struct FeedbackAdminConsoleView: View {
                                 } label: {
                                     Text(isSavingTriage ? "Saving..." : "Save Triage")
                                         .font(.system(size: 12.5, weight: .semibold))
+                                        .foregroundColor(.white)
+                                        .lineLimit(1)
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 8)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                .fill(
+                                                    LinearGradient(
+                                                        colors: [ThemeColors.accentCyan, ThemeColors.accentBlue],
+                                                        startPoint: .leading,
+                                                        endPoint: .trailing
+                                                    )
+                                                )
+                                        )
                                 }
-                                .buttonStyle(GlassButtonStyle(variant: .primary, cornerRadius: 8))
+                                .buttonStyle(.plain)
                                 .disabled(isSavingTriage)
 
                                 Button {
                                     showPromoteSheet = true
                                 } label: {
-                                    Label("Promote to Feature Board", systemImage: "arrow.up.forward.square")
-                                        .font(.system(size: 12, weight: .semibold))
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "arrow.up.forward.square")
+                                        Text("Promote to Feature Board")
+                                            .lineLimit(1)
+                                    }
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .fill(Color.white.opacity(0.08))
+                                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                                    )
                                 }
-                                .buttonStyle(GlassButtonStyle(variant: .secondary, cornerRadius: 8))
+                                .buttonStyle(.plain)
 
                                 Spacer()
 
@@ -739,11 +857,22 @@ private struct MacFeedbackDigestSheet: View {
                     .foregroundColor(.white)
                 Spacer()
                 if let digest = feedbackService.adminDigest {
-                    Button("Copy Markdown") {
+                    Button {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(digest.markdownReport, forType: .string)
+                    } label: {
+                        Text("Copy Markdown")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(Color.white.opacity(0.08))
+                                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                            )
                     }
-                    .buttonStyle(GlassButtonStyle(variant: .secondary, cornerRadius: 8))
+                    .buttonStyle(.plain)
                 }
                 Button("Close") { dismiss() }
             }

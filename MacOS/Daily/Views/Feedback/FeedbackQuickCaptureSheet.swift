@@ -366,28 +366,64 @@ public struct FeedbackQuickCaptureSheet: View {
                     Button {
                         captureMainWindowScreenshot()
                     } label: {
-                        Label("Capture Window", systemImage: "camera.viewfinder")
-                            .font(.system(size: 11.5, weight: .semibold))
+                        HStack(spacing: 5) {
+                            Image(systemName: "camera.viewfinder")
+                            Text("Capture Window")
+                                .lineLimit(1)
+                        }
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.white.opacity(0.08))
+                                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                        )
                     }
-                    .buttonStyle(GlassButtonStyle(variant: .secondary, cornerRadius: 8))
+                    .buttonStyle(.plain)
                     .disabled(attachments.count >= 3)
 
                     Button {
                         pasteImageFromClipboard()
                     } label: {
-                        Label("Paste", systemImage: "doc.on.clipboard")
-                            .font(.system(size: 11.5, weight: .semibold))
+                        HStack(spacing: 5) {
+                            Image(systemName: "doc.on.clipboard")
+                            Text("Paste")
+                                .lineLimit(1)
+                        }
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.white.opacity(0.08))
+                                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                        )
                     }
-                    .buttonStyle(GlassButtonStyle(variant: .secondary, cornerRadius: 8))
+                    .buttonStyle(.plain)
                     .disabled(attachments.count >= 3)
 
                     Button {
                         pickImageFromDisk()
                     } label: {
-                        Label("Browse", systemImage: "photo")
-                            .font(.system(size: 11.5, weight: .semibold))
+                        HStack(spacing: 5) {
+                            Image(systemName: "photo")
+                            Text("Browse")
+                                .lineLimit(1)
+                        }
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.white.opacity(0.08))
+                                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                        )
                     }
-                    .buttonStyle(GlassButtonStyle(variant: .secondary, cornerRadius: 8))
+                    .buttonStyle(.plain)
                     .disabled(attachments.count >= 3)
                 }
 
@@ -619,9 +655,27 @@ public struct FeedbackQuickCaptureSheet: View {
                 }
             }
 
-            Button("Done") { dismiss() }
-                .buttonStyle(GlassButtonStyle(variant: .primary, cornerRadius: 10))
-                .padding(.top, 8)
+            Button {
+                dismiss()
+            } label: {
+                Text("Done")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 9)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [ThemeColors.accentCyan, ThemeColors.accentBlue],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                    )
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 8)
         }
         .padding(36)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

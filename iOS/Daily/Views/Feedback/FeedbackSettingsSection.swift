@@ -27,39 +27,86 @@ public struct FeedbackSettingsSection: View {
                 Button {
                     showCaptureSheet = true
                 } label: {
-                    HStack {
+                    HStack(spacing: 8) {
                         Image(systemName: "plus.bubble.fill")
+                            .font(.system(size: 14, weight: .semibold))
                         Text("Send Feedback")
+                            .font(.system(size: 14, weight: .semibold))
+                            .lineLimit(1)
                     }
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [ThemeColors.accentCyan, ThemeColors.accentBlue],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                    )
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(GlassButtonStyle(variant: .primary, cornerRadius: 10))
+                .buttonStyle(.plain)
 
                 HStack(spacing: 10) {
                     Button {
                         initialHubTab = .myFeedback
                         showUserHubSheet = true
                     } label: {
-                        HStack(spacing: 5) {
+                        HStack(spacing: 6) {
                             Image(systemName: "tray.full")
+                                .font(.system(size: 12.5, weight: .semibold))
                             Text("My Feedback")
+                                .font(.system(size: 13, weight: .semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
                         }
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 11)
+                        .background(
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .fill(Color.white.opacity(0.08))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                        .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
+                                )
+                        )
+                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(GlassButtonStyle(variant: .secondary, cornerRadius: 10))
+                    .buttonStyle(.plain)
 
                     Button {
                         initialHubTab = .featureBoard
                         showUserHubSheet = true
                     } label: {
-                        HStack(spacing: 5) {
+                        HStack(spacing: 6) {
                             Image(systemName: "arrow.up.square")
+                                .font(.system(size: 12.5, weight: .semibold))
                             Text("Feature Board")
+                                .font(.system(size: 13, weight: .semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
                         }
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 11)
+                        .background(
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .fill(Color.white.opacity(0.08))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                        .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
+                                )
+                        )
+                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(GlassButtonStyle(variant: .secondary, cornerRadius: 10))
+                    .buttonStyle(.plain)
                 }
 
                 Divider()

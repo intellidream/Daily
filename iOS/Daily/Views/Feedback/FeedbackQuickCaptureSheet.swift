@@ -332,19 +332,39 @@ public struct FeedbackQuickCaptureSheet: View {
                             Button {
                                 captureCurrentWindowSnapshot()
                             } label: {
-                                Label("Snap", systemImage: "camera.viewfinder")
-                                    .font(.system(size: 12, weight: .semibold))
+                                HStack(spacing: 5) {
+                                    Image(systemName: "camera.viewfinder")
+                                    Text("Snap")
+                                        .lineLimit(1)
+                                }
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(Color.white.opacity(0.09))
+                                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                                )
                             }
-                            .buttonStyle(GlassButtonStyle(variant: .secondary, cornerRadius: 8))
+                            .buttonStyle(.plain)
                             .disabled(attachments.count >= 3)
 
                             PhotosPicker(selection: $selectedPhotoItems, maxSelectionCount: max(1, 3 - attachments.count), matching: .images) {
-                                Label("Photos", systemImage: "photo.on.rectangle")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(ThemeColors.accentCyan)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
-                                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                                HStack(spacing: 5) {
+                                    Image(systemName: "photo.on.rectangle")
+                                    Text("Photos")
+                                        .lineLimit(1)
+                                }
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(ThemeColors.accentCyan)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(ThemeColors.accentCyan.opacity(0.12))
+                                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(ThemeColors.accentCyan.opacity(0.32), lineWidth: 1))
+                                )
                             }
                             .disabled(attachments.count >= 3)
                         }
@@ -489,9 +509,27 @@ public struct FeedbackQuickCaptureSheet: View {
                     .foregroundColor(ThemeColors.fgMutedDark)
                     .multilineTextAlignment(.center)
             }
-            Button("Done") { dismiss() }
-                .buttonStyle(GlassButtonStyle(variant: .primary, cornerRadius: 12))
-                .padding(.top, 8)
+            Button {
+                dismiss()
+            } label: {
+                Text("Done")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 13)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [ThemeColors.accentCyan, ThemeColors.accentBlue],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                    )
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 8)
         }
         .padding(28)
     }

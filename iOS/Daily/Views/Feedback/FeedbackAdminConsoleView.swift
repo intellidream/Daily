@@ -104,53 +104,146 @@ public struct FeedbackAdminConsoleView: View {
 
     private var headerCountersCard: some View {
         GlassCard(cornerRadius: 16, padding: 14) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("\(feedbackService.adminNewCount) New · \(feedbackService.adminCriticalCount) Critical · \(feedbackService.adminTotalCount) Total")
-                        .font(.system(size: 13, weight: .bold, design: .monospaced))
-                        .foregroundColor(.white)
-                    Spacer()
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    kpiTile(value: "\(feedbackService.adminNewCount)", label: "New", tint: ThemeColors.accentCyan)
+                    kpiTile(value: "\(feedbackService.adminCriticalCount)", label: "Critical", tint: .red)
+                    kpiTile(value: "\(feedbackService.adminTotalCount)", label: "Total", tint: .white)
                 }
-                HStack {
-                    Text(feedbackService.isGeminiConfigured ? "Gemini 2.5 Flash Active" : "Deterministic AI (Key Pending)")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(feedbackService.isGeminiConfigured ? ThemeColors.success : ThemeColors.warning)
+
+                HStack(spacing: 10) {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(feedbackService.isGeminiConfigured ? ThemeColors.success : ThemeColors.warning)
+                            .frame(width: 7, height: 7)
+                        Text(feedbackService.isGeminiConfigured ? "Gemini 2.5 Flash Active" : "Deterministic AI")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(feedbackService.isGeminiConfigured ? ThemeColors.success : ThemeColors.warning)
+                            .lineLimit(1)
+                    }
+
                     Spacer()
-                    Button("Sweep Media") {
+
+                    Button {
                         Task {
                             if let res = try? await feedbackService.sweepExpiredMedia() {
                                 statusToast = "Swept \(res.purgedAttachments) expired item(s)."
                             }
                         }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "trash.slash")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text("Sweep Media")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .lineLimit(1)
+                        }
+                        .foregroundColor(ThemeColors.accentCyan)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(
+                            Capsule()
+                                .fill(ThemeColors.accentCyan.opacity(0.14))
+                                .overlay(Capsule().strokeBorder(ThemeColors.accentCyan.opacity(0.32), lineWidth: 1))
+                        )
                     }
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundColor(ThemeColors.accentCyan)
+                    .buttonStyle(.plain)
                 }
             }
         }
     }
 
+    private func kpiTile(value: String, label: String, tint: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(value)
+                .font(.system(size: 18, weight: .bold, design: .rounded))
+                .foregroundColor(tint)
+            Text(label.uppercased())
+                .font(.system(size: 9.5, weight: .bold))
+                .foregroundColor(ThemeColors.fgMutedDark)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.white.opacity(0.05))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.09), lineWidth: 1))
+        )
+    }
+
     private var inboxSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                TextField("Search...", text: $searchQuery)
-                    .font(.system(size: 13))
-                    .foregroundColor(.white)
-                    .padding(8)
-                    .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
-                    .onSubmit { Task { await refreshInbox() } }
-
-                Picker("Status", selection: $filterStatus) {
-                    Text("All").tag("all")
-                    ForEach(FeedbackStatus.allCases) { s in Text(s.displayName).tag(s.rawValue) }
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 12.5))
+                        .foregroundColor(ThemeColors.fgMutedDark)
+                    TextField("Search title, notes, summary...", text: $searchQuery)
+                        .font(.system(size: 13))
+                        .foregroundColor(.white)
+                        .onSubmit { Task { await refreshInbox() } }
                 }
-                .tint(ThemeColors.accentCyan)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
 
-                Picker("Module", selection: $filterModule) {
-                    Text("All").tag("all")
-                    ForEach(FeedbackModule.allCases) { m in Text(m.displayName).tag(m.rawValue) }
+                HStack(spacing: 8) {
+                    Menu {
+                        Button("All Status") { filterStatus = "all" }
+                        ForEach(FeedbackStatus.allCases) { s in
+                            Button(s.displayName) { filterStatus = s.rawValue }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text("Status:")
+                                .foregroundColor(ThemeColors.fgMutedDark)
+                            Text(filterStatus == "all" ? "All" : (FeedbackStatus(rawValue: filterStatus)?.displayName ?? filterStatus))
+                                .foregroundColor(ThemeColors.accentCyan)
+                                .lineLimit(1)
+                            Spacer()
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundColor(ThemeColors.fgMutedDark)
+                        }
+                        .font(.system(size: 12, weight: .semibold))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(Color.white.opacity(0.07))
+                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                        )
+                    }
+
+                    Menu {
+                        Button("All Areas") { filterModule = "all" }
+                        ForEach(FeedbackModule.allCases) { m in
+                            Button(m.displayName) { filterModule = m.rawValue }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text("Area:")
+                                .foregroundColor(ThemeColors.fgMutedDark)
+                            Text(filterModule == "all" ? "All" : (FeedbackModule(rawValue: filterModule)?.displayName ?? filterModule))
+                                .foregroundColor(ThemeColors.accentCyan)
+                                .lineLimit(1)
+                            Spacer()
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundColor(ThemeColors.fgMutedDark)
+                        }
+                        .font(.system(size: 12, weight: .semibold))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(Color.white.opacity(0.07))
+                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                        )
+                    }
                 }
-                .tint(ThemeColors.accentCyan)
             }
             .onChange(of: filterStatus) { _, _ in Task { await refreshInbox() } }
             .onChange(of: filterModule) { _, _ in Task { await refreshInbox() } }
@@ -366,12 +459,22 @@ private struct IOSFeedbackAdminDetailView: View {
                                             Button {
                                                 toggleAudio(media)
                                             } label: {
-                                                Label(
-                                                    playingId == media.attachmentId ? "Stop Audio" : "Play Audio (\(Int(media.durationSec ?? 0))s)",
-                                                    systemImage: playingId == media.attachmentId ? "stop.fill" : "play.fill"
+                                                HStack(spacing: 6) {
+                                                    Image(systemName: playingId == media.attachmentId ? "stop.fill" : "play.fill")
+                                                    Text(playingId == media.attachmentId ? "Stop Audio" : "Play Audio (\(Int(media.durationSec ?? 0))s)")
+                                                        .lineLimit(1)
+                                                }
+                                                .font(.system(size: 12.5, weight: .semibold))
+                                                .foregroundColor(.white)
+                                                .frame(maxWidth: .infinity)
+                                                .padding(.vertical, 10)
+                                                .background(
+                                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                        .fill(Color.white.opacity(0.08))
+                                                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
                                                 )
                                             }
-                                            .buttonStyle(GlassButtonStyle(variant: .secondary, cornerRadius: 8))
+                                            .buttonStyle(.plain)
                                         } else if let s = media.signedUrl, let url = URL(string: s) {
                                             AsyncImage(url: url) { phase in
                                                 if case .success(let img) = phase {
@@ -417,7 +520,7 @@ private struct IOSFeedbackAdminDetailView: View {
                                     .background(Color.black.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
                                     .disabled(item.isAnonymous)
 
-                                Button("Save Triage") {
+                                Button {
                                     Task {
                                         if let updated = try? await FeedbackService.shared.updateFeedback(
                                             feedbackId: item.id,
@@ -431,13 +534,44 @@ private struct IOSFeedbackAdminDetailView: View {
                                             onChanged()
                                         }
                                     }
+                                } label: {
+                                    Text("Save Triage")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundColor(.white)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 11)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                .fill(
+                                                    LinearGradient(
+                                                        colors: [ThemeColors.accentCyan, ThemeColors.accentBlue],
+                                                        startPoint: .leading,
+                                                        endPoint: .trailing
+                                                    )
+                                                )
+                                        )
                                 }
-                                .buttonStyle(GlassButtonStyle(variant: .primary, cornerRadius: 10))
+                                .buttonStyle(.plain)
 
-                                Button("Promote to Feature Board") {
+                                Button {
                                     showPromoteSheet = true
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "arrow.up.forward.square")
+                                        Text("Promote to Feature Board")
+                                            .lineLimit(1)
+                                    }
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundColor(.white)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 11)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .fill(Color.white.opacity(0.08))
+                                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                                    )
                                 }
-                                .buttonStyle(GlassButtonStyle(variant: .secondary, cornerRadius: 10))
+                                .buttonStyle(.plain)
 
                                 Button(role: .destructive) {
                                     Task {
@@ -446,10 +580,17 @@ private struct IOSFeedbackAdminDetailView: View {
                                         dismiss()
                                     }
                                 } label: {
-                                    Text("Delete Permanently")
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .foregroundColor(.red)
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "trash")
+                                        Text("Delete Permanently")
+                                    }
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundColor(Color.red.opacity(0.95))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 10)
+                                    .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
                                 }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
