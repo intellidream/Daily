@@ -31,12 +31,18 @@ namespace Daily_WinUI.Views;
 
 public sealed class FeedbackCaptureWindow : Window
 {
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
 
     private readonly string _initialModule;
-    private readonly ElementTheme _theme;
+    private ElementTheme _theme;
     private readonly Func<Task<byte[]?>>? _captureMainWindowAsync;
+    private readonly Grid _rootGrid;
+    private readonly Border _headerBorder;
+    private readonly Border _footerBorder;
 
     private string _selectedKind = "bug";
     private byte[]? _suggestedSnapshotBytes;
@@ -97,22 +103,24 @@ public sealed class FeedbackCaptureWindow : Window
         SystemBackdrop = new MicaBackdrop();
         App.Current.RegisterSecondaryWindow(this);
 
-        var rootGrid = new Grid
+        _rootGrid = new Grid
         {
             RequestedTheme = _theme,
             Background = new SolidColorBrush(Colors.Transparent)
         };
+        var rootGrid = _rootGrid;
         rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         rootGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         // Header
-        var headerBorder = new Border
+        _headerBorder = new Border
         {
             Padding = new Thickness(20, 14, 20, 14),
             BorderThickness = new Thickness(0, 0, 0, 1),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(28, 255, 255, 255))
+            BorderBrush = GetDividerBrush(_theme)
         };
+        var headerBorder = _headerBorder;
         var headerStack = new StackPanel { Spacing = 2 };
         headerStack.Children.Add(new TextBlock { Text = "Feedback Hub", FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.Bold });
         headerStack.Children.Add(new TextBlock { Text = "Fast text, voice dictation, local screenshot redaction & transparent telemetry", FontSize = 11.5, Opacity = 0.65 });
@@ -338,12 +346,13 @@ public sealed class FeedbackCaptureWindow : Window
         rootGrid.Children.Add(_successPanel);
 
         // Footer
-        var footerBorder = new Border
+        _footerBorder = new Border
         {
             Padding = new Thickness(20, 12, 20, 14),
             BorderThickness = new Thickness(0, 1, 0, 0),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(28, 255, 255, 255))
+            BorderBrush = GetDividerBrush(_theme)
         };
+        var footerBorder = _footerBorder;
         var footerGrid = new Grid();
         footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -385,8 +394,89 @@ public sealed class FeedbackCaptureWindow : Window
             int x = workArea.X + (workArea.Width - w) / 2;
             int y = workArea.Y + (workArea.Height - h) / 2;
             appWindow.MoveAndResize(new RectInt32(x, y, w, h));
+
+            ApplyTitleBarTheme(hWnd, appWindow, _theme);
         }
         catch { }
+    }
+
+    public void ApplyTheme(ElementTheme theme)
+    {
+        _theme = theme == ElementTheme.Default ? ElementTheme.Dark : theme;
+        _rootGrid.RequestedTheme = _theme;
+        var divider = GetDividerBrush(_theme);
+        _headerBorder.BorderBrush = divider;
+        _footerBorder.BorderBrush = divider;
+
+        try
+        {
+            var hWnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            var winId = Win32Interop.GetWindowIdFromWindow(hWnd);
+            var appWindow = AppWindow.GetFromWindowId(winId);
+            ApplyTitleBarTheme(hWnd, appWindow, _theme);
+        }
+        catch { }
+    }
+
+    private static SolidColorBrush GetDividerBrush(ElementTheme theme)
+    {
+        return theme == ElementTheme.Light
+            ? new SolidColorBrush(Color.FromArgb(28, 0, 0, 0))
+            : new SolidColorBrush(Color.FromArgb(28, 255, 255, 255));
+    }
+
+    private static void ApplyTitleBarTheme(IntPtr hWnd, AppWindow appWindow, ElementTheme theme)
+    {
+        bool isDark = theme != ElementTheme.Light;
+        int dark = isDark ? 1 : 0;
+        DwmSetWindowAttribute(hWnd, 20, ref dark, sizeof(int));
+        DwmSetWindowAttribute(hWnd, 19, ref dark, sizeof(int));
+
+        if (!AppWindowTitleBar.IsCustomizationSupported()) return;
+
+        var titleBar = appWindow.TitleBar;
+        if (isDark)
+        {
+            var bg = Color.FromArgb(255, 24, 24, 28);
+            var fg = Color.FromArgb(255, 245, 245, 247);
+            var inactiveFg = Color.FromArgb(255, 160, 160, 168);
+            var hoverBg = Color.FromArgb(255, 48, 48, 56);
+            var pressedBg = Color.FromArgb(255, 64, 64, 74);
+
+            titleBar.BackgroundColor = bg;
+            titleBar.ForegroundColor = fg;
+            titleBar.InactiveBackgroundColor = bg;
+            titleBar.InactiveForegroundColor = inactiveFg;
+            titleBar.ButtonBackgroundColor = bg;
+            titleBar.ButtonForegroundColor = fg;
+            titleBar.ButtonHoverBackgroundColor = hoverBg;
+            titleBar.ButtonHoverForegroundColor = fg;
+            titleBar.ButtonPressedBackgroundColor = pressedBg;
+            titleBar.ButtonPressedForegroundColor = fg;
+            titleBar.ButtonInactiveBackgroundColor = bg;
+            titleBar.ButtonInactiveForegroundColor = inactiveFg;
+        }
+        else
+        {
+            var bg = Color.FromArgb(255, 243, 243, 243);
+            var fg = Color.FromArgb(255, 26, 26, 26);
+            var inactiveFg = Color.FromArgb(255, 120, 120, 128);
+            var hoverBg = Color.FromArgb(255, 224, 224, 228);
+            var pressedBg = Color.FromArgb(255, 206, 206, 212);
+
+            titleBar.BackgroundColor = bg;
+            titleBar.ForegroundColor = fg;
+            titleBar.InactiveBackgroundColor = bg;
+            titleBar.InactiveForegroundColor = inactiveFg;
+            titleBar.ButtonBackgroundColor = bg;
+            titleBar.ButtonForegroundColor = fg;
+            titleBar.ButtonHoverBackgroundColor = hoverBg;
+            titleBar.ButtonHoverForegroundColor = fg;
+            titleBar.ButtonPressedBackgroundColor = pressedBg;
+            titleBar.ButtonPressedForegroundColor = fg;
+            titleBar.ButtonInactiveBackgroundColor = bg;
+            titleBar.ButtonInactiveForegroundColor = inactiveFg;
+        }
     }
 
     private void RebuildKindButtons()
