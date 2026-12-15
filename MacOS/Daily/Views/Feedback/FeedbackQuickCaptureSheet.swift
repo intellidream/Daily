@@ -18,6 +18,8 @@ public struct FeedbackQuickCaptureSheet: View {
 
     @State private var attachments: [FeedbackAttachmentDraft] = []
     @State private var suggestedSnapshot: Data? = nil
+    @State private var showSuggestedCaptureChip: Bool
+    @State private var isCapturingWindow: Bool = false
     @State private var redactingTargetId: UUID? = nil
 
     // Privacy & Telemetry
@@ -42,6 +44,7 @@ public struct FeedbackQuickCaptureSheet: View {
         self._module = State(initialValue: initialModule)
         self._kind = State(initialValue: initialKind)
         self._suggestedSnapshot = State(initialValue: preattachedImageData == nil ? suggestedSnapshotData : nil)
+        self._showSuggestedCaptureChip = State(initialValue: preattachedImageData == nil)
         if let raw = preattachedImageData, let compressed = FeedbackMediaProcessor.compressImage(raw) {
             let att = FeedbackAttachmentDraft(
                 kind: .screenshot,
@@ -57,58 +60,56 @@ public struct FeedbackQuickCaptureSheet: View {
     }
 
     public var body: some View {
-        NavigationStack {
-            ZStack {
-                LinearGradient(
-                    colors: [ThemeColors.bgStop0, ThemeColors.bgStop1, ThemeColors.bgStop2],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .ignoresSafeArea()
+        ZStack {
+            LinearGradient(
+                colors: [ThemeColors.bgStop0, ThemeColors.bgStop1, ThemeColors.bgStop2],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
 
-                if let result = ingestResult {
-                    successView(result)
-                } else {
-                    captureFormView
-                }
+            if let result = ingestResult {
+                successView(result)
+            } else {
+                captureFormView
             }
-            .frame(minWidth: 640, idealWidth: 700, minHeight: 640, idealHeight: 740)
-            .onDisappear {
-                if voice.isRecording {
-                    voice.stopRecording()
-                }
-                voice.stopPlayback()
+        }
+        .frame(minWidth: 660, idealWidth: 720, minHeight: 620, idealHeight: 740)
+        .onDisappear {
+            if voice.isRecording {
+                voice.stopRecording()
             }
-            .sheet(item: Binding(
-                get: { redactingTargetId.flatMap { id in attachments.first(where: { $0.id == id }) } },
-                set: { val in redactingTargetId = val?.id }
-            )) { target in
-                MacFeedbackRedactionSheet(attachment: target) { updatedData in
-                    if let idx = attachments.firstIndex(where: { $0.id == target.id }),
-                       let compressed = FeedbackMediaProcessor.compressImage(updatedData) {
-                        attachments[idx] = FeedbackAttachmentDraft(
-                            id: target.id,
-                            kind: target.kind,
-                            data: compressed.imageData,
-                            thumbnailData: compressed.thumbnailData,
-                            mimeType: compressed.mimeType,
-                            width: compressed.width,
-                            height: compressed.height,
-                            isRedacted: true
-                        )
-                    }
-                    redactingTargetId = nil
-                }
-            }
-            .sheet(isPresented: $showDiagnosticsPreview) {
-                MacFeedbackDiagnosticsPreviewSheet(
-                    jsonString: FeedbackDiagnosticsBuffer.shared.buildPrettyPreviewJSON(
-                        module: module,
-                        includeBasicContext: includeBasicContext,
-                        includeLogs: includeDiagnostics
+            voice.stopPlayback()
+        }
+        .sheet(item: Binding(
+            get: { redactingTargetId.flatMap { id in attachments.first(where: { $0.id == id }) } },
+            set: { val in redactingTargetId = val?.id }
+        )) { target in
+            MacFeedbackRedactionSheet(attachment: target) { updatedData in
+                if let idx = attachments.firstIndex(where: { $0.id == target.id }),
+                   let compressed = FeedbackMediaProcessor.compressImage(updatedData) {
+                    attachments[idx] = FeedbackAttachmentDraft(
+                        id: target.id,
+                        kind: target.kind,
+                        data: compressed.imageData,
+                        thumbnailData: compressed.thumbnailData,
+                        mimeType: compressed.mimeType,
+                        width: compressed.width,
+                        height: compressed.height,
+                        isRedacted: true
                     )
-                )
+                }
+                redactingTargetId = nil
             }
+        }
+        .sheet(isPresented: $showDiagnosticsPreview) {
+            MacFeedbackDiagnosticsPreviewSheet(
+                jsonString: FeedbackDiagnosticsBuffer.shared.buildPrettyPreviewJSON(
+                    module: module,
+                    includeBasicContext: includeBasicContext,
+                    includeLogs: includeDiagnostics
+                )
+            )
         }
     }
 
@@ -253,19 +254,22 @@ public struct FeedbackQuickCaptureSheet: View {
     private var textAndVoiceSection: some View {
         GlassCard(cornerRadius: 14, padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
-                HStack {
+                HStack(alignment: .center, spacing: 10) {
                     Text("What happened or what would you improve?")
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundColor(ThemeColors.fgMutedDark)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer()
 
-                    Picker("Language", selection: $voice.speechLocale) {
+                    Picker("", selection: $voice.speechLocale) {
                         ForEach(FeedbackSpeechLocale.allCases) { loc in
                             Text(loc.shortLabel).tag(loc)
                         }
                     }
+                    .labelsHidden()
                     .pickerStyle(.segmented)
-                    .frame(width: 84)
+                    .frame(width: 92)
 
                     Button {
                         usedVoiceStt = true
@@ -298,7 +302,7 @@ public struct FeedbackQuickCaptureSheet: View {
                     .font(.system(size: 13.5))
                     .foregroundColor(.white)
                     .scrollContentBackground(.hidden)
-                    .frame(minHeight: 110, maxHeight: 160)
+                    .frame(height: 120)
                     .padding(8)
                     .background(Color.black.opacity(0.25), in: RoundedRectangle(cornerRadius: 10))
                     .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
@@ -387,33 +391,40 @@ public struct FeedbackQuickCaptureSheet: View {
                     .disabled(attachments.count >= 3)
                 }
 
-                if let snap = suggestedSnapshot, attachments.count < 3 {
+                if showSuggestedCaptureChip, attachments.count < 3 {
                     HStack(spacing: 8) {
                         Button {
-                            addImageData(snap, kind: .screenshot)
-                            suggestedSnapshot = nil
+                            if let snap = suggestedSnapshot {
+                                addImageDataAsync(snap, kind: .screenshot)
+                                suggestedSnapshot = nil
+                                showSuggestedCaptureChip = false
+                            } else {
+                                captureMainWindowScreenshot()
+                            }
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "sparkles.rectangle.stack")
                                     .font(.system(size: 12, weight: .semibold))
-                                Text("Attach screenshot of \(module.displayName) (captured locally)")
+                                Text("Attach screenshot of \(module.displayName)")
                                     .font(.system(size: 11.5, weight: .semibold))
                             }
                             .foregroundColor(ThemeColors.accentCyan)
                         }
                         .buttonStyle(.plain)
+                        .disabled(isCapturingWindow)
 
                         Spacer()
 
                         Button {
                             suggestedSnapshot = nil
+                            showSuggestedCaptureChip = false
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.system(size: 13))
                                 .foregroundColor(ThemeColors.fgMutedDark)
                         }
                         .buttonStyle(.plain)
-                        .help("Discard local RAM snapshot")
+                        .help("Dismiss screenshot suggestion")
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 7)
@@ -619,10 +630,11 @@ public struct FeedbackQuickCaptureSheet: View {
     // MARK: - Actions
 
     private func captureMainWindowScreenshot() {
-        guard attachments.count < 3 else { return }
+        guard attachments.count < 3, !isCapturingWindow else { return }
         if let jpeg = Self.captureMainWindowJPEG() {
-            addImageData(jpeg, kind: .screenshot)
             suggestedSnapshot = nil
+            showSuggestedCaptureChip = false
+            addImageDataAsync(jpeg, kind: .screenshot)
         } else {
             errorMessage = "Could not capture main DayOne window."
         }
@@ -636,6 +648,31 @@ public struct FeedbackQuickCaptureSheet: View {
         }
         view.cacheDisplay(in: view.bounds, to: rep)
         return rep.representation(using: .jpeg, properties: [.compressionFactor: 0.85])
+    }
+
+    private func addImageDataAsync(_ raw: Data, kind: FeedbackAttachmentKind) {
+        isCapturingWindow = true
+        Task.detached(priority: .userInitiated) {
+            let compressed = FeedbackMediaProcessor.compressImage(raw)
+            await MainActor.run {
+                isCapturingWindow = false
+                guard let compressed else {
+                    errorMessage = "Image could not be compressed under 512 KB."
+                    return
+                }
+                attachments.append(
+                    FeedbackAttachmentDraft(
+                        kind: kind,
+                        data: compressed.imageData,
+                        thumbnailData: compressed.thumbnailData,
+                        mimeType: compressed.mimeType,
+                        width: compressed.width,
+                        height: compressed.height,
+                        isRedacted: false
+                    )
+                )
+            }
+        }
     }
 
     private func pasteImageFromClipboard() {

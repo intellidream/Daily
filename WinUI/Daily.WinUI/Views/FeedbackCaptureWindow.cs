@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
 using Daily_WinUI.Models;
@@ -30,6 +31,9 @@ namespace Daily_WinUI.Views;
 
 public sealed class FeedbackCaptureWindow : Window
 {
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
+
     private readonly string _initialModule;
     private readonly ElementTheme _theme;
     private readonly Func<Task<byte[]?>>? _captureMainWindowAsync;
@@ -89,6 +93,7 @@ public sealed class FeedbackCaptureWindow : Window
         _theme = theme == ElementTheme.Default ? ElementTheme.Dark : theme;
 
         Title = "DayOne – Feedback Hub";
+        AppWindow.SetIcon("Assets/AppIcon.ico");
         SystemBackdrop = new MicaBackdrop();
         App.Current.RegisterSecondaryWindow(this);
 
@@ -368,7 +373,18 @@ public sealed class FeedbackCaptureWindow : Window
             var hWnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
             var winId = Win32Interop.GetWindowIdFromWindow(hWnd);
             var appWindow = AppWindow.GetFromWindowId(winId);
-            appWindow.Resize(new SizeInt32(720, 760));
+            appWindow.SetIcon("Assets/AppIcon.ico");
+
+            var displayArea = DisplayArea.GetFromWindowId(winId, DisplayAreaFallback.Primary);
+            var workArea = displayArea.WorkArea;
+            double scale = GetDpiForWindow(hWnd) / 96.0;
+            if (scale <= 0) scale = 1.0;
+
+            int w = Math.Min((int)(840 * scale), (int)(workArea.Width * 0.92));
+            int h = Math.Min((int)(860 * scale), (int)(workArea.Height * 0.92));
+            int x = workArea.X + (workArea.Width - w) / 2;
+            int y = workArea.Y + (workArea.Height - h) / 2;
+            appWindow.MoveAndResize(new RectInt32(x, y, w, h));
         }
         catch { }
     }

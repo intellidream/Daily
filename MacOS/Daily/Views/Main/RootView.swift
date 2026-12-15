@@ -377,7 +377,7 @@ public struct RootView: View {
     
     private func openQuickFeedbackCapture(moduleOverride: FeedbackModule?) {
         feedbackCaptureModuleOverride = moduleOverride
-        suggestedFeedbackSnapshot = FeedbackQuickCaptureSheet.captureMainWindowJPEG()
+        suggestedFeedbackSnapshot = nil
         showFeedbackCaptureSheet = true
     }
 
