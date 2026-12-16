@@ -117,6 +117,14 @@ data class WearOrbitAck(
 )
 
 @Immutable
+@Serializable
+data class WearLastControlledDevice(
+    val deviceKey: String,
+    val displayName: String,
+    val platform: String
+)
+
+@Immutable
 data class WearOrbitDeviceUi(
     val deviceKey: String,
     val displayName: String,
@@ -189,6 +197,43 @@ class WatchConstellationRepository private constructor(private val context: Cont
 
     private val _activeBreathingPhase = MutableStateFlow<String?>(null)
     val activeBreathingPhase: StateFlow<String?> = _activeBreathingPhase.asStateFlow()
+
+    private val _lastControlledDevice = MutableStateFlow<WearLastControlledDevice?>(loadLastControlledDevice())
+    val lastControlledDevice: StateFlow<WearLastControlledDevice?> = _lastControlledDevice.asStateFlow()
+
+    private val _pendingAutoOpenDevice = MutableStateFlow<WearOrbitDeviceUi?>(null)
+    val pendingAutoOpenDevice: StateFlow<WearOrbitDeviceUi?> = _pendingAutoOpenDevice.asStateFlow()
+
+    private fun loadLastControlledDevice(): WearLastControlledDevice? {
+        val raw = prefs.getString("wear_orbit_last_controlled_device_v1", null) ?: return null
+        val decoded = runCatching { json.decodeFromString<WearLastControlledDevice>(raw) }.getOrNull() ?: return null
+        return decoded.takeIf { it.deviceKey.isNotBlank() && it.deviceKey != localDeviceKey }
+    }
+
+    fun recordLastControlledDevice(device: WearOrbitDeviceUi) {
+        if (device.isLocal || device.deviceKey.isBlank() || device.deviceKey == localDeviceKey) return
+        val next = WearLastControlledDevice(
+            deviceKey = device.deviceKey,
+            displayName = device.displayName,
+            platform = device.platform
+        )
+        if (_lastControlledDevice.value != next) {
+            _lastControlledDevice.value = next
+            runCatching { json.encodeToString(next) }.getOrNull()?.let { encoded ->
+                prefs.edit().putString("wear_orbit_last_controlled_device_v1", encoded).apply()
+            }
+        }
+    }
+
+    fun setPendingAutoOpenDevice(device: WearOrbitDeviceUi) {
+        _pendingAutoOpenDevice.value = device
+    }
+
+    fun consumePendingAutoOpenDevice(): WearOrbitDeviceUi? {
+        val pending = _pendingAutoOpenDevice.value
+        _pendingAutoOpenDevice.value = null
+        return pending
+    }
 
     private var channel: RealtimeChannel? = null
     private val channelJobs = mutableListOf<Job>()
@@ -689,6 +734,11 @@ class WatchConstellationRepository private constructor(private val context: Cont
     }
 
     private suspend fun sendBroadcast(cmd: WearOrbitCommand) {
+        if (cmd.targetDeviceKey != "all" && cmd.targetDeviceKey != localDeviceKey) {
+            _devices.value.firstOrNull { it.deviceKey == cmd.targetDeviceKey }?.let {
+                recordLastControlledDevice(it)
+            }
+        }
         val ch = channel ?: return
         runCatching { ch.broadcast("cmd", json.encodeToJsonElement(cmd).jsonObject) }
     }

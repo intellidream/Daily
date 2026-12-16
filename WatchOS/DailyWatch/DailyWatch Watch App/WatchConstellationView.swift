@@ -159,6 +159,19 @@ struct WatchConstellationView: View {
         .onAppear {
             if isActive {
                 store.onViewAppear()
+                if let pending = store.consumePendingAutoOpenDevice() {
+                    selectedTarget = pending
+                }
+            }
+        }
+        .onChange(of: isActive) { _, active in
+            if active, let pending = store.consumePendingAutoOpenDevice() {
+                selectedTarget = pending
+            }
+        }
+        .onChange(of: store.pendingAutoOpenDevice) { _, _ in
+            if isActive, let pending = store.consumePendingAutoOpenDevice() {
+                selectedTarget = pending
             }
         }
         .onDisappear {
@@ -221,6 +234,7 @@ struct WatchConstellationView: View {
         } else {
             Button {
                 WKInterfaceDevice.current().play(.click)
+                store.recordLastControlledDevice(device)
                 selectedTarget = device
             } label: {
                 cardContent

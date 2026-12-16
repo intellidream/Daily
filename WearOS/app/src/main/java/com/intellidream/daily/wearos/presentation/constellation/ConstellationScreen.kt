@@ -108,6 +108,7 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
     val ackPulse by repo.hapticAckPulse.collectAsState()
     val mutedDevices by repo.mutedDevices.collectAsState()
     val breathingPhase by repo.activeBreathingPhase.collectAsState()
+    val pendingAutoOpen by repo.pendingAutoOpenDevice.collectAsState()
 
     var selectedTarget by remember { mutableStateOf<WearOrbitDeviceUi?>(null) }
     val scope = rememberCoroutineScope()
@@ -119,6 +120,11 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
     LaunchedEffect(isPageActive) {
         if (isPageActive) repo.onScreenActive()
         else repo.onScreenInactive()
+    }
+    LaunchedEffect(isPageActive, pendingAutoOpen) {
+        if (isPageActive && pendingAutoOpen != null) {
+            repo.consumePendingAutoOpenDevice()?.let { selectedTarget = it }
+        }
     }
     DisposableEffect(Unit) {
         onDispose { repo.onScreenInactive() }
@@ -284,6 +290,7 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
                             )
                             .clickable(enabled = !dev.isLocal) {
                                 SoundAndHapticFeedback.playClick(context, view)
+                                repo.recordLastControlledDevice(dev)
                                 selectedTarget = dev
                             }
                             .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -331,7 +338,9 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
         }
     }
 
-    val target = selectedTarget
+    val target = remember(selectedTarget, devices) {
+        selectedTarget?.let { sel -> devices.firstOrNull { it.deviceKey == sel.deviceKey } ?: sel }
+    }
     Dialog(
         showDialog = target != null,
         onDismissRequest = { selectedTarget = null }
@@ -822,7 +831,7 @@ private fun IconPillChip(
     }
 }
 
-private fun platformIcon(platform: String): ImageVector = when (platform) {
+internal fun platformIcon(platform: String): ImageVector = when (platform) {
     "ios" -> Icons.Filled.PhoneIphone
     "android" -> Icons.Filled.PhoneAndroid
     "macos" -> Icons.Filled.LaptopMac

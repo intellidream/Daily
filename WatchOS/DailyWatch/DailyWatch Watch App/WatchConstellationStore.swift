@@ -201,6 +201,12 @@ public struct WatchOrbitDeviceRecord: Codable, Hashable, Sendable {
     }
 }
 
+public struct WatchLastControlledDevice: Codable, Equatable, Sendable {
+    public let deviceKey: String
+    public let displayName: String
+    public let platform: String
+}
+
 public struct WatchOrbitDevice: Identifiable, Hashable {
     public var id: String { deviceKey }
     public var deviceKey: String
@@ -280,9 +286,12 @@ public final class WatchConstellationStore: ObservableObject {
     @Published public private(set) var mutedDevices: Set<String> = []
     @Published public private(set) var activeRingSource: String? = nil
     @Published public private(set) var activeBreathingPhase: String? = nil
+    @Published public private(set) var lastControlledDevice: WatchLastControlledDevice? = nil
+    @Published public var pendingAutoOpenDevice: WatchOrbitDevice? = nil
 
     private let deviceKeyDefaultsKey = "watch_orbit_device_key_v1"
     private let fleetCacheDefaultsKey = "watch_orbit_fleet_cache_v1"
+    private let lastControlledDefaultsKey = "watch_orbit_last_controlled_device_v1"
     public let localDeviceKey: String
     private let localDisplayName: String = "Apple Watch"
 
@@ -347,11 +356,62 @@ public final class WatchConstellationStore: ObservableObject {
         self.localPushToken = UserDefaults.standard.string(forKey: "watch_orbit_push_token_v1")
         self.localPushEnv = UserDefaults.standard.string(forKey: "watch_orbit_push_env_v1") ?? "production"
         self.localApnsTopic = UserDefaults.standard.string(forKey: "watch_orbit_apns_topic_v1")
+        if let cachedLastData = UserDefaults.standard.data(forKey: lastControlledDefaultsKey),
+           let cachedLast = try? JSONDecoder().decode(WatchLastControlledDevice.self, from: cachedLastData),
+           !cachedLast.deviceKey.isEmpty,
+           cachedLast.deviceKey != self.localDeviceKey {
+            self.lastControlledDevice = cachedLast
+        }
         if let cachedData = UserDefaults.standard.data(forKey: fleetCacheDefaultsKey),
            let cachedRows = try? JSONDecoder().decode([WatchOrbitDeviceRecord].self, from: cachedData) {
             self.dbRecords = cachedRows
             rebuildDevices()
         }
+    }
+
+    public func recordLastControlledDevice(_ device: WatchOrbitDevice) {
+        guard !device.isLocal,
+              !device.deviceKey.isEmpty,
+              device.deviceKey != localDeviceKey else { return }
+        let record = WatchLastControlledDevice(
+            deviceKey: device.deviceKey,
+            displayName: device.displayName,
+            platform: device.platform
+        )
+        if lastControlledDevice != record {
+            lastControlledDevice = record
+            if let encoded = try? JSONEncoder().encode(record) {
+                UserDefaults.standard.set(encoded, forKey: lastControlledDefaultsKey)
+            }
+        }
+    }
+
+    public var resolvedLastControlledDevice: WatchOrbitDevice? {
+        if let last = lastControlledDevice {
+            if let live = devices.first(where: { $0.deviceKey == last.deviceKey }) {
+                return live
+            }
+            return WatchOrbitDevice(
+                deviceKey: last.deviceKey,
+                displayName: last.displayName,
+                platform: last.platform,
+                state: "offline",
+                batteryPct: nil,
+                batteryState: "unknown",
+                activeModule: nil,
+                handoffTitle: nil,
+                loreenVeil: false,
+                isLocal: false,
+                isOnline: false
+            )
+        }
+        return devices.first(where: { !$0.isLocal })
+    }
+
+    public func consumePendingAutoOpenDevice() -> WatchOrbitDevice? {
+        let pending = pendingAutoOpenDevice
+        pendingAutoOpenDevice = nil
+        return pending
     }
 
     public func isMuted(_ deviceKey: String) -> Bool {
@@ -1008,6 +1068,11 @@ public final class WatchConstellationStore: ObservableObject {
     }
 
     private func sendBroadcast(_ cmd: WatchOrbitCommand) async -> Bool {
+        if cmd.targetDeviceKey != "all",
+           cmd.targetDeviceKey != localDeviceKey,
+           let dev = devices.first(where: { $0.deviceKey == cmd.targetDeviceKey }) {
+            recordLastControlledDevice(dev)
+        }
         guard let userId = resolvedUserId(),
               let token = resolvedAccessToken() else {
             statusBanner = "Send failed (no auth)"

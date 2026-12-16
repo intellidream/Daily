@@ -19,43 +19,54 @@ struct ContentView: View {
             } else if sessionManager.isAuthenticated {
                 // Horizontal Core Pager
                 TabView(selection: $selectedTab) {
+                    WatchDashboardView(
+                        onNavigate: { dest in
+                            selectedTab = dest
+                        },
+                        onOpenConstellationTarget: { device in
+                            WatchConstellationStore.shared.pendingAutoOpenDevice = device
+                            selectedTab = 6
+                        }
+                    )
+                    .tag(0)
+
                     BubblesView()
-                        .tag(0)
-                    
-                    SmokesView()
                         .tag(1)
                     
-                    WatchTagdosView()
+                    SmokesView()
                         .tag(2)
                     
-                    WatchPulseView()
+                    WatchTagdosView()
                         .tag(3)
-
-                    WatchOrbitHubView()
+                    
+                    WatchPulseView()
                         .tag(4)
 
-                    WatchConstellationView(isActive: selectedTab == 5)
+                    WatchOrbitHubView()
                         .tag(5)
+
+                    WatchConstellationView(isActive: selectedTab == 6)
+                        .tag(6)
                     
                     AboutView()
-                        .tag(6)
+                        .tag(7)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .automatic))
                 .onChange(of: selectedTab) { _, newTab in
-                    if newTab == 5 {
+                    if newTab == 6 {
                         WatchConstellationStore.shared.onViewAppear()
                     } else {
                         WatchConstellationStore.shared.onViewDisappear()
                     }
-                    if newTab == 2 {
+                    if newTab == 3 {
                         Task {
                             await WatchTagdosStore.shared.fetchTagdosData()
                         }
-                    } else if newTab == 3 {
+                    } else if newTab == 4 {
                         Task {
                             await WatchPulseStore.shared.fetchPulseData()
                         }
-                    } else if newTab == 4 {
+                    } else if newTab == 5 {
                         Task {
                             await WatchSmartLedgerStore.shared.fetchLedgerData()
                         }
@@ -65,13 +76,13 @@ struct ContentView: View {
                     if newPhase != .active {
                         WatchConstellationStore.shared.onViewDisappear()
                     } else {
-                        if selectedTab == 2 {
+                        if selectedTab == 3 {
                             Task { await WatchTagdosStore.shared.fetchTagdosData() }
-                        } else if selectedTab == 3 {
-                            Task { await WatchPulseStore.shared.fetchPulseData() }
                         } else if selectedTab == 4 {
-                            Task { await WatchSmartLedgerStore.shared.fetchLedgerData() }
+                            Task { await WatchPulseStore.shared.fetchPulseData() }
                         } else if selectedTab == 5 {
+                            Task { await WatchSmartLedgerStore.shared.fetchLedgerData() }
+                        } else if selectedTab == 6 {
                             WatchConstellationStore.shared.onViewAppear()
                         }
                     }

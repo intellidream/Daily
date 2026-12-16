@@ -17,7 +17,7 @@ class WaterComplicationService : SuspendingComplicationDataSourceService() {
     private fun createTapAction(): PendingIntent {
         val intent = Intent(applicationContext, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("page", 0)
+            putExtra("page", 1)
         }
         return PendingIntent.getActivity(
             applicationContext,
