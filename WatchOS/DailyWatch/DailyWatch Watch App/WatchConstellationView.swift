@@ -175,7 +175,9 @@ struct WatchConstellationView: View {
             }
         }
         .onDisappear {
-            store.onViewDisappear()
+            if selectedTarget == nil {
+                store.onViewDisappear()
+            }
         }
         .sheet(item: $selectedTarget) { target in
             WatchTargetControlSheet(initialTarget: target)
@@ -425,6 +427,9 @@ private struct WatchTargetControlSheet: View {
         .background(Color.black)
         .sheet(isPresented: $showCrownVolumeSheet) {
             WatchCrownVolumeSheet(target: target, crownVolume: $crownVolume)
+        }
+        .onAppear {
+            store.keepControlSessionAlive()
         }
         .onDisappear {
             showQuickDropField = false
