@@ -347,12 +347,14 @@ public sealed class LoreenCustomScriptStore
         string psName = PostScriptName(version);
         ActiveFontFamily = new FontFamily($"{path}#{psName}");
         ActiveFontName = psName;
+        LoreenVeilHelper.SetActiveLoreenFont(ActiveFontFamily);
     }
 
     private void ActivateDefaultFont()
     {
         ActiveFontFamily = LoreenVeilHelper.DefaultLoreenFont;
         ActiveFontName = "Loreen-Regular";
+        LoreenVeilHelper.SetActiveLoreenFont(null);
     }
 
     private static void ApplyRecognizerOverrides(LoreenCustomScriptConfig target)

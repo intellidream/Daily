@@ -1,5 +1,7 @@
 using System;
+using System.IO;
 using System.Numerics;
+using System.Text.Json;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -14,8 +16,90 @@ namespace Daily_WinUI.Controls;
 public static class LoreenVeilHelper
 {
     public static readonly FontFamily DefaultLoreenFont = new("ms-appx:///Assets/Fonts/Loreen-Regular.ttf#Loreen");
-    public static FontFamily LoreenFont => Daily_WinUI.Services.LoreenCustomScriptStore.Shared.ActiveFontFamily;
     public static readonly FontFamily LatinFont = new("Segoe UI Variable Text");
+
+    private static readonly object _fontLock = new();
+    private static FontFamily? _explicitOverrideFont;
+    private static bool _hasExplicitOverride;
+    private static DateTime _cachedConfigWriteUtc = DateTime.MinValue;
+    private static FontFamily _cachedDiskFont = DefaultLoreenFont;
+
+    public static event Action? ActiveFontChanged;
+
+    public static void SetActiveLoreenFont(FontFamily? customFont)
+    {
+        lock (_fontLock)
+        {
+            _explicitOverrideFont = customFont;
+            _hasExplicitOverride = true;
+        }
+        ActiveFontChanged?.Invoke();
+    }
+
+    public static FontFamily LoreenFont
+    {
+        get
+        {
+            lock (_fontLock)
+            {
+                if (_hasExplicitOverride)
+                {
+                    return _explicitOverrideFont ?? DefaultLoreenFont;
+                }
+            }
+            return ResolveCustomFontFromDisk();
+        }
+    }
+
+    private static FontFamily ResolveCustomFontFromDisk()
+    {
+        try
+        {
+            string baseDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Daily.WinUI");
+            string configPath = Path.Combine(baseDir, "loreen_custom_script.json");
+            if (!File.Exists(configPath)) return DefaultLoreenFont;
+
+            DateTime writeUtc = File.GetLastWriteTimeUtc(configPath);
+            lock (_fontLock)
+            {
+                if (writeUtc == _cachedConfigWriteUtc)
+                {
+                    return _cachedDiskFont;
+                }
+            }
+
+            using var doc = JsonDocument.Parse(File.ReadAllText(configPath));
+            var root = doc.RootElement;
+            bool isActive = (root.TryGetProperty("IsActive", out var activeEl) && activeEl.ValueKind == JsonValueKind.True)
+                || (root.TryGetProperty("isActive", out var activeElLower) && activeElLower.ValueKind == JsonValueKind.True);
+            int version = 1;
+            if (root.TryGetProperty("Version", out var verEl) && verEl.TryGetInt32(out int v1)) version = v1;
+            else if (root.TryGetProperty("version", out var verElLower) && verElLower.TryGetInt32(out int v2)) version = v2;
+
+            FontFamily resolved = DefaultLoreenFont;
+            if (isActive)
+            {
+                string ttfPath = Path.Combine(baseDir, "LoreenFonts", $"LoreenCustom-v{version}.ttf");
+                if (File.Exists(ttfPath) && new FileInfo(ttfPath).Length > 1024)
+                {
+                    resolved = new FontFamily($"{ttfPath}#LoreenCustom-v{version}");
+                }
+            }
+
+            lock (_fontLock)
+            {
+                _cachedConfigWriteUtc = writeUtc;
+                _cachedDiskFont = resolved;
+                return resolved;
+            }
+        }
+        catch
+        {
+            return DefaultLoreenFont;
+        }
+    }
 
     public static void ApplyVeil(TextBlock textBlock, bool isVeiled, FontFamily? latinFallback = null)
     {
@@ -85,8 +169,8 @@ public sealed class LoreenVeilTextBlock : Grid
 
     private void LoreenVeilTextBlock_Loaded(object sender, RoutedEventArgs e)
     {
-        Daily_WinUI.Services.LoreenCustomScriptStore.Shared.ScriptChanged -= OnCustomScriptChanged;
-        Daily_WinUI.Services.LoreenCustomScriptStore.Shared.ScriptChanged += OnCustomScriptChanged;
+        LoreenVeilHelper.ActiveFontChanged -= OnCustomScriptChanged;
+        LoreenVeilHelper.ActiveFontChanged += OnCustomScriptChanged;
         if (_hasRenderedOnce && _isVeiled)
         {
             LoreenVeilHelper.ApplyVeil(_textBlock, true, _latinFont);
@@ -95,7 +179,7 @@ public sealed class LoreenVeilTextBlock : Grid
 
     private void LoreenVeilTextBlock_Unloaded(object sender, RoutedEventArgs e)
     {
-        Daily_WinUI.Services.LoreenCustomScriptStore.Shared.ScriptChanged -= OnCustomScriptChanged;
+        LoreenVeilHelper.ActiveFontChanged -= OnCustomScriptChanged;
         _animGen++;
         ResetAnimationVisuals();
     }
