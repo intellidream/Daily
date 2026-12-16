@@ -11,6 +11,29 @@ namespace Daily_WinUI.Services;
 /// </summary>
 internal static class WindowsSystemRemoteController
 {
+    public static (int? pct, bool? muted) ReadCurrentVolumeAndMute()
+    {
+        try
+        {
+            var volume = GetEndpointVolume();
+            if (volume == null) return (null, null);
+            try
+            {
+                volume.GetMasterVolumeLevelScalar(out float scalar);
+                volume.GetMute(out bool muted);
+                return ((int)Math.Round(scalar * 100f), muted);
+            }
+            finally
+            {
+                Marshal.ReleaseComObject(volume);
+            }
+        }
+        catch
+        {
+            return (null, null);
+        }
+    }
+
     public static (bool ok, string message) HandleVolume(int? level, int? delta, string? muted)
     {
         try

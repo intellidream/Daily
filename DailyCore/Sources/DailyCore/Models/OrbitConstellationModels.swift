@@ -203,6 +203,8 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
     public var canAiOffload: Bool
     public var canCameraShutter: Bool
     public var loreenVeilActive: Bool
+    public var volumePct: Int?
+    public var isMuted: Bool?
 
     enum CodingKeys: String, CodingKey {
         case canBeam = "can_beam"
@@ -217,6 +219,8 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
         case canAiOffload = "can_ai_offload"
         case canCameraShutter = "can_camera_shutter"
         case loreenVeilActive = "loreen_veil_active"
+        case volumePct = "volume_pct"
+        case isMuted = "is_muted"
     }
 
     public init(
@@ -231,7 +235,9 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
         canSlides: Bool = false,
         canAiOffload: Bool = false,
         canCameraShutter: Bool = false,
-        loreenVeilActive: Bool = false
+        loreenVeilActive: Bool = false,
+        volumePct: Int? = nil,
+        isMuted: Bool? = nil
     ) {
         self.canBeam = canBeam
         self.canClipboard = canClipboard
@@ -245,6 +251,8 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
         self.canAiOffload = canAiOffload
         self.canCameraShutter = canCameraShutter
         self.loreenVeilActive = loreenVeilActive
+        self.volumePct = volumePct
+        self.isMuted = isMuted
     }
 
     public init(from decoder: Decoder) throws {
@@ -261,6 +269,14 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
         canAiOffload = try c.decodeIfPresent(Bool.self, forKey: .canAiOffload) ?? false
         canCameraShutter = try c.decodeIfPresent(Bool.self, forKey: .canCameraShutter) ?? false
         loreenVeilActive = try c.decodeIfPresent(Bool.self, forKey: .loreenVeilActive) ?? false
+        if let pct = try? c.decodeIfPresent(Int.self, forKey: .volumePct) {
+            volumePct = max(0, min(100, pct))
+        } else if let pctD = try? c.decodeIfPresent(Double.self, forKey: .volumePct) {
+            volumePct = max(0, min(100, Int(pctD.rounded())))
+        } else {
+            volumePct = nil
+        }
+        isMuted = try? c.decodeIfPresent(Bool.self, forKey: .isMuted)
     }
 }
 

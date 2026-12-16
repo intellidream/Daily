@@ -108,6 +108,8 @@ class OrbitConstellationService(
     private var localActiveModule: String = "dashboard"
     private var localHandoff: OrbitHandoffContext? = null
     private var localLoreenVeil: Boolean = false
+    private var localVolumePct: Int? = null
+    private var localIsMuted: Boolean? = null
     private var localLastInteractionMs: Long = System.currentTimeMillis()
 
     private val _devices = MutableStateFlow<List<OrbitConstellationDevice>>(emptyList())
@@ -168,6 +170,7 @@ class OrbitConstellationService(
     var onFindPingReceived: ((OrbitFindRingAlert) -> Unit)? = null
     var onFindRingStopped: (() -> Unit)? = null
     var onVolumeCommand: ((level: Int?, delta: Int?, muted: String?) -> Pair<Boolean, String>)? = null
+    var onReadVolumeState: (() -> Pair<Int?, Boolean?>)? = null
     var onMediaCommand: ((op: String) -> Pair<Boolean, String>)? = null
 
     private var realtimeChannel: RealtimeChannel? = null
@@ -319,6 +322,8 @@ class OrbitConstellationService(
         handoff: OrbitHandoffContext? = null,
         clearHandoff: Boolean = false,
         loreenVeil: Boolean? = null,
+        volumePct: Int? = null,
+        isMuted: Boolean? = null,
         interactionOccurred: Boolean = false
     ) {
         if (state != null) localState = state
@@ -331,6 +336,8 @@ class OrbitConstellationService(
             localHandoff = handoff
         }
         if (loreenVeil != null) localLoreenVeil = loreenVeil
+        if (volumePct != null) localVolumePct = volumePct.coerceIn(0, 100)
+        if (isMuted != null) localIsMuted = isMuted
         if (interactionOccurred) localLastInteractionMs = System.currentTimeMillis()
 
         val payload = buildPresencePayload()
@@ -767,12 +774,16 @@ class OrbitConstellationService(
             handoff = localHandoff,
             loreenVeil = localLoreenVeil,
             lastInteractionMs = localLastInteractionMs,
-            capabilities = localCapabilities.copy(loreenVeilActive = localLoreenVeil)
+            capabilities = localCapabilities.copy(
+                loreenVeilActive = localLoreenVeil,
+                volumePct = localVolumePct,
+                isMuted = localIsMuted
+            )
         )
     }
 
     private fun presenceSignature(payload: OrbitPresencePayload): String {
-        return "${payload.state.wireValue}|${payload.batteryPct ?: -1}|${payload.batteryState.wireValue}|${payload.activeModule ?: ""}|${payload.handoff?.url ?: ""}|${payload.handoff?.title ?: ""}|${payload.loreenVeil}"
+        return "${payload.state.wireValue}|${payload.batteryPct ?: -1}|${payload.batteryState.wireValue}|${payload.activeModule ?: ""}|${payload.handoff?.url ?: ""}|${payload.handoff?.title ?: ""}|${payload.loreenVeil}|${localVolumePct ?: -1}|${localIsMuted}"
     }
 
     private suspend fun publishPresenceNow() {
@@ -862,6 +873,12 @@ class OrbitConstellationService(
                 val muted = cmd.payload["muted"]
                 val (ok, msg) = onVolumeCommand?.invoke(lvl, delta, muted) ?: (false to "Volume handler unavailable")
                 sendAck(cmd, ok, msg)
+                onReadVolumeState?.invoke()?.let { (pct, isM) ->
+                    if (pct != null) localVolumePct = pct.coerceIn(0, 100)
+                    if (isM != null) localIsMuted = isM
+                    publishPresenceNow()
+                    activeUserId?.let { upsertLocalDeviceRecord(it, force = false) }
+                }
             }
 
             OrbitRemoteAction.MEDIA_TOGGLE -> {
@@ -992,7 +1009,7 @@ class OrbitConstellationService(
     )
 
     private suspend fun upsertLocalDeviceRecord(userId: String, force: Boolean) {
-        val sig = "${localState.wireValue}-${localBatteryPct ?: -1}-${localBatteryState.wireValue}-$localActiveModule-$localLoreenVeil"
+        val sig = "${localState.wireValue}-${localBatteryPct ?: -1}-${localBatteryState.wireValue}-$localActiveModule-$localLoreenVeil-${localVolumePct ?: -1}-$localIsMuted"
         val now = System.currentTimeMillis()
         if (!force && (now - lastDbUpsertMs) < 240_000L && sig == lastDbSig) return
         lastDbUpsertMs = now
@@ -1007,7 +1024,11 @@ class OrbitConstellationService(
             pushProvider = localPushProvider,
             pushToken = localPushToken,
             pushEnv = "production",
-            capabilities = localCapabilities.copy(loreenVeilActive = localLoreenVeil),
+            capabilities = localCapabilities.copy(
+                loreenVeilActive = localLoreenVeil,
+                volumePct = localVolumePct,
+                isMuted = localIsMuted
+            ),
             lastBatteryPct = localBatteryPct,
             lastBatteryState = localBatteryState.wireValue,
             lastState = localState.wireValue,

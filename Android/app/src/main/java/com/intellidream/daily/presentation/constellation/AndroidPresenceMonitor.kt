@@ -70,6 +70,9 @@ class AndroidPresenceMonitor(
         constellationService.onVolumeCommand = { level, delta, muted ->
             OrbitSystemRemoteController.handleVolume(context, level, delta, muted)
         }
+        constellationService.onReadVolumeState = {
+            OrbitSystemRemoteController.readCurrentVolumeAndMute(context)
+        }
         constellationService.onMediaCommand = { op ->
             OrbitSystemRemoteController.handleMedia(context, op)
         }
@@ -146,6 +149,7 @@ class AndroidPresenceMonitor(
             null
         }
         val veilActive = settingsRepository.settings.value.isLoreenVeilActiveForTagdos
+        val (volPct, volMuted) = OrbitSystemRemoteController.readCurrentVolumeAndMute(context)
 
         constellationService.updateLocalState(
             state = OrbitActivityState.ACTIVE,
@@ -155,6 +159,8 @@ class AndroidPresenceMonitor(
             handoff = handoff,
             clearHandoff = handoff == null,
             loreenVeil = veilActive,
+            volumePct = volPct,
+            isMuted = volMuted,
             interactionOccurred = interaction
         )
         scope.launch {

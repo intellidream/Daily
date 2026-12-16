@@ -28,6 +28,7 @@ public final class OrbitConstellationService: ObservableObject {
     @Published public private(set) var lanPeerKeys: Set<String> = []
 
     public var onVolumeCommand: ((_ level: Int?, _ delta: Int?, _ muted: String?) -> (ok: Bool, message: String))?
+    public var onReadVolumeState: (@MainActor () -> (pct: Int?, muted: Bool?))?
     public var onMediaCommand: ((_ op: String) -> (ok: Bool, message: String))?
     public var onSlideCommand: ((_ direction: String) -> (ok: Bool, message: String))?
     public var onShortcutCommand: ((_ name: String) -> (ok: Bool, message: String))?
@@ -52,6 +53,8 @@ public final class OrbitConstellationService: ObservableObject {
     private var localBatteryState: OrbitBatteryState = .unknown
     private var localActiveModule: String = "dashboard"
     private var localHandoff: OrbitHandoffContext?
+    private var localVolumePct: Int?
+    private var localIsMuted: Bool?
     private var localLastInteractionMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     private var localPushProvider: String = "none"
     private var localPushToken: String?
@@ -269,6 +272,8 @@ public final class OrbitConstellationService: ObservableObject {
         batteryState: OrbitBatteryState? = nil,
         activeModule: String? = nil,
         handoff: OrbitHandoffContext?? = nil,
+        volumePct: Int? = nil,
+        isMuted: Bool? = nil,
         interactionOccurred: Bool = false
     ) {
         if let state { localState = state }
@@ -276,6 +281,8 @@ public final class OrbitConstellationService: ObservableObject {
         if let batteryState { localBatteryState = batteryState }
         if let activeModule { localActiveModule = activeModule }
         if let handoff { localHandoff = handoff }
+        if let volumePct { localVolumePct = max(0, min(100, volumePct)) }
+        if let isMuted { localIsMuted = isMuted }
         if interactionOccurred {
             localLastInteractionMs = Int64(Date().timeIntervalSince1970 * 1000)
         }
@@ -313,6 +320,8 @@ public final class OrbitConstellationService: ObservableObject {
         let veilActive = SettingsService.shared.settings.isLoreenVeilActiveForTagdos
         var caps = localCapabilities
         caps.loreenVeilActive = veilActive
+        caps.volumePct = localVolumePct
+        caps.isMuted = localIsMuted
         return OrbitPresencePayload(
             deviceKey: localDeviceKey,
             displayName: localDisplayName,
@@ -330,7 +339,7 @@ public final class OrbitConstellationService: ObservableObject {
     }
 
     private func presenceSignature(for payload: OrbitPresencePayload) -> String {
-        "\(payload.state.rawValue)|\(payload.batteryPct ?? -1)|\(payload.batteryState.rawValue)|\(payload.activeModule ?? "")|\(payload.handoff?.url ?? "")|\(payload.handoff?.title ?? "")|\(payload.loreenVeil)"
+        "\(payload.state.rawValue)|\(payload.batteryPct ?? -1)|\(payload.batteryState.rawValue)|\(payload.activeModule ?? "")|\(payload.handoff?.url ?? "")|\(payload.handoff?.title ?? "")|\(payload.loreenVeil)|\(localVolumePct ?? -1)|\(localIsMuted.map { $0 ? 1 : 0 } ?? -1)"
     }
 
     private func publishPresenceNow() async {
@@ -891,6 +900,12 @@ public final class OrbitConstellationService: ObservableObject {
             if let handler = onVolumeCommand {
                 let res = handler(level, delta, muted)
                 await sendAck(for: cmd, ok: res.ok, message: res.message)
+                if let read = onReadVolumeState?() {
+                    if let pct = read.pct { localVolumePct = max(0, min(100, pct)) }
+                    if let isM = read.muted { localIsMuted = isM }
+                    await publishPresenceNow()
+                    await upsertLocalDeviceRecord(force: false)
+                }
             } else {
                 await sendAck(for: cmd, ok: false, message: "Volume control unavailable on \(localDisplayName)")
             }
@@ -1035,7 +1050,7 @@ public final class OrbitConstellationService: ObservableObject {
     private func upsertLocalDeviceRecord(force: Bool) async {
         guard let userId = await effectiveUserIdAsync() else { return }
         let veilActive = SettingsService.shared.settings.isLoreenVeilActiveForTagdos
-        let sig = "\(localState.rawValue)-\(localBatteryPct ?? -1)-\(localBatteryState.rawValue)-\(localActiveModule)-\(veilActive)"
+        let sig = "\(localState.rawValue)-\(localBatteryPct ?? -1)-\(localBatteryState.rawValue)-\(localActiveModule)-\(veilActive)-\(localVolumePct ?? -1)-\(localIsMuted.map { $0 ? 1 : 0 } ?? -1)"
         let elapsed = Date().timeIntervalSince(lastDbUpsertDate)
         if !force && elapsed < 240 && sig == lastDbStateSignature {
             return
@@ -1046,6 +1061,8 @@ public final class OrbitConstellationService: ObservableObject {
 
         var caps = localCapabilities
         caps.loreenVeilActive = veilActive
+        caps.volumePct = localVolumePct
+        caps.isMuted = localIsMuted
 
         struct UpsertRow: Encodable {
             let user_id: String

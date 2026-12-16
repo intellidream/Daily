@@ -346,8 +346,13 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
         onDismissRequest = { selectedTarget = null }
     ) {
         if (target != null) {
-            var rotaryVol by remember(target.deviceKey) { mutableIntStateOf(50) }
+            var rotaryVol by remember(target.deviceKey) { mutableIntStateOf(target.volumePct ?: 50) }
             var crownVolMode by remember(target.deviceKey) { mutableStateOf(false) }
+            LaunchedEffect(target.volumePct, crownVolMode) {
+                if (!crownVolMode && target.volumePct != null) {
+                    rotaryVol = target.volumePct
+                }
+            }
             val dialogColumnState = rememberResponsiveColumnState(
                 rotaryMode = ScalingLazyColumnState.RotaryMode.Scroll
             )

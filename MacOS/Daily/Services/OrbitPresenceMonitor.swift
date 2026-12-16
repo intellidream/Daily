@@ -150,6 +150,15 @@ private enum OrbitMacAudioController {
         }
     }
 
+    static func readCurrentVolumeAndMute() -> (pct: Int?, muted: Bool?) {
+        guard let dev = defaultOutputDeviceID() else { return (nil, nil) }
+        let scalar = getVolumeScalar(dev)
+        let pct = scalar.map { Int(($0 * 100.0).rounded()) }
+        let hwMuted = getMuted(dev)
+        let muted = hwMuted ?? scalar.map { $0 <= 0.005 }
+        return (pct, muted)
+    }
+
     static func handle(level: Int?, delta: Int?, muted: String?) -> (ok: Bool, message: String) {
         guard let dev = defaultOutputDeviceID() else {
             return (false, "No audio output device")
@@ -251,6 +260,9 @@ public final class OrbitPresenceMonitor {
 
         OrbitConstellationService.shared.onVolumeCommand = { level, delta, muted in
             OrbitMacAudioController.handle(level: level, delta: delta, muted: muted)
+        }
+        OrbitConstellationService.shared.onReadVolumeState = {
+            OrbitMacAudioController.readCurrentVolumeAndMute()
         }
         OrbitConstellationService.shared.onShortcutCommand = { name in
             guard let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
@@ -365,12 +377,15 @@ public final class OrbitPresenceMonitor {
             return nil
         }()
 
+        let (volPct, volMuted) = OrbitMacAudioController.readCurrentVolumeAndMute()
         OrbitConstellationService.shared.updateLocalState(
             state: derivedState,
             batteryPct: pct,
             batteryState: batState,
             activeModule: activeModule,
             handoff: .some(handoff),
+            volumePct: volPct,
+            isMuted: volMuted,
             interactionOccurred: interaction || (derivedState == .active && idleSeconds < 15)
         )
         Task {

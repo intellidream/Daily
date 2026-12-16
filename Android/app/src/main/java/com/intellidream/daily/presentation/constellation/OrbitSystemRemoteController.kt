@@ -12,6 +12,16 @@ import com.intellidream.daily.model.OrbitConstellationEngine
 
 object OrbitSystemRemoteController {
 
+    fun readCurrentVolumeAndMute(context: Context): Pair<Int?, Boolean?> {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            ?: return null to null
+        val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val curVol = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val pct = ((curVol * 100f) / maxVol).toInt().coerceIn(0, 100)
+        val muted = am.isStreamMute(AudioManager.STREAM_MUSIC) || curVol == 0
+        return pct to muted
+    }
+
     fun handleVolume(context: Context, level: Int?, delta: Int?, muted: String?): Pair<Boolean, String> {
         val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             ?: return false to "AudioManager unavailable"

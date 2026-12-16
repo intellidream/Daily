@@ -863,6 +863,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
 
         var settings = SettingsService.Load();
         bool veilActive = settings.LoreenVeilUnlocked && settings.LoreenVeilEnabled;
+        var (volPct, volMuted) = WindowsSystemRemoteController.ReadCurrentVolumeAndMute();
         return new OrbitRealtimePresence
         {
             DeviceKey = LocalDeviceKey,
@@ -876,11 +877,11 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
             Handoff = handoff,
             LoreenVeil = veilActive,
             LastInteractionMs = _localLastInteractionMs,
-            Capabilities = BuildCapabilitiesWithVeil(veilActive)
+            Capabilities = BuildCapabilitiesWithVeil(veilActive, volPct, volMuted)
         };
     }
 
-    private OrbitDeviceCapabilities BuildCapabilitiesWithVeil(bool veilActive) => new()
+    private OrbitDeviceCapabilities BuildCapabilitiesWithVeil(bool veilActive, int? volumePct = null, bool? isMuted = null) => new()
     {
         CanBeam = _localCapabilities.CanBeam,
         CanClipboard = _localCapabilities.CanClipboard,
@@ -893,7 +894,9 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         CanSlides = _localCapabilities.CanSlides,
         CanAiOffload = _localCapabilities.CanAiOffload,
         CanCameraShutter = _localCapabilities.CanCameraShutter,
-        LoreenVeilActive = veilActive
+        LoreenVeilActive = veilActive,
+        VolumePct = volumePct,
+        IsMuted = isMuted
     };
 
     private static OrbitPresencePayload MapToWirePayload(OrbitRealtimePresence p) => new()
@@ -1084,6 +1087,8 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                     cmd.Payload.TryGetValue("muted", out var mutedStr);
                     var (ok, msg) = WindowsSystemRemoteController.HandleVolume(lvl, dlt, mutedStr);
                     await SendAckAsync(cmd, ok, msg).ConfigureAwait(false);
+                    await PublishPresenceNowAsync().ConfigureAwait(false);
+                    await UpsertLocalDeviceRecordAsync(force: false).ConfigureAwait(false);
                     break;
                 }
 
@@ -1255,7 +1260,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         if (string.IsNullOrWhiteSpace(uid)) return;
 
         var payload = BuildPresencePayload();
-        string sig = $"{payload.State}-{payload.BatteryPct}-{payload.BatteryState}-{payload.ActiveModule}-{payload.LoreenVeil}";
+        string sig = $"{payload.State}-{payload.BatteryPct}-{payload.BatteryState}-{payload.ActiveModule}-{payload.LoreenVeil}-{payload.Capabilities.VolumePct}-{payload.Capabilities.IsMuted}";
         if (!force && (DateTime.UtcNow - _lastDbUpsertUtc).TotalSeconds < 240 && sig == _lastDbSig) return;
         _lastDbUpsertUtc = DateTime.UtcNow;
         _lastDbSig = sig;
@@ -1269,7 +1274,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                 DisplayName = LocalDisplayName,
                 Platform = "windows",
                 FormFactor = "desktop",
-                Capabilities = BuildCapabilitiesWithVeil(payload.LoreenVeil),
+                Capabilities = payload.Capabilities,
                 LastBatteryPct = payload.BatteryPct,
                 LastBatteryState = payload.BatteryState,
                 LastState = payload.State,

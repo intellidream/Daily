@@ -56,7 +56,9 @@ data class WearOrbitCapabilities(
     @SerialName("can_volume") val canVolume: Boolean = false,
     @SerialName("can_lock") val canLock: Boolean = false,
     @SerialName("can_find_ring") val canFindRing: Boolean = true,
-    @SerialName("loreen_veil_active") val loreenVeilActive: Boolean = false
+    @SerialName("loreen_veil_active") val loreenVeilActive: Boolean = false,
+    @SerialName("volume_pct") val volumePct: Int? = null,
+    @SerialName("is_muted") val isMuted: Boolean? = null
 )
 
 @Serializable
@@ -92,6 +94,7 @@ data class WearOrbitDeviceRecord(
     @SerialName("last_battery_state") val lastBatteryState: String? = null,
     @SerialName("last_state") val lastState: String = "offline",
     @SerialName("last_active_module") val lastActiveModule: String? = null,
+    val capabilities: WearOrbitCapabilities = WearOrbitCapabilities(),
     @SerialName("is_active") val isActive: Boolean = true
 )
 
@@ -133,6 +136,8 @@ data class WearOrbitDeviceUi(
     val batteryLabel: String?,
     val isLowBattery: Boolean,
     val loreenVeil: Boolean,
+    val volumePct: Int? = null,
+    val isMuted: Boolean? = null,
     val isLocal: Boolean,
     val isOnline: Boolean
 )
@@ -245,6 +250,8 @@ class WatchConstellationRepository private constructor(private val context: Cont
     private var dbRecords: List<WearOrbitDeviceRecord> = emptyList()
     private val processedCmdOrder = ArrayDeque<String>()
     private val processedCmdSet = mutableSetOf<String>()
+    private val lastMuteTapMs = mutableMapOf<String, Long>()
+    private val volumeOverrides = mutableMapOf<String, Pair<Int, Long>>()
     private var localPushProvider: String = prefs.getString("wear_orbit_push_provider_v1", "none") ?: "none"
     private var localPushToken: String? = prefs.getString("wear_orbit_push_token_v1", null)
     @Volatile
@@ -474,6 +481,7 @@ class WatchConstellationRepository private constructor(private val context: Cont
 
     suspend fun toggleMute(targetKey: String) {
         val nextMuted = !_mutedDevices.value.contains(targetKey)
+        lastMuteTapMs[targetKey] = System.currentTimeMillis()
         _mutedDevices.value = if (nextMuted) {
             _mutedDevices.value + targetKey
         } else {
@@ -485,11 +493,24 @@ class WatchConstellationRepository private constructor(private val context: Cont
     suspend fun sendVolume(level: Int? = null, delta: Int? = null, muted: String? = null, targetKey: String) {
         resetIdleDisconnectTimer()
         if (!_isConnected.value) connectOnDemand()
+        val nowMs = System.currentTimeMillis()
         val mutedLower = muted?.lowercase()
         when {
-            mutedLower == "true" -> _mutedDevices.value = _mutedDevices.value + targetKey
-            mutedLower == "false" -> _mutedDevices.value = _mutedDevices.value - targetKey
-            (delta ?: 0) > 0 || (level ?: 0) > 0 -> _mutedDevices.value = _mutedDevices.value - targetKey
+            mutedLower == "true" -> {
+                lastMuteTapMs[targetKey] = nowMs
+                _mutedDevices.value = _mutedDevices.value + targetKey
+            }
+            mutedLower == "false" -> {
+                lastMuteTapMs[targetKey] = nowMs
+                _mutedDevices.value = _mutedDevices.value - targetKey
+            }
+            (delta ?: 0) > 0 || (level ?: 0) > 0 -> {
+                lastMuteTapMs[targetKey] = nowMs
+                _mutedDevices.value = _mutedDevices.value - targetKey
+            }
+        }
+        if (level != null) {
+            volumeOverrides[targetKey] = level.coerceIn(0, 100) to nowMs
         }
         val payload = buildMap {
             if (level != null) put("level", level.coerceIn(0, 100).toString())
@@ -727,6 +748,13 @@ class WatchConstellationRepository private constructor(private val context: Cont
                 } else if (msg.contains("muted")) {
                     _mutedDevices.value = _mutedDevices.value + ack.deviceKey
                 }
+                if (msg.startsWith("volume ")) {
+                    val parsedVol = msg.removePrefix("volume ").substringBefore("%").trim().toIntOrNull()
+                    if (parsedVol != null) {
+                        volumeOverrides[ack.deviceKey] = parsedVol.coerceIn(0, 100) to System.currentTimeMillis()
+                        rebuildDevices()
+                    }
+                }
             }
             _statusBanner.value = "${ack.deviceName}: ${ack.message}"
             _hapticAckPulse.value += 1
@@ -858,11 +886,20 @@ class WatchConstellationRepository private constructor(private val context: Cont
     }
 
     private fun rebuildDevices() {
+        val nowMs = System.currentTimeMillis()
+        val updatedMuted = _mutedDevices.value.toMutableSet()
         val map = linkedMapOf<String, WearOrbitDeviceUi>()
         for (r in dbRecords) {
             if (!r.isActive) continue
             val isLocal = r.deviceKey == localDeviceKey
             val bat = r.lastBatteryPct
+            val dbVol = r.capabilities.volumePct
+            val overrideEntry = volumeOverrides[r.deviceKey]
+            val resolvedVol = if (overrideEntry != null && (nowMs - overrideEntry.second) < 10_000L) overrideEntry.first else dbVol
+            val resolvedMuted = r.capabilities.isMuted
+            if (!isLocal && resolvedMuted != null && (nowMs - (lastMuteTapMs[r.deviceKey] ?: 0L)) >= 2_500L) {
+                if (resolvedMuted) updatedMuted.add(r.deviceKey) else updatedMuted.remove(r.deviceKey)
+            }
             map[r.deviceKey] = WearOrbitDeviceUi(
                 deviceKey = r.deviceKey,
                 displayName = if (isLocal) "$localDisplayName (This)" else r.displayName,
@@ -871,6 +908,8 @@ class WatchConstellationRepository private constructor(private val context: Cont
                 batteryLabel = bat?.let { if (r.lastBatteryState == "charging") "⚡$it%" else "$it%" },
                 isLowBattery = bat != null && bat <= 15,
                 loreenVeil = isLocal && _globalLoreenVeilOn.value,
+                volumePct = resolvedVol,
+                isMuted = resolvedMuted,
                 isLocal = isLocal,
                 isOnline = false
             )
@@ -878,10 +917,18 @@ class WatchConstellationRepository private constructor(private val context: Cont
         for ((key, p) in livePresences) {
             val dk = p.deviceKey.ifBlank { key }
             val isLocal = dk == localDeviceKey
-            val online = p.state != "offline"
+            val existing = map[dk]
+            val online = isLocal || p.state != "offline"
             val modPart = if (online && !p.activeModule.isNullOrBlank()) " · ${p.activeModule}" else ""
             val stateLabel = p.state.replaceFirstChar { it.uppercase() }
             val bat = p.batteryPct
+            val liveVol = p.capabilities.volumePct ?: existing?.volumePct
+            val overrideEntry = volumeOverrides[dk]
+            val resolvedVol = if (overrideEntry != null && (nowMs - overrideEntry.second) < 10_000L) overrideEntry.first else liveVol
+            val resolvedMuted = p.capabilities.isMuted ?: existing?.isMuted
+            if (!isLocal && resolvedMuted != null && (nowMs - (lastMuteTapMs[dk] ?: 0L)) >= 2_500L) {
+                if (resolvedMuted) updatedMuted.add(dk) else updatedMuted.remove(dk)
+            }
             map[dk] = WearOrbitDeviceUi(
                 deviceKey = dk,
                 displayName = if (isLocal) "${p.displayName} (This)" else p.displayName,
@@ -890,9 +937,14 @@ class WatchConstellationRepository private constructor(private val context: Cont
                 batteryLabel = bat?.let { if (p.batteryState == "charging") "⚡$it%" else "$it%" },
                 isLowBattery = bat != null && bat <= 15,
                 loreenVeil = p.loreenVeil,
+                volumePct = resolvedVol,
+                isMuted = resolvedMuted,
                 isLocal = isLocal,
                 isOnline = online
             )
+        }
+        if (updatedMuted != _mutedDevices.value) {
+            _mutedDevices.value = updatedMuted
         }
         val sorted = map.values.sortedWith { lhs, rhs ->
             when {

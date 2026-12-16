@@ -55,7 +55,9 @@ data class OrbitDeviceCapabilities(
     @SerialName("can_slides") val canSlides: Boolean = false,
     @SerialName("can_ai_offload") val canAiOffload: Boolean = false,
     @SerialName("can_camera_shutter") val canCameraShutter: Boolean = false,
-    @SerialName("loreen_veil_active") val loreenVeilActive: Boolean = false
+    @SerialName("loreen_veil_active") val loreenVeilActive: Boolean = false,
+    @SerialName("volume_pct") val volumePct: Int? = null,
+    @SerialName("is_muted") val isMuted: Boolean? = null
 )
 
 @Serializable

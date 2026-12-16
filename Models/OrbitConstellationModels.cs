@@ -183,6 +183,12 @@ public sealed class OrbitDeviceCapabilities
 
     [JsonProperty("loreen_veil_active")]
     public bool LoreenVeilActive { get; set; }
+
+    [JsonProperty("volume_pct")]
+    public int? VolumePct { get; set; }
+
+    [JsonProperty("is_muted")]
+    public bool? IsMuted { get; set; }
 }
 
 public sealed class OrbitHandoffContext

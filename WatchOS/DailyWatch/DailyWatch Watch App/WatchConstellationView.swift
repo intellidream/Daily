@@ -251,8 +251,13 @@ private struct WatchTargetControlSheet: View {
     @ObservedObject private var store = WatchConstellationStore.shared
     @State private var quickDropText: String = ""
     @State private var showQuickDropField: Bool = false
-    @State private var crownVolume: Double = 50
+    @State private var crownVolume: Double
     @State private var showCrownVolumeSheet: Bool = false
+
+    init(initialTarget: WatchOrbitDevice) {
+        self.initialTarget = initialTarget
+        self._crownVolume = State(initialValue: Double(initialTarget.volumePct ?? 50))
+    }
 
     private var target: WatchOrbitDevice {
         store.devices.first(where: { $0.deviceKey == initialTarget.deviceKey }) ?? initialTarget
@@ -268,13 +273,13 @@ private struct WatchTargetControlSheet: View {
                     .lineLimit(1)
                     .padding(.top, 2)
 
-                if let status = store.statusBanner {
-                    Text(status)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(Color(hex: "#00E5FF"))
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                }
+                Text(store.statusBanner ?? " ")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundColor(Color(hex: "#00E5FF"))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(height: 13)
+                    .opacity(store.statusBanner == nil ? 0 : 1)
 
                 watchPillActionButton(
                     icon: "bell.and.waves.left.and.right.fill",
@@ -430,6 +435,14 @@ private struct WatchTargetControlSheet: View {
         }
         .onAppear {
             store.keepControlSessionAlive()
+            if let livePct = target.volumePct {
+                crownVolume = Double(livePct)
+            }
+        }
+        .onChange(of: target.volumePct) { _, newPct in
+            if !showCrownVolumeSheet, let pct = newPct {
+                crownVolume = Double(pct)
+            }
         }
         .onDisappear {
             showQuickDropField = false
@@ -629,7 +642,7 @@ private struct WatchCrownVolumeSheet: View {
             crownDebounceTask?.cancel()
             let targetKey = target.deviceKey
             crownDebounceTask = Task {
-                try? await Task.sleep(nanoseconds: 180_000_000)
+                try? await Task.sleep(nanoseconds: 140_000_000)
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
                     lastSentLevel = level
