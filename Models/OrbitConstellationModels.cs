@@ -189,6 +189,21 @@ public sealed class OrbitDeviceCapabilities
 
     [JsonProperty("is_muted")]
     public bool? IsMuted { get; set; }
+
+    [JsonProperty("can_torch")]
+    public bool CanTorch { get; set; }
+
+    [JsonProperty("torch_on")]
+    public bool? TorchOn { get; set; }
+
+    [JsonProperty("can_nudge")]
+    public bool CanNudge { get; set; } = true;
+
+    [JsonProperty("can_shortcuts")]
+    public bool CanShortcuts { get; set; }
+
+    [JsonProperty("can_watch_director")]
+    public bool CanWatchDirector { get; set; }
 }
 
 public sealed class OrbitHandoffContext

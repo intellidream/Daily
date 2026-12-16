@@ -98,7 +98,10 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         CanMedia = true,
         CanSlides = true,
         CanAiOffload = true,
-        CanCameraShutter = false
+        CanCameraShutter = false,
+        CanTorch = false,
+        CanNudge = true,
+        CanShortcuts = false
     };
 
     private string _localActiveModule = "dashboard";
@@ -664,6 +667,56 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         NotifyStateChanged();
     }
 
+    public async Task SendTorchToggleAsync(string mode, string targetDeviceKey)
+    {
+        var cmd = new OrbitRemoteCommand
+        {
+            SourceDeviceKey = LocalDeviceKey,
+            SourceDeviceName = LocalDisplayName,
+            TargetDeviceKey = targetDeviceKey,
+            Action = "torch_toggle",
+            Payload = new Dictionary<string, string> { ["mode"] = string.IsNullOrWhiteSpace(mode) ? "toggle" : mode },
+            TtlMs = 10_000
+        };
+        await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
+        LastAckToast = $"Torch → {TargetName(targetDeviceKey)}";
+        NotifyStateChanged();
+    }
+
+    public async Task SendHapticNudgeAsync(string label, string targetDeviceKey)
+    {
+        var cmd = new OrbitRemoteCommand
+        {
+            SourceDeviceKey = LocalDeviceKey,
+            SourceDeviceName = LocalDisplayName,
+            TargetDeviceKey = targetDeviceKey,
+            Action = "haptic_nudge",
+            Payload = new Dictionary<string, string> { ["label"] = string.IsNullOrWhiteSpace(label) ? "Ping" : label },
+            TtlMs = 10_000
+        };
+        await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
+        LastAckToast = $"Nudge → {TargetName(targetDeviceKey)}";
+        NotifyStateChanged();
+    }
+
+    public async Task SendShortcutRunAsync(string name, string targetDeviceKey)
+    {
+        var trimmed = (name ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(trimmed)) return;
+        var cmd = new OrbitRemoteCommand
+        {
+            SourceDeviceKey = LocalDeviceKey,
+            SourceDeviceName = LocalDisplayName,
+            TargetDeviceKey = targetDeviceKey,
+            Action = "shortcut_run",
+            Payload = new Dictionary<string, string> { ["name"] = trimmed },
+            TtlMs = 15_000
+        };
+        await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
+        LastAckToast = $"Shortcut \"{trimmed}\" → {TargetName(targetDeviceKey)}";
+        NotifyStateChanged();
+    }
+
     private void StartBreathingVisual(int durationSec, string sourceDeviceName)
     {
         StopBreathingVisual();
@@ -896,7 +949,10 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         CanCameraShutter = _localCapabilities.CanCameraShutter,
         LoreenVeilActive = veilActive,
         VolumePct = volumePct,
-        IsMuted = isMuted
+        IsMuted = isMuted,
+        CanTorch = _localCapabilities.CanTorch,
+        CanNudge = _localCapabilities.CanNudge,
+        CanShortcuts = _localCapabilities.CanShortcuts
     };
 
     private static OrbitPresencePayload MapToWirePayload(OrbitRealtimePresence p) => new()
@@ -1143,6 +1199,14 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                         break;
                     }
                     _ = Task.Run(() => HandleAiOffloadRequestAsync(cmd, prompt));
+                    break;
+                }
+
+                case "haptic_nudge":
+                {
+                    LastAckToast = $"Nudge from {cmd.SourceDeviceName}";
+                    NotifyStateChanged();
+                    await SendAckAsync(cmd, true, "Nudged").ConfigureAwait(false);
                     break;
                 }
             }

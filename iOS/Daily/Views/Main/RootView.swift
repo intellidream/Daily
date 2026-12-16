@@ -6,6 +6,7 @@ public struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var authService = AuthService.shared
     @ObservedObject private var feedbackService = FeedbackService.shared
+    @ObservedObject private var constellation = OrbitConstellationService.shared
     @State private var selectedTab: NavigationTab = .dashboard
     @State private var isCosmosNavExpanded: Bool = false
     @State private var isPrismFullResearchMode: Bool = false
@@ -284,6 +285,16 @@ public struct RootView: View {
                 }
                 .fullScreenCover(isPresented: $showFeedbackAdminSheet) {
                     FeedbackAdminConsoleView()
+                }
+                .fullScreenCover(
+                    isPresented: Binding(
+                        get: { constellation.pendingCameraRequest != nil },
+                        set: { if !$0 { constellation.clearPendingCameraRequest() } }
+                    )
+                ) {
+                    OrbitRemoteCameraView(request: constellation.pendingCameraRequest) {
+                        constellation.clearPendingCameraRequest()
+                    }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .orbitConstellationNavigate)) { notification in
                     if let module = (notification.userInfo?["module"] as? String)?.lowercased() {

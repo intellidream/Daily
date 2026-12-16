@@ -406,6 +406,18 @@ fun ConstellationSheet(
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 scope.launch { constellationService.sendCameraShutter(op, delaySec, key) }
                             },
+                            onNudge = { key ->
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                scope.launch { constellationService.sendHapticNudge(targetDeviceKey = key) }
+                            },
+                            onTorch = { key ->
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                scope.launch { constellationService.sendTorchToggle(targetDeviceKey = key) }
+                            },
+                            onShortcut = { key, name ->
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                scope.launch { constellationService.sendShortcutRun(name, key) }
+                            },
                             onAskAi = { key, prompt, mode ->
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 scope.launch { constellationService.sendAiOffload(prompt, mode, key) }
@@ -465,6 +477,18 @@ fun ConstellationSheet(
                         onShutter = { key, op, delaySec ->
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             scope.launch { constellationService.sendCameraShutter(op, delaySec, key) }
+                        },
+                        onNudge = { key ->
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            scope.launch { constellationService.sendHapticNudge(targetDeviceKey = key) }
+                        },
+                        onTorch = { key ->
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            scope.launch { constellationService.sendTorchToggle(targetDeviceKey = key) }
+                        },
+                        onShortcut = { key, name ->
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            scope.launch { constellationService.sendShortcutRun(name, key) }
                         },
                         onAskAi = { key, prompt, mode ->
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -711,6 +735,9 @@ private fun TargetDeckSection(
     onSlide: (String, String) -> Unit,
     onLock: (String) -> Unit,
     onShutter: (String, String, Int) -> Unit,
+    onNudge: (String) -> Unit,
+    onTorch: (String) -> Unit,
+    onShortcut: (String, String) -> Unit,
     onAskAi: (String, String, String) -> Unit,
     isAiPending: Boolean,
     aiPromptText: String,
@@ -733,6 +760,8 @@ private fun TargetDeckSection(
                 color = Color.White.copy(alpha = 0.65f)
             )
         } else {
+            val isWatch = target.platform == OrbitDevicePlatform.WATCHOS || target.platform == OrbitDevicePlatform.WEAROS
+            var shortcutInput by remember(target.deviceKey) { mutableStateOf("") }
             Text(
                 text = "DIRECT ${target.displayName.uppercase()}",
                 fontSize = 10.5.sp,
@@ -745,43 +774,72 @@ private fun TargetDeckSection(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFFFF9F0A).copy(alpha = 0.22f))
-                        .clickable { onRing(target.deviceKey) }
-                        .padding(horizontal = 10.dp, vertical = 7.dp)
-                ) {
-                    Text("Ring", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF9F0A))
-                }
-                listOf("prism" to "Prism", "cosmos" to "Cosmos", "tagdos" to "TagDoS", "health" to "Health").forEach { (mod, label) ->
+                if (target.capabilities.canFindRing) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color.White.copy(alpha = 0.1f))
-                            .clickable { onDirect(mod, target.deviceKey) }
+                            .background(Color(0xFFFF9F0A).copy(alpha = 0.22f))
+                            .clickable { onRing(target.deviceKey) }
                             .padding(horizontal = 10.dp, vertical = 7.dp)
                     ) {
-                        Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        Text("Ring", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF9F0A))
                     }
                 }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(ThemeColors.accentCyan.copy(alpha = 0.16f))
-                        .clickable { onToggleVeil(target.deviceKey, !target.loreenVeil) }
-                        .padding(horizontal = 10.dp, vertical = 7.dp)
-                ) {
-                    Text(
-                        text = if (target.loreenVeil) "Unveil" else "Veil",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = ThemeColors.accentCyan
-                    )
+                if (target.capabilities.canNudge) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(ThemeColors.accentBlue.copy(alpha = 0.22f))
+                            .clickable { onNudge(target.deviceKey) }
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    ) {
+                        Text("Nudge", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = ThemeColors.accentBlue)
+                    }
+                }
+                if (!isWatch && target.capabilities.canScreenDirector) {
+                    listOf("prism" to "Prism", "cosmos" to "Cosmos", "tagdos" to "TagDoS", "health" to "Health").forEach { (mod, label) ->
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.White.copy(alpha = 0.1f))
+                                .clickable { onDirect(mod, target.deviceKey) }
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                        ) {
+                            Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        }
+                    }
+                } else if (isWatch) {
+                    listOf("tagdos" to "TagDoS", "bubbles" to "Bubbles", "pulse" to "Pulse").forEach { (mod, label) ->
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.White.copy(alpha = 0.1f))
+                                .clickable { onDirect(mod, target.deviceKey) }
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                        ) {
+                            Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        }
+                    }
+                }
+                if (!isWatch && target.capabilities.canLoreenVeil) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(ThemeColors.accentCyan.copy(alpha = 0.16f))
+                            .clickable { onToggleVeil(target.deviceKey, !target.loreenVeil) }
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = if (target.loreenVeil) "Unveil" else "Veil",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ThemeColors.accentCyan
+                        )
+                    }
                 }
             }
 
-            if (target.capabilities.canVolume || target.capabilities.canMedia || target.capabilities.canSlides || target.capabilities.canLock) {
+            if (!isWatch && (target.capabilities.canVolume || target.capabilities.canMedia || target.capabilities.canSlides || target.capabilities.canLock)) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -816,7 +874,9 @@ private fun TargetDeckSection(
                 }
             }
 
-            if (target.platform == OrbitDevicePlatform.IOS || target.platform == OrbitDevicePlatform.ANDROID || target.capabilities.canCameraShutter) {
+            val supportsTorch = !isWatch && (target.capabilities.canTorch || target.platform == OrbitDevicePlatform.IOS || target.platform == OrbitDevicePlatform.ANDROID)
+            val supportsShutter = !isWatch && (target.platform == OrbitDevicePlatform.IOS || target.platform == OrbitDevicePlatform.ANDROID || target.capabilities.canCameraShutter)
+            if (supportsShutter || supportsTorch) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -824,10 +884,80 @@ private fun TargetDeckSection(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Shutter:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.65f))
-                    RemoteDeckChip("Snap") { onShutter(target.deviceKey, "snap", 0) }
-                    RemoteDeckChip("Timer 3s") { onShutter(target.deviceKey, "snap", 3) }
-                    RemoteDeckChip("Flip") { onShutter(target.deviceKey, "flip", 0) }
+                    if (supportsShutter) {
+                        Text("Cam:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.65f))
+                        RemoteDeckChip("Snap") { onShutter(target.deviceKey, "snap", 0) }
+                        RemoteDeckChip("Timer 3s") { onShutter(target.deviceKey, "snap", 3) }
+                        RemoteDeckChip("Flip") { onShutter(target.deviceKey, "flip", 0) }
+                    }
+                    if (supportsTorch) {
+                        val torchLit = target.capabilities.torchOn == true
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (torchLit) Color(0xFFFFD60A).copy(alpha = 0.24f) else Color.White.copy(alpha = 0.1f))
+                                .clickable { onTorch(target.deviceKey) }
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                text = if (torchLit) "Torch ON" else "Torch",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (torchLit) Color(0xFFFFD60A) else Color.White
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (!isWatch && (target.capabilities.canShortcuts || target.platform == OrbitDevicePlatform.MACOS || target.platform == OrbitDevicePlatform.IOS)) {
+                val presets = if (target.platform == OrbitDevicePlatform.MACOS) listOf("Lock Mac", "Play Pause", "Focus") else listOf("Focus", "Low Power", "Home")
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(ThemeColors.accentCyan.copy(alpha = 0.08f))
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Bolt, contentDescription = null, tint = ThemeColors.accentCyan, modifier = Modifier.size(14.dp))
+                        Text("Shortcuts:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ThemeColors.accentCyan)
+                        presets.forEach { preset ->
+                            RemoteDeckChip(preset) { onShortcut(target.deviceKey, preset) }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = shortcutInput,
+                            onValueChange = { shortcutInput = it },
+                            placeholder = { Text("Run Apple Shortcut...", fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f)) },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                focusedBorderColor = ThemeColors.accentCyan,
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.2f)
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        RemoteDeckChip("Run") {
+                            val s = shortcutInput
+                            shortcutInput = ""
+                            onShortcut(target.deviceKey, s)
+                        }
+                    }
                 }
             }
 

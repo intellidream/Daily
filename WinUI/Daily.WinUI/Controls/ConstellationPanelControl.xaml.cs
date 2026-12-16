@@ -192,15 +192,57 @@ public sealed partial class ConstellationPanelControl : UserControl
         var target = _constellation.Devices.FirstOrDefault(d => string.Equals(d.DeviceKey, _selectedTargetKey, StringComparison.OrdinalIgnoreCase) && !d.IsLocalDevice);
         if (target != null)
         {
+            bool isWatch = target.Platform is OrbitDevicePlatform.Watchos or OrbitDevicePlatform.Wearos;
             TargetDirectorCard.Visibility = Visibility.Visible;
             TargetDirectorTitle.Text = $"DIRECT {target.DisplayName.ToUpperInvariant()}";
-            bool isCameraCapable = target.Platform is OrbitDevicePlatform.Ios or OrbitDevicePlatform.Android || target.Capabilities.CanCameraShutter;
+
+            RingTargetBtn.Visibility = target.Capabilities.CanFindRing ? Visibility.Visible : Visibility.Collapsed;
+            NudgeTargetBtn.Visibility = target.Capabilities.CanNudge ? Visibility.Visible : Visibility.Collapsed;
+            ToggleVeilBtn.Visibility = (!isWatch && target.Capabilities.CanLoreenVeil) ? Visibility.Visible : Visibility.Collapsed;
+            ToggleVeilBtn.Content = target.LoreenVeil ? "Unveil" : "Veil";
+
+            DesktopDirectorRow.Visibility = (!isWatch && target.Capabilities.CanScreenDirector) ? Visibility.Visible : Visibility.Collapsed;
+            WatchDirectorRow.Visibility = isWatch ? Visibility.Visible : Visibility.Collapsed;
+
+            bool showVol = !isWatch && target.Capabilities.CanVolume;
+            bool showMedia = !isWatch && target.Capabilities.CanMedia;
+            bool showSlides = !isWatch && target.Capabilities.CanSlides;
+            VolumeRow.Visibility = showVol ? Visibility.Visible : Visibility.Collapsed;
+            MediaRow.Visibility = showMedia ? Visibility.Visible : Visibility.Collapsed;
+            SlidesRow.Visibility = showSlides ? Visibility.Visible : Visibility.Collapsed;
+            SystemRemoteRow.Visibility = (showVol || showMedia || showSlides) ? Visibility.Visible : Visibility.Collapsed;
+
+            bool isCameraCapable = !isWatch && (target.Platform is OrbitDevicePlatform.Ios or OrbitDevicePlatform.Android || target.Capabilities.CanCameraShutter);
+            bool isTorchCapable = !isWatch && (target.Platform is OrbitDevicePlatform.Ios or OrbitDevicePlatform.Android || target.Capabilities.CanTorch);
             ShutterRow.Visibility = isCameraCapable ? Visibility.Visible : Visibility.Collapsed;
+            TorchBtn.Visibility = isTorchCapable ? Visibility.Visible : Visibility.Collapsed;
+            bool torchLit = target.Capabilities.TorchOn == true;
+            TorchBtn.Content = torchLit ? "Torch ON" : "Torch";
+            TorchBtn.Foreground = new SolidColorBrush(torchLit ? Color.FromArgb(0xFF, 0xFF, 0xD6, 0x0A) : Colors.White);
+            HardwareRow.Visibility = (isCameraCapable || isTorchCapable) ? Visibility.Visible : Visibility.Collapsed;
+
+            bool isShortcutsCapable = !isWatch && (target.Capabilities.CanShortcuts || target.Platform is OrbitDevicePlatform.Macos or OrbitDevicePlatform.Ios);
+            ShortcutsRow.Visibility = isShortcutsCapable ? Visibility.Visible : Visibility.Collapsed;
+            ShortcutPresetsPanel.Children.Clear();
+            if (isShortcutsCapable)
+            {
+                var presets = target.Platform == OrbitDevicePlatform.Macos
+                    ? new[] { "Lock Mac", "Play Pause", "Focus" }
+                    : new[] { "Focus", "Low Power", "Home" };
+                foreach (var preset in presets)
+                {
+                    var pName = preset;
+                    var pBtn = new Button { Content = pName, FontSize = 10.5, Padding = new Thickness(7, 3, 7, 3), CornerRadius = new CornerRadius(10) };
+                    pBtn.Click += (_, _) => _ = _constellation.SendShortcutRunAsync(pName, target.DeviceKey);
+                    ShortcutPresetsPanel.Children.Add(pBtn);
+                }
+            }
         }
         else
         {
             TargetDirectorCard.Visibility = Visibility.Collapsed;
-            ShutterRow.Visibility = Visibility.Collapsed;
+            HardwareRow.Visibility = Visibility.Collapsed;
+            ShortcutsRow.Visibility = Visibility.Collapsed;
         }
 
         // Drops
@@ -345,6 +387,43 @@ public sealed partial class ConstellationPanelControl : UserControl
     {
         if (_constellation == null || string.IsNullOrWhiteSpace(_selectedTargetKey)) return;
         _ = _constellation.SendFindPingAsync(_selectedTargetKey);
+    }
+
+    private void NudgeTargetBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_constellation == null || string.IsNullOrWhiteSpace(_selectedTargetKey)) return;
+        _ = _constellation.SendHapticNudgeAsync("Ping", _selectedTargetKey);
+    }
+
+    private void RemoteSlideBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_constellation == null || string.IsNullOrWhiteSpace(_selectedTargetKey)) return;
+        if (sender is Button btn && btn.Tag is string dir)
+        {
+            _ = _constellation.SendSlideAsync(dir, _selectedTargetKey);
+        }
+    }
+
+    private void RemoteTorchBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_constellation == null || string.IsNullOrWhiteSpace(_selectedTargetKey)) return;
+        _ = _constellation.SendTorchToggleAsync("toggle", _selectedTargetKey);
+    }
+
+    private void ShortcutInputBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter) RunCustomShortcut();
+    }
+
+    private void RunShortcutBtn_Click(object sender, RoutedEventArgs e) => RunCustomShortcut();
+
+    private void RunCustomShortcut()
+    {
+        if (_constellation == null || string.IsNullOrWhiteSpace(_selectedTargetKey)) return;
+        string name = ShortcutInputBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(name)) return;
+        ShortcutInputBox.Text = string.Empty;
+        _ = _constellation.SendShortcutRunAsync(name, _selectedTargetKey);
     }
 
     private void StopFindRingBtn_Click(object sender, RoutedEventArgs e)

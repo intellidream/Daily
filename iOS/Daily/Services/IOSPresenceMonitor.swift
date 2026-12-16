@@ -48,6 +48,33 @@ private final class OrbitIOSFindRinger {
     }
 }
 
+@MainActor
+private enum OrbitIOSTorchController {
+    static func readTorchOn() -> Bool? {
+        guard let device = AVCaptureDevice.default(for: .video), device.hasTorch else { return nil }
+        return device.isTorchActive
+    }
+
+    static func handle(mode: String) -> (ok: Bool, on: Bool, message: String) {
+        guard let device = AVCaptureDevice.default(for: .video), device.hasTorch, device.isTorchAvailable else {
+            return (false, false, "Flashlight unavailable")
+        }
+        let targetOn: Bool = switch mode.lowercased() {
+        case "on", "true": true
+        case "off", "false": false
+        default: !device.isTorchActive
+        }
+        do {
+            try device.lockForConfiguration()
+            device.torchMode = targetOn ? .on : .off
+            device.unlockForConfiguration()
+            return (true, targetOn, targetOn ? "Torch ON" : "Torch OFF")
+        } catch {
+            return (false, device.isTorchActive, "Torch busy")
+        }
+    }
+}
+
 /// Monitors iOS Presence telemetry (foreground/background, battery level & charging state)
 /// and manages battery-safe Realtime lifecycle on scene transitions.
 @MainActor
@@ -81,9 +108,40 @@ public final class IOSPresenceMonitor {
                 canVolume: false,
                 canLock: false,
                 canFindRing: true,
-                canCameraShutter: true
+                canMedia: false,
+                canSlides: false,
+                canCameraShutter: true,
+                canTorch: true,
+                canNudge: true,
+                canShortcuts: true
             )
         )
+
+        OrbitConstellationService.shared.onTorchCommand = { mode in
+            OrbitIOSTorchController.handle(mode: mode)
+        }
+        OrbitConstellationService.shared.onReadTorchState = {
+            OrbitIOSTorchController.readTorchOn()
+        }
+        OrbitConstellationService.shared.onHapticNudgeCommand = { _, _ in
+            Task { @MainActor in
+                let gen = UIImpactFeedbackGenerator(style: .heavy)
+                gen.prepare()
+                gen.impactOccurred(intensity: 1.0)
+                try? await Task.sleep(nanoseconds: 160_000_000)
+                gen.impactOccurred(intensity: 0.85)
+            }
+        }
+        OrbitConstellationService.shared.onShortcutCommand = { name in
+            guard let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+                  let url = URL(string: "shortcuts://run-shortcut?name=\(encoded)") else {
+                return (false, "Invalid shortcut name")
+            }
+            Task { @MainActor in
+                UIApplication.shared.open(url)
+            }
+            return (true, "Running \(name)")
+        }
 
         let center = NotificationCenter.default
         observers.append(
@@ -180,8 +238,19 @@ public final class IOSPresenceMonitor {
             refreshTelemetry(interaction: false)
         case .background:
             OrbitConstellationService.shared.updateLocalState(state: .background, interactionOccurred: false)
+            var bgTask: UIBackgroundTaskIdentifier = .invalid
+            bgTask = UIApplication.shared.beginBackgroundTask(withName: "OrbitConstellationStop") {
+                if bgTask != .invalid {
+                    UIApplication.shared.endBackgroundTask(bgTask)
+                    bgTask = .invalid
+                }
+            }
             Task {
                 await OrbitConstellationService.shared.stop()
+                if bgTask != .invalid {
+                    UIApplication.shared.endBackgroundTask(bgTask)
+                    bgTask = .invalid
+                }
             }
         @unknown default:
             break
@@ -213,6 +282,7 @@ public final class IOSPresenceMonitor {
             batteryState: batState,
             activeModule: activeModule,
             handoff: .some(handoff),
+            torchOn: OrbitIOSTorchController.readTorchOn(),
             interactionOccurred: interaction
         )
         Task {

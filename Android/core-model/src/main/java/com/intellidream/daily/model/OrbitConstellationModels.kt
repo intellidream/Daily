@@ -57,7 +57,12 @@ data class OrbitDeviceCapabilities(
     @SerialName("can_camera_shutter") val canCameraShutter: Boolean = false,
     @SerialName("loreen_veil_active") val loreenVeilActive: Boolean = false,
     @SerialName("volume_pct") val volumePct: Int? = null,
-    @SerialName("is_muted") val isMuted: Boolean? = null
+    @SerialName("is_muted") val isMuted: Boolean? = null,
+    @SerialName("can_torch") val canTorch: Boolean = false,
+    @SerialName("torch_on") val torchOn: Boolean? = null,
+    @SerialName("can_nudge") val canNudge: Boolean = true,
+    @SerialName("can_shortcuts") val canShortcuts: Boolean = false,
+    @SerialName("can_watch_director") val canWatchDirector: Boolean = false
 )
 
 @Serializable
@@ -167,7 +172,9 @@ enum class OrbitRemoteAction(val wireValue: String) {
     @SerialName("shortcut_run") SHORTCUT_RUN("shortcut_run"),
     @SerialName("ai_offload_request") AI_OFFLOAD_REQUEST("ai_offload_request"),
     @SerialName("ai_offload_result") AI_OFFLOAD_RESULT("ai_offload_result"),
-    @SerialName("camera_shutter") CAMERA_SHUTTER("camera_shutter")
+    @SerialName("camera_shutter") CAMERA_SHUTTER("camera_shutter"),
+    @SerialName("torch_toggle") TORCH_TOGGLE("torch_toggle"),
+    @SerialName("haptic_nudge") HAPTIC_NUDGE("haptic_nudge")
 }
 
 @Serializable

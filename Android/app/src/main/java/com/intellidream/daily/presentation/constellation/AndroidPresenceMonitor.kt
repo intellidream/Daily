@@ -76,6 +76,15 @@ class AndroidPresenceMonitor(
         constellationService.onMediaCommand = { op ->
             OrbitSystemRemoteController.handleMedia(context, op)
         }
+        constellationService.onTorchCommand = { mode ->
+            OrbitSystemRemoteController.handleTorch(context, mode)
+        }
+        constellationService.onReadTorchState = {
+            OrbitSystemRemoteController.readTorchOn()
+        }
+        constellationService.onHapticNudgeCommand = { _, _ ->
+            OrbitSystemRemoteController.handleHapticNudge(context)
+        }
 
         scope.launch {
             constellationService.activeBreathingSession.collect { session ->
@@ -161,6 +170,7 @@ class AndroidPresenceMonitor(
             loreenVeil = veilActive,
             volumePct = volPct,
             isMuted = volMuted,
+            torchOn = OrbitSystemRemoteController.readTorchOn(),
             interactionOccurred = interaction
         )
         scope.launch {

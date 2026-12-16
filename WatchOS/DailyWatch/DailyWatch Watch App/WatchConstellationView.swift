@@ -265,6 +265,7 @@ private struct WatchTargetControlSheet: View {
 
     var body: some View {
         let isMuted = store.isMuted(target.deviceKey)
+        let isWatch = (target.platform == "watchos" || target.platform == "wearos")
         ScrollView {
             VStack(spacing: 6) {
                 Text(target.displayName)
@@ -281,112 +282,167 @@ private struct WatchTargetControlSheet: View {
                     .frame(height: 13)
                     .opacity(store.statusBanner == nil ? 0 : 1)
 
-                watchPillActionButton(
-                    icon: "bell.and.waves.left.and.right.fill",
-                    label: "Ring Device",
-                    tint: Color(hex: "#FF9F0A"),
-                    bgColor: Color(hex: "#FF9F0A").opacity(0.20)
-                ) {
-                    Task { await store.sendFindPing(targetKey: target.deviceKey) }
-                }
-
-                watchPillActionButton(
-                    icon: target.loreenVeil ? "eye.fill" : "eye.slash.fill",
-                    label: target.loreenVeil ? "Lift Veil" : "Enable Veil",
-                    tint: Color(hex: "#00E5FF"),
-                    bgColor: Color(hex: "#00E5FF").opacity(0.16)
-                ) {
-                    Task { await store.toggleLoreenVeilOnDevice(target.deviceKey, enabled: !target.loreenVeil) }
-                }
-
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
-                    watchPillActionButton(icon: "globe", label: "Prism") {
-                        Task { await store.sendScreenDirector(module: "prism", targetKey: target.deviceKey) }
-                    }
-                    watchPillActionButton(icon: "moon.stars.fill", label: "Cosmos") {
-                        Task { await store.sendScreenDirector(module: "cosmos", targetKey: target.deviceKey) }
-                    }
-                    watchPillActionButton(icon: "checklist", label: "TagDoS") {
-                        Task { await store.sendScreenDirector(module: "tagdos", targetKey: target.deviceKey) }
-                    }
-                    watchPillActionButton(icon: "heart.fill", label: "Health") {
-                        Task { await store.sendScreenDirector(module: "health", targetKey: target.deviceKey) }
-                    }
-                }
-
-                Button {
-                    WKInterfaceDevice.current().play(.click)
-                    showCrownVolumeSheet = true
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "slider.horizontal.3")
-                            .font(.system(size: 12, weight: .semibold))
-                        Text("Crown Vol · \(Int(crownVolume.rounded()))%")
-                            .font(.system(size: 10.5, weight: .bold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                    }
-                    .foregroundColor(Color(hex: "#00E5FF"))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 34)
-                    .padding(.horizontal, 8)
-                    .background(Color(hex: "#00E5FF").opacity(0.14), in: Capsule())
-                    .overlay(
-                        Capsule().stroke(Color(hex: "#00E5FF").opacity(0.24), lineWidth: 1)
-                    )
-                }
-                .buttonStyle(.plain)
-
-                // 3-Column Volume Row with Dynamic Mute/Unmute State Icon
                 HStack(spacing: 6) {
-                    watchIconPillButton(icon: "minus") {
-                        crownVolume = max(0, crownVolume - 10)
-                        Task { await store.sendVolume(delta: -10, targetKey: target.deviceKey) }
-                    }
-                    watchIconPillButton(
-                        icon: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                        tint: isMuted ? Color(hex: "#FF453A") : Color(hex: "#00E5FF"),
-                        bgColor: isMuted ? Color(hex: "#FF453A").opacity(0.20) : Color(hex: "#1A2234"),
-                        borderColor: isMuted ? Color(hex: "#FF453A").opacity(0.45) : Color.white.opacity(0.08)
+                    watchPillActionButton(
+                        icon: "bell.and.waves.left.and.right.fill",
+                        label: "Ring",
+                        tint: Color(hex: "#FF9F0A"),
+                        bgColor: Color(hex: "#FF9F0A").opacity(0.20)
                     ) {
-                        Task { await store.toggleMute(targetKey: target.deviceKey) }
+                        Task { await store.sendFindPing(targetKey: target.deviceKey) }
                     }
-                    watchIconPillButton(icon: "plus") {
-                        crownVolume = min(100, crownVolume + 10)
-                        Task { await store.sendVolume(delta: 10, targetKey: target.deviceKey) }
-                    }
-                }
-
-                // 3-Column Media Row
-                HStack(spacing: 6) {
-                    watchIconPillButton(icon: "backward.fill") {
-                        Task { await store.sendMedia(op: "previous", targetKey: target.deviceKey) }
-                    }
-                    watchIconPillButton(icon: "playpause.fill") {
-                        Task { await store.sendMedia(op: "play_pause", targetKey: target.deviceKey) }
-                    }
-                    watchIconPillButton(icon: "forward.fill") {
-                        Task { await store.sendMedia(op: "next", targetKey: target.deviceKey) }
+                    watchPillActionButton(
+                        icon: "waveform.path",
+                        label: "Nudge",
+                        tint: Color(hex: "#60A5FA"),
+                        bgColor: Color(hex: "#3A82F6").opacity(0.20)
+                    ) {
+                        Task { await store.sendHapticNudge(targetKey: target.deviceKey) }
                     }
                 }
 
-                // 2-Column Slide Row
-                HStack(spacing: 6) {
-                    watchPillActionButton(icon: "chevron.left", label: "Prev") {
-                        Task { await store.sendSlide(direction: "prev", targetKey: target.deviceKey) }
-                    }
-                    watchPillActionButton(icon: "chevron.right", label: "Next") {
-                        Task { await store.sendSlide(direction: "next", targetKey: target.deviceKey) }
+                if !isWatch && target.capabilities.canLoreenVeil {
+                    watchPillActionButton(
+                        icon: target.loreenVeil ? "eye.fill" : "eye.slash.fill",
+                        label: target.loreenVeil ? "Lift Veil" : "Enable Veil",
+                        tint: Color(hex: "#00E5FF"),
+                        bgColor: Color(hex: "#00E5FF").opacity(0.16)
+                    ) {
+                        Task { await store.toggleLoreenVeilOnDevice(target.deviceKey, enabled: !target.loreenVeil) }
                     }
                 }
 
-                if target.platform == "ios" || target.platform == "android" || target.capabilities.canCameraShutter {
+                if !isWatch && target.capabilities.canScreenDirector {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                        watchPillActionButton(icon: "globe", label: "Prism") {
+                            Task { await store.sendScreenDirector(module: "prism", targetKey: target.deviceKey) }
+                        }
+                        watchPillActionButton(icon: "moon.stars.fill", label: "Cosmos") {
+                            Task { await store.sendScreenDirector(module: "cosmos", targetKey: target.deviceKey) }
+                        }
+                        watchPillActionButton(icon: "checklist", label: "TagDoS") {
+                            Task { await store.sendScreenDirector(module: "tagdos", targetKey: target.deviceKey) }
+                        }
+                        watchPillActionButton(icon: "heart.fill", label: "Health") {
+                            Task { await store.sendScreenDirector(module: "health", targetKey: target.deviceKey) }
+                        }
+                    }
+                } else if isWatch {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                        watchPillActionButton(icon: "checklist", label: "TagDoS") {
+                            Task { await store.sendScreenDirector(module: "tagdos", targetKey: target.deviceKey) }
+                        }
+                        watchPillActionButton(icon: "circle.grid.2x2.fill", label: "Bubbles") {
+                            Task { await store.sendScreenDirector(module: "bubbles", targetKey: target.deviceKey) }
+                        }
+                        watchPillActionButton(icon: "heart.fill", label: "Pulse") {
+                            Task { await store.sendScreenDirector(module: "pulse", targetKey: target.deviceKey) }
+                        }
+                    }
+                }
+
+                if !isWatch && target.capabilities.canVolume {
+                    Button {
+                        WKInterfaceDevice.current().play(.click)
+                        showCrownVolumeSheet = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "slider.horizontal.3")
+                                .font(.system(size: 12, weight: .semibold))
+                            Text("Crown Vol · \(Int(crownVolume.rounded()))%")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                        }
+                        .foregroundColor(Color(hex: "#00E5FF"))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 34)
+                        .padding(.horizontal, 8)
+                        .background(Color(hex: "#00E5FF").opacity(0.14), in: Capsule())
+                        .overlay(
+                            Capsule().stroke(Color(hex: "#00E5FF").opacity(0.24), lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+
+                    // 3-Column Volume Row with Dynamic Mute/Unmute State Icon
+                    HStack(spacing: 6) {
+                        watchIconPillButton(icon: "minus") {
+                            crownVolume = max(0, crownVolume - 10)
+                            Task { await store.sendVolume(delta: -10, targetKey: target.deviceKey) }
+                        }
+                        watchIconPillButton(
+                            icon: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                            tint: isMuted ? Color(hex: "#FF453A") : Color(hex: "#00E5FF"),
+                            bgColor: isMuted ? Color(hex: "#FF453A").opacity(0.20) : Color(hex: "#1A2234"),
+                            borderColor: isMuted ? Color(hex: "#FF453A").opacity(0.45) : Color.white.opacity(0.08)
+                        ) {
+                            Task { await store.toggleMute(targetKey: target.deviceKey) }
+                        }
+                        watchIconPillButton(icon: "plus") {
+                            crownVolume = min(100, crownVolume + 10)
+                            Task { await store.sendVolume(delta: 10, targetKey: target.deviceKey) }
+                        }
+                    }
+                }
+
+                if !isWatch && target.capabilities.canMedia {
+                    // 3-Column Media Row
+                    HStack(spacing: 6) {
+                        watchIconPillButton(icon: "backward.fill") {
+                            Task { await store.sendMedia(op: "previous", targetKey: target.deviceKey) }
+                        }
+                        watchIconPillButton(icon: "playpause.fill") {
+                            Task { await store.sendMedia(op: "play_pause", targetKey: target.deviceKey) }
+                        }
+                        watchIconPillButton(icon: "forward.fill") {
+                            Task { await store.sendMedia(op: "next", targetKey: target.deviceKey) }
+                        }
+                    }
+                }
+
+                if !isWatch && target.capabilities.canSlides {
+                    // 2-Column Slide Row
+                    HStack(spacing: 6) {
+                        watchPillActionButton(icon: "chevron.left", label: "Prev") {
+                            Task { await store.sendSlide(direction: "prev", targetKey: target.deviceKey) }
+                        }
+                        watchPillActionButton(icon: "chevron.right", label: "Next") {
+                            Task { await store.sendSlide(direction: "next", targetKey: target.deviceKey) }
+                        }
+                    }
+                }
+
+                if !isWatch && (target.platform == "ios" || target.platform == "android" || target.capabilities.canCameraShutter) {
                     HStack(spacing: 6) {
                         watchPillActionButton(icon: "camera.fill", label: "Snap") {
                             Task { await store.sendCameraShutter(op: "snap", delaySec: 0, targetKey: target.deviceKey) }
                         }
                         watchPillActionButton(icon: "timer", label: "3s") {
                             Task { await store.sendCameraShutter(op: "snap", delaySec: 3, targetKey: target.deviceKey) }
+                        }
+                    }
+                }
+
+                if !isWatch && (target.platform == "ios" || target.platform == "android" || target.capabilities.canTorch) {
+                    let torchLit = target.torchOn == true
+                    watchPillActionButton(
+                        icon: torchLit ? "flashlight.on.fill" : "flashlight.off.fill",
+                        label: torchLit ? "Torch ON" : "Torch",
+                        tint: torchLit ? Color(hex: "#FFD60A") : .white,
+                        bgColor: torchLit ? Color(hex: "#FFD60A").opacity(0.22) : Color(hex: "#1A2234")
+                    ) {
+                        Task { await store.sendTorchToggle(targetKey: target.deviceKey) }
+                    }
+                }
+
+                if !isWatch && (target.platform == "macos" || target.platform == "ios" || target.capabilities.canShortcuts) {
+                    let presets = target.platform == "macos" ? ["Lock Mac", "Focus"] : ["Focus", "Low Power"]
+                    HStack(spacing: 6) {
+                        ForEach(presets, id: \.self) { name in
+                            watchPillActionButton(icon: "bolt.fill", label: name, tint: Color(hex: "#00E5FF"), bgColor: Color(hex: "#00E5FF").opacity(0.14)) {
+                                Task { await store.sendShortcutRun(name: name, targetKey: target.deviceKey) }
+                            }
                         }
                     }
                 }
@@ -402,27 +458,29 @@ private struct WatchTargetControlSheet: View {
                     }
                 }
 
-                if showQuickDropField {
-                    TextField("Voice / Scribble Drop", text: $quickDropText)
-                        .font(.system(size: 11.5))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
-                        .background(Color(hex: "#141B2B"), in: RoundedRectangle(cornerRadius: 12))
-                        .onSubmit {
-                            let txt = quickDropText
-                            quickDropText = ""
-                            showQuickDropField = false
-                            Task { await store.sendQuickDrop(text: txt, targetKey: target.deviceKey) }
+                if !isWatch && target.capabilities.canClipboard {
+                    if showQuickDropField {
+                        TextField("Voice / Scribble Drop", text: $quickDropText)
+                            .font(.system(size: 11.5))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                            .background(Color(hex: "#141B2B"), in: RoundedRectangle(cornerRadius: 12))
+                            .onSubmit {
+                                let txt = quickDropText
+                                quickDropText = ""
+                                showQuickDropField = false
+                                Task { await store.sendQuickDrop(text: txt, targetKey: target.deviceKey) }
+                            }
+                    } else {
+                        watchPillActionButton(
+                            icon: "paperplane.fill",
+                            label: "Quick Drop",
+                            tint: .white.opacity(0.85),
+                            bgColor: Color(hex: "#141B2B")
+                        ) {
+                            WKInterfaceDevice.current().play(.click)
+                            showQuickDropField = true
                         }
-                } else {
-                    watchPillActionButton(
-                        icon: "paperplane.fill",
-                        label: "Quick Drop",
-                        tint: .white.opacity(0.85),
-                        bgColor: Color(hex: "#141B2B")
-                    ) {
-                        WKInterfaceDevice.current().play(.click)
-                        showQuickDropField = true
                     }
                 }
             }

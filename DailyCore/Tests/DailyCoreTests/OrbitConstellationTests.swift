@@ -321,6 +321,11 @@ final class OrbitConstellationTests: XCTestCase {
         XCTAssertFalse(legacyCaps.loreenVeilActive)
         XCTAssertNil(legacyCaps.volumePct)
         XCTAssertNil(legacyCaps.isMuted)
+        XCTAssertFalse(legacyCaps.canTorch)
+        XCTAssertNil(legacyCaps.torchOn)
+        XCTAssertTrue(legacyCaps.canNudge)
+        XCTAssertFalse(legacyCaps.canShortcuts)
+        XCTAssertFalse(legacyCaps.canWatchDirector)
 
         let m4Caps = OrbitDeviceCapabilities(
             canVolume: true,
@@ -330,7 +335,12 @@ final class OrbitConstellationTests: XCTestCase {
             canCameraShutter: true,
             loreenVeilActive: true,
             volumePct: 73,
-            isMuted: true
+            isMuted: true,
+            canTorch: true,
+            torchOn: true,
+            canNudge: true,
+            canShortcuts: true,
+            canWatchDirector: true
         )
         let m4Encoded = try JSONEncoder().encode(m4Caps)
         let m4Decoded = try JSONDecoder().decode(OrbitDeviceCapabilities.self, from: m4Encoded)
@@ -339,10 +349,17 @@ final class OrbitConstellationTests: XCTestCase {
         XCTAssertTrue(m4Decoded.loreenVeilActive)
         XCTAssertEqual(m4Decoded.volumePct, 73)
         XCTAssertEqual(m4Decoded.isMuted, true)
+        XCTAssertTrue(m4Decoded.canTorch)
+        XCTAssertEqual(m4Decoded.torchOn, true)
+        XCTAssertTrue(m4Decoded.canNudge)
+        XCTAssertTrue(m4Decoded.canShortcuts)
+        XCTAssertTrue(m4Decoded.canWatchDirector)
 
         XCTAssertEqual(OrbitRemoteAction.aiOffloadRequest.rawValue, "ai_offload_request")
         XCTAssertEqual(OrbitRemoteAction.aiOffloadResult.rawValue, "ai_offload_result")
         XCTAssertEqual(OrbitRemoteAction.cameraShutter.rawValue, "camera_shutter")
+        XCTAssertEqual(OrbitRemoteAction.torchToggle.rawValue, "torch_toggle")
+        XCTAssertEqual(OrbitRemoteAction.hapticNudge.rawValue, "haptic_nudge")
 
         // Deterministic LAN token across platforms (32 lowercase hex chars, case-insensitive userId)
         let tokA = OrbitConstellationEngine.computeLanAuthToken(userId: "ABC-123-USER")

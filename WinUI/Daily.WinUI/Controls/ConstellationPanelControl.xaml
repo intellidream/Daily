@@ -100,26 +100,56 @@
                 <StackPanel Spacing="6">
                     <TextBlock x:Name="TargetDirectorTitle" Text="DIRECT DEVICE" FontSize="10" FontWeight="Bold" Opacity="0.65" Foreground="{ThemeResource AppFgColorBrush}"/>
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <Button Click="RingTargetBtn_Click" Content="Ring" FontSize="11" FontWeight="Bold" Padding="8,4" CornerRadius="10" Background="#33FF9F0A" Foreground="#FFFF9F0A"/>
+                        <Button x:Name="RingTargetBtn" Click="RingTargetBtn_Click" Content="Ring" FontSize="11" FontWeight="Bold" Padding="8,4" CornerRadius="10" Background="#33FF9F0A" Foreground="#FFFF9F0A"/>
+                        <Button x:Name="NudgeTargetBtn" Click="NudgeTargetBtn_Click" Content="Nudge" FontSize="11" FontWeight="Bold" Padding="8,4" CornerRadius="10" Background="#283A82F6" Foreground="#FF60A5FA"/>
+                        <Button x:Name="ToggleVeilBtn" Click="ToggleTargetVeilBtn_Click" Content="Toggle Veil" FontSize="11" Padding="8,4" CornerRadius="10" Foreground="#FF00E5FF"/>
+                    </StackPanel>
+                    <StackPanel x:Name="DesktopDirectorRow" Orientation="Horizontal" Spacing="6">
                         <Button Tag="prism" Click="DirectModuleBtn_Click" Content="Prism" FontSize="11" Padding="8,4" CornerRadius="10"/>
                         <Button Tag="cosmos" Click="DirectModuleBtn_Click" Content="Cosmos" FontSize="11" Padding="8,4" CornerRadius="10"/>
                         <Button Tag="tagdos" Click="DirectModuleBtn_Click" Content="TagDoS" FontSize="11" Padding="8,4" CornerRadius="10"/>
                         <Button Tag="health" Click="DirectModuleBtn_Click" Content="Health" FontSize="11" Padding="8,4" CornerRadius="10"/>
-                        <Button Click="ToggleTargetVeilBtn_Click" Content="Toggle Veil" FontSize="11" Padding="8,4" CornerRadius="10" Foreground="#FF00E5FF"/>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <Button Tag="-10" Click="RemoteVolumeBtn_Click" Content="Vol -" FontSize="11" Padding="7,4" CornerRadius="10"/>
-                        <Button Tag="mute" Click="RemoteVolumeBtn_Click" Content="Mute" FontSize="11" Padding="7,4" CornerRadius="10"/>
-                        <Button Tag="10" Click="RemoteVolumeBtn_Click" Content="Vol +" FontSize="11" Padding="7,4" CornerRadius="10"/>
-                        <Button Tag="previous" Click="RemoteMediaBtn_Click" Content="⏮" FontSize="11" Padding="7,4" CornerRadius="10"/>
-                        <Button Tag="play_pause" Click="RemoteMediaBtn_Click" Content="⏯" FontSize="11" Padding="7,4" CornerRadius="10"/>
-                        <Button Tag="next" Click="RemoteMediaBtn_Click" Content="⏭" FontSize="11" Padding="7,4" CornerRadius="10"/>
+                    <StackPanel x:Name="WatchDirectorRow" Visibility="Collapsed" Orientation="Horizontal" Spacing="6">
+                        <Button Tag="tagdos" Click="DirectModuleBtn_Click" Content="TagDoS" FontSize="11" Padding="8,4" CornerRadius="10"/>
+                        <Button Tag="bubbles" Click="DirectModuleBtn_Click" Content="Bubbles" FontSize="11" Padding="8,4" CornerRadius="10"/>
+                        <Button Tag="pulse" Click="DirectModuleBtn_Click" Content="Pulse" FontSize="11" Padding="8,4" CornerRadius="10"/>
                     </StackPanel>
-                    <StackPanel x:Name="ShutterRow" Visibility="Collapsed" Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Shutter:" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Opacity="0.7" Foreground="{ThemeResource AppFgColorBrush}"/>
-                        <Button Tag="snap:0" Click="RemoteShutterBtn_Click" Content="Snap" FontSize="11" Padding="8,4" CornerRadius="10"/>
-                        <Button Tag="snap:3" Click="RemoteShutterBtn_Click" Content="3s Timer" FontSize="11" Padding="8,4" CornerRadius="10"/>
-                        <Button Tag="flip:0" Click="RemoteShutterBtn_Click" Content="Flip" FontSize="11" Padding="8,4" CornerRadius="10"/>
+                    <StackPanel x:Name="SystemRemoteRow" Orientation="Horizontal" Spacing="6">
+                        <StackPanel x:Name="VolumeRow" Orientation="Horizontal" Spacing="6">
+                            <Button Tag="-10" Click="RemoteVolumeBtn_Click" Content="Vol -" FontSize="11" Padding="7,4" CornerRadius="10"/>
+                            <Button Tag="mute" Click="RemoteVolumeBtn_Click" Content="Mute" FontSize="11" Padding="7,4" CornerRadius="10"/>
+                            <Button Tag="10" Click="RemoteVolumeBtn_Click" Content="Vol +" FontSize="11" Padding="7,4" CornerRadius="10"/>
+                        </StackPanel>
+                        <StackPanel x:Name="MediaRow" Orientation="Horizontal" Spacing="6">
+                            <Button Tag="previous" Click="RemoteMediaBtn_Click" Content="⏮" FontSize="11" Padding="7,4" CornerRadius="10"/>
+                            <Button Tag="play_pause" Click="RemoteMediaBtn_Click" Content="⏯" FontSize="11" Padding="7,4" CornerRadius="10"/>
+                            <Button Tag="next" Click="RemoteMediaBtn_Click" Content="⏭" FontSize="11" Padding="7,4" CornerRadius="10"/>
+                        </StackPanel>
+                        <StackPanel x:Name="SlidesRow" Orientation="Horizontal" Spacing="6">
+                            <Button Tag="prev" Click="RemoteSlideBtn_Click" Content="◀" FontSize="11" Padding="7,4" CornerRadius="10"/>
+                            <Button Tag="next" Click="RemoteSlideBtn_Click" Content="▶" FontSize="11" Padding="7,4" CornerRadius="10"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel x:Name="HardwareRow" Visibility="Collapsed" Orientation="Horizontal" Spacing="6">
+                        <StackPanel x:Name="ShutterRow" Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="Cam:" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Opacity="0.7" Foreground="{ThemeResource AppFgColorBrush}"/>
+                            <Button Tag="snap:0" Click="RemoteShutterBtn_Click" Content="Snap" FontSize="11" Padding="8,4" CornerRadius="10"/>
+                            <Button Tag="snap:3" Click="RemoteShutterBtn_Click" Content="3s" FontSize="11" Padding="8,4" CornerRadius="10"/>
+                            <Button Tag="flip:0" Click="RemoteShutterBtn_Click" Content="Flip" FontSize="11" Padding="8,4" CornerRadius="10"/>
+                        </StackPanel>
+                        <Button x:Name="TorchBtn" Click="RemoteTorchBtn_Click" Content="Torch" FontSize="11" FontWeight="SemiBold" Padding="8,4" CornerRadius="10"/>
+                    </StackPanel>
+                    <StackPanel x:Name="ShortcutsRow" Visibility="Collapsed" Spacing="4">
+                        <StackPanel x:Name="ShortcutPresetsPanel" Orientation="Horizontal" Spacing="6"/>
+                        <Grid ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="ShortcutInputBox" Grid.Column="0" PlaceholderText="Apple Shortcut name..." FontSize="11" CornerRadius="10" KeyDown="ShortcutInputBox_KeyDown"/>
+                            <Button Grid.Column="1" Click="RunShortcutBtn_Click" Content="Run" FontSize="11" Padding="9,4" CornerRadius="10" Foreground="#FF00E5FF"/>
+                        </Grid>
                     </StackPanel>
                 </StackPanel>
             </Border>

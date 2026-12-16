@@ -56,9 +56,17 @@ data class WearOrbitCapabilities(
     @SerialName("can_volume") val canVolume: Boolean = false,
     @SerialName("can_lock") val canLock: Boolean = false,
     @SerialName("can_find_ring") val canFindRing: Boolean = true,
+    @SerialName("can_media") val canMedia: Boolean = false,
+    @SerialName("can_slides") val canSlides: Boolean = false,
+    @SerialName("can_camera_shutter") val canCameraShutter: Boolean = false,
     @SerialName("loreen_veil_active") val loreenVeilActive: Boolean = false,
     @SerialName("volume_pct") val volumePct: Int? = null,
-    @SerialName("is_muted") val isMuted: Boolean? = null
+    @SerialName("is_muted") val isMuted: Boolean? = null,
+    @SerialName("can_torch") val canTorch: Boolean = false,
+    @SerialName("torch_on") val torchOn: Boolean? = null,
+    @SerialName("can_nudge") val canNudge: Boolean = true,
+    @SerialName("can_shortcuts") val canShortcuts: Boolean = false,
+    @SerialName("can_watch_director") val canWatchDirector: Boolean = false
 )
 
 @Serializable
@@ -138,6 +146,18 @@ data class WearOrbitDeviceUi(
     val loreenVeil: Boolean,
     val volumePct: Int? = null,
     val isMuted: Boolean? = null,
+    val canLoreenVeil: Boolean = true,
+    val canScreenDirector: Boolean = false,
+    val canVolume: Boolean = false,
+    val canMedia: Boolean = false,
+    val canSlides: Boolean = false,
+    val canLock: Boolean = false,
+    val canFindRing: Boolean = true,
+    val canCameraShutter: Boolean = false,
+    val canTorch: Boolean = false,
+    val torchOn: Boolean? = null,
+    val canNudge: Boolean = true,
+    val canShortcuts: Boolean = false,
     val isLocal: Boolean,
     val isOnline: Boolean
 )
@@ -208,6 +228,15 @@ class WatchConstellationRepository private constructor(private val context: Cont
 
     private val _pendingAutoOpenDevice = MutableStateFlow<WearOrbitDeviceUi?>(null)
     val pendingAutoOpenDevice: StateFlow<WearOrbitDeviceUi?> = _pendingAutoOpenDevice.asStateFlow()
+
+    private val _pendingNavigatePage = MutableStateFlow<Int?>(null)
+    val pendingNavigatePage: StateFlow<Int?> = _pendingNavigatePage.asStateFlow()
+
+    fun consumePendingNavigatePage(): Int? {
+        val page = _pendingNavigatePage.value
+        _pendingNavigatePage.value = null
+        return page
+    }
 
     private fun loadLastControlledDevice(): WearLastControlledDevice? {
         val raw = prefs.getString("wear_orbit_last_controlled_device_v1", null) ?: return null
@@ -671,6 +700,59 @@ class WatchConstellationRepository private constructor(private val context: Cont
         _statusBanner.value = "Shutter ($op) sent"
     }
 
+    suspend fun sendTorchToggle(mode: String = "toggle", targetKey: String) {
+        resetIdleDisconnectTimer()
+        if (!_isConnected.value) connectOnDemand()
+        val cmd = WearOrbitCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = targetKey,
+            action = "torch_toggle",
+            payload = mapOf("mode" to mode),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 10_000L
+        )
+        sendBroadcast(cmd)
+        _statusBanner.value = "Torch sent ✓"
+    }
+
+    suspend fun sendHapticNudge(label: String = "Ping", targetKey: String) {
+        resetIdleDisconnectTimer()
+        if (!_isConnected.value) connectOnDemand()
+        val cmd = WearOrbitCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = targetKey,
+            action = "haptic_nudge",
+            payload = mapOf("label" to label),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 10_000L
+        )
+        sendBroadcast(cmd)
+        _statusBanner.value = "Nudge sent ✓"
+    }
+
+    suspend fun sendShortcutRun(name: String, targetKey: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        resetIdleDisconnectTimer()
+        if (!_isConnected.value) connectOnDemand()
+        val cmd = WearOrbitCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = targetKey,
+            action = "shortcut_run",
+            payload = mapOf("name" to trimmed),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 15_000L
+        )
+        sendBroadcast(cmd)
+        _statusBanner.value = "$trimmed ✓"
+    }
+
     private fun buildPresencePayload(): WearOrbitPresencePayload {
         val (pct, batState) = readBattery()
         return WearOrbitPresencePayload(
@@ -685,7 +767,23 @@ class WatchConstellationRepository private constructor(private val context: Cont
             handoff = null,
             loreenVeil = _globalLoreenVeilOn.value,
             lastInteractionMs = System.currentTimeMillis(),
-            capabilities = WearOrbitCapabilities(loreenVeilActive = _globalLoreenVeilOn.value)
+            capabilities = WearOrbitCapabilities(
+                canBeam = false,
+                canClipboard = false,
+                canScreenDirector = false,
+                canLoreenVeil = false,
+                canVolume = false,
+                canLock = false,
+                canFindRing = true,
+                canMedia = false,
+                canSlides = false,
+                canCameraShutter = false,
+                loreenVeilActive = _globalLoreenVeilOn.value,
+                canTorch = false,
+                canNudge = true,
+                canShortcuts = false,
+                canWatchDirector = true
+            )
         )
     }
 
@@ -733,6 +831,43 @@ class WatchConstellationRepository private constructor(private val context: Cont
             }
             val ch = channel ?: return
             val ack = WearOrbitAck(cmd.cmdId, localDeviceKey, localDisplayName, true, if (active) "Breathing synced" else "Breathing stopped")
+            runCatching { ch.broadcast("ack", json.encodeToJsonElement(ack).jsonObject) }
+        } else if (cmd.action == "screen_director") {
+            val mod = cmd.payload["module"]?.lowercase().orEmpty()
+            val mapped: Int? = when (mod) {
+                "dashboard" -> 0
+                "bubbles" -> 1
+                "smokes" -> 2
+                "tagdos" -> 3
+                "pulse", "health" -> 4
+                "orbit" -> 5
+                "constellation" -> 6
+                "about" -> 7
+                else -> null
+            }
+            val ch = channel ?: return
+            if (mapped != null) {
+                _pendingNavigatePage.value = mapped
+                _statusBanner.value = "${cmd.sourceDeviceName} → $mod"
+                val ack = WearOrbitAck(cmd.cmdId, localDeviceKey, localDisplayName, true, "Switched to $mod")
+                runCatching { ch.broadcast("ack", json.encodeToJsonElement(ack).jsonObject) }
+            } else {
+                val ack = WearOrbitAck(cmd.cmdId, localDeviceKey, localDisplayName, false, "Unsupported on watch")
+                runCatching { ch.broadcast("ack", json.encodeToJsonElement(ack).jsonObject) }
+            }
+        } else if (cmd.action == "haptic_nudge") {
+            _statusBanner.value = "Nudge: ${cmd.sourceDeviceName}"
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                context.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+            }
+            vibrator?.vibrate(
+                VibrationEffect.createWaveform(longArrayOf(0L, 55L, 90L, 75L), intArrayOf(0, 160, 0, 220), -1)
+            )
+            val ch = channel ?: return
+            val ack = WearOrbitAck(cmd.cmdId, localDeviceKey, localDisplayName, true, "Nudged")
             runCatching { ch.broadcast("ack", json.encodeToJsonElement(ack).jsonObject) }
         }
     }
@@ -910,6 +1045,18 @@ class WatchConstellationRepository private constructor(private val context: Cont
                 loreenVeil = isLocal && _globalLoreenVeilOn.value,
                 volumePct = resolvedVol,
                 isMuted = resolvedMuted,
+                canLoreenVeil = r.capabilities.canLoreenVeil,
+                canScreenDirector = r.capabilities.canScreenDirector,
+                canVolume = r.capabilities.canVolume,
+                canMedia = r.capabilities.canMedia,
+                canSlides = r.capabilities.canSlides,
+                canLock = r.capabilities.canLock,
+                canFindRing = r.capabilities.canFindRing,
+                canCameraShutter = r.capabilities.canCameraShutter,
+                canTorch = r.capabilities.canTorch,
+                torchOn = r.capabilities.torchOn,
+                canNudge = r.capabilities.canNudge,
+                canShortcuts = r.capabilities.canShortcuts,
                 isLocal = isLocal,
                 isOnline = false
             )
@@ -939,6 +1086,18 @@ class WatchConstellationRepository private constructor(private val context: Cont
                 loreenVeil = p.loreenVeil,
                 volumePct = resolvedVol,
                 isMuted = resolvedMuted,
+                canLoreenVeil = p.capabilities.canLoreenVeil,
+                canScreenDirector = p.capabilities.canScreenDirector,
+                canVolume = p.capabilities.canVolume,
+                canMedia = p.capabilities.canMedia,
+                canSlides = p.capabilities.canSlides,
+                canLock = p.capabilities.canLock,
+                canFindRing = p.capabilities.canFindRing,
+                canCameraShutter = p.capabilities.canCameraShutter,
+                canTorch = p.capabilities.canTorch,
+                torchOn = p.capabilities.torchOn ?: existing?.torchOn,
+                canNudge = p.capabilities.canNudge,
+                canShortcuts = p.capabilities.canShortcuts,
                 isLocal = isLocal,
                 isOnline = online
             )

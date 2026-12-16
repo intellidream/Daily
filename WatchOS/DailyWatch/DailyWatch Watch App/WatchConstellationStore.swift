@@ -20,6 +20,11 @@ public struct WatchOrbitCapabilities: Codable, Hashable, Sendable {
     public var loreenVeilActive: Bool = false
     public var volumePct: Int? = nil
     public var isMuted: Bool? = nil
+    public var canTorch: Bool = false
+    public var torchOn: Bool? = nil
+    public var canNudge: Bool = true
+    public var canShortcuts: Bool = false
+    public var canWatchDirector: Bool = false
 
     enum CodingKeys: String, CodingKey {
         case canBeam = "can_beam"
@@ -35,10 +40,45 @@ public struct WatchOrbitCapabilities: Codable, Hashable, Sendable {
         case loreenVeilActive = "loreen_veil_active"
         case volumePct = "volume_pct"
         case isMuted = "is_muted"
+        case canTorch = "can_torch"
+        case torchOn = "torch_on"
+        case canNudge = "can_nudge"
+        case canShortcuts = "can_shortcuts"
+        case canWatchDirector = "can_watch_director"
     }
 
-    public init(loreenVeilActive: Bool = false) {
+    public init(
+        canBeam: Bool = false,
+        canClipboard: Bool = true,
+        canScreenDirector: Bool = false,
+        canLoreenVeil: Bool = true,
+        canVolume: Bool = false,
+        canLock: Bool = false,
+        canFindRing: Bool = true,
+        canMedia: Bool = false,
+        canSlides: Bool = false,
+        canCameraShutter: Bool = false,
+        loreenVeilActive: Bool = false,
+        canTorch: Bool = false,
+        canNudge: Bool = true,
+        canShortcuts: Bool = false,
+        canWatchDirector: Bool = false
+    ) {
+        self.canBeam = canBeam
+        self.canClipboard = canClipboard
+        self.canScreenDirector = canScreenDirector
+        self.canLoreenVeil = canLoreenVeil
+        self.canVolume = canVolume
+        self.canLock = canLock
+        self.canFindRing = canFindRing
+        self.canMedia = canMedia
+        self.canSlides = canSlides
+        self.canCameraShutter = canCameraShutter
         self.loreenVeilActive = loreenVeilActive
+        self.canTorch = canTorch
+        self.canNudge = canNudge
+        self.canShortcuts = canShortcuts
+        self.canWatchDirector = canWatchDirector
     }
 
     public init(from decoder: Decoder) throws {
@@ -62,6 +102,11 @@ public struct WatchOrbitCapabilities: Codable, Hashable, Sendable {
             volumePct = nil
         }
         isMuted = try? c.decodeIfPresent(Bool.self, forKey: .isMuted)
+        canTorch = try c.decodeIfPresent(Bool.self, forKey: .canTorch) ?? false
+        torchOn = try? c.decodeIfPresent(Bool.self, forKey: .torchOn)
+        canNudge = try c.decodeIfPresent(Bool.self, forKey: .canNudge) ?? true
+        canShortcuts = try c.decodeIfPresent(Bool.self, forKey: .canShortcuts) ?? false
+        canWatchDirector = try c.decodeIfPresent(Bool.self, forKey: .canWatchDirector) ?? false
     }
 }
 
@@ -232,6 +277,7 @@ public struct WatchOrbitDevice: Identifiable, Hashable {
     public var loreenVeil: Bool
     public var volumePct: Int? = nil
     public var isMuted: Bool? = nil
+    public var torchOn: Bool? = nil
     public var capabilities: WatchOrbitCapabilities = WatchOrbitCapabilities()
     public var isLocal: Bool
     public var isOnline: Bool
@@ -302,6 +348,7 @@ public final class WatchConstellationStore: ObservableObject {
     @Published public private(set) var activeBreathingPhase: String? = nil
     @Published public private(set) var lastControlledDevice: WatchLastControlledDevice? = nil
     @Published public var pendingAutoOpenDevice: WatchOrbitDevice? = nil
+    @Published public var pendingNavigateTab: Int? = nil
 
     private let deviceKeyDefaultsKey = "watch_orbit_device_key_v1"
     private let fleetCacheDefaultsKey = "watch_orbit_fleet_cache_v1"
@@ -1150,6 +1197,71 @@ public final class WatchConstellationStore: ObservableObject {
         }
     }
 
+    public func sendTorchToggle(mode: String = "toggle", targetKey: String) async {
+        resetIdleDisconnectTimer()
+        WKInterfaceDevice.current().play(.click)
+        let cmd = WatchOrbitCommand(
+            cmdId: UUID().uuidString.lowercased(),
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetKey,
+            action: "torch_toggle",
+            payload: ["mode": mode],
+            issuedAtMs: Int64(Date().timeIntervalSince1970 * 1000),
+            ttlMs: 10_000
+        )
+        let ok = await sendBroadcast(cmd)
+        if ok {
+            statusBanner = "Torch sent ✓"
+        } else {
+            WKInterfaceDevice.current().play(.failure)
+        }
+    }
+
+    public func sendHapticNudge(label: String = "Ping", targetKey: String) async {
+        resetIdleDisconnectTimer()
+        WKInterfaceDevice.current().play(.click)
+        let cmd = WatchOrbitCommand(
+            cmdId: UUID().uuidString.lowercased(),
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetKey,
+            action: "haptic_nudge",
+            payload: ["label": label],
+            issuedAtMs: Int64(Date().timeIntervalSince1970 * 1000),
+            ttlMs: 10_000
+        )
+        let ok = await sendBroadcast(cmd)
+        if ok {
+            statusBanner = "Nudge sent ✓"
+        } else {
+            WKInterfaceDevice.current().play(.failure)
+        }
+    }
+
+    public func sendShortcutRun(name: String, targetKey: String) async {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        resetIdleDisconnectTimer()
+        WKInterfaceDevice.current().play(.click)
+        let cmd = WatchOrbitCommand(
+            cmdId: UUID().uuidString.lowercased(),
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetKey,
+            action: "shortcut_run",
+            payload: ["name": trimmed],
+            issuedAtMs: Int64(Date().timeIntervalSince1970 * 1000),
+            ttlMs: 15_000
+        )
+        let ok = await sendBroadcast(cmd)
+        if ok {
+            statusBanner = "\(trimmed) ✓"
+        } else {
+            WKInterfaceDevice.current().play(.failure)
+        }
+    }
+
     // MARK: - Internals
 
     private func buildPresencePayload() -> WatchOrbitPresencePayload {
@@ -1176,7 +1288,23 @@ public final class WatchConstellationStore: ObservableObject {
             handoff: nil,
             loreenVeil: globalLoreenVeilOn,
             lastInteractionMs: Int64(Date().timeIntervalSince1970 * 1000),
-            capabilities: WatchOrbitCapabilities(loreenVeilActive: globalLoreenVeilOn)
+            capabilities: WatchOrbitCapabilities(
+                canBeam: false,
+                canClipboard: false,
+                canScreenDirector: false,
+                canLoreenVeil: false,
+                canVolume: false,
+                canLock: false,
+                canFindRing: true,
+                canMedia: false,
+                canSlides: false,
+                canCameraShutter: false,
+                loreenVeilActive: globalLoreenVeilOn,
+                canTorch: false,
+                canNudge: true,
+                canShortcuts: false,
+                canWatchDirector: true
+            )
         )
     }
 
@@ -1564,6 +1692,34 @@ public final class WatchConstellationStore: ObservableObject {
                 stopLocalBreathing()
             }
             await sendBroadcastAck(for: cmd, ok: true, message: active ? "Breathing synced" : "Breathing stopped")
+        } else if cmd.action == "screen_director" {
+            let mod = (cmd.payload["module"] ?? "").lowercased()
+            let mapped: Int? = switch mod {
+            case "dashboard": 0
+            case "bubbles": 1
+            case "smokes": 2
+            case "tagdos": 3
+            case "pulse", "health": 4
+            case "orbit": 5
+            case "constellation": 6
+            case "about": 7
+            default: nil
+            }
+            if let mapped {
+                pendingNavigateTab = mapped
+                statusBanner = "\(cmd.sourceDeviceName) → \(mod)"
+                await sendBroadcastAck(for: cmd, ok: true, message: "Switched to \(mod)")
+            } else {
+                await sendBroadcastAck(for: cmd, ok: false, message: "Unsupported on watch")
+            }
+        } else if cmd.action == "haptic_nudge" {
+            statusBanner = "Nudge: \(cmd.sourceDeviceName)"
+            WKInterfaceDevice.current().play(.directionUp)
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                WKInterfaceDevice.current().play(.directionUp)
+            }
+            await sendBroadcastAck(for: cmd, ok: true, message: "Nudged")
         }
     }
 
@@ -1618,6 +1774,7 @@ public final class WatchConstellationStore: ObservableObject {
                 loreenVeil: resolvedVeil,
                 volumePct: resolvedVol,
                 isMuted: resolvedMuted,
+                torchOn: r.capabilities?.torchOn,
                 capabilities: r.capabilities ?? WatchOrbitCapabilities(),
                 isLocal: isLocal,
                 isOnline: online
@@ -1657,6 +1814,7 @@ public final class WatchConstellationStore: ObservableObject {
                 loreenVeil: resolvedVeil,
                 volumePct: resolvedVol,
                 isMuted: resolvedMuted,
+                torchOn: p.capabilities.torchOn ?? existing?.torchOn,
                 capabilities: p.capabilities,
                 isLocal: isLocal,
                 isOnline: online

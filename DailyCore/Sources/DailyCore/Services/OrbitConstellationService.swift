@@ -35,6 +35,9 @@ public final class OrbitConstellationService: ObservableObject {
     public var onLockCommand: (() -> (ok: Bool, message: String))?
     public var onSyncedBreathingCommand: ((OrbitSyncedBreathingSession?) -> Void)?
     public var onCameraShutterCommand: ((OrbitCameraShutterRequest) -> Void)?
+    public var onTorchCommand: ((_ mode: String) -> (ok: Bool, on: Bool, message: String))?
+    public var onReadTorchState: (@MainActor () -> Bool?)?
+    public var onHapticNudgeCommand: ((_ sourceDeviceName: String, _ label: String) -> Void)?
 
     // MARK: - Local Device Identity
 
@@ -55,6 +58,7 @@ public final class OrbitConstellationService: ObservableObject {
     private var localHandoff: OrbitHandoffContext?
     private var localVolumePct: Int?
     private var localIsMuted: Bool?
+    private var localTorchOn: Bool?
     private var localLastInteractionMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     private var localPushProvider: String = "none"
     private var localPushToken: String?
@@ -86,6 +90,7 @@ public final class OrbitConstellationService: ObservableObject {
     private var lastPublishedPresenceDate: Date = .distantPast
     private var localDropPushGuardUntil: Date = .distantPast
     private var isConfigured = false
+    private var isStarting = false
 
     private init() {
         let defaults = GroupDefaults.shared.userDefaults
@@ -174,9 +179,12 @@ public final class OrbitConstellationService: ObservableObject {
     public func start() async {
         guard isConfigured else { return }
         guard SettingsService.shared.settings.cloudSyncEnabled else { return }
+        guard !isStarting else { return }
+        isStarting = true
+        defer { isStarting = false }
         guard let userId = await effectiveUserIdAsync() else { return }
 
-        if realtimeChannel != nil && activeUserId == userId {
+        if realtimeChannel != nil && activeUserId == userId && isConnected {
             await publishPresenceNow()
             return
         }
@@ -194,8 +202,26 @@ public final class OrbitConstellationService: ObservableObject {
         let cmdStream = channel.broadcastStream(event: "cmd")
         let ackStream = channel.broadcastStream(event: "ack")
 
+        // Fetch durable fleet immediately in parallel so UI populates without waiting for Realtime handshake
+        async let initialFleetTask: Void = fetchDurableFleetAndDrops(userId: userId)
+
         do {
-            try await channel.subscribeWithError()
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                group.addTask {
+                    try await channel.subscribeWithError()
+                }
+                group.addTask {
+                    try await Task.sleep(nanoseconds: 10_000_000_000)
+                    throw CancellationError()
+                }
+                do {
+                    _ = try await group.next()
+                    group.cancelAll()
+                } catch {
+                    group.cancelAll()
+                    throw error
+                }
+            }
             self.realtimeChannel = channel
             self.isConnected = true
 
@@ -218,13 +244,16 @@ public final class OrbitConstellationService: ObservableObject {
 
             await publishPresenceNow()
             await upsertLocalDeviceRecord(force: true)
-            await fetchDurableFleetAndDrops(userId: userId)
+            _ = await initialFleetTask
             await setupDropsRealtime(userId: userId)
             if lanFastLaneEnabled {
                 lanFastLane.start(userId: userId, localDeviceKey: localDeviceKey, platform: localPlatform.rawValue)
             }
         } catch {
             self.isConnected = false
+            await client.removeChannel(channel)
+            client.realtimeV2.disconnect()
+            _ = await initialFleetTask
             print("[OrbitConstellation] Failed to subscribe to orbit_remote:\(userId): \(error)")
         }
     }
@@ -274,6 +303,7 @@ public final class OrbitConstellationService: ObservableObject {
         handoff: OrbitHandoffContext?? = nil,
         volumePct: Int? = nil,
         isMuted: Bool? = nil,
+        torchOn: Bool? = nil,
         interactionOccurred: Bool = false
     ) {
         if let state { localState = state }
@@ -283,6 +313,7 @@ public final class OrbitConstellationService: ObservableObject {
         if let handoff { localHandoff = handoff }
         if let volumePct { localVolumePct = max(0, min(100, volumePct)) }
         if let isMuted { localIsMuted = isMuted }
+        if let torchOn { localTorchOn = torchOn }
         if interactionOccurred {
             localLastInteractionMs = Int64(Date().timeIntervalSince1970 * 1000)
         }
@@ -302,6 +333,9 @@ public final class OrbitConstellationService: ObservableObject {
     }
 
     public func refreshFleetAndDrops() async {
+        if !isConnected {
+            await start()
+        }
         guard let userId = await effectiveUserIdAsync() else { return }
         await fetchDurableFleetAndDrops(userId: userId)
     }
@@ -322,6 +356,7 @@ public final class OrbitConstellationService: ObservableObject {
         caps.loreenVeilActive = veilActive
         caps.volumePct = localVolumePct
         caps.isMuted = localIsMuted
+        caps.torchOn = localTorchOn
         return OrbitPresencePayload(
             deviceKey: localDeviceKey,
             displayName: localDisplayName,
@@ -339,7 +374,7 @@ public final class OrbitConstellationService: ObservableObject {
     }
 
     private func presenceSignature(for payload: OrbitPresencePayload) -> String {
-        "\(payload.state.rawValue)|\(payload.batteryPct ?? -1)|\(payload.batteryState.rawValue)|\(payload.activeModule ?? "")|\(payload.handoff?.url ?? "")|\(payload.handoff?.title ?? "")|\(payload.loreenVeil)|\(localVolumePct ?? -1)|\(localIsMuted.map { $0 ? 1 : 0 } ?? -1)"
+        "\(payload.state.rawValue)|\(payload.batteryPct ?? -1)|\(payload.batteryState.rawValue)|\(payload.activeModule ?? "")|\(payload.handoff?.url ?? "")|\(payload.handoff?.title ?? "")|\(payload.loreenVeil)|\(localVolumePct ?? -1)|\(localIsMuted.map { $0 ? 1 : 0 } ?? -1)|\(localTorchOn.map { $0 ? 1 : 0 } ?? -1)"
     }
 
     private func publishPresenceNow() async {
@@ -730,6 +765,34 @@ public final class OrbitConstellationService: ObservableObject {
         await sendBroadcastCommand(cmd)
     }
 
+    public func sendTorchToggle(mode: String = "toggle", targetDeviceKey: String) async {
+        let cmd = OrbitRemoteCommand(
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetDeviceKey,
+            action: .torchToggle,
+            payload: ["mode": mode],
+            ttlMs: 10_000
+        )
+        reportLocalNotice("Torch → \(targetName(for: targetDeviceKey))")
+        if !isConnected { await start() }
+        await sendBroadcastCommand(cmd)
+    }
+
+    public func sendHapticNudge(label: String = "Ping", targetDeviceKey: String) async {
+        let cmd = OrbitRemoteCommand(
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetDeviceKey,
+            action: .hapticNudge,
+            payload: ["label": label],
+            ttlMs: 10_000
+        )
+        reportLocalNotice("Nudge → \(targetName(for: targetDeviceKey))")
+        if !isConnected { await start() }
+        await sendBroadcastCommand(cmd)
+    }
+
     public func clearPendingCameraRequest() {
         pendingCameraRequest = nil
     }
@@ -999,6 +1062,24 @@ public final class OrbitConstellationService: ObservableObject {
             onCameraShutterCommand?(req)
             reportLocalNotice("Camera (\(op)) from \(cmd.sourceDeviceName)")
             await sendAck(for: cmd, ok: true, message: "Camera triggered (\(op))")
+
+        case .torchToggle:
+            let mode = cmd.payload["mode"] ?? "toggle"
+            if let handler = onTorchCommand {
+                let res = handler(mode)
+                localTorchOn = res.on
+                await publishPresenceNow()
+                await upsertLocalDeviceRecord(force: false)
+                await sendAck(for: cmd, ok: res.ok, message: res.message)
+            } else {
+                await sendAck(for: cmd, ok: false, message: "Flashlight unavailable on \(localDisplayName)")
+            }
+
+        case .hapticNudge:
+            let label = cmd.payload["label"] ?? "Ping"
+            onHapticNudgeCommand?(cmd.sourceDeviceName, label)
+            reportLocalNotice("Nudge from \(cmd.sourceDeviceName)")
+            await sendAck(for: cmd, ok: true, message: "Nudged")
         }
     }
 
@@ -1050,7 +1131,7 @@ public final class OrbitConstellationService: ObservableObject {
     private func upsertLocalDeviceRecord(force: Bool) async {
         guard let userId = await effectiveUserIdAsync() else { return }
         let veilActive = SettingsService.shared.settings.isLoreenVeilActiveForTagdos
-        let sig = "\(localState.rawValue)-\(localBatteryPct ?? -1)-\(localBatteryState.rawValue)-\(localActiveModule)-\(veilActive)-\(localVolumePct ?? -1)-\(localIsMuted.map { $0 ? 1 : 0 } ?? -1)"
+        let sig = "\(localState.rawValue)-\(localBatteryPct ?? -1)-\(localBatteryState.rawValue)-\(localActiveModule)-\(veilActive)-\(localVolumePct ?? -1)-\(localIsMuted.map { $0 ? 1 : 0 } ?? -1)-\(localTorchOn.map { $0 ? 1 : 0 } ?? -1)"
         let elapsed = Date().timeIntervalSince(lastDbUpsertDate)
         if !force && elapsed < 240 && sig == lastDbStateSignature {
             return
@@ -1063,6 +1144,7 @@ public final class OrbitConstellationService: ObservableObject {
         caps.loreenVeilActive = veilActive
         caps.volumePct = localVolumePct
         caps.isMuted = localIsMuted
+        caps.torchOn = localTorchOn
 
         struct UpsertRow: Encodable {
             let user_id: String

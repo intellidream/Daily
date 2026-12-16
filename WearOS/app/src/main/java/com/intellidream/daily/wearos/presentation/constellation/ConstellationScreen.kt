@@ -21,12 +21,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FlashlightOff
+import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.LaptopMac
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NightsStay
@@ -41,12 +44,14 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VolumeDown
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Watch
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -384,6 +389,17 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
                         }
                     )
                 } else {
+                    val isWatchTarget = target.platform == "watchos" || target.platform == "wearos"
+                    val showScreenDir = !isWatchTarget && target.canScreenDirector
+                    val showVeil = !isWatchTarget && target.canLoreenVeil
+                    val showVol = !isWatchTarget && target.canVolume
+                    val showMedia = !isWatchTarget && target.canMedia
+                    val showSlides = !isWatchTarget && target.canSlides
+                    val showShutter = !isWatchTarget && (target.platform == "ios" || target.platform == "android" || target.canCameraShutter)
+                    val showTorch = !isWatchTarget && (target.platform == "ios" || target.platform == "android" || target.canTorch)
+                    val showShortcuts = !isWatchTarget && (target.platform == "macos" || target.platform == "ios" || target.canShortcuts)
+                    val showLock = target.platform == "windows" || target.canLock
+
                     HierarchicalFocusCoordinator(requiresFocus = { true }) {
                         ScreenScaffold(scrollState = dialogColumnState) {
                             ScalingLazyColumn(
@@ -414,186 +430,245 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
                                 }
 
                                 item {
-                                    PillActionChip(
-                                        icon = Icons.Filled.NotificationsActive,
-                                        label = "Ring Device",
-                                        tint = Color(0xFFFF9F0A),
-                                        bgColor = Color(0x33FF9F0A),
-                                        modifier = Modifier.fillMaxWidth(0.92f)
-                                    ) {
-                                        SoundAndHapticFeedback.playClick(context, view)
-                                        scope.launch { repo.sendFindPing(target.deviceKey) }
-                                    }
-                                }
-
-                                item {
-                                    PillActionChip(
-                                        icon = if (target.loreenVeil) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
-                                        label = if (target.loreenVeil) "Lift Veil" else "Enable Veil",
-                                        tint = Color(0xFF00E5FF),
-                                        bgColor = Color(0x2800E5FF),
-                                        modifier = Modifier.fillMaxWidth(0.92f)
-                                    ) {
-                                        SoundAndHapticFeedback.playClick(context, view)
-                                        scope.launch { repo.toggleLoreenVeilOnDevice(target.deviceKey, !target.loreenVeil) }
-                                    }
-                                }
-
-                                item {
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         modifier = Modifier.fillMaxWidth(0.92f)
                                     ) {
                                         PillActionChip(
-                                            icon = Icons.Filled.Public,
-                                            label = "Prism",
+                                            icon = Icons.Filled.NotificationsActive,
+                                            label = "Ring",
+                                            tint = Color(0xFFFF9F0A),
+                                            bgColor = Color(0x33FF9F0A),
                                             modifier = Modifier.weight(1f)
                                         ) {
                                             SoundAndHapticFeedback.playClick(context, view)
-                                            scope.launch { repo.sendScreenDirector("prism", target.deviceKey) }
+                                            scope.launch { repo.sendFindPing(target.deviceKey) }
                                         }
                                         PillActionChip(
-                                            icon = Icons.Filled.NightsStay,
-                                            label = "Cosmos",
+                                            icon = Icons.Filled.Vibration,
+                                            label = "Nudge",
+                                            tint = Color(0xFF60A5FA),
+                                            bgColor = Color(0x283A82F6),
                                             modifier = Modifier.weight(1f)
                                         ) {
                                             SoundAndHapticFeedback.playClick(context, view)
-                                            scope.launch { repo.sendScreenDirector("cosmos", target.deviceKey) }
+                                            scope.launch { repo.sendHapticNudge(targetKey = target.deviceKey) }
                                         }
                                     }
                                 }
 
-                                item {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.fillMaxWidth(0.92f)
-                                    ) {
+                                if (showVeil) {
+                                    item {
                                         PillActionChip(
-                                            icon = Icons.Filled.Checklist,
-                                            label = "TagDoS",
-                                            modifier = Modifier.weight(1f)
+                                            icon = if (target.loreenVeil) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                                            label = if (target.loreenVeil) "Lift Veil" else "Enable Veil",
+                                            tint = Color(0xFF00E5FF),
+                                            bgColor = Color(0x2800E5FF),
+                                            modifier = Modifier.fillMaxWidth(0.92f)
                                         ) {
                                             SoundAndHapticFeedback.playClick(context, view)
-                                            scope.launch { repo.sendScreenDirector("tagdos", target.deviceKey) }
+                                            scope.launch { repo.toggleLoreenVeilOnDevice(target.deviceKey, !target.loreenVeil) }
                                         }
+                                    }
+                                }
+
+                                if (showScreenDir) {
+                                    item {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.fillMaxWidth(0.92f)
+                                        ) {
+                                            PillActionChip(
+                                                icon = Icons.Filled.Public,
+                                                label = "Prism",
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendScreenDirector("prism", target.deviceKey) }
+                                            }
+                                            PillActionChip(
+                                                icon = Icons.Filled.NightsStay,
+                                                label = "Cosmos",
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendScreenDirector("cosmos", target.deviceKey) }
+                                            }
+                                        }
+                                    }
+
+                                    item {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.fillMaxWidth(0.92f)
+                                        ) {
+                                            PillActionChip(
+                                                icon = Icons.Filled.Checklist,
+                                                label = "TagDoS",
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendScreenDirector("tagdos", target.deviceKey) }
+                                            }
+                                            PillActionChip(
+                                                icon = Icons.Filled.Favorite,
+                                                label = "Health",
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendScreenDirector("health", target.deviceKey) }
+                                            }
+                                        }
+                                    }
+                                } else if (isWatchTarget) {
+                                    item {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.fillMaxWidth(0.92f)
+                                        ) {
+                                            PillActionChip(
+                                                icon = Icons.Filled.Checklist,
+                                                label = "TagDoS",
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendScreenDirector("tagdos", target.deviceKey) }
+                                            }
+                                            PillActionChip(
+                                                icon = Icons.Filled.WaterDrop,
+                                                label = "Bubbles",
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendScreenDirector("bubbles", target.deviceKey) }
+                                            }
+                                        }
+                                    }
+                                    item {
                                         PillActionChip(
                                             icon = Icons.Filled.Favorite,
-                                            label = "Health",
-                                            modifier = Modifier.weight(1f)
+                                            label = "Pulse",
+                                            modifier = Modifier.fillMaxWidth(0.92f)
                                         ) {
                                             SoundAndHapticFeedback.playClick(context, view)
-                                            scope.launch { repo.sendScreenDirector("health", target.deviceKey) }
+                                            scope.launch { repo.sendScreenDirector("pulse", target.deviceKey) }
                                         }
                                     }
                                 }
 
-                                item {
-                                    PillActionChip(
-                                        icon = Icons.Filled.Tune,
-                                        label = "Crown Vol · $rotaryVol%",
-                                        tint = Color(0xFF00E5FF),
-                                        bgColor = Color(0x2200E5FF),
-                                        modifier = Modifier.fillMaxWidth(0.92f)
-                                    ) {
-                                        SoundAndHapticFeedback.playClick(context, view)
-                                        crownVolMode = true
-                                    }
-                                }
-
-                                item {
-                                    val isTargetMuted = mutedDevices.contains(target.deviceKey)
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.fillMaxWidth(0.92f)
-                                    ) {
-                                        IconPillChip(
-                                            icon = Icons.Filled.Remove,
-                                            contentDescription = "Volume Down",
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            SoundAndHapticFeedback.playClick(context, view)
-                                            rotaryVol = (rotaryVol - 10).coerceIn(0, 100)
-                                            scope.launch { repo.sendVolume(delta = -10, targetKey = target.deviceKey) }
-                                        }
-                                        IconPillChip(
-                                            icon = if (isTargetMuted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
-                                            contentDescription = if (isTargetMuted) "Unmute" else "Mute",
-                                            tint = if (isTargetMuted) Color(0xFFFF453A) else Color(0xFF00E5FF),
-                                            bgColor = if (isTargetMuted) Color(0x33FF453A) else Color(0xFF1A2234),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            SoundAndHapticFeedback.playClick(context, view)
-                                            scope.launch { repo.toggleMute(target.deviceKey) }
-                                        }
-                                        IconPillChip(
-                                            icon = Icons.Filled.Add,
-                                            contentDescription = "Volume Up",
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            SoundAndHapticFeedback.playClick(context, view)
-                                            rotaryVol = (rotaryVol + 10).coerceIn(0, 100)
-                                            scope.launch { repo.sendVolume(delta = 10, targetKey = target.deviceKey) }
-                                        }
-                                    }
-                                }
-
-                                item {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.fillMaxWidth(0.92f)
-                                    ) {
-                                        IconPillChip(
-                                            icon = Icons.Filled.SkipPrevious,
-                                            contentDescription = "Previous",
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            SoundAndHapticFeedback.playClick(context, view)
-                                            scope.launch { repo.sendMedia("previous", target.deviceKey) }
-                                        }
-                                        IconPillChip(
-                                            icon = Icons.Filled.PlayArrow,
-                                            contentDescription = "Play/Pause",
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            SoundAndHapticFeedback.playClick(context, view)
-                                            scope.launch { repo.sendMedia("play_pause", target.deviceKey) }
-                                        }
-                                        IconPillChip(
-                                            icon = Icons.Filled.SkipNext,
-                                            contentDescription = "Next",
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            SoundAndHapticFeedback.playClick(context, view)
-                                            scope.launch { repo.sendMedia("next", target.deviceKey) }
-                                        }
-                                    }
-                                }
-
-                                item {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.fillMaxWidth(0.92f)
-                                    ) {
+                                if (showVol) {
+                                    item {
                                         PillActionChip(
-                                            icon = Icons.Filled.ChevronLeft,
-                                            label = "Prev",
-                                            modifier = Modifier.weight(1f)
+                                            icon = Icons.Filled.Tune,
+                                            label = "Crown Vol · $rotaryVol%",
+                                            tint = Color(0xFF00E5FF),
+                                            bgColor = Color(0x2200E5FF),
+                                            modifier = Modifier.fillMaxWidth(0.92f)
                                         ) {
                                             SoundAndHapticFeedback.playClick(context, view)
-                                            scope.launch { repo.sendSlide("prev", target.deviceKey) }
+                                            crownVolMode = true
                                         }
-                                        PillActionChip(
-                                            icon = Icons.Filled.ChevronRight,
-                                            label = "Next",
-                                            modifier = Modifier.weight(1f)
+                                    }
+
+                                    item {
+                                        val isTargetMuted = mutedDevices.contains(target.deviceKey)
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.fillMaxWidth(0.92f)
                                         ) {
-                                            SoundAndHapticFeedback.playClick(context, view)
-                                            scope.launch { repo.sendSlide("next", target.deviceKey) }
+                                            IconPillChip(
+                                                icon = Icons.Filled.Remove,
+                                                contentDescription = "Volume Down",
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                rotaryVol = (rotaryVol - 10).coerceIn(0, 100)
+                                                scope.launch { repo.sendVolume(delta = -10, targetKey = target.deviceKey) }
+                                            }
+                                            IconPillChip(
+                                                icon = if (isTargetMuted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
+                                                contentDescription = if (isTargetMuted) "Unmute" else "Mute",
+                                                tint = if (isTargetMuted) Color(0xFFFF453A) else Color(0xFF00E5FF),
+                                                bgColor = if (isTargetMuted) Color(0x33FF453A) else Color(0xFF1A2234),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.toggleMute(target.deviceKey) }
+                                            }
+                                            IconPillChip(
+                                                icon = Icons.Filled.Add,
+                                                contentDescription = "Volume Up",
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                rotaryVol = (rotaryVol + 10).coerceIn(0, 100)
+                                                scope.launch { repo.sendVolume(delta = 10, targetKey = target.deviceKey) }
+                                            }
                                         }
                                     }
                                 }
 
-                                if (target.platform == "ios" || target.platform == "android") {
+                                if (showMedia) {
+                                    item {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.fillMaxWidth(0.92f)
+                                        ) {
+                                            IconPillChip(
+                                                icon = Icons.Filled.SkipPrevious,
+                                                contentDescription = "Previous",
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendMedia("previous", target.deviceKey) }
+                                            }
+                                            IconPillChip(
+                                                icon = Icons.Filled.PlayArrow,
+                                                contentDescription = "Play/Pause",
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendMedia("play_pause", target.deviceKey) }
+                                            }
+                                            IconPillChip(
+                                                icon = Icons.Filled.SkipNext,
+                                                contentDescription = "Next",
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendMedia("next", target.deviceKey) }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (showSlides) {
+                                    item {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.fillMaxWidth(0.92f)
+                                        ) {
+                                            PillActionChip(
+                                                icon = Icons.Filled.ChevronLeft,
+                                                label = "Prev",
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendSlide("prev", target.deviceKey) }
+                                            }
+                                            PillActionChip(
+                                                icon = Icons.Filled.ChevronRight,
+                                                label = "Next",
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendSlide("next", target.deviceKey) }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (showShutter) {
                                     item {
                                         Row(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -619,7 +694,55 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
                                     }
                                 }
 
-                                if (target.platform == "windows") {
+                                if (showTorch) {
+                                    item {
+                                        val lit = target.torchOn == true
+                                        PillActionChip(
+                                            icon = if (lit) Icons.Filled.FlashlightOn else Icons.Filled.FlashlightOff,
+                                            label = if (lit) "Torch ON" else "Torch",
+                                            tint = if (lit) Color(0xFFFFD60A) else Color.White,
+                                            bgColor = if (lit) Color(0x33FFD60A) else Color(0xFF1A2234),
+                                            modifier = Modifier.fillMaxWidth(0.92f)
+                                        ) {
+                                            SoundAndHapticFeedback.playClick(context, view)
+                                            scope.launch { repo.sendTorchToggle(targetKey = target.deviceKey) }
+                                        }
+                                    }
+                                }
+
+                                if (showShortcuts) {
+                                    item {
+                                        val p1 = if (target.platform == "macos") "Lock Mac" else "Focus"
+                                        val p2 = if (target.platform == "macos") "Focus" else "Low Power"
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.fillMaxWidth(0.92f)
+                                        ) {
+                                            PillActionChip(
+                                                icon = Icons.Filled.Bolt,
+                                                label = p1,
+                                                tint = Color(0xFF00E5FF),
+                                                bgColor = Color(0x2200E5FF),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendShortcutRun(p1, target.deviceKey) }
+                                            }
+                                            PillActionChip(
+                                                icon = Icons.Filled.Bolt,
+                                                label = p2,
+                                                tint = Color(0xFF00E5FF),
+                                                bgColor = Color(0x2200E5FF),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendShortcutRun(p2, target.deviceKey) }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (showLock) {
                                     item {
                                         PillActionChip(
                                             icon = Icons.Filled.Lock,

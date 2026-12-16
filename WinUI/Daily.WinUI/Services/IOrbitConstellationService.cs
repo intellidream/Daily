@@ -40,6 +40,9 @@ public interface IOrbitConstellationService
     Task SendLockDeviceAsync(string targetDeviceKey);
     Task SendSyncedBreathingAsync(bool active, int durationSec = 64, string label = "Orbit Focus Breath");
     Task SendCameraShutterAsync(string op, int delaySec, string targetDeviceKey);
+    Task SendTorchToggleAsync(string mode, string targetDeviceKey);
+    Task SendHapticNudgeAsync(string label, string targetDeviceKey);
+    Task SendShortcutRunAsync(string name, string targetDeviceKey);
     Task SetLanFastLaneEnabledAsync(bool enabled);
     Task ConsumeDropAsync(OrbitDropItem drop);
     void ClearAckToast();

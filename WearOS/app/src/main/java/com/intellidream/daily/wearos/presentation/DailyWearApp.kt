@@ -89,6 +89,16 @@ fun DailyWearApp(targetPage: Int = -1) {
                     }
                 }
 
+                val pendingNavigatePage by constellationRepo.pendingNavigatePage.collectAsState()
+                LaunchedEffect(pendingNavigatePage) {
+                    if (pendingNavigatePage != null) {
+                        val dest = constellationRepo.consumePendingNavigatePage()
+                        if (dest != null && dest in 0..7 && pagerState.currentPage != dest) {
+                            pagerState.scrollToPage(dest)
+                        }
+                    }
+                }
+
                 HorizontalPager(
                     state = pagerState,
                     beyondViewportPageCount = 0,

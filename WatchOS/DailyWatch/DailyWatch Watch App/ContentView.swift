@@ -52,6 +52,12 @@ struct ContentView: View {
                         .tag(7)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .automatic))
+                .onChange(of: WatchConstellationStore.shared.pendingNavigateTab) { _, tab in
+                    if let tab {
+                        selectedTab = tab
+                        WatchConstellationStore.shared.pendingNavigateTab = nil
+                    }
+                }
                 .onChange(of: selectedTab) { _, newTab in
                     if newTab == 6 {
                         WatchConstellationStore.shared.onViewAppear()

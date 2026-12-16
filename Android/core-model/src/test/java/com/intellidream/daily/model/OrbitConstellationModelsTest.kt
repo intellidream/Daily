@@ -235,15 +235,35 @@ class OrbitConstellationModelsTest {
         )
         assertFalse(legacy.canAiOffload)
         assertFalse(legacy.canCameraShutter)
+        assertFalse(legacy.canTorch)
+        assertEquals(null, legacy.torchOn)
+        assertTrue(legacy.canNudge)
+        assertFalse(legacy.canShortcuts)
+        assertFalse(legacy.canWatchDirector)
 
-        val m4 = OrbitDeviceCapabilities(canAiOffload = true, canCameraShutter = true)
+        val m4 = OrbitDeviceCapabilities(
+            canAiOffload = true,
+            canCameraShutter = true,
+            canTorch = true,
+            torchOn = true,
+            canNudge = true,
+            canShortcuts = true,
+            canWatchDirector = true
+        )
         val decoded = json.decodeFromString<OrbitDeviceCapabilities>(json.encodeToString(m4))
         assertTrue(decoded.canAiOffload)
         assertTrue(decoded.canCameraShutter)
+        assertTrue(decoded.canTorch)
+        assertEquals(true, decoded.torchOn)
+        assertTrue(decoded.canNudge)
+        assertTrue(decoded.canShortcuts)
+        assertTrue(decoded.canWatchDirector)
 
         assertEquals("ai_offload_request", OrbitRemoteAction.AI_OFFLOAD_REQUEST.wireValue)
         assertEquals("ai_offload_result", OrbitRemoteAction.AI_OFFLOAD_RESULT.wireValue)
         assertEquals("camera_shutter", OrbitRemoteAction.CAMERA_SHUTTER.wireValue)
+        assertEquals("torch_toggle", OrbitRemoteAction.TORCH_TOGGLE.wireValue)
+        assertEquals("haptic_nudge", OrbitRemoteAction.HAPTIC_NUDGE.wireValue)
 
         val t1 = OrbitConstellationEngine.computeLanAuthToken("ABC-123-USER")
         val t2 = OrbitConstellationEngine.computeLanAuthToken("  abc-123-user ")

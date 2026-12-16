@@ -205,6 +205,11 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
     public var loreenVeilActive: Bool
     public var volumePct: Int?
     public var isMuted: Bool?
+    public var canTorch: Bool
+    public var torchOn: Bool?
+    public var canNudge: Bool
+    public var canShortcuts: Bool
+    public var canWatchDirector: Bool
 
     enum CodingKeys: String, CodingKey {
         case canBeam = "can_beam"
@@ -221,6 +226,11 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
         case loreenVeilActive = "loreen_veil_active"
         case volumePct = "volume_pct"
         case isMuted = "is_muted"
+        case canTorch = "can_torch"
+        case torchOn = "torch_on"
+        case canNudge = "can_nudge"
+        case canShortcuts = "can_shortcuts"
+        case canWatchDirector = "can_watch_director"
     }
 
     public init(
@@ -237,7 +247,12 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
         canCameraShutter: Bool = false,
         loreenVeilActive: Bool = false,
         volumePct: Int? = nil,
-        isMuted: Bool? = nil
+        isMuted: Bool? = nil,
+        canTorch: Bool = false,
+        torchOn: Bool? = nil,
+        canNudge: Bool = true,
+        canShortcuts: Bool = false,
+        canWatchDirector: Bool = false
     ) {
         self.canBeam = canBeam
         self.canClipboard = canClipboard
@@ -253,6 +268,11 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
         self.loreenVeilActive = loreenVeilActive
         self.volumePct = volumePct
         self.isMuted = isMuted
+        self.canTorch = canTorch
+        self.torchOn = torchOn
+        self.canNudge = canNudge
+        self.canShortcuts = canShortcuts
+        self.canWatchDirector = canWatchDirector
     }
 
     public init(from decoder: Decoder) throws {
@@ -277,6 +297,11 @@ public struct OrbitDeviceCapabilities: Codable, Hashable, Sendable {
             volumePct = nil
         }
         isMuted = try? c.decodeIfPresent(Bool.self, forKey: .isMuted)
+        canTorch = try c.decodeIfPresent(Bool.self, forKey: .canTorch) ?? false
+        torchOn = try? c.decodeIfPresent(Bool.self, forKey: .torchOn)
+        canNudge = try c.decodeIfPresent(Bool.self, forKey: .canNudge) ?? true
+        canShortcuts = try c.decodeIfPresent(Bool.self, forKey: .canShortcuts) ?? false
+        canWatchDirector = try c.decodeIfPresent(Bool.self, forKey: .canWatchDirector) ?? false
     }
 }
 
@@ -582,6 +607,8 @@ public enum OrbitRemoteAction: String, Codable, Sendable {
     case aiOffloadRequest = "ai_offload_request"
     case aiOffloadResult = "ai_offload_result"
     case cameraShutter = "camera_shutter"
+    case torchToggle = "torch_toggle"
+    case hapticNudge = "haptic_nudge"
 }
 
 public struct OrbitRemoteCommand: Codable, Hashable, Sendable {

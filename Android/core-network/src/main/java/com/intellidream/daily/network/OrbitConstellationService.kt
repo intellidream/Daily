@@ -99,7 +99,10 @@ class OrbitConstellationService(
         canMedia = true,
         canSlides = false,
         canAiOffload = false,
-        canCameraShutter = true
+        canCameraShutter = true,
+        canTorch = true,
+        canNudge = true,
+        canShortcuts = false
     )
 
     private var localState: OrbitActivityState = OrbitActivityState.ACTIVE
@@ -110,6 +113,7 @@ class OrbitConstellationService(
     private var localLoreenVeil: Boolean = false
     private var localVolumePct: Int? = null
     private var localIsMuted: Boolean? = null
+    private var localTorchOn: Boolean? = null
     private var localLastInteractionMs: Long = System.currentTimeMillis()
 
     private val _devices = MutableStateFlow<List<OrbitConstellationDevice>>(emptyList())
@@ -172,6 +176,9 @@ class OrbitConstellationService(
     var onVolumeCommand: ((level: Int?, delta: Int?, muted: String?) -> Pair<Boolean, String>)? = null
     var onReadVolumeState: (() -> Pair<Int?, Boolean?>)? = null
     var onMediaCommand: ((op: String) -> Pair<Boolean, String>)? = null
+    var onTorchCommand: ((mode: String) -> Triple<Boolean, Boolean, String>)? = null
+    var onReadTorchState: (() -> Boolean?)? = null
+    var onHapticNudgeCommand: ((sourceName: String, label: String) -> Unit)? = null
 
     private var realtimeChannel: RealtimeChannel? = null
     private var dropsChannel: RealtimeChannel? = null
@@ -324,6 +331,7 @@ class OrbitConstellationService(
         loreenVeil: Boolean? = null,
         volumePct: Int? = null,
         isMuted: Boolean? = null,
+        torchOn: Boolean? = null,
         interactionOccurred: Boolean = false
     ) {
         if (state != null) localState = state
@@ -338,6 +346,7 @@ class OrbitConstellationService(
         if (loreenVeil != null) localLoreenVeil = loreenVeil
         if (volumePct != null) localVolumePct = volumePct.coerceIn(0, 100)
         if (isMuted != null) localIsMuted = isMuted
+        if (torchOn != null) localTorchOn = torchOn
         if (interactionOccurred) localLastInteractionMs = System.currentTimeMillis()
 
         val payload = buildPresencePayload()
@@ -705,6 +714,56 @@ class OrbitConstellationService(
         sendBroadcastCommand(cmd)
     }
 
+    suspend fun sendTorchToggle(mode: String = "toggle", targetDeviceKey: String) {
+        val cmd = OrbitRemoteCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = targetDeviceKey,
+            action = OrbitRemoteAction.TORCH_TOGGLE,
+            payload = mapOf("mode" to mode),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 10_000L
+        )
+        reportLocalNotice("Torch → ${targetName(targetDeviceKey)}")
+        if (!_isConnected.value) start()
+        sendBroadcastCommand(cmd)
+    }
+
+    suspend fun sendHapticNudge(label: String = "Ping", targetDeviceKey: String) {
+        val cmd = OrbitRemoteCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = targetDeviceKey,
+            action = OrbitRemoteAction.HAPTIC_NUDGE,
+            payload = mapOf("label" to label),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 10_000L
+        )
+        reportLocalNotice("Nudge → ${targetName(targetDeviceKey)}")
+        if (!_isConnected.value) start()
+        sendBroadcastCommand(cmd)
+    }
+
+    suspend fun sendShortcutRun(name: String, targetDeviceKey: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        val cmd = OrbitRemoteCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = targetDeviceKey,
+            action = OrbitRemoteAction.SHORTCUT_RUN,
+            payload = mapOf("name" to trimmed),
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 15_000L
+        )
+        reportLocalNotice("Shortcut \"$trimmed\" → ${targetName(targetDeviceKey)}")
+        if (!_isConnected.value) start()
+        sendBroadcastCommand(cmd)
+    }
+
     fun clearPendingCameraRequest() {
         _pendingCameraRequest.value = null
     }
@@ -777,13 +836,14 @@ class OrbitConstellationService(
             capabilities = localCapabilities.copy(
                 loreenVeilActive = localLoreenVeil,
                 volumePct = localVolumePct,
-                isMuted = localIsMuted
+                isMuted = localIsMuted,
+                torchOn = localTorchOn
             )
         )
     }
 
     private fun presenceSignature(payload: OrbitPresencePayload): String {
-        return "${payload.state.wireValue}|${payload.batteryPct ?: -1}|${payload.batteryState.wireValue}|${payload.activeModule ?: ""}|${payload.handoff?.url ?: ""}|${payload.handoff?.title ?: ""}|${payload.loreenVeil}|${localVolumePct ?: -1}|${localIsMuted}"
+        return "${payload.state.wireValue}|${payload.batteryPct ?: -1}|${payload.batteryState.wireValue}|${payload.activeModule ?: ""}|${payload.handoff?.url ?: ""}|${payload.handoff?.title ?: ""}|${payload.loreenVeil}|${localVolumePct ?: -1}|${localIsMuted}|${localTorchOn}"
     }
 
     private suspend fun publishPresenceNow() {
@@ -936,6 +996,27 @@ class OrbitConstellationService(
                 sendAck(cmd, true, "Camera triggered ($op)")
             }
 
+            OrbitRemoteAction.TORCH_TOGGLE -> {
+                val mode = cmd.payload["mode"] ?: "toggle"
+                val handler = onTorchCommand
+                if (handler != null) {
+                    val (ok, torchIsOn, msg) = handler(mode)
+                    localTorchOn = torchIsOn
+                    publishPresenceNow()
+                    activeUserId?.let { upsertLocalDeviceRecord(it, force = false) }
+                    sendAck(cmd, ok, msg)
+                } else {
+                    sendAck(cmd, false, "Torch unavailable on $localDisplayName")
+                }
+            }
+
+            OrbitRemoteAction.HAPTIC_NUDGE -> {
+                val label = cmd.payload["label"] ?: "Ping"
+                onHapticNudgeCommand?.invoke(cmd.sourceDeviceName, label)
+                reportLocalNotice("Nudge from ${cmd.sourceDeviceName}")
+                sendAck(cmd, true, "Nudged")
+            }
+
             else -> Unit
         }
     }
@@ -1009,7 +1090,7 @@ class OrbitConstellationService(
     )
 
     private suspend fun upsertLocalDeviceRecord(userId: String, force: Boolean) {
-        val sig = "${localState.wireValue}-${localBatteryPct ?: -1}-${localBatteryState.wireValue}-$localActiveModule-$localLoreenVeil-${localVolumePct ?: -1}-$localIsMuted"
+        val sig = "${localState.wireValue}-${localBatteryPct ?: -1}-${localBatteryState.wireValue}-$localActiveModule-$localLoreenVeil-${localVolumePct ?: -1}-${localIsMuted}-${localTorchOn}"
         val now = System.currentTimeMillis()
         if (!force && (now - lastDbUpsertMs) < 240_000L && sig == lastDbSig) return
         lastDbUpsertMs = now
@@ -1027,7 +1108,8 @@ class OrbitConstellationService(
             capabilities = localCapabilities.copy(
                 loreenVeilActive = localLoreenVeil,
                 volumePct = localVolumePct,
-                isMuted = localIsMuted
+                isMuted = localIsMuted,
+                torchOn = localTorchOn
             ),
             lastBatteryPct = localBatteryPct,
             lastBatteryState = localBatteryState.wireValue,

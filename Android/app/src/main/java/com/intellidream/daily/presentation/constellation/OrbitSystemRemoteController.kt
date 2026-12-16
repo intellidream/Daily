@@ -2,15 +2,64 @@ package com.intellidream.daily.presentation.constellation
 
 import android.content.ComponentName
 import android.content.Context
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.media.session.MediaSessionManager
 import android.os.Build
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.service.notification.NotificationListenerService
 import android.view.KeyEvent
 import com.intellidream.daily.model.OrbitConstellationEngine
 
 object OrbitSystemRemoteController {
+    @Volatile
+    private var torchEnabled: Boolean = false
+
+    fun readTorchOn(): Boolean = torchEnabled
+
+    fun handleTorch(context: Context, mode: String): Triple<Boolean, Boolean, String> {
+        val cm = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+            ?: return Triple(false, torchEnabled, "CameraManager unavailable")
+        return runCatching {
+            val cameraId = cm.cameraIdList.firstOrNull { id ->
+                val chars = cm.getCameraCharacteristics(id)
+                val hasFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                val facing = chars.get(CameraCharacteristics.LENS_FACING)
+                hasFlash && facing == CameraCharacteristics.LENS_FACING_BACK
+            } ?: cm.cameraIdList.firstOrNull { id ->
+                cm.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            }
+            if (cameraId == null) {
+                return@runCatching Triple(false, false, "Flashlight unavailable")
+            }
+            val next = when (mode.lowercase()) {
+                "on", "true" -> true
+                "off", "false" -> false
+                else -> !torchEnabled
+            }
+            cm.setTorchMode(cameraId, next)
+            torchEnabled = next
+            Triple(true, next, if (next) "Torch ON" else "Torch OFF")
+        }.getOrElse {
+            Triple(false, torchEnabled, "Torch error")
+        }
+    }
+
+    fun handleHapticNudge(context: Context) {
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+        vibrator?.vibrate(
+            VibrationEffect.createWaveform(longArrayOf(0L, 55L, 90L, 75L), intArrayOf(0, 160, 0, 220), -1)
+        )
+    }
 
     fun readCurrentVolumeAndMute(context: Context): Pair<Int?, Boolean?> {
         val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager

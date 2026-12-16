@@ -254,7 +254,10 @@ public final class OrbitPresenceMonitor {
                 canLock: false,
                 canFindRing: true,
                 canMedia: false,
-                canSlides: false
+                canSlides: false,
+                canTorch: false,
+                canNudge: true,
+                canShortcuts: true
             )
         )
 
@@ -271,6 +274,19 @@ public final class OrbitPresenceMonitor {
             }
             let opened = NSWorkspace.shared.open(url)
             return (opened, opened ? "Running \(name)" : "Failed to open Shortcuts")
+        }
+        OrbitConstellationService.shared.onHapticNudgeCommand = { sourceName, label in
+            NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+            let content = UNMutableNotificationContent()
+            content.title = "Orbit Nudge · \(sourceName)"
+            content.body = label
+            content.sound = nil
+            let req = UNNotificationRequest(
+                identifier: "orbit-nudge-\(UUID().uuidString.lowercased())",
+                content: content,
+                trigger: nil
+            )
+            UNUserNotificationCenter.current().add(req)
         }
 
         let wsCenter = NSWorkspace.shared.notificationCenter

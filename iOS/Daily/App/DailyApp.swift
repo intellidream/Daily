@@ -122,11 +122,13 @@ struct DailyApp: App {
         WidgetDarwinMutationListener.shared.startListening()
         IOSPresenceMonitor.shared.configureIfNeeded()
         
-        // Eagerly initiate HealthKit authorization and lightweight custom script version check on launch
+        // Eagerly initiate HealthKit authorization, custom scripts, and Constellation mesh in parallel
+        Task {
+            await OrbitConstellationService.shared.start()
+        }
         Task {
             _ = await HealthKitManager.shared.ensureAuthorized()
             await LoreenCustomScriptStore.shared.syncIfNeeded()
-            await OrbitConstellationService.shared.start()
         }
     }
     
