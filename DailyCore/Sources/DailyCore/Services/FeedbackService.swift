@@ -469,6 +469,29 @@ public final class FeedbackService: ObservableObject {
         return res.item
     }
 
+    public func retriageFeedback(feedbackId: String) async throws -> (item: AdminFeedbackDetailItem?, aiEngine: String, error: String?) {
+        struct RetriageWrapper: Codable {
+            let ok: Bool
+            let aiEngine: String
+            let model: String?
+            let item: AdminFeedbackDetailItem?
+            let error: String?
+
+            enum CodingKeys: String, CodingKey {
+                case ok
+                case aiEngine = "ai_engine"
+                case model
+                case item
+                case error
+            }
+        }
+        let res: RetriageWrapper = try await invokeEdgeFunction(
+            name: "feedback-admin",
+            payload: ["action": "retriage", "feedback_id": feedbackId]
+        )
+        return (res.item, res.aiEngine, res.error)
+    }
+
     public func promoteToProposal(
         feedbackId: String,
         title: String,

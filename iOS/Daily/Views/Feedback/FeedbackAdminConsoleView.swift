@@ -116,10 +116,11 @@ public struct FeedbackAdminConsoleView: View {
                         Circle()
                             .fill(feedbackService.isGeminiConfigured ? ThemeColors.success : ThemeColors.warning)
                             .frame(width: 7, height: 7)
-                        Text(feedbackService.isGeminiConfigured ? "Gemini 2.5 Flash Active" : "Deterministic AI")
+                        Text(feedbackService.isGeminiConfigured ? "Gemini 3.5 Active" : "Deterministic AI")
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundColor(feedbackService.isGeminiConfigured ? ThemeColors.success : ThemeColors.warning)
                             .lineLimit(1)
+                            .fixedSize()
                     }
 
                     Spacer()
@@ -389,6 +390,7 @@ private struct IOSFeedbackAdminDetailView: View {
     @State private var editAdminNotes: String = ""
     @State private var editPublicReply: String = ""
     @State private var statusMsg: String? = nil
+    @State private var isRetriaging: Bool = false
     @State private var audioPlayer: AVAudioPlayer? = nil
     @State private var playingId: String? = nil
     @State private var showPromoteSheet = false
@@ -423,13 +425,58 @@ private struct IOSFeedbackAdminDetailView: View {
                                     .font(.system(size: 13.5))
                                     .foregroundColor(.white.opacity(0.9))
                                     .textSelection(.enabled)
-                                if let summary = item.aiSummary, !summary.isEmpty {
-                                    Text("AI: \(summary)")
-                                        .font(.system(size: 12))
-                                        .foregroundColor(ThemeColors.fgMutedDark)
-                                        .padding(8)
-                                        .background(ThemeColors.accentCyan.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack {
+                                        Text("AI Triage (\(item.aiSentiment ?? "neutral"))")
+                                            .font(.system(size: 11, weight: .bold))
+                                            .foregroundColor(ThemeColors.accentCyan)
+                                        Spacer()
+                                        Button {
+                                            Task {
+                                                isRetriaging = true
+                                                defer { isRetriaging = false }
+                                                do {
+                                                    let res = try await FeedbackService.shared.retriageFeedback(feedbackId: item.id)
+                                                    if let updated = res.item {
+                                                        detail = updated
+                                                        statusMsg = "Re-analyzed with \(res.aiEngine == "gemini" ? "Gemini 3.5" : "Deterministic AI")."
+                                                        onChanged()
+                                                    } else {
+                                                        statusMsg = res.error ?? "Gemini did not return an updated summary."
+                                                    }
+                                                } catch {
+                                                    statusMsg = "Re-analyze failed: \(error.localizedDescription)"
+                                                }
+                                            }
+                                        } label: {
+                                            HStack(spacing: 4) {
+                                                if isRetriaging {
+                                                    ProgressView().scaleEffect(0.6).tint(ThemeColors.accentCyan)
+                                                } else {
+                                                    Image(systemName: "sparkles")
+                                                }
+                                                Text(isRetriaging ? "Analyzing..." : "Re-analyze")
+                                                    .lineLimit(1)
+                                            }
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundColor(ThemeColors.accentCyan)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .disabled(isRetriaging)
+                                    }
+                                    if let summary = item.aiSummary, !summary.isEmpty {
+                                        Text(summary)
+                                            .font(.system(size: 12))
+                                            .foregroundColor(ThemeColors.fgMutedDark)
+                                    } else {
+                                        Text("No AI summary generated yet.")
+                                            .font(.system(size: 12))
+                                            .foregroundColor(ThemeColors.fgMutedDark)
+                                    }
                                 }
+                                .padding(8)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(ThemeColors.accentCyan.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
                             }
                         }
 

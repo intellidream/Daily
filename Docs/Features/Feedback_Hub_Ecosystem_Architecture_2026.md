@@ -28,7 +28,7 @@ The **DayOne Feedback Hub** provides unified, privacy-first bug reporting, voice
    - Validates authenticated JWT session and enforces hourly rate limit (`10/hour`).
    - Sanitizes accidental PII inside `diagnostics_json`.
    - Mints short-lived Signed Upload URLs directly to private Storage so large binary payloads bypass Edge Function memory/egress.
-   - Runs **Gemini 2.5 Flash** auto-triage when server secret `GEMINI_API_KEY` is configured and `ai_consent = true`, automatically falling back to deterministic local classification/summarization when `GEMINI_API_KEY` is unset or AI consent is disabled.
+   - Runs **Gemini 3.5 Flash Lite** auto-triage when server secret `GEMINI_API_KEY` is configured and `ai_consent = true`, automatically falling back to deterministic local classification/summarization when `GEMINI_API_KEY` is unset or AI consent is disabled.
 2. **`feedback-admin`**:
    - Verifies `app_admins` membership before handling inbox listing, detail inspection, lazy Signed Media URL generation, status/severity/reply triage, promotion to `feedback_proposals` (respecting `allow_public_promotion` or explicit manual sanitization override), proposal status management, `sweep_expired_media`, and `ai_digest` executive clustering.
 3. **`feedback-gdpr-delete`**:

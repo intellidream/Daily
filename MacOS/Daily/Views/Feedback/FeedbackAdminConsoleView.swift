@@ -5,7 +5,7 @@ import DailyCore
 
 private enum AdminConsoleTab: String, CaseIterable, Identifiable {
     case inbox = "Inbox"
-    case proposals = "Public Proposals"
+    case proposals = "Proposals"
     var id: String { rawValue }
 }
 
@@ -33,6 +33,7 @@ public struct FeedbackAdminConsoleView: View {
     @State private var editAdminNotes: String = ""
     @State private var editPublicReply: String = ""
     @State private var isSavingTriage: Bool = false
+    @State private var isRetriaging: Bool = false
     @State private var statusToast: String? = nil
 
     // Modals & Audio player
@@ -106,158 +107,186 @@ public struct FeedbackAdminConsoleView: View {
     // MARK: - Top Toolbar
 
     private var topToolbar: some View {
-        HStack(spacing: 10) {
+        VStack(spacing: 10) {
             HStack(spacing: 10) {
-                Image(systemName: "tray.2.fill")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundColor(ThemeColors.accentCyan)
-                VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Image(systemName: "tray.2.fill")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundColor(ThemeColors.accentCyan)
                     Text("Feedback Hub · Admin")
                         .font(.system(size: 15, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
-                    HStack(spacing: 6) {
-                        toolbarKpiBadge("\(feedbackService.adminNewCount) new", color: ThemeColors.accentCyan)
-                        toolbarKpiBadge("\(feedbackService.adminCriticalCount) crit", color: .red)
-                        toolbarKpiBadge("\(feedbackService.adminTotalCount) total", color: .white.opacity(0.85))
-                        Text(feedbackService.isGeminiConfigured ? "Gemini 2.5 Flash" : "Deterministic AI")
+                        .lineLimit(1)
+                        .fixedSize()
+                    HStack(spacing: 4) {
+                        Image(systemName: feedbackService.isGeminiConfigured ? "sparkles" : "cpu")
                             .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(feedbackService.isGeminiConfigured ? ThemeColors.success : ThemeColors.warning)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background((feedbackService.isGeminiConfigured ? ThemeColors.success : ThemeColors.warning).opacity(0.14), in: Capsule())
+                        Text(feedbackService.isGeminiConfigured ? "Gemini 3.5" : "Deterministic")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                    .foregroundColor(feedbackService.isGeminiConfigured ? ThemeColors.success : ThemeColors.warning)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background((feedbackService.isGeminiConfigured ? ThemeColors.success : ThemeColors.warning).opacity(0.14), in: Capsule())
+                    .help(feedbackService.isGeminiConfigured ? "Gemini 3.5 Flash Lite Active" : "Deterministic fallback (GEMINI_API_KEY not configured)")
+                }
+
+                Spacer()
+
+                Picker("", selection: $activeTab) {
+                    ForEach(AdminConsoleTab.allCases) { tab in
+                        Text(tab.rawValue).tag(tab)
                     }
                 }
-            }
-
-            Picker("", selection: $activeTab) {
-                ForEach(AdminConsoleTab.allCases) { tab in
-                    Text(tab.rawValue).tag(tab)
-                }
-            }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .frame(width: 230)
-            .onChange(of: activeTab) { _, newTab in
-                if newTab == .proposals {
-                    Task { await feedbackService.fetchProposals(forceRefresh: true) }
-                }
-            }
-
-            Spacer()
-
-            if feedbackService.canUseBiometrics {
-                Toggle(isOn: Binding(
-                    get: { isTouchIdOn },
-                    set: { newVal in
-                        Task {
-                            let ok = await feedbackService.setRequireBiometrics(newVal)
-                            isTouchIdOn = ok ? newVal : feedbackService.requireAdminBiometrics
-                        }
-                    }
-                )) {
-                    Label(feedbackService.biometryTypeString, systemImage: "touchid")
-                        .font(.system(size: 11.5, weight: .medium))
-                }
-                .toggleStyle(.checkbox)
-            }
-
-            Button {
-                showDigestSheet = true
-                Task { await feedbackService.generateAIDigest() }
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "sparkles")
-                    Text("AI Digest")
-                        .lineLimit(1)
-                }
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.white)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.white.opacity(0.08))
-                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
-                )
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                Task {
-                    do {
-                        let res = try await feedbackService.sweepExpiredMedia()
-                        statusToast = "Swept \(res.purgedAttachments) expired attachment(s), removed \(res.removedObjects) object(s)."
-                    } catch {
-                        statusToast = "Sweep failed: \(error.localizedDescription)"
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(width: 184)
+                .onChange(of: activeTab) { _, newTab in
+                    if newTab == .proposals {
+                        Task { await feedbackService.fetchProposals(forceRefresh: true) }
                     }
                 }
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "trash.slash")
-                    Text("Sweep Media")
-                        .lineLimit(1)
-                }
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.white)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.white.opacity(0.08))
-                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
-                )
-            }
-            .buttonStyle(.plain)
 
-            Button {
-                Task { await refreshInbox() }
-            } label: {
-                Image(systemName: "arrow.clockwise")
+                Button {
+                    showDigestSheet = true
+                    Task { await feedbackService.generateAIDigest() }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "sparkles")
+                        Text("AI Digest")
+                            .lineLimit(1)
+                    }
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(ThemeColors.accentCyan)
-                    .padding(7)
+                    .foregroundColor(.white)
+                    .fixedSize()
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
                     .background(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .fill(Color.white.opacity(0.08))
                             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
                     )
-            }
-            .buttonStyle(.plain)
+                }
+                .buttonStyle(.plain)
 
-            Button {
-                feedbackService.lockAdmin()
-                dismiss()
-            } label: {
-                Text("Done")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
+                Button {
+                    Task { await refreshInbox() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(ThemeColors.accentCyan)
+                        .padding(7)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.white.opacity(0.08))
+                                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                        )
+                }
+                .buttonStyle(.plain)
+                .help("Refresh Inbox")
+
+                Button {
+                    feedbackService.lockAdmin()
+                    dismiss()
+                } label: {
+                    Text("Done")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [ThemeColors.accentCyan, ThemeColors.accentBlue],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+
+            HStack(spacing: 8) {
+                toolbarKpiBadge(icon: "tray.fill", text: "\(feedbackService.adminNewCount) New", color: ThemeColors.accentCyan)
+                toolbarKpiBadge(icon: "exclamationmark.triangle.fill", text: "\(feedbackService.adminCriticalCount) Crit", color: .red)
+                toolbarKpiBadge(icon: "tray.2", text: "\(feedbackService.adminTotalCount) Total", color: .white.opacity(0.88))
+
+                Spacer()
+
+                if feedbackService.canUseBiometrics {
+                    Toggle(isOn: Binding(
+                        get: { isTouchIdOn },
+                        set: { newVal in
+                            Task {
+                                let ok = await feedbackService.setRequireBiometrics(newVal)
+                                isTouchIdOn = ok ? newVal : feedbackService.requireAdminBiometrics
+                            }
+                        }
+                    )) {
+                        Label(feedbackService.biometryTypeString, systemImage: "touchid")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                    .toggleStyle(.checkbox)
+                }
+
+                Button {
+                    Task {
+                        do {
+                            let res = try await feedbackService.sweepExpiredMedia()
+                            statusToast = "Swept \(res.purgedAttachments) expired attachment(s), removed \(res.removedObjects) object(s)."
+                        } catch {
+                            statusToast = "Sweep failed: \(error.localizedDescription)"
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "trash.slash")
+                        Text("Sweep Media")
+                            .lineLimit(1)
+                    }
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundColor(ThemeColors.fgMutedDark)
+                    .fixedSize()
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
                     .background(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [ThemeColors.accentCyan, ThemeColors.accentBlue],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
+                            .fill(Color.white.opacity(0.06))
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
                     )
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
         .padding(.horizontal, 18)
-        .padding(.vertical, 12)
+        .padding(.vertical, 10)
     }
 
-    private func toolbarKpiBadge(_ text: String, color: Color) -> some View {
-        Text(text)
-            .font(.system(size: 10, weight: .bold, design: .monospaced))
-            .foregroundColor(color)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(Color.white.opacity(0.07), in: Capsule())
+    private func toolbarKpiBadge(icon: String, text: String, color: Color) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon)
+                .font(.system(size: 10, weight: .bold))
+            Text(text)
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .foregroundColor(color)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .background(
+            Capsule()
+                .fill(color.opacity(0.10))
+                .overlay(Capsule().strokeBorder(color.opacity(0.24), lineWidth: 1))
+        )
     }
 
     // MARK: - Split View (Inbox + Detail)
@@ -450,31 +479,58 @@ public struct FeedbackAdminConsoleView: View {
                                 .foregroundColor(.white.opacity(0.92))
                                 .textSelection(.enabled)
 
-                            if let summary = item.aiSummary, !summary.isEmpty {
-                                VStack(alignment: .leading, spacing: 4) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
                                     Text("AI Triage Summary (\(item.aiSentiment ?? "neutral"))")
                                         .font(.system(size: 11, weight: .bold))
                                         .foregroundColor(ThemeColors.accentCyan)
+                                    Spacer()
+                                    Button {
+                                        Task { await retriage(itemId: item.id) }
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            if isRetriaging {
+                                                ProgressView().scaleEffect(0.55)
+                                            } else {
+                                                Image(systemName: "sparkles")
+                                            }
+                                            Text(isRetriaging ? "Analyzing..." : "Re-analyze AI")
+                                                .lineLimit(1)
+                                        }
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .foregroundColor(ThemeColors.accentCyan)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(ThemeColors.accentCyan.opacity(0.14), in: Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .disabled(isRetriaging)
+                                }
+                                if let summary = item.aiSummary, !summary.isEmpty {
                                     Text(summary)
                                         .font(.system(size: 12))
                                         .foregroundColor(.white.opacity(0.85))
-                                    if let tags = item.aiTags, !tags.isEmpty {
-                                        HStack(spacing: 6) {
-                                            ForEach(tags, id: \.self) { tag in
-                                                Text("#\(tag)")
-                                                    .font(.system(size: 10.5, design: .monospaced))
-                                                    .foregroundColor(ThemeColors.accentCyan)
-                                                    .padding(.horizontal, 6)
-                                                    .padding(.vertical, 2)
-                                                    .background(ThemeColors.accentCyan.opacity(0.12), in: Capsule())
-                                            }
+                                } else {
+                                    Text("No AI triage summary yet.")
+                                        .font(.system(size: 12))
+                                        .foregroundColor(ThemeColors.fgMutedDark)
+                                }
+                                if let tags = item.aiTags, !tags.isEmpty {
+                                    HStack(spacing: 6) {
+                                        ForEach(tags, id: \.self) { tag in
+                                            Text("#\(tag)")
+                                                .font(.system(size: 10.5, design: .monospaced))
+                                                .foregroundColor(ThemeColors.accentCyan)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(ThemeColors.accentCyan.opacity(0.12), in: Capsule())
                                         }
                                     }
                                 }
-                                .padding(10)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(ThemeColors.accentCyan.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
                             }
+                            .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(ThemeColors.accentCyan.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
                         }
                     }
 
@@ -814,6 +870,25 @@ public struct FeedbackAdminConsoleView: View {
             await refreshInbox()
         } catch {
             statusToast = "Save failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func retriage(itemId: String) async {
+        isRetriaging = true
+        defer { isRetriaging = false }
+        do {
+            let res = try await feedbackService.retriageFeedback(feedbackId: itemId)
+            if let updated = res.item {
+                detail = updated
+                statusToast = res.aiEngine == "gemini"
+                    ? "AI triage updated via Gemini 3.5."
+                    : "Retriaged with deterministic fallback."
+                await refreshInbox()
+            } else {
+                statusToast = res.error ?? "Gemini call returned no structured output."
+            }
+        } catch {
+            statusToast = "AI re-analyze failed: \(error.localizedDescription)"
         }
     }
 

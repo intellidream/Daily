@@ -206,7 +206,7 @@ async function runGeminiTriage(
   body: string
 ): Promise<TriageResult | null> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5500);
+  const timer = setTimeout(() => controller.abort(), 9000);
 
   try {
     const prompt = `You are a product triage assistant for the DayOne personal ecosystem app.
@@ -222,7 +222,7 @@ Input:
 Return strictly a JSON object with keys:
 {
   "title": "concise English or original-language title <= 85 chars",
-  "summary": "1-2 sentence concise summary <= 240 chars",
+  "summary": "1-2 sentence synthesized engineering triage summary <= 240 chars (paraphrase root issue and user impact; do NOT copy the user's text verbatim)",
   "tags": ["up to 5 lowercase kebab-case tags"],
   "sentiment": "positive" | "neutral" | "frustrated",
   "suggested_module": "one of dashboard,health,habits,finances,tagdos,prism,cosmos,news,weather,constellation,settings,watch,other",
@@ -245,7 +245,7 @@ Return strictly a JSON object with keys:
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: {
             temperature: 0.2,
-            maxOutputTokens: 400,
+            maxOutputTokens: 1024,
             responseMimeType: 'application/json'
           }
         })

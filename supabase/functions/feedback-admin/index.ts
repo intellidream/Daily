@@ -163,7 +163,7 @@ function buildDeterministicDigest(items: OpenFeedbackForDigest[]) {
 
 async function runGeminiDigest(geminiKey: string, items: OpenFeedbackForDigest[]) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 9000);
+  const timer = setTimeout(() => controller.abort(), 12000);
 
   try {
     const compactItems = items.slice(0, 40).map((it) => ({
@@ -214,7 +214,7 @@ Return strictly a single JSON object:
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: {
             temperature: 0.25,
-            maxOutputTokens: 1200,
+            maxOutputTokens: 2048,
             responseMimeType: 'application/json'
           }
         })
@@ -593,6 +593,135 @@ Deno.serve(async (req: Request) => {
         const { error } = await supabase.from('feedback_proposals').delete().eq('id', body.proposal_id);
         if (error) return jsonResponse({ error: error.message }, 500);
         return jsonResponse({ ok: true });
+      }
+    }
+
+    if (action === 'retriage') {
+      if (!body.feedback_id) return jsonResponse({ error: 'feedback_id is required' }, 400);
+      if (!geminiConfigured) {
+        return jsonResponse({
+          ok: false,
+          ai_engine: 'deterministic',
+          error: 'GEMINI_API_KEY is not configured in Supabase Secrets'
+        });
+      }
+
+      const { data: row, error: rowErr } = await supabase
+        .from('feedback_items')
+        .select('id, kind, module, platform, title, body')
+        .eq('id', body.feedback_id)
+        .single();
+      if (rowErr || !row) {
+        return jsonResponse({ error: rowErr?.message || 'Feedback item not found' }, 404);
+      }
+
+      // @ts-ignore: Deno runtime
+      const model = Deno.env.get('GEMINI_MODEL')?.trim() || 'gemini-3.5-flash-lite';
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 10000);
+
+      try {
+        const prompt = `You are a product triage assistant for the DayOne personal ecosystem app.
+Analyze this anonymized user feedback (never invent details; output strict JSON only).
+
+Input:
+- Kind: ${row.kind}
+- Reported Module: ${row.module}
+- Platform: ${row.platform}
+- User Title: ${row.title || '(none)'}
+- Feedback Text: ${String(row.body || '').slice(0, 3500)}
+
+Return strictly a JSON object with keys:
+{
+  "title": "concise English or original-language title <= 85 chars",
+  "summary": "1-2 sentence synthesized engineering triage summary <= 240 chars (paraphrase root issue and user impact; do NOT copy the user's text verbatim)",
+  "tags": ["up to 5 lowercase kebab-case tags"],
+  "sentiment": "positive" | "neutral" | "frustrated",
+  "suggested_module": "one of dashboard,health,habits,finances,tagdos,prism,cosmos,news,weather,constellation,settings,watch,other",
+  "suggested_severity": "low" | "medium" | "high" | "critical",
+  "cluster_key": "short kebab-case theme key like sleep-hypnogram-sync or quick-capture-ux"
+}`;
+
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': geminiKey
+            },
+            signal: controller.signal,
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: {
+                temperature: 0.2,
+                maxOutputTokens: 1024,
+                responseMimeType: 'application/json'
+              }
+            })
+          }
+        );
+
+        if (!res.ok) {
+          return jsonResponse({
+            ok: false,
+            ai_engine: 'deterministic',
+            error: `Gemini API HTTP ${res.status} (check key/quota)`
+          });
+        }
+
+        const json = await res.json();
+        const parts: Array<{ text?: string; thought?: boolean }> = json?.candidates?.[0]?.content?.parts || [];
+        const rawText: string =
+          parts.find((p) => typeof p?.text === 'string' && !p?.thought)?.text ||
+          parts?.[0]?.text ||
+          '';
+        if (!rawText) {
+          return jsonResponse({
+            ok: false,
+            ai_engine: 'deterministic',
+            error: 'Gemini call returned no structured output (check key/quota)'
+          });
+        }
+
+        const parsed = JSON.parse(rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim());
+        const allowedSentiments = new Set(['positive', 'neutral', 'frustrated']);
+        const allowedSeverities = new Set(['low', 'medium', 'high', 'critical']);
+
+        const patch = {
+          ai_summary: String(parsed.summary || '').trim().slice(0, 400),
+          ai_tags: Array.isArray(parsed.tags)
+            ? parsed.tags.map((t: unknown) => String(t).toLowerCase().trim()).filter(Boolean).slice(0, 5)
+            : [],
+          ai_sentiment: allowedSentiments.has(parsed.sentiment) ? parsed.sentiment : 'neutral',
+          ai_suggested_module: String(parsed.suggested_module || row.module).toLowerCase().trim().slice(0, 40),
+          ai_suggested_severity: allowedSeverities.has(parsed.suggested_severity) ? parsed.suggested_severity : 'medium',
+          ai_cluster_key: String(parsed.cluster_key || `${row.module}:${row.kind}`).toLowerCase().trim().slice(0, 64),
+          ai_processed_at: new Date().toISOString()
+        };
+
+        const { data: updated, error: updErr } = await supabase
+          .from('feedback_items')
+          .update(patch)
+          .eq('id', body.feedback_id)
+          .select('*')
+          .single();
+        if (updErr) return jsonResponse({ error: updErr.message }, 500);
+
+        return jsonResponse({
+          ok: true,
+          ai_engine: 'gemini',
+          model,
+          item: updated
+        });
+      } catch (e) {
+        return jsonResponse({
+          ok: false,
+          ai_engine: 'deterministic',
+          error: e instanceof Error ? e.message : 'Gemini retriage failed'
+        });
+      } finally {
+        clearTimeout(timer);
       }
     }
 
