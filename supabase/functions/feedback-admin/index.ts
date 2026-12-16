@@ -199,11 +199,16 @@ Return strictly a single JSON object:
   "top_actions": ["action 1", "action 2", "action 3"]
 }`;
 
+    // @ts-ignore: Deno runtime
+    const model = Deno.env.get('GEMINI_MODEL')?.trim() || 'gemini-3.5-flash-lite';
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': geminiKey
+        },
         signal: controller.signal,
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
@@ -218,7 +223,11 @@ Return strictly a single JSON object:
 
     if (!res.ok) return null;
     const json = await res.json();
-    const rawText: string = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const parts: Array<{ text?: string; thought?: boolean }> = json?.candidates?.[0]?.content?.parts || [];
+    const rawText: string =
+      parts.find((p) => typeof p?.text === 'string' && !p?.thought)?.text ||
+      parts?.[0]?.text ||
+      '';
     if (!rawText) return null;
     const parsed = JSON.parse(rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim());
 
@@ -227,7 +236,7 @@ Return strictly a single JSON object:
     const executiveSummary = String(parsed.executive_summary || 'AI digest generated.');
 
     const mdLines = [
-      '# DayOne Feedback Hub — AI Digest (Gemini 2.5 Flash)',
+      `# DayOne Feedback Hub — AI Digest (${model})`,
       `Generated: ${new Date().toISOString()}`,
       '',
       '## Executive Summary',

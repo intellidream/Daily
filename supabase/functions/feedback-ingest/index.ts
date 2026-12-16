@@ -4,7 +4,7 @@
 // - Enforces hourly rate limit (10/hour) via private.feedback_rate_limits
 // - Redacts any accidental PII in diagnostics_json
 // - Generates short-lived Signed Upload URLs for compressed images (<=512KB) & audio (<=60s)
-// - Runs Gemini 2.5 Flash auto-triage when GEMINI_API_KEY is configured and ai_consent=true,
+// - Runs Gemini auto-triage when GEMINI_API_KEY is configured and ai_consent=true,
 //   with deterministic local fallback otherwise.
 
 // @ts-ignore: Resolved via deno.json
@@ -230,11 +230,16 @@ Return strictly a JSON object with keys:
   "cluster_key": "short kebab-case theme key like sleep-hypnogram-sync or quick-capture-ux"
 }`;
 
+    // @ts-ignore: Deno runtime
+    const model = Deno.env.get('GEMINI_MODEL')?.trim() || 'gemini-3.5-flash-lite';
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': geminiKey
+        },
         signal: controller.signal,
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
@@ -249,7 +254,11 @@ Return strictly a JSON object with keys:
 
     if (!res.ok) return null;
     const json = await res.json();
-    const rawText: string = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const parts: Array<{ text?: string; thought?: boolean }> = json?.candidates?.[0]?.content?.parts || [];
+    const rawText: string =
+      parts.find((p) => typeof p?.text === 'string' && !p?.thought)?.text ||
+      parts?.[0]?.text ||
+      '';
     if (!rawText) return null;
 
     const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
