@@ -17,11 +17,13 @@ namespace Daily_WinUI.Views;
 public sealed partial class FeedbackSettingsPage : Page
 {
     private bool _suppressToggle;
+    private bool _isInitialized;
     private string _proposalFilter = "all";
 
     public FeedbackSettingsPage()
     {
         InitializeComponent();
+        _isInitialized = true;
         Unloaded += FeedbackSettingsPage_Unloaded;
     }
 
@@ -55,7 +57,7 @@ public sealed partial class FeedbackSettingsPage : Page
 
     private void QuickOrbToggle_Toggled(object sender, RoutedEventArgs e)
     {
-        if (_suppressToggle) return;
+        if (!_isInitialized || _suppressToggle) return;
         FeedbackService.Shared.SetShowQuickFeedbackButton(QuickOrbToggle.IsOn);
     }
 
@@ -73,6 +75,7 @@ public sealed partial class FeedbackSettingsPage : Page
 
     private void ProposalFilterCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (!_isInitialized || ProposalFilterCombo == null) return;
         if (ProposalFilterCombo.SelectedItem is ComboBoxItem item && item.Tag is string tag)
         {
             _proposalFilter = tag;
@@ -114,9 +117,13 @@ public sealed partial class FeedbackSettingsPage : Page
 
     private void RenderMyFeedback()
     {
+        if (MyFeedbackListPanel == null) return;
         MyFeedbackListPanel.Children.Clear();
-        var items = FeedbackService.Shared.MyFeedback;
-        MyFeedbackCountText.Text = items.Count == 1 ? "1 item" : $"{items.Count} items";
+        var items = FeedbackService.Shared.MyFeedback ?? new();
+        if (MyFeedbackCountText != null)
+        {
+            MyFeedbackCountText.Text = items.Count == 1 ? "1 item" : $"{items.Count} items";
+        }
 
         if (items.Count == 0)
         {
@@ -248,8 +255,9 @@ public sealed partial class FeedbackSettingsPage : Page
 
     private void RenderProposals()
     {
+        if (ProposalsListPanel == null) return;
         ProposalsListPanel.Children.Clear();
-        var filtered = FeedbackService.Shared.Proposals
+        var filtered = (FeedbackService.Shared.Proposals ?? new())
             .Where(p => _proposalFilter == "all" || string.Equals(p.Status, _proposalFilter, StringComparison.OrdinalIgnoreCase))
             .ToList();
 
