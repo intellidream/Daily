@@ -284,7 +284,7 @@ public final class PrismStore: ObservableObject {
     }
 
     @discardableResult
-    public func openNewTab(url: String = "", title: String? = nil, isPrivate: Bool = false) -> PrismTabState {
+    public func openNewTab(url: String = "", title: String? = nil, isPrivate: Bool = false, selectImmediately: Bool = true) -> PrismTabState {
         if tabs.count >= PrismTabState.maxOpenTabs {
             // Evict least-recently-used background tab cleanly
             if let oldestIdx = tabs
@@ -300,11 +300,15 @@ public final class PrismStore: ObservableObject {
             url: url,
             title: resolvedTitle,
             isPrivate: isPrivate,
-            isHibernated: false
+            isHibernated: !selectImmediately && !url.isEmpty
         )
         tabs.append(newTab)
-        activeTabId = newTab.id
-        enforceHibernationPolicy()
+        if selectImmediately {
+            activeTabId = newTab.id
+            enforceHibernationPolicy()
+        } else {
+            saveTabsLocally()
+        }
         return newTab
     }
 

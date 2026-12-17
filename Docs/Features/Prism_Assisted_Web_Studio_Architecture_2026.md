@@ -199,3 +199,20 @@
 ### E. Windows 11 (`WinUI 3`) Feature Parity
 - Upgraded `PrismDetailPage` from two shared `WebView2` controls to a pooled `Dictionary<string, WebView2>` inside `WebViewPoolGrid`, giving Windows instant zero-reload tab switching and configurable tab sleep.
 - Added right-click `"Open Link in New Prism Tab"` in `CoreWebView2.ContextMenuRequested`, per-tab right-click `MenuFlyout` (*Duplicate*, *Put to Sleep*, *Close*, *Close Other Tabs*), icon-only `DetectedRssButton` & `PrivateBadgePill`, Meta/Instagram/Threads/X/Microsoft OAuth popup detection & auto-reload on callback, and Floating/Docked Studio toggling.
+
+---
+
+## 10. Crash-Proof `Open in New Tab / Window` & Native Context Menu (`Save Image to Prism Vault`) on macOS
+
+### A. Root-Cause Fix for WebKit `createNewPage` Crash (`SIGABRT`)
+- Fixed `PrismWebEngineModel.webView(_:createWebViewWith:for:windowFeatures:)` on macOS so every newly created tab or OAuth popup `WKWebView` strictly reuses the exact `WKWebViewConfiguration` supplied by WebKit (`existingConfiguration`) rather than allocating a fresh `WKWebViewConfiguration()` (which triggered WebKit's `NSInternalInconsistencyException` crash on `Open Link in New Window` / `window.open`).
+- Guarded script message handler registration with `removeScriptMessageHandler(forName:)` and prevented script duplication when reusing inherited `WKUserContentController` instances.
+- Added `delegateCreatedTabIds` tracking so `syncWithActiveTab` binds KVO and UI metadata cleanly without calling a competing `loadURLString` during WebKit's popup navigation handoff.
+
+### B. Custom `PrismWKWebView` Context Menu & Background Tab Support (`macOS`)
+- Subclassed `WKWebView` as `PrismWKWebView` overriding `willOpenMenu(_:with:)` to strip external browser / external Downloads / Photos actions (`Open Link in New Window`, `Open Image in New Window`, `Download Image`, `Save Image to Downloads`, `Add Image to Photos`).
+- Replaced them with native Prism actions backed by capture-phase `document.elementsFromPoint(x, y)` DOM hit-testing (`__prismHitTestAtPoint` in `PrismWebScripts.swift`):
+  - **Open Link in New Tab** / **Open Link in Background Tab** (`selectImmediately: false` in `PrismStore.openNewTab`) / **Open Link in Prism Window** (`PrismWindowManager.openPopOutWindow(initialUrl:)`) / **Save Link to Prism Vault**
+  - **Save Image to Prism Vault** / **Open Image in New Tab**
+- Implemented authenticated in-page image capture (`PrismWebEngineModel.saveImageToVault`) supporting `data:image/`, `blob:` URLs, credentialed `fetch(..., { credentials: 'include' })`, `<canvas>` extraction, and `Referer`-authenticated `URLSession` fallback so protected images save cleanly into Prism Vault without external downloads.
+- Added download-mime/extension interception (`shouldPerformDownload` and `decidePolicyFor navigationResponse`) to route downloaded images directly into Prism Vault.

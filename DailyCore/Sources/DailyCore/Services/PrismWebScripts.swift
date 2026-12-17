@@ -135,6 +135,106 @@ public enum PrismWebScripts: Sendable {
         document.addEventListener('touchmove', function() { clearTimeout(touchImgTimer); }, { passive: true });
         document.addEventListener('touchend', function() { clearTimeout(touchImgTimer); }, { passive: true });
 
+        // Context-menu & right-click hit testing across transparent overlays (`elementsFromPoint`)
+        function prismExtractBgUrl(el) {
+            try {
+                var bg = window.getComputedStyle(el).backgroundImage || '';
+                if (!bg || bg === 'none') return null;
+                var start = bg.indexOf('url(');
+                if (start < 0) return null;
+                var rest = bg.slice(start + 4).trim();
+                var end = rest.indexOf(')');
+                if (end < 0) return null;
+                var raw = rest.slice(0, end).trim().replace(/^["']|["']$/g, '');
+                if (raw.indexOf('http') === 0 || raw.indexOf('data:image') === 0 || raw.indexOf('blob:') === 0) return raw;
+                return null;
+            } catch (e) { return null; }
+        }
+
+        function prismHitTestPoint(x, y) {
+            var res = { linkUrl: null, linkText: null, imageSrc: null, imageAlt: null, imageWidth: 0, imageHeight: 0 };
+            try {
+                var stack = document.elementsFromPoint ? document.elementsFromPoint(x, y) : [];
+                var firstEl = document.elementFromPoint ? document.elementFromPoint(x, y) : null;
+                if (firstEl && stack.indexOf(firstEl) < 0) stack.unshift(firstEl);
+                for (var i = 0; i < stack.length; i++) {
+                    var el = stack[i];
+                    if (!el) continue;
+                    if (!res.linkUrl) {
+                        var anchor = el.closest ? el.closest('a[href]') : null;
+                        if (anchor && anchor.href && anchor.href.indexOf('javascript:') !== 0) {
+                            res.linkUrl = anchor.href;
+                            res.linkText = (anchor.innerText || anchor.getAttribute('aria-label') || '').trim().slice(0, 140);
+                        }
+                    }
+                    if (!res.imageSrc) {
+                        var img = (el.tagName === 'IMG') ? el : (el.closest ? el.closest('img') : null);
+                        if (!img && el.querySelector) {
+                            var picImg = el.querySelector('img');
+                            if (picImg) {
+                                var r = picImg.getBoundingClientRect();
+                                if (r.width >= 32 && r.height >= 32 && x >= r.left - 8 && x <= r.right + 8 && y >= r.top - 8 && y <= r.bottom + 8) {
+                                    img = picImg;
+                                }
+                            }
+                        }
+                        if (img) {
+                            var candidateSrc = img.currentSrc || img.src || '';
+                            if (candidateSrc && ((img.naturalWidth || img.width || 0) >= 24 || candidateSrc.indexOf('data:image') === 0 || candidateSrc.indexOf('blob:') === 0)) {
+                                res.imageSrc = candidateSrc;
+                                res.imageAlt = img.alt || document.title || 'Image';
+                                res.imageWidth = img.naturalWidth || img.width || 0;
+                                res.imageHeight = img.naturalHeight || img.height || 0;
+                            }
+                        } else if (el.tagName === 'VIDEO' && el.poster) {
+                            res.imageSrc = el.poster;
+                            res.imageAlt = document.title || 'Video Poster';
+                        } else {
+                            var bgUrl = prismExtractBgUrl(el);
+                            if (bgUrl) {
+                                res.imageSrc = bgUrl;
+                                res.imageAlt = document.title || 'Image';
+                            }
+                        }
+                    }
+                    if (res.linkUrl && res.imageSrc) break;
+                }
+            } catch (e) {}
+            return res;
+        }
+
+        window.__prismHitTestAtPoint = function(x, y) {
+            return JSON.stringify(prismHitTestPoint(x, y));
+        };
+
+        document.addEventListener('mousedown', function(ev) {
+            if (ev.button === 2 || (ev.ctrlKey && ev.button === 0)) {
+                var hit = prismHitTestPoint(ev.clientX, ev.clientY);
+                if (hit.linkUrl || hit.imageSrc) {
+                    postToNative({
+                        type: 'contextHit',
+                        linkUrl: hit.linkUrl,
+                        linkText: hit.linkText,
+                        imageSrc: hit.imageSrc,
+                        imageAlt: hit.imageAlt
+                    });
+                }
+            }
+        }, true);
+
+        document.addEventListener('contextmenu', function(ev) {
+            var hit = prismHitTestPoint(ev.clientX, ev.clientY);
+            if (hit.linkUrl || hit.imageSrc) {
+                postToNative({
+                    type: 'contextHit',
+                    linkUrl: hit.linkUrl,
+                    linkText: hit.linkText,
+                    imageSrc: hit.imageSrc,
+                    imageAlt: hit.imageAlt
+                });
+            }
+        }, true);
+
         // Throttled scroll tracking for tab hibernation restoration
         var scrollTimer = null;
         window.addEventListener('scroll', function() {

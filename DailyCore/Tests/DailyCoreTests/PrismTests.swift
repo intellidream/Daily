@@ -96,6 +96,12 @@ final class PrismTests: XCTestCase {
         store.selectPreviousTab()
         XCTAssertEqual(store.activeTabId, beforePrevId)
 
+        // Background tab stays unselected and hibernated until clicked
+        let activeBeforeBg = store.activeTabId
+        let bgTab = store.openNewTab(url: "https://example.com/bg", title: "Background", selectImmediately: false)
+        XCTAssertEqual(store.activeTabId, activeBeforeBg)
+        XCTAssertEqual(store.tabs.first(where: { $0.id == bgTab.id })?.isHibernated, true)
+
         // Safety ceiling at maxOpenTabs (50)
         for i in 0..<45 {
             _ = store.openNewTab(url: "https://cap.example.com/\(i)", title: "Cap \(i)")

@@ -15,7 +15,10 @@ public final class PrismWindowManager: NSObject, ObservableObject, NSWindowDeleg
         super.init()
     }
 
-    public func openPopOutWindow() {
+    public func openPopOutWindow(initialUrl: String? = nil) {
+        if let initialUrl = initialUrl, !initialUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            _ = PrismStore.shared.openNewTab(url: initialUrl, isPrivate: false, selectImmediately: true)
+        }
         if let existing = popoutController?.window {
             existing.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
