@@ -870,61 +870,6 @@ public sealed class PrismService : IPrismService
         return clip;
     }
 
-    public PrismClip? FindActiveClipMatchingUrl(string? url)
-    {
-        if (string.IsNullOrWhiteSpace(url)) return null;
-        lock (_stateLock)
-        {
-            return _clips.FirstOrDefault(c => c.MatchesActiveUrl(url));
-        }
-    }
-
-    public async Task<PrismVaultToggleResult> ToggleSaveLinkClipAsync(
-        string url,
-        string title,
-        string? previewImageUrl = null,
-        string? folderId = null)
-    {
-        await EnsureLoadedAsync().ConfigureAwait(false);
-        var activeMatch = FindActiveClipMatchingUrl(url);
-        if (activeMatch != null)
-        {
-            await DeleteClipAsync(activeMatch.Id).ConfigureAwait(false);
-            return PrismVaultToggleResult.Removed;
-        }
-
-        var conn = _databaseService.Connection;
-        var deletedRows = await conn.Table<LocalPrismClip>().Where(c => c.IsDeleted).ToListAsync().ConfigureAwait(false);
-        var matchedDeleted = deletedRows.FirstOrDefault(r => FromLocalClip(r).MatchesActiveUrl(url));
-        if (matchedDeleted != null)
-        {
-            var now = DateTime.UtcNow;
-            matchedDeleted.IsDeleted = false;
-            matchedDeleted.SourceUrl = url.Trim();
-            matchedDeleted.Domain = PrismSearchEngineHelper.ExtractCleanDomain(url);
-            if (!string.IsNullOrWhiteSpace(title))
-            {
-                matchedDeleted.Title = title.Trim();
-            }
-            if (!string.IsNullOrWhiteSpace(previewImageUrl))
-            {
-                matchedDeleted.PreviewImageUrl = previewImageUrl;
-            }
-            matchedDeleted.FolderId = folderId;
-            matchedDeleted.CreatedAtTicks = now.Ticks;
-            matchedDeleted.UpdatedAtTicks = now.Ticks;
-            matchedDeleted.SyncedAtTicks = null;
-            await conn.InsertOrReplaceAsync(matchedDeleted).ConfigureAwait(false);
-            await ReloadLocalStateCoreAsync().ConfigureAwait(false);
-            NotifyDataChanged();
-            _ = Task.Run(() => PushSingleClipIfAuthenticatedAsync(FromLocalClip(matchedDeleted)));
-            return PrismVaultToggleResult.RestoredAsNew;
-        }
-
-        await SaveLinkClipAsync(url, title, previewImageUrl, folderId: folderId).ConfigureAwait(false);
-        return PrismVaultToggleResult.Added;
-    }
-
     public async Task<PrismClip> SaveAiSummaryClipAsync(PrismCoPilotTurn turn, string? folderId = null)
     {
         await EnsureLoadedAsync().ConfigureAwait(false);
