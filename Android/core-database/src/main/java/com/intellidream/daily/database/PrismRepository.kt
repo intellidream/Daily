@@ -5,10 +5,13 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.intellidream.daily.database.dao.PrismDao
 import com.intellidream.daily.database.entity.PrismClipEntity
+import com.intellidream.daily.database.entity.PrismFolderEntity
 import com.intellidream.daily.database.entity.PrismPinnedSiteEntity
 import com.intellidream.daily.model.PrismClip
 import com.intellidream.daily.model.PrismClipType
 import com.intellidream.daily.model.PrismCoPilotTurn
+import com.intellidream.daily.model.PrismFolder
+import com.intellidream.daily.model.PrismFolderNode
 import com.intellidream.daily.model.PrismPinnedSite
 import com.intellidream.daily.model.PrismSearchEngine
 import com.intellidream.daily.model.PrismTabState
@@ -34,6 +37,8 @@ import kotlin.math.roundToInt
 interface PrismSyncHandler {
     suspend fun fetchClipsDelta(userId: String, watermarkIso: String?): List<PrismClip>
     suspend fun upsertClip(clip: PrismClip): Boolean
+    suspend fun fetchFoldersDelta(userId: String, watermarkIso: String?): List<PrismFolder>
+    suspend fun upsertFolder(folder: PrismFolder): Boolean
     suspend fun fetchPinnedSitesDelta(userId: String, watermarkIso: String?): List<PrismPinnedSite>
     suspend fun upsertPinnedSite(pin: PrismPinnedSite): Boolean
     suspend fun uploadClipImage(userId: String, clipId: String, jpegBytes: ByteArray): String?
@@ -54,6 +59,9 @@ class PrismRepository(
 
     private val _clips = MutableStateFlow<List<PrismClip>>(emptyList())
     val clips: StateFlow<List<PrismClip>> = _clips.asStateFlow()
+
+    private val _folders = MutableStateFlow<List<PrismFolder>>(emptyList())
+    val folders: StateFlow<List<PrismFolder>> = _folders.asStateFlow()
 
     private val _pinnedSites = MutableStateFlow<List<PrismPinnedSite>>(emptyList())
     val pinnedSites: StateFlow<List<PrismPinnedSite>> = _pinnedSites.asStateFlow()
@@ -79,6 +87,11 @@ class PrismRepository(
         scope.launch {
             prismDao.observeActiveClips().collectLatest { entities ->
                 _clips.value = entities.map { it.toDomain() }
+            }
+        }
+        scope.launch {
+            prismDao.observeActiveFolders().collectLatest { entities ->
+                _folders.value = entities.map { it.toDomain() }
             }
         }
         scope.launch {
@@ -162,7 +175,7 @@ class PrismRepository(
         if (changed) persistTabs()
     }
 
-    fun openNewTab(url: String = "", title: String? = null, isPrivate: Boolean = false): PrismTabState {
+    fun openNewTab(url: String = "", title: String? = null, isPrivate: Boolean = false, selectImmediately: Boolean = true): PrismTabState {
         val list = _tabs.value.toMutableList()
         val currentActive = _activeTabId.value
         if (list.size >= PrismTabState.MAX_OPEN_TABS) {
@@ -176,10 +189,12 @@ class PrismRepository(
             title = resolvedTitle,
             domain = if (url.isBlank()) "" else PrismSearchEngine.extractCleanDomain(url),
             isPrivate = isPrivate,
-            isHibernated = false
+            isHibernated = !selectImmediately
         )
         list.add(created)
-        _activeTabId.value = created.id
+        if (selectImmediately) {
+            _activeTabId.value = created.id
+        }
         _tabs.value = list
         persistTabs()
         return created
@@ -280,7 +295,7 @@ class PrismRepository(
 
     // MARK: - Vault Clipping Operations
 
-    fun saveLinkClip(url: String, title: String, previewImageUrl: String? = null, userNote: String = "", tags: List<String> = emptyList()) {
+    fun saveLinkClip(url: String, title: String, previewImageUrl: String? = null, userNote: String = "", tags: List<String> = emptyList(), folderId: String? = null) {
         scope.launch(Dispatchers.IO) {
             val now = System.currentTimeMillis()
             val clip = PrismClip(
@@ -291,6 +306,7 @@ class PrismRepository(
                 userNote = userNote,
                 tags = tags,
                 previewImageUrl = previewImageUrl,
+                folderId = folderId,
                 createdAt = Instant.ofEpochMilli(now).toString(),
                 updatedAt = Instant.ofEpochMilli(now).toString()
             )
@@ -299,7 +315,7 @@ class PrismRepository(
         }
     }
 
-    fun saveQuoteClip(quoteText: String, sourceUrl: String, pageTitle: String, userNote: String = "", tags: List<String> = emptyList()): PrismClip {
+    fun saveQuoteClip(quoteText: String, sourceUrl: String, pageTitle: String, userNote: String = "", tags: List<String> = emptyList(), folderId: String? = null): PrismClip {
         val now = System.currentTimeMillis()
         val clip = PrismClip(
             userId = currentUserId.takeIf { it != "guest" },
@@ -309,6 +325,7 @@ class PrismRepository(
             contentText = quoteText.trim(),
             userNote = userNote,
             tags = tags,
+            folderId = folderId,
             createdAt = Instant.ofEpochMilli(now).toString(),
             updatedAt = Instant.ofEpochMilli(now).toString()
         )
@@ -319,7 +336,7 @@ class PrismRepository(
         return clip
     }
 
-    fun saveAiSummaryClip(turn: PrismCoPilotTurn) {
+    fun saveAiSummaryClip(turn: PrismCoPilotTurn, folderId: String? = null) {
         scope.launch(Dispatchers.IO) {
             val now = System.currentTimeMillis()
             val content = buildString {
@@ -336,6 +353,7 @@ class PrismRepository(
                 sourceUrl = turn.sourceUrl,
                 contentText = content,
                 tags = listOf("ai"),
+                folderId = folderId,
                 createdAt = Instant.ofEpochMilli(now).toString(),
                 updatedAt = Instant.ofEpochMilli(now).toString()
             )
@@ -350,7 +368,8 @@ class PrismRepository(
         remoteImageUrl: String? = null,
         sourceUrl: String,
         title: String,
-        tags: List<String> = emptyList()
+        tags: List<String> = emptyList(),
+        folderId: String? = null
     ): PrismClip = withContext(Dispatchers.IO) {
         val clipId = UUID.randomUUID().toString().lowercase(Locale.ROOT)
         var jpegBytes: ByteArray? = null
@@ -404,6 +423,7 @@ class PrismRepository(
             storagePath = storagePath,
             imageWidth = width,
             imageHeight = height,
+            folderId = folderId,
             createdAt = Instant.ofEpochMilli(now).toString(),
             updatedAt = Instant.ofEpochMilli(now).toString()
         )
@@ -460,6 +480,182 @@ class PrismRepository(
         }
     }
 
+    // MARK: - Hierarchical Vault Folders
+
+    fun childFolders(parentId: String?): List<PrismFolder> =
+        _folders.value.filter { it.parentId == parentId }
+
+    fun folderById(folderId: String?): PrismFolder? =
+        if (folderId.isNullOrBlank()) null else _folders.value.firstOrNull { it.id == folderId }
+
+    fun folderBreadcrumb(folderId: String?): List<PrismFolder> {
+        val chain = mutableListOf<PrismFolder>()
+        val visited = mutableSetOf<String>()
+        var cursor = folderId
+        while (!cursor.isNullOrBlank() && visited.add(cursor)) {
+            val f = folderById(cursor) ?: break
+            chain.add(f)
+            cursor = f.parentId
+        }
+        return chain.reversed()
+    }
+
+    fun descendantFolderIds(folderId: String): Set<String> {
+        val result = linkedSetOf(folderId)
+        val queue = ArrayDeque<String>()
+        queue.add(folderId)
+        while (queue.isNotEmpty()) {
+            val cur = queue.removeFirst()
+            for (child in _folders.value) {
+                if (child.parentId == cur && result.add(child.id)) {
+                    queue.add(child.id)
+                }
+            }
+        }
+        return result
+    }
+
+    fun flattenedFolderHierarchy(excludingRootId: String? = null): List<PrismFolderNode> {
+        val excluded = if (excludingRootId != null) descendantFolderIds(excludingRootId) else emptySet()
+        val result = mutableListOf<PrismFolderNode>()
+        val visited = mutableSetOf<String>()
+        fun walk(parentId: String?, depth: Int) {
+            for (f in _folders.value) {
+                if (f.parentId == parentId && !excluded.contains(f.id) && visited.add(f.id)) {
+                    result.add(PrismFolderNode(f, depth))
+                    walk(f.id, depth + 1)
+                }
+            }
+        }
+        walk(null, 0)
+        for (f in _folders.value) {
+            if (!excluded.contains(f.id) && visited.add(f.id)) {
+                result.add(PrismFolderNode(f, 0))
+                walk(f.id, 1)
+            }
+        }
+        return result
+    }
+
+    fun clipCount(folderId: String?, includeSubfolders: Boolean = true): Int {
+        if (folderId == null) return _clips.value.count { it.folderId == null }
+        return if (includeSubfolders) {
+            val ids = descendantFolderIds(folderId)
+            _clips.value.count { it.folderId != null && ids.contains(it.folderId) }
+        } else {
+            _clips.value.count { it.folderId == folderId }
+        }
+    }
+
+    fun createFolder(
+        name: String = PrismFolder.DEFAULT_NAME,
+        parentId: String? = null,
+        colorHex: String = PrismFolder.DEFAULT_COLOR_HEX
+    ): PrismFolder {
+        val now = System.currentTimeMillis()
+        val validatedParent = parentId?.takeIf { folderById(it) != null }
+        val siblingMax = childFolders(validatedParent).maxOfOrNull { it.sortOrder } ?: -1
+        val created = PrismFolder(
+            id = UUID.randomUUID().toString().lowercase(Locale.ROOT),
+            userId = currentUserId.takeIf { it != "guest" },
+            parentId = validatedParent,
+            name = name.trim().ifBlank { PrismFolder.DEFAULT_NAME },
+            colorHex = colorHex.ifBlank { PrismFolder.DEFAULT_COLOR_HEX },
+            sortOrder = siblingMax + 1,
+            createdAt = Instant.ofEpochMilli(now).toString(),
+            updatedAt = Instant.ofEpochMilli(now).toString()
+        )
+        scope.launch(Dispatchers.IO) {
+            prismDao.upsertFolder(created.toEntity(createdMs = now, updatedMs = now, isDirty = true))
+            pushFolderIfAuthenticated(created)
+        }
+        return created
+    }
+
+    fun updateFolder(
+        folderId: String,
+        name: String? = null,
+        colorHex: String? = null,
+        updateParent: Boolean = false,
+        newParentId: String? = null
+    ) {
+        scope.launch(Dispatchers.IO) {
+            val existing = prismDao.getFolderById(folderId) ?: return@launch
+            if (existing.isDeleted) return@launch
+            val resolvedName = name?.trim()?.ifBlank { PrismFolder.DEFAULT_NAME } ?: existing.name
+            val resolvedColor = colorHex?.ifBlank { existing.colorHex } ?: existing.colorHex
+            var resolvedParent = existing.parentId
+            if (updateParent) {
+                if (newParentId == null) {
+                    resolvedParent = null
+                } else {
+                    val forbidden = descendantFolderIds(folderId)
+                    if (!forbidden.contains(newParentId) && folderById(newParentId) != null) {
+                        resolvedParent = newParentId
+                    }
+                }
+            }
+            val now = System.currentTimeMillis()
+            val updated = existing.copy(
+                name = resolvedName,
+                colorHex = resolvedColor,
+                parentId = resolvedParent,
+                updatedAtMs = now,
+                isDirty = true
+            )
+            prismDao.upsertFolder(updated)
+            pushFolderIfAuthenticated(updated.toDomain())
+        }
+    }
+
+    fun moveClips(clipIds: Collection<String>, targetFolderId: String?) {
+        if (clipIds.isEmpty()) return
+        scope.launch(Dispatchers.IO) {
+            val validTarget = targetFolderId?.takeIf { prismDao.getFolderById(it)?.isDeleted == false }
+            val now = System.currentTimeMillis()
+            val changed = mutableListOf<PrismClipEntity>()
+            for (cid in clipIds) {
+                val existing = prismDao.getClipById(cid) ?: continue
+                if (!existing.isDeleted && existing.folderId != validTarget) {
+                    changed.add(existing.copy(folderId = validTarget, updatedAtMs = now, isDirty = true))
+                }
+            }
+            if (changed.isNotEmpty()) {
+                prismDao.upsertClips(changed)
+                changed.forEach { pushClipIfAuthenticated(it.toDomain()) }
+            }
+        }
+    }
+
+    /**
+     * Safely deletes a folder WITHOUT losing any clips:
+     * direct clips and child folders re-parent cleanly to [deletedFolder.parentId].
+     */
+    fun deleteFolder(folderId: String) {
+        scope.launch(Dispatchers.IO) {
+            val target = prismDao.getFolderById(folderId) ?: return@launch
+            if (target.isDeleted) return@launch
+            val fallbackParent = target.parentId
+            val now = System.currentTimeMillis()
+
+            val affectedClips = _clips.value.filter { it.folderId == folderId }.mapNotNull { c ->
+                prismDao.getClipById(c.id)?.copy(folderId = fallbackParent, updatedAtMs = now, isDirty = true)
+            }
+            val affectedSubfolders = prismDao.getActiveFolders().filter { it.parentId == folderId }.map { sf ->
+                sf.copy(parentId = fallbackParent, updatedAtMs = now, isDirty = true)
+            }
+            val deletedFolder = target.copy(isDeleted = true, updatedAtMs = now, isDirty = true)
+
+            if (affectedClips.isNotEmpty()) prismDao.upsertClips(affectedClips)
+            if (affectedSubfolders.isNotEmpty()) prismDao.upsertFolders(affectedSubfolders)
+            prismDao.upsertFolder(deletedFolder)
+
+            affectedClips.forEach { pushClipIfAuthenticated(it.toDomain()) }
+            affectedSubfolders.forEach { pushFolderIfAuthenticated(it.toDomain()) }
+            pushFolderIfAuthenticated(deletedFolder.toDomain())
+        }
+    }
+
     // MARK: - Pinned Speed Dial
 
     fun isPinned(url: String): Boolean {
@@ -511,7 +707,13 @@ class PrismRepository(
         val handler = syncHandler ?: return
 
         scope.launch(Dispatchers.IO) {
-            // 1. Push dirty local rows first
+            // 1. Push dirty local rows first (folders first so clips FK is valid on remote)
+            for (dirtyFolder in prismDao.getDirtyFolders()) {
+                val domain = dirtyFolder.toDomain().copy(userId = userId)
+                if (handler.upsertFolder(domain)) {
+                    prismDao.upsertFolder(dirtyFolder.copy(userId = userId, isDirty = false))
+                }
+            }
             for (dirty in prismDao.getDirtyClips()) {
                 val domain = dirty.toDomain().copy(userId = userId)
                 if (handler.upsertClip(domain)) {
@@ -520,6 +722,21 @@ class PrismRepository(
             }
 
             // 2. Pull incremental deltas via `updated_at` watermark
+            val folderWm = prefs.getString("folders_watermark_$userId", null)
+            val remoteFolders = handler.fetchFoldersDelta(userId, folderWm)
+            if (remoteFolders.isNotEmpty()) {
+                var maxFolderIso: String? = folderWm
+                val folderEntities = remoteFolders.map { rf ->
+                    if (!rf.updatedAt.isNullOrBlank() && (maxFolderIso == null || rf.updatedAt!! > maxFolderIso!!)) {
+                        maxFolderIso = rf.updatedAt
+                    }
+                    rf.toEntity(isDirty = false)
+                }
+                prismDao.upsertFolders(folderEntities)
+                if (!maxFolderIso.isNullOrBlank()) {
+                    prefs.edit().putString("folders_watermark_$userId", maxFolderIso).apply()
+                }
+            }
             val clipWm = prefs.getString("clips_watermark_$userId", null)
             val remoteClips = handler.fetchClipsDelta(userId, clipWm)
             if (remoteClips.isNotEmpty()) {
@@ -564,6 +781,16 @@ class PrismRepository(
         }
     }
 
+    private suspend fun pushFolderIfAuthenticated(folder: PrismFolder) {
+        val uid = currentUserId
+        if (uid.isBlank() || uid == "guest") return
+        val handler = syncHandler ?: return
+        val ok = handler.upsertFolder(folder.copy(userId = uid))
+        if (ok) {
+            prismDao.getFolderById(folder.id)?.let { prismDao.upsertFolder(it.copy(userId = uid, isDirty = false)) }
+        }
+    }
+
     private suspend fun pushPinIfAuthenticated(pin: PrismPinnedSite) {
         val uid = currentUserId
         if (uid.isBlank() || uid == "guest") return
@@ -602,6 +829,7 @@ class PrismRepository(
         isFavorite = isFavorite,
         isDeleted = isDeleted,
         tagdosNoteId = tagdosNoteId,
+        folderId = folderId,
         createdAtMs = createdMs,
         updatedAtMs = updatedMs,
         isDirty = isDirty
@@ -624,6 +852,36 @@ class PrismRepository(
         isFavorite = isFavorite,
         isDeleted = isDeleted,
         tagdosNoteId = tagdosNoteId,
+        folderId = folderId,
+        createdAt = Instant.ofEpochMilli(createdAtMs).toString(),
+        updatedAt = Instant.ofEpochMilli(updatedAtMs).toString()
+    )
+
+    private fun PrismFolder.toEntity(
+        createdMs: Long = parseIsoMs(createdAt),
+        updatedMs: Long = parseIsoMs(updatedAt),
+        isDirty: Boolean = false
+    ) = PrismFolderEntity(
+        id = id,
+        userId = userId,
+        parentId = if (parentId == id) null else parentId,
+        name = name.ifBlank { PrismFolder.DEFAULT_NAME },
+        colorHex = colorHex.ifBlank { PrismFolder.DEFAULT_COLOR_HEX },
+        sortOrder = sortOrder,
+        isDeleted = isDeleted,
+        createdAtMs = createdMs,
+        updatedAtMs = updatedMs,
+        isDirty = isDirty
+    )
+
+    private fun PrismFolderEntity.toDomain() = PrismFolder(
+        id = id,
+        userId = userId,
+        parentId = parentId,
+        name = name,
+        colorHex = colorHex,
+        sortOrder = sortOrder,
+        isDeleted = isDeleted,
         createdAt = Instant.ofEpochMilli(createdAtMs).toString(),
         updatedAt = Instant.ofEpochMilli(updatedAtMs).toString()
     )

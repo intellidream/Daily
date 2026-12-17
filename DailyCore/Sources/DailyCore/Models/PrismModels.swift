@@ -154,6 +154,7 @@ public struct PrismClip: Identifiable, Codable, Equatable, Sendable {
     public var isFavorite: Bool
     public var isDeleted: Bool
     public var tagdosNoteId: UUID?
+    public var folderId: UUID?
     public var createdAt: Date
     public var updatedAt: Date
 
@@ -174,6 +175,7 @@ public struct PrismClip: Identifiable, Codable, Equatable, Sendable {
         isFavorite: Bool = false,
         isDeleted: Bool = false,
         tagdosNoteId: UUID? = nil,
+        folderId: UUID? = nil,
         createdAt: Date = Date(),
         updatedAt: Date = Date()
     ) {
@@ -193,6 +195,7 @@ public struct PrismClip: Identifiable, Codable, Equatable, Sendable {
         self.isFavorite = isFavorite
         self.isDeleted = isDeleted
         self.tagdosNoteId = tagdosNoteId
+        self.folderId = folderId
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
@@ -214,8 +217,75 @@ public struct PrismClip: Identifiable, Codable, Equatable, Sendable {
         case isFavorite = "is_favorite"
         case isDeleted = "is_deleted"
         case tagdosNoteId = "tagdos_note_id"
+        case folderId = "folder_id"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
+    }
+}
+
+// MARK: - Cloud-Synced Hierarchical Vault Folders
+
+public struct PrismFolder: Identifiable, Codable, Equatable, Sendable, Hashable {
+    public var id: UUID
+    public var userId: String?
+    public var parentId: UUID?
+    public var name: String
+    public var colorHex: String
+    public var sortOrder: Int
+    public var isDeleted: Bool
+    public var createdAt: Date
+    public var updatedAt: Date
+
+    public static let defaultName = "New Folder"
+    public static let defaultColorHex = "#0A84FF"
+    public static let paletteHexes: [String] = [
+        "#0A84FF", "#5E5CE6", "#AF52DE", "#FF2D55", "#FF9500", "#30D158", "#64D2FF", "#8E8E93"
+    ]
+
+    public init(
+        id: UUID = UUID(),
+        userId: String? = nil,
+        parentId: UUID? = nil,
+        name: String = PrismFolder.defaultName,
+        colorHex: String = PrismFolder.defaultColorHex,
+        sortOrder: Int = 0,
+        isDeleted: Bool = false,
+        createdAt: Date = Date(),
+        updatedAt: Date = Date()
+    ) {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.id = id
+        self.userId = userId
+        self.parentId = parentId == id ? nil : parentId
+        self.name = trimmedName.isEmpty ? Self.defaultName : trimmedName
+        self.colorHex = colorHex.isEmpty ? Self.defaultColorHex : colorHex
+        self.sortOrder = sortOrder
+        self.isDeleted = isDeleted
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case userId = "user_id"
+        case parentId = "parent_id"
+        case name
+        case colorHex = "color_hex"
+        case sortOrder = "sort_order"
+        case isDeleted = "is_deleted"
+        case createdAt = "created_at"
+        case updatedAt = "updated_at"
+    }
+}
+
+public struct PrismFolderNode: Identifiable, Equatable, Sendable {
+    public let folder: PrismFolder
+    public let depth: Int
+    public var id: UUID { folder.id }
+
+    public init(folder: PrismFolder, depth: Int) {
+        self.folder = folder
+        self.depth = depth
     }
 }
 

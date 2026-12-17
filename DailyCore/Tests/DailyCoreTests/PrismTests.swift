@@ -128,6 +128,53 @@ final class PrismTests: XCTestCase {
     }
 
     @MainActor
+    func testHierarchicalVaultFoldersMoveAndSafeDelete() {
+        let store = PrismStore.shared
+        let root = store.createFolder(name: "Research", colorHex: "#0A84FF")
+        let child = store.createFolder(name: "Subtopics", parentId: root.id, colorHex: "#5E5CE6")
+        let grandChild = store.createFolder(name: "Archive", parentId: child.id)
+
+        // Default name fallback on blank rename + cycle prevention
+        let blankNamed = store.createFolder(name: "   ", parentId: nil)
+        XCTAssertEqual(blankNamed.name, PrismFolder.defaultName)
+        store.updateFolder(root.id, parentId: grandChild.id)
+        XCTAssertNil(store.folder(by: root.id)?.parentId, "Must reject cyclic parent assignment")
+
+        let clipA = store.saveQuoteClip(
+            quoteText: "Folder hierarchy clip A",
+            sourceUrl: "https://example.com/a",
+            pageTitle: "Clip A",
+            folderId: child.id
+        )
+        let clipB = store.saveQuoteClip(
+            quoteText: "Folder hierarchy clip B",
+            sourceUrl: "https://example.com/b",
+            pageTitle: "Clip B"
+        )
+
+        XCTAssertEqual(store.clipCount(inFolder: root.id, includeSubfolders: true), 1)
+        XCTAssertEqual(store.clipCount(inFolder: root.id, includeSubfolders: false), 0)
+
+        // Bulk move clipB into child
+        store.moveClips([clipB.id], toFolder: child.id)
+        XCTAssertEqual(store.clipCount(inFolder: child.id, includeSubfolders: false), 2)
+
+        // Safe delete `child`: clipA & clipB and `grandChild` must re-parent to `root`, zero clips lost
+        store.deleteFolder(child.id)
+        XCTAssertNil(store.folder(by: child.id))
+        XCTAssertEqual(store.clips.first(where: { $0.id == clipA.id })?.folderId, root.id)
+        XCTAssertEqual(store.clips.first(where: { $0.id == clipB.id })?.folderId, root.id)
+        XCTAssertEqual(store.folder(by: grandChild.id)?.parentId, root.id)
+
+        // Cleanup test artifacts
+        store.deleteClip(clipA.id)
+        store.deleteClip(clipB.id)
+        store.deleteFolder(grandChild.id)
+        store.deleteFolder(root.id)
+        store.deleteFolder(blankNamed.id)
+    }
+
+    @MainActor
     func testLiveSupabaseSync() async throws {
         await PrismStore.shared.syncWithSupabase(forceFullPull: true)
         XCTAssertGreaterThanOrEqual(PrismStore.shared.allClips.count, 1)

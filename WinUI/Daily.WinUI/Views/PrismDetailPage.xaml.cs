@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Daily.Models;
 using Daily.Services;
@@ -16,6 +18,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using Microsoft.Web.WebView2.Core;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Foundation;
@@ -87,6 +90,38 @@ public sealed partial class PrismDetailPage : Page
         var text = mainEl ? (mainEl.innerText || '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 15000) : '';
         return { title: document.title || '', url: location.href, selectedText: sel.slice(0, 3000), bodyText: text };
     };
+
+    window.__prismCaptureImageDataUrl = async function(reqId, imgSrc) {
+        var result = '';
+        try {
+            var resp = await fetch(imgSrc, { credentials: 'include' });
+            if (resp.ok) {
+                var blob = await resp.blob();
+                result = await new Promise(function(resolve) {
+                    var r = new FileReader();
+                    r.onloadend = function() { resolve(typeof r.result === 'string' ? r.result : ''); };
+                    r.onerror = function() { resolve(''); };
+                    r.readAsDataURL(blob);
+                });
+            }
+        } catch (e) {}
+        if (!result) {
+            try {
+                var el = Array.from(document.querySelectorAll('img')).find(function(i) { return (i.currentSrc || i.src) === imgSrc; });
+                if (el && el.naturalWidth > 0) {
+                    var c = document.createElement('canvas');
+                    c.width = el.naturalWidth;
+                    c.height = el.naturalHeight;
+                    var ctx = c.getContext('2d');
+                    if (ctx) {
+                        ctx.drawImage(el, 0, 0);
+                        result = c.toDataURL('image/jpeg', 0.92);
+                    }
+                }
+            } catch (e2) {}
+        }
+        post({ kind: 'capturedImage', reqId: reqId, dataUrl: result || '' });
+    };
 })();
 ";
 
@@ -106,6 +141,10 @@ public sealed partial class PrismDetailPage : Page
     private string? _detectedRssTitle;
     private string _selectedQuoteCandidate = string.Empty;
     private string _vaultFilterType = "all";
+    private string _vaultScope = "all"; // "all", "unfiled", or folderId
+    private bool _isVaultMultiSelect;
+    private readonly HashSet<string> _selectedVaultClipIds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<string>> _pendingImageCaptures = new();
     private bool _isStudioPaneOpen = true;
     private bool? _studioFloatOverride;
     private bool _isRetractableVerticalDrawerOpen;
@@ -589,14 +628,32 @@ public sealed partial class PrismDetailPage : Page
                     case "selection_clear":
                         FloatingSelectionPill.Visibility = Visibility.Collapsed;
                         break;
+
+                    case "capturedImage":
+                        string reqId = msg["reqId"]?.ToString() ?? string.Empty;
+                        string dataUrl = msg["dataUrl"]?.ToString() ?? string.Empty;
+                        if (!string.IsNullOrEmpty(reqId) && _pendingImageCaptures.TryRemove(reqId, out var tcs))
+                        {
+                            tcs.TrySetResult(dataUrl);
+                        }
+                        break;
                 }
             }
             catch { }
         };
 
-        // Native right-click link ("Open in New Tab") + image capture into Prism Vault
+        // Native right-click link & image actions inside Prism (Open in New/Background/Private Tab + Save Image to Vault)
         core.ContextMenuRequested += (_, args) =>
         {
+            for (int i = args.MenuItems.Count - 1; i >= 0; i--)
+            {
+                string itemName = args.MenuItems[i].Name;
+                if (itemName == "openLinkInNewWindow" || itemName == "saveImageAs" || itemName == "saveLinkAs")
+                {
+                    args.MenuItems.RemoveAt(i);
+                }
+            }
+
             int insertIndex = 0;
 
             if (args.ContextMenuTarget.HasLinkUri && !string.IsNullOrWhiteSpace(args.ContextMenuTarget.LinkUri))
@@ -606,38 +663,100 @@ public sealed partial class PrismDetailPage : Page
                     "Open Link in New Prism Tab",
                     null,
                     CoreWebView2ContextMenuItemKind.Command);
-
                 openNewTabItem.CustomItemSelected += (_, _) =>
                 {
                     DispatcherQueue?.TryEnqueue(() =>
                     {
-                        _prismService.OpenNewTab(linkUri, isPrivate: isPrivate);
+                        _prismService.OpenNewTab(linkUri, isPrivate: isPrivate, selectImmediately: true);
                     });
                 };
-
                 args.MenuItems.Insert(insertIndex++, openNewTabItem);
+
+                var openBgTabItem = core.Environment.CreateContextMenuItem(
+                    "Open Link in Background Tab",
+                    null,
+                    CoreWebView2ContextMenuItemKind.Command);
+                openBgTabItem.CustomItemSelected += (_, _) =>
+                {
+                    DispatcherQueue?.TryEnqueue(() =>
+                    {
+                        _prismService.OpenNewTab(linkUri, isPrivate: isPrivate, selectImmediately: false);
+                        ShowToast("Opened in Background Tab");
+                    });
+                };
+                args.MenuItems.Insert(insertIndex++, openBgTabItem);
+
+                var openPrivTabItem = core.Environment.CreateContextMenuItem(
+                    "Open Link in Private Tab",
+                    null,
+                    CoreWebView2ContextMenuItemKind.Command);
+                openPrivTabItem.CustomItemSelected += (_, _) =>
+                {
+                    DispatcherQueue?.TryEnqueue(() =>
+                    {
+                        _prismService.OpenNewTab(linkUri, isPrivate: true, selectImmediately: true);
+                    });
+                };
+                args.MenuItems.Insert(insertIndex++, openPrivTabItem);
+
+                var saveLinkItem = core.Environment.CreateContextMenuItem(
+                    "Save Link to Prism Vault",
+                    null,
+                    CoreWebView2ContextMenuItemKind.Command);
+                saveLinkItem.CustomItemSelected += async (_, _) =>
+                {
+                    await _prismService.SaveLinkClipAsync(linkUri, PrismSearchEngineHelper.ExtractCleanDomain(linkUri), _currentOgImageUrl);
+                    DispatcherQueue?.TryEnqueue(() => ShowToast("Saved Link to Prism Vault"));
+                };
+                args.MenuItems.Insert(insertIndex++, saveLinkItem);
             }
 
-            if (args.ContextMenuTarget.Kind == CoreWebView2ContextMenuTargetKind.Image &&
-                !string.IsNullOrWhiteSpace(args.ContextMenuTarget.SourceUri))
+            bool hasImgSource = !string.IsNullOrWhiteSpace(args.ContextMenuTarget.SourceUri) &&
+                (args.ContextMenuTarget.Kind == CoreWebView2ContextMenuTargetKind.Image || args.ContextMenuTarget.HasSourceUri);
+            if (hasImgSource)
             {
                 string imgSrc = args.ContextMenuTarget.SourceUri;
                 var saveImgItem = core.Environment.CreateContextMenuItem(
                     "Save Image to Prism Vault",
                     null,
                     CoreWebView2ContextMenuItemKind.Command);
-
                 saveImgItem.CustomItemSelected += async (_, _) =>
                 {
-                    await _prismService.SaveImageClipAsync(
-                        rawImageBytes: null,
-                        remoteImageUrl: imgSrc,
-                        sourceUrl: _currentUrl,
-                        title: _currentPageTitle);
-                    ShowToast("Image saved to Prism Vault");
+                    await CaptureAndSaveImageToVaultAsync(core, imgSrc, _currentPageTitle);
                 };
+                args.MenuItems.Insert(insertIndex++, saveImgItem);
 
-                args.MenuItems.Insert(insertIndex, saveImgItem);
+                var openImgTabItem = core.Environment.CreateContextMenuItem(
+                    "Open Image in New Prism Tab",
+                    null,
+                    CoreWebView2ContextMenuItemKind.Command);
+                openImgTabItem.CustomItemSelected += (_, _) =>
+                {
+                    DispatcherQueue?.TryEnqueue(() =>
+                    {
+                        _prismService.OpenNewTab(imgSrc, title: "Image", isPrivate: isPrivate, selectImmediately: true);
+                    });
+                };
+                args.MenuItems.Insert(insertIndex++, openImgTabItem);
+            }
+        };
+
+        // Intercept browser image downloads into Prism Vault rather than external Downloads folder
+        core.DownloadStarting += async (_, args) =>
+        {
+            string dlUri = args.DownloadOperation?.Uri ?? string.Empty;
+            string mime = args.DownloadOperation?.MimeType ?? string.Empty;
+            string lowerNoQuery = dlUri.Split('?')[0].ToLowerInvariant();
+            bool isImage = mime.StartsWith("image/", StringComparison.OrdinalIgnoreCase) ||
+                lowerNoQuery.EndsWith(".jpg") || lowerNoQuery.EndsWith(".jpeg") ||
+                lowerNoQuery.EndsWith(".png") || lowerNoQuery.EndsWith(".webp") ||
+                lowerNoQuery.EndsWith(".gif") || lowerNoQuery.EndsWith(".avif") ||
+                lowerNoQuery.EndsWith(".heic") || lowerNoQuery.EndsWith(".bmp");
+            if (isImage && !string.IsNullOrWhiteSpace(dlUri))
+            {
+                args.Cancel = true;
+                args.Handled = true;
+                await CaptureAndSaveImageToVaultAsync(core, dlUri, _currentPageTitle);
             }
         };
 
@@ -2092,23 +2211,97 @@ public sealed partial class PrismDetailPage : Page
         }
     }
 
-    // ── Vault Filter & Item Actions ───────────────────────────────────────────
+    // ── Vault Filter & Hierarchical Folder Management ───────────────────────
 
-    private void VaultSearchBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyVaultFilter();
-
-    private void VaultFilterChip_Click(object sender, RoutedEventArgs e)
+    private async Task CaptureAndSaveImageToVaultAsync(CoreWebView2? core, string imgSrc, string title)
     {
-        if (sender is Button btn && btn.Tag is string filterTag)
+        string trimmed = (imgSrc ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(trimmed))
         {
-            _vaultFilterType = filterTag;
-            ApplyVaultFilter();
+            return;
+        }
+
+        byte[]? bytes = null;
+        if (trimmed.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
+        {
+            bytes = DecodeDataUrlBytes(trimmed);
+        }
+
+        if (bytes == null && core != null)
+        {
+            string reqId = Guid.NewGuid().ToString("N");
+            var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _pendingImageCaptures[reqId] = tcs;
+
+            string js = $"window.__prismCaptureImageDataUrl && window.__prismCaptureImageDataUrl({JsonConvert.SerializeObject(reqId)}, {JsonConvert.SerializeObject(trimmed)});";
+            DispatcherQueue?.TryEnqueue(async () =>
+            {
+                try { await core.ExecuteScriptAsync(js); } catch { tcs.TrySetResult(string.Empty); }
+            });
+
+            var completed = await Task.WhenAny(tcs.Task, Task.Delay(6000)).ConfigureAwait(false);
+            _pendingImageCaptures.TryRemove(reqId, out _);
+            string captured = completed == tcs.Task ? await tcs.Task.ConfigureAwait(false) : string.Empty;
+            if (captured.StartsWith("data:image", StringComparison.OrdinalIgnoreCase))
+            {
+                bytes = DecodeDataUrlBytes(captured);
+            }
+        }
+
+        string? remoteRef = (trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            ? trimmed
+            : null;
+        await _prismService.SaveImageClipAsync(
+            rawImageBytes: bytes,
+            remoteImageUrl: remoteRef,
+            sourceUrl: _currentUrl,
+            title: string.IsNullOrWhiteSpace(title) ? "Web Image" : title);
+
+        DispatcherQueue?.TryEnqueue(() => ShowToast("Saved Image to Prism Vault"));
+    }
+
+    private static byte[]? DecodeDataUrlBytes(string dataUrl)
+    {
+        int comma = dataUrl.IndexOf(',');
+        if (comma < 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            return Convert.FromBase64String(dataUrl.Substring(comma + 1));
+        }
+        catch
+        {
+            return null;
         }
     }
 
-    private void ApplyVaultFilter()
+    private string? CurrentScopedFolderId => (_vaultScope != "all" && _vaultScope != "unfiled") ? _vaultScope : null;
+
+    private List<PrismClip> ComputeFilteredClips()
     {
         string query = (VaultSearchBox?.Text ?? string.Empty).Trim();
         var filtered = _prismService.Clips.AsEnumerable();
+        string? folderId = CurrentScopedFolderId;
+
+        if (_vaultScope == "unfiled")
+        {
+            filtered = filtered.Where(c => string.IsNullOrWhiteSpace(c.FolderId));
+        }
+        else if (!string.IsNullOrWhiteSpace(folderId))
+        {
+            if (string.IsNullOrEmpty(query))
+            {
+                filtered = filtered.Where(c => string.Equals(c.FolderId, folderId, StringComparison.OrdinalIgnoreCase));
+            }
+            else
+            {
+                var subtree = _prismService.GetDescendantFolderIds(folderId);
+                filtered = filtered.Where(c => !string.IsNullOrWhiteSpace(c.FolderId) && subtree.Contains(c.FolderId));
+            }
+        }
 
         if (_vaultFilterType != "all")
         {
@@ -2126,10 +2319,621 @@ public sealed partial class PrismDetailPage : Page
                 c.Tags.Any(t => t.Contains(cleanTag, StringComparison.OrdinalIgnoreCase)));
         }
 
-        if (VaultClipsListView != null)
+        return filtered.ToList();
+    }
+
+    private void VaultSearchBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyVaultFilter();
+
+    private void VaultFilterChip_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string filterTag)
         {
-            VaultClipsListView.ItemsSource = filtered.ToList();
+            _vaultFilterType = filterTag;
+            ApplyVaultFilter();
         }
+    }
+
+    private void VaultScopeAll_Click(object sender, RoutedEventArgs e)
+    {
+        _vaultScope = "all";
+        ApplyVaultFilter();
+    }
+
+    private void VaultScopeUnfiled_Click(object sender, RoutedEventArgs e)
+    {
+        _vaultScope = "unfiled";
+        ApplyVaultFilter();
+    }
+
+    private async void VaultNewFolder_Click(object sender, RoutedEventArgs e)
+    {
+        await ShowFolderEditorDialogAsync(editingFolder: null, parentId: CurrentScopedFolderId);
+    }
+
+    private void VaultToggleSelectMode_Click(object sender, RoutedEventArgs e)
+    {
+        _isVaultMultiSelect = !_isVaultMultiSelect;
+        if (!_isVaultMultiSelect)
+        {
+            _selectedVaultClipIds.Clear();
+        }
+        ApplyVaultFilter();
+    }
+
+    private void VaultBulkSelectAll_Click(object sender, RoutedEventArgs e)
+    {
+        var visibleIds = ComputeFilteredClips().Select(c => c.Id).ToList();
+        bool allSelected = visibleIds.Count > 0 && visibleIds.All(id => _selectedVaultClipIds.Contains(id));
+        if (allSelected)
+        {
+            foreach (string id in visibleIds)
+            {
+                _selectedVaultClipIds.Remove(id);
+            }
+        }
+        else
+        {
+            foreach (string id in visibleIds)
+            {
+                _selectedVaultClipIds.Add(id);
+            }
+        }
+        ApplyVaultFilter();
+    }
+
+    private void VaultBulkMove_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedVaultClipIds.Count == 0 || sender is not FrameworkElement anchor)
+        {
+            return;
+        }
+        ShowMoveClipsFlyout(anchor, _selectedVaultClipIds.ToList());
+    }
+
+    private void ShowMoveClipsFlyout(FrameworkElement anchor, List<string> clipIds)
+    {
+        var flyout = new MenuFlyout();
+
+        var unfiledItem = new MenuFlyoutItem { Text = "Unfiled (Root)" };
+        unfiledItem.Click += async (_, _) =>
+        {
+            await _prismService.MoveClipsAsync(clipIds, null);
+            _selectedVaultClipIds.Clear();
+            _isVaultMultiSelect = false;
+            ShowToast($"Moved {clipIds.Count} clip(s) to Unfiled");
+        };
+        flyout.Items.Add(unfiledItem);
+
+        var hierarchy = _prismService.GetFlattenedFolderHierarchy();
+        if (hierarchy.Count > 0)
+        {
+            flyout.Items.Add(new MenuFlyoutSeparator());
+            foreach (var node in hierarchy)
+            {
+                string indent = new string(' ', node.Depth * 2);
+                var item = new MenuFlyoutItem { Text = $"{indent}{node.Folder.Name}" };
+                string destId = node.Folder.Id;
+                string destName = node.Folder.Name;
+                item.Click += async (_, _) =>
+                {
+                    await _prismService.MoveClipsAsync(clipIds, destId);
+                    _selectedVaultClipIds.Clear();
+                    _isVaultMultiSelect = false;
+                    ShowToast($"Moved {clipIds.Count} clip(s) to {destName}");
+                };
+                flyout.Items.Add(item);
+            }
+        }
+
+        flyout.Items.Add(new MenuFlyoutSeparator());
+        var createAndMoveItem = new MenuFlyoutItem { Text = "+ New Folder..." };
+        createAndMoveItem.Click += async (_, _) =>
+        {
+            await ShowFolderEditorDialogAsync(editingFolder: null, parentId: CurrentScopedFolderId);
+        };
+        flyout.Items.Add(createAndMoveItem);
+
+        flyout.ShowAt(anchor);
+    }
+
+    private void ApplyVaultFilter()
+    {
+        if (VaultClipsHostPanel == null || VaultSubfoldersPanel == null)
+        {
+            return;
+        }
+
+        string query = (VaultSearchBox?.Text ?? string.Empty).Trim();
+        var filtered = ComputeFilteredClips();
+
+        if (VaultScopeAllBtn != null)
+        {
+            VaultScopeAllBtn.Content = $"All ({_prismService.Clips.Count})";
+            VaultScopeAllBtn.Background = _vaultScope == "all"
+                ? new SolidColorBrush(Color.FromArgb(255, 0, 229, 255))
+                : new SolidColorBrush(Color.FromArgb(22, 255, 255, 255));
+            VaultScopeAllBtn.Foreground = new SolidColorBrush(_vaultScope == "all" ? Colors.Black : Colors.White);
+        }
+
+        if (VaultScopeUnfiledBtn != null)
+        {
+            VaultScopeUnfiledBtn.Content = $"Unfiled ({_prismService.GetClipCount(null)})";
+            VaultScopeUnfiledBtn.Background = _vaultScope == "unfiled"
+                ? new SolidColorBrush(Color.FromArgb(255, 0, 229, 255))
+                : new SolidColorBrush(Color.FromArgb(22, 255, 255, 255));
+            VaultScopeUnfiledBtn.Foreground = new SolidColorBrush(_vaultScope == "unfiled" ? Colors.Black : Colors.White);
+        }
+
+        if (VaultSelectModeBtn != null)
+        {
+            VaultSelectModeBtn.Content = _isVaultMultiSelect ? "Done" : "Select";
+            VaultSelectModeBtn.Background = _isVaultMultiSelect
+                ? new SolidColorBrush(Color.FromArgb(255, 0, 229, 255))
+                : new SolidColorBrush(Color.FromArgb(35, 0, 229, 255));
+            VaultSelectModeBtn.Foreground = new SolidColorBrush(_isVaultMultiSelect ? Colors.Black : Color.FromArgb(255, 0, 229, 255));
+        }
+
+        if (VaultBreadcrumbScroll != null && VaultBreadcrumbPanel != null)
+        {
+            VaultBreadcrumbPanel.Children.Clear();
+            string? activeFolderId = CurrentScopedFolderId;
+            if (!string.IsNullOrWhiteSpace(activeFolderId))
+            {
+                var crumbs = _prismService.GetFolderBreadcrumb(activeFolderId);
+                VaultBreadcrumbScroll.Visibility = crumbs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+                var homeBtn = new Button { Content = "All", Padding = new Thickness(6, 2, 6, 2), CornerRadius = new CornerRadius(8), FontSize = 11 };
+                homeBtn.Click += VaultScopeAll_Click;
+                VaultBreadcrumbPanel.Children.Add(homeBtn);
+
+                foreach (var crumb in crumbs)
+                {
+                    VaultBreadcrumbPanel.Children.Add(new TextBlock
+                    {
+                        Text = "›",
+                        FontSize = 12,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Foreground = new SolidColorBrush(Color.FromArgb(160, 255, 255, 255))
+                    });
+                    string crumbId = crumb.Id;
+                    var crumbBtn = new Button
+                    {
+                        Content = crumb.Name,
+                        Padding = new Thickness(7, 2, 7, 2),
+                        CornerRadius = new CornerRadius(8),
+                        FontSize = 11,
+                        FontWeight = crumbId == activeFolderId ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal
+                    };
+                    crumbBtn.Click += (_, _) =>
+                    {
+                        _vaultScope = crumbId;
+                        ApplyVaultFilter();
+                    };
+                    VaultBreadcrumbPanel.Children.Add(crumbBtn);
+                }
+            }
+            else
+            {
+                VaultBreadcrumbScroll.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        if (VaultBulkActionBar != null)
+        {
+            VaultBulkActionBar.Visibility = _isVaultMultiSelect ? Visibility.Visible : Visibility.Collapsed;
+            if (_isVaultMultiSelect)
+            {
+                bool allSel = filtered.Count > 0 && filtered.All(c => _selectedVaultClipIds.Contains(c.Id));
+                if (VaultBulkSelectAllBtn != null) VaultBulkSelectAllBtn.Content = allSel ? "Clear All" : "Select All";
+                if (VaultBulkCountText != null) VaultBulkCountText.Text = $"{_selectedVaultClipIds.Count} selected";
+                if (VaultBulkMoveBtn != null)
+                {
+                    VaultBulkMoveBtn.Content = $"Move ({_selectedVaultClipIds.Count})";
+                    VaultBulkMoveBtn.IsEnabled = _selectedVaultClipIds.Count > 0;
+                }
+            }
+        }
+
+        VaultSubfoldersPanel.Children.Clear();
+        if (string.IsNullOrEmpty(query) && _vaultScope != "unfiled")
+        {
+            var childFolders = _prismService.ChildFolders(CurrentScopedFolderId);
+            foreach (var folder in childFolders)
+            {
+                VaultSubfoldersPanel.Children.Add(BuildVaultFolderRow(folder));
+            }
+        }
+
+        VaultClipsHostPanel.Children.Clear();
+        foreach (var clip in filtered)
+        {
+            VaultClipsHostPanel.Children.Add(BuildVaultClipCard(clip));
+        }
+    }
+
+    private Border BuildVaultFolderRow(PrismFolder folder)
+    {
+        Color tint = ParseWinUIColorHex(folder.ColorHex);
+        int clipCount = _prismService.GetClipCount(folder.Id, includeSubfolders: true);
+        int subCount = _prismService.ChildFolders(folder.Id).Count;
+
+        var grid = new Grid { ColumnSpacing = 8 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Auto) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Auto) });
+
+        var icon = new FontIcon
+        {
+            Glyph = "\uE8B7",
+            FontFamily = new FontFamily("Segoe Fluent Icons"),
+            FontSize = 15,
+            Foreground = new SolidColorBrush(tint),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(icon, 0);
+
+        var textStack = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+        textStack.Children.Add(new TextBlock
+        {
+            Text = folder.Name,
+            FontSize = 12.5,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        textStack.Children.Add(new TextBlock
+        {
+            Text = subCount > 0 ? $"{clipCount} clips · {subCount} subfolders" : $"{clipCount} clips",
+            FontSize = 10.5,
+            Foreground = new SolidColorBrush(Color.FromArgb(165, 255, 255, 255))
+        });
+
+        var openBtn = new Button
+        {
+            Content = textStack,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            Background = new SolidColorBrush(Colors.Transparent),
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(2, 2, 2, 2)
+        };
+        string fid = folder.Id;
+        openBtn.Click += (_, _) =>
+        {
+            _vaultScope = fid;
+            ApplyVaultFilter();
+        };
+        Grid.SetColumn(openBtn, 1);
+
+        var moreBtn = new Button
+        {
+            Padding = new Thickness(6, 4, 6, 4),
+            CornerRadius = new CornerRadius(8),
+            Background = new SolidColorBrush(Colors.Transparent),
+            BorderThickness = new Thickness(0),
+            Content = new FontIcon { Glyph = "\uE712", FontFamily = new FontFamily("Segoe Fluent Icons"), FontSize = 12 }
+        };
+        moreBtn.Click += (_, _) =>
+        {
+            var menu = new MenuFlyout();
+            var newSub = new MenuFlyoutItem { Text = "New Subfolder" };
+            newSub.Click += async (_, _) => await ShowFolderEditorDialogAsync(null, folder.Id);
+            var renameItem = new MenuFlyoutItem { Text = "Rename / Color" };
+            renameItem.Click += async (_, _) => await ShowFolderEditorDialogAsync(folder, folder.ParentId);
+            var deleteItem = new MenuFlyoutItem { Text = "Delete Folder (Keep Clips)" };
+            deleteItem.Click += async (_, _) => await ConfirmDeleteFolderAsync(folder);
+
+            menu.Items.Add(newSub);
+            menu.Items.Add(renameItem);
+            menu.Items.Add(new MenuFlyoutSeparator());
+            menu.Items.Add(deleteItem);
+            menu.ShowAt(moreBtn);
+        };
+        Grid.SetColumn(moreBtn, 2);
+
+        grid.Children.Add(icon);
+        grid.Children.Add(openBtn);
+        grid.Children.Add(moreBtn);
+
+        return new Border
+        {
+            Padding = new Thickness(10, 7, 8, 7),
+            CornerRadius = new CornerRadius(11),
+            Background = new SolidColorBrush(Color.FromArgb(14, 255, 255, 255)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(72, tint.R, tint.G, tint.B)),
+            BorderThickness = new Thickness(1),
+            Child = grid
+        };
+    }
+
+    private Border BuildVaultClipCard(PrismClip clip)
+    {
+        bool isSelected = _selectedVaultClipIds.Contains(clip.Id);
+        var assignedFolder = _prismService.GetFolderById(clip.FolderId);
+
+        var rootStack = new StackPanel { Spacing = 6 };
+
+        var headerGrid = new Grid { ColumnSpacing = 6 };
+        headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Auto) });
+        headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Auto) });
+
+        if (_isVaultMultiSelect)
+        {
+            var cb = new CheckBox
+            {
+                IsChecked = isSelected,
+                MinWidth = 0,
+                Padding = new Thickness(0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            cb.Checked += (_, _) =>
+            {
+                _selectedVaultClipIds.Add(clip.Id);
+                ApplyVaultFilter();
+            };
+            cb.Unchecked += (_, _) =>
+            {
+                _selectedVaultClipIds.Remove(clip.Id);
+                ApplyVaultFilter();
+            };
+            Grid.SetColumn(cb, 0);
+            headerGrid.Children.Add(cb);
+        }
+        else
+        {
+            var typeIcon = new FontIcon
+            {
+                Glyph = clip.TypeGlyph,
+                FontFamily = new FontFamily("Segoe Fluent Icons"),
+                FontSize = 12,
+                Foreground = new SolidColorBrush(Color.FromArgb(255, 0, 229, 255)),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(typeIcon, 0);
+            headerGrid.Children.Add(typeIcon);
+        }
+
+        var titleBtn = new Button
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            Background = new SolidColorBrush(Colors.Transparent),
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(0),
+            Content = new TextBlock
+            {
+                Text = clip.Title,
+                FontSize = 12.5,
+                FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                MaxLines = 2,
+                TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            }
+        };
+        titleBtn.Click += (_, _) =>
+        {
+            if (_isVaultMultiSelect)
+            {
+                if (_selectedVaultClipIds.Contains(clip.Id)) _selectedVaultClipIds.Remove(clip.Id);
+                else _selectedVaultClipIds.Add(clip.Id);
+                ApplyVaultFilter();
+            }
+            else if (!string.IsNullOrWhiteSpace(clip.SourceUrl))
+            {
+                NavigateActiveTabToUrl(clip.SourceUrl);
+            }
+        };
+        Grid.SetColumn(titleBtn, 1);
+        headerGrid.Children.Add(titleBtn);
+
+        var badgeText = new TextBlock
+        {
+            Text = (assignedFolder != null && _vaultScope == "all") ? $"{clip.TypeBadge} · {assignedFolder.Name}" : clip.TypeBadge,
+            FontSize = 10,
+            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+            Foreground = new SolidColorBrush(Color.FromArgb(255, 0, 229, 255)),
+            VerticalAlignment = VerticalAlignment.Top
+        };
+        Grid.SetColumn(badgeText, 2);
+        headerGrid.Children.Add(badgeText);
+        rootStack.Children.Add(headerGrid);
+
+        if (!string.IsNullOrWhiteSpace(clip.Snippet))
+        {
+            rootStack.Children.Add(new TextBlock
+            {
+                Text = clip.Snippet,
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(Color.FromArgb(180, 255, 255, 255)),
+                MaxLines = 3,
+                TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+        }
+
+        var footerGrid = new Grid { ColumnSpacing = 4 };
+        footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Auto) });
+        footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Auto) });
+        footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Auto) });
+        footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Auto) });
+
+        var domainBlock = new TextBlock
+        {
+            Text = clip.Domain,
+            FontSize = 10.5,
+            Foreground = new SolidColorBrush(Color.FromArgb(150, 255, 255, 255)),
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        Grid.SetColumn(domainBlock, 0);
+
+        var moveBtn = new Button
+        {
+            Padding = new Thickness(6, 2, 6, 2),
+            CornerRadius = new CornerRadius(8),
+            Content = new FontIcon
+            {
+                Glyph = "\uE8B7",
+                FontFamily = new FontFamily("Segoe Fluent Icons"),
+                FontSize = 11,
+                Foreground = new SolidColorBrush(assignedFolder != null ? ParseWinUIColorHex(assignedFolder.ColorHex) : Color.FromArgb(190, 255, 255, 255))
+            }
+        };
+        moveBtn.Click += (_, _) => ShowMoveClipsFlyout(moveBtn, new List<string> { clip.Id });
+        Grid.SetColumn(moveBtn, 1);
+
+        var tagdosBtn = new Button { Content = "→TagDoS", Tag = clip.Id, Padding = new Thickness(7, 2, 7, 2), CornerRadius = new CornerRadius(8), FontSize = 10.5 };
+        tagdosBtn.Click += VaultClipSendTagdos_Click;
+        Grid.SetColumn(tagdosBtn, 2);
+
+        var readLaterBtn = new Button { Content = "ReadLater", Tag = clip.Id, Padding = new Thickness(7, 2, 7, 2), CornerRadius = new CornerRadius(8), FontSize = 10.5 };
+        readLaterBtn.Click += VaultClipReadLater_Click;
+        Grid.SetColumn(readLaterBtn, 3);
+
+        var deleteBtn = new Button
+        {
+            Tag = clip.Id,
+            Padding = new Thickness(6, 2, 6, 2),
+            CornerRadius = new CornerRadius(8),
+            Background = new SolidColorBrush(Colors.Transparent),
+            BorderThickness = new Thickness(0),
+            Content = new FontIcon { Glyph = "\uE74D", FontFamily = new FontFamily("Segoe Fluent Icons"), FontSize = 11, Foreground = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68)) }
+        };
+        deleteBtn.Click += VaultClipDelete_Click;
+        Grid.SetColumn(deleteBtn, 4);
+
+        footerGrid.Children.Add(domainBlock);
+        footerGrid.Children.Add(moveBtn);
+        footerGrid.Children.Add(tagdosBtn);
+        footerGrid.Children.Add(readLaterBtn);
+        footerGrid.Children.Add(deleteBtn);
+        rootStack.Children.Add(footerGrid);
+
+        return new Border
+        {
+            Padding = new Thickness(10),
+            CornerRadius = new CornerRadius(12),
+            Background = new SolidColorBrush((_isVaultMultiSelect && isSelected) ? Color.FromArgb(38, 0, 229, 255) : Color.FromArgb(20, 255, 255, 255)),
+            BorderBrush = new SolidColorBrush((_isVaultMultiSelect && isSelected) ? Color.FromArgb(170, 0, 229, 255) : Color.FromArgb(36, 255, 255, 255)),
+            BorderThickness = new Thickness(1),
+            Child = rootStack
+        };
+    }
+
+    private async Task ShowFolderEditorDialogAsync(PrismFolder? editingFolder, string? parentId)
+    {
+        if (XamlRoot == null)
+        {
+            return;
+        }
+
+        string selectedColor = editingFolder?.ColorHex ?? PrismFolder.DefaultColorHex;
+        var nameBox = new TextBox
+        {
+            Text = editingFolder?.Name ?? PrismFolder.DefaultName,
+            PlaceholderText = PrismFolder.DefaultName
+        };
+
+        var palettePanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        foreach (string hex in PrismFolder.PaletteHexes)
+        {
+            Color swatchColor = ParseWinUIColorHex(hex);
+            var btn = new Button
+            {
+                Width = 24,
+                Height = 24,
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(0),
+                Background = new SolidColorBrush(swatchColor),
+                BorderBrush = new SolidColorBrush(string.Equals(selectedColor, hex, StringComparison.OrdinalIgnoreCase) ? Colors.White : Colors.Transparent),
+                BorderThickness = new Thickness(2),
+                Tag = hex
+            };
+            btn.Click += (_, _) =>
+            {
+                selectedColor = hex;
+                foreach (var child in palettePanel.Children.OfType<Button>())
+                {
+                    bool active = string.Equals(child.Tag as string, hex, StringComparison.OrdinalIgnoreCase);
+                    child.BorderBrush = new SolidColorBrush(active ? Colors.White : Colors.Transparent);
+                }
+            };
+            palettePanel.Children.Add(btn);
+        }
+
+        var content = new StackPanel { Spacing = 12 };
+        content.Children.Add(nameBox);
+        content.Children.Add(palettePanel);
+
+        var dialog = new ContentDialog
+        {
+            Title = editingFolder == null ? "New Vault Folder" : "Edit Vault Folder",
+            Content = content,
+            PrimaryButtonText = editingFolder == null ? "Create" : "Save",
+            CloseButtonText = "Cancel",
+            XamlRoot = XamlRoot
+        };
+
+        var result = await dialog.ShowAsync();
+        if (result == ContentDialogResult.Primary)
+        {
+            if (editingFolder != null)
+            {
+                await _prismService.UpdateFolderAsync(editingFolder.Id, name: nameBox.Text, colorHex: selectedColor);
+            }
+            else
+            {
+                var created = await _prismService.CreateFolderAsync(name: nameBox.Text, parentId: parentId, colorHex: selectedColor);
+                _vaultScope = created.Id;
+                ApplyVaultFilter();
+            }
+        }
+    }
+
+    private async Task ConfirmDeleteFolderAsync(PrismFolder folder)
+    {
+        if (XamlRoot == null)
+        {
+            return;
+        }
+
+        var dialog = new ContentDialog
+        {
+            Title = $"Delete Folder \"{folder.Name}\"?",
+            Content = "No clips will be lost — all clips and subfolders inside will move cleanly to the parent level.",
+            PrimaryButtonText = "Delete Folder",
+            CloseButtonText = "Cancel",
+            XamlRoot = XamlRoot
+        };
+
+        var result = await dialog.ShowAsync();
+        if (result == ContentDialogResult.Primary)
+        {
+            if (string.Equals(_vaultScope, folder.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                _vaultScope = folder.ParentId ?? "all";
+            }
+            await _prismService.DeleteFolderAsync(folder.Id);
+            ApplyVaultFilter();
+        }
+    }
+
+    private static Color ParseWinUIColorHex(string hex)
+    {
+        try
+        {
+            string clean = (hex ?? string.Empty).Trim().TrimStart('#');
+            if (clean.Length == 6)
+            {
+                byte r = Convert.ToByte(clean.Substring(0, 2), 16);
+                byte g = Convert.ToByte(clean.Substring(2, 2), 16);
+                byte b = Convert.ToByte(clean.Substring(4, 2), 16);
+                return Color.FromArgb(255, r, g, b);
+            }
+        }
+        catch { }
+        return Color.FromArgb(255, 10, 132, 255);
     }
 
     private void VaultClipOpen_Click(object sender, RoutedEventArgs e)

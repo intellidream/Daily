@@ -19,6 +19,7 @@ import com.intellidream.daily.database.entity.HabitLogEntity
 import com.intellidream.daily.database.entity.HealthDailySummaryEntity
 import com.intellidream.daily.database.entity.HealthTelemetryEntity
 import com.intellidream.daily.database.entity.PrismClipEntity
+import com.intellidream.daily.database.entity.PrismFolderEntity
 import com.intellidream.daily.database.entity.PrismPinnedSiteEntity
 import com.intellidream.daily.database.entity.RssSubscriptionEntity
 import com.intellidream.daily.database.entity.SavedArticleEntity
@@ -40,9 +41,10 @@ import com.intellidream.daily.database.entity.VitalMetricEntity
         SavedArticleEntity::class,
         CachedFeedArticleEntity::class,
         PrismClipEntity::class,
+        PrismFolderEntity::class,
         PrismPinnedSiteEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 abstract class DailyDatabase : RoomDatabase() {
@@ -117,6 +119,28 @@ abstract class DailyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `prism_folders` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `userId` TEXT,
+                        `parentId` TEXT,
+                        `name` TEXT NOT NULL,
+                        `colorHex` TEXT NOT NULL,
+                        `sortOrder` INTEGER NOT NULL DEFAULT 0,
+                        `isDeleted` INTEGER NOT NULL DEFAULT 0,
+                        `createdAtMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        `isDirty` INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("ALTER TABLE `prism_clips` ADD COLUMN `folderId` TEXT")
+            }
+        }
+
         fun getDatabase(context: Context): DailyDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -124,7 +148,7 @@ abstract class DailyDatabase : RoomDatabase() {
                     DailyDatabase::class.java,
                     "DailyAndroid.db"
                 )
-                    .addMigrations(MIGRATION_9_10, MIGRATION_10_11)
+                    .addMigrations(MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                 INSTANCE = instance

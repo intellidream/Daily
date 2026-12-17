@@ -89,7 +89,9 @@ namespace Daily.Services
                 await _connection.CreateTableAsync<Daily.Models.LocalTagdoQuickNote>().ConfigureAwait(false);
 
                 // Prism Assisted Web Studio Vault & Speed Dial
+                await _connection.CreateTableAsync<Daily.Models.LocalPrismFolder>().ConfigureAwait(false);
                 await _connection.CreateTableAsync<Daily.Models.LocalPrismClip>().ConfigureAwait(false);
+                await AddColumnIfNotExists("prism_clips", "FolderId", "varchar").ConfigureAwait(false);
                 await _connection.CreateTableAsync<Daily.Models.LocalPrismPinnedSite>().ConfigureAwait(false);
 
                 // Calendar Integration

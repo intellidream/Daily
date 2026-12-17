@@ -9,6 +9,12 @@ public enum PrismStudioTab: String, CaseIterable, Identifiable {
     public var id: String { rawValue }
 }
 
+private enum PrismVaultScope: Equatable {
+    case all
+    case unfiled
+    case folder(UUID)
+}
+
 /// Assisted Exploration & Vault Studio Pane for iOS (docked 35% right pane on Foldables/SimulaDuo, or .medium/.large Bottom Sheet on iPhone).
 public struct PrismSideStudioPane: View {
     @Binding public var activeStudioTab: PrismStudioTab
@@ -29,9 +35,18 @@ public struct PrismSideStudioPane: View {
     @State private var selectedClipFilter: PrismClipType? = nil
     @State private var selectedTagFilter: String? = nil
     @State private var vaultSearchQuery: String = ""
+    @State private var vaultScope: PrismVaultScope = .all
+    @State private var isMultiSelectMode: Bool = false
+    @State private var selectedClipIds: Set<UUID> = []
     @State private var editingClip: PrismClip? = nil
     @State private var editNoteText: String = ""
     @State private var editTagsText: String = ""
+    @State private var showFolderEditorSheet: Bool = false
+    @State private var editingFolderTarget: PrismFolder? = nil
+    @State private var folderParentId: UUID? = nil
+    @State private var folderDraftName: String = PrismFolder.defaultName
+    @State private var folderDraftColorHex: String = PrismFolder.defaultColorHex
+    @State private var folderPendingDelete: PrismFolder? = nil
 
     public init(
         activeStudioTab: Binding<PrismStudioTab>,
@@ -51,19 +66,48 @@ public struct PrismSideStudioPane: View {
         self.onToggleFloatingMode = onToggleFloatingMode
     }
 
+    private var currentFolderId: UUID? {
+        if case .folder(let id) = vaultScope { return id }
+        return nil
+    }
+
+    private var visibleChildFolders: [PrismFolder] {
+        switch vaultScope {
+        case .all:
+            return prismStore.childFolders(of: nil)
+        case .unfiled:
+            return []
+        case .folder(let id):
+            return prismStore.childFolders(of: id)
+        }
+    }
+
     private var allUniqueTags: [String] {
         Array(Set(prismStore.clips.flatMap(\.tags))).sorted()
     }
 
     private var filteredClips: [PrismClip] {
-        prismStore.clips.filter { clip in
+        let q = vaultSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return prismStore.clips.filter { clip in
+            switch vaultScope {
+            case .all:
+                break
+            case .unfiled:
+                if clip.folderId != nil { return false }
+            case .folder(let folderId):
+                if q.isEmpty {
+                    if clip.folderId != folderId { return false }
+                } else {
+                    let subtree = prismStore.descendantFolderIds(of: folderId)
+                    guard let clipFolderId = clip.folderId, subtree.contains(clipFolderId) else { return false }
+                }
+            }
             if let typeFilter = selectedClipFilter, clip.clipType != typeFilter {
                 return false
             }
             if let tagFilter = selectedTagFilter, !clip.tags.contains(tagFilter) {
                 return false
             }
-            let q = vaultSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             if !q.isEmpty {
                 let hay = "\(clip.title) \(clip.domain) \(clip.contentText) \(clip.userNote) \(clip.tags.joined(separator: " "))".lowercased()
                 return hay.contains(q)
@@ -92,6 +136,22 @@ public struct PrismSideStudioPane: View {
         }
         .sheet(item: $editingClip) { clip in
             clipAnnotationSheet(for: clip)
+        }
+        .sheet(isPresented: $showFolderEditorSheet) {
+            folderEditorSheet
+        }
+        .alert(item: $folderPendingDelete) { folder in
+            Alert(
+                title: Text("Delete Folder \"\(folder.name)\"?"),
+                message: Text("No clips will be lost — all clips and subfolders inside will move cleanly to the parent level."),
+                primaryButton: .destructive(Text("Delete Folder")) {
+                    if case .folder(let currentId) = vaultScope, currentId == folder.id {
+                        vaultScope = folder.parentId.map { .folder($0) } ?? .all
+                    }
+                    prismStore.deleteFolder(folder.id)
+                },
+                secondaryButton: .cancel()
+            )
         }
     }
 
@@ -468,6 +528,16 @@ public struct PrismSideStudioPane: View {
             .padding(.horizontal, 16)
             .padding(.top, 10)
 
+            vaultFoldersToolbar
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+
+            if isMultiSelectMode {
+                bulkSelectionBar
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+            }
+
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     filterChip(title: "All", icon: "square.grid.2x2", isSelected: selectedClipFilter == nil) {
@@ -515,15 +585,23 @@ public struct PrismSideStudioPane: View {
 
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: 12) {
-                    if filteredClips.isEmpty {
+                    if vaultSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !visibleChildFolders.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(visibleChildFolders) { folder in
+                                folderRowCard(folder)
+                            }
+                        }
+                    }
+
+                    if filteredClips.isEmpty && visibleChildFolders.isEmpty {
                         VStack(spacing: 10) {
-                            Image(systemName: "tray")
+                            Image(systemName: currentFolderId != nil ? "folder" : "tray")
                                 .font(.system(size: 28))
                                 .foregroundColor(ThemeColors.fgMutedDark)
-                            Text("Your Prism Vault is clean")
+                            Text(currentFolderId != nil ? "This folder is empty" : "Your Prism Vault is clean")
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundColor(.white)
-                            Text("Save links, select text on any page, long-press an image, or use Share → DayOne.")
+                            Text("Save links, select text on any page, long-press an image, or move clips here.")
                                 .font(.system(size: 12))
                                 .foregroundColor(ThemeColors.fgMutedDark)
                                 .multilineTextAlignment(.center)
@@ -562,8 +640,21 @@ public struct PrismSideStudioPane: View {
 
     private func vaultClipCard(_ clip: PrismClip) -> some View {
         let accent = Color(hex: clip.clipType.accentHex)
+        let isSelected = selectedClipIds.contains(clip.id)
+        let assignedFolder = prismStore.folder(by: clip.folderId)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
+                if isMultiSelectMode {
+                    Button {
+                        toggleClipSelection(clip.id)
+                    } label: {
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(isSelected ? ThemeColors.accentCyan : .white.opacity(0.45))
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 Image(systemName: clip.clipType.iconName)
                     .font(.system(size: 11.5, weight: .bold))
                     .foregroundColor(accent)
@@ -572,7 +663,56 @@ public struct PrismSideStudioPane: View {
                     .foregroundColor(accent)
                     .lineLimit(1)
 
+                if let assignedFolder, vaultScope == .all {
+                    HStack(spacing: 3) {
+                        Image(systemName: "folder.fill")
+                            .font(.system(size: 9.5))
+                            .foregroundColor(Color(hex: assignedFolder.colorHex))
+                        Text(assignedFolder.name)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.82))
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color(hex: assignedFolder.colorHex).opacity(0.16), in: Capsule())
+                }
+
                 Spacer()
+
+                Menu {
+                    Button {
+                        prismStore.moveClips([clip.id], toFolder: nil)
+                        engine.showToast("Moved to Unfiled")
+                    } label: {
+                        Label("Unfiled (Root)", systemImage: clip.folderId == nil ? "checkmark" : "tray")
+                    }
+
+                    if !prismStore.folders.isEmpty {
+                        Divider()
+                        ForEach(prismStore.flattenedFolderHierarchy()) { node in
+                            Button {
+                                prismStore.moveClips([clip.id], toFolder: node.folder.id)
+                                engine.showToast("Moved to \(node.folder.name)")
+                            } label: {
+                                let indent = String(repeating: "  ", count: node.depth)
+                                let prefix = clip.folderId == node.folder.id ? "✓ " : ""
+                                Text("\(indent)\(prefix)\(node.folder.name)")
+                            }
+                        }
+                    }
+
+                    Divider()
+                    Button {
+                        presentCreateFolderSheet(parentId: currentFolderId)
+                    } label: {
+                        Label("New Folder...", systemImage: "folder.badge.plus")
+                    }
+                } label: {
+                    Image(systemName: "folder")
+                        .font(.system(size: 12.5))
+                        .foregroundColor(assignedFolder != nil ? Color(hex: assignedFolder!.colorHex) : .white.opacity(0.55))
+                }
 
                 Button {
                     prismStore.toggleFavoriteClip(clip.id)
@@ -605,8 +745,12 @@ public struct PrismSideStudioPane: View {
             }
 
             Button {
-                onOpenUrlInPrism(clip.sourceUrl, clip.title)
-                onClosePane?()
+                if isMultiSelectMode {
+                    toggleClipSelection(clip.id)
+                } else {
+                    onOpenUrlInPrism(clip.sourceUrl, clip.title)
+                    onClosePane?()
+                }
             } label: {
                 Text(clip.title)
                     .font(.system(size: 13.5, weight: .bold, design: .rounded))
@@ -686,8 +830,350 @@ public struct PrismSideStudioPane: View {
             }
         }
         .padding(14)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
+        .background((isMultiSelectMode && isSelected ? ThemeColors.accentCyan.opacity(0.14) : Color.white.opacity(0.06)), in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder((isMultiSelectMode && isSelected ? ThemeColors.accentCyan.opacity(0.60) : Color.white.opacity(0.10)), lineWidth: 1))
+        .contentShape(RoundedRectangle(cornerRadius: 16))
+        .onTapGesture {
+            if isMultiSelectMode {
+                toggleClipSelection(clip.id)
+            }
+        }
+    }
+
+    // MARK: - Hierarchical Folders UI
+
+    private var vaultFoldersToolbar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    Button {
+                        vaultScope = .all
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "tray.full.fill")
+                                .font(.system(size: 10.5))
+                            Text("All (\(prismStore.clips.count))")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .lineLimit(1)
+                        }
+                        .foregroundColor(vaultScope == .all ? .black : .white.opacity(0.84))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(vaultScope == .all ? ThemeColors.accentCyan : Color.white.opacity(0.07), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        vaultScope = .unfiled
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "tray")
+                                .font(.system(size: 10.5))
+                            Text("Unfiled (\(prismStore.clipCount(inFolder: nil)))")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .lineLimit(1)
+                        }
+                        .foregroundColor(vaultScope == .unfiled ? .black : .white.opacity(0.84))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(vaultScope == .unfiled ? ThemeColors.accentCyan : Color.white.opacity(0.07), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        presentCreateFolderSheet(parentId: currentFolderId)
+                    } label: {
+                        Label("Folder", systemImage: "folder.badge.plus")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Color.white.opacity(0.09), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        isMultiSelectMode.toggle()
+                        if !isMultiSelectMode {
+                            selectedClipIds.removeAll()
+                        }
+                    } label: {
+                        Text(isMultiSelectMode ? "Done" : "Select")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(isMultiSelectMode ? .black : ThemeColors.accentCyan)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(isMultiSelectMode ? ThemeColors.accentCyan : ThemeColors.accentCyan.opacity(0.14), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            if let folderId = currentFolderId {
+                let crumbs = prismStore.folderBreadcrumb(for: folderId)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 5) {
+                        Button {
+                            vaultScope = .all
+                        } label: {
+                            Image(systemName: "house.fill")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(ThemeColors.accentCyan)
+                        }
+                        .buttonStyle(.plain)
+
+                        ForEach(crumbs) { crumb in
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundColor(ThemeColors.fgMutedDark)
+
+                            Button {
+                                vaultScope = .folder(crumb.id)
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "folder.fill")
+                                        .font(.system(size: 11))
+                                        .foregroundColor(Color(hex: crumb.colorHex))
+                                    Text(crumb.name)
+                                        .font(.system(size: 11.5, weight: crumb.id == folderId ? .bold : .medium))
+                                        .foregroundColor(crumb.id == folderId ? .white : .white.opacity(0.75))
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var bulkSelectionBar: some View {
+        HStack(spacing: 8) {
+            Button {
+                let visibleIds = Set(filteredClips.map(\.id))
+                if !visibleIds.isEmpty && visibleIds.isSubset(of: selectedClipIds) {
+                    selectedClipIds.subtract(visibleIds)
+                } else {
+                    selectedClipIds.formUnion(visibleIds)
+                }
+            } label: {
+                let visibleIds = Set(filteredClips.map(\.id))
+                let allSelected = !visibleIds.isEmpty && visibleIds.isSubset(of: selectedClipIds)
+                Text(allSelected ? "Clear All" : "Select All")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.white)
+            }
+            .buttonStyle(.plain)
+
+            Text("\(selectedClipIds.count) selected")
+                .font(.system(size: 11.5))
+                .foregroundColor(ThemeColors.fgMutedDark)
+
+            Spacer()
+
+            Menu {
+                Button {
+                    let ids = Array(selectedClipIds)
+                    prismStore.moveClips(ids, toFolder: nil)
+                    engine.showToast("Moved \(ids.count) clip(s) to Unfiled")
+                    selectedClipIds.removeAll()
+                    isMultiSelectMode = false
+                } label: {
+                    Label("Unfiled (Root)", systemImage: "tray")
+                }
+
+                if !prismStore.folders.isEmpty {
+                    Divider()
+                    ForEach(prismStore.flattenedFolderHierarchy()) { node in
+                        Button {
+                            let ids = Array(selectedClipIds)
+                            prismStore.moveClips(ids, toFolder: node.folder.id)
+                            engine.showToast("Moved \(ids.count) clip(s) to \(node.folder.name)")
+                            selectedClipIds.removeAll()
+                            isMultiSelectMode = false
+                        } label: {
+                            let indent = String(repeating: "  ", count: node.depth)
+                            Text("\(indent)\(node.folder.name)")
+                        }
+                    }
+                }
+            } label: {
+                Label("Move (\(selectedClipIds.count))", systemImage: "folder.badge.gearshape")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(selectedClipIds.isEmpty ? Color.white.opacity(0.25) : ThemeColors.accentCyan, in: Capsule())
+            }
+            .disabled(selectedClipIds.isEmpty)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func folderRowCard(_ folder: PrismFolder) -> some View {
+        let count = prismStore.clipCount(inFolder: folder.id, includeSubfolders: true)
+        let childCount = prismStore.childFolders(of: folder.id).count
+        let tint = Color(hex: folder.colorHex)
+        return HStack(spacing: 10) {
+            Button {
+                vaultScope = .folder(folder.id)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "folder.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(tint)
+                        .frame(width: 26)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(folder.name)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                        Text(childCount > 0 ? "\(count) clips · \(childCount) subfolders" : "\(count) clips")
+                            .font(.system(size: 11))
+                            .foregroundColor(ThemeColors.fgMutedDark)
+                    }
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Menu {
+                Button {
+                    presentCreateFolderSheet(parentId: folder.id)
+                } label: {
+                    Label("New Subfolder", systemImage: "folder.badge.plus")
+                }
+
+                Button {
+                    editingFolderTarget = folder
+                    folderParentId = folder.parentId
+                    folderDraftName = folder.name
+                    folderDraftColorHex = folder.colorHex
+                    showFolderEditorSheet = true
+                } label: {
+                    Label("Rename / Color", systemImage: "pencil")
+                }
+
+                Menu("Move Folder To...") {
+                    Button("Top Level") {
+                        prismStore.updateFolder(folder.id, parentId: .some(nil))
+                    }
+                    ForEach(prismStore.flattenedFolderHierarchy(excluding: folder.id)) { node in
+                        Button {
+                            prismStore.updateFolder(folder.id, parentId: .some(node.folder.id))
+                        } label: {
+                            Text("\(String(repeating: "  ", count: node.depth))\(node.folder.name)")
+                        }
+                    }
+                }
+
+                Divider()
+                Button(role: .destructive) {
+                    folderPendingDelete = folder
+                } label: {
+                    Label("Delete Folder (Keep Clips)", systemImage: "trash")
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.system(size: 16))
+                    .foregroundColor(.white.opacity(0.62))
+                    .padding(4)
+            }
+
+            Button {
+                vaultScope = .folder(folder.id)
+            } label: {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(ThemeColors.fgMutedDark)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(tint.opacity(0.28), lineWidth: 1))
+    }
+
+    private func toggleClipSelection(_ id: UUID) {
+        if selectedClipIds.contains(id) {
+            selectedClipIds.remove(id)
+        } else {
+            selectedClipIds.insert(id)
+        }
+    }
+
+    private func presentCreateFolderSheet(parentId: UUID?) {
+        editingFolderTarget = nil
+        folderParentId = parentId
+        folderDraftName = PrismFolder.defaultName
+        folderDraftColorHex = PrismFolder.defaultColorHex
+        showFolderEditorSheet = true
+    }
+
+    private var folderEditorSheet: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Folder Name")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(ThemeColors.fgMutedDark)
+                    TextField(PrismFolder.defaultName, text: $folderDraftName)
+                        .padding(12)
+                        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                        .foregroundColor(.white)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Color")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(ThemeColors.fgMutedDark)
+                    HStack(spacing: 10) {
+                        ForEach(PrismFolder.paletteHexes, id: \.self) { hex in
+                            Button {
+                                folderDraftColorHex = hex
+                            } label: {
+                                Circle()
+                                    .fill(Color(hex: hex))
+                                    .frame(width: 28, height: 28)
+                                    .overlay(
+                                        Circle()
+                                            .strokeBorder(.white, lineWidth: folderDraftColorHex == hex ? 3 : 0)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                Spacer()
+            }
+            .padding(20)
+            .background(Color(hex: "#090F1E").ignoresSafeArea())
+            .navigationTitle(editingFolderTarget == nil ? "New Vault Folder" : "Edit Vault Folder")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { showFolderEditorSheet = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(editingFolderTarget == nil ? "Create" : "Save") {
+                        if let target = editingFolderTarget {
+                            prismStore.updateFolder(target.id, name: folderDraftName, colorHex: folderDraftColorHex)
+                        } else {
+                            let created = prismStore.createFolder(name: folderDraftName, parentId: folderParentId, colorHex: folderDraftColorHex)
+                            vaultScope = .folder(created.id)
+                        }
+                        showFolderEditorSheet = false
+                    }
+                    .fontWeight(.bold)
+                }
+            }
+        }
+        .presentationDetents([.medium])
     }
 
     private func clipAnnotationSheet(for clip: PrismClip) -> some View {

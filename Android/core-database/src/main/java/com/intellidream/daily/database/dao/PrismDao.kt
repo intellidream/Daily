@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.intellidream.daily.database.entity.PrismClipEntity
+import com.intellidream.daily.database.entity.PrismFolderEntity
 import com.intellidream.daily.database.entity.PrismPinnedSiteEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -25,6 +26,24 @@ interface PrismDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertClips(entities: List<PrismClipEntity>)
+
+    @Query("SELECT * FROM prism_folders WHERE isDeleted = 0 ORDER BY sortOrder ASC, name COLLATE NOCASE ASC")
+    fun observeActiveFolders(): Flow<List<PrismFolderEntity>>
+
+    @Query("SELECT * FROM prism_folders WHERE id = :id LIMIT 1")
+    suspend fun getFolderById(id: String): PrismFolderEntity?
+
+    @Query("SELECT * FROM prism_folders WHERE isDeleted = 0")
+    suspend fun getActiveFolders(): List<PrismFolderEntity>
+
+    @Query("SELECT * FROM prism_folders WHERE isDirty = 1")
+    suspend fun getDirtyFolders(): List<PrismFolderEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFolder(entity: PrismFolderEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFolders(entities: List<PrismFolderEntity>)
 
     @Query("SELECT * FROM prism_pinned_sites WHERE isDeleted = 0 ORDER BY displayOrder ASC")
     fun observeActivePinnedSites(): Flow<List<PrismPinnedSiteEntity>>

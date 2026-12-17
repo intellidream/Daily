@@ -97,4 +97,16 @@ public sealed class PrismModelsTests
         Assert.Equal("15m", PrismTabState.FormatShortSleepLabel(15));
         Assert.Equal("Off", PrismTabState.FormatShortSleepLabel(0));
     }
+
+    [Fact]
+    public void PrismFolder_AndClipFolderId_PreserveBackwardCompatibility()
+    {
+        var unfiledClip = new PrismClip { Title = "Legacy Clip", SourceUrl = "https://example.com" };
+        Assert.Null(unfiledClip.FolderId);
+
+        var root = new PrismFolder { Name = "Work", ColorHex = "#0A84FF" };
+        var child = new PrismFolder { ParentId = root.Id, Name = "Specs" };
+        Assert.Equal(root.Id, child.ParentId);
+        Assert.Equal(PrismFolder.DefaultName, new PrismFolder().Name);
+    }
 }

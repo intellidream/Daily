@@ -36,6 +36,14 @@ public struct PrismImageCandidate: Identifiable, Equatable, Sendable {
     public let height: Int
 }
 
+private struct PrismContextHit {
+    let linkUrl: String?
+    let linkText: String?
+    let imageSrc: String?
+    let imageAlt: String?
+    let capturedAt: Date
+}
+
 /// Manages the Single-Active `WKWebView` instance on iOS & Foldables (`SimulaDuo` / `Schmitz`).
 @MainActor
 public final class PrismWebEngineModel: NSObject, ObservableObject {
@@ -65,6 +73,8 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
     @Published public private(set) var activeTabId: UUID? = nil
     @Published public private(set) var liveWebViewCount: Int = 0
     private var tabWebViews: [UUID: WKWebView] = [:]
+    private var delegateCreatedTabIds: Set<UUID> = []
+    private var recentContextHit: PrismContextHit? = nil
     private var activeIsPrivate: Bool = false
     private var pendingScrollRestoreY: Double = 0
     private var lastScrollY: Double = 0
@@ -192,21 +202,28 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
         }
     }
 
-    private func buildWebView(isPrivate: Bool) -> WKWebView {
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = isPrivate ? .nonPersistent() : .default()
-        config.allowsInlineMediaPlayback = true
-        config.defaultWebpagePreferences.allowsContentJavaScript = true
+    private func buildWebView(isPrivate: Bool, existingConfiguration: WKWebViewConfiguration? = nil) -> WKWebView {
+        let config = existingConfiguration ?? WKWebViewConfiguration()
+        if existingConfiguration == nil {
+            config.websiteDataStore = isPrivate ? .nonPersistent() : .default()
+            config.allowsInlineMediaPlayback = true
+            config.defaultWebpagePreferences.allowsContentJavaScript = true
+        }
 
-        let contentController = WKUserContentController()
-        let observerScript = WKUserScript(
-            source: PrismWebScripts.pageObserverScript,
-            injectionTime: .atDocumentEnd,
-            forMainFrameOnly: true
-        )
-        contentController.addUserScript(observerScript)
-        contentController.add(WeakScriptMessageProxy(target: self), name: PrismWebScripts.bridgeHandlerName)
-        config.userContentController = contentController
+        let contentController = config.userContentController
+        let bridgeName = PrismWebScripts.bridgeHandlerName
+        contentController.removeScriptMessageHandler(forName: bridgeName)
+        contentController.add(WeakScriptMessageProxy(target: self), name: bridgeName)
+
+        let hasObserver = contentController.userScripts.contains { $0.source.contains("__prismObserverInstalled") }
+        if !hasObserver {
+            let observerScript = WKUserScript(
+                source: PrismWebScripts.pageObserverScript,
+                injectionTime: .atDocumentEnd,
+                forMainFrameOnly: true
+            )
+            contentController.addUserScript(observerScript)
+        }
 
         let wv = WKWebView(frame: .zero, configuration: config)
         wv.customUserAgent = Self.mobileSafariUserAgent
@@ -353,7 +370,8 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
             selectionState = nil
             isBottomOmniboxCollapsed = false
 
-            if (existingWv.url == nil || existingWv.url?.absoluteString == "about:blank") && !tab.url.isEmpty {
+            let wasCreatedByDelegate = delegateCreatedTabIds.remove(tab.id) != nil
+            if !wasCreatedByDelegate && (existingWv.url == nil || existingWv.url?.absoluteString == "about:blank") && !tab.url.isEmpty {
                 loadURLString(tab.url)
             }
             liveWebViewCount = tabWebViews.count
@@ -505,6 +523,91 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
         }
     }
 
+    /// Captures any `data:`, `blob:`, authenticated same-site, or remote HTTP image directly into Prism Vault.
+    public func saveImageToVault(srcUrl: String, alt: String?, sourceWebView: WKWebView? = nil) async {
+        let trimmed = srcUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        var capturedData: Data? = nil
+
+        if trimmed.lowercased().hasPrefix("data:image/") {
+            capturedData = decodeDataUrl(trimmed)
+        }
+
+        if capturedData == nil {
+            let wv = sourceWebView ?? activeWebView
+            let jsFetch = """
+            try {
+                const resp = await fetch(imgSrc, { credentials: 'include' });
+                if (resp.ok) {
+                    const blob = await resp.blob();
+                    const dataUrl = await new Promise((resolve, reject) => {
+                        const r = new FileReader();
+                        r.onloadend = () => resolve(typeof r.result === 'string' ? r.result : '');
+                        r.onerror = reject;
+                        r.readAsDataURL(blob);
+                    });
+                    if (dataUrl) return dataUrl;
+                }
+            } catch (e) {}
+            try {
+                const el = Array.from(document.querySelectorAll('img')).find(i => (i.currentSrc || i.src) === imgSrc);
+                if (el && el.naturalWidth > 0) {
+                    const c = document.createElement('canvas');
+                    c.width = el.naturalWidth;
+                    c.height = el.naturalHeight;
+                    const ctx = c.getContext('2d');
+                    if (ctx) {
+                        ctx.drawImage(el, 0, 0);
+                        return c.toDataURL('image/jpeg', 0.92);
+                    }
+                }
+            } catch (e2) {}
+            return '';
+            """
+            if let dataUrl = try? await wv.callAsyncJavaScript(
+                jsFetch,
+                arguments: ["imgSrc": trimmed],
+                in: nil,
+                contentWorld: .page
+            ) as? String, !dataUrl.isEmpty {
+                capturedData = decodeDataUrl(dataUrl)
+            }
+        }
+
+        if capturedData == nil, let url = URL(string: trimmed), ["http", "https"].contains((url.scheme ?? "").lowercased()) {
+            var req = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 20)
+            req.setValue(Self.mobileSafariUserAgent, forHTTPHeaderField: "User-Agent")
+            if !currentURLString.isEmpty {
+                req.setValue(currentURLString, forHTTPHeaderField: "Referer")
+            }
+            if let (data, _) = try? await URLSession.shared.data(for: req), !data.isEmpty {
+                capturedData = data
+            }
+        }
+
+        guard let finalBytes = capturedData, !finalBytes.isEmpty else {
+            showToast("Could not save protected image")
+            return
+        }
+
+        let resolvedTitle = (alt?.isEmpty == false) ? (alt ?? pageTitle) : (pageTitle.isEmpty ? "Web Image" : pageTitle)
+        let remoteRef = trimmed.lowercased().hasPrefix("http") ? trimmed : nil
+        _ = await PrismStore.shared.saveImageClip(
+            rawImageData: finalBytes,
+            remoteImageUrl: remoteRef,
+            sourceUrl: currentURLString,
+            title: resolvedTitle
+        )
+        showToast("Saved Image to Prism Vault")
+    }
+
+    private func decodeDataUrl(_ dataUrl: String) -> Data? {
+        guard let commaIdx = dataUrl.firstIndex(of: ",") else { return nil }
+        let base64Str = String(dataUrl[dataUrl.index(after: commaIdx)...])
+        return Data(base64Encoded: base64Str, options: .ignoreUnknownCharacters)
+    }
+
     public func showToast(_ message: String) {
         if SettingsService.shared.settings.hapticsEnabled {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -636,19 +739,57 @@ extension PrismWebEngineModel: WKNavigationDelegate, WKUIDelegate, WKScriptMessa
             return
         }
 
-        // Target=_blank link clicked in web page: open in new tab!
-        if navigationAction.targetFrame == nil {
-            if navigationAction.navigationType == .linkActivated {
-                PrismStore.shared.openNewTab(url: url.absoluteString, isPrivate: activeIsPrivate)
-                decisionHandler(.cancel)
-                return
-            } else {
-                webView.load(navigationAction.request)
+        // Download-triggered image links -> route into Prism Vault instead of failing/external
+        if navigationAction.shouldPerformDownload {
+            let ext = url.pathExtension.lowercased()
+            let imageExts: Set<String> = ["jpg", "jpeg", "png", "webp", "gif", "avif", "heic", "bmp"]
+            if imageExts.contains(ext) {
+                let targetUrl = url.absoluteString
+                let fallbackAlt = pageTitle
+                Task { @MainActor in
+                    await self.saveImageToVault(srcUrl: targetUrl, alt: fallbackAlt, sourceWebView: webView)
+                }
                 decisionHandler(.cancel)
                 return
             }
         }
 
+        // Target=_blank link clicked in web page: open in new Prism tab or OAuth popup cleanly
+        if navigationAction.targetFrame == nil {
+            if isOAuthOrAuthenticationRequest(url: url, windowFeatures: WKWindowFeatures()) {
+                decisionHandler(.allow)
+                return
+            }
+            if navigationAction.navigationType == .linkActivated {
+                PrismStore.shared.openNewTab(url: url.absoluteString, isPrivate: activeIsPrivate)
+                decisionHandler(.cancel)
+                return
+            } else {
+                decisionHandler(.allow)
+                return
+            }
+        }
+
+        decisionHandler(.allow)
+    }
+
+    public func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationResponse: WKNavigationResponse,
+        decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+    ) {
+        if !navigationResponse.canShowMIMEType,
+           let mime = navigationResponse.response.mimeType?.lowercased(),
+           mime.hasPrefix("image/"),
+           let url = navigationResponse.response.url {
+            let targetUrl = url.absoluteString
+            let fallbackAlt = pageTitle
+            Task { @MainActor in
+                await self.saveImageToVault(srcUrl: targetUrl, alt: fallbackAlt, sourceWebView: webView)
+            }
+            decisionHandler(.cancel)
+            return
+        }
         decisionHandler(.allow)
     }
 
@@ -693,11 +834,10 @@ extension PrismWebEngineModel: WKNavigationDelegate, WKUIDelegate, WKScriptMessa
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        guard let url = navigationAction.request.url else { return nil }
+        let url = navigationAction.request.url
 
-        // 1. True federated OAuth / SSO popup windows keep window.opener intact inside a modal sub-sheet
-        if isOAuthOrAuthenticationRequest(url: url, windowFeatures: windowFeatures) {
-            configuration.websiteDataStore = activeWebView.configuration.websiteDataStore
+        // 1. True federated OAuth / SSO popup windows keep window.opener and EXACT WebKit configuration intact
+        if let url = url, isOAuthOrAuthenticationRequest(url: url, windowFeatures: windowFeatures) {
             let popup = WKWebView(frame: .zero, configuration: configuration)
             popup.customUserAgent = Self.mobileSafariUserAgent
             popup.navigationDelegate = self
@@ -708,10 +848,19 @@ extension PrismWebEngineModel: WKNavigationDelegate, WKUIDelegate, WKScriptMessa
             return popup
         }
 
-        // 2. Normal link or target="_blank" window.open request -> OPEN IN NEW TAB!
-        let newTab = PrismStore.shared.openNewTab(url: url.absoluteString, isPrivate: activeIsPrivate)
-        let newWv = buildWebView(isPrivate: newTab.isPrivate)
+        // 2. Normal link or target="_blank" window.open request -> OPEN IN NEW PRISM TAB reusing WebKit's configuration!
+        let rawUrl = url?.absoluteString ?? ""
+        let initialUrl = (rawUrl == "about:blank") ? "" : rawUrl
+        let newTab = PrismStore.shared.openNewTab(url: initialUrl, isPrivate: activeIsPrivate, selectImmediately: true)
+        let newWv = buildWebView(isPrivate: newTab.isPrivate, existingConfiguration: configuration)
         tabWebViews[newTab.id] = newWv
+        liveWebViewCount = tabWebViews.count
+        delegateCreatedTabIds.insert(newTab.id)
+        activeTabId = newTab.id
+        activeIsPrivate = newTab.isPrivate
+        attachKVO(to: newWv)
+        enforceTabSleepPolicy()
+        objectWillChange.send()
         return newWv
     }
 
@@ -732,61 +881,100 @@ extension PrismWebEngineModel: WKNavigationDelegate, WKUIDelegate, WKScriptMessa
         contextMenuConfigurationForElement elementInfo: WKContextMenuElementInfo,
         completionHandler: @escaping (UIContextMenuConfiguration?) -> Void
     ) {
-        guard let linkUrl = elementInfo.linkURL else {
+        let hit = recentContextHit.flatMap { Date().timeIntervalSince($0.capturedAt) < 12.0 ? $0 : nil }
+        let linkUrl = elementInfo.linkURL ?? hit?.linkUrl.flatMap { URL(string: $0) }
+        let imageSrc = hit?.imageSrc
+        let imageAlt = hit?.imageAlt
+
+        guard linkUrl != nil || (imageSrc?.isEmpty == false) else {
             completionHandler(nil)
             return
         }
 
-        let config = UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-            let openNewTabAction = UIAction(
-                title: "Open in New Tab",
-                image: UIImage(systemName: "plus.square.on.square")
-            ) { _ in
-                PrismStore.shared.openNewTab(url: linkUrl.absoluteString, isPrivate: false)
-            }
+        let config = UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self, weak webView] _ in
+            var actions: [UIMenuElement] = []
 
-            let openPrivateTabAction = UIAction(
-                title: "Open in Private Tab",
-                image: UIImage(systemName: "eyeglasses")
-            ) { _ in
-                PrismStore.shared.openNewTab(url: linkUrl.absoluteString, isPrivate: true)
-            }
-
-            let saveClipAction = UIAction(
-                title: "Save Link to Vault",
-                image: UIImage(systemName: "bookmark")
-            ) { _ in
-                PrismStore.shared.saveLinkClip(url: linkUrl.absoluteString, title: "")
-                self?.showToast("Saved Link to Vault")
-            }
-
-            let copyAction = UIAction(
-                title: "Copy Link",
-                image: UIImage(systemName: "doc.on.doc")
-            ) { _ in
-                UIPasteboard.general.url = linkUrl
-                self?.showToast("Copied Link")
-            }
-
-            let shareAction = UIAction(
-                title: "Share...",
-                image: UIImage(systemName: "square.and.arrow.up")
-            ) { _ in
-                let av = UIActivityViewController(activityItems: [linkUrl], applicationActivities: nil)
-                if let topVc = UIApplication.shared.connectedScenes
-                    .compactMap({ ($0 as? UIWindowScene)?.keyWindow?.rootViewController })
-                    .first {
-                    topVc.present(av, animated: true)
+            if let linkUrl {
+                let openNewTabAction = UIAction(
+                    title: "Open in New Tab",
+                    image: UIImage(systemName: "plus.square.on.square")
+                ) { _ in
+                    PrismStore.shared.openNewTab(url: linkUrl.absoluteString, isPrivate: self?.activeIsPrivate ?? false)
                 }
+
+                let openBgTabAction = UIAction(
+                    title: "Open in Background Tab",
+                    image: UIImage(systemName: "square.stack")
+                ) { _ in
+                    _ = PrismStore.shared.openNewTab(url: linkUrl.absoluteString, isPrivate: self?.activeIsPrivate ?? false, selectImmediately: false)
+                    self?.showToast("Opened in Background Tab")
+                }
+
+                let openPrivateTabAction = UIAction(
+                    title: "Open in Private Tab",
+                    image: UIImage(systemName: "eyeglasses")
+                ) { _ in
+                    PrismStore.shared.openNewTab(url: linkUrl.absoluteString, isPrivate: true)
+                }
+
+                let saveClipAction = UIAction(
+                    title: "Save Link to Prism Vault",
+                    image: UIImage(systemName: "bookmark")
+                ) { _ in
+                    PrismStore.shared.saveLinkClip(url: linkUrl.absoluteString, title: "")
+                    self?.showToast("Saved Link to Prism Vault")
+                }
+
+                let copyAction = UIAction(
+                    title: "Copy Link",
+                    image: UIImage(systemName: "doc.on.doc")
+                ) { _ in
+                    UIPasteboard.general.url = linkUrl
+                    self?.showToast("Copied Link")
+                }
+
+                let shareAction = UIAction(
+                    title: "Share...",
+                    image: UIImage(systemName: "square.and.arrow.up")
+                ) { _ in
+                    let av = UIActivityViewController(activityItems: [linkUrl], applicationActivities: nil)
+                    if let topVc = UIApplication.shared.connectedScenes
+                        .compactMap({ ($0 as? UIWindowScene)?.keyWindow?.rootViewController })
+                        .first {
+                        topVc.present(av, animated: true)
+                    }
+                }
+
+                actions.append(contentsOf: [openNewTabAction, openBgTabAction, openPrivateTabAction, saveClipAction, copyAction, shareAction])
             }
 
-            return UIMenu(title: linkUrl.host ?? "Link Options", children: [
-                openNewTabAction,
-                openPrivateTabAction,
-                saveClipAction,
-                copyAction,
-                shareAction
-            ])
+            if let imageSrc, !imageSrc.isEmpty {
+                let saveImageAction = UIAction(
+                    title: "Save Image to Prism Vault",
+                    image: UIImage(systemName: "photo.badge.plus")
+                ) { _ in
+                    guard let self else { return }
+                    Task { @MainActor in
+                        await self.saveImageToVault(srcUrl: imageSrc, alt: imageAlt, sourceWebView: webView)
+                    }
+                }
+
+                let openImageTabAction = UIAction(
+                    title: "Open Image in New Tab",
+                    image: UIImage(systemName: "photo")
+                ) { _ in
+                    PrismStore.shared.openNewTab(
+                        url: imageSrc,
+                        title: (imageAlt?.isEmpty == false) ? imageAlt : "Image",
+                        isPrivate: self?.activeIsPrivate ?? false
+                    )
+                }
+
+                actions.append(UIMenu(title: "Image", options: .displayInline, children: [saveImageAction, openImageTabAction]))
+            }
+
+            let menuTitle = linkUrl?.host ?? ((imageAlt?.isEmpty == false) ? imageAlt! : "Prism Actions")
+            return UIMenu(title: menuTitle, children: actions)
         }
         completionHandler(config)
     }
@@ -838,6 +1026,21 @@ extension PrismWebEngineModel: WKNavigationDelegate, WKUIDelegate, WKScriptMessa
                 withAnimation(.easeOut(duration: 0.18)) {
                     self.selectionState = nil
                 }
+            }
+
+        case "contextHit":
+            let linkUrl = (body["linkUrl"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            let linkText = (body["linkText"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            let imageSrc = (body["imageSrc"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            let imageAlt = (body["imageAlt"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            if linkUrl != nil || imageSrc != nil {
+                self.recentContextHit = PrismContextHit(
+                    linkUrl: linkUrl,
+                    linkText: linkText,
+                    imageSrc: imageSrc,
+                    imageAlt: imageAlt,
+                    capturedAt: Date()
+                )
             }
 
         case "imageCandidate":

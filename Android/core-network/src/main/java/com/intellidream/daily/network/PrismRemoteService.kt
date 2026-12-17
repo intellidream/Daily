@@ -3,6 +3,7 @@ package com.intellidream.daily.network
 import com.intellidream.daily.model.PrismClip
 import com.intellidream.daily.model.PrismCoPilotAction
 import com.intellidream.daily.model.PrismCoPilotTurn
+import com.intellidream.daily.model.PrismFolder
 import com.intellidream.daily.model.PrismPinnedSite
 import com.intellidream.daily.model.PrismSearchEngine
 import io.github.jan.supabase.auth.auth
@@ -68,6 +69,36 @@ class PrismRemoteService(
     suspend fun upsertClip(clip: PrismClip): Boolean = withContext(Dispatchers.IO) {
         try {
             clientManager.client.postgrest["prism_clips"].upsert(clip) {
+                onConflict = "id"
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun fetchFoldersDelta(userId: String, watermarkIso: String?): List<PrismFolder> = withContext(Dispatchers.IO) {
+        try {
+            clientManager.client.postgrest["prism_folders"].select {
+                filter {
+                    eq("user_id", userId)
+                    if (!watermarkIso.isNullOrBlank()) {
+                        gt("updated_at", watermarkIso)
+                    } else {
+                        eq("is_deleted", false)
+                    }
+                }
+                order("sort_order", Order.ASCENDING)
+                limit(200)
+            }.decodeList<PrismFolder>()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun upsertFolder(folder: PrismFolder): Boolean = withContext(Dispatchers.IO) {
+        try {
+            clientManager.client.postgrest["prism_folders"].upsert(folder) {
                 onConflict = "id"
             }
             true

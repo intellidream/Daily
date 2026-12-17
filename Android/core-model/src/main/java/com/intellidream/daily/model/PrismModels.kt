@@ -109,11 +109,38 @@ data class PrismClip(
     @SerialName("is_favorite") val isFavorite: Boolean = false,
     @SerialName("is_deleted") val isDeleted: Boolean = false,
     @SerialName("tagdos_note_id") val tagdosNoteId: String? = null,
+    @SerialName("folder_id") val folderId: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null
 ) {
     val parsedType: PrismClipType get() = PrismClipType.fromRaw(clipType)
 }
+
+@Serializable
+data class PrismFolder(
+    val id: String = UUID.randomUUID().toString().lowercase(Locale.ROOT),
+    @SerialName("user_id") val userId: String? = null,
+    @SerialName("parent_id") val parentId: String? = null,
+    val name: String = DEFAULT_NAME,
+    @SerialName("color_hex") val colorHex: String = DEFAULT_COLOR_HEX,
+    @SerialName("sort_order") val sortOrder: Int = 0,
+    @SerialName("is_deleted") val isDeleted: Boolean = false,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null
+) {
+    companion object {
+        const val DEFAULT_NAME = "New Folder"
+        const val DEFAULT_COLOR_HEX = "#0A84FF"
+        val PALETTE_HEXES = listOf(
+            "#0A84FF", "#5E5CE6", "#AF52DE", "#FF2D55", "#FF9500", "#30D158", "#64D2FF", "#8E8E93"
+        )
+    }
+}
+
+data class PrismFolderNode(
+    val folder: PrismFolder,
+    val depth: Int
+)
 
 @Serializable
 data class PrismPinnedSite(

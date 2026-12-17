@@ -21,6 +21,21 @@ data class PrismClipEntity(
     val isFavorite: Boolean,
     val isDeleted: Boolean,
     val tagdosNoteId: String?,
+    val folderId: String? = null,
+    val createdAtMs: Long,
+    val updatedAtMs: Long,
+    val isDirty: Boolean = false
+)
+
+@Entity(tableName = "prism_folders")
+data class PrismFolderEntity(
+    @PrimaryKey val id: String,
+    val userId: String? = null,
+    val parentId: String? = null,
+    val name: String,
+    val colorHex: String,
+    val sortOrder: Int = 0,
+    val isDeleted: Boolean = false,
     val createdAtMs: Long,
     val updatedAtMs: Long,
     val isDirty: Boolean = false

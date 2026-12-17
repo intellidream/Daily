@@ -19,6 +19,7 @@ public final class PrismStore: ObservableObject {
 
     // MARK: - Published State
     @Published public private(set) var allClips: [PrismClip] = []
+    @Published public private(set) var allFolders: [PrismFolder] = []
     @Published public private(set) var allPinnedSites: [PrismPinnedSite] = []
     @Published public private(set) var tabs: [PrismTabState] = []
     @Published public var activeTabId: UUID?
@@ -33,6 +34,15 @@ public final class PrismStore: ObservableObject {
             .sorted {
                 if $0.isFavorite != $1.isFavorite { return $0.isFavorite && !$1.isFavorite }
                 return $0.createdAt > $1.createdAt
+            }
+    }
+
+    public var folders: [PrismFolder] {
+        allFolders
+            .filter { !$0.isDeleted }
+            .sorted {
+                if $0.sortOrder != $1.sortOrder { return $0.sortOrder < $1.sortOrder }
+                return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
             }
     }
 
@@ -51,10 +61,12 @@ public final class PrismStore: ObservableObject {
 
     // MARK: - Storage Keys
     private let clipsStorageKey = "daily_prism_clips_v1"
+    private let foldersStorageKey = "daily_prism_folders_v1"
     private let pinsStorageKey = "daily_prism_pinned_sites_v1"
     private let tabsStorageKey = "daily_prism_open_tabs_v1"
     private let activeTabStorageKey = "daily_prism_active_tab_id_v1"
     private let clipsWatermarkKey = "daily_prism_clips_watermark_v1"
+    private let foldersWatermarkKey = "daily_prism_folders_watermark_v1"
     private let pinsWatermarkKey = "daily_prism_pins_watermark_v1"
     private let lastDismissedClipboardKey = "daily_prism_last_clipboard_url_v1"
     public static let pendingSharesStorageKey = "daily_prism_pending_shares_v1"
@@ -175,6 +187,11 @@ public final class PrismStore: ObservableObject {
             self.allClips = decoded
         }
 
+        if let data = defaults.data(forKey: foldersStorageKey),
+           let decoded = try? decoder.decode([PrismFolder].self, from: data) {
+            self.allFolders = decoded
+        }
+
         if let data = defaults.data(forKey: pinsStorageKey),
            let decoded = try? decoder.decode([PrismPinnedSite].self, from: data),
            !decoded.isEmpty {
@@ -211,6 +228,12 @@ public final class PrismStore: ObservableObject {
     private func saveClipsLocally() {
         if let data = try? makeEncoder().encode(allClips) {
             defaults.set(data, forKey: clipsStorageKey)
+        }
+    }
+
+    private func saveFoldersLocally() {
+        if let data = try? makeEncoder().encode(allFolders) {
+            defaults.set(data, forKey: foldersStorageKey)
         }
     }
 
@@ -413,12 +436,16 @@ public final class PrismStore: ObservableObject {
         title: String,
         previewImageUrl: String? = nil,
         userNote: String = "",
-        tags: [String] = []
+        tags: [String] = [],
+        folderId: UUID? = nil
     ) -> PrismClip {
         if let existingIdx = allClips.firstIndex(where: { !$0.isDeleted && $0.clipType == .link && $0.sourceUrl == url }) {
             allClips[existingIdx].title = title.isEmpty ? allClips[existingIdx].title : title
             if !userNote.isEmpty { allClips[existingIdx].userNote = userNote }
             if !tags.isEmpty { allClips[existingIdx].tags = Array(Set(allClips[existingIdx].tags + tags)).sorted() }
+            if let folderId, allClips[existingIdx].folderId == nil {
+                allClips[existingIdx].folderId = folderId
+            }
             allClips[existingIdx].updatedAt = Date()
             saveClipsLocally()
             let updated = allClips[existingIdx]
@@ -433,7 +460,8 @@ public final class PrismStore: ObservableObject {
             sourceUrl: url,
             userNote: userNote,
             tags: tags,
-            previewImageUrl: previewImageUrl
+            previewImageUrl: previewImageUrl,
+            folderId: folderId
         )
         allClips.insert(clip, at: 0)
         saveClipsLocally()
@@ -447,7 +475,8 @@ public final class PrismStore: ObservableObject {
         sourceUrl: String,
         pageTitle: String,
         userNote: String = "",
-        tags: [String] = []
+        tags: [String] = [],
+        folderId: UUID? = nil
     ) -> PrismClip {
         let clip = PrismClip(
             userId: AuthService.shared.currentUser?.id,
@@ -456,7 +485,8 @@ public final class PrismStore: ObservableObject {
             sourceUrl: sourceUrl,
             contentText: quoteText.trimmingCharacters(in: .whitespacesAndNewlines),
             userNote: userNote,
-            tags: tags
+            tags: tags,
+            folderId: folderId
         )
         allClips.insert(clip, at: 0)
         saveClipsLocally()
@@ -467,7 +497,8 @@ public final class PrismStore: ObservableObject {
     @discardableResult
     public func saveAISummaryClip(
         turn: PrismCoPilotTurn,
-        tags: [String] = ["ai"]
+        tags: [String] = ["ai"],
+        folderId: UUID? = nil
     ) -> PrismClip {
         var mdLines: [String] = [turn.responseMarkdown]
         if !turn.keyBullets.isEmpty {
@@ -482,7 +513,8 @@ public final class PrismStore: ObservableObject {
             title: turn.pageTitle.isEmpty ? turn.prompt : "\(turn.pageTitle) — \(turn.prompt)",
             sourceUrl: turn.sourceUrl,
             contentText: mdLines.joined(separator: "\n"),
-            tags: tags
+            tags: tags,
+            folderId: folderId
         )
         allClips.insert(clip, at: 0)
         saveClipsLocally()
@@ -496,7 +528,8 @@ public final class PrismStore: ObservableObject {
         remoteImageUrl: String? = nil,
         sourceUrl: String,
         title: String,
-        tags: [String] = []
+        tags: [String] = [],
+        folderId: UUID? = nil
     ) async -> PrismClip {
         let clipId = UUID()
         var compressedPayload: PrismAttachmentManager.CompressedImagePayload? = nil
@@ -526,7 +559,8 @@ public final class PrismStore: ObservableObject {
             tags: tags,
             previewImageUrl: remoteImageUrl,
             imageWidth: compressedPayload?.width,
-            imageHeight: compressedPayload?.height
+            imageHeight: compressedPayload?.height,
+            folderId: folderId
         )
 
         if let userId = await effectiveUserIdAsync(),
@@ -578,6 +612,189 @@ public final class PrismStore: ObservableObject {
         Task {
             await PrismAttachmentManager.shared.deleteClipAssets(for: removed)
             await pushClipToSupabase(removed)
+        }
+    }
+
+    // MARK: - Hierarchical Vault Folders
+
+    public func childFolders(of parentId: UUID?) -> [PrismFolder] {
+        folders.filter { $0.parentId == parentId }
+    }
+
+    public func folder(by id: UUID?) -> PrismFolder? {
+        guard let id else { return nil }
+        return folders.first { $0.id == id }
+    }
+
+    public func folderBreadcrumb(for folderId: UUID?) -> [PrismFolder] {
+        var chain: [PrismFolder] = []
+        var visited = Set<UUID>()
+        var cursor = folderId
+        while let id = cursor, !visited.contains(id), let f = folder(by: id) {
+            visited.insert(id)
+            chain.append(f)
+            cursor = f.parentId
+        }
+        return chain.reversed()
+    }
+
+    public func descendantFolderIds(of folderId: UUID) -> Set<UUID> {
+        var result: Set<UUID> = [folderId]
+        var queue: [UUID] = [folderId]
+        while !queue.isEmpty {
+            let current = queue.removeFirst()
+            for child in folders where child.parentId == current && !result.contains(child.id) {
+                result.insert(child.id)
+                queue.append(child.id)
+            }
+        }
+        return result
+    }
+
+    public func flattenedFolderHierarchy(excluding excludedRootId: UUID? = nil) -> [PrismFolderNode] {
+        let excluded: Set<UUID> = excludedRootId.map { descendantFolderIds(of: $0) } ?? []
+        var result: [PrismFolderNode] = []
+        var visited = Set<UUID>()
+
+        func walk(parentId: UUID?, depth: Int) {
+            for f in folders where f.parentId == parentId && !excluded.contains(f.id) && !visited.contains(f.id) {
+                visited.insert(f.id)
+                result.append(PrismFolderNode(folder: f, depth: depth))
+                walk(parentId: f.id, depth: depth + 1)
+            }
+        }
+
+        walk(parentId: nil, depth: 0)
+
+        // Append any orphan folders whose parent was soft-deleted remotely or missing locally
+        for f in folders where !excluded.contains(f.id) && !visited.contains(f.id) {
+            visited.insert(f.id)
+            result.append(PrismFolderNode(folder: f, depth: 0))
+            walk(parentId: f.id, depth: 1)
+        }
+        return result
+    }
+
+    public func clipCount(inFolder folderId: UUID?, includeSubfolders: Bool = true) -> Int {
+        guard let folderId else {
+            return clips.filter { $0.folderId == nil }.count
+        }
+        if includeSubfolders {
+            let ids = descendantFolderIds(of: folderId)
+            return clips.filter { clip in clip.folderId.map { ids.contains($0) } ?? false }.count
+        }
+        return clips.filter { $0.folderId == folderId }.count
+    }
+
+    @discardableResult
+    public func createFolder(
+        name: String = PrismFolder.defaultName,
+        parentId: UUID? = nil,
+        colorHex: String = PrismFolder.defaultColorHex
+    ) -> PrismFolder {
+        let validatedParent = parentId.flatMap { folder(by: $0)?.id }
+        let siblingMaxOrder = childFolders(of: validatedParent).map(\.sortOrder).max() ?? -1
+        let created = PrismFolder(
+            userId: AuthService.shared.currentUser?.id,
+            parentId: validatedParent,
+            name: name,
+            colorHex: colorHex,
+            sortOrder: siblingMaxOrder + 1
+        )
+        allFolders.append(created)
+        saveFoldersLocally()
+        Task { await pushFolderToSupabase(created) }
+        return created
+    }
+
+    public func updateFolder(
+        _ folderId: UUID,
+        name: String? = nil,
+        colorHex: String? = nil,
+        parentId: UUID?? = nil
+    ) {
+        guard let idx = allFolders.firstIndex(where: { $0.id == folderId && !$0.isDeleted }) else { return }
+        if let name {
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            allFolders[idx].name = trimmed.isEmpty ? PrismFolder.defaultName : trimmed
+        }
+        if let colorHex, !colorHex.isEmpty {
+            allFolders[idx].colorHex = colorHex
+        }
+        if let newParentOpt = parentId {
+            if let newParentId = newParentOpt {
+                let forbidden = descendantFolderIds(of: folderId)
+                if !forbidden.contains(newParentId), folder(by: newParentId) != nil {
+                    allFolders[idx].parentId = newParentId
+                }
+            } else {
+                allFolders[idx].parentId = nil
+            }
+        }
+        allFolders[idx].updatedAt = Date()
+        let updated = allFolders[idx]
+        saveFoldersLocally()
+        Task { await pushFolderToSupabase(updated) }
+    }
+
+    /// Moves clips (single or batch) into `folderId` (`nil` = Unfiled / Root).
+    public func moveClips(_ clipIds: [UUID], toFolder folderId: UUID?) {
+        let idSet = Set(clipIds)
+        guard !idSet.isEmpty else { return }
+        let targetFolderId = folderId.flatMap { folder(by: $0)?.id }
+        let now = Date()
+        var modifiedClips: [PrismClip] = []
+        for idx in allClips.indices where idSet.contains(allClips[idx].id) && !allClips[idx].isDeleted {
+            guard allClips[idx].folderId != targetFolderId else { continue }
+            allClips[idx].folderId = targetFolderId
+            allClips[idx].updatedAt = now
+            modifiedClips.append(allClips[idx])
+        }
+        guard !modifiedClips.isEmpty else { return }
+        saveClipsLocally()
+        Task {
+            for clip in modifiedClips {
+                await pushClipToSupabase(clip)
+            }
+        }
+    }
+
+    /// Safely deletes a folder WITHOUT losing any clips:
+    /// direct clips and direct child folders are re-parented to the deleted folder's `parentId`.
+    public func deleteFolder(_ folderId: UUID) {
+        guard let fIdx = allFolders.firstIndex(where: { $0.id == folderId && !$0.isDeleted }) else { return }
+        let fallbackParentId = allFolders[fIdx].parentId
+        let now = Date()
+        var modifiedClips: [PrismClip] = []
+        var modifiedFolders: [PrismFolder] = []
+
+        for idx in allClips.indices where !allClips[idx].isDeleted && allClips[idx].folderId == folderId {
+            allClips[idx].folderId = fallbackParentId
+            allClips[idx].updatedAt = now
+            modifiedClips.append(allClips[idx])
+        }
+
+        for idx in allFolders.indices where !allFolders[idx].isDeleted && allFolders[idx].parentId == folderId {
+            allFolders[idx].parentId = fallbackParentId
+            allFolders[idx].updatedAt = now
+            modifiedFolders.append(allFolders[idx])
+        }
+
+        allFolders[fIdx].isDeleted = true
+        allFolders[fIdx].updatedAt = now
+        let removedFolder = allFolders[fIdx]
+
+        saveClipsLocally()
+        saveFoldersLocally()
+
+        Task {
+            for clip in modifiedClips {
+                await pushClipToSupabase(clip)
+            }
+            for child in modifiedFolders {
+                await pushFolderToSupabase(child)
+            }
+            await pushFolderToSupabase(removedFolder)
         }
     }
 
@@ -833,7 +1050,52 @@ public final class PrismStore: ObservableObject {
             print("[PrismStore] Supabase clips sync notice: \(error)")
         }
 
-        // 2. Incremental Delta Pull for `prism_pinned_sites`
+        // 2. Incremental Delta Pull for `prism_folders`
+        do {
+            let lastFolderWatermark = forceFullPull ? nil : defaults.string(forKey: foldersWatermarkKey)
+            var query = client
+                .from("prism_folders")
+                .select()
+                .eq("user_id", value: userId)
+
+            if let wm = lastFolderWatermark, !wm.isEmpty {
+                query = query.gt("updated_at", value: wm)
+            } else {
+                query = query.eq("is_deleted", value: false)
+            }
+
+            let response = try await query
+                .order("sort_order", ascending: true)
+                .limit(200)
+                .execute()
+
+            let remoteFolders = try decoder.decode([PrismFolder].self, from: response.data)
+            if !remoteFolders.isEmpty {
+                var merged = allFolders
+                var newestDate: Date? = nil
+                for rf in remoteFolders {
+                    if newestDate == nil || rf.updatedAt > newestDate! {
+                        newestDate = rf.updatedAt
+                    }
+                    if let idx = merged.firstIndex(where: { $0.id == rf.id }) {
+                        if rf.updatedAt >= merged[idx].updatedAt {
+                            merged[idx] = rf
+                        }
+                    } else if !rf.isDeleted {
+                        merged.append(rf)
+                    }
+                }
+                allFolders = merged
+                saveFoldersLocally()
+                if let maxDate = newestDate {
+                    defaults.set(ISO8601DateFormatter().string(from: maxDate), forKey: foldersWatermarkKey)
+                }
+            }
+        } catch {
+            print("[PrismStore] Supabase folders sync notice: \(error)")
+        }
+
+        // 3. Incremental Delta Pull for `prism_pinned_sites`
         do {
             let lastPinWatermark = forceFullPull ? nil : defaults.string(forKey: pinsWatermarkKey)
             var query = client
@@ -890,6 +1152,19 @@ public final class PrismStore: ObservableObject {
             .execute()
     }
 
+    private func pushFolderToSupabase(_ folder: PrismFolder) async {
+        guard SettingsService.shared.settings.cloudSyncEnabled,
+              let userId = await effectiveUserIdAsync() else { return }
+        var payload = folder
+        payload.userId = userId
+        if payload.parentId == payload.id { payload.parentId = nil }
+        lastLocalPushAt = Date()
+        _ = try? await SupabaseService.shared.client
+            .from("prism_folders")
+            .upsert(payload, onConflict: "id", returning: .minimal)
+            .execute()
+    }
+
     private func pushPinToSupabase(_ pin: PrismPinnedSite) async {
         guard SettingsService.shared.settings.cloudSyncEnabled,
               let userId = await effectiveUserIdAsync() else { return }
@@ -928,6 +1203,13 @@ public final class PrismStore: ObservableObject {
             filter: .eq("user_id", value: userId)
         )
 
+        let folderChanges = channel.postgresChange(
+            AnyAction.self,
+            schema: "public",
+            table: "prism_folders",
+            filter: .eq("user_id", value: userId)
+        )
+
         let pinChanges = channel.postgresChange(
             AnyAction.self,
             schema: "public",
@@ -941,6 +1223,11 @@ public final class PrismStore: ObservableObject {
 
             Task { [weak self] in
                 for await _ in clipChanges {
+                    self?.scheduleRealtimeSync()
+                }
+            }
+            Task { [weak self] in
+                for await _ in folderChanges {
                     self?.scheduleRealtimeSync()
                 }
             }

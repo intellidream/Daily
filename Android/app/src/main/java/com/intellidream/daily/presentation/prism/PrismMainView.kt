@@ -1,6 +1,7 @@
 package com.intellidream.daily.presentation.prism
 
 import android.annotation.SuppressLint
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -8,7 +9,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.Message
+import android.util.Base64
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -65,16 +69,21 @@ import androidx.compose.material.icons.rounded.Article
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FormatQuote
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Layers
@@ -82,6 +91,7 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Search
@@ -166,13 +176,17 @@ import com.intellidream.daily.model.PrismClip
 import com.intellidream.daily.model.PrismClipType
 import com.intellidream.daily.model.PrismCoPilotAction
 import com.intellidream.daily.model.PrismCoPilotTurn
+import com.intellidream.daily.model.PrismFolder
 import com.intellidream.daily.model.PrismSearchEngine
 import com.intellidream.daily.model.PrismShieldRules
 import com.intellidream.daily.network.PrismRemoteService
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -249,6 +263,42 @@ private const val PRISM_OBSERVER_JS = """
         var text = mainEl ? (mainEl.innerText || '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 16000) : '';
         return JSON.stringify({ title: document.title || '', url: location.href, selectedText: sel.slice(0, 3500), bodyText: text });
     };
+
+    window.__prismCaptureImageDataUrl = async function(reqId, imgSrc) {
+        var result = '';
+        try {
+            var resp = await fetch(imgSrc, { credentials: 'include' });
+            if (resp.ok) {
+                var blob = await resp.blob();
+                result = await new Promise(function(resolve) {
+                    var r = new FileReader();
+                    r.onloadend = function() { resolve(typeof r.result === 'string' ? r.result : ''); };
+                    r.onerror = function() { resolve(''); };
+                    r.readAsDataURL(blob);
+                });
+            }
+        } catch (e) {}
+        if (!result) {
+            try {
+                var el = Array.from(document.querySelectorAll('img')).find(function(i) { return (i.currentSrc || i.src) === imgSrc; });
+                if (el && el.naturalWidth > 0) {
+                    var c = document.createElement('canvas');
+                    c.width = el.naturalWidth;
+                    c.height = el.naturalHeight;
+                    var ctx = c.getContext('2d');
+                    if (ctx) {
+                        ctx.drawImage(el, 0, 0);
+                        result = c.toDataURL('image/jpeg', 0.92);
+                    }
+                }
+            } catch (e2) {}
+        }
+        try {
+            if (window.PrismBridge && window.PrismBridge.onCapturedImage) {
+                window.PrismBridge.onCapturedImage(reqId, result || '');
+            }
+        } catch (e3) {}
+    };
 })();
 """
 
@@ -256,6 +306,11 @@ private data class AndroidSelectionState(
     val text: String,
     val centerXRatio: Float,
     val topYRatio: Float
+)
+
+private data class AndroidContextMenuTarget(
+    val linkUrl: String? = null,
+    val imageUrl: String? = null
 )
 
 private val ANDROID_OAUTH_HOSTS = listOf(
@@ -338,6 +393,8 @@ fun PrismMainView(
 
     var selectionState by remember { mutableStateOf<AndroidSelectionState?>(null) }
     var imageCandidate by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var webContextTarget by remember { mutableStateOf<AndroidContextMenuTarget?>(null) }
+    val pendingImageCaptures = remember { mutableMapOf<String, CompletableDeferred<String>>() }
     var oauthPopupTransport by remember { mutableStateOf<Message?>(null) }
 
     var isReaderMode by remember { mutableStateOf(false) }
@@ -372,6 +429,47 @@ fun PrismMainView(
             delay(2200)
             if (toastMessage == msg) toastMessage = null
         }
+    }
+
+    fun decodeDataUrlBytes(dataUrl: String): ByteArray? {
+        val comma = dataUrl.indexOf(',')
+        if (comma < 0) return null
+        return try {
+            Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun captureAndSaveImageToVault(imgSrc: String, alt: String, sourceWebView: WebView?) {
+        val trimmed = imgSrc.trim()
+        if (trimmed.isEmpty()) return
+        var bytes: ByteArray? = if (trimmed.startsWith("data:image/", ignoreCase = true)) {
+            decodeDataUrlBytes(trimmed)
+        } else null
+
+        if (bytes == null && sourceWebView != null) {
+            val reqId = UUID.randomUUID().toString()
+            val deferred = CompletableDeferred<String>()
+            pendingImageCaptures[reqId] = deferred
+            val js = "window.__prismCaptureImageDataUrl && window.__prismCaptureImageDataUrl(${JSONObject.quote(reqId)}, ${JSONObject.quote(trimmed)});"
+            sourceWebView.post { sourceWebView.evaluateJavascript(js, null) }
+            val capturedDataUrl = withTimeoutOrNull(6000L) { deferred.await() }.orEmpty()
+            pendingImageCaptures.remove(reqId)
+            if (capturedDataUrl.startsWith("data:image", ignoreCase = true)) {
+                bytes = decodeDataUrlBytes(capturedDataUrl)
+            }
+        }
+
+        val remoteRef = trimmed.takeIf { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
+        val resolvedTitle = alt.ifBlank { pageTitle.ifBlank { "Web Image" } }
+        prismRepository.saveImageClip(
+            rawBytes = bytes,
+            remoteImageUrl = remoteRef,
+            sourceUrl = currentUrl,
+            title = resolvedTitle
+        )
+        showToast("Saved Image to Prism Vault")
     }
 
     // Pooled Multi-Tab WebView Cache (Zero-Reload Instant Tab Switching + Configurable Tab Sleep)
@@ -903,9 +1001,67 @@ fun PrismMainView(
                                                                 }
                                                             }
                                                         }
+
+                                                        @JavascriptInterface
+                                                        fun onCapturedImage(reqId: String, dataUrl: String) {
+                                                            post {
+                                                                pendingImageCaptures.remove(reqId)?.complete(dataUrl)
+                                                            }
+                                                        }
                                                     },
                                                     "PrismBridge"
                                                 )
+
+                                                setDownloadListener { dlUrl, _, _, mimeType, _ ->
+                                                    val lowerUrl = dlUrl.orEmpty().lowercase()
+                                                    val isImageDl = (mimeType?.startsWith("image/", ignoreCase = true) == true) ||
+                                                        listOf(".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".heic", ".bmp")
+                                                            .any { lowerUrl.substringBefore('?').endsWith(it) }
+                                                    if (isImageDl && !dlUrl.isNullOrBlank()) {
+                                                        scope.launch {
+                                                            captureAndSaveImageToVault(dlUrl, pageTitle, this@apply)
+                                                        }
+                                                    }
+                                                }
+
+                                                setOnLongClickListener {
+                                                    val hit = this.hitTestResult
+                                                    when (hit.type) {
+                                                        WebView.HitTestResult.SRC_ANCHOR_TYPE -> {
+                                                            val href = hit.extra
+                                                            if (!href.isNullOrBlank()) {
+                                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                webContextTarget = AndroidContextMenuTarget(linkUrl = href)
+                                                                true
+                                                            } else false
+                                                        }
+                                                        WebView.HitTestResult.IMAGE_TYPE -> {
+                                                            val img = hit.extra
+                                                            if (!img.isNullOrBlank()) {
+                                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                imageCandidate = null
+                                                                webContextTarget = AndroidContextMenuTarget(imageUrl = img)
+                                                                true
+                                                            } else false
+                                                        }
+                                                        WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
+                                                            val img = hit.extra
+                                                            val handler = Handler(Looper.getMainLooper()) { m ->
+                                                                val href = m.data.getString("url")
+                                                                val src = m.data.getString("src") ?: img
+                                                                if (!href.isNullOrBlank() || !src.isNullOrBlank()) {
+                                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                    imageCandidate = null
+                                                                    webContextTarget = AndroidContextMenuTarget(linkUrl = href, imageUrl = src)
+                                                                }
+                                                                true
+                                                            }
+                                                            this.requestFocusNodeHref(handler.obtainMessage())
+                                                            true
+                                                        }
+                                                        else -> false
+                                                    }
+                                                }
 
                                                 webViewClient = object : WebViewClient() {
                                                     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -1071,8 +1227,7 @@ fun PrismMainView(
                                             PrismPillChip("Save", Color(0xFF10B981), Color.Black) {
                                                 imageCandidate = null
                                                 scope.launch {
-                                                    prismRepository.saveImageClip(remoteImageUrl = imgSrc, sourceUrl = currentUrl, title = imgAlt.ifBlank { pageTitle })
-                                                    showToast("Image Saved to Vault")
+                                                    captureAndSaveImageToVault(imgSrc, imgAlt.ifBlank { pageTitle }, currentActiveWebView())
                                                 }
                                             }
                                             Icon(
@@ -1562,6 +1717,75 @@ fun PrismMainView(
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     )
                 }
+            }
+        }
+    }
+
+    webContextTarget?.let { target ->
+        ModalBottomSheet(
+            onDismissRequest = { webContextTarget = null },
+            containerColor = Color(0xFF0D1426)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val headerLabel = target.linkUrl ?: target.imageUrl ?: "Prism Actions"
+                Text(
+                    headerLabel,
+                    color = ThemeColors.textSecondary,
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+                target.linkUrl?.let { link ->
+                    val linkPrivate = activeTab?.isPrivate == true
+                    PrismContextSheetRow(Icons.AutoMirrored.Rounded.OpenInNew, "Open Link in New Tab", ThemeColors.accentCyan) {
+                        webContextTarget = null
+                        prismRepository.openNewTab(url = link, isPrivate = linkPrivate, selectImmediately = true)
+                    }
+                    PrismContextSheetRow(Icons.Rounded.Layers, "Open Link in Background Tab", Color.White) {
+                        webContextTarget = null
+                        prismRepository.openNewTab(url = link, isPrivate = linkPrivate, selectImmediately = false)
+                        showToast("Opened in Background Tab")
+                    }
+                    PrismContextSheetRow(Icons.Rounded.VisibilityOff, "Open Link in Private Tab", Color(0xFFA855F7)) {
+                        webContextTarget = null
+                        prismRepository.openNewTab(url = link, isPrivate = true, selectImmediately = true)
+                    }
+                    PrismContextSheetRow(Icons.Rounded.Bookmark, "Save Link to Prism Vault", ThemeColors.accentCyan) {
+                        webContextTarget = null
+                        prismRepository.saveLinkClip(url = link, title = PrismSearchEngine.extractCleanDomain(link), previewImageUrl = ogImageUrl)
+                        showToast("Saved Link to Prism Vault")
+                    }
+                    PrismContextSheetRow(Icons.Rounded.ContentCopy, "Copy Link", Color.White.copy(alpha = 0.85f)) {
+                        webContextTarget = null
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("URL", link))
+                        showToast("Copied Link")
+                    }
+                }
+
+                target.imageUrl?.let { imgSrc ->
+                    val imgPrivate = activeTab?.isPrivate == true
+                    PrismContextSheetRow(Icons.Rounded.Image, "Save Image to Prism Vault", Color(0xFF10B981)) {
+                        webContextTarget = null
+                        scope.launch {
+                            captureAndSaveImageToVault(imgSrc, pageTitle, currentActiveWebView())
+                        }
+                    }
+                    PrismContextSheetRow(Icons.Rounded.OpenInFull, "Open Image in New Tab", ThemeColors.accentCyan) {
+                        webContextTarget = null
+                        prismRepository.openNewTab(url = imgSrc, title = "Image", isPrivate = imgPrivate, selectImmediately = true)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
             }
         }
     }
@@ -2898,9 +3122,43 @@ private fun PrismStudioContent(
                 )
             }
         } else {
-            val filtered = clips.filter { c ->
-                (selectedType == null || c.parsedType == selectedType) &&
-                    (searchQuery.isBlank() || "${c.title} ${c.domain} ${c.contentText} ${c.userNote}".contains(searchQuery, ignoreCase = true))
+            val folders by prismRepository.folders.collectAsState()
+            var vaultScope by remember { mutableStateOf("all") } // "all", "unfiled", or folderId
+            var isMultiSelectMode by remember { mutableStateOf(false) }
+            var selectedClipIds by remember { mutableStateOf(setOf<String>()) }
+            var showFolderEditorDialog by remember { mutableStateOf(false) }
+            var editingFolderTarget by remember { mutableStateOf<PrismFolder?>(null) }
+            var draftParentId by remember { mutableStateOf<String?>(null) }
+            var draftFolderName by remember { mutableStateOf(PrismFolder.DEFAULT_NAME) }
+            var draftFolderColorHex by remember { mutableStateOf(PrismFolder.DEFAULT_COLOR_HEX) }
+            var folderPendingDelete by remember { mutableStateOf<PrismFolder?>(null) }
+            var moveClipsTargets by remember { mutableStateOf<List<String>?>(null) }
+
+            val currentFolderId = vaultScope.takeIf { it != "all" && it != "unfiled" }
+            val visibleChildFolders = remember(folders, vaultScope) {
+                when (vaultScope) {
+                    "all" -> folders.filter { it.parentId == null }
+                    "unfiled" -> emptyList()
+                    else -> folders.filter { it.parentId == vaultScope }
+                }
+            }
+            val breadcrumbFolders = remember(folders, currentFolderId) {
+                if (currentFolderId != null) prismRepository.folderBreadcrumb(currentFolderId) else emptyList()
+            }
+
+            val filtered = remember(clips, folders, vaultScope, selectedType, searchQuery) {
+                val q = searchQuery.trim()
+                val subtreeIds = currentFolderId?.let { prismRepository.descendantFolderIds(it) }
+                clips.filter { c ->
+                    val matchesScope = when (vaultScope) {
+                        "all" -> true
+                        "unfiled" -> c.folderId == null
+                        else -> if (q.isEmpty()) c.folderId == currentFolderId else (c.folderId != null && subtreeIds?.contains(c.folderId) == true)
+                    }
+                    matchesScope &&
+                        (selectedType == null || c.parsedType == selectedType) &&
+                        (q.isBlank() || "${c.title} ${c.domain} ${c.contentText} ${c.userNote}".contains(q, ignoreCase = true))
+                }
             }
 
             Row(
@@ -2928,6 +3186,132 @@ private fun PrismStudioContent(
                 )
             }
 
+            // Hierarchical Folder Scope Strip (`All`, `Unfiled`, `+ Folder`, `Select`)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PrismPillChip(
+                    "All (${clips.size})",
+                    if (vaultScope == "all") ThemeColors.accentCyan else Color.White.copy(alpha = 0.07f),
+                    if (vaultScope == "all") Color.Black else Color.White.copy(alpha = 0.85f)
+                ) { vaultScope = "all" }
+
+                val unfiledCount = clips.count { it.folderId == null }
+                PrismPillChip(
+                    "Unfiled ($unfiledCount)",
+                    if (vaultScope == "unfiled") ThemeColors.accentCyan else Color.White.copy(alpha = 0.07f),
+                    if (vaultScope == "unfiled") Color.Black else Color.White.copy(alpha = 0.85f)
+                ) { vaultScope = "unfiled" }
+
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.09f))
+                        .clickable {
+                            editingFolderTarget = null
+                            draftParentId = currentFolderId
+                            draftFolderName = PrismFolder.DEFAULT_NAME
+                            draftFolderColorHex = PrismFolder.DEFAULT_COLOR_HEX
+                            showFolderEditorDialog = true
+                        }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.CreateNewFolder, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                    Text("Folder", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
+
+                PrismPillChip(
+                    if (isMultiSelectMode) "Done" else "Select",
+                    if (isMultiSelectMode) ThemeColors.accentCyan else ThemeColors.accentCyan.copy(alpha = 0.14f),
+                    if (isMultiSelectMode) Color.Black else ThemeColors.accentCyan
+                ) {
+                    isMultiSelectMode = !isMultiSelectMode
+                    if (!isMultiSelectMode) selectedClipIds = emptySet()
+                }
+            }
+
+            if (breadcrumbFolders.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Rounded.Home,
+                        contentDescription = "All Folders",
+                        tint = ThemeColors.accentCyan,
+                        modifier = Modifier.size(15.dp).clickable { vaultScope = "all" }
+                    )
+                    breadcrumbFolders.forEach { crumb ->
+                        Icon(Icons.Rounded.ChevronRight, null, tint = ThemeColors.textSecondary, modifier = Modifier.size(13.dp))
+                        val isCurrent = crumb.id == currentFolderId
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { vaultScope = crumb.id }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Folder, null, tint = parseHexColorSafe(crumb.colorHex), modifier = Modifier.size(13.dp))
+                            Text(
+                                crumb.name,
+                                color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.72f),
+                                fontSize = 11.5.sp,
+                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (isMultiSelectMode) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val visibleIds = filtered.map { it.id }.toSet()
+                    val allSelected = visibleIds.isNotEmpty() && visibleIds.all { selectedClipIds.contains(it) }
+                    Text(
+                        if (allSelected) "Clear All" else "Select All",
+                        color = Color.White,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable {
+                            selectedClipIds = if (allSelected) selectedClipIds - visibleIds else selectedClipIds + visibleIds
+                        }
+                    )
+                    Text("${selectedClipIds.size} selected", color = ThemeColors.textSecondary, fontSize = 11.sp)
+                    PrismPillChip(
+                        "Move (${selectedClipIds.size})",
+                        if (selectedClipIds.isEmpty()) Color.White.copy(alpha = 0.18f) else ThemeColors.accentCyan,
+                        Color.Black
+                    ) {
+                        if (selectedClipIds.isNotEmpty()) {
+                            moveClipsTargets = selectedClipIds.toList()
+                        }
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -2947,18 +3331,136 @@ private fun PrismStudioContent(
                 contentPadding = PaddingValues(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (searchQuery.isBlank() && visibleChildFolders.isNotEmpty()) {
+                    items(visibleChildFolders, key = { "folder_${it.id}" }) { folder ->
+                        val count = prismRepository.clipCount(folder.id, includeSubfolders = true)
+                        val subCount = folders.count { it.parentId == folder.id }
+                        val fColor = parseHexColorSafe(folder.colorHex)
+                        var showFolderMenu by remember(folder.id) { mutableStateOf(false) }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.05f))
+                                .border(1.dp, fColor.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
+                                .clickable { vaultScope = folder.id }
+                                .padding(horizontal = 11.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Folder, null, tint = fColor, modifier = Modifier.size(20.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(folder.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    if (subCount > 0) "$count clips · $subCount subfolders" else "$count clips",
+                                    color = ThemeColors.textSecondary,
+                                    fontSize = 10.5.sp
+                                )
+                            }
+                            Box {
+                                Icon(
+                                    Icons.Rounded.MoreVert,
+                                    contentDescription = "Folder options",
+                                    tint = Color.White.copy(alpha = 0.65f),
+                                    modifier = Modifier.size(18.dp).clickable { showFolderMenu = true }
+                                )
+                                DropdownMenu(
+                                    expanded = showFolderMenu,
+                                    onDismissRequest = { showFolderMenu = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("New Subfolder") },
+                                        onClick = {
+                                            showFolderMenu = false
+                                            editingFolderTarget = null
+                                            draftParentId = folder.id
+                                            draftFolderName = PrismFolder.DEFAULT_NAME
+                                            draftFolderColorHex = PrismFolder.DEFAULT_COLOR_HEX
+                                            showFolderEditorDialog = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Rename / Color") },
+                                        onClick = {
+                                            showFolderMenu = false
+                                            editingFolderTarget = folder
+                                            draftParentId = folder.parentId
+                                            draftFolderName = folder.name
+                                            draftFolderColorHex = folder.colorHex
+                                            showFolderEditorDialog = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Delete Folder (Keep Clips)") },
+                                        onClick = {
+                                            showFolderMenu = false
+                                            folderPendingDelete = folder
+                                        }
+                                    )
+                                }
+                            }
+                            Icon(Icons.Rounded.ChevronRight, null, tint = ThemeColors.textSecondary, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+
                 items(filtered, key = { it.id }) { clip ->
+                    val isSelected = selectedClipIds.contains(clip.id)
+                    val assignedFolder = remember(folders, clip.folderId) { prismRepository.folderById(clip.folderId) }
+
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White.copy(alpha = 0.06f))
+                            .background(if (isMultiSelectMode && isSelected) ThemeColors.accentCyan.opacityCompat(0.14f) else Color.White.copy(alpha = 0.06f))
+                            .border(
+                                1.dp,
+                                if (isMultiSelectMode && isSelected) ThemeColors.accentCyan.copy(alpha = 0.6f) else Color.Transparent,
+                                RoundedCornerShape(14.dp)
+                            )
+                            .clickable(enabled = isMultiSelectMode) {
+                                selectedClipIds = if (isSelected) selectedClipIds - clip.id else selectedClipIds + clip.id
+                            }
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(clip.domain.ifBlank { clip.parsedType.displayName }, color = Color(clip.parsedType.accentHex), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                if (isMultiSelectMode) {
+                                    Icon(
+                                        if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                        null,
+                                        tint = if (isSelected) ThemeColors.accentCyan else Color.White.copy(alpha = 0.45f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Text(clip.domain.ifBlank { clip.parsedType.displayName }, color = Color(clip.parsedType.accentHex), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (assignedFolder != null && vaultScope == "all") {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(parseHexColorSafe(assignedFolder.colorHex).copy(alpha = 0.18f))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Rounded.Folder, null, tint = parseHexColorSafe(assignedFolder.colorHex), modifier = Modifier.size(10.dp))
+                                        Text(assignedFolder.name, color = Color.White.copy(alpha = 0.85f), fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Rounded.Folder,
+                                    contentDescription = "Move to Folder",
+                                    tint = if (assignedFolder != null) parseHexColorSafe(assignedFolder.colorHex) else Color.White.copy(alpha = 0.55f),
+                                    modifier = Modifier.size(16.dp).clickable { moveClipsTargets = listOf(clip.id) }
+                                )
                                 Icon(
                                     if (clip.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                                     null,
@@ -2981,7 +3483,13 @@ private fun PrismStudioContent(
                             fontWeight = FontWeight.Bold,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.clickable { onOpenUrl(clip.sourceUrl) }
+                            modifier = Modifier.clickable {
+                                if (isMultiSelectMode) {
+                                    selectedClipIds = if (isSelected) selectedClipIds - clip.id else selectedClipIds + clip.id
+                                } else {
+                                    onOpenUrl(clip.sourceUrl)
+                                }
+                            }
                         )
 
                         if (clip.parsedType == PrismClipType.Image) {
@@ -3003,7 +3511,173 @@ private fun PrismStudioContent(
                     }
                 }
             }
+
+            if (showFolderEditorDialog) {
+                AlertDialog(
+                    onDismissRequest = { showFolderEditorDialog = false },
+                    title = { Text(if (editingFolderTarget == null) "New Vault Folder" else "Edit Vault Folder") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            OutlinedTextField(
+                                value = draftFolderName,
+                                onValueChange = { draftFolderName = it },
+                                label = { Text("Folder Name") },
+                                singleLine = true
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                PrismFolder.PALETTE_HEXES.forEach { hex ->
+                                    val c = parseHexColorSafe(hex)
+                                    val active = draftFolderColorHex.equals(hex, ignoreCase = true)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                            .background(c)
+                                            .border(if (active) 2.5.dp else 0.dp, Color.White, CircleShape)
+                                            .clickable { draftFolderColorHex = hex }
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val target = editingFolderTarget
+                            if (target != null) {
+                                prismRepository.updateFolder(target.id, name = draftFolderName, colorHex = draftFolderColorHex)
+                            } else {
+                                val created = prismRepository.createFolder(name = draftFolderName, parentId = draftParentId, colorHex = draftFolderColorHex)
+                                vaultScope = created.id
+                            }
+                            showFolderEditorDialog = false
+                        }) { Text(if (editingFolderTarget == null) "Create" else "Save") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showFolderEditorDialog = false }) { Text("Cancel") }
+                    }
+                )
+            }
+
+            folderPendingDelete?.let { delFolder ->
+                AlertDialog(
+                    onDismissRequest = { folderPendingDelete = null },
+                    title = { Text("Delete Folder \"${delFolder.name}\"?") },
+                    text = { Text("No clips will be lost — all clips and subfolders inside will move cleanly to the parent level.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            if (vaultScope == delFolder.id) {
+                                vaultScope = delFolder.parentId ?: "all"
+                            }
+                            prismRepository.deleteFolder(delFolder.id)
+                            folderPendingDelete = null
+                        }) { Text("Delete", color = Color(0xFFEF4444)) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { folderPendingDelete = null }) { Text("Cancel") }
+                    }
+                )
+            }
+
+            moveClipsTargets?.let { targetIds ->
+                val hierarchy = remember(folders) { prismRepository.flattenedFolderHierarchy() }
+                AlertDialog(
+                    onDismissRequest = { moveClipsTargets = null },
+                    title = { Text("Move ${targetIds.size} ${if (targetIds.size == 1) "Clip" else "Clips"}") },
+                    text = {
+                        Column(
+                            modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color.White.copy(alpha = 0.07f))
+                                    .clickable {
+                                        prismRepository.moveClips(targetIds, null)
+                                        moveClipsTargets = null
+                                        selectedClipIds = emptySet()
+                                        isMultiSelectMode = false
+                                    }
+                                    .padding(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.Home, null, tint = ThemeColors.accentCyan, modifier = Modifier.size(16.dp))
+                                Text("Unfiled (Root)", fontWeight = FontWeight.SemiBold)
+                            }
+
+                            hierarchy.forEach { node ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = (node.depth * 14).dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color.White.copy(alpha = 0.05f))
+                                        .clickable {
+                                            prismRepository.moveClips(targetIds, node.folder.id)
+                                            moveClipsTargets = null
+                                            selectedClipIds = emptySet()
+                                            isMultiSelectMode = false
+                                        }
+                                        .padding(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Rounded.Folder, null, tint = parseHexColorSafe(node.folder.colorHex), modifier = Modifier.size(16.dp))
+                                    Text(node.folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            moveClipsTargets = null
+                            editingFolderTarget = null
+                            draftParentId = currentFolderId
+                            draftFolderName = PrismFolder.DEFAULT_NAME
+                            draftFolderColorHex = PrismFolder.DEFAULT_COLOR_HEX
+                            showFolderEditorDialog = true
+                        }) { Text("+ New Folder") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { moveClipsTargets = null }) { Text("Cancel") }
+                    }
+                )
+            }
         }
+    }
+}
+
+private fun parseHexColorSafe(hex: String): Color {
+    return try {
+        val clean = hex.trim().removePrefix("#")
+        val parsed = clean.toLong(16)
+        if (clean.length <= 6) Color(parsed or 0xFF000000L) else Color(parsed)
+    } catch (_: Exception) {
+        Color(0xFF0A84FF)
+    }
+}
+
+@Composable
+private fun PrismContextSheetRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = 0.06f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(18.dp))
+        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
 }
 

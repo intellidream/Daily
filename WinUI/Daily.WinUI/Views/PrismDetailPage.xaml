@@ -755,6 +755,7 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
@@ -766,7 +767,35 @@
                              FontSize="12"
                              TextChanged="VaultSearchBox_TextChanged" />
 
-                    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled">
+                    <StackPanel Grid.Row="1" Spacing="6">
+                        <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Button x:Name="VaultScopeAllBtn" Content="All" Click="VaultScopeAll_Click" CornerRadius="11" Padding="9,3" FontSize="11" />
+                                <Button x:Name="VaultScopeUnfiledBtn" Content="Unfiled" Click="VaultScopeUnfiled_Click" CornerRadius="11" Padding="9,3" FontSize="11" />
+                                <Button x:Name="VaultNewFolderBtn" Content="+ Folder" Click="VaultNewFolder_Click" CornerRadius="11" Padding="9,3" FontSize="11" />
+                                <Button x:Name="VaultSelectModeBtn" Content="Select" Click="VaultToggleSelectMode_Click" CornerRadius="11" Padding="9,3" FontSize="11" />
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <ScrollViewer x:Name="VaultBreadcrumbScroll" Visibility="Collapsed" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled">
+                            <StackPanel x:Name="VaultBreadcrumbPanel" Orientation="Horizontal" Spacing="4" />
+                        </ScrollViewer>
+
+                        <Border x:Name="VaultBulkActionBar" Visibility="Collapsed" CornerRadius="10" Padding="8,5" Background="#14FFFFFF" BorderBrush="#2600E5FF" BorderThickness="1">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="VaultBulkSelectAllBtn" Grid.Column="0" Content="Select All" Click="VaultBulkSelectAll_Click" Padding="8,3" CornerRadius="8" FontSize="10.5" />
+                                <TextBlock x:Name="VaultBulkCountText" Grid.Column="1" Text="0 selected" FontSize="11" Foreground="{ThemeResource AppFgMutedColorBrush}" VerticalAlignment="Center" />
+                                <Button x:Name="VaultBulkMoveBtn" Grid.Column="2" Content="Move (0)" Click="VaultBulkMove_Click" Padding="10,3" CornerRadius="10" FontSize="10.5" FontWeight="SemiBold" Background="#FF00E5FF" Foreground="Black" />
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+
+                    <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled">
                         <StackPanel Orientation="Horizontal" Spacing="5">
                             <Button Content="All" Tag="all" Click="VaultFilterChip_Click" CornerRadius="11" Padding="9,3" FontSize="11" />
                             <Button Content="Links" Tag="link" Click="VaultFilterChip_Click" CornerRadius="11" Padding="9,3" FontSize="11" />
@@ -776,48 +805,12 @@
                         </StackPanel>
                     </ScrollViewer>
 
-                    <ListView x:Name="VaultClipsListView"
-                              Grid.Row="2"
-                              SelectionMode="None">
-                        <ListView.ItemTemplate>
-                            <DataTemplate x:DataType="models:PrismClip">
-                                <Border Margin="0,4" Padding="10" CornerRadius="12"
-                                        Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1">
-                                    <StackPanel Spacing="6">
-                                        <Grid ColumnSpacing="6">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <FontIcon Grid.Column="0" Glyph="{x:Bind TypeGlyph}" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#FF00E5FF" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="1" Text="{x:Bind Title}" FontSize="12.5" FontWeight="Bold" Foreground="{ThemeResource AppFgColorBrush}" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Grid.Column="2" Text="{x:Bind TypeBadge}" FontSize="10" FontWeight="Bold" Foreground="#FF00E5FF" VerticalAlignment="Top" />
-                                        </Grid>
-
-                                        <TextBlock Text="{x:Bind Snippet}" FontSize="11.5" Foreground="{ThemeResource AppFgMutedColorBrush}" MaxLines="3" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
-
-                                        <Grid ColumnSpacing="4">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="{x:Bind Domain}" FontSize="10.5" Foreground="{ThemeResource AppFgMutedColorBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                            <Button Grid.Column="1" Content="Open" Tag="{x:Bind SourceUrl}" Click="VaultClipOpen_Click" Padding="7,2" CornerRadius="8" FontSize="10.5" />
-                                            <Button Grid.Column="2" Content="→TagDoS" Tag="{x:Bind Id}" Click="VaultClipSendTagdos_Click" Padding="7,2" CornerRadius="8" FontSize="10.5" />
-                                            <Button Grid.Column="3" Content="ReadLater" Tag="{x:Bind Id}" Click="VaultClipReadLater_Click" Padding="7,2" CornerRadius="8" FontSize="10.5" />
-                                            <Button Grid.Column="4" Tag="{x:Bind Id}" Click="VaultClipDelete_Click" Padding="6,2" CornerRadius="8" Background="Transparent" BorderThickness="0">
-                                                <FontIcon Glyph="&#xE74D;" FontFamily="Segoe Fluent Icons" FontSize="11" Foreground="#FFEF4444" />
-                                            </Button>
-                                        </Grid>
-                                    </StackPanel>
-                                </Border>
-                            </DataTemplate>
-                        </ListView.ItemTemplate>
-                    </ListView>
+                    <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="8" Padding="0,0,2,10">
+                            <StackPanel x:Name="VaultSubfoldersPanel" Spacing="6" />
+                            <StackPanel x:Name="VaultClipsHostPanel" Spacing="8" />
+                        </StackPanel>
+                    </ScrollViewer>
                 </Grid>
             </Grid>
         </Grid>

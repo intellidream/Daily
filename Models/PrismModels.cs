@@ -295,11 +295,44 @@ public sealed class PrismClip
     public string? TagdosNoteId { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
+    public string? FolderId { get; set; }
 
     public string TypeBadge => ClipType.DisplayLabel();
     public string TypeGlyph => ClipType.FluentGlyph();
     public string TagsSummary => Tags.Count == 0 ? string.Empty : string.Join(" ", Tags.Select(t => $"#{t}"));
     public string Snippet => !string.IsNullOrWhiteSpace(ContentText) ? ContentText : SourceUrl;
+}
+
+public sealed class PrismFolder
+{
+    public const string DefaultName = "New Folder";
+    public const string DefaultColorHex = "#0A84FF";
+    public static readonly string[] PaletteHexes =
+    {
+        "#0A84FF", "#5E5CE6", "#AF52DE", "#FF2D55", "#FF9500", "#30D158", "#64D2FF", "#8E8E93"
+    };
+
+    public string Id { get; set; } = Guid.NewGuid().ToString("D");
+    public string? UserId { get; set; }
+    public string? ParentId { get; set; }
+    public string Name { get; set; } = DefaultName;
+    public string ColorHex { get; set; } = DefaultColorHex;
+    public int SortOrder { get; set; }
+    public bool IsDeleted { get; set; }
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
+}
+
+public sealed class PrismFolderNode
+{
+    public PrismFolder Folder { get; }
+    public int Depth { get; }
+
+    public PrismFolderNode(PrismFolder folder, int depth)
+    {
+        Folder = folder;
+        Depth = depth;
+    }
 }
 
 public sealed class PrismPinnedSite
@@ -390,6 +423,28 @@ public class LocalPrismClip
     public bool IsFavorite { get; set; }
     public bool IsDeleted { get; set; }
     public string? TagdosNoteId { get; set; }
+    public string? FolderId { get; set; }
+    public long CreatedAtTicks { get; set; } = DateTime.UtcNow.Ticks;
+    public long UpdatedAtTicks { get; set; } = DateTime.UtcNow.Ticks;
+    public long? SyncedAtTicks { get; set; }
+}
+
+[SQLite.Table("prism_folders")]
+public class LocalPrismFolder
+{
+    [SQLite.PrimaryKey]
+    public string Id { get; set; } = Guid.NewGuid().ToString("D");
+
+    [SQLite.Indexed]
+    public string? UserId { get; set; }
+
+    [SQLite.Indexed]
+    public string? ParentId { get; set; }
+
+    public string Name { get; set; } = PrismFolder.DefaultName;
+    public string ColorHex { get; set; } = PrismFolder.DefaultColorHex;
+    public int SortOrder { get; set; }
+    public bool IsDeleted { get; set; }
     public long CreatedAtTicks { get; set; } = DateTime.UtcNow.Ticks;
     public long UpdatedAtTicks { get; set; } = DateTime.UtcNow.Ticks;
     public long? SyncedAtTicks { get; set; }
@@ -468,6 +523,41 @@ public class RemotePrismClip : Supabase.Postgrest.Models.BaseModel
 
     [Supabase.Postgrest.Attributes.Column("tagdos_note_id")]
     public string? TagdosNoteId { get; set; }
+
+    [Supabase.Postgrest.Attributes.Column("folder_id")]
+    public string? FolderId { get; set; }
+
+    [Supabase.Postgrest.Attributes.Column("created_at")]
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    [Supabase.Postgrest.Attributes.Column("updated_at")]
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+[Supabase.Postgrest.Attributes.Table("prism_folders")]
+public class RemotePrismFolder : Supabase.Postgrest.Models.BaseModel
+{
+    [Supabase.Postgrest.Attributes.PrimaryKey("id", true)]
+    [Supabase.Postgrest.Attributes.Column("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [Supabase.Postgrest.Attributes.Column("user_id")]
+    public string UserId { get; set; } = string.Empty;
+
+    [Supabase.Postgrest.Attributes.Column("parent_id")]
+    public string? ParentId { get; set; }
+
+    [Supabase.Postgrest.Attributes.Column("name")]
+    public string Name { get; set; } = PrismFolder.DefaultName;
+
+    [Supabase.Postgrest.Attributes.Column("color_hex")]
+    public string ColorHex { get; set; } = PrismFolder.DefaultColorHex;
+
+    [Supabase.Postgrest.Attributes.Column("sort_order")]
+    public int SortOrder { get; set; }
+
+    [Supabase.Postgrest.Attributes.Column("is_deleted")]
+    public bool IsDeleted { get; set; }
 
     [Supabase.Postgrest.Attributes.Column("created_at")]
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

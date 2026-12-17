@@ -216,3 +216,37 @@
   - **Save Image to Prism Vault** / **Open Image in New Tab**
 - Implemented authenticated in-page image capture (`PrismWebEngineModel.saveImageToVault`) supporting `data:image/`, `blob:` URLs, credentialed `fetch(..., { credentials: 'include' })`, `<canvas>` extraction, and `Referer`-authenticated `URLSession` fallback so protected images save cleanly into Prism Vault without external downloads.
 - Added download-mime/extension interception (`shouldPerformDownload` and `decidePolicyFor navigationResponse`) to route downloaded images directly into Prism Vault.
+
+---
+
+## 11. Cross-Platform `Open in New Tab / Window` & `Save Image to Prism Vault` Parity (`iOS`, `Android`, `WinUI 3`)
+
+### A. iOS & Foldables (`PrismWebEngineModel.swift` & `PrismMainView.swift`)
+- Ported WebKit `existingConfiguration` reuse (`buildWebView(isPrivate:existingConfiguration:)`), `delegateCreatedTabIds` navigation guard, and clean `WKUserContentController` handler deduplication to prevent `SIGABRT` on `target="_blank"` / `window.open` flows while keeping federated OAuth popups isolated inside the modal sheet.
+- Upgraded `contextMenuConfigurationForElement` using `recentContextHit` DOM coordinates so long-pressing links or images exposes *Open in New Tab*, *Open in Background Tab*, *Open in Private Tab*, *Save Link to Prism Vault*, *Save Image to Prism Vault*, and *Open Image in New Tab*.
+- Added `decidePolicyFor navigationResponse` & `shouldPerformDownload` image MIME/extension interception plus authenticated `saveImageToVault` (`data:`, `blob:`, `fetch(..., { credentials: 'include' })`, `<canvas>`, and `Referer` fallback), wired to both the context menu and `quickImageSaveBanner`.
+
+### B. Android (`PrismMainView.kt` & `PrismRepository.kt`)
+- Added `selectImmediately: Boolean` on `PrismRepository.openNewTab(...)` and added `window.__prismCaptureImageDataUrl` + `PrismBridge.onCapturedImage` for authenticated in-page image capture (`CompletableDeferred` + 6s timeout + Base64 decoding).
+- Added `setDownloadListener` image interception (`image/*` and image extensions) and `setOnLongClickListener` (`SRC_ANCHOR_TYPE`, `IMAGE_TYPE`, `SRC_IMAGE_ANCHOR_TYPE` via `requestFocusNodeHref`) opening a dark Liquid Glass `ModalBottomSheet` with *Open Link in New Tab / Background Tab / Private Tab*, *Save Link to Prism Vault*, *Copy Link*, *Save Image to Prism Vault*, and *Open Image in New Tab*.
+
+### C. Windows 11 (`WinUI 3`: `PrismDetailPage.xaml.cs` & `PrismService.cs`)
+- Added `selectImmediately: bool` on `IPrismService.OpenNewTab(...)`.
+- Enhanced `CoreWebView2.ContextMenuRequested` (suppressing external `openLinkInNewWindow`, `saveImageAs`, `saveLinkAs`) with *Open Link in New Prism Tab*, *Open Link in Background Tab*, *Open Link in Private Tab*, *Save Link to Prism Vault*, *Save Image to Prism Vault*, and *Open Image in New Prism Tab*.
+- Added `CoreWebView2.DownloadStarting` image interception and `CaptureAndSaveImageToVaultAsync` (`window.__prismCaptureImageDataUrl` over WebMessage bridge + HTTP fallback).
+
+---
+
+## 12. Hierarchical Safari-Style Vault Folders Across All Platforms + Supabase
+
+### A. Strictly Additive Database & Sync Schema (`supabase/migrations/20261217000001_prism_vault_folders.sql`)
+- Created `public.prism_folders` (`id`, `user_id`, `parent_id` self-FK `ON DELETE SET NULL`, `name` default `'New Folder'`, `color_hex` default `'#0A84FF'`, `sort_order`, `is_deleted`, `created_at`, `updated_at`) with partial active indexes, `trg_touch_prism_folders_updated_at`, InitPlan RLS policies (`TO authenticated`, `(SELECT auth.uid()) = user_id`), and `supabase_realtime` publication.
+- Added nullable `folder_id uuid REFERENCES public.prism_folders(id) ON DELETE SET NULL` to `public.prism_clips` strictly additively with zero migration loss—existing Vault clips retain `folder_id = NULL` (`Unfiled`) and remain visible in `All` and `Unfiled`.
+
+### B. Local-First Store, Room v12 & SQLite Parity
+- **`DailyCore` (`PrismModels.swift`, `PrismStore.swift`)**: Added `PrismFolder`, `PrismFolderNode`, `PrismClip.folderId`, local persistence (`daily_prism_folders_v1`), `childFolders`, `folderBreadcrumb`, `flattenedFolderHierarchy`, `descendantFolderIds`, `clipCount`, `createFolder`, cycle-safe `updateFolder`, bulk/single `moveClips`, safe zero-loss `deleteFolder` (re-parenting direct clips and child folders up to `parentId`), and incremental `prism_folders` Supabase + Realtime sync.
+- **`Android` (`PrismEntities.kt`, `DailyDatabase.kt` v12 `MIGRATION_11_12`, `PrismDao.kt`, `PrismRemoteService.kt`, `PrismRepository.kt`)**: Added `PrismFolderEntity`, `MIGRATION_11_12`, folder DAO queries, PostgREST delta sync (pushing dirty folders before clips), and repository CRUD/move/safe-delete.
+- **`WinUI 3` (`PrismModels.cs`, `DatabaseService.cs`, `PrismService.cs`)**: Added `PrismFolder`, `LocalPrismFolder`, `RemotePrismFolder`, nullable `FolderId` on `LocalPrismClip`/`RemotePrismClip` (`AddColumnIfNotExists("prism_clips", "FolderId", "varchar")`), delta watermarks (`FoldersWatermarkByUser`), and `_foldersChannel` Realtime subscription.
+
+### C. Unified Vault Organization UX (`macOS`, `iOS`, `Android`, `WinUI 3`)
+- Added `All (N)` / `Unfiled (N)` scope pills, interactive breadcrumb navigation (`All > Folder > Subfolder`), `+ Folder` button with customizable name (default `"New Folder"`) and 8-color swatch palette, inline child folder cards (with *New Subfolder*, *Rename / Color*, *Move Folder*, and *Delete Folder (Keep Clips)* confirmation), clip folder badge when viewing `All`, single-clip folder move menu/dialog, and `Select` / `Done` Multi-Select mode with `Select All` and bulk `Move (N)` between folders.

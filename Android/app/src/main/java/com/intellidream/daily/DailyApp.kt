@@ -225,6 +225,10 @@ class DailyApp : Application() {
                 prismRemoteService.fetchClipsDelta(userId, watermarkIso)
             override suspend fun upsertClip(clip: com.intellidream.daily.model.PrismClip) =
                 prismRemoteService.upsertClip(clip)
+            override suspend fun fetchFoldersDelta(userId: String, watermarkIso: String?) =
+                prismRemoteService.fetchFoldersDelta(userId, watermarkIso)
+            override suspend fun upsertFolder(folder: com.intellidream.daily.model.PrismFolder) =
+                prismRemoteService.upsertFolder(folder)
             override suspend fun fetchPinnedSitesDelta(userId: String, watermarkIso: String?) =
                 prismRemoteService.fetchPinnedSitesDelta(userId, watermarkIso)
             override suspend fun upsertPinnedSite(pin: com.intellidream.daily.model.PrismPinnedSite) =

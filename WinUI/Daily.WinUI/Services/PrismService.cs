@@ -48,6 +48,7 @@ public sealed class PrismService : IPrismService
     private readonly string _watermarksPath;
 
     private List<PrismClip> _clips = new();
+    private List<PrismFolder> _folders = new();
     private List<PrismPinnedSite> _pinnedSites = new();
     private List<PrismTabState> _tabs = new();
     private string? _activeTabId;
@@ -57,6 +58,7 @@ public sealed class PrismService : IPrismService
 
     private bool _isLoaded;
     private RealtimeChannel? _clipsChannel;
+    private RealtimeChannel? _foldersChannel;
     private RealtimeChannel? _pinsChannel;
     private string? _realtimeUserId;
     private long _lastLocalPushMs;
@@ -98,6 +100,11 @@ public sealed class PrismService : IPrismService
     public IReadOnlyList<PrismClip> Clips
     {
         get { lock (_stateLock) return _clips.ToList(); }
+    }
+
+    public IReadOnlyList<PrismFolder> Folders
+    {
+        get { lock (_stateLock) return _folders.ToList(); }
     }
 
     public IReadOnlyList<PrismPinnedSite> PinnedSites
@@ -167,6 +174,12 @@ public sealed class PrismService : IPrismService
             allPins = await conn.Table<LocalPrismPinnedSite>().ToListAsync().ConfigureAwait(false);
         }
 
+        var localFolders = await conn.Table<LocalPrismFolder>()
+            .Where(f => !f.IsDeleted)
+            .OrderBy(f => f.SortOrder)
+            .ToListAsync()
+            .ConfigureAwait(false);
+
         var activePins = allPins
             .Where(p => !p.IsDeleted)
             .OrderBy(p => p.DisplayOrder)
@@ -175,10 +188,16 @@ public sealed class PrismService : IPrismService
             .ToList();
 
         var mappedClips = localClips.Select(FromLocalClip).ToList();
+        var mappedFolders = localFolders
+            .Select(FromLocalFolder)
+            .OrderBy(f => f.SortOrder)
+            .ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
         lock (_stateLock)
         {
             _clips = mappedClips;
+            _folders = mappedFolders;
             _pinnedSites = activePins;
         }
     }
@@ -340,7 +359,7 @@ public sealed class PrismService : IPrismService
         }
     }
 
-    public PrismTabState OpenNewTab(string url = "", string? title = null, bool isPrivate = false)
+    public PrismTabState OpenNewTab(string url = "", string? title = null, bool isPrivate = false, bool selectImmediately = true)
     {
         PrismTabState created;
         lock (_stateLock)
@@ -365,11 +384,14 @@ public sealed class PrismService : IPrismService
                 Title = resolvedTitle,
                 Domain = domain,
                 IsPrivate = isPrivate,
-                IsHibernated = false
+                IsHibernated = !selectImmediately
             };
 
             _tabs.Add(created);
-            _activeTabId = created.Id;
+            if (selectImmediately)
+            {
+                _activeTabId = created.Id;
+            }
         }
 
         SaveTabsToDisk();
@@ -560,7 +582,8 @@ public sealed class PrismService : IPrismService
         string title,
         string? previewImageUrl = null,
         string userNote = "",
-        IReadOnlyList<string>? tags = null)
+        IReadOnlyList<string>? tags = null,
+        string? folderId = null)
     {
         await EnsureLoadedAsync().ConfigureAwait(false);
         string domain = PrismSearchEngineHelper.ExtractCleanDomain(url);
@@ -575,6 +598,7 @@ public sealed class PrismService : IPrismService
             UserNote = userNote.Trim(),
             Tags = tags?.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim().TrimStart('#').ToLowerInvariant()).Distinct().ToList() ?? new List<string>(),
             PreviewImageUrl = previewImageUrl,
+            FolderId = folderId,
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };
@@ -588,7 +612,8 @@ public sealed class PrismService : IPrismService
         string sourceUrl,
         string pageTitle,
         string userNote = "",
-        IReadOnlyList<string>? tags = null)
+        IReadOnlyList<string>? tags = null,
+        string? folderId = null)
     {
         await EnsureLoadedAsync().ConfigureAwait(false);
         string domain = PrismSearchEngineHelper.ExtractCleanDomain(sourceUrl);
@@ -603,6 +628,7 @@ public sealed class PrismService : IPrismService
             ContentText = quoteText.Trim(),
             UserNote = userNote.Trim(),
             Tags = tags?.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim().TrimStart('#').ToLowerInvariant()).Distinct().ToList() ?? new List<string>(),
+            FolderId = folderId,
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };
@@ -611,7 +637,7 @@ public sealed class PrismService : IPrismService
         return clip;
     }
 
-    public async Task<PrismClip> SaveAiSummaryClipAsync(PrismCoPilotTurn turn)
+    public async Task<PrismClip> SaveAiSummaryClipAsync(PrismCoPilotTurn turn, string? folderId = null)
     {
         await EnsureLoadedAsync().ConfigureAwait(false);
         var sb = new StringBuilder();
@@ -636,6 +662,7 @@ public sealed class PrismService : IPrismService
             Domain = domain,
             ContentText = sb.ToString().Trim(),
             Tags = new List<string> { "ai" },
+            FolderId = folderId,
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };
@@ -651,7 +678,8 @@ public sealed class PrismService : IPrismService
         string title,
         int? width = null,
         int? height = null,
-        IReadOnlyList<string>? tags = null)
+        IReadOnlyList<string>? tags = null,
+        string? folderId = null)
     {
         await EnsureLoadedAsync().ConfigureAwait(false);
         string clipId = Guid.NewGuid().ToString("D");
@@ -706,6 +734,7 @@ public sealed class PrismService : IPrismService
             StoragePath = storagePath,
             ImageWidth = outWidth,
             ImageHeight = outHeight,
+            FolderId = folderId,
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };
@@ -800,6 +829,314 @@ public sealed class PrismService : IPrismService
         }
 
         return null;
+    }
+
+    // ── Hierarchical Vault Folders ────────────────────────────────────────────
+
+    public IReadOnlyList<PrismFolder> ChildFolders(string? parentId)
+    {
+        lock (_stateLock)
+        {
+            return _folders
+                .Where(f => string.Equals(f.ParentId, parentId, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    public PrismFolder? GetFolderById(string? folderId)
+    {
+        if (string.IsNullOrWhiteSpace(folderId))
+        {
+            return null;
+        }
+
+        lock (_stateLock)
+        {
+            return _folders.FirstOrDefault(f => string.Equals(f.Id, folderId, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    public IReadOnlyList<PrismFolder> GetFolderBreadcrumb(string? folderId)
+    {
+        var chain = new List<PrismFolder>();
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string? cursor = folderId;
+        while (!string.IsNullOrWhiteSpace(cursor) && visited.Add(cursor))
+        {
+            var folder = GetFolderById(cursor);
+            if (folder == null)
+            {
+                break;
+            }
+            chain.Add(folder);
+            cursor = folder.ParentId;
+        }
+        chain.Reverse();
+        return chain;
+    }
+
+    public HashSet<string> GetDescendantFolderIds(string folderId)
+    {
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { folderId };
+        var queue = new Queue<string>();
+        queue.Enqueue(folderId);
+        List<PrismFolder> snapshot;
+        lock (_stateLock)
+        {
+            snapshot = _folders.ToList();
+        }
+
+        while (queue.Count > 0)
+        {
+            string current = queue.Dequeue();
+            foreach (var child in snapshot)
+            {
+                if (string.Equals(child.ParentId, current, StringComparison.OrdinalIgnoreCase) && result.Add(child.Id))
+                {
+                    queue.Enqueue(child.Id);
+                }
+            }
+        }
+        return result;
+    }
+
+    public IReadOnlyList<PrismFolderNode> GetFlattenedFolderHierarchy(string? excludingRootId = null)
+    {
+        var excluded = !string.IsNullOrWhiteSpace(excludingRootId)
+            ? GetDescendantFolderIds(excludingRootId)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        List<PrismFolder> snapshot;
+        lock (_stateLock)
+        {
+            snapshot = _folders.ToList();
+        }
+
+        var result = new List<PrismFolderNode>();
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void Walk(string? parentId, int depth)
+        {
+            foreach (var f in snapshot)
+            {
+                if (string.Equals(f.ParentId, parentId, StringComparison.OrdinalIgnoreCase) &&
+                    !excluded.Contains(f.Id) &&
+                    visited.Add(f.Id))
+                {
+                    result.Add(new PrismFolderNode(f, depth));
+                    Walk(f.Id, depth + 1);
+                }
+            }
+        }
+
+        Walk(null, 0);
+        foreach (var f in snapshot)
+        {
+            if (!excluded.Contains(f.Id) && visited.Add(f.Id))
+            {
+                result.Add(new PrismFolderNode(f, 0));
+                Walk(f.Id, 1);
+            }
+        }
+
+        return result;
+    }
+
+    public int GetClipCount(string? folderId, bool includeSubfolders = true)
+    {
+        List<PrismClip> snapshot;
+        lock (_stateLock)
+        {
+            snapshot = _clips.ToList();
+        }
+
+        if (string.IsNullOrWhiteSpace(folderId))
+        {
+            return snapshot.Count(c => string.IsNullOrWhiteSpace(c.FolderId));
+        }
+
+        if (includeSubfolders)
+        {
+            var ids = GetDescendantFolderIds(folderId);
+            return snapshot.Count(c => !string.IsNullOrWhiteSpace(c.FolderId) && ids.Contains(c.FolderId));
+        }
+
+        return snapshot.Count(c => string.Equals(c.FolderId, folderId, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public async Task<PrismFolder> CreateFolderAsync(
+        string name = PrismFolder.DefaultName,
+        string? parentId = null,
+        string colorHex = PrismFolder.DefaultColorHex)
+    {
+        await EnsureLoadedAsync().ConfigureAwait(false);
+        string? validatedParent = GetFolderById(parentId)?.Id;
+        int siblingMax = ChildFolders(validatedParent).Select(f => f.SortOrder).DefaultIfEmpty(-1).Max();
+        var now = DateTime.UtcNow;
+        var created = new PrismFolder
+        {
+            Id = Guid.NewGuid().ToString("D"),
+            UserId = _supabaseClient.Auth.CurrentUser?.Id,
+            ParentId = validatedParent,
+            Name = string.IsNullOrWhiteSpace(name) ? PrismFolder.DefaultName : name.Trim(),
+            ColorHex = string.IsNullOrWhiteSpace(colorHex) ? PrismFolder.DefaultColorHex : colorHex.Trim(),
+            SortOrder = siblingMax + 1,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
+        };
+
+        var conn = _databaseService.Connection;
+        await conn.InsertOrReplaceAsync(ToLocalFolder(created, syncedTicks: null)).ConfigureAwait(false);
+        await ReloadLocalStateCoreAsync().ConfigureAwait(false);
+        NotifyDataChanged();
+        _ = Task.Run(() => PushSingleFolderIfAuthenticatedAsync(created));
+        return created;
+    }
+
+    public async Task UpdateFolderAsync(
+        string folderId,
+        string? name = null,
+        string? colorHex = null,
+        bool updateParent = false,
+        string? newParentId = null)
+    {
+        await EnsureLoadedAsync().ConfigureAwait(false);
+        var conn = _databaseService.Connection;
+        var existing = await conn.FindAsync<LocalPrismFolder>(folderId).ConfigureAwait(false);
+        if (existing == null || existing.IsDeleted)
+        {
+            return;
+        }
+
+        if (name != null)
+        {
+            existing.Name = string.IsNullOrWhiteSpace(name) ? PrismFolder.DefaultName : name.Trim();
+        }
+        if (!string.IsNullOrWhiteSpace(colorHex))
+        {
+            existing.ColorHex = colorHex.Trim();
+        }
+        if (updateParent)
+        {
+            if (string.IsNullOrWhiteSpace(newParentId))
+            {
+                existing.ParentId = null;
+            }
+            else
+            {
+                var forbidden = GetDescendantFolderIds(folderId);
+                if (!forbidden.Contains(newParentId) && GetFolderById(newParentId) != null)
+                {
+                    existing.ParentId = newParentId;
+                }
+            }
+        }
+
+        existing.UpdatedAtTicks = DateTime.UtcNow.Ticks;
+        existing.SyncedAtTicks = null;
+        await conn.InsertOrReplaceAsync(existing).ConfigureAwait(false);
+        await ReloadLocalStateCoreAsync().ConfigureAwait(false);
+        NotifyDataChanged();
+        _ = Task.Run(() => PushSingleFolderIfAuthenticatedAsync(FromLocalFolder(existing)));
+    }
+
+    public async Task MoveClipsAsync(IEnumerable<string> clipIds, string? targetFolderId)
+    {
+        await EnsureLoadedAsync().ConfigureAwait(false);
+        var idSet = new HashSet<string>(clipIds ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+        if (idSet.Count == 0)
+        {
+            return;
+        }
+
+        string? validatedTarget = GetFolderById(targetFolderId)?.Id;
+        var conn = _databaseService.Connection;
+        long nowTicks = DateTime.UtcNow.Ticks;
+        var changed = new List<LocalPrismClip>();
+
+        foreach (string cid in idSet)
+        {
+            var existing = await conn.FindAsync<LocalPrismClip>(cid).ConfigureAwait(false);
+            if (existing != null && !existing.IsDeleted &&
+                !string.Equals(existing.FolderId, validatedTarget, StringComparison.OrdinalIgnoreCase))
+            {
+                existing.FolderId = validatedTarget;
+                existing.UpdatedAtTicks = nowTicks;
+                existing.SyncedAtTicks = null;
+                await conn.InsertOrReplaceAsync(existing).ConfigureAwait(false);
+                changed.Add(existing);
+            }
+        }
+
+        if (changed.Count > 0)
+        {
+            await ReloadLocalStateCoreAsync().ConfigureAwait(false);
+            NotifyDataChanged();
+            _ = Task.Run(async () =>
+            {
+                foreach (var c in changed)
+                {
+                    await PushSingleClipIfAuthenticatedAsync(FromLocalClip(c)).ConfigureAwait(false);
+                }
+            });
+        }
+    }
+
+    public async Task DeleteFolderAsync(string folderId)
+    {
+        await EnsureLoadedAsync().ConfigureAwait(false);
+        var conn = _databaseService.Connection;
+        var target = await conn.FindAsync<LocalPrismFolder>(folderId).ConfigureAwait(false);
+        if (target == null || target.IsDeleted)
+        {
+            return;
+        }
+
+        string? fallbackParent = target.ParentId;
+        long nowTicks = DateTime.UtcNow.Ticks;
+
+        var affectedClips = (await conn.Table<LocalPrismClip>().Where(c => !c.IsDeleted).ToListAsync().ConfigureAwait(false))
+            .Where(c => string.Equals(c.FolderId, folderId, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        foreach (var clip in affectedClips)
+        {
+            clip.FolderId = fallbackParent;
+            clip.UpdatedAtTicks = nowTicks;
+            clip.SyncedAtTicks = null;
+            await conn.InsertOrReplaceAsync(clip).ConfigureAwait(false);
+        }
+
+        var affectedSubfolders = (await conn.Table<LocalPrismFolder>().Where(f => !f.IsDeleted).ToListAsync().ConfigureAwait(false))
+            .Where(f => string.Equals(f.ParentId, folderId, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        foreach (var sub in affectedSubfolders)
+        {
+            sub.ParentId = fallbackParent;
+            sub.UpdatedAtTicks = nowTicks;
+            sub.SyncedAtTicks = null;
+            await conn.InsertOrReplaceAsync(sub).ConfigureAwait(false);
+        }
+
+        target.IsDeleted = true;
+        target.UpdatedAtTicks = nowTicks;
+        target.SyncedAtTicks = null;
+        await conn.InsertOrReplaceAsync(target).ConfigureAwait(false);
+
+        await ReloadLocalStateCoreAsync().ConfigureAwait(false);
+        NotifyDataChanged();
+
+        _ = Task.Run(async () =>
+        {
+            foreach (var c in affectedClips)
+            {
+                await PushSingleClipIfAuthenticatedAsync(FromLocalClip(c)).ConfigureAwait(false);
+            }
+            foreach (var s in affectedSubfolders)
+            {
+                await PushSingleFolderIfAuthenticatedAsync(FromLocalFolder(s)).ConfigureAwait(false);
+            }
+            await PushSingleFolderIfAuthenticatedAsync(FromLocalFolder(target)).ConfigureAwait(false);
+        });
     }
 
     // ── Speed Dial Pinned Sites ───────────────────────────────────────────────
@@ -1198,6 +1535,7 @@ public sealed class PrismService : IPrismService
     private sealed class SyncWatermarks
     {
         public Dictionary<string, DateTime> ClipsWatermarkByUser { get; set; } = new();
+        public Dictionary<string, DateTime> FoldersWatermarkByUser { get; set; } = new();
         public Dictionary<string, DateTime> PinsWatermarkByUser { get; set; } = new();
     }
 
@@ -1244,6 +1582,61 @@ public sealed class PrismService : IPrismService
             var conn = _databaseService.Connection;
             var watermarks = LoadWatermarks();
             bool anyChanged = false;
+
+            // 0. Push & pull `prism_folders` first so foreign key references on `prism_clips` resolve cleanly
+            var allLocalFolders = await conn.Table<LocalPrismFolder>().ToListAsync().ConfigureAwait(false);
+            foreach (var dirtyFolder in allLocalFolders.Where(f => f.SyncedAtTicks == null))
+            {
+                var remoteFolder = ToRemoteFolder(dirtyFolder, userId);
+                Interlocked.Exchange(ref _lastLocalPushMs, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                await _supabaseClient.From<RemotePrismFolder>()
+                    .Upsert(remoteFolder, new QueryOptions { Returning = QueryOptions.ReturnType.Minimal })
+                    .ConfigureAwait(false);
+
+                dirtyFolder.UserId = userId;
+                dirtyFolder.SyncedAtTicks = DateTime.UtcNow.Ticks;
+                await conn.InsertOrReplaceAsync(dirtyFolder).ConfigureAwait(false);
+            }
+
+            var folderQuery = _supabaseClient.From<RemotePrismFolder>()
+                .Filter("user_id", Supabase.Postgrest.Constants.Operator.Equals, userId);
+
+            if (watermarks.FoldersWatermarkByUser.TryGetValue(userId, out var folderWm))
+            {
+                string iso = folderWm.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
+                folderQuery = folderQuery.Filter("updated_at", Supabase.Postgrest.Constants.Operator.GreaterThan, iso);
+            }
+
+            var remoteFoldersResp = await folderQuery
+                .Order("sort_order", Supabase.Postgrest.Constants.Ordering.Ascending)
+                .Limit(200)
+                .Get()
+                .ConfigureAwait(false);
+
+            DateTime maxFolderUtc = watermarks.FoldersWatermarkByUser.TryGetValue(userId, out var existingFolderWm)
+                ? existingFolderWm
+                : DateTime.MinValue;
+
+            foreach (var rf in remoteFoldersResp.Models)
+            {
+                DateTime rUpdated = rf.UpdatedAt.ToUniversalTime();
+                if (rUpdated > maxFolderUtc)
+                {
+                    maxFolderUtc = rUpdated;
+                }
+
+                var localExisting = await conn.FindAsync<LocalPrismFolder>(rf.Id).ConfigureAwait(false);
+                if (localExisting == null || rUpdated.Ticks >= localExisting.UpdatedAtTicks)
+                {
+                    await conn.InsertOrReplaceAsync(FromRemoteFolderToLocal(rf)).ConfigureAwait(false);
+                    anyChanged = true;
+                }
+            }
+
+            if (maxFolderUtc > DateTime.MinValue)
+            {
+                watermarks.FoldersWatermarkByUser[userId] = maxFolderUtc;
+            }
 
             // 1. Push dirty local clips (`ReturnType.Minimal`)
             var allLocalClips = await conn.Table<LocalPrismClip>().ToListAsync().ConfigureAwait(false);
@@ -1437,9 +1830,21 @@ public sealed class PrismService : IPrismService
             }
 
             try { _clipsChannel?.Unsubscribe(); } catch { }
+            try { _foldersChannel?.Unsubscribe(); } catch { }
             try { _pinsChannel?.Unsubscribe(); } catch { }
 
             _clipsChannel = await _supabaseClient.From<RemotePrismClip>()
+                .On(Supabase.Realtime.PostgresChanges.PostgresChangesOptions.ListenType.All, (_, _) =>
+                {
+                    long elapsed = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - Interlocked.Read(ref _lastLocalPushMs);
+                    if (elapsed > 1500)
+                    {
+                        _ = Task.Run(SyncWithRemoteAsync);
+                    }
+                })
+                .ConfigureAwait(false);
+
+            _foldersChannel = await _supabaseClient.From<RemotePrismFolder>()
                 .On(Supabase.Realtime.PostgresChanges.PostgresChangesOptions.ListenType.All, (_, _) =>
                 {
                     long elapsed = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - Interlocked.Read(ref _lastLocalPushMs);
@@ -1504,6 +1909,33 @@ public sealed class PrismService : IPrismService
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"[PrismService] PushSingleClip warning: {ex.Message}");
+        }
+    }
+
+    private async Task PushSingleFolderIfAuthenticatedAsync(PrismFolder folder)
+    {
+        string? userId = _supabaseClient.Auth.CurrentUser?.Id;
+        if (string.IsNullOrEmpty(userId))
+        {
+            return;
+        }
+
+        try
+        {
+            var local = ToLocalFolder(folder, syncedTicks: null);
+            var remote = ToRemoteFolder(local, userId);
+            Interlocked.Exchange(ref _lastLocalPushMs, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            await _supabaseClient.From<RemotePrismFolder>()
+                .Upsert(remote, new QueryOptions { Returning = QueryOptions.ReturnType.Minimal })
+                .ConfigureAwait(false);
+
+            local.UserId = userId;
+            local.SyncedAtTicks = DateTime.UtcNow.Ticks;
+            await _databaseService.Connection.InsertOrReplaceAsync(local).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[PrismService] PushSingleFolder warning: {ex.Message}");
         }
     }
 
@@ -1691,6 +2123,7 @@ public sealed class PrismService : IPrismService
         IsFavorite = c.IsFavorite,
         IsDeleted = c.IsDeleted,
         TagdosNoteId = c.TagdosNoteId,
+        FolderId = c.FolderId,
         CreatedAtTicks = c.CreatedAtUtc.Ticks,
         UpdatedAtTicks = c.UpdatedAtUtc.Ticks,
         SyncedAtTicks = syncedTicks
@@ -1726,6 +2159,7 @@ public sealed class PrismService : IPrismService
             IsFavorite = row.IsFavorite,
             IsDeleted = row.IsDeleted,
             TagdosNoteId = row.TagdosNoteId,
+            FolderId = row.FolderId,
             CreatedAtUtc = new DateTime(row.CreatedAtTicks, DateTimeKind.Utc),
             UpdatedAtUtc = new DateTime(row.UpdatedAtTicks, DateTimeKind.Utc)
         };
@@ -1761,6 +2195,7 @@ public sealed class PrismService : IPrismService
             IsFavorite = row.IsFavorite,
             IsDeleted = row.IsDeleted,
             TagdosNoteId = Guid.TryParse(row.TagdosNoteId, out _) ? row.TagdosNoteId : null,
+            FolderId = Guid.TryParse(row.FolderId, out _) ? row.FolderId : null,
             CreatedAt = new DateTime(row.CreatedAtTicks, DateTimeKind.Utc),
             UpdatedAt = new DateTime(row.UpdatedAtTicks, DateTimeKind.Utc)
         };
@@ -1784,8 +2219,63 @@ public sealed class PrismService : IPrismService
         IsFavorite = rc.IsFavorite,
         IsDeleted = rc.IsDeleted,
         TagdosNoteId = rc.TagdosNoteId,
+        FolderId = rc.FolderId,
         CreatedAtTicks = rc.CreatedAt.ToUniversalTime().Ticks,
         UpdatedAtTicks = rc.UpdatedAt.ToUniversalTime().Ticks,
+        SyncedAtTicks = DateTime.UtcNow.Ticks
+    };
+
+    private static LocalPrismFolder ToLocalFolder(PrismFolder f, long? syncedTicks) => new()
+    {
+        Id = f.Id,
+        UserId = f.UserId,
+        ParentId = string.Equals(f.ParentId, f.Id, StringComparison.OrdinalIgnoreCase) ? null : f.ParentId,
+        Name = string.IsNullOrWhiteSpace(f.Name) ? PrismFolder.DefaultName : f.Name.Trim(),
+        ColorHex = string.IsNullOrWhiteSpace(f.ColorHex) ? PrismFolder.DefaultColorHex : f.ColorHex,
+        SortOrder = f.SortOrder,
+        IsDeleted = f.IsDeleted,
+        CreatedAtTicks = f.CreatedAtUtc.Ticks,
+        UpdatedAtTicks = f.UpdatedAtUtc.Ticks,
+        SyncedAtTicks = syncedTicks
+    };
+
+    private static PrismFolder FromLocalFolder(LocalPrismFolder row) => new()
+    {
+        Id = row.Id,
+        UserId = row.UserId,
+        ParentId = row.ParentId,
+        Name = row.Name,
+        ColorHex = row.ColorHex,
+        SortOrder = row.SortOrder,
+        IsDeleted = row.IsDeleted,
+        CreatedAtUtc = new DateTime(row.CreatedAtTicks, DateTimeKind.Utc),
+        UpdatedAtUtc = new DateTime(row.UpdatedAtTicks, DateTimeKind.Utc)
+    };
+
+    private static RemotePrismFolder ToRemoteFolder(LocalPrismFolder row, string userId) => new()
+    {
+        Id = Guid.TryParse(row.Id, out _) ? row.Id : Guid.NewGuid().ToString("D"),
+        UserId = userId,
+        ParentId = Guid.TryParse(row.ParentId, out _) ? row.ParentId : null,
+        Name = string.IsNullOrWhiteSpace(row.Name) ? PrismFolder.DefaultName : row.Name.Trim(),
+        ColorHex = string.IsNullOrWhiteSpace(row.ColorHex) ? PrismFolder.DefaultColorHex : row.ColorHex,
+        SortOrder = row.SortOrder,
+        IsDeleted = row.IsDeleted,
+        CreatedAt = new DateTime(row.CreatedAtTicks, DateTimeKind.Utc),
+        UpdatedAt = new DateTime(row.UpdatedAtTicks, DateTimeKind.Utc)
+    };
+
+    private static LocalPrismFolder FromRemoteFolderToLocal(RemotePrismFolder rf) => new()
+    {
+        Id = rf.Id,
+        UserId = rf.UserId,
+        ParentId = rf.ParentId,
+        Name = string.IsNullOrWhiteSpace(rf.Name) ? PrismFolder.DefaultName : rf.Name.Trim(),
+        ColorHex = string.IsNullOrWhiteSpace(rf.ColorHex) ? PrismFolder.DefaultColorHex : rf.ColorHex,
+        SortOrder = rf.SortOrder,
+        IsDeleted = rf.IsDeleted,
+        CreatedAtTicks = rf.CreatedAt.ToUniversalTime().Ticks,
+        UpdatedAtTicks = rf.UpdatedAt.ToUniversalTime().Ticks,
         SyncedAtTicks = DateTime.UtcNow.Ticks
     };
 

@@ -1800,13 +1800,10 @@ public struct PrismMainView: View {
                 let captured = img
                 engine.imageCandidate = nil
                 Task {
-                    _ = await prismStore.saveImageClip(
-                        rawImageData: nil,
-                        remoteImageUrl: captured.src,
-                        sourceUrl: engine.currentURLString,
-                        title: captured.alt.isEmpty ? engine.pageTitle : captured.alt
+                    await engine.saveImageToVault(
+                        srcUrl: captured.src,
+                        alt: captured.alt.isEmpty ? engine.pageTitle : captured.alt
                     )
-                    engine.showToast("Image Saved to Vault")
                 }
             }
             .font(.system(size: 12, weight: .bold))

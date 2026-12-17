@@ -11,6 +11,7 @@ public interface IPrismService
     event EventHandler? DataChanged;
 
     IReadOnlyList<PrismClip> Clips { get; }
+    IReadOnlyList<PrismFolder> Folders { get; }
     IReadOnlyList<PrismPinnedSite> PinnedSites { get; }
     IReadOnlyList<PrismTabState> Tabs { get; }
     string? ActiveTabId { get; }
@@ -25,7 +26,7 @@ public interface IPrismService
     void SelectPreviousTab();
     void SelectNextTab();
     void MarkTabHibernated(string tabId, bool isHibernated);
-    PrismTabState OpenNewTab(string url = "", string? title = null, bool isPrivate = false);
+    PrismTabState OpenNewTab(string url = "", string? title = null, bool isPrivate = false, bool selectImmediately = true);
     void DuplicateTab(string tabId);
     void CloseTab(string tabId);
     void CloseOtherTabs(string exceptTabId);
@@ -42,14 +43,25 @@ public interface IPrismService
     void CheckClipboardCandidate(string? rawClipboardText, bool enabled);
     void DismissClipboardCandidate();
 
-    Task<PrismClip> SaveLinkClipAsync(string url, string title, string? previewImageUrl = null, string userNote = "", IReadOnlyList<string>? tags = null);
-    Task<PrismClip> SaveQuoteClipAsync(string quoteText, string sourceUrl, string pageTitle, string userNote = "", IReadOnlyList<string>? tags = null);
-    Task<PrismClip> SaveAiSummaryClipAsync(PrismCoPilotTurn turn);
-    Task<PrismClip> SaveImageClipAsync(byte[]? rawImageBytes, string? remoteImageUrl, string sourceUrl, string title, int? width = null, int? height = null, IReadOnlyList<string>? tags = null);
+    Task<PrismClip> SaveLinkClipAsync(string url, string title, string? previewImageUrl = null, string userNote = "", IReadOnlyList<string>? tags = null, string? folderId = null);
+    Task<PrismClip> SaveQuoteClipAsync(string quoteText, string sourceUrl, string pageTitle, string userNote = "", IReadOnlyList<string>? tags = null, string? folderId = null);
+    Task<PrismClip> SaveAiSummaryClipAsync(PrismCoPilotTurn turn, string? folderId = null);
+    Task<PrismClip> SaveImageClipAsync(byte[]? rawImageBytes, string? remoteImageUrl, string sourceUrl, string title, int? width = null, int? height = null, IReadOnlyList<string>? tags = null, string? folderId = null);
 
     Task ToggleFavoriteClipAsync(string clipId);
     Task DeleteClipAsync(string clipId);
     Task<string?> ResolveClipImageLocalPathAsync(PrismClip clip, CancellationToken ct = default);
+
+    IReadOnlyList<PrismFolder> ChildFolders(string? parentId);
+    PrismFolder? GetFolderById(string? folderId);
+    IReadOnlyList<PrismFolder> GetFolderBreadcrumb(string? folderId);
+    HashSet<string> GetDescendantFolderIds(string folderId);
+    IReadOnlyList<PrismFolderNode> GetFlattenedFolderHierarchy(string? excludingRootId = null);
+    int GetClipCount(string? folderId, bool includeSubfolders = true);
+    Task<PrismFolder> CreateFolderAsync(string name = PrismFolder.DefaultName, string? parentId = null, string colorHex = PrismFolder.DefaultColorHex);
+    Task UpdateFolderAsync(string folderId, string? name = null, string? colorHex = null, bool updateParent = false, string? newParentId = null);
+    Task MoveClipsAsync(IEnumerable<string> clipIds, string? targetFolderId);
+    Task DeleteFolderAsync(string folderId);
 
     Task TogglePinSiteAsync(string title, string url);
     Task DeletePinnedSiteAsync(string pinId);
