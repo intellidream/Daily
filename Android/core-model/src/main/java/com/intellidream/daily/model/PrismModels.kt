@@ -114,6 +114,70 @@ data class PrismClip(
     @SerialName("updated_at") val updatedAt: String? = null
 ) {
     val parsedType: PrismClipType get() = PrismClipType.fromRaw(clipType)
+
+    val resolvedLinkThumbnailUrl: String?
+        get() {
+            if (parsedType == PrismClipType.Image) return null
+            val preview = previewImageUrl?.trim().orEmpty()
+            if (preview.startsWith("https://", ignoreCase = true) || preview.startsWith("http://", ignoreCase = true)) {
+                return preview
+            }
+            val cleanSource = sourceUrl.trim()
+            return if (looksLikeDirectImageUrl(cleanSource)) cleanSource else null
+        }
+
+    fun matchesActiveUrl(currentUrl: String): Boolean {
+        val a = normalizeUrlForComparison(sourceUrl)
+        val b = normalizeUrlForComparison(currentUrl)
+        return a.isNotEmpty() && a == b
+    }
+
+    companion object {
+        private val imageExts = setOf("jpg", "jpeg", "png", "webp", "gif", "avif", "heic", "bmp")
+
+        private fun looksLikeDirectImageUrl(raw: String): Boolean {
+            val trimmed = raw.trim()
+            val lower = trimmed.lowercase(Locale.ROOT)
+            if (!lower.startsWith("https://") && !lower.startsWith("http://")) return false
+            return try {
+                val uri = URI(trimmed)
+                val path = (uri.path ?: "").lowercase(Locale.ROOT)
+                val dot = path.lastIndexOf('.')
+                val ext = if (dot >= 0 && dot < path.length - 1) path.substring(dot + 1) else ""
+                if (ext in imageExts) return true
+                val query = (uri.query ?: "").lowercase(Locale.ROOT)
+                if (query.contains("format=jpg") || query.contains("format=jpeg") ||
+                    query.contains("format=png") || query.contains("format=webp") ||
+                    query.contains("format=gif")
+                ) {
+                    return true
+                }
+                val hostAndPath = ((uri.host ?: "") + path).lowercase(Locale.ROOT)
+                hostAndPath.startsWith("i.redd.it/") ||
+                    hostAndPath.startsWith("pbs.twimg.com/media/") ||
+                    hostAndPath.startsWith("images.unsplash.com/") ||
+                    hostAndPath.startsWith("i.imgur.com/")
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        private fun normalizeUrlForComparison(raw: String): String {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return ""
+            return try {
+                val uri = URI(trimmed)
+                val scheme = (uri.scheme ?: "").lowercase(Locale.ROOT)
+                val host = (uri.host ?: "").lowercase(Locale.ROOT)
+                val port = if (uri.port != -1) ":${uri.port}" else ""
+                val path = (uri.rawPath ?: "").trimEnd('/')
+                val query = uri.rawQuery?.let { "?$it" } ?: ""
+                "$scheme://$host$port$path$query"
+            } catch (_: Exception) {
+                trimmed.trimEnd('/').lowercase(Locale.ROOT)
+            }
+        }
+    }
 }
 
 @Serializable

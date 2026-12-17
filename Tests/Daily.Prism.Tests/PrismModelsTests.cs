@@ -142,4 +142,23 @@ public sealed class PrismModelsTests
         Assert.True(PrismTrashRetention.IsExpired(now.AddDays(-30), now));
         Assert.False(PrismTrashRetention.IsExpired(now.AddDays(-29), now));
     }
+
+    [Fact]
+    public void PrismClip_ResolvesLinkThumbnails_AndMatchesActiveUrls()
+    {
+        var directJpg = new PrismClip { ClipType = PrismClipType.Link, Title = "Photo", SourceUrl = "https://cdn.example.com/pic.webp" };
+        Assert.Equal("https://cdn.example.com/pic.webp", directJpg.ResolvedLinkThumbnailUrl);
+
+        var xMedia = new PrismClip { ClipType = PrismClipType.Link, Title = "Media", SourceUrl = "https://pbs.twimg.com/media/Abc123?format=jpg" };
+        Assert.Equal("https://pbs.twimg.com/media/Abc123?format=jpg", xMedia.ResolvedLinkThumbnailUrl);
+
+        var ogLink = new PrismClip { ClipType = PrismClipType.Link, Title = "Post", SourceUrl = "https://example.com/post", PreviewImageUrl = "https://example.com/cover.png" };
+        Assert.Equal("https://example.com/cover.png", ogLink.ResolvedLinkThumbnailUrl);
+
+        var plainPage = new PrismClip { ClipType = PrismClipType.Link, Title = "Docs", SourceUrl = "https://example.com/docs" };
+        Assert.Null(plainPage.ResolvedLinkThumbnailUrl);
+
+        Assert.True(plainPage.MatchesActiveUrl("HTTPS://EXAMPLE.COM/docs/#intro"));
+        Assert.False(plainPage.MatchesActiveUrl("https://example.com/blog"));
+    }
 }

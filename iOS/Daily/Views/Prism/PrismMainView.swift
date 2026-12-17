@@ -111,7 +111,10 @@ public struct PrismMainView: View {
                                     activeStudioTab: $activeStudioTab,
                                     engine: engine,
                                     onOpenUrlInPrism: { url, title in
-                                        prismStore.requestOpenInPrism(url: url, title: title)
+                                        openUrlInCurrentTab(url, title: title)
+                                    },
+                                    onOpenHistory: {
+                                        showHistorySheet = true
                                     },
                                     onClosePane: {
                                         withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
@@ -168,7 +171,10 @@ public struct PrismMainView: View {
                                     activeStudioTab: $activeStudioTab,
                                     engine: engine,
                                     onOpenUrlInPrism: { url, title in
-                                        prismStore.requestOpenInPrism(url: url, title: title)
+                                        openUrlInCurrentTab(url, title: title)
+                                    },
+                                    onOpenHistory: {
+                                        showHistorySheet = true
                                     },
                                     onClosePane: {
                                         withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
@@ -268,8 +274,13 @@ public struct PrismMainView: View {
                 activeStudioTab: $activeStudioTab,
                 engine: engine,
                 onOpenUrlInPrism: { url, title in
-                    prismStore.requestOpenInPrism(url: url, title: title)
+                    openUrlInCurrentTab(url, title: title)
                 },
+                onOpenHistory: {
+                    showingStudioSheet = false
+                    showHistorySheet = true
+                },
+                autoCloseOnOpen: true,
                 onClosePane: {
                     showingStudioSheet = false
                 }
@@ -305,10 +316,25 @@ public struct PrismMainView: View {
         }
     }
 
+    private func openUrlInCurrentTab(_ rawUrl: String, title: String? = nil) {
+        guard let resolved = PrismSearchEngine.resolveOmniboxInput(rawUrl, engine: settingsService.settings.prismSearchEngine) else {
+            return
+        }
+        let finalUrl = resolved.absoluteString
+        let cleanTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines)
+        prismStore.updateActiveTabMetadata(url: finalUrl, title: (cleanTitle?.isEmpty == false) ? cleanTitle : nil)
+        engine.syncWithActiveTab(prismStore.activeTab)
+        engine.loadURLString(finalUrl)
+        omniboxText = finalUrl
+    }
+
     private func consumePendingNavigationIfNeeded() {
         guard let req = prismStore.pendingNavigationRequest else { return }
         prismStore.pendingNavigationRequest = nil
         engine.syncWithActiveTab(prismStore.activeTab)
+        if engine.currentURLString != req.url {
+            engine.loadURLString(req.url)
+        }
         omniboxText = req.url
     }
 

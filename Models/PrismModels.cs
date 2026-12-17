@@ -301,6 +301,79 @@ public sealed class PrismClip
     public string TypeGlyph => ClipType.FluentGlyph();
     public string TagsSummary => Tags.Count == 0 ? string.Empty : string.Join(" ", Tags.Select(t => $"#{t}"));
     public string Snippet => !string.IsNullOrWhiteSpace(ContentText) ? ContentText : SourceUrl;
+
+    public string? ResolvedLinkThumbnailUrl
+    {
+        get
+        {
+            if (ClipType == PrismClipType.Image) return null;
+            string preview = (PreviewImageUrl ?? string.Empty).Trim();
+            if (preview.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                preview.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+            {
+                return preview;
+            }
+            string cleanSource = (SourceUrl ?? string.Empty).Trim();
+            return LooksLikeDirectImageUrl(cleanSource) ? cleanSource : null;
+        }
+    }
+
+    public bool MatchesActiveUrl(string? currentUrl)
+    {
+        string a = NormalizeUrlForComparison(SourceUrl);
+        string b = NormalizeUrlForComparison(currentUrl);
+        return !string.IsNullOrEmpty(a) && string.Equals(a, b, StringComparison.Ordinal);
+    }
+
+    private static bool LooksLikeDirectImageUrl(string raw)
+    {
+        string trimmed = raw.Trim();
+        if (!trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase) &&
+            !trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        string ext = Path.GetExtension(uri.AbsolutePath).TrimStart('.').ToLowerInvariant();
+        if (ext is "jpg" or "jpeg" or "png" or "webp" or "gif" or "avif" or "heic" or "bmp")
+        {
+            return true;
+        }
+
+        string query = (uri.Query ?? string.Empty).ToLowerInvariant();
+        if (query.Contains("format=jpg") || query.Contains("format=jpeg") ||
+            query.Contains("format=png") || query.Contains("format=webp") ||
+            query.Contains("format=gif"))
+        {
+            return true;
+        }
+
+        string hostAndPath = (uri.Host + uri.AbsolutePath).ToLowerInvariant();
+        return hostAndPath.StartsWith("i.redd.it/")
+            || hostAndPath.StartsWith("pbs.twimg.com/media/")
+            || hostAndPath.StartsWith("images.unsplash.com/")
+            || hostAndPath.StartsWith("i.imgur.com/");
+    }
+
+    private static string NormalizeUrlForComparison(string? raw)
+    {
+        string trimmed = (raw ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(trimmed)) return string.Empty;
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
+        {
+            return trimmed.TrimEnd('/').ToLowerInvariant();
+        }
+
+        var builder = new UriBuilder(uri) { Fragment = string.Empty };
+        builder.Scheme = builder.Scheme.ToLowerInvariant();
+        builder.Host = builder.Host.ToLowerInvariant();
+        return builder.Uri.AbsoluteUri.TrimEnd('/');
+    }
 }
 
 public sealed class PrismFolder

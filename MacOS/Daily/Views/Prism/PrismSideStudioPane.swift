@@ -23,6 +23,7 @@ public struct PrismSideStudioPane: View {
     @ObservedObject private var settingsService = SettingsService.shared
 
     public let onOpenUrlInPrism: (String, String?) -> Void
+    public let onOpenHistory: (() -> Void)?
     public let onClosePane: (() -> Void)?
     public let canToggleFloatingMode: Bool
     public let isFloatingMode: Bool
@@ -38,6 +39,7 @@ public struct PrismSideStudioPane: View {
     @State private var vaultScope: PrismVaultScope = .all
     @State private var isMultiSelectMode: Bool = false
     @State private var selectedClipIds: Set<UUID> = []
+    @State private var lastOpenedClipId: UUID? = nil
     @State private var editingClip: PrismClip? = nil
     @State private var editNoteText: String = ""
     @State private var editTagsText: String = ""
@@ -57,6 +59,7 @@ public struct PrismSideStudioPane: View {
         activeStudioTab: Binding<PrismStudioTab>,
         engine: PrismWebEngineModel,
         onOpenUrlInPrism: @escaping (String, String?) -> Void,
+        onOpenHistory: (() -> Void)? = nil,
         onClosePane: (() -> Void)? = nil,
         canToggleFloatingMode: Bool = false,
         isFloatingMode: Bool = false,
@@ -65,6 +68,7 @@ public struct PrismSideStudioPane: View {
         self._activeStudioTab = activeStudioTab
         self.engine = engine
         self.onOpenUrlInPrism = onOpenUrlInPrism
+        self.onOpenHistory = onOpenHistory
         self.onClosePane = onClosePane
         self.canToggleFloatingMode = canToggleFloatingMode
         self.isFloatingMode = isFloatingMode
@@ -185,6 +189,18 @@ public struct PrismSideStudioPane: View {
                     .controlSize(.mini)
                     .tint(ThemeColors.accentCyan)
                     .help("Syncing with Supabase...")
+            }
+
+            if let onOpenHistory = onOpenHistory {
+                Button(action: onOpenHistory) {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.82))
+                        .frame(width: 26, height: 26)
+                        .background(Color.white.opacity(0.08), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Local Browsing History (⌘Y)")
             }
 
             if canToggleFloatingMode, let onToggleFloatingMode = onToggleFloatingMode {
@@ -676,9 +692,22 @@ public struct PrismSideStudioPane: View {
         .buttonStyle(.plain)
     }
 
+    private func openClipInCurrentTab(_ clip: PrismClip) {
+        guard !clip.sourceUrl.isEmpty else { return }
+        lastOpenedClipId = clip.id
+        onOpenUrlInPrism(clip.sourceUrl, clip.title)
+    }
+
     private func vaultClipCard(_ clip: PrismClip) -> some View {
         let accent = Color(hex: clip.clipType.accentHex)
         let isSelected = selectedClipIds.contains(clip.id)
+        let activeDomainMatch = lastOpenedClipId == clip.id
+            && !clip.domain.isEmpty
+            && PrismSearchEngine.extractCleanDomain(from: engine.currentURLString)
+                .caseInsensitiveCompare(clip.domain) == .orderedSame
+        let isActiveInCurrentTab = !engine.currentURLString.isEmpty
+            && (clip.matchesActiveUrl(engine.currentURLString) || activeDomainMatch)
+        let isHighlighted = isMultiSelectMode ? isSelected : isActiveInCurrentTab
         let assignedFolder = prismStore.folder(by: clip.folderId)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
@@ -700,6 +729,20 @@ public struct PrismSideStudioPane: View {
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundColor(accent)
                     .lineLimit(1)
+
+                if !isMultiSelectMode && isActiveInCurrentTab {
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(ThemeColors.accentCyan)
+                            .frame(width: 5, height: 5)
+                        Text("Active")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundColor(ThemeColors.accentCyan)
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(ThemeColors.accentCyan.opacity(0.16), in: Capsule())
+                }
 
                 if let assignedFolder, vaultScope == .all {
                     HStack(spacing: 3) {
@@ -787,33 +830,66 @@ public struct PrismSideStudioPane: View {
                 .help("Delete Clip")
             }
 
-            Button {
-                if isMultiSelectMode {
-                    toggleClipSelection(clip.id)
-                } else {
-                    onOpenUrlInPrism(clip.sourceUrl, clip.title)
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Button {
+                        if isMultiSelectMode {
+                            toggleClipSelection(clip.id)
+                        } else {
+                            openClipInCurrentTab(clip)
+                        }
+                    } label: {
+                        Text(clip.title)
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .foregroundColor(.white)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+
+                    if clip.clipType != .image && !clip.contentText.isEmpty {
+                        Text(clip.contentText)
+                            .font(.system(size: 12))
+                            .foregroundColor(.white.opacity(0.86))
+                            .lineLimit(5)
+                            .padding(8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                    }
                 }
-            } label: {
-                Text(clip.title)
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if clip.clipType != .image,
+                   let thumbUrlString = clip.resolvedLinkThumbnailUrl,
+                   let thumbUrl = URL(string: thumbUrlString) {
+                    AsyncImage(url: thumbUrl) { phase in
+                        if case .success(let image) = phase {
+                            image
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 56, height: 56)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10)
+                                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                                )
+                        }
+                    }
+                }
             }
-            .buttonStyle(.plain)
 
             if clip.clipType == .image {
                 PrismClipImageView(clip: clip)
-            }
-
-            if !clip.contentText.isEmpty {
-                Text(clip.contentText)
-                    .font(.system(size: 12))
-                    .foregroundColor(.white.opacity(0.86))
-                    .lineLimit(5)
-                    .padding(8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                if !clip.contentText.isEmpty {
+                    Text(clip.contentText)
+                        .font(.system(size: 12))
+                        .foregroundColor(.white.opacity(0.86))
+                        .lineLimit(5)
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                }
             }
 
             if !clip.userNote.isEmpty {
@@ -872,12 +948,20 @@ public struct PrismSideStudioPane: View {
             }
         }
         .padding(12)
-        .background((isMultiSelectMode && isSelected ? ThemeColors.accentCyan.opacity(0.14) : Color.white.opacity(0.06)), in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder((isMultiSelectMode && isSelected ? ThemeColors.accentCyan.opacity(0.60) : Color.white.opacity(0.10)), lineWidth: 1))
+        .background((isHighlighted ? ThemeColors.accentCyan.opacity(0.14) : Color.white.opacity(0.06)), in: RoundedRectangle(cornerRadius: 14))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .strokeBorder(
+                    (isHighlighted ? ThemeColors.accentCyan.opacity(isMultiSelectMode ? 0.60 : 0.85) : Color.white.opacity(0.10)),
+                    lineWidth: (!isMultiSelectMode && isActiveInCurrentTab) ? 1.5 : 1
+                )
+        )
         .contentShape(RoundedRectangle(cornerRadius: 14))
         .onTapGesture {
             if isMultiSelectMode {
                 toggleClipSelection(clip.id)
+            } else {
+                openClipInCurrentTab(clip)
             }
         }
     }

@@ -221,6 +221,66 @@ public struct PrismClip: Identifiable, Codable, Equatable, Sendable {
         case createdAt = "created_at"
         case updatedAt = "updated_at"
     }
+
+    public var resolvedLinkThumbnailUrl: String? {
+        guard clipType != .image else { return nil }
+        if let preview = previewImageUrl?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !preview.isEmpty,
+           (preview.lowercased().hasPrefix("https://") || preview.lowercased().hasPrefix("http://")) {
+            return preview
+        }
+        let cleanSource = sourceUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        if Self.looksLikeDirectImageURL(cleanSource) {
+            return cleanSource
+        }
+        return nil
+    }
+
+    public func matchesActiveUrl(_ currentUrl: String) -> Bool {
+        let a = Self.normalizeUrlForComparison(sourceUrl)
+        let b = Self.normalizeUrlForComparison(currentUrl)
+        return !a.isEmpty && a == b
+    }
+
+    private static func looksLikeDirectImageURL(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = trimmed.lowercased()
+        guard lower.hasPrefix("https://") || lower.hasPrefix("http://"),
+              let url = URL(string: trimmed) else {
+            return false
+        }
+        let ext = url.pathExtension.lowercased()
+        if ["jpg", "jpeg", "png", "webp", "gif", "avif", "heic", "bmp"].contains(ext) {
+            return true
+        }
+        let query = (url.query ?? "").lowercased()
+        if query.contains("format=jpg") || query.contains("format=jpeg") ||
+            query.contains("format=png") || query.contains("format=webp") ||
+            query.contains("format=gif") {
+            return true
+        }
+        let hostAndPath = ((url.host ?? "") + url.path).lowercased()
+        return hostAndPath.hasPrefix("i.redd.it/")
+            || hostAndPath.hasPrefix("pbs.twimg.com/media/")
+            || hostAndPath.hasPrefix("images.unsplash.com/")
+            || hostAndPath.hasPrefix("i.imgur.com/")
+    }
+
+    private static func normalizeUrlForComparison(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        guard var comps = URLComponents(string: trimmed) else {
+            return trimmed.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
+        }
+        comps.fragment = nil
+        comps.scheme = comps.scheme?.lowercased()
+        comps.host = comps.host?.lowercased()
+        var result = comps.string ?? trimmed
+        while result.hasSuffix("/") {
+            result.removeLast()
+        }
+        return result
+    }
 }
 
 // MARK: - Cloud-Synced Hierarchical Vault Folders

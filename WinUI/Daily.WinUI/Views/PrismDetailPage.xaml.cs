@@ -135,6 +135,7 @@ public sealed partial class PrismDetailPage : Page
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _sleepSweepTimer;
 
     private string _currentUrl = string.Empty;
+    private string? _lastOpenedVaultClipId;
     private string _currentPageTitle = "Start Page";
     private string? _currentOgImageUrl;
     private string? _detectedRssUrl;
@@ -564,6 +565,8 @@ public sealed partial class PrismDetailPage : Page
                     _prismService.UpdateActiveTabMetadata(title: core.DocumentTitle);
                     RenderTabStrip();
                 }
+
+                ApplyVaultFilter();
             }
 
             if (tabState != null && !string.IsNullOrWhiteSpace(finishedUrl))
@@ -1399,6 +1402,8 @@ public sealed partial class PrismDetailPage : Page
         {
             activeCore.Navigate(resolved);
         }
+
+        ApplyVaultFilter();
     }
 
     private async Task CheckSystemClipboardAsync()
@@ -2804,9 +2809,40 @@ public sealed partial class PrismDetailPage : Page
         };
     }
 
+    private void OpenVaultClipInCurrentTab(PrismClip clip)
+    {
+        if (string.IsNullOrWhiteSpace(clip.SourceUrl))
+        {
+            return;
+        }
+
+        _lastOpenedVaultClipId = clip.Id;
+        NavigateActiveTabToUrl(clip.SourceUrl);
+    }
+
+    private static bool IsDescendantOfInteractiveControl(DependencyObject? source)
+    {
+        var current = source;
+        while (current != null)
+        {
+            if (current is Button || current is CheckBox)
+            {
+                return true;
+            }
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return false;
+    }
+
     private Border BuildVaultClipCard(PrismClip clip)
     {
         bool isSelected = _selectedVaultClipIds.Contains(clip.Id);
+        bool activeDomainMatch = string.Equals(_lastOpenedVaultClipId, clip.Id, StringComparison.Ordinal)
+            && !string.IsNullOrWhiteSpace(clip.Domain)
+            && string.Equals(PrismSearchEngineHelper.ExtractCleanDomain(_currentUrl), clip.Domain, StringComparison.OrdinalIgnoreCase);
+        bool isActiveInCurrentTab = !string.IsNullOrWhiteSpace(_currentUrl)
+            && (clip.MatchesActiveUrl(_currentUrl) || activeDomainMatch);
+        bool isHighlighted = _isVaultMultiSelect ? isSelected : isActiveInCurrentTab;
         var assignedFolder = _prismService.GetFolderById(clip.FolderId);
 
         var rootStack = new StackPanel { Spacing = 6 };
@@ -2852,62 +2888,151 @@ public sealed partial class PrismDetailPage : Page
             headerGrid.Children.Add(typeIcon);
         }
 
-        var titleBtn = new Button
+        var titleTextBlock = new TextBlock
         {
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Left,
-            Background = new SolidColorBrush(Colors.Transparent),
-            BorderThickness = new Thickness(0),
-            Padding = new Thickness(0),
-            Content = new TextBlock
-            {
-                Text = clip.Title,
-                FontSize = 12.5,
-                FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                MaxLines = 2,
-                TextWrapping = TextWrapping.Wrap,
-                TextTrimming = TextTrimming.CharacterEllipsis
-            }
+            Text = clip.Title,
+            FontSize = 12.5,
+            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+            MaxLines = 2,
+            TextWrapping = TextWrapping.Wrap,
+            TextTrimming = TextTrimming.CharacterEllipsis
         };
-        titleBtn.Click += (_, _) =>
+        var domainLabelText = new TextBlock
         {
-            if (_isVaultMultiSelect)
-            {
-                if (_selectedVaultClipIds.Contains(clip.Id)) _selectedVaultClipIds.Remove(clip.Id);
-                else _selectedVaultClipIds.Add(clip.Id);
-                ApplyVaultFilter();
-            }
-            else if (!string.IsNullOrWhiteSpace(clip.SourceUrl))
-            {
-                NavigateActiveTabToUrl(clip.SourceUrl);
-            }
+            Text = string.IsNullOrWhiteSpace(clip.Domain) ? clip.TypeBadge : clip.Domain,
+            FontSize = 10.5,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = new SolidColorBrush(Color.FromArgb(255, 0, 229, 255)),
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis
         };
-        Grid.SetColumn(titleBtn, 1);
-        headerGrid.Children.Add(titleBtn);
+        Grid.SetColumn(domainLabelText, 1);
+        headerGrid.Children.Add(domainLabelText);
 
-        var badgeText = new TextBlock
+        var rightHeaderBadges = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 5,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        if (!_isVaultMultiSelect && isActiveInCurrentTab)
+        {
+            rightHeaderBadges.Children.Add(new Border
+            {
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(6, 2, 6, 2),
+                Background = new SolidColorBrush(Color.FromArgb(44, 0, 229, 255)),
+                Child = new TextBlock
+                {
+                    Text = "● Active",
+                    FontSize = 9.5,
+                    FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                    Foreground = new SolidColorBrush(Color.FromArgb(255, 0, 229, 255))
+                }
+            });
+        }
+        rightHeaderBadges.Children.Add(new TextBlock
         {
             Text = (assignedFolder != null && _vaultScope == "all") ? $"{clip.TypeBadge} · {assignedFolder.Name}" : clip.TypeBadge,
             FontSize = 10,
             FontWeight = Microsoft.UI.Text.FontWeights.Bold,
             Foreground = new SolidColorBrush(Color.FromArgb(255, 0, 229, 255)),
-            VerticalAlignment = VerticalAlignment.Top
-        };
-        Grid.SetColumn(badgeText, 2);
-        headerGrid.Children.Add(badgeText);
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        Grid.SetColumn(rightHeaderBadges, 2);
+        headerGrid.Children.Add(rightHeaderBadges);
         rootStack.Children.Add(headerGrid);
 
-        if (!string.IsNullOrWhiteSpace(clip.Snippet))
+        string? linkThumbUrl = clip.ResolvedLinkThumbnailUrl;
+        var textCol = new StackPanel { Spacing = 4 };
+        textCol.Children.Add(titleTextBlock);
+        if (clip.ClipType != PrismClipType.Image && !string.IsNullOrWhiteSpace(clip.ContentText))
         {
-            rootStack.Children.Add(new TextBlock
+            textCol.Children.Add(new TextBlock
             {
-                Text = clip.Snippet,
+                Text = clip.ContentText,
                 FontSize = 11.5,
-                Foreground = new SolidColorBrush(Color.FromArgb(180, 255, 255, 255)),
+                Foreground = new SolidColorBrush(Color.FromArgb(195, 255, 255, 255)),
                 MaxLines = 3,
                 TextWrapping = TextWrapping.Wrap,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
+        }
+
+        if (!string.IsNullOrWhiteSpace(linkThumbUrl) && Uri.TryCreate(linkThumbUrl, UriKind.Absolute, out var thumbUri))
+        {
+            var contentGrid = new Grid { ColumnSpacing = 10 };
+            contentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            contentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Auto) });
+            Grid.SetColumn(textCol, 0);
+            contentGrid.Children.Add(textCol);
+
+            var thumbBorder = new Border
+            {
+                Width = 56,
+                Height = 56,
+                CornerRadius = new CornerRadius(10),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(36, 255, 255, 255)),
+                BorderThickness = new Thickness(1),
+                VerticalAlignment = VerticalAlignment.Top
+            };
+            var thumbImage = new Image
+            {
+                Stretch = Stretch.UniformToFill,
+                Source = new BitmapImage(thumbUri) { DecodePixelWidth = 112 }
+            };
+            thumbImage.ImageFailed += (_, _) => thumbBorder.Visibility = Visibility.Collapsed;
+            thumbBorder.Child = thumbImage;
+            Grid.SetColumn(thumbBorder, 1);
+            contentGrid.Children.Add(thumbBorder);
+            rootStack.Children.Add(contentGrid);
+        }
+        else
+        {
+            rootStack.Children.Add(textCol);
+        }
+
+        if (clip.ClipType == PrismClipType.Image)
+        {
+            var imageBorder = new Border
+            {
+                MaxHeight = 160,
+                CornerRadius = new CornerRadius(10),
+                Visibility = Visibility.Collapsed
+            };
+            var clipImage = new Image { Stretch = Stretch.Uniform };
+            imageBorder.Child = clipImage;
+            rootStack.Children.Add(imageBorder);
+
+            _ = Task.Run(async () =>
+            {
+                string? localPath = await _prismService.ResolveClipImageLocalPathAsync(clip).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(localPath) && File.Exists(localPath))
+                {
+                    DispatcherQueue.TryEnqueue(() =>
+                    {
+                        try
+                        {
+                            clipImage.Source = new BitmapImage(new Uri(localPath));
+                            imageBorder.Visibility = Visibility.Visible;
+                        }
+                        catch { }
+                    });
+                }
+            });
+
+            if (!string.IsNullOrWhiteSpace(clip.ContentText))
+            {
+                rootStack.Children.Add(new TextBlock
+                {
+                    Text = clip.ContentText,
+                    FontSize = 11.5,
+                    Foreground = new SolidColorBrush(Color.FromArgb(195, 255, 255, 255)),
+                    MaxLines = 3,
+                    TextWrapping = TextWrapping.Wrap,
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+            }
         }
 
         var footerGrid = new Grid { ColumnSpacing = 4 };
@@ -2919,9 +3044,9 @@ public sealed partial class PrismDetailPage : Page
 
         var domainBlock = new TextBlock
         {
-            Text = clip.Domain,
-            FontSize = 10.5,
-            Foreground = new SolidColorBrush(Color.FromArgb(150, 255, 255, 255)),
+            Text = clip.SourceUrl,
+            FontSize = 10,
+            Foreground = new SolidColorBrush(Color.FromArgb(135, 255, 255, 255)),
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis
         };
@@ -2969,15 +3094,33 @@ public sealed partial class PrismDetailPage : Page
         footerGrid.Children.Add(deleteBtn);
         rootStack.Children.Add(footerGrid);
 
-        return new Border
+        var cardBorder = new Border
         {
             Padding = new Thickness(10),
             CornerRadius = new CornerRadius(12),
-            Background = new SolidColorBrush((_isVaultMultiSelect && isSelected) ? Color.FromArgb(38, 0, 229, 255) : Color.FromArgb(20, 255, 255, 255)),
-            BorderBrush = new SolidColorBrush((_isVaultMultiSelect && isSelected) ? Color.FromArgb(170, 0, 229, 255) : Color.FromArgb(36, 255, 255, 255)),
-            BorderThickness = new Thickness(1),
+            Background = new SolidColorBrush(isHighlighted ? Color.FromArgb(36, 0, 229, 255) : Color.FromArgb(20, 255, 255, 255)),
+            BorderBrush = new SolidColorBrush(isHighlighted ? Color.FromArgb((byte)(_isVaultMultiSelect ? 170 : 215), 0, 229, 255) : Color.FromArgb(36, 255, 255, 255)),
+            BorderThickness = new Thickness((!_isVaultMultiSelect && isActiveInCurrentTab) ? 1.5 : 1),
             Child = rootStack
         };
+        cardBorder.Tapped += (_, args) =>
+        {
+            if (IsDescendantOfInteractiveControl(args.OriginalSource as DependencyObject))
+            {
+                return;
+            }
+            if (_isVaultMultiSelect)
+            {
+                if (_selectedVaultClipIds.Contains(clip.Id)) _selectedVaultClipIds.Remove(clip.Id);
+                else _selectedVaultClipIds.Add(clip.Id);
+                ApplyVaultFilter();
+            }
+            else
+            {
+                OpenVaultClipInCurrentTab(clip);
+            }
+        };
+        return cardBorder;
     }
 
     private async Task ShowFolderEditorDialogAsync(PrismFolder? editingFolder, string? parentId)

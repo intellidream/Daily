@@ -123,7 +123,10 @@ public struct PrismMainView: View {
                                 activeStudioTab: $activeStudioTab,
                                 engine: engine,
                                 onOpenUrlInPrism: { url, title in
-                                    prismStore.requestOpenInPrism(url: url, title: title)
+                                    openUrlInCurrentTab(url, title: title)
+                                },
+                                onOpenHistory: {
+                                    showHistorySheet = true
                                 },
                                 onClosePane: {
                                     withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
@@ -182,7 +185,10 @@ public struct PrismMainView: View {
                                 activeStudioTab: $activeStudioTab,
                                 engine: engine,
                                 onOpenUrlInPrism: { url, title in
-                                    prismStore.requestOpenInPrism(url: url, title: title)
+                                    openUrlInCurrentTab(url, title: title)
+                                },
+                                onOpenHistory: {
+                                    showHistorySheet = true
                                 },
                                 onClosePane: {
                                     withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
@@ -371,10 +377,25 @@ public struct PrismMainView: View {
         .background(Color(hex: "#050914").opacity(0.92))
     }
 
+    private func openUrlInCurrentTab(_ rawUrl: String, title: String? = nil) {
+        guard let resolved = PrismSearchEngine.resolveOmniboxInput(rawUrl, engine: settingsService.settings.prismSearchEngine) else {
+            return
+        }
+        let finalUrl = resolved.absoluteString
+        let cleanTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines)
+        prismStore.updateActiveTabMetadata(url: finalUrl, title: (cleanTitle?.isEmpty == false) ? cleanTitle : nil)
+        engine.syncWithActiveTab(prismStore.activeTab)
+        engine.loadURLString(finalUrl)
+        omniboxText = finalUrl
+    }
+
     private func consumePendingNavigationIfNeeded() {
         guard let req = prismStore.pendingNavigationRequest else { return }
         prismStore.pendingNavigationRequest = nil
         engine.syncWithActiveTab(prismStore.activeTab)
+        if engine.currentURLString != req.url {
+            engine.loadURLString(req.url)
+        }
         omniboxText = req.url
         if let autoAction = req.autoTriggerCoPilot {
             isSideStudioVisible = true
@@ -741,26 +762,26 @@ public struct PrismMainView: View {
                             Divider()
 
                             Button {
-                                showHistorySheet = true
-                            } label: {
-                                Label("History", systemImage: "clock.arrow.circlepath")
-                            }
-
-                            if let lastClosed = prismStore.recentlyClosedTabs.first {
-                                Button {
-                                    _ = prismStore.reopenLastClosedTab()
-                                    engine.showToast("Reopened \(lastClosed.title)")
-                                } label: {
-                                    Label("Reopen Closed Tab (\(lastClosed.domain.isEmpty ? lastClosed.title : lastClosed.domain))", systemImage: "arrow.uturn.backward.circle")
-                                }
-                            }
-
-                            Divider()
-
-                            Button {
                                 engine.openInSystemBrowser()
                             } label: {
                                 Label("Open in Default System Browser", systemImage: "arrow.up.forward.app")
+                            }
+                        }
+
+                        Divider()
+
+                        Button {
+                            showHistorySheet = true
+                        } label: {
+                            Label("History", systemImage: "clock.arrow.circlepath")
+                        }
+
+                        if let lastClosed = prismStore.recentlyClosedTabs.first {
+                            Button {
+                                _ = prismStore.reopenLastClosedTab()
+                                engine.showToast("Reopened \(lastClosed.title)")
+                            } label: {
+                                Label("Reopen Closed Tab (\(lastClosed.domain.isEmpty ? lastClosed.title : lastClosed.domain))", systemImage: "arrow.uturn.backward.circle")
                             }
                         }
 

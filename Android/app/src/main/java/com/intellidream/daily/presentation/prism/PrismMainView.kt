@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Message
 import android.util.Base64
+import android.util.LruCache
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -189,12 +190,18 @@ import com.intellidream.daily.model.PrismShieldRules
 import com.intellidream.daily.model.PrismSuggestionSource
 import com.intellidream.daily.model.PrismTrashRetention
 import com.intellidream.daily.network.PrismRemoteService
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.max
@@ -1405,6 +1412,7 @@ fun PrismMainView(
                                 }
                             },
                             onOpenUrl = ::navigateOmnibox,
+                            onOpenHistory = { showHistorySheet = true },
                             onClose = { isWideSideStudioVisible = false },
                             canToggleFloatingMode = canToggleFloatingMode,
                             isFloatingMode = false,
@@ -1550,6 +1558,7 @@ fun PrismMainView(
                                     }
                                 },
                                 onOpenUrl = ::navigateOmnibox,
+                                onOpenHistory = { showHistorySheet = true },
                                 onClose = { isWideSideStudioVisible = false },
                                 canToggleFloatingMode = canToggleFloatingMode,
                                 isFloatingMode = true,
@@ -1713,6 +1722,10 @@ fun PrismMainView(
                 onOpenUrl = {
                     showStudioSheet = false
                     navigateOmnibox(it)
+                },
+                onOpenHistory = {
+                    showStudioSheet = false
+                    showHistorySheet = true
                 },
                 onClose = { showStudioSheet = false },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 420.dp, max = 680.dp)
@@ -3173,6 +3186,7 @@ private fun PrismStudioContent(
     onSendTasksToTagdos: (List<String>) -> Unit,
     onSendToReadLater: (PrismClip) -> Unit,
     onOpenUrl: (String) -> Unit,
+    onOpenHistory: () -> Unit,
     onClose: () -> Unit,
     canToggleFloatingMode: Boolean = false,
     isFloatingMode: Boolean = false,
@@ -3182,6 +3196,7 @@ private fun PrismStudioContent(
     var searchQuery by remember { mutableStateOf("") }
     var selectedType by remember { mutableStateOf<PrismClipType?>(null) }
     var customQuestion by remember { mutableStateOf("") }
+    var lastOpenedClipId by remember { mutableStateOf<String?>(null) }
 
     Column(modifier = modifier.background(Color(0xFF090F1E))) {
         Row(
@@ -3237,6 +3252,22 @@ private fun PrismStudioContent(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable(onClick = onOpenHistory),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.History,
+                        contentDescription = "Local Browsing History",
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+
                 if (canToggleFloatingMode && onToggleFloatingMode != null) {
                     Box(
                         modifier = Modifier
@@ -3684,19 +3715,30 @@ private fun PrismStudioContent(
                 items(filtered, key = { it.id }) { clip ->
                     val isSelected = selectedClipIds.contains(clip.id)
                     val assignedFolder = remember(folders, clip.folderId) { prismRepository.folderById(clip.folderId) }
+                    val activeDomainMatch = lastOpenedClipId == clip.id &&
+                        clip.domain.isNotBlank() &&
+                        PrismSearchEngine.extractCleanDomain(currentUrl).equals(clip.domain, ignoreCase = true)
+                    val isActiveInCurrentTab = currentUrl.isNotBlank() &&
+                        (clip.matchesActiveUrl(currentUrl) || activeDomainMatch)
+                    val isHighlighted = if (isMultiSelectMode) isSelected else isActiveInCurrentTab
 
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (isMultiSelectMode && isSelected) ThemeColors.accentCyan.opacityCompat(0.14f) else Color.White.copy(alpha = 0.06f))
+                            .background(if (isHighlighted) ThemeColors.accentCyan.opacityCompat(0.14f) else Color.White.copy(alpha = 0.06f))
                             .border(
-                                1.dp,
-                                if (isMultiSelectMode && isSelected) ThemeColors.accentCyan.copy(alpha = 0.6f) else Color.Transparent,
+                                if (!isMultiSelectMode && isActiveInCurrentTab) 1.5.dp else 1.dp,
+                                if (isHighlighted) ThemeColors.accentCyan.copy(alpha = if (isMultiSelectMode) 0.6f else 0.85f) else Color.Transparent,
                                 RoundedCornerShape(14.dp)
                             )
-                            .clickable(enabled = isMultiSelectMode) {
-                                selectedClipIds = if (isSelected) selectedClipIds - clip.id else selectedClipIds + clip.id
+                            .clickable {
+                                if (isMultiSelectMode) {
+                                    selectedClipIds = if (isSelected) selectedClipIds - clip.id else selectedClipIds + clip.id
+                                } else if (clip.sourceUrl.isNotBlank()) {
+                                    lastOpenedClipId = clip.id
+                                    onOpenUrl(clip.sourceUrl)
+                                }
                             }
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -3716,6 +3758,24 @@ private fun PrismStudioContent(
                                     )
                                 }
                                 Text(clip.domain.ifBlank { clip.parsedType.displayName }, color = Color(clip.parsedType.accentHex), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (!isMultiSelectMode && isActiveInCurrentTab) {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(ThemeColors.accentCyan.opacityCompat(0.18f))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(5.dp)
+                                                .clip(CircleShape)
+                                                .background(ThemeColors.accentCyan)
+                                        )
+                                        Text("Active", color = ThemeColors.accentCyan, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    }
+                                }
                                 if (assignedFolder != null && vaultScope == "all") {
                                     Row(
                                         modifier = Modifier
@@ -3752,28 +3812,38 @@ private fun PrismStudioContent(
                             }
                         }
 
-                        Text(
-                            clip.title,
-                            color = Color.White,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.clickable {
-                                if (isMultiSelectMode) {
-                                    selectedClipIds = if (isSelected) selectedClipIds - clip.id else selectedClipIds + clip.id
-                                } else {
-                                    onOpenUrl(clip.sourceUrl)
+                        val linkThumbUrl = clip.resolvedLinkThumbnailUrl
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    clip.title,
+                                    color = Color.White,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (clip.parsedType != PrismClipType.Image && clip.contentText.isNotBlank()) {
+                                    Text(clip.contentText, color = Color.White.copy(alpha = 0.86f), fontSize = 12.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
                                 }
                             }
-                        )
+                            if (!linkThumbUrl.isNullOrBlank()) {
+                                AndroidLinkThumbnail(url = linkThumbUrl)
+                            }
+                        }
 
                         if (clip.parsedType == PrismClipType.Image) {
                             PrismClipThumbnailAndroid(clip = clip, repository = prismRepository)
-                        }
-
-                        if (clip.contentText.isNotBlank()) {
-                            Text(clip.contentText, color = Color.White.copy(alpha = 0.86f), fontSize = 12.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
+                            if (clip.contentText.isNotBlank()) {
+                                Text(clip.contentText, color = Color.White.copy(alpha = 0.86f), fontSize = 12.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
+                            }
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -4255,6 +4325,57 @@ private fun PrismClipThumbnailAndroid(clip: PrismClip, repository: PrismReposito
             bitmap = it.asImageBitmap(),
             contentDescription = clip.title,
             modifier = Modifier.fillMaxWidth().heightIn(max = 170.dp).clip(RoundedCornerShape(10.dp))
+        )
+    }
+}
+
+private val androidLinkThumbnailCache = object : LruCache<String, Bitmap>(40) {}
+
+@Composable
+private fun AndroidLinkThumbnail(url: String) {
+    var bmp by remember(url) { mutableStateOf(androidLinkThumbnailCache.get(url)) }
+    LaunchedEffect(url) {
+        if (bmp != null) return@LaunchedEffect
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching {
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 6000
+                    readTimeout = 6000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "Mozilla/5.0 DailyPrism/1.0")
+                }
+                conn.inputStream.use { stream ->
+                    val bytes = stream.readBytes()
+                    if (bytes.isEmpty() || bytes.size > 4_000_000) return@use null
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    var sample = 1
+                    while (bounds.outWidth / sample > 224 && bounds.outHeight / sample > 224) {
+                        sample *= 2
+                    }
+                    BitmapFactory.decodeByteArray(
+                        bytes,
+                        0,
+                        bytes.size,
+                        BitmapFactory.Options().apply { inSampleSize = sample }
+                    )
+                }
+            }.getOrNull()
+        }
+        if (loaded != null) {
+            androidLinkThumbnailCache.put(url, loaded)
+            bmp = loaded
+        }
+    }
+    bmp?.let {
+        Image(
+            bitmap = it.asImageBitmap(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(56.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
         )
     }
 }

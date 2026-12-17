@@ -248,4 +248,24 @@ final class PrismTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(PrismStore.shared.allClips.count, 1)
         XCTAssertFalse(PrismStore.shared.clips.isEmpty)
     }
+
+    func testLinkThumbnailResolutionAndActiveUrlMatching() {
+        let directJpg = PrismClip(clipType: .link, title: "Photo", sourceUrl: "https://cdn.example.com/pic.jpg")
+        XCTAssertEqual(directJpg.resolvedLinkThumbnailUrl, "https://cdn.example.com/pic.jpg")
+
+        let xMedia = PrismClip(clipType: .link, title: "Post media", sourceUrl: "https://pbs.twimg.com/media/AbCdEf?format=webp&name=large")
+        XCTAssertEqual(xMedia.resolvedLinkThumbnailUrl, "https://pbs.twimg.com/media/AbCdEf?format=webp&name=large")
+
+        let ogArticle = PrismClip(clipType: .link, title: "Article", sourceUrl: "https://example.com/news/1", previewImageUrl: "https://example.com/og.png")
+        XCTAssertEqual(ogArticle.resolvedLinkThumbnailUrl, "https://example.com/og.png")
+
+        let plainPage = PrismClip(clipType: .link, title: "Page", sourceUrl: "https://example.com/about")
+        XCTAssertNil(plainPage.resolvedLinkThumbnailUrl)
+
+        let imageClip = PrismClip(clipType: .image, title: "Saved Image", sourceUrl: "https://example.com/pic.jpg", previewImageUrl: "https://example.com/pic.jpg")
+        XCTAssertNil(imageClip.resolvedLinkThumbnailUrl)
+
+        XCTAssertTrue(plainPage.matchesActiveUrl("HTTPS://EXAMPLE.COM/about/#top"))
+        XCTAssertFalse(plainPage.matchesActiveUrl("https://example.com/contact"))
+    }
 }

@@ -663,11 +663,12 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!-- Studio Mode Switcher & Float/Dock Toggle -->
+                <!-- Studio Mode Switcher, History & Float/Dock Toggle -->
                 <Grid Grid.Row="0" Margin="0,0,0,10" ColumnSpacing="6">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Button x:Name="StudioTabCoPilotBtn"
@@ -686,8 +687,16 @@
                             Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
                         <TextBlock x:Name="StudioVaultTabLabel" Text="💎 Vault (0)" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppFgMutedColorBrush}" />
                     </Button>
-                    <Button x:Name="StudioFloatToggleBtn"
+                    <Button x:Name="StudioHistoryBtn"
                             Grid.Column="2"
+                            Click="OpenHistory_Click"
+                            Width="30" Height="30" CornerRadius="15" Padding="0"
+                            Background="#16FFFFFF" BorderThickness="0"
+                            ToolTipService.ToolTip="Local Browsing History (Ctrl+H)">
+                        <FontIcon Glyph="&#xE81C;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="{ThemeResource AppFgColorBrush}" />
+                    </Button>
+                    <Button x:Name="StudioFloatToggleBtn"
+                            Grid.Column="3"
                             Click="ToggleStudioFloatMenuItem_Click"
                             Width="30" Height="30" CornerRadius="15" Padding="0"
                             Background="#16FFFFFF" BorderThickness="0"
