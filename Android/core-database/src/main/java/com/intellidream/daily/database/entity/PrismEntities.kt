@@ -55,3 +55,14 @@ data class PrismPinnedSiteEntity(
     val updatedAtMs: Long,
     val isDirty: Boolean = false
 )
+
+@Entity(tableName = "prism_history")
+data class PrismHistoryEntity(
+    @PrimaryKey val id: String,
+    val normalizedUrl: String,
+    val url: String,
+    val title: String,
+    val domain: String,
+    val visitCount: Int = 1,
+    val lastVisitedAtMs: Long
+)

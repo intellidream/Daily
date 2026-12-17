@@ -239,6 +239,18 @@ class DailyApp : Application() {
                 prismRemoteService.downloadClipImage(storagePath, fallbackUrl)
             override suspend fun deleteRemoteClipImage(storagePath: String?) =
                 prismRemoteService.deleteRemoteClipImage(storagePath)
+            override suspend fun fetchTrashedClips(userId: String) =
+                prismRemoteService.fetchTrashedClips(userId)
+            override suspend fun fetchTrashedFolders(userId: String) =
+                prismRemoteService.fetchTrashedFolders(userId)
+            override suspend fun fetchTrashedPinnedSites(userId: String) =
+                prismRemoteService.fetchTrashedPinnedSites(userId)
+            override suspend fun purgeTrashRemote(
+                clipIds: List<String>,
+                folderIds: List<String>,
+                pinIds: List<String>,
+                purgeAll: Boolean
+            ) = prismRemoteService.purgeTrashRemote(clipIds, folderIds, pinIds, purgeAll)
         }
 
         habitsRepository.syncHandler = object : com.intellidream.daily.database.HabitSyncHandler {

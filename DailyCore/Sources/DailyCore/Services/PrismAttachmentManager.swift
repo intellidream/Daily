@@ -166,18 +166,27 @@ public final class PrismAttachmentManager: @unchecked Sendable {
         throw NSError(domain: "PrismAttachmentManager", code: 404, userInfo: [NSLocalizedDescriptionKey: "No image source available for clip"])
     }
 
-    public func deleteClipAssets(for clip: PrismClip) async {
+    public func deleteLocalClipFiles(for clipId: UUID) {
         for ext in ["jpg", "webp", "png"] {
-            let url = localFileURL(for: clip.id, ext: ext)
+            let url = localFileURL(for: clipId, ext: ext)
             if fileManager.fileExists(atPath: url.path) {
                 try? fileManager.removeItem(at: url)
             }
         }
+    }
 
+    public func removeRemoteStoragePaths(_ remotePaths: [String]) async {
+        let cleaned = remotePaths.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        guard !cleaned.isEmpty else { return }
+        _ = try? await SupabaseService.shared.client.storage
+            .from(bucketName)
+            .remove(paths: cleaned)
+    }
+
+    public func deleteClipAssets(for clip: PrismClip) async {
+        deleteLocalClipFiles(for: clip.id)
         if let remotePath = clip.storagePath, !remotePath.isEmpty {
-            _ = try? await SupabaseService.shared.client.storage
-                .from(bucketName)
-                .remove(paths: [remotePath])
+            await removeRemoteStoragePaths([remotePath])
         }
     }
 }

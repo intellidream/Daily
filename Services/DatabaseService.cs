@@ -93,6 +93,7 @@ namespace Daily.Services
                 await _connection.CreateTableAsync<Daily.Models.LocalPrismClip>().ConfigureAwait(false);
                 await AddColumnIfNotExists("prism_clips", "FolderId", "varchar").ConfigureAwait(false);
                 await _connection.CreateTableAsync<Daily.Models.LocalPrismPinnedSite>().ConfigureAwait(false);
+                await _connection.CreateTableAsync<Daily.Models.LocalPrismHistoryEntry>().ConfigureAwait(false);
 
                 // Calendar Integration
                 await _connection.CreateTableAsync<LocalCalendarAccount>().ConfigureAwait(false);

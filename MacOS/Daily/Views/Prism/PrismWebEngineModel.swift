@@ -905,6 +905,11 @@ extension PrismWebEngineModel: WKNavigationDelegate, WKUIDelegate, WKScriptMessa
             return
         }
         isLoading = false
+        PrismStore.shared.recordHistoryVisit(
+            url: webView.url?.absoluteString ?? currentURLString,
+            title: webView.title ?? pageTitle,
+            isPrivate: activeIsPrivate
+        )
         if pendingScrollRestoreY > 10 {
             let y = pendingScrollRestoreY
             pendingScrollRestoreY = 0

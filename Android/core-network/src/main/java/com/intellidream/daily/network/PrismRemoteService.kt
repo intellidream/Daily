@@ -6,9 +6,14 @@ import com.intellidream.daily.model.PrismCoPilotTurn
 import com.intellidream.daily.model.PrismFolder
 import com.intellidream.daily.model.PrismPinnedSite
 import com.intellidream.daily.model.PrismSearchEngine
+import com.intellidream.daily.model.PrismTrashPurgeResult
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
@@ -197,6 +202,79 @@ class PrismRemoteService(
                 header("apikey", SupabaseClientManager.SUPABASE_ANON_KEY)
             }
         } catch (_: Exception) {}
+    }
+
+    suspend fun fetchTrashedClips(userId: String): List<PrismClip> = withContext(Dispatchers.IO) {
+        try {
+            clientManager.client.postgrest["prism_clips"].select {
+                filter {
+                    eq("user_id", userId)
+                    eq("is_deleted", true)
+                }
+                order("updated_at", Order.DESCENDING)
+                limit(200)
+            }.decodeList<PrismClip>()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun fetchTrashedFolders(userId: String): List<PrismFolder> = withContext(Dispatchers.IO) {
+        try {
+            clientManager.client.postgrest["prism_folders"].select {
+                filter {
+                    eq("user_id", userId)
+                    eq("is_deleted", true)
+                }
+                order("updated_at", Order.DESCENDING)
+                limit(200)
+            }.decodeList<PrismFolder>()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun fetchTrashedPinnedSites(userId: String): List<PrismPinnedSite> = withContext(Dispatchers.IO) {
+        try {
+            clientManager.client.postgrest["prism_pinned_sites"].select {
+                filter {
+                    eq("user_id", userId)
+                    eq("is_deleted", true)
+                }
+                order("updated_at", Order.DESCENDING)
+                limit(100)
+            }.decodeList<PrismPinnedSite>()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun purgeTrashRemote(
+        clipIds: List<String>,
+        folderIds: List<String>,
+        pinIds: List<String>,
+        purgeAll: Boolean
+    ): PrismTrashPurgeResult? = withContext(Dispatchers.IO) {
+        try {
+            val payload = buildJsonObject {
+                if (clipIds.isEmpty()) put("p_clip_ids", JsonNull)
+                else put("p_clip_ids", buildJsonArray { clipIds.forEach { add(JsonPrimitive(it)) } })
+
+                if (folderIds.isEmpty()) put("p_folder_ids", JsonNull)
+                else put("p_folder_ids", buildJsonArray { folderIds.forEach { add(JsonPrimitive(it)) } })
+
+                if (pinIds.isEmpty()) put("p_pin_ids", JsonNull)
+                else put("p_pin_ids", buildJsonArray { pinIds.forEach { add(JsonPrimitive(it)) } })
+
+                put("p_purge_all", JsonPrimitive(purgeAll))
+            }
+            clientManager.client.postgrest.rpc(
+                function = "purge_prism_trash",
+                parameters = payload
+            ).decodeAs<PrismTrashPurgeResult>()
+        } catch (_: Exception) {
+            null
+        }
     }
 
     // MARK: - Prism Co-Pilot (Gemini 2.5 Flash + Deterministic Offline Fallback)

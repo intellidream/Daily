@@ -556,3 +556,126 @@ public struct PrismPendingShareItem: Identifiable, Codable, Equatable, Sendable 
         self.createdAt = createdAt
     }
 }
+
+// MARK: - Local Browsing History, Recently Closed Tabs & Omnibox Autocomplete
+
+public struct PrismHistoryEntry: Identifiable, Codable, Equatable, Sendable {
+    public static let maxEntries = 1000
+    public static let maxRetentionDays = 90
+
+    public var id: UUID
+    public var url: String
+    public var title: String
+    public var domain: String
+    public var faviconUrl: String?
+    public var visitCount: Int
+    public var lastVisitedAt: Date
+
+    public init(
+        id: UUID = UUID(),
+        url: String,
+        title: String,
+        domain: String? = nil,
+        faviconUrl: String? = nil,
+        visitCount: Int = 1,
+        lastVisitedAt: Date = Date()
+    ) {
+        let resolvedDomain = domain ?? PrismSearchEngine.extractCleanDomain(from: url)
+        self.id = id
+        self.url = url
+        self.title = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? resolvedDomain : title.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.domain = resolvedDomain
+        self.faviconUrl = faviconUrl ?? PrismSearchEngine.faviconURLString(for: url)
+        self.visitCount = max(1, visitCount)
+        self.lastVisitedAt = lastVisitedAt
+    }
+}
+
+public struct PrismClosedTabRecord: Identifiable, Codable, Equatable, Sendable {
+    public static let maxEntries = 15
+
+    public var id: UUID
+    public var url: String
+    public var title: String
+    public var domain: String
+    public var faviconUrl: String?
+    public var closedAt: Date
+
+    public init(
+        id: UUID = UUID(),
+        url: String,
+        title: String,
+        domain: String? = nil,
+        faviconUrl: String? = nil,
+        closedAt: Date = Date()
+    ) {
+        let resolvedDomain = domain ?? PrismSearchEngine.extractCleanDomain(from: url)
+        self.id = id
+        self.url = url
+        self.title = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? resolvedDomain : title.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.domain = resolvedDomain
+        self.faviconUrl = faviconUrl ?? PrismSearchEngine.faviconURLString(for: url)
+        self.closedAt = closedAt
+    }
+}
+
+public enum PrismSuggestionSource: String, Sendable {
+    case pinned
+    case vault
+    case history
+
+    public var displayLabel: String {
+        switch self {
+        case .pinned: return "Pinned"
+        case .vault: return "Vault"
+        case .history: return "History"
+        }
+    }
+
+    public var iconName: String {
+        switch self {
+        case .pinned: return "pin.fill"
+        case .vault: return "diamond.fill"
+        case .history: return "clock.arrow.circlepath"
+        }
+    }
+}
+
+public struct PrismOmniboxSuggestion: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let title: String
+    public let url: String
+    public let domain: String
+    public let source: PrismSuggestionSource
+
+    public init(id: String, title: String, url: String, domain: String, source: PrismSuggestionSource) {
+        self.id = id
+        self.title = title
+        self.url = url
+        self.domain = domain
+        self.source = source
+    }
+}
+
+public enum PrismHistoryClearRange: String, CaseIterable, Identifiable, Sendable {
+    case lastHour = "Last Hour"
+    case today = "Today"
+    case allTime = "All Time"
+
+    public var id: String { rawValue }
+}
+
+public enum PrismTrashRetention {
+    public static let retentionDays: Int = 30
+
+    public static func daysRemaining(deletedAt: Date, now: Date = Date()) -> Int {
+        let expiresAt = deletedAt.addingTimeInterval(TimeInterval(retentionDays * 86_400))
+        let remainingSeconds = expiresAt.timeIntervalSince(now)
+        if remainingSeconds <= 0 { return 0 }
+        return max(1, Int(ceil(remainingSeconds / 86_400)))
+    }
+
+    public static func isExpired(deletedAt: Date, now: Date = Date()) -> Bool {
+        now.timeIntervalSince(deletedAt) >= TimeInterval(retentionDays * 86_400)
+    }
+}

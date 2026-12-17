@@ -22,8 +22,11 @@ public final class PrismStore: ObservableObject {
     @Published public private(set) var allFolders: [PrismFolder] = []
     @Published public private(set) var allPinnedSites: [PrismPinnedSite] = []
     @Published public private(set) var tabs: [PrismTabState] = []
+    @Published public private(set) var historyEntries: [PrismHistoryEntry] = []
+    @Published public private(set) var recentlyClosedTabs: [PrismClosedTabRecord] = []
     @Published public var activeTabId: UUID?
     @Published public private(set) var isSyncing: Bool = false
+    @Published public private(set) var isLoadingTrash: Bool = false
     @Published public var pendingNavigationRequest: PrismNavigationRequest? = nil
     @Published public var clipboardCandidateUrl: String? = nil
 
@@ -52,6 +55,28 @@ public final class PrismStore: ObservableObject {
             .sorted { $0.displayOrder < $1.displayOrder }
     }
 
+    public var trashedClips: [PrismClip] {
+        allClips
+            .filter { $0.isDeleted && !PrismTrashRetention.isExpired(deletedAt: $0.updatedAt) }
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    public var trashedFolders: [PrismFolder] {
+        allFolders
+            .filter { $0.isDeleted && !PrismTrashRetention.isExpired(deletedAt: $0.updatedAt) }
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    public var trashedPinnedSites: [PrismPinnedSite] {
+        allPinnedSites
+            .filter { $0.isDeleted && !PrismTrashRetention.isExpired(deletedAt: $0.updatedAt) }
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    public var totalTrashedCount: Int {
+        trashedClips.count + trashedFolders.count + trashedPinnedSites.count
+    }
+
     public var activeTab: PrismTabState? {
         if let activeId = activeTabId, let match = tabs.first(where: { $0.id == activeId }) {
             return match
@@ -64,6 +89,8 @@ public final class PrismStore: ObservableObject {
     private let foldersStorageKey = "daily_prism_folders_v1"
     private let pinsStorageKey = "daily_prism_pinned_sites_v1"
     private let tabsStorageKey = "daily_prism_open_tabs_v1"
+    private let historyStorageKey = "daily_prism_history_v1"
+    private let closedTabsStorageKey = "daily_prism_closed_tabs_v1"
     private let activeTabStorageKey = "daily_prism_active_tab_id_v1"
     private let clipsWatermarkKey = "daily_prism_clips_watermark_v1"
     private let foldersWatermarkKey = "daily_prism_folders_watermark_v1"
@@ -207,6 +234,23 @@ public final class PrismStore: ObservableObject {
             self.tabs = decoded.filter { !$0.isPrivate }
         }
 
+        if let data = defaults.data(forKey: historyStorageKey),
+           let decoded = try? decoder.decode([PrismHistoryEntry].self, from: data) {
+            let cutoff = Date().addingTimeInterval(-TimeInterval(PrismHistoryEntry.maxRetentionDays * 86_400))
+            self.historyEntries = decoded
+                .filter { $0.lastVisitedAt >= cutoff }
+                .sorted { $0.lastVisitedAt > $1.lastVisitedAt }
+                .prefix(PrismHistoryEntry.maxEntries)
+                .map { $0 }
+        }
+
+        if let data = defaults.data(forKey: closedTabsStorageKey),
+           let decoded = try? decoder.decode([PrismClosedTabRecord].self, from: data) {
+            self.recentlyClosedTabs = Array(decoded.prefix(PrismClosedTabRecord.maxEntries))
+        }
+
+        pruneExpiredLocalTrash()
+
         if let activeIdStr = defaults.string(forKey: activeTabStorageKey),
            let uuid = UUID(uuidString: activeIdStr),
            tabs.contains(where: { $0.id == uuid }) {
@@ -234,6 +278,18 @@ public final class PrismStore: ObservableObject {
     private func saveFoldersLocally() {
         if let data = try? makeEncoder().encode(allFolders) {
             defaults.set(data, forKey: foldersStorageKey)
+        }
+    }
+
+    private func saveHistoryLocally() {
+        if let data = try? makeEncoder().encode(historyEntries) {
+            defaults.set(data, forKey: historyStorageKey)
+        }
+    }
+
+    private func saveClosedTabsLocally() {
+        if let data = try? makeEncoder().encode(recentlyClosedTabs) {
+            defaults.set(data, forKey: closedTabsStorageKey)
         }
     }
 
@@ -337,6 +393,8 @@ public final class PrismStore: ObservableObject {
 
     public func closeTab(_ tabId: UUID) {
         guard let idx = tabs.firstIndex(where: { $0.id == tabId }) else { return }
+        let removedTab = tabs[idx]
+        recordClosedTabIfEligible(removedTab)
         let wasActive = (activeTabId == tabId)
         tabs.remove(at: idx)
         if tabs.isEmpty {
@@ -357,9 +415,170 @@ public final class PrismStore: ObservableObject {
 
     public func closeOtherTabs(except tabId: UUID) {
         guard tabs.contains(where: { $0.id == tabId }) else { return }
+        for closed in tabs where closed.id != tabId {
+            recordClosedTabIfEligible(closed)
+        }
         tabs.removeAll { $0.id != tabId }
         activeTabId = tabId
         enforceHibernationPolicy()
+    }
+
+    // MARK: - Local Browsing History, Recently Closed Tabs & Omnibox Autocomplete (Zero Egress)
+
+    private static func normalizeHistoryKey(_ rawUrl: String) -> String {
+        var trimmed = rawUrl.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        while trimmed.hasSuffix("/") && trimmed.count > 9 {
+            trimmed.removeLast()
+        }
+        return trimmed
+    }
+
+    private static func isHistoryEligible(urlString: String, isPrivate: Bool) -> Bool {
+        if isPrivate { return false }
+        let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != "about:blank", let parsed = URL(string: trimmed) else { return false }
+        let scheme = (parsed.scheme ?? "").lowercased()
+        guard scheme == "http" || scheme == "https" else { return false }
+
+        let host = (parsed.host ?? "").lowercased()
+        let path = parsed.path.lowercased()
+        let query = (parsed.query ?? "").lowercased()
+
+        let blockedHosts = [
+            "accounts.google.com", "appleid.apple.com", "login.microsoftonline.com", "login.live.com"
+        ]
+        if blockedHosts.contains(where: { host == $0 || host.hasSuffix("." + $0) }) { return false }
+        if path.contains("/oauth") || path.contains("/auth/callback") || path.contains("/checkpoint") ||
+           path.contains("two_factor") || query.contains("code=") && path.contains("callback") {
+            return false
+        }
+        return true
+    }
+
+    public func recordHistoryVisit(url: String, title: String?, isPrivate: Bool) {
+        guard Self.isHistoryEligible(urlString: url, isPrivate: isPrivate) else { return }
+        let cleanUrl = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normKey = Self.normalizeHistoryKey(cleanUrl)
+        let resolvedTitle = (title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let domain = PrismSearchEngine.extractCleanDomain(from: cleanUrl)
+        let now = Date()
+
+        if let existingIdx = historyEntries.firstIndex(where: { Self.normalizeHistoryKey($0.url) == normKey }) {
+            var updated = historyEntries.remove(at: existingIdx)
+            updated.url = cleanUrl
+            updated.visitCount += 1
+            updated.lastVisitedAt = now
+            updated.domain = domain
+            if !resolvedTitle.isEmpty {
+                updated.title = resolvedTitle
+            }
+            historyEntries.insert(updated, at: 0)
+        } else {
+            let entry = PrismHistoryEntry(
+                url: cleanUrl,
+                title: resolvedTitle.isEmpty ? domain : resolvedTitle,
+                domain: domain,
+                visitCount: 1,
+                lastVisitedAt: now
+            )
+            historyEntries.insert(entry, at: 0)
+        }
+
+        let cutoff = now.addingTimeInterval(-TimeInterval(PrismHistoryEntry.maxRetentionDays * 86_400))
+        historyEntries = historyEntries
+            .filter { $0.lastVisitedAt >= cutoff }
+            .prefix(PrismHistoryEntry.maxEntries)
+            .map { $0 }
+        saveHistoryLocally()
+    }
+
+    public func deleteHistoryEntry(_ entryId: UUID) {
+        historyEntries.removeAll { $0.id == entryId }
+        saveHistoryLocally()
+    }
+
+    public func clearHistory(_ range: PrismHistoryClearRange) {
+        switch range {
+        case .lastHour:
+            let cutoff = Date().addingTimeInterval(-3600)
+            historyEntries.removeAll { $0.lastVisitedAt >= cutoff }
+        case .today:
+            let startOfDay = Calendar.current.startOfDay(for: Date())
+            historyEntries.removeAll { $0.lastVisitedAt >= startOfDay }
+        case .allTime:
+            historyEntries.removeAll()
+        }
+        saveHistoryLocally()
+    }
+
+    private func recordClosedTabIfEligible(_ tab: PrismTabState) {
+        guard !tab.isPrivate, !tab.isStartPage else { return }
+        let trimmed = tab.url.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != "about:blank" else { return }
+        let normKey = Self.normalizeHistoryKey(trimmed)
+        recentlyClosedTabs.removeAll { Self.normalizeHistoryKey($0.url) == normKey }
+        let rec = PrismClosedTabRecord(
+            url: trimmed,
+            title: tab.title,
+            domain: tab.domain.isEmpty ? PrismSearchEngine.extractCleanDomain(from: trimmed) : tab.domain,
+            faviconUrl: tab.faviconUrl
+        )
+        recentlyClosedTabs.insert(rec, at: 0)
+        if recentlyClosedTabs.count > PrismClosedTabRecord.maxEntries {
+            recentlyClosedTabs = Array(recentlyClosedTabs.prefix(PrismClosedTabRecord.maxEntries))
+        }
+        saveClosedTabsLocally()
+    }
+
+    @discardableResult
+    public func reopenLastClosedTab() -> PrismTabState? {
+        guard let first = recentlyClosedTabs.first else { return nil }
+        return reopenClosedTab(first.id)
+    }
+
+    @discardableResult
+    public func reopenClosedTab(_ id: UUID) -> PrismTabState? {
+        guard let idx = recentlyClosedTabs.firstIndex(where: { $0.id == id }) else { return nil }
+        let record = recentlyClosedTabs.remove(at: idx)
+        saveClosedTabsLocally()
+        return openNewTab(url: record.url, title: record.title, isPrivate: false, selectImmediately: true)
+    }
+
+    public func omniboxSuggestions(for query: String, limit: Int = 7) -> [PrismOmniboxSuggestion] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return [] }
+
+        var results: [PrismOmniboxSuggestion] = []
+        var seenUrls = Set<String>()
+
+        func tryAdd(title: String, url: String, domain: String, source: PrismSuggestionSource, idPrefix: String) {
+            guard results.count < limit else { return }
+            let cleanUrl = url.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleanUrl.isEmpty else { return }
+            let normKey = Self.normalizeHistoryKey(cleanUrl)
+            guard !seenUrls.contains(normKey) else { return }
+            let matchHay = "\(title) \(domain) \(cleanUrl)".lowercased()
+            guard matchHay.contains(q) else { return }
+            seenUrls.insert(normKey)
+            results.append(PrismOmniboxSuggestion(
+                id: "\(idPrefix)_\(normKey)",
+                title: title.isEmpty ? domain : title,
+                url: cleanUrl,
+                domain: domain.isEmpty ? PrismSearchEngine.extractCleanDomain(from: cleanUrl) : domain,
+                source: source
+            ))
+        }
+
+        for pin in pinnedSites {
+            tryAdd(title: pin.title, url: pin.url, domain: pin.domain, source: .pinned, idPrefix: "pin")
+        }
+        for clip in clips {
+            tryAdd(title: clip.title, url: clip.sourceUrl, domain: clip.domain, source: .vault, idPrefix: "vault")
+        }
+        for h in historyEntries {
+            tryAdd(title: h.title, url: h.url, domain: h.domain, source: .history, idPrefix: "hist")
+        }
+        return results
     }
 
     public func updateActiveTabMetadata(
@@ -609,10 +828,239 @@ public final class PrismStore: ObservableObject {
         allClips[idx].updatedAt = Date()
         let removed = allClips[idx]
         saveClipsLocally()
+        // Keep image bytes intact during soft-delete so Trash Restore recovers full images.
         Task {
-            await PrismAttachmentManager.shared.deleteClipAssets(for: removed)
             await pushClipToSupabase(removed)
         }
+    }
+
+    // MARK: - Trash / Recently Deleted (Restore, On-Demand Fetch & Hard Purge)
+
+    private func pruneExpiredLocalTrash() {
+        let expiredClips = allClips.filter { $0.isDeleted && PrismTrashRetention.isExpired(deletedAt: $0.updatedAt) }
+        for clip in expiredClips {
+            PrismAttachmentManager.shared.deleteLocalClipFiles(for: clip.id)
+        }
+        let hadExpiredClips = !expiredClips.isEmpty
+        let hadExpiredFolders = allFolders.contains { $0.isDeleted && PrismTrashRetention.isExpired(deletedAt: $0.updatedAt) }
+        let hadExpiredPins = allPinnedSites.contains { $0.isDeleted && PrismTrashRetention.isExpired(deletedAt: $0.updatedAt) }
+
+        if hadExpiredClips {
+            allClips.removeAll { $0.isDeleted && PrismTrashRetention.isExpired(deletedAt: $0.updatedAt) }
+            saveClipsLocally()
+        }
+        if hadExpiredFolders {
+            allFolders.removeAll { $0.isDeleted && PrismTrashRetention.isExpired(deletedAt: $0.updatedAt) }
+            saveFoldersLocally()
+        }
+        if hadExpiredPins {
+            allPinnedSites.removeAll { $0.isDeleted && PrismTrashRetention.isExpired(deletedAt: $0.updatedAt) }
+            savePinsLocally()
+        }
+    }
+
+    /// Loads soft-deleted items from Supabase strictly on-demand when opening Trash.
+    public func loadRemoteTrash() async {
+        pruneExpiredLocalTrash()
+        guard SettingsService.shared.settings.cloudSyncEnabled,
+              let userId = await effectiveUserIdAsync() else { return }
+
+        isLoadingTrash = true
+        defer { isLoadingTrash = false }
+
+        let client = SupabaseService.shared.client
+        let decoder = makeDecoder()
+
+        do {
+            let clipsResp = try await client
+                .from("prism_clips")
+                .select()
+                .eq("user_id", value: userId)
+                .eq("is_deleted", value: true)
+                .order("updated_at", ascending: false)
+                .limit(200)
+                .execute()
+            let remoteClips = try decoder.decode([PrismClip].self, from: clipsResp.data)
+            for rc in remoteClips where !PrismTrashRetention.isExpired(deletedAt: rc.updatedAt) {
+                if let idx = allClips.firstIndex(where: { $0.id == rc.id }) {
+                    if rc.updatedAt >= allClips[idx].updatedAt { allClips[idx] = rc }
+                } else {
+                    allClips.append(rc)
+                }
+            }
+            saveClipsLocally()
+        } catch {
+            print("[PrismStore] Trash clips fetch notice: \(error)")
+        }
+
+        do {
+            let foldersResp = try await client
+                .from("prism_folders")
+                .select()
+                .eq("user_id", value: userId)
+                .eq("is_deleted", value: true)
+                .order("updated_at", ascending: false)
+                .limit(200)
+                .execute()
+            let remoteFolders = try decoder.decode([PrismFolder].self, from: foldersResp.data)
+            for rf in remoteFolders where !PrismTrashRetention.isExpired(deletedAt: rf.updatedAt) {
+                if let idx = allFolders.firstIndex(where: { $0.id == rf.id }) {
+                    if rf.updatedAt >= allFolders[idx].updatedAt { allFolders[idx] = rf }
+                } else {
+                    allFolders.append(rf)
+                }
+            }
+            saveFoldersLocally()
+        } catch {
+            print("[PrismStore] Trash folders fetch notice: \(error)")
+        }
+
+        do {
+            let pinsResp = try await client
+                .from("prism_pinned_sites")
+                .select()
+                .eq("user_id", value: userId)
+                .eq("is_deleted", value: true)
+                .order("updated_at", ascending: false)
+                .limit(100)
+                .execute()
+            let remotePins = try decoder.decode([PrismPinnedSite].self, from: pinsResp.data)
+            for rp in remotePins where !PrismTrashRetention.isExpired(deletedAt: rp.updatedAt) {
+                if let idx = allPinnedSites.firstIndex(where: { $0.id == rp.id }) {
+                    if rp.updatedAt >= allPinnedSites[idx].updatedAt { allPinnedSites[idx] = rp }
+                } else {
+                    allPinnedSites.append(rp)
+                }
+            }
+            savePinsLocally()
+        } catch {
+            print("[PrismStore] Trash pins fetch notice: \(error)")
+        }
+    }
+
+    public func restoreClip(_ clipId: UUID) {
+        guard let idx = allClips.firstIndex(where: { $0.id == clipId && $0.isDeleted }) else { return }
+        if let fId = allClips[idx].folderId, folder(by: fId) == nil {
+            allClips[idx].folderId = nil
+        }
+        allClips[idx].isDeleted = false
+        allClips[idx].updatedAt = Date()
+        let restored = allClips[idx]
+        saveClipsLocally()
+        Task { await pushClipToSupabase(restored) }
+    }
+
+    public func restoreFolder(_ folderId: UUID) {
+        guard let idx = allFolders.firstIndex(where: { $0.id == folderId && $0.isDeleted }) else { return }
+        if let pId = allFolders[idx].parentId, folder(by: pId) == nil {
+            allFolders[idx].parentId = nil
+        }
+        allFolders[idx].isDeleted = false
+        allFolders[idx].updatedAt = Date()
+        let restored = allFolders[idx]
+        saveFoldersLocally()
+        Task { await pushFolderToSupabase(restored) }
+    }
+
+    public func restorePinnedSite(_ pinId: UUID) {
+        guard let idx = allPinnedSites.firstIndex(where: { $0.id == pinId && $0.isDeleted }) else { return }
+        allPinnedSites[idx].isDeleted = false
+        allPinnedSites[idx].updatedAt = Date()
+        let restored = allPinnedSites[idx]
+        savePinsLocally()
+        Task { await pushPinToSupabase(restored) }
+    }
+
+    private struct PurgeTrashParams: Encodable {
+        let p_clip_ids: [String]?
+        let p_folder_ids: [String]?
+        let p_pin_ids: [String]?
+        let p_purge_all: Bool
+    }
+
+    private struct PurgeTrashResponse: Decodable {
+        let storage_paths: [String]?
+    }
+
+    public func permanentlyDeleteTrashItems(
+        clipIds: [UUID] = [],
+        folderIds: [UUID] = [],
+        pinIds: [UUID] = []
+    ) async {
+        let clipSet = Set(clipIds)
+        let folderSet = Set(folderIds)
+        let pinSet = Set(pinIds)
+        guard !clipSet.isEmpty || !folderSet.isEmpty || !pinSet.isEmpty else { return }
+
+        let targetClips = allClips.filter { $0.isDeleted && clipSet.contains($0.id) }
+        var storagePaths = targetClips.compactMap(\.storagePath).filter { !$0.isEmpty }
+
+        for clip in targetClips {
+            PrismAttachmentManager.shared.deleteLocalClipFiles(for: clip.id)
+        }
+
+        allClips.removeAll { $0.isDeleted && clipSet.contains($0.id) }
+        allFolders.removeAll { $0.isDeleted && folderSet.contains($0.id) }
+        allPinnedSites.removeAll { $0.isDeleted && pinSet.contains($0.id) }
+        saveClipsLocally()
+        saveFoldersLocally()
+        savePinsLocally()
+
+        guard SettingsService.shared.settings.cloudSyncEnabled,
+              await effectiveUserIdAsync() != nil else { return }
+
+        do {
+            let params = PurgeTrashParams(
+                p_clip_ids: clipSet.isEmpty ? nil : clipSet.map { $0.uuidString.lowercased() },
+                p_folder_ids: folderSet.isEmpty ? nil : folderSet.map { $0.uuidString.lowercased() },
+                p_pin_ids: pinSet.isEmpty ? nil : pinSet.map { $0.uuidString.lowercased() },
+                p_purge_all: false
+            )
+            let response = try await SupabaseService.shared.client
+                .rpc("purge_prism_trash", params: params)
+                .execute()
+            if let decoded = try? makeDecoder().decode(PurgeTrashResponse.self, from: response.data),
+               let rpcPaths = decoded.storage_paths {
+                storagePaths = Array(Set(storagePaths + rpcPaths))
+            }
+        } catch {
+            print("[PrismStore] Hard purge RPC notice: \(error)")
+        }
+
+        await PrismAttachmentManager.shared.removeRemoteStoragePaths(storagePaths)
+    }
+
+    public func emptyTrash() async {
+        let localTrashedClips = allClips.filter(\.isDeleted)
+        var storagePaths = localTrashedClips.compactMap(\.storagePath).filter { !$0.isEmpty }
+        for clip in localTrashedClips {
+            PrismAttachmentManager.shared.deleteLocalClipFiles(for: clip.id)
+        }
+
+        allClips.removeAll(where: \.isDeleted)
+        allFolders.removeAll(where: \.isDeleted)
+        allPinnedSites.removeAll(where: \.isDeleted)
+        saveClipsLocally()
+        saveFoldersLocally()
+        savePinsLocally()
+
+        guard SettingsService.shared.settings.cloudSyncEnabled,
+              await effectiveUserIdAsync() != nil else { return }
+
+        do {
+            let params = PurgeTrashParams(p_clip_ids: nil, p_folder_ids: nil, p_pin_ids: nil, p_purge_all: true)
+            let response = try await SupabaseService.shared.client
+                .rpc("purge_prism_trash", params: params)
+                .execute()
+            if let decoded = try? makeDecoder().decode(PurgeTrashResponse.self, from: response.data),
+               let rpcPaths = decoded.storage_paths {
+                storagePaths = Array(Set(storagePaths + rpcPaths))
+            }
+        } catch {
+            print("[PrismStore] Empty trash RPC notice: \(error)")
+        }
+
+        await PrismAttachmentManager.shared.removeRemoteStoragePaths(storagePaths)
     }
 
     // MARK: - Hierarchical Vault Folders

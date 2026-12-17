@@ -600,3 +600,99 @@ public class RemotePrismPinnedSite : Supabase.Postgrest.Models.BaseModel
     [Supabase.Postgrest.Attributes.Column("updated_at")]
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
+
+public sealed class PrismHistoryEntry
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("D");
+    public string Url { get; set; } = string.Empty;
+    public string NormalizedUrl { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Domain { get; set; } = string.Empty;
+    public string? FaviconUrl { get; set; }
+    public int VisitCount { get; set; } = 1;
+    public DateTime LastVisitedAt { get; set; } = DateTime.UtcNow;
+    public DateTime FirstVisitedAt { get; set; } = DateTime.UtcNow;
+}
+
+[SQLite.Table("prism_history")]
+public class LocalPrismHistoryEntry
+{
+    [SQLite.PrimaryKey]
+    public string Id { get; set; } = string.Empty;
+
+    public string Url { get; set; } = string.Empty;
+
+    [SQLite.Indexed]
+    public string NormalizedUrl { get; set; } = string.Empty;
+
+    public string Title { get; set; } = string.Empty;
+    public string Domain { get; set; } = string.Empty;
+    public string? FaviconUrl { get; set; }
+    public int VisitCount { get; set; } = 1;
+    public long LastVisitedAtTicks { get; set; } = DateTime.UtcNow.Ticks;
+    public long FirstVisitedAtTicks { get; set; } = DateTime.UtcNow.Ticks;
+}
+
+public sealed class PrismClosedTabRecord
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("D");
+    public string Url { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Domain { get; set; } = string.Empty;
+    public DateTime ClosedAt { get; set; } = DateTime.UtcNow;
+}
+
+public enum PrismSuggestionSource
+{
+    Pin,
+    Vault,
+    History
+}
+
+public sealed class PrismOmniboxSuggestion
+{
+    public string Id { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Url { get; set; } = string.Empty;
+    public string Domain { get; set; } = string.Empty;
+    public PrismSuggestionSource Source { get; set; }
+    public int VisitCount { get; set; } = 1;
+    public DateTime? LastVisitedAt { get; set; }
+}
+
+public enum PrismHistoryClearRange
+{
+    LastHour,
+    Today,
+    AllTime
+}
+
+public sealed class PrismTrashPurgeResult
+{
+    public int DeletedClips { get; set; }
+    public int DeletedFolders { get; set; }
+    public int DeletedPins { get; set; }
+    public IReadOnlyList<string> StoragePaths { get; set; } = Array.Empty<string>();
+}
+
+public static class PrismTrashRetention
+{
+    public const int RetentionDays = 30;
+    public const int HistoryRetentionDays = 90;
+    public const int MaxHistoryEntries = 1000;
+    public const int MaxRecentlyClosedTabs = 15;
+
+    public static int DaysRemaining(DateTime updatedAtUtc, DateTime? nowUtc = null)
+    {
+        var now = nowUtc ?? DateTime.UtcNow;
+        var expiresAt = updatedAtUtc.ToUniversalTime().AddDays(RetentionDays);
+        var remaining = (int)Math.Ceiling((expiresAt - now.ToUniversalTime()).TotalDays);
+        return Math.Clamp(remaining, 0, RetentionDays);
+    }
+
+    public static bool IsExpired(DateTime updatedAtUtc, DateTime? nowUtc = null)
+    {
+        var now = nowUtc ?? DateTime.UtcNow;
+        return (now.ToUniversalTime() - updatedAtUtc.ToUniversalTime()).TotalDays >= RetentionDays;
+    }
+}

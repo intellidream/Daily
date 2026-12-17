@@ -175,6 +175,74 @@ final class PrismTests: XCTestCase {
     }
 
     @MainActor
+    func testLocalHistoryPrivacyDeduplicationAndAutocomplete() {
+        let store = PrismStore.shared
+        store.clearHistory(.allTime)
+
+        // Private tabs & OAuth interstitials must NEVER be recorded
+        store.recordHistoryVisit(url: "https://private.example.com/secret", title: "Secret", isPrivate: true)
+        store.recordHistoryVisit(url: "https://accounts.google.com/v3/signin", title: "Sign In", isPrivate: false)
+        XCTAssertTrue(store.historyEntries.isEmpty)
+
+        // Valid visit + deduplication increments visitCount
+        store.recordHistoryVisit(url: "https://swift.org/documentation/", title: "Swift Docs", isPrivate: false)
+        store.recordHistoryVisit(url: "https://swift.org/documentation", title: "Swift Documentation", isPrivate: false)
+        XCTAssertEqual(store.historyEntries.count, 1)
+        XCTAssertEqual(store.historyEntries.first?.visitCount, 2)
+        XCTAssertEqual(store.historyEntries.first?.title, "Swift Documentation")
+
+        // Omnibox autocomplete merges history
+        let suggestions = store.omniboxSuggestions(for: "swift")
+        XCTAssertTrue(suggestions.contains(where: { $0.url.contains("swift.org/documentation") }))
+
+        // Closing a tab captures it into Recently Closed Tabs and reopens cleanly
+        let tempTab = store.openNewTab(url: "https://developer.apple.com", title: "Apple Dev")
+        store.closeTab(tempTab.id)
+        XCTAssertEqual(store.recentlyClosedTabs.first?.url, "https://developer.apple.com")
+        let reopened = store.reopenLastClosedTab()
+        XCTAssertEqual(reopened?.url, "https://developer.apple.com")
+
+        if let reopenedId = reopened?.id {
+            store.closeTab(reopenedId)
+        }
+        store.clearHistory(.allTime)
+        XCTAssertTrue(store.historyEntries.isEmpty)
+    }
+
+    @MainActor
+    func testTrashRestoreAndHardPurgeSemantics() async {
+        let store = PrismStore.shared
+        let folder = store.createFolder(name: "Temp Folder")
+        let clip = store.saveQuoteClip(
+            quoteText: "Recoverable quote",
+            sourceUrl: "https://example.com/trash-test",
+            pageTitle: "Trash Test Clip",
+            folderId: folder.id
+        )
+
+        store.deleteClip(clip.id)
+        XCTAssertTrue(store.trashedClips.contains(where: { $0.id == clip.id }))
+        XCTAssertFalse(store.clips.contains(where: { $0.id == clip.id }))
+
+        // Soft-delete the parent folder then restore the clip: orphaned folderId resets cleanly to nil
+        store.deleteFolder(folder.id)
+        store.restoreClip(clip.id)
+        XCTAssertEqual(store.clips.first(where: { $0.id == clip.id })?.folderId, nil)
+
+        // Restore folder too, verify retention helper
+        store.restoreFolder(folder.id)
+        XCTAssertTrue(store.folders.contains(where: { $0.id == folder.id }))
+        XCTAssertEqual(PrismTrashRetention.daysRemaining(deletedAt: Date()), 30)
+
+        // Permanently purge both test items
+        store.deleteClip(clip.id)
+        store.deleteFolder(folder.id)
+        await store.permanentlyDeleteTrashItems(clipIds: [clip.id], folderIds: [folder.id])
+        XCTAssertFalse(store.allClips.contains(where: { $0.id == clip.id }))
+        XCTAssertFalse(store.allFolders.contains(where: { $0.id == folder.id }))
+    }
+
+    @MainActor
     func testLiveSupabaseSync() async throws {
         await PrismStore.shared.syncWithSupabase(forceFullPull: true)
         XCTAssertGreaterThanOrEqual(PrismStore.shared.allClips.count, 1)

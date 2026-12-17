@@ -29,6 +29,8 @@ public struct PrismMainView: View {
     @State private var showingAddPinSheet: Bool = false
     @State private var newPinTitle: String = ""
     @State private var newPinUrl: String = ""
+    @State private var showHistorySheet: Bool = false
+    @State private var historySearchQuery: String = ""
 
     public init(
         isFullResearchModeExternal: Bool = false,
@@ -298,6 +300,9 @@ public struct PrismMainView: View {
         .sheet(isPresented: $showingAddPinSheet) {
             addPinnedSiteSheet
         }
+        .sheet(isPresented: $showHistorySheet) {
+            iosHistorySheet
+        }
     }
 
     private func consumePendingNavigationIfNeeded() {
@@ -400,6 +405,22 @@ public struct PrismMainView: View {
                     isOmniboxFocused = true
                 } label: {
                     Label("New Private Tab", systemImage: "eyeglasses")
+                }
+
+                Button {
+                    showHistorySheet = true
+                } label: {
+                    Label("History", systemImage: "clock.arrow.circlepath")
+                }
+
+                if let lastClosed = prismStore.recentlyClosedTabs.first {
+                    Button {
+                        if let tab = prismStore.reopenLastClosedTab() {
+                            omniboxText = tab.url
+                        }
+                    } label: {
+                        Label("Reopen Closed Tab (\(lastClosed.domain.isEmpty ? lastClosed.title : lastClosed.domain))", systemImage: "arrow.uturn.backward.circle")
+                    }
                 }
 
                 if !engine.currentURLString.isEmpty {
@@ -544,7 +565,13 @@ public struct PrismMainView: View {
             .buttonStyle(.plain)
         } else {
             let isPrivate = prismStore.activeTab?.isPrivate == true
-            HStack(spacing: 8) {
+            let suggestions = isOmniboxFocused ? prismStore.omniboxSuggestions(for: omniboxText, limit: 5) : []
+            VStack(spacing: 8) {
+                if !suggestions.isEmpty {
+                    omniboxSuggestionCard(suggestions)
+                }
+
+                HStack(spacing: 8) {
                 Button {
                     engine.goBack()
                 } label: {
@@ -648,6 +675,7 @@ public struct PrismMainView: View {
                 )
             )
             .shadow(color: Color.black.opacity(0.45), radius: 14, x: 0, y: 6)
+            }
         }
     }
 
@@ -784,6 +812,20 @@ public struct PrismMainView: View {
                         .onSubmit {
                             isOmniboxFocused = false
                             engine.loadOmniboxInput(omniboxText)
+                        }
+                        .popover(
+                            isPresented: Binding(
+                                get: {
+                                    isOmniboxFocused && !prismStore.omniboxSuggestions(for: omniboxText).isEmpty
+                                },
+                                set: { presented in
+                                    if !presented { isOmniboxFocused = false }
+                                }
+                            ),
+                            arrowEdge: .top
+                        ) {
+                            omniboxSuggestionCard(prismStore.omniboxSuggestions(for: omniboxText, limit: 6))
+                                .frame(minWidth: 320, maxWidth: 380)
                         }
 
                     if let rssUrl = engine.detectedRssUrl {
@@ -1006,6 +1048,22 @@ public struct PrismMainView: View {
                         Label("Sleep Inactive Tabs (\(max(0, engine.liveWebViewCount - 1)) live)", systemImage: "moon.zzz")
                     }
                     .disabled(engine.liveWebViewCount <= 1)
+
+                    Button {
+                        showHistorySheet = true
+                    } label: {
+                        Label("History", systemImage: "clock.arrow.circlepath")
+                    }
+
+                    if let lastClosed = prismStore.recentlyClosedTabs.first {
+                        Button {
+                            if let tab = prismStore.reopenLastClosedTab() {
+                                omniboxText = tab.url
+                            }
+                        } label: {
+                            Label("Reopen Closed Tab", systemImage: "arrow.uturn.backward.circle")
+                        }
+                    }
 
                     Divider()
 
@@ -1940,5 +1998,204 @@ public struct PrismMainView: View {
             }
         }
         .presentationDetents([.medium])
+    }
+
+    private func omniboxSuggestionCard(_ suggestions: [PrismOmniboxSuggestion]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(suggestions) { item in
+                Button {
+                    isOmniboxFocused = false
+                    omniboxText = item.url
+                    engine.loadOmniboxInput(item.url)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: item.source.iconName)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(item.source == .pinned ? Color(hex: "#FFD166") : (item.source == .vault ? ThemeColors.accentCyan : .white.opacity(0.65)))
+                            .frame(width: 18)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(item.title)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                            Text(item.url)
+                                .font(.system(size: 10.5))
+                                .foregroundColor(ThemeColors.fgMutedDark)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 6)
+                        Text(item.source.displayLabel)
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.72))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.white.opacity(0.08), in: Capsule())
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(6)
+        .background(Color(hex: "#0A1020").opacity(0.97), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+    }
+
+    private var iosHistorySheet: some View {
+        let q = historySearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let filteredHistory = prismStore.historyEntries.filter { entry in
+            guard !q.isEmpty else { return true }
+            return entry.title.lowercased().contains(q) || entry.domain.lowercased().contains(q) || entry.url.lowercased().contains(q)
+        }
+        return NavigationStack {
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 13))
+                        .foregroundColor(ThemeColors.fgMutedDark)
+                    TextField("Search local history...", text: $historySearchQuery)
+                        .font(.system(size: 13.5))
+                        .foregroundColor(.white)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+
+                Divider().background(Color.white.opacity(0.10))
+
+                ScrollView(.vertical, showsIndicators: false) {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        if !prismStore.recentlyClosedTabs.isEmpty && q.isEmpty {
+                            Text("Recently Closed Tabs")
+                                .font(.system(size: 11.5, weight: .bold))
+                                .foregroundColor(ThemeColors.accentCyan)
+
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(prismStore.recentlyClosedTabs) { closed in
+                                        Button {
+                                            if let tab = prismStore.reopenClosedTab(closed.id) {
+                                                omniboxText = tab.url
+                                            }
+                                            showHistorySheet = false
+                                        } label: {
+                                            HStack(spacing: 5) {
+                                                Image(systemName: "arrow.uturn.backward.circle.fill")
+                                                    .font(.system(size: 12))
+                                                    .foregroundColor(ThemeColors.accentCyan)
+                                                Text(closed.title)
+                                                    .font(.system(size: 12, weight: .medium))
+                                                    .foregroundColor(.white)
+                                                    .lineLimit(1)
+                                            }
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 6)
+                                            .background(Color.white.opacity(0.07), in: Capsule())
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                            Divider().background(Color.white.opacity(0.08)).padding(.vertical, 4)
+                        }
+
+                        if filteredHistory.isEmpty {
+                            VStack(spacing: 8) {
+                                Image(systemName: "clock")
+                                    .font(.system(size: 28))
+                                    .foregroundColor(ThemeColors.fgMutedDark)
+                                Text("No local history entries")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundColor(.white)
+                                Text("Visited non-private sites stay locally on this iPhone (0 Supabase egress).")
+                                    .font(.system(size: 12))
+                                    .foregroundColor(ThemeColors.fgMutedDark)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(28)
+                        } else {
+                            ForEach(filteredHistory) { entry in
+                                HStack(spacing: 10) {
+                                    Button {
+                                        _ = prismStore.openNewTab(url: entry.url, title: entry.title)
+                                        omniboxText = entry.url
+                                        showHistorySheet = false
+                                    } label: {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(entry.title)
+                                                .font(.system(size: 13, weight: .semibold))
+                                                .foregroundColor(.white)
+                                                .lineLimit(1)
+                                            HStack(spacing: 6) {
+                                                Text(entry.domain)
+                                                    .foregroundColor(ThemeColors.accentCyan)
+                                                if entry.visitCount > 1 {
+                                                    Text("· \(entry.visitCount)×")
+                                                }
+                                                Text("· \(entry.lastVisitedAt.formatted(date: .abbreviated, time: .shortened))")
+                                            }
+                                            .font(.system(size: 11))
+                                            .foregroundColor(ThemeColors.fgMutedDark)
+                                            .lineLimit(1)
+                                        }
+                                        Spacer()
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    Button {
+                                        _ = prismStore.saveLinkClip(url: entry.url, title: entry.title)
+                                        engine.showToast("Saved Link to Vault")
+                                    } label: {
+                                        Image(systemName: "bookmark")
+                                            .font(.system(size: 13))
+                                            .foregroundColor(ThemeColors.accentCyan)
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    Button {
+                                        prismStore.deleteHistoryEntry(entry.id)
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .font(.system(size: 13))
+                                            .foregroundColor(.white.opacity(0.45))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(10)
+                                .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
+                            }
+                        }
+                    }
+                    .padding(16)
+                }
+            }
+            .background(Color(hex: "#090F1E").ignoresSafeArea())
+            .navigationTitle("Prism History")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu("Clear") {
+                        ForEach(PrismHistoryClearRange.allCases) { range in
+                            Button("Clear \(range.rawValue)", role: .destructive) {
+                                prismStore.clearHistory(range)
+                                engine.showToast("Cleared History (\(range.rawValue))")
+                            }
+                        }
+                    }
+                    .disabled(prismStore.historyEntries.isEmpty)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showHistorySheet = false }
+                }
+            }
+        }
+        .presentationDetents([.large])
     }
 }

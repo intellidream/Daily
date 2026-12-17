@@ -250,3 +250,26 @@
 
 ### C. Unified Vault Organization UX (`macOS`, `iOS`, `Android`, `WinUI 3`)
 - Added `All (N)` / `Unfiled (N)` scope pills, interactive breadcrumb navigation (`All > Folder > Subfolder`), `+ Folder` button with customizable name (default `"New Folder"`) and 8-color swatch palette, inline child folder cards (with *New Subfolder*, *Rename / Color*, *Move Folder*, and *Delete Folder (Keep Clips)* confirmation), clip folder badge when viewing `All`, single-clip folder move menu/dialog, and `Select` / `Done` Multi-Select mode with `Select All` and bulk `Move (N)` between folders.
+
+---
+
+## 13. Local-Only Browsing History, Omnibox Autocomplete, Closed Tabs & Vault Trash (`macOS`, `iOS`, `Android`, `WinUI 3`)
+
+### A. Strictly Local-Only Browsing History & Omnibox Autocomplete (`0 bytes` Supabase Egress)
+- **Privacy & Storage Design**: Browsing history is kept strictly local per device (zero Supabase tables, zero sync, zero egress):
+  - **Apple (`DailyCore` / `PrismStore`)**: JSON persistence (`daily_prism_history_v1`, `daily_prism_closed_tabs_v1`), 90-day retention, max `1,000` deduplicated entries (`visitCount`, `lastVisitedAt`, `firstVisitedAt`).
+  - **Android (`Room v13`)**: Added `PrismHistoryEntity` (`prism_history` table with unique index on `normalized_url`) via `MIGRATION_12_13` in `DailyDatabase`.
+  - **Windows (`WinUI 3` / SQLite)**: Added `LocalPrismHistoryEntry` (`prism_history` table with indexed `NormalizedUrl`) and `prism_closed_tabs.json` in `PrismService`.
+- **Automatic Filtering**: History recording and Closed Tabs tracking exclude Private/Incognito tabs, `about:blank`, non-HTTP(S) schemes, and OAuth/federated sign-in URLs (`/oauth`, Google/Apple/Microsoft/GitHub/Instagram OAuth callbacks).
+- **Sub-millisecond Omnibox Autocomplete**: As the user types in the Omnibox across macOS (popover), iOS (compact bottom card + wide popover), Android (`AndroidOmniboxSuggestionCard`), and Windows (`OmniboxSuggestionsCard`), local matches merge **Pinned Speed Dial** (`Pin`), **Prism Vault Clips** (`Vault`), and **Local History** (`History`) in `< 1 ms` with domain/prefix/recency/visit-count ranking.
+- **Recently Closed Tabs**: Closing tabs (or using *Close Other Tabs*) pushes up to `15` recoverable tab records (`PrismClosedTabRecord`) with one-click reopen from the History sheet/dialog and keyboard shortcuts (`⌘⇧T` on macOS, `Ctrl+Shift+T` on Windows). History UI supports search, *Clear Last Hour* / *Clear Today* / *Clear All Time*, open, save to Vault, and single-entry removal.
+
+### B. Vault Trash (`prism_clips`, `prism_folders`, `prism_pinned_sites`), On-Demand Inspection, Hard Purge & 30-Day `pg_cron` Auto-Purge
+- **Asset Preservation on Soft Delete**: Updated `PrismStore.deleteClip` (`DailyCore`), `PrismRepository.deleteClip` (`Android`), and `PrismService.DeleteClipAsync` (`WinUI 3`) so soft-deleting a clip preserves both the local `.jpg` thumbnail and the Supabase Storage object (`prism-clips`). Assets are only deleted during permanent hard-purge or 30-day expiration.
+- **Zero-Egress-Until-Opened Trash Fetch**: Active Vault startup and incremental delta sync remain untouched (`0 bytes` extra egress). When the user opens the **Vault Trash** view, the client executes a single on-demand fetch (`loadRemoteTrash`) for rows with `is_deleted = true` across `prism_clips`, `prism_folders`, and `prism_pinned_sites`.
+- **Interactive Recovery & Hard Purge**:
+  - Filterable across `All`, `Clips`, `Folders`, and `Pins`, with a 30-day remaining badge (`PrismTrashRetention.DaysRemaining`), **Restore**, **Delete Forever**, **Multi-Select** bulk restore/purge, and **Empty Trash** confirmation.
+  - Restoring a clip whose parent folder was deleted clears `folder_id` cleanly (`Unfiled`).
+- **Atomic Supabase RPC & 30-Day Scheduled Cleanup (`supabase/migrations/20261217000002_prism_trash_purge_and_autopurge.sql`)**:
+  - `public.purge_prism_trash(p_clip_ids uuid[], p_folder_ids uuid[], p_pin_ids uuid[], p_purge_all boolean)` runs as `SECURITY INVOKER`, validates `auth.uid()`, strictly enforces `is_deleted = true` (active Vault items can never be deleted), returns the `storage_paths` array of permanently purged image clips so clients remove orphaned objects from Storage, and returns deleted counts.
+  - `public.auto_purge_expired_prism_trash()` runs daily via `pg_cron` (`daily-prism-trash-autopurge` at `03:15 UTC`) to delete soft-deleted rows older than 30 days (`updated_at < now() - interval '30 days'`). Clients enforce the same 30-day expiration (`pruneExpiredLocalTrash`) locally alongside local image file cleanup.

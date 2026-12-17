@@ -109,4 +109,37 @@ public sealed class PrismModelsTests
         Assert.Equal(root.Id, child.ParentId);
         Assert.Equal(PrismFolder.DefaultName, new PrismFolder().Name);
     }
+
+    [Fact]
+    public void PrismHistoryAndTrashRetention_EnforceBoundsAndExpiration()
+    {
+        var now = new System.DateTime(2026, 12, 17, 12, 0, 0, System.DateTimeKind.Utc);
+        var entry = new PrismHistoryEntry
+        {
+            Url = "https://example.com/article",
+            NormalizedUrl = "https://example.com/article",
+            Title = "Article",
+            Domain = "example.com",
+            VisitCount = 3,
+            LastVisitedAt = now,
+            FirstVisitedAt = now.AddDays(-2)
+        };
+        Assert.Equal(3, entry.VisitCount);
+        Assert.Equal("example.com", entry.Domain);
+
+        var closed = new PrismClosedTabRecord
+        {
+            Url = "https://developer.android.com",
+            Title = "Android Docs",
+            Domain = "developer.android.com",
+            ClosedAt = now
+        };
+        Assert.Equal("Android Docs", closed.Title);
+
+        Assert.Equal(30, PrismTrashRetention.DaysRemaining(now, now));
+        Assert.Equal(5, PrismTrashRetention.DaysRemaining(now.AddDays(-25), now));
+        Assert.Equal(0, PrismTrashRetention.DaysRemaining(now.AddDays(-35), now));
+        Assert.True(PrismTrashRetention.IsExpired(now.AddDays(-30), now));
+        Assert.False(PrismTrashRetention.IsExpired(now.AddDays(-29), now));
+    }
 }

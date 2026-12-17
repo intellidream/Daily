@@ -14,6 +14,12 @@ public interface IPrismService
     IReadOnlyList<PrismFolder> Folders { get; }
     IReadOnlyList<PrismPinnedSite> PinnedSites { get; }
     IReadOnlyList<PrismTabState> Tabs { get; }
+    IReadOnlyList<PrismHistoryEntry> HistoryEntries { get; }
+    IReadOnlyList<PrismClosedTabRecord> RecentlyClosedTabs { get; }
+    IReadOnlyList<PrismClip> TrashedClips { get; }
+    IReadOnlyList<PrismFolder> TrashedFolders { get; }
+    IReadOnlyList<PrismPinnedSite> TrashedPinnedSites { get; }
+    bool IsLoadingTrash { get; }
     string? ActiveTabId { get; }
     string? PendingUrlRequest { get; }
     string? ClipboardCandidateUrl { get; }
@@ -86,4 +92,21 @@ public interface IPrismService
         string bodyText,
         string? selectedText,
         CancellationToken ct = default);
+
+    Task RecordHistoryVisitAsync(string url, string? title, bool isPrivate);
+    Task DeleteHistoryEntryAsync(string entryId);
+    Task ClearHistoryAsync(PrismHistoryClearRange range);
+    IReadOnlyList<PrismOmniboxSuggestion> GetOmniboxSuggestions(string query, int limit = 8);
+    PrismTabState? ReopenLastClosedTab();
+    PrismTabState? ReopenClosedTab(string closedTabId);
+
+    Task LoadRemoteTrashAsync(CancellationToken ct = default);
+    Task RestoreClipAsync(string clipId);
+    Task RestoreFolderAsync(string folderId);
+    Task RestorePinnedSiteAsync(string pinId);
+    Task<PrismTrashPurgeResult> PermanentlyDeleteTrashItemsAsync(
+        IEnumerable<string>? clipIds = null,
+        IEnumerable<string>? folderIds = null,
+        IEnumerable<string>? pinIds = null);
+    Task<PrismTrashPurgeResult> EmptyTrashAsync();
 }

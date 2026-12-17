@@ -261,3 +261,72 @@ object PrismShieldRules {
         return blockedTrackerDomains.any { reqHost == it || reqHost.endsWith(".$it") }
     }
 }
+
+data class PrismHistoryEntry(
+    val id: String = UUID.randomUUID().toString().lowercase(Locale.ROOT),
+    val url: String,
+    val title: String,
+    val domain: String = PrismSearchEngine.extractCleanDomain(url),
+    val visitCount: Int = 1,
+    val lastVisitedAtMs: Long = System.currentTimeMillis()
+) {
+    companion object {
+        const val MAX_ENTRIES = 1000
+        const val MAX_RETENTION_DAYS = 90
+    }
+}
+
+@Serializable
+data class PrismClosedTabRecord(
+    val id: String = UUID.randomUUID().toString().lowercase(Locale.ROOT),
+    val url: String,
+    val title: String,
+    val domain: String = PrismSearchEngine.extractCleanDomain(url),
+    val closedAtMs: Long = System.currentTimeMillis()
+) {
+    companion object {
+        const val MAX_ENTRIES = 15
+    }
+}
+
+enum class PrismSuggestionSource(val label: String) {
+    Pinned("Pinned"),
+    Vault("Vault"),
+    History("History")
+}
+
+data class PrismOmniboxSuggestion(
+    val id: String,
+    val title: String,
+    val url: String,
+    val domain: String,
+    val source: PrismSuggestionSource
+)
+
+enum class PrismHistoryClearRange(val label: String) {
+    LastHour("Last Hour"),
+    Today("Today"),
+    AllTime("All Time")
+}
+
+@Serializable
+data class PrismTrashPurgeResult(
+    @SerialName("deleted_clips") val deletedClips: Int = 0,
+    @SerialName("deleted_folders") val deletedFolders: Int = 0,
+    @SerialName("deleted_pins") val deletedPins: Int = 0,
+    @SerialName("storage_paths") val storagePaths: List<String> = emptyList()
+)
+
+object PrismTrashRetention {
+    const val RETENTION_DAYS = 30
+    private const val RETENTION_MS = 30L * 86_400_000L
+
+    fun isExpired(deletedAtMs: Long, nowMs: Long = System.currentTimeMillis()): Boolean =
+        (nowMs - deletedAtMs) >= RETENTION_MS
+
+    fun daysRemaining(deletedAtMs: Long, nowMs: Long = System.currentTimeMillis()): Int {
+        val remMs = (deletedAtMs + RETENTION_MS) - nowMs
+        if (remMs <= 0L) return 0
+        return kotlin.math.ceil(remMs.toDouble() / 86_400_000.0).toInt().coerceAtLeast(1)
+    }
+}

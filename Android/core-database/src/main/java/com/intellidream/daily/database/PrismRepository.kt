@@ -6,15 +6,23 @@ import android.graphics.BitmapFactory
 import com.intellidream.daily.database.dao.PrismDao
 import com.intellidream.daily.database.entity.PrismClipEntity
 import com.intellidream.daily.database.entity.PrismFolderEntity
+import com.intellidream.daily.database.entity.PrismHistoryEntity
 import com.intellidream.daily.database.entity.PrismPinnedSiteEntity
 import com.intellidream.daily.model.PrismClip
 import com.intellidream.daily.model.PrismClipType
+import com.intellidream.daily.model.PrismClosedTabRecord
 import com.intellidream.daily.model.PrismCoPilotTurn
 import com.intellidream.daily.model.PrismFolder
 import com.intellidream.daily.model.PrismFolderNode
+import com.intellidream.daily.model.PrismHistoryClearRange
+import com.intellidream.daily.model.PrismHistoryEntry
+import com.intellidream.daily.model.PrismOmniboxSuggestion
 import com.intellidream.daily.model.PrismPinnedSite
 import com.intellidream.daily.model.PrismSearchEngine
+import com.intellidream.daily.model.PrismSuggestionSource
 import com.intellidream.daily.model.PrismTabState
+import com.intellidream.daily.model.PrismTrashPurgeResult
+import com.intellidream.daily.model.PrismTrashRetention
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,6 +52,10 @@ interface PrismSyncHandler {
     suspend fun uploadClipImage(userId: String, clipId: String, jpegBytes: ByteArray): String?
     suspend fun downloadClipImage(storagePath: String?, fallbackUrl: String?): ByteArray?
     suspend fun deleteRemoteClipImage(storagePath: String?)
+    suspend fun fetchTrashedClips(userId: String): List<PrismClip>
+    suspend fun fetchTrashedFolders(userId: String): List<PrismFolder>
+    suspend fun fetchTrashedPinnedSites(userId: String): List<PrismPinnedSite>
+    suspend fun purgeTrashRemote(clipIds: List<String>, folderIds: List<String>, pinIds: List<String>, purgeAll: Boolean): PrismTrashPurgeResult?
 }
 
 class PrismRepository(
@@ -78,12 +90,35 @@ class PrismRepository(
     private val _clipboardCandidateUrl = MutableStateFlow<String?>(null)
     val clipboardCandidateUrl: StateFlow<String?> = _clipboardCandidateUrl.asStateFlow()
 
+    private val _historyEntries = MutableStateFlow<List<PrismHistoryEntry>>(emptyList())
+    val historyEntries: StateFlow<List<PrismHistoryEntry>> = _historyEntries.asStateFlow()
+
+    private val _recentlyClosedTabs = MutableStateFlow<List<PrismClosedTabRecord>>(emptyList())
+    val recentlyClosedTabs: StateFlow<List<PrismClosedTabRecord>> = _recentlyClosedTabs.asStateFlow()
+
+    private val _trashedClips = MutableStateFlow<List<PrismClip>>(emptyList())
+    val trashedClips: StateFlow<List<PrismClip>> = _trashedClips.asStateFlow()
+
+    private val _trashedFolders = MutableStateFlow<List<PrismFolder>>(emptyList())
+    val trashedFolders: StateFlow<List<PrismFolder>> = _trashedFolders.asStateFlow()
+
+    private val _trashedPinnedSites = MutableStateFlow<List<PrismPinnedSite>>(emptyList())
+    val trashedPinnedSites: StateFlow<List<PrismPinnedSite>> = _trashedPinnedSites.asStateFlow()
+
+    private val _isLoadingTrash = MutableStateFlow(false)
+    val isLoadingTrash: StateFlow<Boolean> = _isLoadingTrash.asStateFlow()
+
     val cacheDir: File by lazy {
         File(context.cacheDir, "PrismClips").apply { if (!exists()) mkdirs() }
     }
 
     init {
         loadTabsFromPrefs()
+        loadClosedTabsFromPrefs()
+        scope.launch {
+            pruneExpiredLocalTrash()
+            pruneExpiredHistory()
+        }
         scope.launch {
             prismDao.observeActiveClips().collectLatest { entities ->
                 _clips.value = entities.map { it.toDomain() }
@@ -102,6 +137,32 @@ class PrismRepository(
                 } else {
                     _pinnedSites.value = entities.map { it.toDomain() }
                 }
+            }
+        }
+        scope.launch {
+            prismDao.observeHistory().collectLatest { entities ->
+                _historyEntries.value = entities.map { it.toDomain() }
+            }
+        }
+        scope.launch {
+            prismDao.observeTrashedClips().collectLatest { entities ->
+                _trashedClips.value = entities
+                    .filter { !PrismTrashRetention.isExpired(it.updatedAtMs) }
+                    .map { it.toDomain() }
+            }
+        }
+        scope.launch {
+            prismDao.observeTrashedFolders().collectLatest { entities ->
+                _trashedFolders.value = entities
+                    .filter { !PrismTrashRetention.isExpired(it.updatedAtMs) }
+                    .map { it.toDomain() }
+            }
+        }
+        scope.launch {
+            prismDao.observeTrashedPinnedSites().collectLatest { entities ->
+                _trashedPinnedSites.value = entities
+                    .filter { !PrismTrashRetention.isExpired(it.updatedAtMs) }
+                    .map { it.toDomain() }
             }
         }
     }
@@ -207,6 +268,7 @@ class PrismRepository(
 
     fun closeOtherTabs(exceptTabId: String) {
         val keep = _tabs.value.firstOrNull { it.id == exceptTabId } ?: return
+        _tabs.value.filter { it.id != exceptTabId }.forEach { recordClosedTabIfEligible(it) }
         _tabs.value = listOf(keep.copy(isHibernated = false, lastAccessedEpochMs = System.currentTimeMillis()))
         _activeTabId.value = keep.id
         persistTabs()
@@ -216,6 +278,7 @@ class PrismRepository(
         val list = _tabs.value.toMutableList()
         val idx = list.indexOfFirst { it.id == tabId }
         if (idx < 0) return
+        recordClosedTabIfEligible(list[idx])
         val wasActive = (_activeTabId.value == tabId)
         list.removeAt(idx)
         if (list.isEmpty()) {
@@ -228,6 +291,161 @@ class PrismRepository(
             _tabs.value = list.map { if (it.id == nextId) it.copy(isHibernated = false) else it }
         }
         persistTabs()
+    }
+
+    // MARK: - Local Browsing History, Recently Closed Tabs & Omnibox Autocomplete (Zero Egress)
+
+    private fun normalizeHistoryKey(rawUrl: String): String {
+        var trimmed = rawUrl.trim().lowercase(Locale.ROOT)
+        while (trimmed.endsWith("/") && trimmed.length > 9) {
+            trimmed = trimmed.dropLast(1)
+        }
+        return trimmed
+    }
+
+    private fun isHistoryEligible(urlString: String, isPrivate: Boolean): Boolean {
+        if (isPrivate) return false
+        val trimmed = urlString.trim()
+        if (trimmed.isEmpty() || trimmed == "about:blank") return false
+        val lower = trimmed.lowercase(Locale.ROOT)
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) return false
+        val blockedHosts = listOf("accounts.google.com", "appleid.apple.com", "login.microsoftonline.com", "login.live.com")
+        val dom = PrismSearchEngine.extractCleanDomain(trimmed).lowercase(Locale.ROOT)
+        if (blockedHosts.any { dom == it || dom.endsWith(".$it") }) return false
+        if (lower.contains("/oauth") || lower.contains("/auth/callback") || lower.contains("/checkpoint") || lower.contains("two_factor")) {
+            return false
+        }
+        return true
+    }
+
+    fun recordHistoryVisit(url: String?, title: String?, isPrivate: Boolean) {
+        val rawUrl = url.orEmpty()
+        if (!isHistoryEligible(rawUrl, isPrivate)) return
+        val cleanUrl = rawUrl.trim()
+        val normKey = normalizeHistoryKey(cleanUrl)
+        val domain = PrismSearchEngine.extractCleanDomain(cleanUrl)
+        val cleanTitle = title?.trim()?.takeIf { it.isNotBlank() } ?: domain
+        val now = System.currentTimeMillis()
+        scope.launch(Dispatchers.IO) {
+            val existing = prismDao.getHistoryByNormalizedUrl(normKey)
+            val entity = if (existing != null) {
+                existing.copy(
+                    url = cleanUrl,
+                    title = title?.trim()?.takeIf { it.isNotBlank() } ?: existing.title,
+                    domain = domain,
+                    visitCount = existing.visitCount + 1,
+                    lastVisitedAtMs = now
+                )
+            } else {
+                PrismHistoryEntity(
+                    id = UUID.randomUUID().toString().lowercase(Locale.ROOT),
+                    normalizedUrl = normKey,
+                    url = cleanUrl,
+                    title = cleanTitle,
+                    domain = domain,
+                    visitCount = 1,
+                    lastVisitedAtMs = now
+                )
+            }
+            prismDao.upsertHistory(entity)
+            prismDao.trimHistoryToLimit(PrismHistoryEntry.MAX_ENTRIES)
+        }
+    }
+
+    fun deleteHistoryEntry(id: String) {
+        scope.launch(Dispatchers.IO) { prismDao.deleteHistoryById(id) }
+    }
+
+    fun clearHistory(range: PrismHistoryClearRange) {
+        scope.launch(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            when (range) {
+                PrismHistoryClearRange.LastHour -> prismDao.deleteHistorySince(now - 3_600_000L)
+                PrismHistoryClearRange.Today -> {
+                    val cal = java.util.Calendar.getInstance().apply {
+                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }
+                    prismDao.deleteHistorySince(cal.timeInMillis)
+                }
+                PrismHistoryClearRange.AllTime -> prismDao.deleteAllHistory()
+            }
+        }
+    }
+
+    private suspend fun pruneExpiredHistory() {
+        val cutoff = System.currentTimeMillis() - PrismHistoryEntry.MAX_RETENTION_DAYS * 86_400_000L
+        prismDao.pruneHistoryOlderThan(cutoff)
+    }
+
+    private fun loadClosedTabsFromPrefs() {
+        val raw = prefs.getString("closed_tabs_json", null)
+        val restored = if (!raw.isNullOrBlank()) {
+            try {
+                json.decodeFromString<List<PrismClosedTabRecord>>(raw)
+            } catch (_: Exception) {
+                emptyList()
+            }
+        } else emptyList()
+        _recentlyClosedTabs.value = restored.take(PrismClosedTabRecord.MAX_ENTRIES)
+    }
+
+    private fun persistClosedTabs() {
+        prefs.edit().putString("closed_tabs_json", json.encodeToString(_recentlyClosedTabs.value)).apply()
+    }
+
+    private fun recordClosedTabIfEligible(tab: PrismTabState) {
+        if (tab.isPrivate || tab.isStartPage || tab.url == "about:blank") return
+        val norm = normalizeHistoryKey(tab.url)
+        val updated = buildList {
+            add(
+                PrismClosedTabRecord(
+                    url = tab.url,
+                    title = tab.title.ifBlank { PrismSearchEngine.extractCleanDomain(tab.url) },
+                    domain = tab.domain.ifBlank { PrismSearchEngine.extractCleanDomain(tab.url) }
+                )
+            )
+            _recentlyClosedTabs.value
+                .filter { normalizeHistoryKey(it.url) != norm }
+                .take(PrismClosedTabRecord.MAX_ENTRIES - 1)
+                .forEach { add(it) }
+        }
+        _recentlyClosedTabs.value = updated
+        persistClosedTabs()
+    }
+
+    fun reopenLastClosedTab(): PrismTabState? = _recentlyClosedTabs.value.firstOrNull()?.let { reopenClosedTab(it.id) }
+
+    fun reopenClosedTab(recordId: String): PrismTabState? {
+        val rec = _recentlyClosedTabs.value.firstOrNull { it.id == recordId } ?: return null
+        _recentlyClosedTabs.value = _recentlyClosedTabs.value.filterNot { it.id == recordId }
+        persistClosedTabs()
+        return openNewTab(url = rec.url, title = rec.title, isPrivate = false, selectImmediately = true)
+    }
+
+    fun omniboxSuggestions(query: String, limit: Int = 7): List<PrismOmniboxSuggestion> {
+        val q = query.trim().lowercase(Locale.ROOT)
+        if (q.isEmpty()) return emptyList()
+        val out = mutableListOf<PrismOmniboxSuggestion>()
+        val seen = HashSet<String>()
+
+        fun tryAdd(title: String, url: String, domain: String, source: PrismSuggestionSource, prefix: String) {
+            if (out.size >= limit) return
+            val clean = url.trim()
+            if (clean.isEmpty()) return
+            val norm = normalizeHistoryKey(clean)
+            if (!seen.add(norm)) return
+            val hay = "$title $domain $clean".lowercase(Locale.ROOT)
+            if (!hay.contains(q)) return
+            out.add(PrismOmniboxSuggestion("${prefix}_$norm", title.ifBlank { domain }, clean, domain, source))
+        }
+
+        _pinnedSites.value.forEach { tryAdd(it.title, it.url, it.domain, PrismSuggestionSource.Pinned, "pin") }
+        _clips.value.forEach { tryAdd(it.title, it.sourceUrl, it.domain, PrismSuggestionSource.Vault, "vault") }
+        _historyEntries.value.forEach { tryAdd(it.title, it.url, it.domain, PrismSuggestionSource.History, "hist") }
+        return out
     }
 
     fun updateActiveTabMetadata(
@@ -474,9 +692,128 @@ class PrismRepository(
             val now = System.currentTimeMillis()
             val deleted = existing.copy(isDeleted = true, updatedAtMs = now, isDirty = true)
             prismDao.upsertClip(deleted)
-            localClipImageFile(clip.id).delete()
-            syncHandler?.deleteRemoteClipImage(clip.storagePath)
+            // Keep local image file and Supabase Storage asset intact until permanent Trash purge.
             pushClipIfAuthenticated(deleted.toDomain())
+        }
+    }
+
+    // MARK: - Vault Trash (On-Demand Load, Restore, Hard Purge & 30-Day Auto-Purge)
+
+    private suspend fun pruneExpiredLocalTrash() {
+        val cutoff = System.currentTimeMillis() - PrismTrashRetention.RETENTION_DAYS * 86_400_000L
+        prismDao.pruneExpiredTrashedClips(cutoff)
+        prismDao.pruneExpiredTrashedFolders(cutoff)
+        prismDao.pruneExpiredTrashedPins(cutoff)
+    }
+
+    fun loadRemoteTrash() {
+        val uid = currentUserId
+        val handler = syncHandler ?: return
+        scope.launch(Dispatchers.IO) {
+            pruneExpiredLocalTrash()
+            if (uid.isBlank() || uid == "guest") return@launch
+            _isLoadingTrash.value = true
+            try {
+                val remoteClips = handler.fetchTrashedClips(uid).filter {
+                    !PrismTrashRetention.isExpired(parseIsoMs(it.updatedAt))
+                }
+                if (remoteClips.isNotEmpty()) {
+                    prismDao.upsertClips(remoteClips.map { it.toEntity(isDirty = false) })
+                }
+                val remoteFolders = handler.fetchTrashedFolders(uid).filter {
+                    !PrismTrashRetention.isExpired(parseIsoMs(it.updatedAt))
+                }
+                if (remoteFolders.isNotEmpty()) {
+                    prismDao.upsertFolders(remoteFolders.map { it.toEntity(isDirty = false) })
+                }
+                val remotePins = handler.fetchTrashedPinnedSites(uid).filter {
+                    !PrismTrashRetention.isExpired(parseIsoMs(it.updatedAt))
+                }
+                if (remotePins.isNotEmpty()) {
+                    prismDao.upsertPinnedSites(remotePins.map { it.toEntity(isDirty = false) })
+                }
+            } finally {
+                _isLoadingTrash.value = false
+            }
+        }
+    }
+
+    fun restoreClip(clipId: String) {
+        scope.launch(Dispatchers.IO) {
+            val existing = prismDao.getClipById(clipId) ?: return@launch
+            if (!existing.isDeleted) return@launch
+            val safeFolderId = existing.folderId?.takeIf { folderById(it) != null }
+            val now = System.currentTimeMillis()
+            val restored = existing.copy(isDeleted = false, folderId = safeFolderId, updatedAtMs = now, isDirty = true)
+            prismDao.upsertClip(restored)
+            pushClipIfAuthenticated(restored.toDomain())
+        }
+    }
+
+    fun restoreFolder(folderId: String) {
+        scope.launch(Dispatchers.IO) {
+            val existing = prismDao.getFolderById(folderId) ?: return@launch
+            if (!existing.isDeleted) return@launch
+            val safeParentId = existing.parentId?.takeIf { folderById(it) != null }
+            val now = System.currentTimeMillis()
+            val restored = existing.copy(isDeleted = false, parentId = safeParentId, updatedAtMs = now, isDirty = true)
+            prismDao.upsertFolder(restored)
+            pushFolderIfAuthenticated(restored.toDomain())
+        }
+    }
+
+    fun restorePinnedSite(pinId: String) {
+        scope.launch(Dispatchers.IO) {
+            val existing = prismDao.getPinnedSiteById(pinId) ?: return@launch
+            if (!existing.isDeleted) return@launch
+            val now = System.currentTimeMillis()
+            val restored = existing.copy(isDeleted = false, updatedAtMs = now, isDirty = true)
+            prismDao.upsertPinnedSite(restored)
+            pushPinIfAuthenticated(restored.toDomain())
+        }
+    }
+
+    fun permanentlyDeleteTrashItems(
+        clipIds: List<String> = emptyList(),
+        folderIds: List<String> = emptyList(),
+        pinIds: List<String> = emptyList()
+    ) {
+        if (clipIds.isEmpty() && folderIds.isEmpty() && pinIds.isEmpty()) return
+        scope.launch(Dispatchers.IO) {
+            val targetClips = clipIds.mapNotNull { prismDao.getClipById(it) }.filter { it.isDeleted }
+            targetClips.forEach { localClipImageFile(it.id).delete() }
+
+            if (clipIds.isNotEmpty()) prismDao.hardDeleteTrashedClipsByIds(clipIds)
+            if (folderIds.isNotEmpty()) prismDao.hardDeleteTrashedFoldersByIds(folderIds)
+            if (pinIds.isNotEmpty()) prismDao.hardDeleteTrashedPinsByIds(pinIds)
+
+            val handler = syncHandler ?: return@launch
+            val uid = currentUserId
+            if (uid.isBlank() || uid == "guest") return@launch
+            val rpcRes = handler.purgeTrashRemote(clipIds, folderIds, pinIds, purgeAll = false)
+            val storagePaths = (targetClips.mapNotNull { it.storagePath } + (rpcRes?.storagePaths ?: emptyList()))
+                .filter { it.isNotBlank() }
+                .distinct()
+            storagePaths.forEach { handler.deleteRemoteClipImage(it) }
+        }
+    }
+
+    fun emptyTrash() {
+        scope.launch(Dispatchers.IO) {
+            val localTrashedClips = _trashedClips.value
+            localTrashedClips.forEach { localClipImageFile(it.id).delete() }
+            prismDao.hardDeleteAllTrashedClips()
+            prismDao.hardDeleteAllTrashedFolders()
+            prismDao.hardDeleteAllTrashedPins()
+
+            val handler = syncHandler ?: return@launch
+            val uid = currentUserId
+            if (uid.isBlank() || uid == "guest") return@launch
+            val rpcRes = handler.purgeTrashRemote(emptyList(), emptyList(), emptyList(), purgeAll = true)
+            val storagePaths = (localTrashedClips.mapNotNull { it.storagePath } + (rpcRes?.storagePaths ?: emptyList()))
+                .filter { it.isNotBlank() }
+                .distinct()
+            storagePaths.forEach { handler.deleteRemoteClipImage(it) }
         }
     }
 
@@ -915,5 +1252,14 @@ class PrismRepository(
         isDeleted = isDeleted,
         createdAt = Instant.ofEpochMilli(createdAtMs).toString(),
         updatedAt = Instant.ofEpochMilli(updatedAtMs).toString()
+    )
+
+    private fun PrismHistoryEntity.toDomain() = PrismHistoryEntry(
+        id = id,
+        url = url,
+        title = title,
+        domain = domain,
+        visitCount = visitCount,
+        lastVisitedAtMs = lastVisitedAtMs
     )
 }

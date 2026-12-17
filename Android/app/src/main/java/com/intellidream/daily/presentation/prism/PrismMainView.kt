@@ -80,9 +80,11 @@ import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FormatQuote
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Language
@@ -92,6 +94,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Search
@@ -141,6 +144,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -177,8 +181,13 @@ import com.intellidream.daily.model.PrismClipType
 import com.intellidream.daily.model.PrismCoPilotAction
 import com.intellidream.daily.model.PrismCoPilotTurn
 import com.intellidream.daily.model.PrismFolder
+import com.intellidream.daily.model.PrismHistoryClearRange
+import com.intellidream.daily.model.PrismHistoryEntry
+import com.intellidream.daily.model.PrismOmniboxSuggestion
 import com.intellidream.daily.model.PrismSearchEngine
 import com.intellidream.daily.model.PrismShieldRules
+import com.intellidream.daily.model.PrismSuggestionSource
+import com.intellidream.daily.model.PrismTrashRetention
 import com.intellidream.daily.network.PrismRemoteService
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
@@ -372,6 +381,8 @@ fun PrismMainView(
     val pinnedSites by prismRepository.pinnedSites.collectAsState()
     val pendingUrl by prismRepository.pendingUrlRequest.collectAsState()
     val clipboardCandidate by prismRepository.clipboardCandidateUrl.collectAsState()
+    val historyEntries by prismRepository.historyEntries.collectAsState()
+    val recentlyClosedTabs by prismRepository.recentlyClosedTabs.collectAsState()
 
     val activeTab = remember(tabs, activeTabId) {
         tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
@@ -420,6 +431,8 @@ fun PrismMainView(
 
     var showMoreMenu by remember { mutableStateOf(false) }
     var showAddPinDialog by remember { mutableStateOf(false) }
+    var showHistorySheet by remember { mutableStateOf(false) }
+    var isOmniboxFocused by remember { mutableStateOf(false) }
     var toastMessage by remember { mutableStateOf<String?>(null) }
 
     fun showToast(msg: String) {
@@ -735,7 +748,20 @@ fun PrismMainView(
                     isPrivateTab = activeTab?.isPrivate == true,
                     omniboxInput = omniboxInput,
                     onOmniboxChange = { omniboxInput = it },
-                    onOmniboxSubmit = { navigateOmnibox(omniboxInput) },
+                    onOmniboxFocusChange = { isOmniboxFocused = it },
+                    onOmniboxSubmit = {
+                        isOmniboxFocused = false
+                        focusManager.clearFocus()
+                        navigateOmnibox(omniboxInput)
+                    },
+                    onOpenHistory = { showHistorySheet = true },
+                    canReopenClosedTab = recentlyClosedTabs.isNotEmpty(),
+                    onReopenClosedTab = {
+                        prismRepository.reopenLastClosedTab()?.let { tab ->
+                            omniboxInput = tab.url
+                            showToast("Reopened ${tab.title}")
+                        }
+                    },
                     currentUrl = currentUrl,
                     canGoBack = canGoBack || isReaderMode,
                     isLoading = isLoading,
@@ -1100,6 +1126,7 @@ fun PrismMainView(
                                                             isLoading = false
                                                             canGoBack = view?.canGoBack() == true
                                                             canGoForward = view?.canGoForward() == true
+                                                            prismRepository.recordHistoryVisit(url, view?.title, currentTab.isPrivate)
                                                         }
                                                         view?.evaluateJavascript(PRISM_OBSERVER_JS, null)
                                                         if (currentTab.scrollY > 0) {
@@ -1534,38 +1561,79 @@ fun PrismMainView(
                 }
             }
 
-            // Bottom Liquid Glass Thumb Omnibox on Compact Smartphones (`Trapper`)
+            // Bottom Liquid Glass Thumb Omnibox + Autocomplete on Compact Smartphones (`Trapper`)
+            val omniboxSuggestions = remember(omniboxInput, isOmniboxFocused, clips, pinnedSites, historyEntries) {
+                if (isOmniboxFocused) prismRepository.omniboxSuggestions(omniboxInput, limit = 5) else emptyList()
+            }
+
+            if (isWideFoldable && omniboxSuggestions.isNotEmpty()) {
+                AndroidOmniboxSuggestionCard(
+                    suggestions = omniboxSuggestions,
+                    onSelect = { item ->
+                        isOmniboxFocused = false
+                        focusManager.clearFocus()
+                        navigateOmnibox(item.url)
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 60.dp, start = 16.dp, end = 16.dp)
+                        .widthIn(max = 520.dp)
+                )
+            }
+
             if (!isWideFoldable) {
-                PrismCompactBottomOmnibox(
-                    isCollapsed = isBottomOmniboxCollapsed && currentUrl.isNotBlank(),
-                    isPrivateTab = activeTab?.isPrivate == true,
-                    currentDomain = currentDomain,
-                    omniboxInput = omniboxInput,
-                    onOmniboxChange = { omniboxInput = it },
-                    onSubmit = { navigateOmnibox(omniboxInput) },
-                    canGoBack = canGoBack || isReaderMode,
-                    isLoading = isLoading,
-                    isShieldActive = isShieldActiveForDomain,
-                    isBookmarked = clips.any { it.parsedType == PrismClipType.Link && it.sourceUrl == currentUrl },
-                    clipsCount = clips.size,
-                    hasLoadedUrl = currentUrl.isNotBlank(),
-                    onExpand = { isBottomOmniboxCollapsed = false },
-                    onBack = { if (isReaderMode) isReaderMode = false else currentActiveWebView()?.goBack() },
-                    onToggleShield = ::toggleShieldForDomain,
-                    onBookmark = {
-                        prismRepository.saveLinkClip(currentUrl, pageTitle, ogImageUrl)
-                        showToast("Saved Link to Vault")
-                    },
-                    onReload = {
-                        val wv = currentActiveWebView()
-                        if (isLoading) wv?.stopLoading() else wv?.reload()
-                    },
-                    onOpenStudio = { showStudioSheet = true },
+                Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                )
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (omniboxSuggestions.isNotEmpty()) {
+                        AndroidOmniboxSuggestionCard(
+                            suggestions = omniboxSuggestions,
+                            onSelect = { item ->
+                                isOmniboxFocused = false
+                                focusManager.clearFocus()
+                                navigateOmnibox(item.url)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    PrismCompactBottomOmnibox(
+                        isCollapsed = isBottomOmniboxCollapsed && currentUrl.isNotBlank(),
+                        isPrivateTab = activeTab?.isPrivate == true,
+                        currentDomain = currentDomain,
+                        omniboxInput = omniboxInput,
+                        onOmniboxChange = { omniboxInput = it },
+                        onOmniboxFocusChange = { isOmniboxFocused = it },
+                        onSubmit = {
+                            isOmniboxFocused = false
+                            focusManager.clearFocus()
+                            navigateOmnibox(omniboxInput)
+                        },
+                        canGoBack = canGoBack || isReaderMode,
+                        isLoading = isLoading,
+                        isShieldActive = isShieldActiveForDomain,
+                        isBookmarked = clips.any { it.parsedType == PrismClipType.Link && it.sourceUrl == currentUrl },
+                        clipsCount = clips.size,
+                        hasLoadedUrl = currentUrl.isNotBlank(),
+                        onExpand = { isBottomOmniboxCollapsed = false },
+                        onBack = { if (isReaderMode) isReaderMode = false else currentActiveWebView()?.goBack() },
+                        onToggleShield = ::toggleShieldForDomain,
+                        onBookmark = {
+                            prismRepository.saveLinkClip(currentUrl, pageTitle, ogImageUrl)
+                            showToast("Saved Link to Vault")
+                        },
+                        onReload = {
+                            val wv = currentActiveWebView()
+                            if (isLoading) wv?.stopLoading() else wv?.reload()
+                        },
+                        onOpenStudio = { showStudioSheet = true },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
 
             // Toast Pill
@@ -1790,6 +1858,165 @@ fun PrismMainView(
         }
     }
 
+    if (showHistorySheet) {
+        var historySearch by remember { mutableStateOf("") }
+        var showClearMenu by remember { mutableStateOf(false) }
+        val filteredHistory = remember(historyEntries, historySearch) {
+            val q = historySearch.trim()
+            if (q.isEmpty()) historyEntries
+            else historyEntries.filter {
+                it.title.contains(q, ignoreCase = true) ||
+                    it.domain.contains(q, ignoreCase = true) ||
+                    it.url.contains(q, ignoreCase = true)
+            }
+        }
+        ModalBottomSheet(
+            onDismissRequest = { showHistorySheet = false },
+            containerColor = Color(0xFF090F1E)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 380.dp, max = 660.dp)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.History, null, tint = ThemeColors.accentCyan, modifier = Modifier.size(18.dp))
+                        Text("Prism History", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Box {
+                        Text(
+                            "Clear",
+                            color = if (historyEntries.isEmpty()) Color.White.opacityCompat(0.35f) else Color(0xFFEF4444),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable(enabled = historyEntries.isNotEmpty()) { showClearMenu = true }
+                        )
+                        DropdownMenu(expanded = showClearMenu, onDismissRequest = { showClearMenu = false }) {
+                            PrismHistoryClearRange.entries.forEach { range ->
+                                DropdownMenuItem(
+                                    text = { Text("Clear ${range.label}") },
+                                    onClick = {
+                                        showClearMenu = false
+                                        prismRepository.clearHistory(range)
+                                        showToast("Cleared History (${range.label})")
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White.copy(alpha = 0.07f))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Search, null, tint = ThemeColors.textSecondary, modifier = Modifier.size(15.dp))
+                    BasicTextField(
+                        value = historySearch,
+                        onValueChange = { historySearch = it },
+                        singleLine = true,
+                        textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
+                        cursorBrush = SolidColor(ThemeColors.accentCyan),
+                        modifier = Modifier.weight(1f),
+                        decorationBox = { inner ->
+                            if (historySearch.isEmpty()) Text("Search local browsing history...", color = ThemeColors.textSecondary, fontSize = 12.5.sp)
+                            inner()
+                        }
+                    )
+                }
+
+                if (recentlyClosedTabs.isNotEmpty() && historySearch.isBlank()) {
+                    Text("Recently Closed Tabs", color = ThemeColors.accentCyan, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        recentlyClosedTabs.forEach { rec ->
+                            PrismPillChip(rec.title, Color.White.copy(alpha = 0.08f), Color.White) {
+                                prismRepository.reopenClosedTab(rec.id)?.let { omniboxInput = it.url }
+                                showHistorySheet = false
+                            }
+                        }
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (filteredHistory.isEmpty()) {
+                        item {
+                            Text(
+                                "No local history entries yet (non-private visits stay on-device).",
+                                color = ThemeColors.textSecondary,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(vertical = 24.dp)
+                            )
+                        }
+                    } else {
+                        items(filteredHistory, key = { it.id }) { entry ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(Color.White.copy(alpha = 0.05f))
+                                    .clickable {
+                                        prismRepository.openNewTab(url = entry.url, title = entry.title)
+                                        omniboxInput = entry.url
+                                        showHistorySheet = false
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(entry.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        if (entry.visitCount > 1) "${entry.domain} · ${entry.visitCount}×" else entry.domain,
+                                        color = ThemeColors.textSecondary,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Icon(
+                                    Icons.Rounded.Bookmark,
+                                    contentDescription = "Save Link",
+                                    tint = ThemeColors.accentCyan,
+                                    modifier = Modifier.size(17.dp).clickable {
+                                        prismRepository.saveLinkClip(entry.url, entry.title)
+                                        showToast("Saved Link to Prism Vault")
+                                    }
+                                )
+                                Icon(
+                                    Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Delete",
+                                    tint = Color.White.copy(alpha = 0.45f),
+                                    modifier = Modifier.size(17.dp).clickable {
+                                        prismRepository.deleteHistoryEntry(entry.id)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     if (showAddPinDialog) {
         var pinTitle by remember { mutableStateOf("") }
         var pinUrl by remember { mutableStateOf("") }
@@ -1831,7 +2058,11 @@ private fun PrismTopBar(
     isPrivateTab: Boolean,
     omniboxInput: String,
     onOmniboxChange: (String) -> Unit,
+    onOmniboxFocusChange: (Boolean) -> Unit,
     onOmniboxSubmit: () -> Unit,
+    onOpenHistory: () -> Unit,
+    canReopenClosedTab: Boolean,
+    onReopenClosedTab: () -> Unit,
     currentUrl: String,
     canGoBack: Boolean,
     isLoading: Boolean,
@@ -1982,7 +2213,7 @@ private fun PrismTopBar(
                         cursorBrush = SolidColor(ThemeColors.accentCyan),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(onGo = { onOmniboxSubmit() }),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).onFocusChanged { onOmniboxFocusChange(it.isFocused) },
                         decorationBox = { inner ->
                             if (omniboxInput.isEmpty()) {
                                 Text("Search or enter URL...", color = ThemeColors.textSecondary, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -2185,6 +2416,18 @@ private fun PrismTopBar(
                         leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) },
                         onClick = { onSetShowMoreMenu(false); onNewTab(true) }
                     )
+                    DropdownMenuItem(
+                        text = { Text("History") },
+                        leadingIcon = { Icon(Icons.Rounded.History, null) },
+                        onClick = { onSetShowMoreMenu(false); onOpenHistory() }
+                    )
+                    if (canReopenClosedTab) {
+                        DropdownMenuItem(
+                            text = { Text("Reopen Closed Tab") },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
+                            onClick = { onSetShowMoreMenu(false); onReopenClosedTab() }
+                        )
+                    }
                     if (isWideFoldable) {
                         DropdownMenuItem(
                             text = { Text(if (useVerticalTabs) "Use Horizontal Tab Bar" else "Use Vertical Tabs Sidebar") },
@@ -2650,6 +2893,7 @@ private fun PrismCompactBottomOmnibox(
     currentDomain: String,
     omniboxInput: String,
     onOmniboxChange: (String) -> Unit,
+    onOmniboxFocusChange: (Boolean) -> Unit,
     onSubmit: () -> Unit,
     canGoBack: Boolean,
     isLoading: Boolean,
@@ -2726,7 +2970,7 @@ private fun PrismCompactBottomOmnibox(
                 cursorBrush = SolidColor(ThemeColors.accentCyan),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { onSubmit() }),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).onFocusChanged { onOmniboxFocusChange(it.isFocused) },
                 decorationBox = { inner ->
                     if (omniboxInput.isEmpty()) {
                         Text("Search or enter URL...", color = ThemeColors.textSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -2912,6 +3156,7 @@ private fun PrismReaderCanvas(isExtracting: Boolean, article: NewsArticle?) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PrismStudioContent(
     activeTab: Int,
@@ -3123,10 +3368,21 @@ private fun PrismStudioContent(
             }
         } else {
             val folders by prismRepository.folders.collectAsState()
+            val trashedClips by prismRepository.trashedClips.collectAsState()
+            val trashedFolders by prismRepository.trashedFolders.collectAsState()
+            val trashedPins by prismRepository.trashedPinnedSites.collectAsState()
+            val isLoadingTrash by prismRepository.isLoadingTrash.collectAsState()
+            val totalTrashedCount = trashedClips.size + trashedFolders.size + trashedPins.size
+
             var vaultScope by remember { mutableStateOf("all") } // "all", "unfiled", or folderId
             var isMultiSelectMode by remember { mutableStateOf(false) }
             var selectedClipIds by remember { mutableStateOf(setOf<String>()) }
             var showFolderEditorDialog by remember { mutableStateOf(false) }
+            var showTrashSheet by remember { mutableStateOf(false) }
+            var trashFilterTab by remember { mutableStateOf("all") }
+            var trashMultiSelect by remember { mutableStateOf(false) }
+            var selectedTrashKeys by remember { mutableStateOf(setOf<String>()) }
+            var confirmEmptyTrash by remember { mutableStateOf(false) }
             var editingFolderTarget by remember { mutableStateOf<PrismFolder?>(null) }
             var draftParentId by remember { mutableStateOf<String?>(null) }
             var draftFolderName by remember { mutableStateOf(PrismFolder.DEFAULT_NAME) }
@@ -3234,6 +3490,26 @@ private fun PrismStudioContent(
                 ) {
                     isMultiSelectMode = !isMultiSelectMode
                     if (!isMultiSelectMode) selectedClipIds = emptySet()
+                }
+
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable {
+                            selectedTrashKeys = emptySet()
+                            trashMultiSelect = false
+                            showTrashSheet = true
+                            prismRepository.loadRemoteTrash()
+                        }
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.DeleteOutline, null, tint = Color.White.opacityCompat(0.85f), modifier = Modifier.size(13.dp))
+                    if (totalTrashedCount > 0) {
+                        Text("$totalTrashedCount", color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
                 }
             }
 
@@ -3645,7 +3921,291 @@ private fun PrismStudioContent(
                     }
                 )
             }
+
+            if (showTrashSheet) {
+                ModalBottomSheet(
+                    onDismissRequest = { showTrashSheet = false },
+                    containerColor = Color(0xFF090F1E)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 360.dp, max = 640.dp)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.DeleteSweep, null, tint = ThemeColors.accentCyan, modifier = Modifier.size(18.dp))
+                                Text("Vault Trash", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                if (isLoadingTrash) {
+                                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = ThemeColors.accentCyan)
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (totalTrashedCount > 0) {
+                                    PrismPillChip(
+                                        if (trashMultiSelect) "Done" else "Select",
+                                        if (trashMultiSelect) ThemeColors.accentCyan else ThemeColors.accentCyan.copy(alpha = 0.14f),
+                                        if (trashMultiSelect) Color.Black else ThemeColors.accentCyan
+                                    ) {
+                                        trashMultiSelect = !trashMultiSelect
+                                        if (!trashMultiSelect) selectedTrashKeys = emptySet()
+                                    }
+                                    Text(
+                                        "Empty",
+                                        color = Color(0xFFEF4444),
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.clickable { confirmEmptyTrash = true }
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            PrismPillChip("All ($totalTrashedCount)", if (trashFilterTab == "all") ThemeColors.accentCyan else Color.White.copy(alpha = 0.08f), if (trashFilterTab == "all") Color.Black else Color.White) { trashFilterTab = "all" }
+                            PrismPillChip("Clips (${trashedClips.size})", if (trashFilterTab == "clips") ThemeColors.accentCyan else Color.White.copy(alpha = 0.08f), if (trashFilterTab == "clips") Color.Black else Color.White) { trashFilterTab = "clips" }
+                            PrismPillChip("Folders (${trashedFolders.size})", if (trashFilterTab == "folders") ThemeColors.accentCyan else Color.White.copy(alpha = 0.08f), if (trashFilterTab == "folders") Color.Black else Color.White) { trashFilterTab = "folders" }
+                            PrismPillChip("Pins (${trashedPins.size})", if (trashFilterTab == "pins") ThemeColors.accentCyan else Color.White.copy(alpha = 0.08f), if (trashFilterTab == "pins") Color.Black else Color.White) { trashFilterTab = "pins" }
+                        }
+
+                        Text(
+                            "Deleted items stay recoverable for 30 days, then are permanently purged automatically.",
+                            color = ThemeColors.textSecondary,
+                            fontSize = 11.sp
+                        )
+
+                        if (trashMultiSelect && selectedTrashKeys.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.06f)).padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("${selectedTrashKeys.size} selected", color = Color.White, fontSize = 11.5.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    PrismPillChip("Restore", ThemeColors.accentCyan, Color.Black) {
+                                        selectedTrashKeys.forEach { key ->
+                                            val parts = key.split(":", limit = 2)
+                                            if (parts.size == 2) {
+                                                when (parts[0]) {
+                                                    "c" -> prismRepository.restoreClip(parts[1])
+                                                    "f" -> prismRepository.restoreFolder(parts[1])
+                                                    "p" -> prismRepository.restorePinnedSite(parts[1])
+                                                }
+                                            }
+                                        }
+                                        selectedTrashKeys = emptySet()
+                                        trashMultiSelect = false
+                                    }
+                                    PrismPillChip("Delete", Color(0xFFEF4444), Color.White) {
+                                        val cIds = selectedTrashKeys.filter { it.startsWith("c:") }.map { it.removePrefix("c:") }
+                                        val fIds = selectedTrashKeys.filter { it.startsWith("f:") }.map { it.removePrefix("f:") }
+                                        val pIds = selectedTrashKeys.filter { it.startsWith("p:") }.map { it.removePrefix("p:") }
+                                        prismRepository.permanentlyDeleteTrashItems(cIds, fIds, pIds)
+                                        selectedTrashKeys = emptySet()
+                                        trashMultiSelect = false
+                                    }
+                                }
+                            }
+                        }
+
+                        LazyColumn(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (totalTrashedCount == 0) {
+                                item {
+                                    Text("Trash is empty.", color = ThemeColors.textSecondary, fontSize = 12.5.sp, modifier = Modifier.padding(24.dp))
+                                }
+                            } else {
+                                if (trashFilterTab == "all" || trashFilterTab == "clips") {
+                                    items(trashedClips, key = { "tc_${it.id}" }) { tc ->
+                                        val k = "c:${tc.id}"
+                                        AndroidTrashItemRow(
+                                            isMultiSelect = trashMultiSelect,
+                                            isSelected = selectedTrashKeys.contains(k),
+                                            title = tc.title,
+                                            subtitle = "${tc.parsedType.displayName} · ${tc.domain}",
+                                            tint = Color(tc.parsedType.accentHex),
+                                            updatedAtIso = tc.updatedAt,
+                                            onToggleSelect = {
+                                                selectedTrashKeys = if (selectedTrashKeys.contains(k)) selectedTrashKeys - k else selectedTrashKeys + k
+                                            },
+                                            onRestore = { prismRepository.restoreClip(tc.id) },
+                                            onDeleteForever = { prismRepository.permanentlyDeleteTrashItems(clipIds = listOf(tc.id)) }
+                                        )
+                                    }
+                                }
+                                if (trashFilterTab == "all" || trashFilterTab == "folders") {
+                                    items(trashedFolders, key = { "tf_${it.id}" }) { tf ->
+                                        val k = "f:${tf.id}"
+                                        AndroidTrashItemRow(
+                                            isMultiSelect = trashMultiSelect,
+                                            isSelected = selectedTrashKeys.contains(k),
+                                            title = tf.name,
+                                            subtitle = "Folder",
+                                            tint = parseHexColorSafe(tf.colorHex),
+                                            updatedAtIso = tf.updatedAt,
+                                            onToggleSelect = {
+                                                selectedTrashKeys = if (selectedTrashKeys.contains(k)) selectedTrashKeys - k else selectedTrashKeys + k
+                                            },
+                                            onRestore = { prismRepository.restoreFolder(tf.id) },
+                                            onDeleteForever = { prismRepository.permanentlyDeleteTrashItems(folderIds = listOf(tf.id)) }
+                                        )
+                                    }
+                                }
+                                if (trashFilterTab == "all" || trashFilterTab == "pins") {
+                                    items(trashedPins, key = { "tp_${it.id}" }) { tp ->
+                                        val k = "p:${tp.id}"
+                                        AndroidTrashItemRow(
+                                            isMultiSelect = trashMultiSelect,
+                                            isSelected = selectedTrashKeys.contains(k),
+                                            title = tp.title,
+                                            subtitle = "Pinned Site · ${tp.domain}",
+                                            tint = Color(0xFFFFD166),
+                                            updatedAtIso = tp.updatedAt,
+                                            onToggleSelect = {
+                                                selectedTrashKeys = if (selectedTrashKeys.contains(k)) selectedTrashKeys - k else selectedTrashKeys + k
+                                            },
+                                            onRestore = { prismRepository.restorePinnedSite(tp.id) },
+                                            onDeleteForever = { prismRepository.permanentlyDeleteTrashItems(pinIds = listOf(tp.id)) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (confirmEmptyTrash) {
+                AlertDialog(
+                    onDismissRequest = { confirmEmptyTrash = false },
+                    title = { Text("Empty Trash Permanently?") },
+                    text = { Text("This permanently removes ${trashedClips.size} clip(s), ${trashedFolders.size} folder(s), and ${trashedPins.size} pinned site(s) from Supabase and Storage. Active Vault items stay untouched.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            prismRepository.emptyTrash()
+                            confirmEmptyTrash = false
+                        }) { Text("Empty Trash", color = Color(0xFFEF4444)) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmEmptyTrash = false }) { Text("Cancel") }
+                    }
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun AndroidOmniboxSuggestionCard(
+    suggestions: List<PrismOmniboxSuggestion>,
+    onSelect: (PrismOmniboxSuggestion) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF0A1020).copy(alpha = 0.97f))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
+            .padding(6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        suggestions.forEach { item ->
+            val icon = when (item.source) {
+                PrismSuggestionSource.Pinned -> Icons.Rounded.PushPin
+                PrismSuggestionSource.Vault -> Icons.Rounded.Bookmark
+                PrismSuggestionSource.History -> Icons.Rounded.History
+            }
+            val tint = when (item.source) {
+                PrismSuggestionSource.Pinned -> Color(0xFFFFD166)
+                PrismSuggestionSource.Vault -> ThemeColors.accentCyan
+                PrismSuggestionSource.History -> Color.White.copy(alpha = 0.72f)
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onSelect(item) }
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(icon, null, tint = tint, modifier = Modifier.size(15.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(item.title, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(item.url, color = ThemeColors.textSecondary, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(
+                    item.source.label,
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = 9.5.sp,
+                    modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.08f)).padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AndroidTrashItemRow(
+    isMultiSelect: Boolean,
+    isSelected: Boolean,
+    title: String,
+    subtitle: String,
+    tint: Color,
+    updatedAtIso: String?,
+    onToggleSelect: () -> Unit,
+    onRestore: () -> Unit,
+    onDeleteForever: () -> Unit
+) {
+    val updatedMs = remember(updatedAtIso) {
+        try {
+            if (updatedAtIso.isNullOrBlank()) System.currentTimeMillis()
+            else java.time.Instant.parse(updatedAtIso).toEpochMilli()
+        } catch (_: Exception) {
+            System.currentTimeMillis()
+        }
+    }
+    val daysLeft = PrismTrashRetention.daysRemaining(updatedMs)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (isMultiSelect) {
+            Icon(
+                if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                null,
+                tint = if (isSelected) ThemeColors.accentCyan else Color.White.copy(alpha = 0.45f),
+                modifier = Modifier.size(18.dp).clickable(onClick = onToggleSelect)
+            )
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("$subtitle · ${daysLeft}d left", color = tint.copy(alpha = 0.85f), fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        PrismPillChip("Restore", ThemeColors.accentCyan, Color.Black, onClick = onRestore)
+        Icon(
+            Icons.Rounded.DeleteOutline,
+            contentDescription = "Delete Forever",
+            tint = Color(0xFFEF4444),
+            modifier = Modifier.size(18.dp).clickable(onClick = onDeleteForever)
+        )
     }
 }
 

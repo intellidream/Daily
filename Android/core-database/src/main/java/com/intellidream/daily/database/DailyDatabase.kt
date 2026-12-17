@@ -20,6 +20,7 @@ import com.intellidream.daily.database.entity.HealthDailySummaryEntity
 import com.intellidream.daily.database.entity.HealthTelemetryEntity
 import com.intellidream.daily.database.entity.PrismClipEntity
 import com.intellidream.daily.database.entity.PrismFolderEntity
+import com.intellidream.daily.database.entity.PrismHistoryEntity
 import com.intellidream.daily.database.entity.PrismPinnedSiteEntity
 import com.intellidream.daily.database.entity.RssSubscriptionEntity
 import com.intellidream.daily.database.entity.SavedArticleEntity
@@ -42,9 +43,10 @@ import com.intellidream.daily.database.entity.VitalMetricEntity
         CachedFeedArticleEntity::class,
         PrismClipEntity::class,
         PrismFolderEntity::class,
-        PrismPinnedSiteEntity::class
+        PrismPinnedSiteEntity::class,
+        PrismHistoryEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = false
 )
 abstract class DailyDatabase : RoomDatabase() {
@@ -141,6 +143,24 @@ abstract class DailyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `prism_history` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `normalizedUrl` TEXT NOT NULL,
+                        `url` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `domain` TEXT NOT NULL,
+                        `visitCount` INTEGER NOT NULL DEFAULT 1,
+                        `lastVisitedAtMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getDatabase(context: Context): DailyDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -148,7 +168,7 @@ abstract class DailyDatabase : RoomDatabase() {
                     DailyDatabase::class.java,
                     "DailyAndroid.db"
                 )
-                    .addMigrations(MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+                    .addMigrations(MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                 INSTANCE = instance

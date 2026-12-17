@@ -546,6 +546,10 @@ public sealed partial class PrismDetailPage : Page
         core.NavigationCompleted += async (_, _) =>
         {
             bool isActive = string.Equals(_prismService.ActiveTabId, tabId, StringComparison.Ordinal);
+            var tabState = _prismService.Tabs.FirstOrDefault(t => string.Equals(t.Id, tabId, StringComparison.Ordinal));
+            string finishedUrl = core.Source ?? _currentUrl;
+            string finishedTitle = !string.IsNullOrWhiteSpace(core.DocumentTitle) ? core.DocumentTitle : _currentPageTitle;
+
             if (isActive)
             {
                 _isLoadingWeb = false;
@@ -560,6 +564,11 @@ public sealed partial class PrismDetailPage : Page
                     _prismService.UpdateActiveTabMetadata(title: core.DocumentTitle);
                     RenderTabStrip();
                 }
+            }
+
+            if (tabState != null && !string.IsNullOrWhiteSpace(finishedUrl))
+            {
+                _ = _prismService.RecordHistoryVisitAsync(finishedUrl, finishedTitle, tabState.IsPrivate);
             }
 
             try
@@ -844,6 +853,17 @@ public sealed partial class PrismDetailPage : Page
         int totalClips = _prismService.Clips.Count;
         StudioVaultTabLabel.Text = $"💎 Vault ({totalClips})";
         StudioButtonCountText.Text = totalClips > 0 ? $"Studio ({totalClips})" : "Studio";
+
+        if (ReopenClosedTabMenuItem != null)
+        {
+            ReopenClosedTabMenuItem.IsEnabled = _prismService.RecentlyClosedTabs.Count > 0;
+        }
+
+        if (VaultTrashBtn != null)
+        {
+            int trashCount = _prismService.TrashedClips.Count + _prismService.TrashedFolders.Count + _prismService.TrashedPinnedSites.Count;
+            VaultTrashBtn.Content = trashCount > 0 ? $"Trash ({trashCount})" : "Trash";
+        }
 
         ApplyVaultFilter();
         UpdateShieldIndicator();
@@ -1612,13 +1632,152 @@ public sealed partial class PrismDetailPage : Page
         }
     }
 
+    private bool _isOmniboxFocused;
+
     private void OmniboxTextBox_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == Windows.System.VirtualKey.Enter)
         {
             e.Handled = true;
+            OmniboxSuggestionsCard.Visibility = Visibility.Collapsed;
             NavigateActiveTabToUrl(OmniboxTextBox.Text);
         }
+        else if (e.Key == Windows.System.VirtualKey.Escape)
+        {
+            OmniboxSuggestionsCard.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void OmniboxTextBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        _isOmniboxFocused = true;
+        RefreshOmniboxSuggestions();
+    }
+
+    private void OmniboxTextBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        _isOmniboxFocused = false;
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(160).ConfigureAwait(false);
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!_isOmniboxFocused)
+                {
+                    OmniboxSuggestionsCard.Visibility = Visibility.Collapsed;
+                }
+            });
+        });
+    }
+
+    private void OmniboxTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_isOmniboxFocused)
+        {
+            RefreshOmniboxSuggestions();
+        }
+    }
+
+    private void RefreshOmniboxSuggestions()
+    {
+        if (OmniboxSuggestionsCard == null || OmniboxSuggestionsPanel == null || OmniboxTextBox == null)
+        {
+            return;
+        }
+
+        string query = OmniboxTextBox.Text ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(query) || string.Equals(query.Trim(), _currentUrl, StringComparison.OrdinalIgnoreCase))
+        {
+            OmniboxSuggestionsCard.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var suggestions = _prismService.GetOmniboxSuggestions(query, limit: 8);
+        OmniboxSuggestionsPanel.Children.Clear();
+        if (suggestions.Count == 0)
+        {
+            OmniboxSuggestionsCard.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        foreach (var item in suggestions)
+        {
+            string badge = item.Source switch
+            {
+                PrismSuggestionSource.Pin => "Pinned",
+                PrismSuggestionSource.Vault => "Vault",
+                _ => item.VisitCount > 1 ? $"History · {item.VisitCount}x" : "History"
+            };
+            Color badgeColor = item.Source switch
+            {
+                PrismSuggestionSource.Pin => Color.FromArgb(255, 255, 179, 0),
+                PrismSuggestionSource.Vault => Color.FromArgb(255, 0, 229, 255),
+                _ => Color.FromArgb(255, 148, 163, 184)
+            };
+
+            var rowGrid = new Grid { ColumnSpacing = 8 };
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var textStack = new StackPanel { Spacing = 1 };
+            textStack.Children.Add(new TextBlock
+            {
+                Text = string.IsNullOrWhiteSpace(item.Title) ? item.Domain : item.Title,
+                FontSize = 12.5,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(Colors.White),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxLines = 1
+            });
+            textStack.Children.Add(new TextBlock
+            {
+                Text = item.Url,
+                FontSize = 10.5,
+                Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184)),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxLines = 1
+            });
+            Grid.SetColumn(textStack, 0);
+            rowGrid.Children.Add(textStack);
+
+            var chip = new Border
+            {
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(7, 2, 7, 2),
+                Background = new SolidColorBrush(Color.FromArgb(35, badgeColor.R, badgeColor.G, badgeColor.B)),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = badge,
+                    FontSize = 10,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    Foreground = new SolidColorBrush(badgeColor)
+                }
+            };
+            Grid.SetColumn(chip, 1);
+            rowGrid.Children.Add(chip);
+
+            var btn = new Button
+            {
+                Content = rowGrid,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Background = new SolidColorBrush(Colors.Transparent),
+                BorderThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(8, 6, 8, 6),
+                Tag = item.Url
+            };
+            btn.Click += (_, _) =>
+            {
+                OmniboxSuggestionsCard.Visibility = Visibility.Collapsed;
+                OmniboxTextBox.Text = item.Url;
+                NavigateActiveTabToUrl(item.Url);
+            };
+            OmniboxSuggestionsPanel.Children.Add(btn);
+        }
+
+        OmniboxSuggestionsCard.Visibility = Visibility.Visible;
     }
 
     private void SearchEngineItem_Click(object sender, RoutedEventArgs e)
@@ -2975,7 +3134,481 @@ public sealed partial class PrismDetailPage : Page
         if (sender is Button btn && btn.Tag is string clipId)
         {
             await _prismService.DeleteClipAsync(clipId);
-            ShowToast("Removed from Prism Vault");
+            ShowToast("Moved to Vault Trash");
         }
+    }
+
+    // ── Local History, Recently Closed Tabs & Vault Trash Dialogs ───────────
+
+    private void ReopenClosedTab_AcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        ReopenClosedTab_Click(this, new RoutedEventArgs());
+    }
+
+    private void OpenHistory_AcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        OpenHistory_Click(this, new RoutedEventArgs());
+    }
+
+    private void ReopenClosedTab_Click(object sender, RoutedEventArgs e)
+    {
+        var reopened = _prismService.ReopenLastClosedTab();
+        if (reopened != null)
+        {
+            ShowToast($"Reopened {reopened.Title}");
+        }
+        else
+        {
+            ShowToast("No recently closed tabs");
+        }
+    }
+
+    private async void OpenHistory_Click(object sender, RoutedEventArgs e)
+    {
+        await OpenHistoryDialogAsync();
+    }
+
+    private async void VaultTrash_Click(object sender, RoutedEventArgs e)
+    {
+        await OpenTrashDialogAsync();
+    }
+
+    private async Task OpenHistoryDialogAsync()
+    {
+        if (XamlRoot == null) return;
+
+        var searchBox = new TextBox { PlaceholderText = "Filter history by title or URL..." };
+        var closedPanel = new StackPanel { Spacing = 6 };
+        var entriesPanel = new StackPanel { Spacing = 6 };
+
+        ContentDialog? dialog = null;
+
+        void RebuildLists()
+        {
+            closedPanel.Children.Clear();
+            var closed = _prismService.RecentlyClosedTabs;
+            if (closed.Count > 0)
+            {
+                closedPanel.Children.Add(new TextBlock
+                {
+                    Text = "Recently Closed Tabs",
+                    FontSize = 11.5,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    Foreground = new SolidColorBrush(Color.FromArgb(255, 0, 229, 255))
+                });
+                var closedRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+                foreach (var c in closed.Take(6))
+                {
+                    var chipBtn = new Button
+                    {
+                        Content = string.IsNullOrWhiteSpace(c.Title) ? c.Domain : c.Title,
+                        CornerRadius = new CornerRadius(12),
+                        Padding = new Thickness(10, 4, 10, 4),
+                        FontSize = 11.5
+                    };
+                    chipBtn.Click += (_, _) =>
+                    {
+                        _prismService.ReopenClosedTab(c.Id);
+                        dialog?.Hide();
+                    };
+                    closedRow.Children.Add(chipBtn);
+                }
+                closedPanel.Children.Add(new ScrollViewer
+                {
+                    HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                    Content = closedRow
+                });
+            }
+
+            entriesPanel.Children.Clear();
+            string q = (searchBox.Text ?? string.Empty).Trim().ToLowerInvariant();
+            var items = _prismService.HistoryEntries
+                .Where(h => string.IsNullOrEmpty(q)
+                    || h.Title.ToLowerInvariant().Contains(q)
+                    || h.Url.ToLowerInvariant().Contains(q)
+                    || h.Domain.ToLowerInvariant().Contains(q))
+                .ToList();
+
+            if (items.Count == 0)
+            {
+                entriesPanel.Children.Add(new TextBlock
+                {
+                    Text = "No local browsing history entries.",
+                    FontSize = 12,
+                    Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184)),
+                    Margin = new Thickness(0, 12, 0, 12)
+                });
+                return;
+            }
+
+            foreach (var h in items)
+            {
+                var row = new Border
+                {
+                    CornerRadius = new CornerRadius(10),
+                    Padding = new Thickness(10, 8, 10, 8),
+                    Background = new SolidColorBrush(Color.FromArgb(18, 255, 255, 255))
+                };
+                var grid = new Grid { ColumnSpacing = 8 };
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                var meta = new StackPanel { Spacing = 2 };
+                meta.Children.Add(new TextBlock
+                {
+                    Text = string.IsNullOrWhiteSpace(h.Title) ? h.Domain : h.Title,
+                    FontSize = 12.5,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    MaxLines = 1
+                });
+                meta.Children.Add(new TextBlock
+                {
+                    Text = $"{h.Domain} · {h.VisitCount}x · {h.LastVisitedAt.ToLocalTime():g}",
+                    FontSize = 11,
+                    Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184)),
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+                Grid.SetColumn(meta, 0);
+                grid.Children.Add(meta);
+
+                var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+                var openBtn = new Button { Content = "Open", FontSize = 11, Padding = new Thickness(8, 3, 8, 3) };
+                openBtn.Click += (_, _) =>
+                {
+                    NavigateActiveTabToUrl(h.Url);
+                    dialog?.Hide();
+                };
+                var saveBtn = new Button { Content = "Save", FontSize = 11, Padding = new Thickness(8, 3, 8, 3) };
+                saveBtn.Click += async (_, _) =>
+                {
+                    await _prismService.SaveLinkClipAsync(h.Url, h.Title);
+                    ShowToast("Saved to Prism Vault");
+                };
+                var delBtn = new Button { Content = "Delete", FontSize = 11, Padding = new Thickness(8, 3, 8, 3) };
+                delBtn.Click += async (_, _) =>
+                {
+                    await _prismService.DeleteHistoryEntryAsync(h.Id);
+                    RebuildLists();
+                };
+                actions.Children.Add(openBtn);
+                actions.Children.Add(saveBtn);
+                actions.Children.Add(delBtn);
+                Grid.SetColumn(actions, 1);
+                grid.Children.Add(actions);
+
+                row.Child = grid;
+                entriesPanel.Children.Add(row);
+            }
+        }
+
+        searchBox.TextChanged += (_, _) => RebuildLists();
+
+        var clearBar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var clearHourBtn = new Button { Content = "Clear Last Hour", FontSize = 11 };
+        clearHourBtn.Click += async (_, _) => { await _prismService.ClearHistoryAsync(PrismHistoryClearRange.LastHour); RebuildLists(); };
+        var clearTodayBtn = new Button { Content = "Clear Today", FontSize = 11 };
+        clearTodayBtn.Click += async (_, _) => { await _prismService.ClearHistoryAsync(PrismHistoryClearRange.Today); RebuildLists(); };
+        var clearAllBtn = new Button { Content = "Clear All Time", FontSize = 11 };
+        clearAllBtn.Click += async (_, _) => { await _prismService.ClearHistoryAsync(PrismHistoryClearRange.AllTime); RebuildLists(); };
+        clearBar.Children.Add(clearHourBtn);
+        clearBar.Children.Add(clearTodayBtn);
+        clearBar.Children.Add(clearAllBtn);
+
+        RebuildLists();
+
+        var rootPanel = new StackPanel { Spacing = 10, Width = 540 };
+        rootPanel.Children.Add(new TextBlock
+        {
+            Text = "Local-only per device · Private tabs & OAuth redirects excluded · 90-day retention",
+            FontSize = 11,
+            Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184))
+        });
+        rootPanel.Children.Add(searchBox);
+        rootPanel.Children.Add(clearBar);
+        rootPanel.Children.Add(closedPanel);
+        rootPanel.Children.Add(new ScrollViewer { MaxHeight = 360, Content = entriesPanel });
+
+        dialog = new ContentDialog
+        {
+            Title = "Browsing History & Closed Tabs",
+            Content = rootPanel,
+            CloseButtonText = "Close",
+            XamlRoot = XamlRoot
+        };
+
+        await dialog.ShowAsync();
+    }
+
+    private async Task OpenTrashDialogAsync()
+    {
+        if (XamlRoot == null) return;
+
+        string filter = "all";
+        bool multiSelect = false;
+        var selectedClipIds = new HashSet<string>();
+        var selectedFolderIds = new HashSet<string>();
+        var selectedPinIds = new HashSet<string>();
+
+        var statusText = new TextBlock
+        {
+            Text = "Loading soft-deleted Vault items...",
+            FontSize = 11,
+            Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184))
+        };
+        var filterRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var listPanel = new StackPanel { Spacing = 6 };
+        var bulkRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Visibility = Visibility.Collapsed };
+
+        ContentDialog? dialog = null;
+
+        void RebuildTrashUi()
+        {
+            filterRow.Children.Clear();
+            var clips = _prismService.TrashedClips;
+            var folders = _prismService.TrashedFolders;
+            var pins = _prismService.TrashedPinnedSites;
+            int total = clips.Count + folders.Count + pins.Count;
+
+            void AddFilterBtn(string key, string label)
+            {
+                bool active = filter == key;
+                var b = new Button
+                {
+                    Content = label,
+                    FontSize = 11,
+                    Padding = new Thickness(10, 4, 10, 4),
+                    CornerRadius = new CornerRadius(11),
+                    Background = new SolidColorBrush(active ? Color.FromArgb(255, 0, 229, 255) : Color.FromArgb(25, 255, 255, 255)),
+                    Foreground = new SolidColorBrush(active ? Colors.Black : Colors.White)
+                };
+                b.Click += (_, _) => { filter = key; RebuildTrashUi(); };
+                filterRow.Children.Add(b);
+            }
+
+            AddFilterBtn("all", $"All ({total})");
+            AddFilterBtn("clips", $"Clips ({clips.Count})");
+            AddFilterBtn("folders", $"Folders ({folders.Count})");
+            AddFilterBtn("pins", $"Pins ({pins.Count})");
+
+            var selectBtn = new Button
+            {
+                Content = multiSelect ? "Done" : "Select",
+                FontSize = 11,
+                Padding = new Thickness(10, 4, 10, 4),
+                CornerRadius = new CornerRadius(11)
+            };
+            selectBtn.Click += (_, _) =>
+            {
+                multiSelect = !multiSelect;
+                if (!multiSelect)
+                {
+                    selectedClipIds.Clear();
+                    selectedFolderIds.Clear();
+                    selectedPinIds.Clear();
+                }
+                RebuildTrashUi();
+            };
+            filterRow.Children.Add(selectBtn);
+
+            if (total > 0)
+            {
+                var emptyBtn = new Button
+                {
+                    Content = "Empty Trash",
+                    FontSize = 11,
+                    Padding = new Thickness(10, 4, 10, 4),
+                    CornerRadius = new CornerRadius(11),
+                    Foreground = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68))
+                };
+                emptyBtn.Click += async (_, _) =>
+                {
+                    dialog?.Hide();
+                    var confirm = new ContentDialog
+                    {
+                        Title = "Empty Vault Trash permanently?",
+                        Content = $"This will permanently erase {total} soft-deleted item(s) and their cloud/local images. This cannot be undone.",
+                        PrimaryButtonText = "Empty Permanently",
+                        CloseButtonText = "Cancel",
+                        XamlRoot = XamlRoot
+                    };
+                    if (await confirm.ShowAsync() == ContentDialogResult.Primary)
+                    {
+                        var res = await _prismService.EmptyTrashAsync();
+                        ShowToast($"Permanently purged {res.DeletedClips + res.DeletedFolders + res.DeletedPins} item(s)");
+                    }
+                };
+                filterRow.Children.Add(emptyBtn);
+            }
+
+            bulkRow.Children.Clear();
+            int selCount = selectedClipIds.Count + selectedFolderIds.Count + selectedPinIds.Count;
+            bulkRow.Visibility = multiSelect && selCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (bulkRow.Visibility == Visibility.Visible)
+            {
+                var restoreSelBtn = new Button
+                {
+                    Content = $"Restore ({selCount})",
+                    FontSize = 11,
+                    Background = new SolidColorBrush(Color.FromArgb(255, 0, 229, 255)),
+                    Foreground = new SolidColorBrush(Colors.Black)
+                };
+                restoreSelBtn.Click += async (_, _) =>
+                {
+                    foreach (var id in selectedClipIds.ToList()) await _prismService.RestoreClipAsync(id);
+                    foreach (var id in selectedFolderIds.ToList()) await _prismService.RestoreFolderAsync(id);
+                    foreach (var id in selectedPinIds.ToList()) await _prismService.RestorePinnedSiteAsync(id);
+                    selectedClipIds.Clear(); selectedFolderIds.Clear(); selectedPinIds.Clear();
+                    RebuildTrashUi();
+                };
+                var purgeSelBtn = new Button
+                {
+                    Content = $"Delete Forever ({selCount})",
+                    FontSize = 11,
+                    Foreground = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68))
+                };
+                purgeSelBtn.Click += async (_, _) =>
+                {
+                    await _prismService.PermanentlyDeleteTrashItemsAsync(selectedClipIds, selectedFolderIds, selectedPinIds);
+                    selectedClipIds.Clear(); selectedFolderIds.Clear(); selectedPinIds.Clear();
+                    RebuildTrashUi();
+                };
+                bulkRow.Children.Add(restoreSelBtn);
+                bulkRow.Children.Add(purgeSelBtn);
+            }
+
+            statusText.Text = _prismService.IsLoadingTrash
+                ? "Checking synced Trash items from Supabase..."
+                : "Deleted items remain recoverable for 30 days, then are purged automatically.";
+
+            listPanel.Children.Clear();
+            void AddRow(string kind, string id, string title, string subtitle, DateTime updatedUtc, Action onRestore, Action onPurge)
+            {
+                int daysLeft = PrismTrashRetention.DaysRemaining(updatedUtc);
+                var row = new Border
+                {
+                    CornerRadius = new CornerRadius(10),
+                    Padding = new Thickness(10, 8, 10, 8),
+                    Background = new SolidColorBrush(Color.FromArgb(18, 255, 255, 255))
+                };
+                var grid = new Grid { ColumnSpacing = 8 };
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                if (multiSelect)
+                {
+                    var targetSet = kind == "clip" ? selectedClipIds : (kind == "folder" ? selectedFolderIds : selectedPinIds);
+                    var cb = new CheckBox { IsChecked = targetSet.Contains(id), MinWidth = 28 };
+                    cb.Checked += (_, _) => { targetSet.Add(id); RebuildTrashUi(); };
+                    cb.Unchecked += (_, _) => { targetSet.Remove(id); RebuildTrashUi(); };
+                    Grid.SetColumn(cb, 0);
+                    grid.Children.Add(cb);
+                }
+
+                var meta = new StackPanel { Spacing = 2 };
+                meta.Children.Add(new TextBlock
+                {
+                    Text = title,
+                    FontSize = 12.5,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+                meta.Children.Add(new TextBlock
+                {
+                    Text = $"{subtitle} · {daysLeft}d left",
+                    FontSize = 11,
+                    Foreground = new SolidColorBrush(daysLeft <= 5 ? Color.FromArgb(255, 245, 158, 11) : Color.FromArgb(255, 148, 163, 184)),
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+                Grid.SetColumn(meta, 1);
+                grid.Children.Add(meta);
+
+                var act = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+                var restoreBtn = new Button { Content = "Restore", FontSize = 11, Padding = new Thickness(8, 3, 8, 3) };
+                restoreBtn.Click += (_, _) => onRestore();
+                var purgeBtn = new Button
+                {
+                    Content = "Delete",
+                    FontSize = 11,
+                    Padding = new Thickness(8, 3, 8, 3),
+                    Foreground = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68))
+                };
+                purgeBtn.Click += (_, _) => onPurge();
+                act.Children.Add(restoreBtn);
+                act.Children.Add(purgeBtn);
+                Grid.SetColumn(act, 2);
+                grid.Children.Add(act);
+
+                row.Child = grid;
+                listPanel.Children.Add(row);
+            }
+
+            if (filter is "all" or "clips")
+            {
+                foreach (var c in clips)
+                {
+                    AddRow("clip", c.Id, string.IsNullOrWhiteSpace(c.Title) ? c.Domain : c.Title, $"Clip · {c.Domain}", c.UpdatedAtUtc,
+                        async () => { await _prismService.RestoreClipAsync(c.Id); RebuildTrashUi(); },
+                        async () => { await _prismService.PermanentlyDeleteTrashItemsAsync(clipIds: new[] { c.Id }); RebuildTrashUi(); });
+                }
+            }
+            if (filter is "all" or "folders")
+            {
+                foreach (var f in folders)
+                {
+                    AddRow("folder", f.Id, f.Name, "Folder", f.UpdatedAtUtc,
+                        async () => { await _prismService.RestoreFolderAsync(f.Id); RebuildTrashUi(); },
+                        async () => { await _prismService.PermanentlyDeleteTrashItemsAsync(folderIds: new[] { f.Id }); RebuildTrashUi(); });
+                }
+            }
+            if (filter is "all" or "pins")
+            {
+                foreach (var p in pins)
+                {
+                    AddRow("pin", p.Id, p.Title, $"Pinned · {p.Domain}", p.UpdatedAtUtc,
+                        async () => { await _prismService.RestorePinnedSiteAsync(p.Id); RebuildTrashUi(); },
+                        async () => { await _prismService.PermanentlyDeleteTrashItemsAsync(pinIds: new[] { p.Id }); RebuildTrashUi(); });
+                }
+            }
+
+            if (listPanel.Children.Count == 0)
+            {
+                listPanel.Children.Add(new TextBlock
+                {
+                    Text = "Trash is empty.",
+                    FontSize = 12,
+                    Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184)),
+                    Margin = new Thickness(0, 12, 0, 12)
+                });
+            }
+        }
+
+        RebuildTrashUi();
+
+        _ = Task.Run(async () =>
+        {
+            await _prismService.LoadRemoteTrashAsync().ConfigureAwait(false);
+            DispatcherQueue.TryEnqueue(RebuildTrashUi);
+        });
+
+        var rootPanel = new StackPanel { Spacing = 10, Width = 540 };
+        rootPanel.Children.Add(statusText);
+        rootPanel.Children.Add(filterRow);
+        rootPanel.Children.Add(bulkRow);
+        rootPanel.Children.Add(new ScrollViewer { MaxHeight = 360, Content = listPanel });
+
+        dialog = new ContentDialog
+        {
+            Title = "Vault Trash",
+            Content = rootPanel,
+            CloseButtonText = "Close",
+            XamlRoot = XamlRoot
+        };
+
+        await dialog.ShowAsync();
     }
 }

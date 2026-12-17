@@ -42,6 +42,11 @@ public struct PrismSideStudioPane: View {
     @State private var editNoteText: String = ""
     @State private var editTagsText: String = ""
     @State private var showFolderEditorSheet: Bool = false
+    @State private var showTrashSheet: Bool = false
+    @State private var trashFilterTab: String = "all"
+    @State private var trashMultiSelect: Bool = false
+    @State private var selectedTrashKeys: Set<String> = []
+    @State private var confirmEmptyTrash: Bool = false
     @State private var editingFolderTarget: PrismFolder? = nil
     @State private var folderParentId: UUID? = nil
     @State private var folderDraftName: String = PrismFolder.defaultName
@@ -143,6 +148,9 @@ public struct PrismSideStudioPane: View {
         }
         .sheet(isPresented: $showFolderEditorSheet) {
             folderEditorSheet
+        }
+        .sheet(isPresented: $showTrashSheet) {
+            vaultTrashSheet
         }
         .alert(item: $folderPendingDelete) { folder in
             Alert(
@@ -942,6 +950,30 @@ public struct PrismSideStudioPane: View {
                         .background(isMultiSelectMode ? ThemeColors.accentCyan : ThemeColors.accentCyan.opacity(0.14), in: Capsule())
                 }
                 .buttonStyle(.plain)
+
+                Button {
+                    selectedTrashKeys.removeAll()
+                    trashMultiSelect = false
+                    showTrashSheet = true
+                    Task { @MainActor in
+                        await prismStore.loadRemoteTrash()
+                    }
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "trash")
+                            .font(.system(size: 10.5, weight: .semibold))
+                        if prismStore.totalTrashedCount > 0 {
+                            Text("\(prismStore.totalTrashedCount)")
+                                .font(.system(size: 10, weight: .bold))
+                        }
+                    }
+                    .foregroundColor(.white.opacity(0.82))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(Color.white.opacity(0.08), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("View Recently Deleted (30-day retention)")
             }
 
             if let folderId = currentFolderId {
@@ -1255,6 +1287,324 @@ public struct PrismSideStudioPane: View {
         .padding(20)
         .frame(width: 380)
         .background(Color(hex: "#121829"))
+    }
+
+    // MARK: - Vault Trash Sheet (`is_deleted = true`, Restore + Selective/Full Hard Purge, 30-day Auto-Purge)
+
+    private var vaultTrashSheet: some View {
+        let clips = prismStore.trashedClips
+        let folders = prismStore.trashedFolders
+        let pins = prismStore.trashedPinnedSites
+        let showClips = (trashFilterTab == "all" || trashFilterTab == "clips")
+        let showFolders = (trashFilterTab == "all" || trashFilterTab == "folders")
+        let showPins = (trashFilterTab == "all" || trashFilterTab == "pins")
+
+        return VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Label("Vault Trash", systemImage: "trash")
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+
+                if prismStore.isLoadingTrash {
+                    ProgressView().controlSize(.small)
+                }
+
+                Spacer()
+
+                if prismStore.totalTrashedCount > 0 {
+                    Button {
+                        trashMultiSelect.toggle()
+                        if !trashMultiSelect { selectedTrashKeys.removeAll() }
+                    } label: {
+                        Text(trashMultiSelect ? "Done" : "Select")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(trashMultiSelect ? .black : ThemeColors.accentCyan)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(trashMultiSelect ? ThemeColors.accentCyan : ThemeColors.accentCyan.opacity(0.14), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button("Empty Trash", role: .destructive) {
+                        confirmEmptyTrash = true
+                    }
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundColor(.red.opacity(0.92))
+                    .buttonStyle(.plain)
+                }
+
+                Button("Close") { showTrashSheet = false }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+            }
+            .padding(14)
+
+            HStack(spacing: 6) {
+                trashFilterChip(id: "all", label: "All (\(prismStore.totalTrashedCount))")
+                trashFilterChip(id: "clips", label: "Clips (\(clips.count))")
+                trashFilterChip(id: "folders", label: "Folders (\(folders.count))")
+                trashFilterChip(id: "pins", label: "Pins (\(pins.count))")
+                Spacer()
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 6)
+
+            Text("Deleted items stay recoverable for 30 days, then are permanently purged automatically.")
+                .font(.system(size: 10.5))
+                .foregroundColor(ThemeColors.fgMutedDark)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 8)
+
+            if trashMultiSelect && !selectedTrashKeys.isEmpty {
+                HStack(spacing: 10) {
+                    Text("\(selectedTrashKeys.count) selected")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Button("Restore Selected") {
+                        restoreSelectedTrashItems()
+                    }
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(ThemeColors.accentCyan, in: Capsule())
+                    .buttonStyle(.plain)
+
+                    Button("Delete Forever") {
+                        Task { await purgeSelectedTrashItems() }
+                    }
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Color.red.opacity(0.80), in: Capsule())
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .background(Color.white.opacity(0.06))
+            }
+
+            Divider().background(Color.white.opacity(0.10))
+
+            ScrollView(.vertical, showsIndicators: false) {
+                LazyVStack(spacing: 8) {
+                    if prismStore.totalTrashedCount == 0 {
+                        VStack(spacing: 8) {
+                            Image(systemName: "checkmark.circle")
+                                .font(.system(size: 28))
+                                .foregroundColor(ThemeColors.accentCyan)
+                            Text("Trash is Empty")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundColor(.white)
+                            Text("Deleted clips, folders, and pinned sites appear here for recovery or permanent cleanup.")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(ThemeColors.fgMutedDark)
+                                .multilineTextAlignment(.center)
+                        }
+                        .padding(30)
+                    } else {
+                        if showClips {
+                            ForEach(clips) { clip in
+                                trashItemRow(
+                                    key: "c:\(clip.id.uuidString)",
+                                    icon: clip.clipType.iconName,
+                                    tint: Color(hex: clip.clipType.accentHex),
+                                    title: clip.title,
+                                    subtitle: "\(clip.clipType.singularLabel) · \(clip.domain)",
+                                    deletedAt: clip.updatedAt,
+                                    onRestore: {
+                                        prismStore.restoreClip(clip.id)
+                                        engine.showToast("Clip Restored")
+                                    },
+                                    onDeleteForever: {
+                                        Task {
+                                            await prismStore.permanentlyDeleteTrashItems(clipIds: [clip.id])
+                                            engine.showToast("Deleted Permanently")
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                        if showFolders {
+                            ForEach(folders) { folder in
+                                trashItemRow(
+                                    key: "f:\(folder.id.uuidString)",
+                                    icon: "folder.fill",
+                                    tint: Color(hex: folder.colorHex),
+                                    title: folder.name,
+                                    subtitle: "Folder",
+                                    deletedAt: folder.updatedAt,
+                                    onRestore: {
+                                        prismStore.restoreFolder(folder.id)
+                                        engine.showToast("Folder Restored")
+                                    },
+                                    onDeleteForever: {
+                                        Task {
+                                            await prismStore.permanentlyDeleteTrashItems(folderIds: [folder.id])
+                                            engine.showToast("Deleted Permanently")
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                        if showPins {
+                            ForEach(pins) { pin in
+                                trashItemRow(
+                                    key: "p:\(pin.id.uuidString)",
+                                    icon: "pin.fill",
+                                    tint: Color(hex: "#FFD166"),
+                                    title: pin.title,
+                                    subtitle: "Pinned Site · \(pin.domain)",
+                                    deletedAt: pin.updatedAt,
+                                    onRestore: {
+                                        prismStore.restorePinnedSite(pin.id)
+                                        engine.showToast("Pinned Site Restored")
+                                    },
+                                    onDeleteForever: {
+                                        Task {
+                                            await prismStore.permanentlyDeleteTrashItems(pinIds: [pin.id])
+                                            engine.showToast("Deleted Permanently")
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+                .padding(14)
+            }
+        }
+        .frame(width: 500, height: 540)
+        .background(Color(hex: "#0A1020"))
+        .alert("Empty Trash Permanently?", isPresented: $confirmEmptyTrash) {
+            Button("Empty Trash (\(prismStore.totalTrashedCount))", role: .destructive) {
+                Task {
+                    await prismStore.emptyTrash()
+                    engine.showToast("Trash Emptied Permanently")
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This permanently deletes \(clips.count) clip(s), \(folders.count) folder(s), and \(pins.count) pinned site(s) from Supabase, Storage, and local cache. Active Vault items are unaffected.")
+        }
+    }
+
+    private func trashFilterChip(id: String, label: String) -> some View {
+        let active = (trashFilterTab == id)
+        return Button {
+            trashFilterTab = id
+        } label: {
+            Text(label)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(active ? .black : .white.opacity(0.82))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(active ? ThemeColors.accentCyan : Color.white.opacity(0.08), in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func trashItemRow(
+        key: String,
+        icon: String,
+        tint: Color,
+        title: String,
+        subtitle: String,
+        deletedAt: Date,
+        onRestore: @escaping () -> Void,
+        onDeleteForever: @escaping () -> Void
+    ) -> some View {
+        let daysLeft = PrismTrashRetention.daysRemaining(deletedAt: deletedAt)
+        let isSelected = selectedTrashKeys.contains(key)
+        return HStack(spacing: 10) {
+            if trashMultiSelect {
+                Button {
+                    if isSelected { selectedTrashKeys.remove(key) } else { selectedTrashKeys.insert(key) }
+                } label: {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 15))
+                        .foregroundColor(isSelected ? ThemeColors.accentCyan : .white.opacity(0.45))
+                }
+                .buttonStyle(.plain)
+            }
+
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(tint)
+                .frame(width: 24)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                Text("\(subtitle) · \(daysLeft)d left")
+                    .font(.system(size: 10.5))
+                    .foregroundColor(ThemeColors.fgMutedDark)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            Button("Restore", action: onRestore)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(.black)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(ThemeColors.accentCyan, in: Capsule())
+                .buttonStyle(.plain)
+
+            Button(action: onDeleteForever) {
+                Image(systemName: "trash.slash.fill")
+                    .font(.system(size: 12))
+                    .foregroundColor(.red.opacity(0.85))
+                    .padding(5)
+            }
+            .buttonStyle(.plain)
+            .help("Delete Forever")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func restoreSelectedTrashItems() {
+        for key in selectedTrashKeys {
+            let parts = key.split(separator: ":", maxSplits: 1).map(String.init)
+            guard parts.count == 2, let uuid = UUID(uuidString: parts[1]) else { continue }
+            switch parts[0] {
+            case "c": prismStore.restoreClip(uuid)
+            case "f": prismStore.restoreFolder(uuid)
+            case "p": prismStore.restorePinnedSite(uuid)
+            default: break
+            }
+        }
+        selectedTrashKeys.removeAll()
+        trashMultiSelect = false
+        engine.showToast("Selected Items Restored")
+    }
+
+    private func purgeSelectedTrashItems() async {
+        var clipIds: [UUID] = []
+        var folderIds: [UUID] = []
+        var pinIds: [UUID] = []
+        for key in selectedTrashKeys {
+            let parts = key.split(separator: ":", maxSplits: 1).map(String.init)
+            guard parts.count == 2, let uuid = UUID(uuidString: parts[1]) else { continue }
+            switch parts[0] {
+            case "c": clipIds.append(uuid)
+            case "f": folderIds.append(uuid)
+            case "p": pinIds.append(uuid)
+            default: break
+            }
+        }
+        selectedTrashKeys.removeAll()
+        trashMultiSelect = false
+        await prismStore.permanentlyDeleteTrashItems(clipIds: clipIds, folderIds: folderIds, pinIds: pinIds)
+        engine.showToast("Deleted Permanently")
     }
 }
 

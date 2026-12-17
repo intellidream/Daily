@@ -12,6 +12,11 @@
     AutomationProperties.Name="Prism Assisted Web Studio"
     AutomationProperties.AutomationId="PrismDetailPageRoot">
 
+    <Page.KeyboardAccelerators>
+        <KeyboardAccelerator Key="T" Modifiers="Control,Shift" Invoked="ReopenClosedTab_AcceleratorInvoked" />
+        <KeyboardAccelerator Key="H" Modifiers="Control" Invoked="OpenHistory_AcceleratorInvoked" />
+    </Page.KeyboardAccelerators>
+
     <Grid Background="Transparent">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -213,7 +218,10 @@
                              BorderThickness="0"
                              VerticalAlignment="Center"
                              FontSize="13"
-                             KeyDown="OmniboxTextBox_KeyDown" />
+                             KeyDown="OmniboxTextBox_KeyDown"
+                             TextChanged="OmniboxTextBox_TextChanged"
+                             GotFocus="OmniboxTextBox_GotFocus"
+                             LostFocus="OmniboxTextBox_LostFocus" />
 
                     <!-- Compact Icon-Only Auto-Detected RSS Subscribe Pill -->
                     <Button x:Name="DetectedRssButton"
@@ -325,6 +333,9 @@
                             <MenuFlyoutItem x:Name="SleepInactiveNowMenuItem" Text="Sleep Inactive Tabs Now" Click="SleepInactiveNowMenuItem_Click" />
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem x:Name="ToggleStudioFloatMenuItem" Text="Float Studio Pane" Click="ToggleStudioFloatMenuItem_Click" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem x:Name="HistoryMenuItem" Text="History (Ctrl+H)" Click="OpenHistory_Click" />
+                            <MenuFlyoutItem x:Name="ReopenClosedTabMenuItem" Text="Reopen Closed Tab (Ctrl+Shift+T)" Click="ReopenClosedTab_Click" />
                         </MenuFlyout>
                     </Button.Flyout>
                 </Button>
@@ -774,6 +785,7 @@
                                 <Button x:Name="VaultScopeUnfiledBtn" Content="Unfiled" Click="VaultScopeUnfiled_Click" CornerRadius="11" Padding="9,3" FontSize="11" />
                                 <Button x:Name="VaultNewFolderBtn" Content="+ Folder" Click="VaultNewFolder_Click" CornerRadius="11" Padding="9,3" FontSize="11" />
                                 <Button x:Name="VaultSelectModeBtn" Content="Select" Click="VaultToggleSelectMode_Click" CornerRadius="11" Padding="9,3" FontSize="11" />
+                                <Button x:Name="VaultTrashBtn" Content="Trash" Click="VaultTrash_Click" CornerRadius="11" Padding="9,3" FontSize="11" />
                             </StackPanel>
                         </ScrollViewer>
 
@@ -814,6 +826,28 @@
                 </Grid>
             </Grid>
         </Grid>
+
+        <!-- Omnibox Autocomplete Overlay -->
+        <Border x:Name="OmniboxSuggestionsCard"
+                Grid.Row="3"
+                Visibility="Collapsed"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Margin="0,6,0,0"
+                Width="560"
+                MaxWidth="680"
+                MaxHeight="340"
+                CornerRadius="14"
+                Background="#F50B1222"
+                BorderBrush="#4400E5FF"
+                BorderThickness="1"
+                Padding="6"
+                Canvas.ZIndex="850"
+                Translation="0,0,28">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="OmniboxSuggestionsPanel" Spacing="4" />
+            </ScrollViewer>
+        </Border>
 
         <!-- OAuth Popup Modal Overlay (`NewWindowRequested`) -->
         <Grid x:Name="OAuthPopupOverlay" Grid.RowSpan="4" Visibility="Collapsed" Background="#B3000000" Canvas.ZIndex="900">
