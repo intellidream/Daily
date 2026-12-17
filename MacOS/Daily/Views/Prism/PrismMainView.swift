@@ -21,6 +21,7 @@ public struct PrismMainView: View {
     @State private var isSideStudioVisible: Bool = false
     @State private var studioFloatOverride: Bool? = nil
     @State private var activeStudioTab: PrismStudioTab = .copilot
+    @State private var isRetractableVerticalDrawerOpen: Bool = false
 
     @State private var isRegionCropMode: Bool = false
     @State private var cropDragStart: CGPoint? = nil
@@ -63,10 +64,23 @@ public struct PrismMainView: View {
             let defaultFloating = isHalfPaneMode || containerWidth < 800
             let isFloatingStudio = canToggleFloatingMode ? (studioFloatOverride ?? defaultFloating) : true
 
-            VStack(spacing: 0) {
-                topNavigationChrome(containerWidth: containerWidth, isSpaciousBar: isSpaciousBar)
+            let useVerticalTabs = settingsService.settings.prismVerticalTabsEnabled
+            let canPinVerticalTabs = containerWidth >= 820
+            let isFixedVerticalTabs = useVerticalTabs && canPinVerticalTabs && settingsService.settings.prismVerticalTabsPinned
+            let isFloatingVerticalTabs = useVerticalTabs && !isFixedVerticalTabs
 
-                tabStripBar
+            VStack(spacing: 0) {
+                topNavigationChrome(
+                    containerWidth: containerWidth,
+                    isSpaciousBar: isSpaciousBar,
+                    useVerticalTabs: useVerticalTabs,
+                    isFixedVerticalTabs: isFixedVerticalTabs,
+                    isFloatingVerticalTabs: isFloatingVerticalTabs
+                )
+
+                if !useVerticalTabs {
+                    tabStripBar
+                }
 
                 if engine.isLoading {
                     ProgressView(value: max(0.08, min(1.0, engine.estimatedProgress)))
@@ -79,9 +93,20 @@ public struct PrismMainView: View {
                         .frame(height: 1)
                 }
 
-                // Main Split Canvas: Live Web + Docked or Floating Studio without tearing down WebView
-                ZStack(alignment: .trailing) {
+                // Main Split Canvas: [Fixed Vertical Tabs] + Live Web + [Docked Studio] with Floating Overlays
+                ZStack {
                     HStack(spacing: 0) {
+                        if isFixedVerticalTabs {
+                            verticalTabsSidebar(isFloating: false, canPin: canPinVerticalTabs)
+                                .frame(width: 226)
+                                .frame(maxHeight: .infinity)
+                                .transition(.move(edge: .leading).combined(with: .opacity))
+
+                            Rectangle()
+                                .fill(Color.white.opacity(0.10))
+                                .frame(width: 1)
+                        }
+
                         ZStack {
                             mainWebOrStartCanvas
                         }
@@ -116,45 +141,81 @@ public struct PrismMainView: View {
                         }
                     }
 
-                    if isSideStudioVisible && isFloatingStudio {
-                        Color.black.opacity(0.28)
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
-                                    isSideStudioVisible = false
-                                }
-                            }
-                            .transition(.opacity)
+                    // Retractable Floating Left Vertical Tabs Overlay
+                    if isFloatingVerticalTabs && isRetractableVerticalDrawerOpen {
+                        HStack(spacing: 0) {
+                            verticalTabsSidebar(isFloating: true, canPin: canPinVerticalTabs)
+                                .frame(width: min(264, max(210, containerWidth - 40)))
+                                .frame(maxHeight: .infinity)
+                                .background(Color(hex: "#090F1E").opacity(0.97), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
+                                )
+                                .shadow(color: Color.black.opacity(0.55), radius: 22, x: 4, y: 6)
+                                .padding(10)
 
-                        PrismSideStudioPane(
-                            activeStudioTab: $activeStudioTab,
-                            engine: engine,
-                            onOpenUrlInPrism: { url, title in
-                                prismStore.requestOpenInPrism(url: url, title: title)
-                            },
-                            onClosePane: {
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
-                                    isSideStudioVisible = false
+                            Spacer(minLength: 0)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(
+                            Color.black.opacity(0.28)
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                                        isRetractableVerticalDrawerOpen = false
+                                    }
                                 }
-                            },
-                            canToggleFloatingMode: canToggleFloatingMode,
-                            isFloatingMode: true,
-                            onToggleFloatingMode: {
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
-                                    studioFloatOverride = false
+                        )
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                    }
+
+                    // Floating Right Studio Overlay
+                    if isSideStudioVisible && isFloatingStudio {
+                        HStack(spacing: 0) {
+                            Spacer(minLength: 0)
+
+                            PrismSideStudioPane(
+                                activeStudioTab: $activeStudioTab,
+                                engine: engine,
+                                onOpenUrlInPrism: { url, title in
+                                    prismStore.requestOpenInPrism(url: url, title: title)
+                                },
+                                onClosePane: {
+                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
+                                        isSideStudioVisible = false
+                                    }
+                                },
+                                canToggleFloatingMode: canToggleFloatingMode,
+                                isFloatingMode: true,
+                                onToggleFloatingMode: {
+                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
+                                        studioFloatOverride = false
+                                    }
                                 }
-                            }
+                            )
+                            .frame(width: min(370, max(290, containerWidth - 24)))
+                            .frame(maxHeight: .infinity)
+                            .background(Color(hex: "#090F1E").opacity(0.96), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
+                            )
+                            .shadow(color: Color.black.opacity(0.55), radius: 22, x: -4, y: 6)
+                            .padding(10)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(
+                            Color.black.opacity(0.28)
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                                        isSideStudioVisible = false
+                                    }
+                                }
                         )
-                        .frame(width: min(370, max(290, containerWidth - 24)))
-                        .frame(maxHeight: .infinity)
-                        .background(Color(hex: "#090F1E").opacity(0.96), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
-                        )
-                        .shadow(color: Color.black.opacity(0.55), radius: 22, x: -4, y: 6)
-                        .padding(10)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
                 }
@@ -202,6 +263,9 @@ public struct PrismMainView: View {
         }
         .onChange(of: isFullResearchModeExternal) { _, _ in
             studioFloatOverride = nil
+        }
+        .onChange(of: settingsService.settings.prismTabSleepMinutes) { _, _ in
+            engine.enforceTabSleepPolicy()
         }
         .sheet(isPresented: Binding(
             get: { engine.oauthPopupWebView != nil },
@@ -308,7 +372,13 @@ public struct PrismMainView: View {
 
     // MARK: - Top Navigation Chrome & Smart Omnibox
 
-    private func topNavigationChrome(containerWidth: CGFloat, isSpaciousBar: Bool) -> some View {
+    private func topNavigationChrome(
+        containerWidth: CGFloat,
+        isSpaciousBar: Bool,
+        useVerticalTabs: Bool,
+        isFixedVerticalTabs: Bool,
+        isFloatingVerticalTabs: Bool
+    ) -> some View {
         HStack(spacing: 6) {
             if isInPopOutWindow {
                 Spacer().frame(width: 76) // Clearance for macOS traffic lights in pop-out window
@@ -324,6 +394,46 @@ public struct PrismMainView: View {
                 .buttonStyle(.plain)
                 .help("Back to Workspace")
             }
+
+            // Vertical Tabs Sidebar Toggle / Retractable Drawer Trigger
+            Button {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                    if !useVerticalTabs {
+                        settingsService.update { $0.prismVerticalTabsEnabled = true }
+                        isRetractableVerticalDrawerOpen = true
+                    } else if isFloatingVerticalTabs {
+                        isRetractableVerticalDrawerOpen.toggle()
+                    } else {
+                        settingsService.update { $0.prismVerticalTabsPinned = false }
+                        isRetractableVerticalDrawerOpen = false
+                    }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "sidebar.left")
+                        .font(.system(size: 12, weight: .semibold))
+                    if isFloatingVerticalTabs && !isRetractableVerticalDrawerOpen {
+                        Text("\(prismStore.tabs.count)")
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .lineLimit(1)
+                    }
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                .foregroundColor(useVerticalTabs ? ThemeColors.accentCyan : .white.opacity(0.85))
+                .padding(.horizontal, (isFloatingVerticalTabs && !isRetractableVerticalDrawerOpen) ? 8 : 0)
+                .frame(minWidth: 28, minHeight: 28)
+                .frame(height: 28)
+                .background(
+                    (useVerticalTabs ? ThemeColors.accentCyan.opacity(0.16) : Color.white.opacity(0.07)),
+                    in: Capsule()
+                )
+            }
+            .buttonStyle(.plain)
+            .help(
+                !useVerticalTabs
+                ? "Switch to Vertical Tabs Sidebar"
+                : (isFloatingVerticalTabs ? "Toggle Vertical Tabs Drawer (\(prismStore.tabs.count) tabs)" : "Retract Fixed Vertical Tabs Sidebar")
+            )
 
             // Back / (Optional Forward) / Reload Controls
             HStack(spacing: 4) {
@@ -478,17 +588,72 @@ public struct PrismMainView: View {
                     }
                 }
 
-                if isSpaciousBar {
-                    if !engine.currentURLString.isEmpty {
-                        chromeIconButton(
-                            icon: "arrow.up.forward.app",
-                            help: "Open in Default System Browser"
-                        ) {
-                            engine.openInSystemBrowser()
+                if isSpaciousBar && !engine.currentURLString.isEmpty {
+                    chromeIconButton(
+                        icon: "arrow.up.forward.app",
+                        help: "Open in Default System Browser"
+                    ) {
+                        engine.openInSystemBrowser()
+                    }
+                }
+
+                Menu {
+                    Button {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                            let next = !settingsService.settings.prismVerticalTabsEnabled
+                            settingsService.update { $0.prismVerticalTabsEnabled = next }
+                            if next {
+                                isRetractableVerticalDrawerOpen = true
+                            }
+                        }
+                    } label: {
+                        Label(
+                            useVerticalTabs ? "Use Horizontal Tab Bar" : "Use Vertical Tabs Sidebar",
+                            systemImage: useVerticalTabs ? "rectangle.topthird.inset.filled" : "sidebar.left"
+                        )
+                    }
+
+                    if useVerticalTabs && containerWidth >= 820 {
+                        Button {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                                let nextPinned = !settingsService.settings.prismVerticalTabsPinned
+                                settingsService.update { $0.prismVerticalTabsPinned = nextPinned }
+                                isRetractableVerticalDrawerOpen = !nextPinned
+                            }
+                        } label: {
+                            Label(
+                                settingsService.settings.prismVerticalTabsPinned ? "Float / Retract Sidebar" : "Pin Left Sidebar Fixed",
+                                systemImage: settingsService.settings.prismVerticalTabsPinned ? "pin.slash" : "pin"
+                            )
                         }
                     }
-                } else {
-                    Menu {
+
+                    Menu("Auto-Sleep Inactive Tabs (\(PrismTabState.shortSleepLabel(for: settingsService.settings.prismTabSleepMinutes)))") {
+                        ForEach(PrismTabState.supportedSleepMinutes, id: \.self) { mins in
+                            Button {
+                                settingsService.update { $0.prismTabSleepMinutes = mins }
+                                engine.enforceTabSleepPolicy()
+                            } label: {
+                                HStack {
+                                    Text(PrismTabState.sleepTimeoutLabel(for: mins))
+                                    if settingsService.settings.prismTabSleepMinutes == mins {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Button {
+                        engine.sleepAllInactiveTabs()
+                    } label: {
+                        Label("Sleep Inactive Tabs Now (\(max(0, engine.liveWebViewCount - 1)) live)", systemImage: "moon.zzz")
+                    }
+                    .disabled(engine.liveWebViewCount <= 1)
+
+                    if !isSpaciousBar {
+                        Divider()
+
                         if engine.canGoForward {
                             Button {
                                 engine.goForward()
@@ -575,18 +740,18 @@ public struct PrismMainView: View {
                                 }
                             }
                         }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 12.5, weight: .bold))
-                            .foregroundColor(.white.opacity(0.88))
-                            .frame(width: 28, height: 28)
-                            .background(Color.white.opacity(0.08), in: Circle())
                     }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .help("Page Tools & Settings")
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 12.5, weight: .bold))
+                        .foregroundColor(.white.opacity(0.88))
+                        .frame(width: 28, height: 28)
+                        .background(Color.white.opacity(0.08), in: Circle())
                 }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Tabs, Sleep & Page Tools")
             }
         }
         .padding(.top, isInPopOutWindow ? 6 : 8)
@@ -732,136 +897,463 @@ public struct PrismMainView: View {
         .help(help)
     }
 
-    // MARK: - Hibernating Tab Strip
+    // MARK: - Horizontal Tab Strip (with Mouse Nav + Sleep Badges) & Vertical Tabs Sidebar
+
+    private var activeTabIndex: Int? {
+        guard let activeId = prismStore.activeTabId else { return nil }
+        return prismStore.tabs.firstIndex(where: { $0.id == activeId })
+    }
 
     private var tabStripBar: some View {
-        HStack(spacing: 6) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(prismStore.tabs) { tab in
-                        let isActive = (prismStore.activeTabId == tab.id)
-                        HStack(spacing: 6) {
-                            Button {
-                                prismStore.selectTab(tab.id)
-                            } label: {
-                                HStack(spacing: 5) {
-                                    Image(systemName: tab.isPrivate ? "eyeglasses" : (tab.isStartPage ? "sparkles" : "globe"))
-                                        .font(.system(size: 10.5, weight: .semibold))
-                                        .foregroundColor(tab.isPrivate ? Color(hex: "#A855F7") : (isActive ? ThemeColors.accentCyan : ThemeColors.fgMutedDark))
+        ScrollViewReader { proxy in
+            HStack(spacing: 6) {
+                if prismStore.tabs.count > 1 {
+                    let canPrev = (activeTabIndex ?? 0) > 0
+                    Button {
+                        prismStore.selectPreviousTab()
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundColor(canPrev ? .white.opacity(0.85) : .white.opacity(0.24))
+                            .frame(width: 22, height: 24)
+                            .background(Color.white.opacity(0.07), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canPrev)
+                    .help("Previous Tab")
+                }
 
-                                    Text(tab.title.isEmpty ? "Tab" : tab.title)
-                                        .font(.system(size: 11.5, weight: isActive ? .semibold : .medium))
-                                        .foregroundColor(isActive ? .white : .white.opacity(0.68))
-                                        .lineLimit(1)
-                                        .frame(maxWidth: 140, alignment: .leading)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(prismStore.tabs) { tab in
+                            let isActive = (prismStore.activeTabId == tab.id)
+                            HStack(spacing: 6) {
+                                Button {
+                                    prismStore.selectTab(tab.id)
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: tab.isPrivate ? "eyeglasses" : (tab.isStartPage ? "sparkles" : "globe"))
+                                            .font(.system(size: 10.5, weight: .semibold))
+                                            .foregroundColor(tab.isPrivate ? Color(hex: "#A855F7") : (isActive ? ThemeColors.accentCyan : ThemeColors.fgMutedDark))
 
-                                    if tab.isHibernated && !tab.isStartPage {
-                                        Circle()
-                                            .fill(Color.white.opacity(0.28))
-                                            .frame(width: 5, height: 5)
-                                            .help("Hibernated in background (0% CPU)")
+                                        Text(tab.title.isEmpty ? "Tab" : tab.title)
+                                            .font(.system(size: 11.5, weight: isActive ? .semibold : .medium))
+                                            .foregroundColor(isActive ? .white : (tab.isHibernated ? .white.opacity(0.52) : .white.opacity(0.75)))
+                                            .lineLimit(1)
+                                            .frame(maxWidth: 140, alignment: .leading)
+
+                                        if tab.isHibernated && !tab.isStartPage {
+                                            Image(systemName: "moon.zzz")
+                                                .font(.system(size: 9.5, weight: .semibold))
+                                                .foregroundColor(.white.opacity(0.45))
+                                                .help("Sleeping in background (0% RAM) — click to wake")
+                                        }
                                     }
                                 }
-                            }
-                            .buttonStyle(.plain)
-
-                            if prismStore.tabs.count > 1 {
-                                Button {
-                                    prismStore.closeTab(tab.id)
-                                } label: {
-                                    Image(systemName: "xmark")
-                                        .font(.system(size: 9, weight: .bold))
-                                        .foregroundColor(.white.opacity(0.5))
-                                }
                                 .buttonStyle(.plain)
+
+                                if prismStore.tabs.count > 1 {
+                                    Button {
+                                        prismStore.closeTab(tab.id)
+                                    } label: {
+                                        Image(systemName: "xmark")
+                                            .font(.system(size: 9, weight: .bold))
+                                            .foregroundColor(.white.opacity(0.5))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .id(tab.id)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .background(
+                                isActive
+                                ? ThemeColors.accentBlue.opacity(0.24)
+                                : Color.white.opacity(0.05),
+                                in: Capsule()
+                            )
+                            .overlay(
+                                Capsule().strokeBorder(
+                                    isActive ? ThemeColors.accentCyan.opacity(0.45) : Color.white.opacity(0.08),
+                                    lineWidth: 1
+                                )
+                            )
+                            .contextMenu {
+                                tabContextMenuItems(for: tab, isActive: isActive)
                             }
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .background(
-                            isActive
-                            ? ThemeColors.accentBlue.opacity(0.24)
-                            : Color.white.opacity(0.05),
-                            in: Capsule()
-                        )
-                        .overlay(
-                            Capsule().strokeBorder(
-                                isActive ? ThemeColors.accentCyan.opacity(0.45) : Color.white.opacity(0.08),
-                                lineWidth: 1
+                    }
+                    .padding(.vertical, 2)
+                }
+                .onAppear {
+                    if let activeId = prismStore.activeTabId {
+                        proxy.scrollTo(activeId, anchor: .center)
+                    }
+                }
+                .onChange(of: prismStore.activeTabId) { _, newId in
+                    if let newId = newId {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            proxy.scrollTo(newId, anchor: .center)
+                        }
+                    }
+                }
+
+                if prismStore.tabs.count > 1 {
+                    let canNext = ((activeTabIndex ?? 0) + 1) < prismStore.tabs.count
+                    Button {
+                        prismStore.selectNextTab()
+                    } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundColor(canNext ? .white.opacity(0.85) : .white.opacity(0.24))
+                            .frame(width: 22, height: 24)
+                            .background(Color.white.opacity(0.07), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canNext)
+                    .help("Next Tab")
+                }
+
+                Button {
+                    prismStore.openNewTab()
+                    omniboxText = ""
+                    isOmniboxFocused = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(.white.opacity(0.85))
+                        .frame(width: 24, height: 24)
+                        .background(Color.white.opacity(0.08), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help("New Tab")
+
+                Button {
+                    prismStore.openNewTab(isPrivate: true)
+                    omniboxText = ""
+                    isOmniboxFocused = true
+                } label: {
+                    Image(systemName: "eyeglasses")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(Color(hex: "#A855F7"))
+                        .frame(width: 24, height: 24)
+                        .background(Color(hex: "#A855F7").opacity(0.15), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help("New Ephemeral Private Tab (Zero Cache/History)")
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 6)
+        }
+    }
+
+    @ViewBuilder
+    private func tabContextMenuItems(for tab: PrismTabState, isActive: Bool) -> some View {
+        Button {
+            prismStore.duplicateTab(tab.id)
+        } label: {
+            Label("Duplicate Tab", systemImage: "plus.square.on.square")
+        }
+
+        Button {
+            prismStore.openNewTab()
+            omniboxText = ""
+            isOmniboxFocused = true
+        } label: {
+            Label("New Tab", systemImage: "plus")
+        }
+
+        Button {
+            prismStore.openNewTab(isPrivate: true)
+            omniboxText = ""
+            isOmniboxFocused = true
+        } label: {
+            Label("New Private Tab", systemImage: "eyeglasses")
+        }
+
+        if !isActive && !tab.isHibernated && !tab.isStartPage {
+            Button {
+                engine.sleepTab(tab.id)
+                engine.showToast("Tab put to sleep")
+            } label: {
+                Label("Put Tab to Sleep", systemImage: "moon.zzz")
+            }
+        }
+
+        Divider()
+
+        if prismStore.tabs.count > 1 {
+            Button(role: .destructive) {
+                prismStore.closeTab(tab.id)
+            } label: {
+                Label("Close Tab", systemImage: "xmark")
+            }
+
+            Button(role: .destructive) {
+                prismStore.closeOtherTabs(except: tab.id)
+            } label: {
+                Label("Close Other Tabs", systemImage: "xmark.circle")
+            }
+        }
+    }
+
+    private func verticalTabsSidebar(isFloating: Bool, canPin: Bool) -> some View {
+        VStack(spacing: 0) {
+            // Sidebar Header
+            HStack(spacing: 6) {
+                Text("Tabs (\(prismStore.tabs.count))")
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+
+                Text("\(engine.liveWebViewCount) live")
+                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                    .foregroundColor(ThemeColors.accentCyan)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(ThemeColors.accentCyan.opacity(0.14), in: Capsule())
+                    .fixedSize()
+
+                Spacer(minLength: 4)
+
+                if canPin {
+                    Button {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                            let nextPinned = !settingsService.settings.prismVerticalTabsPinned
+                            settingsService.update { $0.prismVerticalTabsPinned = nextPinned }
+                            isRetractableVerticalDrawerOpen = !nextPinned
+                        }
+                    } label: {
+                        Image(systemName: isFloating ? "pin" : "pin.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(isFloating ? .white.opacity(0.75) : ThemeColors.accentCyan)
+                            .frame(width: 24, height: 24)
+                            .background(Color.white.opacity(0.08), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(isFloating ? "Pin Fixed Left Sidebar" : "Switch to Retractable Floating Sidebar")
+                }
+
+                Button {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                        settingsService.update { $0.prismVerticalTabsEnabled = false }
+                        isRetractableVerticalDrawerOpen = false
+                    }
+                } label: {
+                    Image(systemName: "rectangle.topthird.inset.filled")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.75))
+                        .frame(width: 24, height: 24)
+                        .background(Color.white.opacity(0.08), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Switch Back to Horizontal Tab Strip")
+
+                if isFloating {
+                    Button {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                            isRetractableVerticalDrawerOpen = false
+                        }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundColor(.white.opacity(0.8))
+                            .frame(width: 24, height: 24)
+                            .background(Color.white.opacity(0.08), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Retract Sidebar")
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
+
+            Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+
+            // Scrollable Vertical Tabs List
+            ScrollViewReader { proxy in
+                ScrollView(.vertical, showsIndicators: false) {
+                    LazyVStack(spacing: 4) {
+                        ForEach(prismStore.tabs) { tab in
+                            let isActive = (prismStore.activeTabId == tab.id)
+                            HStack(spacing: 8) {
+                                Button {
+                                    prismStore.selectTab(tab.id)
+                                    if isFloating {
+                                        withAnimation(.spring(response: 0.26, dampingFraction: 0.85)) {
+                                            isRetractableVerticalDrawerOpen = false
+                                        }
+                                    }
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: tab.isPrivate ? "eyeglasses" : (tab.isStartPage ? "sparkles" : "globe"))
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .foregroundColor(tab.isPrivate ? Color(hex: "#A855F7") : (isActive ? ThemeColors.accentCyan : ThemeColors.fgMutedDark))
+                                            .frame(width: 18)
+
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(tab.title.isEmpty ? "Tab" : tab.title)
+                                                .font(.system(size: 11.5, weight: isActive ? .semibold : .medium))
+                                                .foregroundColor(isActive ? .white : (tab.isHibernated ? .white.opacity(0.55) : .white.opacity(0.84)))
+                                                .lineLimit(1)
+
+                                            if !tab.domain.isEmpty {
+                                                Text(tab.domain)
+                                                    .font(.system(size: 9.5))
+                                                    .foregroundColor(.white.opacity(0.42))
+                                                    .lineLimit(1)
+                                            }
+                                        }
+
+                                        Spacer(minLength: 4)
+
+                                        if tab.isHibernated && !tab.isStartPage {
+                                            Image(systemName: "moon.zzz")
+                                                .font(.system(size: 10, weight: .semibold))
+                                                .foregroundColor(.white.opacity(0.42))
+                                                .help("Sleeping (0% RAM)")
+                                        }
+                                    }
+                                }
+                                .buttonStyle(.plain)
+
+                                if prismStore.tabs.count > 1 {
+                                    Button {
+                                        prismStore.closeTab(tab.id)
+                                    } label: {
+                                        Image(systemName: "xmark")
+                                            .font(.system(size: 9, weight: .bold))
+                                            .foregroundColor(.white.opacity(0.45))
+                                            .frame(width: 18, height: 18)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .id(tab.id)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 7)
+                            .background(
+                                isActive
+                                ? ThemeColors.accentBlue.opacity(0.26)
+                                : Color.white.opacity(0.04),
+                                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                             )
-                        )
-                        .contextMenu {
-                            Button {
-                                prismStore.duplicateTab(tab.id)
-                            } label: {
-                                Label("Duplicate Tab", systemImage: "plus.square.on.square")
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .strokeBorder(isActive ? ThemeColors.accentCyan.opacity(0.45) : Color.white.opacity(0.06), lineWidth: 1)
+                            )
+                            .contextMenu {
+                                tabContextMenuItems(for: tab, isActive: isActive)
                             }
-
-                            Button {
-                                prismStore.openNewTab()
-                            } label: {
-                                Label("New Tab", systemImage: "plus")
-                            }
-
-                            Button {
-                                prismStore.openNewTab(isPrivate: true)
-                            } label: {
-                                Label("New Private Tab", systemImage: "eyeglasses")
-                            }
-
-                            Divider()
-
-                            if prismStore.tabs.count > 1 {
-                                Button(role: .destructive) {
-                                    prismStore.closeTab(tab.id)
-                                } label: {
-                                    Label("Close Tab", systemImage: "xmark")
-                                }
-
-                                Button(role: .destructive) {
-                                    prismStore.closeOtherTabs(except: tab.id)
-                                } label: {
-                                    Label("Close Other Tabs", systemImage: "xmark.circle")
-                                }
-                            }
+                        }
+                    }
+                    .padding(8)
+                }
+                .onAppear {
+                    if let activeId = prismStore.activeTabId {
+                        proxy.scrollTo(activeId, anchor: .center)
+                    }
+                }
+                .onChange(of: prismStore.activeTabId) { _, newId in
+                    if let newId = newId {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            proxy.scrollTo(newId, anchor: .center)
                         }
                     }
                 }
             }
 
-            Button {
-                prismStore.openNewTab()
-                omniboxText = ""
-                isOmniboxFocused = true
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(.white.opacity(0.85))
-                    .frame(width: 24, height: 24)
-                    .background(Color.white.opacity(0.08), in: Circle())
-            }
-            .buttonStyle(.plain)
-            .help("New Tab")
+            Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
 
-            Button {
-                prismStore.openNewTab(isPrivate: true)
-                omniboxText = ""
-                isOmniboxFocused = true
-            } label: {
-                Image(systemName: "eyeglasses")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(Color(hex: "#A855F7"))
-                    .frame(width: 24, height: 24)
-                    .background(Color(hex: "#A855F7").opacity(0.15), in: Circle())
-            }
-            .buttonStyle(.plain)
-            .help("New Ephemeral Private Tab (Zero Cache/History)")
+            // Sidebar Footer: New Tab, Private Tab & Configurable Sleep Timeout
+            HStack(spacing: 6) {
+                Button {
+                    prismStore.openNewTab()
+                    omniboxText = ""
+                    isOmniboxFocused = true
+                    if isFloating {
+                        isRetractableVerticalDrawerOpen = false
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("New Tab")
+                            .font(.system(size: 11, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
+                    .background(ThemeColors.accentCyan, in: Capsule())
+                }
+                .buttonStyle(.plain)
 
-            Spacer(minLength: 0)
+                Button {
+                    prismStore.openNewTab(isPrivate: true)
+                    omniboxText = ""
+                    isOmniboxFocused = true
+                    if isFloating {
+                        isRetractableVerticalDrawerOpen = false
+                    }
+                } label: {
+                    Image(systemName: "eyeglasses")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(Color(hex: "#A855F7"))
+                        .frame(width: 26, height: 26)
+                        .background(Color(hex: "#A855F7").opacity(0.16), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help("New Private Tab")
+
+                Spacer(minLength: 2)
+
+                Menu {
+                    ForEach(PrismTabState.supportedSleepMinutes, id: \.self) { mins in
+                        Button {
+                            settingsService.update { $0.prismTabSleepMinutes = mins }
+                            engine.enforceTabSleepPolicy()
+                        } label: {
+                            HStack {
+                                Text("Sleep: \(PrismTabState.sleepTimeoutLabel(for: mins))")
+                                if settingsService.settings.prismTabSleepMinutes == mins {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                    }
+
+                    Divider()
+
+                    Button {
+                        engine.sleepAllInactiveTabs()
+                    } label: {
+                        Label("Sleep Inactive Now", systemImage: "moon.zzz")
+                    }
+                    .disabled(engine.liveWebViewCount <= 1)
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "moon.zzz")
+                            .font(.system(size: 10.5, weight: .semibold))
+                        Text(PrismTabState.shortSleepLabel(for: settingsService.settings.prismTabSleepMinutes))
+                            .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                            .lineLimit(1)
+                    }
+                    .fixedSize()
+                    .foregroundColor(.white.opacity(0.82))
+                    .padding(.horizontal, 7)
+                    .frame(height: 26)
+                    .background(Color.white.opacity(0.08), in: Capsule())
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Configure Tab Auto-Sleep Timeout")
+            }
+            .padding(8)
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 6)
+        .background(Color(hex: "#060B16").opacity(isFloating ? 0.0 : 0.72))
     }
 
     // MARK: - Start Page vs Live WebView + FloatingOverlays

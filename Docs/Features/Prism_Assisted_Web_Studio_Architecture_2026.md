@@ -173,3 +173,29 @@
   - Moved the manual Supabase refresh (`arrow.clockwise`) button out of `headerSwitcher` into the `vaultBody` search row so tapping `Vault` causes zero header width shift.
   - Wrapped `studioTabButton` in `ViewThatFits(in: .horizontal)` (`macOS` & `iOS`) and `maxLines = 1, softWrap = false` (`Android`) with strict fixed heights (`28pt`/`30pt`/`30dp`) so `Vault` + clip count badge never wraps onto 2 lines.
   - Converted macOS `vaultBody` type filters (`All`, `Links`, `Quotes`, `Images`, `AI Notes`) into an adaptive `LazyVGrid` so Mac mouse users can select every filter without horizontal scrolling.
+
+---
+
+## 9. Non-Evicting Tabs, Horizontal Mouse Navigation, Vertical Tabs Sidebar, Configurable Sleep & WinUI Parity
+
+### A. Non-Disappearing Tabs (`maxOpenTabs = 50`)
+- Raised `maxOpenTabs` / `MAX_OPEN_TABS` / `MaxOpenTabs` from `8` to `50` across `DailyCore`, `Android`, and `Windows (WinUI 3)`. Opening additional tabs no longer silently deletes earlier research tabs.
+- Added `selectPreviousTab()` / `selectNextTab()` across `PrismStore`, `PrismRepository`, and `PrismService`.
+
+### B. Horizontal Mouse Navigation & Auto-Scroll (`macOS`, `iOS Wide`, `Android Wide`, `WinUI 3`)
+- Wrapped horizontal tab strips in `ScrollViewReader` (Apple), `LazyRow` with `rememberLazyListState()` (Android), and named `TabScrollViewer` with `StartBringIntoView()` (WinUI 3) so the active tab automatically stays centered/visible.
+- Added `<` (`Previous Tab`) and `>` (`Next Tab`) chevron buttons flanking horizontal tab bars so desktop mouse users can step and scroll cleanly across many open tabs without touch swipe.
+
+### C. Vertical Left Tabs Sidebar (Fixed Docked OR Retractable Floating Overlay)
+- Added `prismVerticalTabsEnabled` (default `false`) and `prismVerticalTabsPinned` (default `true`) to `AppSettings` (`DailyCore`, `Android`, `WinUI`).
+- Added a 1-tap `sidebar.left` / `ViewSidebar` / `&#xE8A0;` toggle button in the top bar; enabling Vertical Tabs hides the horizontal tab strip to reclaim vertical viewport height.
+- **Invariant Layout Tree**: Both Fixed Docked (`>= 820pt` Apple / `>= 780.dp` Android / `>= 920px` WinUI when pinned) and Retractable Floating Overlay (narrower panes or unpinned) live inside the same parent `ZStack`/`Box`/`Grid` as the live `WKWebView`/`WebView`/`WebView2` pool and Studio pane, guaranteeing zero WebView teardown or reload when switching modes.
+
+### D. Configurable Smart Tab Memory & Sleep (`5m / 15m / 30m / 60m / Off`)
+- Stopped marking every inactive tab `isHibernated = true` unconditionally on tab switch. Live active/recent WebViews remain instant (`0 ms` swap, zero reload) up to a soft RAM ceiling (`8` live desktop / `5` live mobile), while `isHibernated` accurately tracks whether a tab's WebView has been unloaded from memory.
+- Added persisted `prismTabSleepMinutes` (default `15`; selectable presets: `5 min`, `15 min`, `30 min`, `60 min`, `Never / Off`) plus manual `"Put Tab to Sleep"` and `"Sleep Inactive Tabs Now"` actions.
+- Sleeping background WebViews unload gracefully (recording scroll position) and display a subtle moon sleeping indicator (`moon.zzz` / `DarkMode` / `&#xE708;`); desktop sweep checks run only while `liveWebViewCount > 1` (`0.0%` idle CPU otherwise), and iOS additionally responds to `UIApplication.didReceiveMemoryWarningNotification`.
+
+### E. Windows 11 (`WinUI 3`) Feature Parity
+- Upgraded `PrismDetailPage` from two shared `WebView2` controls to a pooled `Dictionary<string, WebView2>` inside `WebViewPoolGrid`, giving Windows instant zero-reload tab switching and configurable tab sleep.
+- Added right-click `"Open Link in New Prism Tab"` in `CoreWebView2.ContextMenuRequested`, per-tab right-click `MenuFlyout` (*Duplicate*, *Put to Sleep*, *Close*, *Close Other Tabs*), icon-only `DetectedRssButton` & `PrivateBadgePill`, Meta/Instagram/Threads/X/Microsoft OAuth popup detection & auto-reload on callback, and Floating/Docked Studio toggling.

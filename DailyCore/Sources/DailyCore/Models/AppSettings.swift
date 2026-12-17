@@ -55,6 +55,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var prismShieldEnabled: Bool = true
     public var prismShieldAllowlist: [String] = []
     public var prismClipboardDetectEnabled: Bool = true
+    public var prismTabSleepMinutes: Int = 15
+    public var prismVerticalTabsEnabled: Bool = false
+    public var prismVerticalTabsPinned: Bool = true
 
     // MARK: - Loreen Veil (Visual Privacy Shield for Tagdos & Notes)
     public var loreenVeilUnlocked: Bool = false
@@ -91,7 +94,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         case smartBriefingEnabled, smartBriefingAutoMorning, geminiApiKey
         case nasaApiKey, cosmosWeatherEndpoint, cosmosWeatherApiKey
         case cosmosNotifyIssPasses, cosmosNotifyAurora, cosmosNotifyPristineSky, macMenuBarShowNightSky
-        case prismSearchEngine, prismShieldEnabled, prismShieldAllowlist, prismClipboardDetectEnabled
+        case prismSearchEngine, prismShieldEnabled, prismShieldAllowlist, prismClipboardDetectEnabled, prismTabSleepMinutes, prismVerticalTabsEnabled, prismVerticalTabsPinned
         case loreenVeilUnlocked, loreenVeilEnabled, loreenVeilApplyToTagdos, loreenVeilApplyToNotes, loreenVeilApplyToWidgets, loreenVeilRequireBiometricsForPeek
         case dashboardWidgets
     }
@@ -133,6 +136,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.prismShieldEnabled = try c.decodeIfPresent(Bool.self, forKey: .prismShieldEnabled) ?? true
         self.prismShieldAllowlist = try c.decodeIfPresent([String].self, forKey: .prismShieldAllowlist) ?? []
         self.prismClipboardDetectEnabled = try c.decodeIfPresent(Bool.self, forKey: .prismClipboardDetectEnabled) ?? true
+        self.prismTabSleepMinutes = try c.decodeIfPresent(Int.self, forKey: .prismTabSleepMinutes) ?? 15
+        self.prismVerticalTabsEnabled = try c.decodeIfPresent(Bool.self, forKey: .prismVerticalTabsEnabled) ?? false
+        self.prismVerticalTabsPinned = try c.decodeIfPresent(Bool.self, forKey: .prismVerticalTabsPinned) ?? true
         self.loreenVeilUnlocked = try c.decodeIfPresent(Bool.self, forKey: .loreenVeilUnlocked) ?? false
         self.loreenVeilEnabled = try c.decodeIfPresent(Bool.self, forKey: .loreenVeilEnabled) ?? false
         self.loreenVeilApplyToTagdos = try c.decodeIfPresent(Bool.self, forKey: .loreenVeilApplyToTagdos) ?? true
@@ -191,6 +197,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
         try c.encode(prismShieldEnabled, forKey: .prismShieldEnabled)
         try c.encode(prismShieldAllowlist, forKey: .prismShieldAllowlist)
         try c.encode(prismClipboardDetectEnabled, forKey: .prismClipboardDetectEnabled)
+        try c.encode(prismTabSleepMinutes, forKey: .prismTabSleepMinutes)
+        try c.encode(prismVerticalTabsEnabled, forKey: .prismVerticalTabsEnabled)
+        try c.encode(prismVerticalTabsPinned, forKey: .prismVerticalTabsPinned)
         try c.encode(loreenVeilUnlocked, forKey: .loreenVeilUnlocked)
         try c.encode(loreenVeilEnabled, forKey: .loreenVeilEnabled)
         try c.encode(loreenVeilApplyToTagdos, forKey: .loreenVeilApplyToTagdos)

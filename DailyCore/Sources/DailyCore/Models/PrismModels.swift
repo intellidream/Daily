@@ -291,10 +291,25 @@ public struct PrismPinnedSite: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
-// MARK: - Local Hibernated Tab State (Single-Active WebView Engine)
+// MARK: - Local Tab & Smart Sleep State (Pooled WebView Engine)
 
 public struct PrismTabState: Identifiable, Codable, Equatable, Sendable {
-    public static let maxOpenTabs: Int = 8
+    public static let maxOpenTabs: Int = 50
+    public static let defaultMaxLiveWebViewsDesktop: Int = 8
+    public static let defaultMaxLiveWebViewsMobile: Int = 5
+    public static let supportedSleepMinutes: [Int] = [5, 15, 30, 60, 0]
+
+    public static func sleepTimeoutLabel(for minutes: Int) -> String {
+        switch minutes {
+        case ...0: return "Never (Off)"
+        case 60: return "1 hour"
+        default: return "\(minutes) min"
+        }
+    }
+
+    public static func shortSleepLabel(for minutes: Int) -> String {
+        minutes <= 0 ? "Off" : "\(minutes)m"
+    }
 
     public var id: UUID
     public var url: String

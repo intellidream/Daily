@@ -22,8 +22,13 @@ public interface IPrismService
 
     PrismTabState? GetActiveTab();
     void SelectTab(string tabId);
+    void SelectPreviousTab();
+    void SelectNextTab();
+    void MarkTabHibernated(string tabId, bool isHibernated);
     PrismTabState OpenNewTab(string url = "", string? title = null, bool isPrivate = false);
+    void DuplicateTab(string tabId);
     void CloseTab(string tabId);
+    void CloseOtherTabs(string exceptTabId);
     void UpdateActiveTabMetadata(
         string? url = null,
         string? title = null,

@@ -162,7 +162,17 @@ data class PrismTabState(
 ) {
     val isStartPage: Boolean get() = url.isBlank()
     companion object {
-        const val MAX_OPEN_TABS = 8
+        const val MAX_OPEN_TABS = 50
+        const val DEFAULT_MAX_LIVE_WEBVIEWS = 5
+        val SUPPORTED_SLEEP_MINUTES = listOf(5, 15, 30, 60, 0)
+
+        fun sleepTimeoutLabel(minutes: Int): String = when {
+            minutes <= 0 -> "Never (Off)"
+            minutes == 60 -> "1 hour"
+            else -> "$minutes min"
+        }
+
+        fun shortSleepLabel(minutes: Int): String = if (minutes <= 0) "Off" else "${minutes}m"
     }
 }
 

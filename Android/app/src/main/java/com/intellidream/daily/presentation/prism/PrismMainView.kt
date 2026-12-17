@@ -67,9 +67,12 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Crop
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.Image
@@ -87,6 +90,7 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.VerticalSplit
+import androidx.compose.material.icons.rounded.ViewSidebar
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -141,6 +145,16 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.mutableStateMapOf
+import com.intellidream.daily.model.PrismTabState
 import com.intellidream.daily.database.NewsRepository
 import com.intellidream.daily.database.PrismRepository
 import com.intellidream.daily.database.TagdosRepository
@@ -244,7 +258,40 @@ private data class AndroidSelectionState(
     val topYRatio: Float
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val ANDROID_OAUTH_HOSTS = listOf(
+    "accounts.google.",
+    "appleid.apple.com",
+    "github.com",
+    "login.microsoftonline.com",
+    "login.live.com",
+    "instagram.com",
+    "threads.net",
+    "threads.com",
+    "facebook.com",
+    "meta.com",
+    "auth0.com",
+    "x.com",
+    "twitter.com"
+)
+
+private fun isAndroidOAuthUrl(url: String?): Boolean {
+    if (url.isNullOrBlank()) return false
+    val lower = url.lowercase()
+    if (lower.contains("oauth") || lower.contains("/login") || lower.contains("signin")) return true
+    return ANDROID_OAUTH_HOSTS.any { lower.contains(it) }
+}
+
+private fun isAndroidOAuthCompletionUrl(url: String?): Boolean {
+    if (url.isNullOrBlank()) return false
+    val lower = url.lowercase()
+    return lower.contains("accounts.google.com/o/oauth2/approval") ||
+        lower.contains("facebook.com/dialog/close") ||
+        lower.contains("dialog/return/arbiter") ||
+        lower.contains("/oauth/callback") ||
+        lower.contains("close_window")
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun PrismMainView(
@@ -305,6 +352,7 @@ fun PrismMainView(
     var isWideSideStudioVisible by remember { mutableStateOf(isFullResearchModeExternal) }
     var studioFloatOverride by remember { mutableStateOf<Boolean?>(null) }
     var activeStudioPaneTab by remember { mutableIntStateOf(0) } // 0 = Co-Pilot, 1 = Vault
+    var isRetractableVerticalDrawerOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(isFullResearchModeExternal) {
         studioFloatOverride = null
@@ -326,8 +374,70 @@ fun PrismMainView(
         }
     }
 
-    // Single-Active WebView instance
-    val webViewHolder = remember { mutableStateOf<WebView?>(null) }
+    // Pooled Multi-Tab WebView Cache (Zero-Reload Instant Tab Switching + Configurable Tab Sleep)
+    val tabWebViews = remember { mutableStateMapOf<String, WebView>() }
+
+    fun currentActiveWebView(): WebView? = activeTabId?.let { tabWebViews[it] }
+
+    fun sleepTab(tabId: String) {
+        if (tabId == activeTabId) return
+        val wv = tabWebViews.remove(tabId)
+        if (wv != null) {
+            try {
+                wv.stopLoading()
+                (wv.parent as? ViewGroup)?.removeView(wv)
+                wv.destroy()
+            } catch (_: Exception) {}
+        }
+        prismRepository.markTabHibernated(tabId, true)
+    }
+
+    fun sleepAllInactiveTabs() {
+        val currentId = activeTabId
+        val inactiveIds = tabWebViews.keys.filter { it != currentId }.toList()
+        if (inactiveIds.isEmpty()) {
+            showToast("All inactive tabs are already sleeping")
+            return
+        }
+        inactiveIds.forEach { sleepTab(it) }
+        showToast("Put ${inactiveIds.size} inactive ${if (inactiveIds.size == 1) "tab" else "tabs"} to sleep")
+    }
+
+    fun enforceAndroidTabSleepPolicy() {
+        val currentId = activeTabId
+        val validIds = tabs.map { it.id }.toSet()
+        tabWebViews.keys.filter { it !in validIds }.toList().forEach { goneId ->
+            val wv = tabWebViews.remove(goneId)
+            try {
+                wv?.stopLoading()
+                (wv?.parent as? ViewGroup)?.removeView(wv)
+                wv?.destroy()
+            } catch (_: Exception) {}
+        }
+
+        val timeoutMinutes = settings.prismTabSleepMinutes
+        if (timeoutMinutes > 0) {
+            val cutoffMs = timeoutMinutes * 60_000L
+            val now = System.currentTimeMillis()
+            tabs.filter { it.id != currentId && tabWebViews.containsKey(it.id) }
+                .forEach { t ->
+                    if (now - t.lastAccessedEpochMs >= cutoffMs) {
+                        sleepTab(t.id)
+                    }
+                }
+        }
+
+        val maxLive = PrismTabState.DEFAULT_MAX_LIVE_WEBVIEWS
+        if (tabWebViews.size > maxLive) {
+            val sortedInactive = tabs
+                .filter { it.id != currentId && tabWebViews.containsKey(it.id) }
+                .sortedBy { it.lastAccessedEpochMs }
+            for (t in sortedInactive) {
+                if (tabWebViews.size <= maxLive) break
+                sleepTab(t.id)
+            }
+        }
+    }
 
     // Inspect clipboard on entry
     LaunchedEffect(Unit) {
@@ -343,31 +453,53 @@ fun PrismMainView(
             currentUrl = req
             omniboxInput = req
             isReaderMode = false
-            webViewHolder.value?.loadUrl(req)
+            currentActiveWebView()?.loadUrl(req)
         }
     }
 
-    // Sync active tab switches (hibernating previous tab & restoring target tab URL/scroll)
-    LaunchedEffect(activeTabId) {
+    // Sync active tab switches without tearing down or reloading live background tabs
+    LaunchedEffect(activeTabId, tabs.size) {
         val tab = prismRepository.activeTab() ?: return@LaunchedEffect
         selectionState = null
         isReaderMode = tab.isReaderMode
         detectedRssUrl = tab.detectedRssUrl
         detectedRssTitle = tab.detectedRssTitle
-        currentUrl = tab.url
-        omniboxInput = tab.url
-        pageTitle = tab.title
         isBottomOmniboxCollapsed = false
-        if (!tab.isStartPage && webViewHolder.value?.url != tab.url) {
-            webViewHolder.value?.loadUrl(tab.url)
+
+        val existingWv = tabWebViews[tab.id]
+        if (existingWv != null && !tab.isStartPage) {
+            prismRepository.markTabHibernated(tab.id, false)
+            currentUrl = existingWv.url?.takeIf { it != "about:blank" } ?: tab.url
+            omniboxInput = currentUrl
+            pageTitle = existingWv.title?.takeIf { it.isNotBlank() } ?: tab.title
+            canGoBack = existingWv.canGoBack()
+            canGoForward = existingWv.canGoForward()
+            isLoading = false
+        } else {
+            currentUrl = tab.url
+            omniboxInput = tab.url
+            pageTitle = tab.title
+            canGoBack = false
+            canGoForward = false
+            isLoading = false
         }
+        enforceAndroidTabSleepPolicy()
+    }
+
+    LaunchedEffect(settings.prismTabSleepMinutes) {
+        enforceAndroidTabSleepPolicy()
     }
 
     DisposableEffect(Unit) {
         onDispose {
             try {
                 CookieManager.getInstance().flush()
-                webViewHolder.value?.onPause()
+                tabWebViews.values.forEach { wv ->
+                    wv.stopLoading()
+                    (wv.parent as? ViewGroup)?.removeView(wv)
+                    wv.destroy()
+                }
+                tabWebViews.clear()
             } catch (_: Exception) {}
         }
     }
@@ -397,7 +529,7 @@ fun PrismMainView(
                 }
             }
         }
-        webViewHolder.value?.reload()
+        currentActiveWebView()?.reload()
         showToast(if (!isShieldActiveForDomain) "Prism Shield Enabled" else "Shield Paused for Domain")
     }
 
@@ -413,7 +545,7 @@ fun PrismMainView(
         currentUrl = resolved
         omniboxInput = resolved
         prismRepository.updateActiveTabMetadata(url = resolved, isReaderMode = false, detectedRssUrl = null, detectedRssTitle = null)
-        webViewHolder.value?.loadUrl(resolved)
+        currentActiveWebView()?.loadUrl(resolved)
     }
 
     fun toggleReaderMode() {
@@ -440,7 +572,7 @@ fun PrismMainView(
     }
 
     suspend fun extractDomContext(): Pair<String, String> {
-        val wv = webViewHolder.value ?: return "" to ""
+        val wv = currentActiveWebView() ?: return "" to ""
         return kotlinx.coroutines.suspendCancellableCoroutine { cont ->
             wv.evaluateJavascript("window.__prismExtractContext ? window.__prismExtractContext() : ''") { raw ->
                 try {
@@ -484,12 +616,22 @@ fun PrismMainView(
         val defaultFloating = isHalfPaneMode || maxWidth < 760.dp
         val isFloatingStudio = if (canToggleFloatingMode) (studioFloatOverride ?: defaultFloating) else true
 
+        val useVerticalTabs = isWideFoldable && settings.prismVerticalTabsEnabled
+        val canPinVerticalTabs = maxWidth >= 780.dp
+        val isFixedVerticalTabs = useVerticalTabs && canPinVerticalTabs && settings.prismVerticalTabsPinned
+        val isFloatingVerticalTabs = useVerticalTabs && !isFixedVerticalTabs
+
         Box(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
                 // Top Header Bar
                 PrismTopBar(
                     isWideFoldable = isWideFoldable,
                     isSpaciousWide = isSpaciousWide,
+                    useVerticalTabs = useVerticalTabs,
+                    isFloatingVerticalTabs = isFloatingVerticalTabs,
+                    isRetractableDrawerOpen = isRetractableVerticalDrawerOpen,
+                    sleepTimeoutMinutes = settings.prismTabSleepMinutes,
+                    liveWebViewCount = tabWebViews.size,
                     tabs = tabs,
                     activeTabId = activeTab?.id,
                     isPrivateTab = activeTab?.isPrivate == true,
@@ -511,12 +653,41 @@ fun PrismMainView(
                     onSetShowMoreMenu = { showMoreMenu = it },
                     currentSearchEngine = currentSearchEngine,
                     onSelectSearchEngine = { se -> onUpdateSettings { it.copy(prismSearchEngine = se.id) } },
+                    onToggleVerticalTabsTrigger = {
+                        if (!useVerticalTabs) {
+                            onUpdateSettings { it.copy(prismVerticalTabsEnabled = true) }
+                            isRetractableVerticalDrawerOpen = true
+                        } else if (isFloatingVerticalTabs) {
+                            isRetractableVerticalDrawerOpen = !isRetractableVerticalDrawerOpen
+                        } else {
+                            onUpdateSettings { it.copy(prismVerticalTabsPinned = false) }
+                            isRetractableVerticalDrawerOpen = false
+                        }
+                    },
+                    onToggleVerticalTabsSetting = {
+                        val next = !settings.prismVerticalTabsEnabled
+                        onUpdateSettings { it.copy(prismVerticalTabsEnabled = next) }
+                        if (next) isRetractableVerticalDrawerOpen = true else isRetractableVerticalDrawerOpen = false
+                    },
+                    onSelectSleepMinutes = { mins ->
+                        onUpdateSettings { it.copy(prismTabSleepMinutes = mins) }
+                    },
+                    onSleepInactiveTabsNow = ::sleepAllInactiveTabs,
+                    onSleepSpecificTab = { id ->
+                        sleepTab(id)
+                        showToast("Tab put to sleep")
+                    },
+                    onDuplicateTab = { id -> prismRepository.duplicateTab(id) },
+                    onCloseOtherTabs = { id -> prismRepository.closeOtherTabs(id) },
+                    onSelectPreviousTab = { prismRepository.selectPreviousTab() },
+                    onSelectNextTab = { prismRepository.selectNextTab() },
                     onNavigateBack = onNavigateBack,
                     onWebBack = {
-                        if (isReaderMode) isReaderMode = false else webViewHolder.value?.goBack()
+                        if (isReaderMode) isReaderMode = false else currentActiveWebView()?.goBack()
                     },
                     onReload = {
-                        if (isLoading) webViewHolder.value?.stopLoading() else webViewHolder.value?.reload()
+                        val wv = currentActiveWebView()
+                        if (isLoading) wv?.stopLoading() else wv?.reload()
                     },
                     onToggleShield = ::toggleShieldForDomain,
                     onSelectTab = { prismRepository.selectTab(it) },
@@ -565,10 +736,43 @@ fun PrismMainView(
                     HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
                 }
 
-                // Main Split Canvas (Live WebView stays in stable Row slot while Studio docks or floats)
+                // Main Split Canvas ([Fixed Left Vertical Tabs] + Live WebView + [Docked Right Studio] with Floating Overlays)
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     Row(modifier = Modifier.fillMaxSize()) {
-                        Box(modifier = Modifier.weight(if (isWideFoldable && isWideSideStudioVisible && !isFloatingStudio) 0.64f else 1f).fillMaxHeight()) {
+                        if (isFixedVerticalTabs) {
+                            PrismVerticalTabsSidebar(
+                                tabs = tabs,
+                                activeTabId = activeTab?.id,
+                                liveWebViewCount = tabWebViews.size,
+                                sleepTimeoutMinutes = settings.prismTabSleepMinutes,
+                                isFloating = false,
+                                canPin = canPinVerticalTabs,
+                                onSelectTab = { prismRepository.selectTab(it) },
+                                onCloseTab = { prismRepository.closeTab(it) },
+                                onNewTab = { priv -> prismRepository.openNewTab(isPrivate = priv) },
+                                onDuplicateTab = { prismRepository.duplicateTab(it) },
+                                onCloseOtherTabs = { prismRepository.closeOtherTabs(it) },
+                                onSleepTab = { id ->
+                                    sleepTab(id)
+                                    showToast("Tab put to sleep")
+                                },
+                                onSelectSleepMinutes = { mins -> onUpdateSettings { it.copy(prismTabSleepMinutes = mins) } },
+                                onSleepAllInactive = ::sleepAllInactiveTabs,
+                                onTogglePin = {
+                                    onUpdateSettings { it.copy(prismVerticalTabsPinned = false) }
+                                    isRetractableVerticalDrawerOpen = true
+                                },
+                                onSwitchToHorizontal = {
+                                    onUpdateSettings { it.copy(prismVerticalTabsEnabled = false) }
+                                    isRetractableVerticalDrawerOpen = false
+                                },
+                                onCloseDrawer = { isRetractableVerticalDrawerOpen = false },
+                                modifier = Modifier.width(222.dp).fillMaxHeight()
+                            )
+                            Box(modifier = Modifier.fillMaxHeight().width(1.dp).background(Color.White.copy(alpha = 0.10f)))
+                        }
+
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                         when {
                             activeTab?.isStartPage != false -> {
                                 PrismStartPage(
@@ -607,15 +811,25 @@ fun PrismMainView(
 
                                     AndroidView(
                                         factory = { ctx ->
-                                            WebView(ctx).apply {
-                                                layoutParams = android.view.ViewGroup.LayoutParams(
-                                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                                            FrameLayout(ctx).apply {
+                                                layoutParams = ViewGroup.LayoutParams(
+                                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                                )
+                                            }
+                                        },
+                                        update = { container ->
+                                            val currentTab = activeTab ?: return@AndroidView
+                                            val targetId = currentTab.id
+                                            val wv = tabWebViews[targetId] ?: WebView(container.context).apply {
+                                                layoutParams = ViewGroup.LayoutParams(
+                                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                                    ViewGroup.LayoutParams.MATCH_PARENT
                                                 )
                                                 this.settings.javaScriptEnabled = true
                                                 this.settings.domStorageEnabled = true
                                                 this.settings.databaseEnabled = true
-                                                this.settings.cacheMode = if (activeTab?.isPrivate == true) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
+                                                this.settings.cacheMode = if (currentTab.isPrivate) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
                                                 this.settings.userAgentString = MOBILE_CHROME_UA
                                                 this.settings.setSupportMultipleWindows(true)
                                                 this.settings.javaScriptCanOpenWindowsAutomatically = true
@@ -630,53 +844,63 @@ fun PrismMainView(
                                                         @JavascriptInterface
                                                         fun onMetadata(title: String, ogImg: String, rssUrl: String, rssTitle: String) {
                                                             post {
-                                                                if (title.isNotBlank()) pageTitle = title
-                                                                ogImageUrl = ogImg.takeIf { it.isNotBlank() }
-                                                                detectedRssUrl = rssUrl.takeIf { it.isNotBlank() }
-                                                                detectedRssTitle = rssTitle.takeIf { it.isNotBlank() }
-                                                                prismRepository.updateActiveTabMetadata(
-                                                                    title = title,
-                                                                    detectedRssUrl = detectedRssUrl,
-                                                                    detectedRssTitle = detectedRssTitle
-                                                                )
+                                                                if (activeTabId == targetId) {
+                                                                    if (title.isNotBlank()) pageTitle = title
+                                                                    ogImageUrl = ogImg.takeIf { it.isNotBlank() }
+                                                                    detectedRssUrl = rssUrl.takeIf { it.isNotBlank() }
+                                                                    detectedRssTitle = rssTitle.takeIf { it.isNotBlank() }
+                                                                    prismRepository.updateActiveTabMetadata(
+                                                                        title = title,
+                                                                        detectedRssUrl = detectedRssUrl,
+                                                                        detectedRssTitle = detectedRssTitle
+                                                                    )
+                                                                }
                                                             }
                                                         }
 
                                                         @JavascriptInterface
                                                         fun onSelection(text: String, cx: Float, topY: Float, bottomY: Float, vw: Float, vh: Float) {
                                                             post {
-                                                                selectionState = AndroidSelectionState(
-                                                                    text = text,
-                                                                    centerXRatio = (cx / max(1f, vw)).coerceIn(0.15f, 0.85f),
-                                                                    topYRatio = (topY / max(1f, vh)).coerceIn(0.08f, 0.82f)
-                                                                )
+                                                                if (activeTabId == targetId) {
+                                                                    selectionState = AndroidSelectionState(
+                                                                        text = text,
+                                                                        centerXRatio = (cx / max(1f, vw)).coerceIn(0.15f, 0.85f),
+                                                                        topYRatio = (topY / max(1f, vh)).coerceIn(0.08f, 0.82f)
+                                                                    )
+                                                                }
                                                             }
                                                         }
 
                                                         @JavascriptInterface
                                                         fun onSelectionCleared() {
-                                                            post { selectionState = null }
+                                                            post {
+                                                                if (activeTabId == targetId) selectionState = null
+                                                            }
                                                         }
 
                                                         @JavascriptInterface
                                                         fun onImageCandidate(src: String, alt: String) {
                                                             post {
-                                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                imageCandidate = src to alt
+                                                                if (activeTabId == targetId) {
+                                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                    imageCandidate = src to alt
+                                                                }
                                                             }
                                                         }
 
                                                         @JavascriptInterface
                                                         fun onScroll(sy: Int) {
                                                             post {
-                                                                val delta = sy - lastScrollY
-                                                                if (sy > 90 && delta > 20 && !isBottomOmniboxCollapsed) {
-                                                                    isBottomOmniboxCollapsed = true
-                                                                } else if ((delta < -16 || sy <= 40) && isBottomOmniboxCollapsed) {
-                                                                    isBottomOmniboxCollapsed = false
+                                                                if (activeTabId == targetId) {
+                                                                    val delta = sy - lastScrollY
+                                                                    if (sy > 90 && delta > 20 && !isBottomOmniboxCollapsed) {
+                                                                        isBottomOmniboxCollapsed = true
+                                                                    } else if ((delta < -16 || sy <= 40) && isBottomOmniboxCollapsed) {
+                                                                        isBottomOmniboxCollapsed = false
+                                                                    }
+                                                                    lastScrollY = sy
+                                                                    prismRepository.updateActiveTabMetadata(scrollY = sy)
                                                                 }
-                                                                lastScrollY = sy
-                                                                prismRepository.updateActiveTabMetadata(scrollY = sy)
                                                             }
                                                         }
                                                     },
@@ -704,31 +928,40 @@ fun PrismMainView(
                                                     }
 
                                                     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                                                        isLoading = true
-                                                        selectionState = null
-                                                        if (!url.isNullOrBlank() && url != "about:blank") {
-                                                            currentUrl = url
-                                                            omniboxInput = url
-                                                            prismRepository.updateActiveTabMetadata(url = url)
+                                                        if (activeTabId == targetId) {
+                                                            isLoading = true
+                                                            selectionState = null
+                                                            if (!url.isNullOrBlank() && url != "about:blank") {
+                                                                currentUrl = url
+                                                                omniboxInput = url
+                                                                prismRepository.updateActiveTabMetadata(url = url)
+                                                            }
                                                         }
                                                     }
 
                                                     override fun onPageFinished(view: WebView?, url: String?) {
-                                                        isLoading = false
-                                                        canGoBack = view?.canGoBack() == true
-                                                        canGoForward = view?.canGoForward() == true
+                                                        if (activeTabId == targetId) {
+                                                            isLoading = false
+                                                            canGoBack = view?.canGoBack() == true
+                                                            canGoForward = view?.canGoForward() == true
+                                                        }
                                                         view?.evaluateJavascript(PRISM_OBSERVER_JS, null)
+                                                        if (currentTab.scrollY > 0) {
+                                                            view?.evaluateJavascript("window.scrollTo(0, ${currentTab.scrollY});", null)
+                                                        }
                                                         CookieManager.getInstance().flush()
                                                     }
                                                 }
 
                                                 webChromeClient = object : WebChromeClient() {
                                                     override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                                        loadProgress = newProgress / 100f
+                                                        if (activeTabId == targetId) {
+                                                            loadProgress = newProgress / 100f
+                                                        }
                                                     }
 
                                                     override fun onReceivedTitle(view: WebView?, title: String?) {
-                                                        if (!title.isNullOrBlank()) {
+                                                        if (!title.isNullOrBlank() && activeTabId == targetId) {
                                                             pageTitle = title
                                                             prismRepository.updateActiveTabMetadata(title = title)
                                                         }
@@ -741,16 +974,42 @@ fun PrismMainView(
                                                         resultMsg: Message?
                                                     ): Boolean {
                                                         if (!isUserGesture || resultMsg == null) return false
+                                                        val hit = view?.hitTestResult
+                                                        val extra = hit?.extra
+                                                        if ((hit?.type == WebView.HitTestResult.SRC_ANCHOR_TYPE || hit?.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) &&
+                                                            !extra.isNullOrBlank() &&
+                                                            (extra.startsWith("http://") || extra.startsWith("https://")) &&
+                                                            !isAndroidOAuthUrl(extra)
+                                                        ) {
+                                                            prismRepository.openNewTab(url = extra, isPrivate = currentTab.isPrivate)
+                                                            return false
+                                                        }
                                                         oauthPopupTransport = resultMsg
                                                         return true
                                                     }
                                                 }
 
-                                                webViewHolder.value = this
-                                                if (currentUrl.isNotBlank()) loadUrl(currentUrl)
+                                                tabWebViews[targetId] = this
+                                                prismRepository.markTabHibernated(targetId, false)
+                                                if (currentTab.url.isNotBlank()) loadUrl(currentTab.url)
                                             }
-                                        },
-                                        update = { wv ->
+
+                                            if (wv.parent !== container) {
+                                                (wv.parent as? ViewGroup)?.removeView(wv)
+                                                container.addView(wv)
+                                            }
+                                            for (i in 0 until container.childCount) {
+                                                val child = container.getChildAt(i)
+                                                if (child === wv) {
+                                                    if (child.visibility != View.VISIBLE) {
+                                                        child.visibility = View.VISIBLE
+                                                        (child as? WebView)?.onResume()
+                                                    }
+                                                } else if (child.visibility != View.GONE) {
+                                                    child.visibility = View.GONE
+                                                    (child as? WebView)?.onPause()
+                                                }
+                                            }
                                             canGoBack = wv.canGoBack()
                                             canGoForward = wv.canGoForward()
                                         },
@@ -846,7 +1105,7 @@ fun PrismMainView(
                                                             isRegionCropMode = false
                                                             cropStart = null
                                                             cropEnd = null
-                                                            val wv = webViewHolder.value
+                                                            val wv = currentActiveWebView()
                                                             if (s != null && e != null && wv != null && wv.width > 10 && wv.height > 10) {
                                                                 val left = min(s.x, e.x).roundToInt().coerceIn(0, wv.width - 1)
                                                                 val top = min(s.y, e.y).roundToInt().coerceIn(0, wv.height - 1)
@@ -973,6 +1232,69 @@ fun PrismMainView(
                     }
                     }
 
+                    // Floating Retractable Left Vertical Tabs Overlay
+                    if (isFloatingVerticalTabs && isRetractableVerticalDrawerOpen) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.32f))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { isRetractableVerticalDrawerOpen = false }
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .widthIn(min = 210.dp, max = 268.dp)
+                                .fillMaxHeight()
+                                .padding(10.dp)
+                                .shadow(16.dp, RoundedCornerShape(18.dp))
+                                .clip(RoundedCornerShape(18.dp))
+                                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {}
+                        ) {
+                            PrismVerticalTabsSidebar(
+                                tabs = tabs,
+                                activeTabId = activeTab?.id,
+                                liveWebViewCount = tabWebViews.size,
+                                sleepTimeoutMinutes = settings.prismTabSleepMinutes,
+                                isFloating = true,
+                                canPin = canPinVerticalTabs,
+                                onSelectTab = {
+                                    prismRepository.selectTab(it)
+                                    isRetractableVerticalDrawerOpen = false
+                                },
+                                onCloseTab = { prismRepository.closeTab(it) },
+                                onNewTab = { priv ->
+                                    prismRepository.openNewTab(isPrivate = priv)
+                                    isRetractableVerticalDrawerOpen = false
+                                },
+                                onDuplicateTab = { prismRepository.duplicateTab(it) },
+                                onCloseOtherTabs = { prismRepository.closeOtherTabs(it) },
+                                onSleepTab = { id ->
+                                    sleepTab(id)
+                                    showToast("Tab put to sleep")
+                                },
+                                onSelectSleepMinutes = { mins -> onUpdateSettings { it.copy(prismTabSleepMinutes = mins) } },
+                                onSleepAllInactive = ::sleepAllInactiveTabs,
+                                onTogglePin = {
+                                    onUpdateSettings { it.copy(prismVerticalTabsPinned = true) }
+                                    isRetractableVerticalDrawerOpen = false
+                                },
+                                onSwitchToHorizontal = {
+                                    onUpdateSettings { it.copy(prismVerticalTabsEnabled = false) }
+                                    isRetractableVerticalDrawerOpen = false
+                                },
+                                onCloseDrawer = { isRetractableVerticalDrawerOpen = false },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+
                     // Floating Liquid Glass Studio Pane (Half-Pane Foldable / Narrow Wide Mode)
                     if (isWideFoldable && isWideSideStudioVisible && isFloatingStudio) {
                         Box(
@@ -1073,13 +1395,16 @@ fun PrismMainView(
                     clipsCount = clips.size,
                     hasLoadedUrl = currentUrl.isNotBlank(),
                     onExpand = { isBottomOmniboxCollapsed = false },
-                    onBack = { if (isReaderMode) isReaderMode = false else webViewHolder.value?.goBack() },
+                    onBack = { if (isReaderMode) isReaderMode = false else currentActiveWebView()?.goBack() },
                     onToggleShield = ::toggleShieldForDomain,
                     onBookmark = {
                         prismRepository.saveLinkClip(currentUrl, pageTitle, ogImageUrl)
                         showToast("Saved Link to Vault")
                     },
-                    onReload = { if (isLoading) webViewHolder.value?.stopLoading() else webViewHolder.value?.reload() },
+                    onReload = {
+                        val wv = currentActiveWebView()
+                        if (isLoading) wv?.stopLoading() else wv?.reload()
+                    },
                     onOpenStudio = { showStudioSheet = true },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -1174,8 +1499,16 @@ fun PrismMainView(
 
     // OAuth Popup Dialog (`window.open` SSO flows)
     oauthPopupTransport?.let { msg ->
+        fun closeOAuthAndRefreshMain() {
+            oauthPopupTransport = null
+            try {
+                CookieManager.getInstance().flush()
+                currentActiveWebView()?.reload()
+            } catch (_: Exception) {}
+        }
+
         Dialog(
-            onDismissRequest = { oauthPopupTransport = null },
+            onDismissRequest = { closeOAuthAndRefreshMain() },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
             Box(
@@ -1194,11 +1527,11 @@ fun PrismMainView(
                     ) {
                         Text("Sign In", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            "Close",
+                            "Done",
                             color = ThemeColors.accentCyan,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clickable { oauthPopupTransport = null }
+                            modifier = Modifier.clickable { closeOAuthAndRefreshMain() }
                         )
                     }
                     AndroidView(
@@ -1208,10 +1541,17 @@ fun PrismMainView(
                                 this.settings.domStorageEnabled = true
                                 this.settings.userAgentString = MOBILE_CHROME_UA
                                 CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                                webViewClient = WebViewClient()
+                                webViewClient = object : WebViewClient() {
+                                    override fun onPageFinished(view: WebView?, url: String?) {
+                                        CookieManager.getInstance().flush()
+                                        if (isAndroidOAuthCompletionUrl(url)) {
+                                            closeOAuthAndRefreshMain()
+                                        }
+                                    }
+                                }
                                 webChromeClient = object : WebChromeClient() {
                                     override fun onCloseWindow(window: WebView?) {
-                                        oauthPopupTransport = null
+                                        closeOAuthAndRefreshMain()
                                     }
                                 }
                                 val transport = msg.obj as? WebView.WebViewTransport
@@ -1252,11 +1592,17 @@ fun PrismMainView(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PrismTopBar(
     isWideFoldable: Boolean,
     isSpaciousWide: Boolean,
-    tabs: List<com.intellidream.daily.model.PrismTabState>,
+    useVerticalTabs: Boolean,
+    isFloatingVerticalTabs: Boolean,
+    isRetractableDrawerOpen: Boolean,
+    sleepTimeoutMinutes: Int,
+    liveWebViewCount: Int,
+    tabs: List<PrismTabState>,
     activeTabId: String?,
     isPrivateTab: Boolean,
     omniboxInput: String,
@@ -1277,6 +1623,15 @@ private fun PrismTopBar(
     onSetShowMoreMenu: (Boolean) -> Unit,
     currentSearchEngine: PrismSearchEngine,
     onSelectSearchEngine: (PrismSearchEngine) -> Unit,
+    onToggleVerticalTabsTrigger: () -> Unit,
+    onToggleVerticalTabsSetting: () -> Unit,
+    onSelectSleepMinutes: (Int) -> Unit,
+    onSleepInactiveTabsNow: () -> Unit,
+    onSleepSpecificTab: (String) -> Unit,
+    onDuplicateTab: (String) -> Unit,
+    onCloseOtherTabs: (String) -> Unit,
+    onSelectPreviousTab: () -> Unit,
+    onSelectNextTab: () -> Unit,
     onNavigateBack: () -> Unit,
     onWebBack: () -> Unit,
     onReload: () -> Unit,
@@ -1293,6 +1648,20 @@ private fun PrismTopBar(
     onToggleFullResearchMode: () -> Unit,
     onToggleWideStudio: () -> Unit
 ) {
+    val activeIdx = remember(tabs, activeTabId) { tabs.indexOfFirst { it.id == activeTabId }.coerceAtLeast(0) }
+    val wideTabListState = rememberLazyListState()
+    val phoneTabListState = rememberLazyListState()
+
+    LaunchedEffect(activeTabId, tabs.size, isWideFoldable, useVerticalTabs) {
+        if (tabs.isEmpty()) return@LaunchedEffect
+        val targetIdx = tabs.indexOfFirst { it.id == activeTabId }.coerceAtLeast(0)
+        if (isWideFoldable && !useVerticalTabs) {
+            wideTabListState.animateScrollToItem(targetIdx)
+        } else if (!isWideFoldable) {
+            phoneTabListState.animateScrollToItem(targetIdx)
+        }
+    }
+
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1312,6 +1681,35 @@ private fun PrismTopBar(
             }
 
             if (isWideFoldable) {
+                // Vertical Tabs Sidebar Toggle / Drawer Trigger
+                Row(
+                    modifier = Modifier
+                        .height(30.dp)
+                        .clip(CircleShape)
+                        .background(if (useVerticalTabs) ThemeColors.accentCyan.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.08f))
+                        .clickable(onClick = onToggleVerticalTabsTrigger)
+                        .padding(horizontal = if (isFloatingVerticalTabs && !isRetractableDrawerOpen) 8.dp else 7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Rounded.ViewSidebar,
+                        contentDescription = "Vertical Tabs",
+                        tint = if (useVerticalTabs) ThemeColors.accentCyan else Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(15.dp)
+                    )
+                    if (isFloatingVerticalTabs && !isRetractableDrawerOpen) {
+                        Text(
+                            "${tabs.size}",
+                            color = ThemeColors.accentCyan,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+
                 IconButton(onClick = onWebBack, enabled = canGoBack, modifier = Modifier.size(30.dp)) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = if (canGoBack) Color.White else Color.White.copy(alpha = 0.3f), modifier = Modifier.size(17.dp))
                 }
@@ -1445,42 +1843,79 @@ private fun PrismTopBar(
                     }
                 }
             } else {
-                // Compact Phone Tab Strip + Overflow Menu
-                Row(
-                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                // Compact Phone Auto-Scrolling Tab Strip
+                LazyRow(
+                    state = phoneTabListState,
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    tabs.forEach { tab ->
+                    itemsIndexed(tabs, key = { _, t -> t.id }) { _, tab ->
                         val active = (tab.id == activeTabId)
-                        Row(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (active) ThemeColors.accentBlue.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.06f))
-                                .clickable { onSelectTab(tab.id) }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (tab.isPrivate) {
-                                Icon(Icons.Rounded.VisibilityOff, null, tint = Color(0xFFA855F7), modifier = Modifier.size(12.dp))
-                            }
-                            Text(
-                                text = tab.title.ifBlank { "Tab" },
-                                color = if (active) Color.White else Color.White.copy(alpha = 0.7f),
-                                fontSize = 11.5.sp,
-                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.widthIn(max = 96.dp),
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (tabs.size > 1 && active) {
-                                Icon(
-                                    Icons.Rounded.Close,
-                                    contentDescription = "Close Tab",
-                                    tint = Color.White.copy(alpha = 0.6f),
-                                    modifier = Modifier.size(12.dp).clickable { onCloseTab(tab.id) }
+                        var showTabMenu by remember(tab.id) { mutableStateOf(false) }
+                        Box {
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (active) ThemeColors.accentBlue.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.06f))
+                                    .combinedClickable(
+                                        onClick = { onSelectTab(tab.id) },
+                                        onLongClick = { showTabMenu = true }
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (tab.isPrivate) {
+                                    Icon(Icons.Rounded.VisibilityOff, null, tint = Color(0xFFA855F7), modifier = Modifier.size(12.dp))
+                                }
+                                Text(
+                                    text = tab.title.ifBlank { "Tab" },
+                                    color = if (active) Color.White else if (tab.isHibernated) Color.White.copy(alpha = 0.52f) else Color.White.copy(alpha = 0.74f),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.widthIn(max = 96.dp),
+                                    overflow = TextOverflow.Ellipsis
                                 )
+                                if (tab.isHibernated && !tab.isStartPage) {
+                                    Icon(Icons.Rounded.DarkMode, null, tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(10.dp))
+                                }
+                                if (tabs.size > 1 && active) {
+                                    Icon(
+                                        Icons.Rounded.Close,
+                                        contentDescription = "Close Tab",
+                                        tint = Color.White.copy(alpha = 0.6f),
+                                        modifier = Modifier.size(12.dp).clickable { onCloseTab(tab.id) }
+                                    )
+                                }
+                            }
+                            DropdownMenu(expanded = showTabMenu, onDismissRequest = { showTabMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Duplicate Tab") },
+                                    leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
+                                    onClick = { showTabMenu = false; onDuplicateTab(tab.id) }
+                                )
+                                if (!active && !tab.isHibernated && !tab.isStartPage) {
+                                    DropdownMenuItem(
+                                        text = { Text("Put Tab to Sleep") },
+                                        leadingIcon = { Icon(Icons.Rounded.DarkMode, null) },
+                                        onClick = { showTabMenu = false; onSleepSpecificTab(tab.id) }
+                                    )
+                                }
+                                if (tabs.size > 1) {
+                                    DropdownMenuItem(
+                                        text = { Text("Close Tab") },
+                                        leadingIcon = { Icon(Icons.Rounded.Close, null) },
+                                        onClick = { showTabMenu = false; onCloseTab(tab.id) }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Close Other Tabs") },
+                                        leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) },
+                                        onClick = { showTabMenu = false; onCloseOtherTabs(tab.id) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -1526,6 +1961,28 @@ private fun PrismTopBar(
                         leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) },
                         onClick = { onSetShowMoreMenu(false); onNewTab(true) }
                     )
+                    if (isWideFoldable) {
+                        DropdownMenuItem(
+                            text = { Text(if (useVerticalTabs) "Use Horizontal Tab Bar" else "Use Vertical Tabs Sidebar") },
+                            leadingIcon = { Icon(Icons.Rounded.ViewSidebar, null) },
+                            onClick = { onSetShowMoreMenu(false); onToggleVerticalTabsSetting() }
+                        )
+                    }
+                    if (liveWebViewCount > 1) {
+                        DropdownMenuItem(
+                            text = { Text("Sleep Inactive Tabs (${liveWebViewCount - 1} live)") },
+                            leadingIcon = { Icon(Icons.Rounded.DarkMode, null) },
+                            onClick = { onSetShowMoreMenu(false); onSleepInactiveTabsNow() }
+                        )
+                    }
+                    PrismTabState.SUPPORTED_SLEEP_MINUTES.forEach { mins ->
+                        val activeSleep = (mins == sleepTimeoutMinutes)
+                        DropdownMenuItem(
+                            text = { Text("Auto-Sleep: ${PrismTabState.sleepTimeoutLabel(mins)}${if (activeSleep) " ✓" else ""}") },
+                            leadingIcon = { Icon(Icons.Rounded.DarkMode, null) },
+                            onClick = { onSetShowMoreMenu(false); onSelectSleepMinutes(mins) }
+                        )
+                    }
                     if (currentUrl.isNotBlank()) {
                         DropdownMenuItem(
                             text = { Text("Save Link to Vault") },
@@ -1564,45 +2021,116 @@ private fun PrismTopBar(
             }
         }
 
-        if (isWideFoldable) {
+        if (isWideFoldable && !useVerticalTabs) {
             Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                tabs.forEach { tab ->
-                    val active = (tab.id == activeTabId)
-                    Row(
+                if (tabs.size > 1) {
+                    val canPrev = activeIdx > 0
+                    Box(
                         modifier = Modifier
+                            .size(24.dp)
                             .clip(CircleShape)
-                            .background(if (active) ThemeColors.accentBlue.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.05f))
-                            .clickable { onSelectTab(tab.id) }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .background(Color.White.copy(alpha = if (canPrev) 0.08f else 0.03f))
+                            .clickable(enabled = canPrev, onClick = onSelectPreviousTab),
+                        contentAlignment = Alignment.Center
                     ) {
-                        if (tab.isPrivate) {
-                            Icon(Icons.Rounded.VisibilityOff, null, tint = Color(0xFFA855F7), modifier = Modifier.size(11.dp))
-                        }
-                        Text(
-                            tab.title.ifBlank { "Tab" },
-                            color = if (active) Color.White else Color.White.copy(alpha = 0.68f),
-                            fontSize = 11.5.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.widthIn(max = 140.dp),
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (tabs.size > 1) {
-                            Icon(
-                                Icons.Rounded.Close,
-                                null,
-                                tint = Color.White.copy(alpha = 0.5f),
-                                modifier = Modifier.size(12.dp).clickable { onCloseTab(tab.id) }
-                            )
+                        Icon(Icons.Rounded.ChevronLeft, "Previous Tab", tint = Color.White.copy(alpha = if (canPrev) 0.85f else 0.25f), modifier = Modifier.size(16.dp))
+                    }
+                }
+
+                LazyRow(
+                    state = wideTabListState,
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    itemsIndexed(tabs, key = { _, t -> t.id }) { _, tab ->
+                        val active = (tab.id == activeTabId)
+                        var showTabMenu by remember(tab.id) { mutableStateOf(false) }
+                        Box {
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (active) ThemeColors.accentBlue.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.05f))
+                                    .combinedClickable(
+                                        onClick = { onSelectTab(tab.id) },
+                                        onLongClick = { showTabMenu = true }
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (tab.isPrivate) {
+                                    Icon(Icons.Rounded.VisibilityOff, null, tint = Color(0xFFA855F7), modifier = Modifier.size(11.dp))
+                                }
+                                Text(
+                                    tab.title.ifBlank { "Tab" },
+                                    color = if (active) Color.White else if (tab.isHibernated) Color.White.copy(alpha = 0.50f) else Color.White.copy(alpha = 0.72f),
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.widthIn(max = 140.dp),
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (tab.isHibernated && !tab.isStartPage) {
+                                    Icon(Icons.Rounded.DarkMode, null, tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(10.dp))
+                                }
+                                if (tabs.size > 1) {
+                                    Icon(
+                                        Icons.Rounded.Close,
+                                        null,
+                                        tint = Color.White.copy(alpha = 0.5f),
+                                        modifier = Modifier.size(12.dp).clickable { onCloseTab(tab.id) }
+                                    )
+                                }
+                            }
+                            DropdownMenu(expanded = showTabMenu, onDismissRequest = { showTabMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Duplicate Tab") },
+                                    leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
+                                    onClick = { showTabMenu = false; onDuplicateTab(tab.id) }
+                                )
+                                if (!active && !tab.isHibernated && !tab.isStartPage) {
+                                    DropdownMenuItem(
+                                        text = { Text("Put Tab to Sleep") },
+                                        leadingIcon = { Icon(Icons.Rounded.DarkMode, null) },
+                                        onClick = { showTabMenu = false; onSleepSpecificTab(tab.id) }
+                                    )
+                                }
+                                if (tabs.size > 1) {
+                                    DropdownMenuItem(
+                                        text = { Text("Close Tab") },
+                                        leadingIcon = { Icon(Icons.Rounded.Close, null) },
+                                        onClick = { showTabMenu = false; onCloseTab(tab.id) }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Close Other Tabs") },
+                                        leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) },
+                                        onClick = { showTabMenu = false; onCloseOtherTabs(tab.id) }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
+
+                if (tabs.size > 1) {
+                    val canNext = activeIdx + 1 < tabs.size
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = if (canNext) 0.08f else 0.03f))
+                            .clickable(enabled = canNext, onClick = onSelectNextTab),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.ChevronRight, "Next Tab", tint = Color.White.copy(alpha = if (canNext) 0.85f else 0.25f), modifier = Modifier.size(16.dp))
+                    }
+                }
+
                 Box(
                     modifier = Modifier
                         .size(24.dp)
@@ -1627,6 +2155,269 @@ private fun PrismTopBar(
         }
     }
 }
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PrismVerticalTabsSidebar(
+    tabs: List<PrismTabState>,
+    activeTabId: String?,
+    liveWebViewCount: Int,
+    sleepTimeoutMinutes: Int,
+    isFloating: Boolean,
+    canPin: Boolean,
+    onSelectTab: (String) -> Unit,
+    onCloseTab: (String) -> Unit,
+    onNewTab: (Boolean) -> Unit,
+    onDuplicateTab: (String) -> Unit,
+    onCloseOtherTabs: (String) -> Unit,
+    onSleepTab: (String) -> Unit,
+    onSelectSleepMinutes: (Int) -> Unit,
+    onSleepAllInactive: () -> Unit,
+    onTogglePin: () -> Unit,
+    onSwitchToHorizontal: () -> Unit,
+    onCloseDrawer: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var showSleepMenu by remember { mutableStateOf(false) }
+
+    Column(modifier = modifier.background(Color(0xFF070C18))) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "Tabs (${tabs.size})",
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false
+            )
+            Text(
+                "$liveWebViewCount live",
+                color = ThemeColors.accentCyan,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(ThemeColors.accentCyan.opacityCompat(0.14f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            if (canPin) {
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable(onClick = onTogglePin),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        if (isFloating) Icons.Rounded.PushPin else Icons.Rounded.ViewSidebar,
+                        contentDescription = if (isFloating) "Pin Fixed Sidebar" else "Float Sidebar",
+                        tint = if (isFloating) Color.White.copy(alpha = 0.8f) else ThemeColors.accentCyan,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .clickable(onClick = onSwitchToHorizontal),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Layers, "Horizontal Tabs", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(13.dp))
+            }
+            if (isFloating) {
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable(onClick = onCloseDrawer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Close, "Retract", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(13.dp))
+                }
+            }
+        }
+
+        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(8.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            items(tabs, key = { it.id }) { tab ->
+                val active = (tab.id == activeTabId)
+                var showItemMenu by remember(tab.id) { mutableStateOf(false) }
+                Box {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (active) ThemeColors.accentBlue.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.04f))
+                            .border(
+                                1.dp,
+                                if (active) ThemeColors.accentCyan.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.06f),
+                                RoundedCornerShape(10.dp)
+                            )
+                            .combinedClickable(
+                                onClick = { onSelectTab(tab.id) },
+                                onLongClick = { showItemMenu = true }
+                            )
+                            .padding(horizontal = 9.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            if (tab.isPrivate) Icons.Rounded.VisibilityOff else if (tab.isStartPage) Icons.Rounded.AutoAwesome else Icons.Rounded.Language,
+                            null,
+                            tint = if (tab.isPrivate) Color(0xFFA855F7) else if (active) ThemeColors.accentCyan else ThemeColors.textSecondary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                tab.title.ifBlank { "Tab" },
+                                color = if (active) Color.White else if (tab.isHibernated) Color.White.copy(alpha = 0.54f) else Color.White.copy(alpha = 0.85f),
+                                fontSize = 11.5.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (tab.domain.isNotBlank()) {
+                                Text(
+                                    tab.domain,
+                                    color = Color.White.copy(alpha = 0.42f),
+                                    fontSize = 9.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (tab.isHibernated && !tab.isStartPage) {
+                            Icon(Icons.Rounded.DarkMode, null, tint = Color.White.copy(alpha = 0.42f), modifier = Modifier.size(11.dp))
+                        }
+                        if (tabs.size > 1) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                null,
+                                tint = Color.White.copy(alpha = 0.45f),
+                                modifier = Modifier.size(14.dp).clickable { onCloseTab(tab.id) }
+                            )
+                        }
+                    }
+
+                    DropdownMenu(expanded = showItemMenu, onDismissRequest = { showItemMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Duplicate Tab") },
+                            leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
+                            onClick = { showItemMenu = false; onDuplicateTab(tab.id) }
+                        )
+                        if (!active && !tab.isHibernated && !tab.isStartPage) {
+                            DropdownMenuItem(
+                                text = { Text("Put Tab to Sleep") },
+                                leadingIcon = { Icon(Icons.Rounded.DarkMode, null) },
+                                onClick = { showItemMenu = false; onSleepTab(tab.id) }
+                            )
+                        }
+                        if (tabs.size > 1) {
+                            DropdownMenuItem(
+                                text = { Text("Close Tab") },
+                                leadingIcon = { Icon(Icons.Rounded.Close, null) },
+                                onClick = { showItemMenu = false; onCloseTab(tab.id) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Close Other Tabs") },
+                                leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) },
+                                onClick = { showItemMenu = false; onCloseOtherTabs(tab.id) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier
+                    .height(28.dp)
+                    .clip(CircleShape)
+                    .background(ThemeColors.accentCyan)
+                    .clickable { onNewTab(false) }
+                    .padding(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.Add, null, tint = Color.Black, modifier = Modifier.size(13.dp))
+                Text("New Tab", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+            }
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFA855F7).copy(alpha = 0.16f))
+                    .clickable { onNewTab(true) },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.VisibilityOff, null, tint = Color(0xFFA855F7), modifier = Modifier.size(13.dp))
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            Box {
+                Row(
+                    modifier = Modifier
+                        .height(28.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable { showSleepMenu = true }
+                        .padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.DarkMode, null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(12.dp))
+                    Text(
+                        PrismTabState.shortSleepLabel(sleepTimeoutMinutes),
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+                DropdownMenu(expanded = showSleepMenu, onDismissRequest = { showSleepMenu = false }) {
+                    PrismTabState.SUPPORTED_SLEEP_MINUTES.forEach { mins ->
+                        DropdownMenuItem(
+                            text = { Text("Sleep: ${PrismTabState.sleepTimeoutLabel(mins)}${if (mins == sleepTimeoutMinutes) " ✓" else ""}") },
+                            onClick = { showSleepMenu = false; onSelectSleepMinutes(mins) }
+                        )
+                    }
+                    if (liveWebViewCount > 1) {
+                        DropdownMenuItem(
+                            text = { Text("Sleep Inactive Now") },
+                            leadingIcon = { Icon(Icons.Rounded.DarkMode, null) },
+                            onClick = { showSleepMenu = false; onSleepAllInactive() }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun Color.opacityCompat(alpha: Float): Color = copy(alpha = alpha)
 
 @Composable
 private fun PrismCompactBottomOmnibox(

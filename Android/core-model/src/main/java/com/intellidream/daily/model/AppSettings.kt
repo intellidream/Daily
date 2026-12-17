@@ -117,6 +117,9 @@ data class AppSettings(
     val prismShieldEnabled: Boolean = true,
     val prismShieldAllowlist: List<String> = emptyList(),
     val prismClipboardDetectEnabled: Boolean = true,
+    val prismTabSleepMinutes: Int = 15,
+    val prismVerticalTabsEnabled: Boolean = false,
+    val prismVerticalTabsPinned: Boolean = true,
 
     // Loreen Veil (Visual Privacy Shield for Tagdos & Notes)
     val loreenVeilUnlocked: Boolean = false,

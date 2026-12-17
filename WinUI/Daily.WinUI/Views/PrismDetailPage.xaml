@@ -20,91 +20,112 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Row 0: Tab Strip + New Tab / InPrivate / Pop-Out -->
-        <Grid Grid.Row="0" Padding="18,10,18,4" ColumnSpacing="8">
+        <!-- Row 0: Horizontal Tab Strip (collapses cleanly when Vertical Tabs is enabled to reclaim height) -->
+        <Grid x:Name="HorizontalTabStripRow" Grid.Row="0" Padding="18,10,18,4" ColumnSpacing="6">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <Button x:Name="BackToDashboardButton"
+            <Button x:Name="TabScrollLeftButton"
                     Grid.Column="0"
-                    AutomationProperties.Name="Back to Dashboard"
-                    AutomationProperties.AutomationId="PrismBackBtn"
-                    Click="BackToDashboardButton_Click"
-                    Width="34" Height="34" CornerRadius="17" Padding="0"
+                    AutomationProperties.Name="Previous Tab"
+                    Click="TabScrollLeftButton_Click"
+                    Width="28" Height="28" CornerRadius="14" Padding="0"
                     Background="{ThemeResource AppGlassColorBrush}"
                     BorderBrush="{ThemeResource AppGlassBorderColorBrush}"
                     BorderThickness="1"
-                    ToolTipService.ToolTip="Back to Dashboard (Ctrl+1)">
-                <FontIcon Glyph="&#xE72B;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="{ThemeResource AppFgColorBrush}" />
+                    ToolTipService.ToolTip="Previous Tab">
+                <FontIcon Glyph="&#xE76B;" FontFamily="Segoe Fluent Icons" FontSize="10" Foreground="{ThemeResource AppFgColorBrush}" />
             </Button>
 
-            <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled">
+            <ScrollViewer x:Name="TabScrollViewer" Grid.Column="1" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled">
                 <StackPanel x:Name="TabPillsPanel" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" />
             </ScrollViewer>
 
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button x:Name="TabScrollRightButton"
+                    Grid.Column="2"
+                    AutomationProperties.Name="Next Tab"
+                    Click="TabScrollRightButton_Click"
+                    Width="28" Height="28" CornerRadius="14" Padding="0"
+                    Background="{ThemeResource AppGlassColorBrush}"
+                    BorderBrush="{ThemeResource AppGlassBorderColorBrush}"
+                    BorderThickness="1"
+                    ToolTipService.ToolTip="Next Tab">
+                <FontIcon Glyph="&#xE76C;" FontFamily="Segoe Fluent Icons" FontSize="10" Foreground="{ThemeResource AppFgColorBrush}" />
+            </Button>
+
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                 <Button x:Name="NewTabButton"
                         AutomationProperties.Name="New Tab"
                         AutomationProperties.AutomationId="PrismNewTabBtn"
                         Click="NewTabButton_Click"
-                        Height="32" Padding="10,0" CornerRadius="16"
+                        Width="30" Height="30" CornerRadius="15" Padding="0"
                         Background="{ThemeResource AppGlassColorBrush}"
                         BorderBrush="{ThemeResource AppGlassBorderColorBrush}"
                         BorderThickness="1"
                         ToolTipService.ToolTip="Open New Tab">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <FontIcon Glyph="&#xE710;" FontFamily="Segoe Fluent Icons" FontSize="11" Foreground="#FF00E5FF" />
-                        <TextBlock Text="Tab" FontSize="11.5" FontWeight="SemiBold" Foreground="{ThemeResource AppFgColorBrush}" />
-                    </StackPanel>
+                    <FontIcon Glyph="&#xE710;" FontFamily="Segoe Fluent Icons" FontSize="11" Foreground="#FF00E5FF" />
                 </Button>
 
                 <Button x:Name="NewPrivateTabButton"
                         AutomationProperties.Name="New Private Tab"
                         AutomationProperties.AutomationId="PrismPrivateTabBtn"
                         Click="NewPrivateTabButton_Click"
-                        Height="32" Padding="10,0" CornerRadius="16"
+                        Width="30" Height="30" CornerRadius="15" Padding="0"
                         Background="#1AA855F7"
                         BorderBrush="#4DA855F7"
                         BorderThickness="1"
                         ToolTipService.ToolTip="Open Ephemeral InPrivate Tab">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <FontIcon Glyph="&#xE727;" FontFamily="Segoe Fluent Icons" FontSize="11" Foreground="#FFA855F7" />
-                        <TextBlock Text="Private" FontSize="11.5" FontWeight="SemiBold" Foreground="#FFA855F7" />
-                    </StackPanel>
-                </Button>
-
-                <Button x:Name="PopOutWindowButton"
-                        AutomationProperties.Name="Pop out Prism Studio Window"
-                        AutomationProperties.AutomationId="PrismPopOutBtn"
-                        Click="PopOutWindowButton_Click"
-                        Width="32" Height="32" CornerRadius="16" Padding="0"
-                        Background="{ThemeResource AppGlassColorBrush}"
-                        BorderBrush="{ThemeResource AppGlassBorderColorBrush}"
-                        BorderThickness="1"
-                        ToolTipService.ToolTip="Pop out to dedicated Research Window">
-                    <FontIcon Glyph="&#xE8A7;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="{ThemeResource AppFgColorBrush}" />
+                    <FontIcon Glyph="&#xE727;" FontFamily="Segoe Fluent Icons" FontSize="11" Foreground="#FFA855F7" />
                 </Button>
             </StackPanel>
         </Grid>
 
         <!-- Row 1: Omnibox & Capture Command Bar -->
-        <Grid Grid.Row="1" Padding="18,4,18,8" ColumnSpacing="8">
+        <Grid Grid.Row="1" Padding="18,6,18,8" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <!-- Web Navigation Controls -->
+            <!-- Workspace Back + Vertical Tabs + Web Navigation Controls -->
             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <Button x:Name="BackToDashboardButton"
+                        AutomationProperties.Name="Back to Dashboard"
+                        AutomationProperties.AutomationId="PrismBackBtn"
+                        Click="BackToDashboardButton_Click"
+                        Width="32" Height="32" CornerRadius="16" Padding="0"
+                        Background="{ThemeResource AppGlassColorBrush}"
+                        BorderBrush="{ThemeResource AppGlassBorderColorBrush}"
+                        BorderThickness="1"
+                        ToolTipService.ToolTip="Back to Dashboard (Ctrl+1)">
+                    <FontIcon Glyph="&#xE72B;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="{ThemeResource AppFgColorBrush}" />
+                </Button>
+
+                <Button x:Name="VerticalTabsToggleButton"
+                        AutomationProperties.Name="Toggle Vertical Tabs Sidebar"
+                        AutomationProperties.AutomationId="PrismVerticalTabsBtn"
+                        Click="VerticalTabsToggleButton_Click"
+                        Height="32" Padding="9,0" CornerRadius="16"
+                        Background="{ThemeResource AppGlassColorBrush}"
+                        BorderBrush="{ThemeResource AppGlassBorderColorBrush}"
+                        BorderThickness="1"
+                        ToolTipService.ToolTip="Toggle Vertical Tabs Sidebar">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <FontIcon x:Name="VerticalTabsToggleIcon" Glyph="&#xE8A0;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="{ThemeResource AppFgColorBrush}" />
+                        <TextBlock x:Name="VerticalTabsBadgeCount" Text="" Visibility="Collapsed" FontSize="10.5" FontWeight="Bold" Foreground="#FF00E5FF" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+
                 <Button x:Name="WebBackButton"
                         AutomationProperties.Name="Navigate Back"
                         Click="WebBackButton_Click"
                         IsEnabled="False"
-                        Width="34" Height="34" CornerRadius="17" Padding="0"
+                        Width="32" Height="32" CornerRadius="16" Padding="0"
                         Background="Transparent" BorderThickness="0"
                         ToolTipService.ToolTip="Back">
                     <FontIcon Glyph="&#xE72B;" FontFamily="Segoe Fluent Icons" FontSize="13" Foreground="{ThemeResource AppFgColorBrush}" />
@@ -113,7 +134,7 @@
                         AutomationProperties.Name="Navigate Forward"
                         Click="WebForwardButton_Click"
                         IsEnabled="False"
-                        Width="34" Height="34" CornerRadius="17" Padding="0"
+                        Width="32" Height="32" CornerRadius="16" Padding="0"
                         Background="Transparent" BorderThickness="0"
                         ToolTipService.ToolTip="Forward">
                     <FontIcon Glyph="&#xE72A;" FontFamily="Segoe Fluent Icons" FontSize="13" Foreground="{ThemeResource AppFgColorBrush}" />
@@ -121,7 +142,7 @@
                 <Button x:Name="WebReloadButton"
                         AutomationProperties.Name="Reload Page"
                         Click="WebReloadButton_Click"
-                        Width="34" Height="34" CornerRadius="17" Padding="0"
+                        Width="32" Height="32" CornerRadius="16" Padding="0"
                         Background="Transparent" BorderThickness="0"
                         ToolTipService.ToolTip="Reload">
                     <FontIcon x:Name="WebReloadIcon" Glyph="&#xE72C;" FontFamily="Segoe Fluent Icons" FontSize="13" Foreground="{ThemeResource AppFgColorBrush}" />
@@ -136,8 +157,9 @@
                     BorderBrush="{ThemeResource AppGlassBorderColorBrush}"
                     BorderThickness="1"
                     Padding="8,0,8,0">
-                <Grid ColumnSpacing="8">
+                <Grid ColumnSpacing="6">
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
@@ -172,8 +194,18 @@
                         </Button.Flyout>
                     </Button>
 
+                    <!-- Compact Icon-Only Ephemeral Private Indicator -->
+                    <Border x:Name="PrivateBadgePill"
+                            Grid.Column="2"
+                            Visibility="Collapsed"
+                            Width="24" Height="24" CornerRadius="12"
+                            Background="#2EA855F7"
+                            ToolTipService.ToolTip="InPrivate Ephemeral Tab (Zero Cache/History)">
+                        <FontIcon Glyph="&#xE727;" FontFamily="Segoe Fluent Icons" FontSize="11" Foreground="#FFA855F7" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+
                     <TextBox x:Name="OmniboxTextBox"
-                             Grid.Column="2"
+                             Grid.Column="3"
                              AutomationProperties.Name="Search or Enter URL"
                              AutomationProperties.AutomationId="PrismOmniboxInput"
                              PlaceholderText="Search or enter website URL..."
@@ -183,16 +215,16 @@
                              FontSize="13"
                              KeyDown="OmniboxTextBox_KeyDown" />
 
-                    <!-- Auto-detected RSS Subscribe Pill -->
+                    <!-- Compact Icon-Only Auto-Detected RSS Subscribe Pill -->
                     <Button x:Name="DetectedRssButton"
-                            Grid.Column="3"
+                            Grid.Column="4"
                             AutomationProperties.Name="Subscribe to RSS Feed in News"
                             Click="DetectedRssButton_Click"
                             Visibility="Collapsed"
-                            Height="26" Padding="10,0" CornerRadius="13"
+                            Width="26" Height="26" Padding="0" CornerRadius="13"
                             Background="#2810B981" BorderBrush="#6610B981" BorderThickness="1"
-                            ToolTipService.ToolTip="Subscribe to detected RSS feed in News">
-                        <TextBlock Text="+ Subscribe in News" FontSize="11" FontWeight="Bold" Foreground="#FF10B981" />
+                            ToolTipService.ToolTip="Subscribe to detected RSS feed in News Hub">
+                        <FontIcon Glyph="&#xE774;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#FF10B981" />
                     </Button>
                 </Grid>
             </Border>
@@ -251,11 +283,50 @@
                         Background="#2800E5FF"
                         BorderBrush="#6600E5FF"
                         BorderThickness="1"
-                        ToolTipService.ToolTip="Toggle 65% / 35% Research Studio Split">
+                        ToolTipService.ToolTip="Toggle Research Studio Pane">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <FontIcon Glyph="&#xF4A5;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#FF00E5FF" />
                         <TextBlock x:Name="StudioButtonCountText" Text="Studio" FontSize="12" FontWeight="Bold" Foreground="#FF00E5FF" />
                     </StackPanel>
+                </Button>
+
+                <Button x:Name="PopOutWindowButton"
+                        AutomationProperties.Name="Pop out Prism Studio Window"
+                        AutomationProperties.AutomationId="PrismPopOutBtn"
+                        Click="PopOutWindowButton_Click"
+                        Width="32" Height="32" CornerRadius="16" Padding="0"
+                        Background="{ThemeResource AppGlassColorBrush}"
+                        BorderBrush="{ThemeResource AppGlassBorderColorBrush}"
+                        BorderThickness="1"
+                        ToolTipService.ToolTip="Pop out to dedicated Research Window">
+                    <FontIcon Glyph="&#xE8A7;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="{ThemeResource AppFgColorBrush}" />
+                </Button>
+
+                <Button x:Name="PrismToolsMenuButton"
+                        AutomationProperties.Name="Prism Tabs and Sleep Settings"
+                        Width="32" Height="32" CornerRadius="16" Padding="0"
+                        Background="{ThemeResource AppGlassColorBrush}"
+                        BorderBrush="{ThemeResource AppGlassBorderColorBrush}"
+                        BorderThickness="1"
+                        ToolTipService.ToolTip="Tabs, Auto-Sleep &amp; Layout">
+                    <FontIcon Glyph="&#xE712;" FontFamily="Segoe Fluent Icons" FontSize="13" Foreground="{ThemeResource AppFgColorBrush}" />
+                    <Button.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem x:Name="ToggleVerticalTabsMenuItem" Text="Use Vertical Tabs Sidebar" Click="ToggleVerticalTabsMenuItem_Click" />
+                            <MenuFlyoutItem x:Name="ToggleVerticalPinMenuItem" Text="Pin Left Sidebar Fixed" Click="ToggleVerticalPinMenuItem_Click" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutSubItem x:Name="AutoSleepSubMenu" Text="Auto-Sleep Inactive Tabs">
+                                <MenuFlyoutItem Text="5 minutes" Tag="5" Click="AutoSleepMinutesItem_Click" />
+                                <MenuFlyoutItem Text="15 minutes (Default)" Tag="15" Click="AutoSleepMinutesItem_Click" />
+                                <MenuFlyoutItem Text="30 minutes" Tag="30" Click="AutoSleepMinutesItem_Click" />
+                                <MenuFlyoutItem Text="1 hour" Tag="60" Click="AutoSleepMinutesItem_Click" />
+                                <MenuFlyoutItem Text="Never (Off)" Tag="0" Click="AutoSleepMinutesItem_Click" />
+                            </MenuFlyoutSubItem>
+                            <MenuFlyoutItem x:Name="SleepInactiveNowMenuItem" Text="Sleep Inactive Tabs Now" Click="SleepInactiveNowMenuItem_Click" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem x:Name="ToggleStudioFloatMenuItem" Text="Float Studio Pane" Click="ToggleStudioFloatMenuItem_Click" />
+                        </MenuFlyout>
+                    </Button.Flyout>
                 </Button>
             </StackPanel>
         </Grid>
@@ -269,21 +340,109 @@
                      Background="Transparent"
                      Visibility="Collapsed" />
 
-        <!-- Row 3: 65% Live Web Canvas + 35% Prism Studio Split -->
-        <Grid Grid.Row="3">
+        <!-- Row 3: [Optional Fixed Left Vertical Tabs] + Live Web Canvas + [Docked/Floating Studio] -->
+        <Grid x:Name="MainWorkspaceGrid" Grid.Row="3">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="VerticalTabsColumn" Width="0" />
+                <ColumnDefinition x:Name="VerticalTabsSplitterColumn" Width="0" />
                 <ColumnDefinition x:Name="WebCanvasColumn" Width="65*" />
                 <ColumnDefinition x:Name="StudioSplitterColumn" Width="1" />
                 <ColumnDefinition x:Name="StudioPaneColumn" Width="35*" MaxWidth="440" />
             </Grid.ColumnDefinitions>
 
-            <!-- Left 65%: WebView2 + Start Page + Reader + Crop Overlay -->
-            <Grid Grid.Column="0" Background="Transparent">
-                <!-- Persistent WebView2 (shares %LocalAppData%\Daily.WinUI\WebView2 cookies with News!) -->
-                <WebView2 x:Name="PrismWebView" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Opacity="0" IsHitTestVisible="False" />
+            <!-- Retractable Floating Overlay Backdrop (Left Vertical Tabs) -->
+            <Border x:Name="VerticalTabsBackdrop"
+                    Grid.Column="0" Grid.ColumnSpan="5"
+                    Visibility="Collapsed"
+                    Background="#55000000"
+                    Canvas.ZIndex="400"
+                    PointerPressed="VerticalTabsBackdrop_PointerPressed" />
 
-                <!-- Ephemeral InPrivate WebView2 -->
-                <WebView2 x:Name="PrivateWebView" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Opacity="0" IsHitTestVisible="False" />
+            <!-- Vertical Tabs Sidebar (switches cleanly between Column 0 Docked and Floating Left Card) -->
+            <Border x:Name="VerticalTabsBorder"
+                    Grid.Column="0"
+                    Visibility="Collapsed"
+                    Background="#F2070C18"
+                    BorderBrush="{ThemeResource SidebarBorderBrush}"
+                    BorderThickness="0"
+                    Canvas.ZIndex="420">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Padding="10,9" ColumnSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="VerticalTabsHeaderCount" Grid.Column="0" Text="Tabs (1)" FontSize="12" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+                        <Border Grid.Column="1" Padding="6,2" CornerRadius="10" Background="#2400E5FF" VerticalAlignment="Center">
+                            <TextBlock x:Name="VerticalTabsLiveCountText" Text="0 live" FontSize="9.5" FontWeight="Bold" Foreground="#FF00E5FF" />
+                        </Border>
+                        <Button x:Name="VerticalTabsPinButton" Grid.Column="3" Click="ToggleVerticalPinMenuItem_Click" Width="26" Height="26" Padding="0" CornerRadius="13" Background="#16FFFFFF" BorderThickness="0" ToolTipService.ToolTip="Pin Fixed / Float Sidebar">
+                            <FontIcon x:Name="VerticalTabsPinIcon" Glyph="&#xE718;" FontFamily="Segoe Fluent Icons" FontSize="11" Foreground="#FF00E5FF" />
+                        </Button>
+                        <Button x:Name="VerticalTabsToHorizontalButton" Grid.Column="4" Click="ToggleVerticalTabsMenuItem_Click" Width="26" Height="26" Padding="0" CornerRadius="13" Background="#16FFFFFF" BorderThickness="0" ToolTipService.ToolTip="Switch Back to Horizontal Tab Bar">
+                            <FontIcon Glyph="&#xE8A1;" FontFamily="Segoe Fluent Icons" FontSize="11" Foreground="White" />
+                        </Button>
+                        <Button x:Name="VerticalTabsCloseDrawerButton" Grid.Column="5" Visibility="Collapsed" Click="VerticalTabsCloseDrawerButton_Click" Width="26" Height="26" Padding="0" CornerRadius="13" Background="#16FFFFFF" BorderThickness="0" ToolTipService.ToolTip="Retract Drawer">
+                            <FontIcon Glyph="&#xE711;" FontFamily="Segoe Fluent Icons" FontSize="10" Foreground="White" />
+                        </Button>
+                    </Grid>
+
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="8,4">
+                        <StackPanel x:Name="VerticalTabsListPanel" Spacing="4" />
+                    </ScrollViewer>
+
+                    <Grid Grid.Row="2" Padding="8" ColumnSpacing="6" BorderBrush="#18FFFFFF" BorderThickness="0,1,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Button Grid.Column="0" Click="NewTabButton_Click" Height="28" Padding="10,0" CornerRadius="14" Background="#FF00E5FF" BorderThickness="0">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <FontIcon Glyph="&#xE710;" FontFamily="Segoe Fluent Icons" FontSize="10.5" Foreground="Black" />
+                                <TextBlock Text="New Tab" FontSize="11" FontWeight="Bold" Foreground="Black" />
+                            </StackPanel>
+                        </Button>
+                        <Button Grid.Column="1" Click="NewPrivateTabButton_Click" Width="28" Height="28" Padding="0" CornerRadius="14" Background="#28A855F7" BorderThickness="0" ToolTipService.ToolTip="New InPrivate Tab">
+                            <FontIcon Glyph="&#xE727;" FontFamily="Segoe Fluent Icons" FontSize="11" Foreground="#FFA855F7" />
+                        </Button>
+                        <Button x:Name="VerticalSleepTimeoutButton" Grid.Column="3" Height="28" Padding="8,0" CornerRadius="14" Background="#16FFFFFF" BorderThickness="0" ToolTipService.ToolTip="Auto-Sleep Inactive Tabs Timeout">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <FontIcon Glyph="&#xE708;" FontFamily="Segoe Fluent Icons" FontSize="10.5" Foreground="#E6FFFFFF" />
+                                <TextBlock x:Name="VerticalSleepBadgeText" Text="15m" FontSize="10.5" FontWeight="Bold" Foreground="#E6FFFFFF" />
+                            </StackPanel>
+                            <Button.Flyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem Text="Sleep: 5 minutes" Tag="5" Click="AutoSleepMinutesItem_Click" />
+                                    <MenuFlyoutItem Text="Sleep: 15 minutes" Tag="15" Click="AutoSleepMinutesItem_Click" />
+                                    <MenuFlyoutItem Text="Sleep: 30 minutes" Tag="30" Click="AutoSleepMinutesItem_Click" />
+                                    <MenuFlyoutItem Text="Sleep: 1 hour" Tag="60" Click="AutoSleepMinutesItem_Click" />
+                                    <MenuFlyoutItem Text="Sleep: Never (Off)" Tag="0" Click="AutoSleepMinutesItem_Click" />
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem Text="Sleep Inactive Now" Click="SleepInactiveNowMenuItem_Click" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <Rectangle x:Name="VerticalTabsSplitterLine" Grid.Column="1" Visibility="Collapsed" Fill="{ThemeResource SidebarBorderBrush}" />
+
+            <!-- Web Canvas: Pooled Multi-Tab WebView2 Container + Start Page + Reader + Crop Overlay -->
+            <Grid Grid.Column="2" Background="Transparent">
+                <Grid x:Name="WebViewPoolGrid" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
 
                 <!-- Distraction-Free Reader Overlay -->
                 <Border x:Name="ReaderModeOverlay" Visibility="Collapsed" Background="#FF0B1121" Padding="36,24">
@@ -476,20 +635,29 @@
             </Grid>
 
             <!-- Subtle Divider -->
-            <Rectangle x:Name="StudioSplitterLine" Grid.Column="1" Fill="{ThemeResource SidebarBorderBrush}" />
+            <Rectangle x:Name="StudioSplitterLine" Grid.Column="3" Fill="{ThemeResource SidebarBorderBrush}" />
 
-            <!-- Right 35%: Docked Prism Studio (Co-Pilot + Vault) -->
-            <Grid x:Name="StudioPaneRoot" Grid.Column="2" Background="{ThemeResource SidebarBackgroundBrush}" Padding="14,12">
+            <!-- Floating Studio Backdrop -->
+            <Border x:Name="StudioFloatingBackdrop"
+                    Grid.Column="0" Grid.ColumnSpan="5"
+                    Visibility="Collapsed"
+                    Background="#55000000"
+                    Canvas.ZIndex="480"
+                    PointerPressed="StudioFloatingBackdrop_PointerPressed" />
+
+            <!-- Right Studio (Docked in Column 4 or Floating Overlay Card over ColumnSpan 5) -->
+            <Grid x:Name="StudioPaneRoot" Grid.Column="4" Background="{ThemeResource SidebarBackgroundBrush}" Padding="14,12" Canvas.ZIndex="500">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!-- Studio Mode Switcher -->
+                <!-- Studio Mode Switcher & Float/Dock Toggle -->
                 <Grid Grid.Row="0" Margin="0,0,0,10" ColumnSpacing="6">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Button x:Name="StudioTabCoPilotBtn"
                             Grid.Column="0"
@@ -506,6 +674,14 @@
                             CornerRadius="14" Padding="0,7"
                             Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
                         <TextBlock x:Name="StudioVaultTabLabel" Text="💎 Vault (0)" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppFgMutedColorBrush}" />
+                    </Button>
+                    <Button x:Name="StudioFloatToggleBtn"
+                            Grid.Column="2"
+                            Click="ToggleStudioFloatMenuItem_Click"
+                            Width="30" Height="30" CornerRadius="15" Padding="0"
+                            Background="#16FFFFFF" BorderThickness="0"
+                            ToolTipService.ToolTip="Dock or Float Studio Pane">
+                        <FontIcon x:Name="StudioFloatToggleIcon" Glyph="&#xE8A1;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="{ThemeResource AppFgColorBrush}" />
                     </Button>
                 </Grid>
 

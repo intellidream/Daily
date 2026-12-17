@@ -88,4 +88,13 @@ public sealed class PrismModelsTests
         Assert.Equal(idA, idB);
         Assert.True(System.Guid.TryParse(idA, out _));
     }
+
+    [Fact]
+    public void PrismTabState_MaxOpenTabs_AllowsResearchScaleWithoutEarlyEviction()
+    {
+        Assert.Equal(50, PrismTabState.MaxOpenTabs);
+        Assert.Equal(8, PrismTabState.DefaultMaxLiveWebViews);
+        Assert.Equal("15m", PrismTabState.FormatShortSleepLabel(15));
+        Assert.Equal("Off", PrismTabState.FormatShortSleepLabel(0));
+    }
 }

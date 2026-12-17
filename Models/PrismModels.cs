@@ -246,7 +246,18 @@ public sealed class PrismCoPilotTurn
 
 public sealed class PrismTabState
 {
-    public const int MaxOpenTabs = 8;
+    public const int MaxOpenTabs = 50;
+    public const int DefaultMaxLiveWebViews = 8;
+    public static readonly int[] SupportedSleepMinutes = [5, 15, 30, 60, 0];
+
+    public static string FormatSleepLabel(int minutes) => minutes switch
+    {
+        <= 0 => "Never (Off)",
+        60 => "1 hour",
+        _ => $"{minutes} min"
+    };
+
+    public static string FormatShortSleepLabel(int minutes) => minutes <= 0 ? "Off" : $"{minutes}m";
 
     public string Id { get; set; } = Guid.NewGuid().ToString("D");
     public string Url { get; set; } = string.Empty;

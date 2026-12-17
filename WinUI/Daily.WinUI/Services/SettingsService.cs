@@ -97,6 +97,9 @@ public sealed class AppSettings
     public List<string> PrismShieldAllowlist { get; set; } = new();
     public bool PrismClipboardDetectEnabled { get; set; } = true;
     public string? PrismGeminiApiKey { get; set; }
+    public int PrismTabSleepMinutes { get; set; } = 15;
+    public bool PrismVerticalTabsEnabled { get; set; } = false;
+    public bool PrismVerticalTabsPinned { get; set; } = true;
 
     // ── Loreen Veil (Visual Privacy Shield for Tagdos & Notes) ──
     public bool LoreenVeilUnlocked { get; set; } = false;

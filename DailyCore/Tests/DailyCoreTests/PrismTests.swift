@@ -67,22 +67,40 @@ final class PrismTests: XCTestCase {
     @MainActor
     func testTabHibernationAndMaxTabsInvariant() {
         let store = PrismStore.shared
+        // Start clean on a single tab
+        let seed = store.openNewTab(url: "https://apple.com", title: "Apple")
+        store.closeOtherTabs(except: seed.id)
+
         let first = store.openNewTab(url: "https://github.com", title: "GitHub")
         let second = store.openNewTab(url: "https://news.ycombinator.com", title: "HN")
-
         XCTAssertEqual(store.activeTabId, second.id)
-        let firstState = store.tabs.first(where: { $0.id == first.id })
-        let secondState = store.tabs.first(where: { $0.id == second.id })
-        XCTAssertEqual(firstState?.isHibernated, true)
-        XCTAssertEqual(secondState?.isHibernated, false)
 
-        // Open up to beyond cap and verify cap holds
-        for i in 0..<10 {
+        // Opening 15 tabs must NOT vanish earlier tabs
+        for i in 0..<15 {
             _ = store.openNewTab(url: "https://example.com/\(i)", title: "Tab \(i)")
         }
+        XCTAssertTrue(store.tabs.contains(where: { $0.id == first.id }))
+        XCTAssertTrue(store.tabs.contains(where: { $0.id == second.id }))
+        XCTAssertEqual(store.tabs.count, 18)
+
+        // Explicit sleep & wake transitions
+        store.markTabHibernated(first.id, isHibernated: true)
+        XCTAssertEqual(store.tabs.first(where: { $0.id == first.id })?.isHibernated, true)
+        store.selectTab(first.id)
+        XCTAssertEqual(store.tabs.first(where: { $0.id == first.id })?.isHibernated, false)
+
+        // Step next / previous navigation
+        let beforePrevId = store.activeTabId
+        store.selectNextTab()
+        XCTAssertNotEqual(store.activeTabId, beforePrevId)
+        store.selectPreviousTab()
+        XCTAssertEqual(store.activeTabId, beforePrevId)
+
+        // Safety ceiling at maxOpenTabs (50)
+        for i in 0..<45 {
+            _ = store.openNewTab(url: "https://cap.example.com/\(i)", title: "Cap \(i)")
+        }
         XCTAssertLessThanOrEqual(store.tabs.count, PrismTabState.maxOpenTabs)
-        let activeTabsCount = store.tabs.filter { !$0.isHibernated }.count
-        XCTAssertEqual(activeTabsCount, 1)
     }
 
     func testDeterministicCoPilotFallback() {

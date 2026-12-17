@@ -109,7 +109,7 @@ class PrismRepository(
         val savedActive = prefs.getString("active_tab_id", null)
         val resolvedActive = initialTabs.firstOrNull { it.id == savedActive }?.id ?: initialTabs.first().id
         _activeTabId.value = resolvedActive
-        _tabs.value = initialTabs.map { it.copy(isHibernated = it.id != resolvedActive) }
+        _tabs.value = initialTabs.map { it.copy(isHibernated = it.id != resolvedActive && !it.isStartPage) }
     }
 
     private fun persistTabs() {
@@ -132,12 +132,34 @@ class PrismRepository(
         _activeTabId.value = tabId
         val now = System.currentTimeMillis()
         _tabs.value = current.map {
-            it.copy(
-                isHibernated = it.id != tabId,
-                lastAccessedEpochMs = if (it.id == tabId) now else it.lastAccessedEpochMs
-            )
+            if (it.id == tabId) it.copy(isHibernated = false, lastAccessedEpochMs = now) else it
         }
         persistTabs()
+    }
+
+    fun selectPreviousTab() {
+        val list = _tabs.value
+        val idx = list.indexOfFirst { it.id == _activeTabId.value }
+        if (idx > 0) selectTab(list[idx - 1].id)
+    }
+
+    fun selectNextTab() {
+        val list = _tabs.value
+        val idx = list.indexOfFirst { it.id == _activeTabId.value }
+        if (idx >= 0 && idx + 1 < list.size) selectTab(list[idx + 1].id)
+    }
+
+    fun markTabHibernated(tabId: String, isHibernated: Boolean) {
+        var changed = false
+        _tabs.value = _tabs.value.map { tab ->
+            if (tab.id == tabId && tab.isHibernated != isHibernated) {
+                changed = true
+                tab.copy(isHibernated = isHibernated)
+            } else {
+                tab
+            }
+        }
+        if (changed) persistTabs()
     }
 
     fun openNewTab(url: String = "", title: String? = null, isPrivate: Boolean = false): PrismTabState {
@@ -158,9 +180,21 @@ class PrismRepository(
         )
         list.add(created)
         _activeTabId.value = created.id
-        _tabs.value = list.map { it.copy(isHibernated = it.id != created.id) }
+        _tabs.value = list
         persistTabs()
         return created
+    }
+
+    fun duplicateTab(tabId: String) {
+        val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
+        openNewTab(url = tab.url, title = tab.title, isPrivate = tab.isPrivate)
+    }
+
+    fun closeOtherTabs(exceptTabId: String) {
+        val keep = _tabs.value.firstOrNull { it.id == exceptTabId } ?: return
+        _tabs.value = listOf(keep.copy(isHibernated = false, lastAccessedEpochMs = System.currentTimeMillis()))
+        _activeTabId.value = keep.id
+        persistTabs()
     }
 
     fun closeTab(tabId: String) {
@@ -176,7 +210,7 @@ class PrismRepository(
         } else {
             val nextId = if (wasActive) list[minOf(idx, list.lastIndex)].id else (_activeTabId.value ?: list.first().id)
             _activeTabId.value = nextId
-            _tabs.value = list.map { it.copy(isHibernated = it.id != nextId) }
+            _tabs.value = list.map { if (it.id == nextId) it.copy(isHibernated = false) else it }
         }
         persistTabs()
     }

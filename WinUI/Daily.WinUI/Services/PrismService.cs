@@ -227,7 +227,7 @@ public sealed class PrismService : IPrismService
         string activeId = restored.FirstOrDefault(t => t.Id == savedActive)?.Id ?? restored[0].Id;
         foreach (var tab in restored)
         {
-            tab.IsHibernated = tab.Id != activeId;
+            tab.IsHibernated = tab.Id != activeId && !tab.IsStartPage;
         }
 
         lock (_stateLock)
@@ -272,25 +272,72 @@ public sealed class PrismService : IPrismService
     {
         lock (_stateLock)
         {
-            if (_tabs.All(t => t.Id != tabId))
+            var target = _tabs.FirstOrDefault(t => t.Id == tabId);
+            if (target == null)
             {
                 return;
             }
 
             _activeTabId = tabId;
-            long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            foreach (var tab in _tabs)
-            {
-                tab.IsHibernated = tab.Id != tabId;
-                if (tab.Id == tabId)
-                {
-                    tab.LastAccessedEpochMs = now;
-                }
-            }
+            target.IsHibernated = false;
+            target.LastAccessedEpochMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         }
 
         SaveTabsToDisk();
         NotifyDataChanged();
+    }
+
+    public void SelectPreviousTab()
+    {
+        string? prevId = null;
+        lock (_stateLock)
+        {
+            int idx = _tabs.FindIndex(t => t.Id == _activeTabId);
+            if (idx > 0)
+            {
+                prevId = _tabs[idx - 1].Id;
+            }
+        }
+        if (prevId != null)
+        {
+            SelectTab(prevId);
+        }
+    }
+
+    public void SelectNextTab()
+    {
+        string? nextId = null;
+        lock (_stateLock)
+        {
+            int idx = _tabs.FindIndex(t => t.Id == _activeTabId);
+            if (idx >= 0 && idx + 1 < _tabs.Count)
+            {
+                nextId = _tabs[idx + 1].Id;
+            }
+        }
+        if (nextId != null)
+        {
+            SelectTab(nextId);
+        }
+    }
+
+    public void MarkTabHibernated(string tabId, bool isHibernated)
+    {
+        bool changed = false;
+        lock (_stateLock)
+        {
+            var tab = _tabs.FirstOrDefault(t => t.Id == tabId);
+            if (tab != null && tab.IsHibernated != isHibernated)
+            {
+                tab.IsHibernated = isHibernated;
+                changed = true;
+            }
+        }
+        if (changed)
+        {
+            SaveTabsToDisk();
+            NotifyDataChanged();
+        }
     }
 
     public PrismTabState OpenNewTab(string url = "", string? title = null, bool isPrivate = false)
@@ -323,15 +370,44 @@ public sealed class PrismService : IPrismService
 
             _tabs.Add(created);
             _activeTabId = created.Id;
-            foreach (var tab in _tabs)
-            {
-                tab.IsHibernated = tab.Id != created.Id;
-            }
         }
 
         SaveTabsToDisk();
         NotifyDataChanged();
         return created;
+    }
+
+    public void DuplicateTab(string tabId)
+    {
+        PrismTabState? source;
+        lock (_stateLock)
+        {
+            source = _tabs.FirstOrDefault(t => t.Id == tabId);
+        }
+        if (source != null)
+        {
+            OpenNewTab(source.Url, source.Title, source.IsPrivate);
+        }
+    }
+
+    public void CloseOtherTabs(string exceptTabId)
+    {
+        lock (_stateLock)
+        {
+            var keep = _tabs.FirstOrDefault(t => t.Id == exceptTabId);
+            if (keep == null)
+            {
+                return;
+            }
+
+            keep.IsHibernated = false;
+            keep.LastAccessedEpochMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            _tabs = new List<PrismTabState> { keep };
+            _activeTabId = keep.Id;
+        }
+
+        SaveTabsToDisk();
+        NotifyDataChanged();
     }
 
     public void CloseTab(string tabId)
@@ -357,10 +433,7 @@ public sealed class PrismService : IPrismService
             {
                 int nextIdx = Math.Min(idx, _tabs.Count - 1);
                 _activeTabId = _tabs[nextIdx].Id;
-                foreach (var tab in _tabs)
-                {
-                    tab.IsHibernated = tab.Id != _activeTabId;
-                }
+                _tabs[nextIdx].IsHibernated = false;
             }
         }
 

@@ -197,6 +197,15 @@ public final class PrismStore: ObservableObject {
         } else {
             self.activeTabId = tabs.first?.id
         }
+
+        // Restored background tabs don't have a live WebView yet until selected/woken.
+        for idx in tabs.indices {
+            if tabs[idx].id == activeTabId || tabs[idx].isStartPage {
+                tabs[idx].isHibernated = false
+            } else {
+                tabs[idx].isHibernated = true
+            }
+        }
     }
 
     private func saveClipsLocally() {
@@ -234,17 +243,38 @@ public final class PrismStore: ObservableObject {
         enforceHibernationPolicy()
     }
 
-    /// Ensures ONLY the active tab keeps a live WebView (`isHibernated = false`);
-    /// all background tabs hibernate (`isHibernated = true`) for 0.0% idle CPU and minimal RAM.
+    /// Ensures the active tab is marked awake (`isHibernated = false`) and updates `lastAccessedAt`.
+    /// Background tabs keep their live/sleeping status until explicitly slept by engine idle timeout or RAM cap.
     public func enforceHibernationPolicy() {
-        for idx in tabs.indices {
-            let isCurrent = (tabs[idx].id == activeTabId)
-            tabs[idx].isHibernated = !isCurrent
-            if isCurrent {
-                tabs[idx].lastAccessedAt = Date()
-            }
+        for idx in tabs.indices where tabs[idx].id == activeTabId {
+            tabs[idx].isHibernated = false
+            tabs[idx].lastAccessedAt = Date()
         }
         saveTabsLocally()
+    }
+
+    public func markTabHibernated(_ tabId: UUID, isHibernated: Bool) {
+        guard let idx = tabs.firstIndex(where: { $0.id == tabId }) else { return }
+        if tabs[idx].isHibernated != isHibernated {
+            tabs[idx].isHibernated = isHibernated
+            saveTabsLocally()
+        }
+    }
+
+    public func selectPreviousTab() {
+        guard tabs.count > 1,
+              let activeId = activeTabId,
+              let idx = tabs.firstIndex(where: { $0.id == activeId }),
+              idx > 0 else { return }
+        selectTab(tabs[idx - 1].id)
+    }
+
+    public func selectNextTab() {
+        guard tabs.count > 1,
+              let activeId = activeTabId,
+              let idx = tabs.firstIndex(where: { $0.id == activeId }),
+              idx + 1 < tabs.count else { return }
+        selectTab(tabs[idx + 1].id)
     }
 
     public func selectTab(_ tabId: UUID) {

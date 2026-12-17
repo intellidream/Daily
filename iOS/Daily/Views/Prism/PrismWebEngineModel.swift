@@ -63,10 +63,13 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
     @Published public var toastMessage: String? = nil
 
     @Published public private(set) var activeTabId: UUID? = nil
+    @Published public private(set) var liveWebViewCount: Int = 0
     private var tabWebViews: [UUID: WKWebView] = [:]
     private var activeIsPrivate: Bool = false
     private var pendingScrollRestoreY: Double = 0
     private var lastScrollY: Double = 0
+    private var sleepSweepTimer: Timer? = nil
+    private var memoryWarningObserver: NSObjectProtocol? = nil
 
     private var progressObservation: NSKeyValueObservation?
     private var titleObservation: NSKeyValueObservation?
@@ -78,6 +81,15 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
 
     public override init() {
         super.init()
+        memoryWarningObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.sleepAllInactiveTabs()
+            }
+        }
     }
 
     public var activeWebView: WKWebView {
@@ -90,6 +102,7 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
         let fallback = buildWebView(isPrivate: activeIsPrivate)
         if let currentId = activeTabId {
             tabWebViews[currentId] = fallback
+            liveWebViewCount = tabWebViews.count
         }
         attachKVO(to: fallback)
         return fallback
@@ -100,7 +113,82 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
             wv.stopLoading()
             wv.navigationDelegate = nil
             wv.uiDelegate = nil
+            wv.removeFromSuperview()
             tabWebViews.removeValue(forKey: tabId)
+            liveWebViewCount = tabWebViews.count
+        }
+    }
+
+    public func isTabLoadedInMemory(_ tabId: UUID) -> Bool {
+        tabWebViews[tabId] != nil
+    }
+
+    public func sleepTab(_ tabId: UUID) {
+        guard tabId != activeTabId else { return }
+        guard tabWebViews[tabId] != nil else {
+            PrismStore.shared.markTabHibernated(tabId, isHibernated: true)
+            return
+        }
+        removeTabWebView(for: tabId)
+        PrismStore.shared.markTabHibernated(tabId, isHibernated: true)
+        updateSleepTimerState()
+    }
+
+    public func sleepAllInactiveTabs() {
+        let inactiveIds = tabWebViews.keys.filter { $0 != activeTabId }
+        guard !inactiveIds.isEmpty else {
+            showToast("All inactive tabs are already sleeping")
+            return
+        }
+        for id in inactiveIds {
+            sleepTab(id)
+        }
+        showToast("Put \(inactiveIds.count) inactive \(inactiveIds.count == 1 ? "tab" : "tabs") to sleep")
+    }
+
+    public func enforceTabSleepPolicy() {
+        let timeoutMinutes = SettingsService.shared.settings.prismTabSleepMinutes
+        let maxLive = PrismTabState.defaultMaxLiveWebViewsMobile
+        let tabs = PrismStore.shared.tabs
+
+        if timeoutMinutes > 0 {
+            let cutoff = TimeInterval(timeoutMinutes * 60)
+            let now = Date()
+            for tab in tabs where tab.id != activeTabId && tabWebViews[tab.id] != nil {
+                if now.timeIntervalSince(tab.lastAccessedAt) >= cutoff {
+                    sleepTab(tab.id)
+                }
+            }
+        }
+
+        if tabWebViews.count > maxLive {
+            let sortedInactive = tabs
+                .filter { $0.id != activeTabId && tabWebViews[$0.id] != nil }
+                .sorted { $0.lastAccessedAt < $1.lastAccessedAt }
+            for tab in sortedInactive where tabWebViews.count > maxLive {
+                sleepTab(tab.id)
+            }
+        }
+
+        updateSleepTimerState()
+    }
+
+    private func updateSleepTimerState() {
+        let shouldRun = tabWebViews.count > 1 && SettingsService.shared.settings.prismTabSleepMinutes > 0
+        if shouldRun {
+            guard sleepSweepTimer == nil else { return }
+            sleepSweepTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] timer in
+                guard let self else {
+                    timer.invalidate()
+                    return
+                }
+                Task { @MainActor in
+                    self.enforceTabSleepPolicy()
+                }
+            }
+        } else {
+            sleepSweepTimer?.invalidate()
+            sleepSweepTimer = nil
         }
     }
 
@@ -233,6 +321,7 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
         activeIsPrivate = tab.isPrivate
 
         if tab.isStartPage {
+            PrismStore.shared.markTabHibernated(tab.id, isHibernated: false)
             currentURLString = ""
             pageTitle = tab.isPrivate ? "Private Tab" : "Start Page"
             detectedRssUrl = nil
@@ -241,6 +330,7 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
             isReaderModeActive = false
             extractedReaderArticle = nil
             isBottomOmniboxCollapsed = false
+            enforceTabSleepPolicy()
             objectWillChange.send()
             return
         }
@@ -248,6 +338,7 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
         if let existingWv = tabWebViews[tab.id] {
             // Tab already active and loaded in memory!
             // Seamless switch - DO NOT RELOAD!
+            PrismStore.shared.markTabHibernated(tab.id, isHibernated: false)
             attachKVO(to: existingWv)
             currentURLString = existingWv.url?.absoluteString ?? tab.url
             pageTitle = existingWv.title ?? tab.title
@@ -265,11 +356,15 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
             if (existingWv.url == nil || existingWv.url?.absoluteString == "about:blank") && !tab.url.isEmpty {
                 loadURLString(tab.url)
             }
+            liveWebViewCount = tabWebViews.count
+            enforceTabSleepPolicy()
             objectWillChange.send()
         } else {
-            // First time loading this tab: instantiate its dedicated WKWebView
+            // First time loading (or waking from sleep) this tab: instantiate its dedicated WKWebView
             let wv = buildWebView(isPrivate: tab.isPrivate)
             tabWebViews[tab.id] = wv
+            liveWebViewCount = tabWebViews.count
+            PrismStore.shared.markTabHibernated(tab.id, isHibernated: false)
             attachKVO(to: wv)
             selectionState = nil
             isReaderModeActive = tab.isReaderMode
@@ -281,6 +376,7 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
             if !tab.url.isEmpty {
                 loadURLString(tab.url)
             }
+            enforceTabSleepPolicy()
             objectWillChange.send()
         }
     }
@@ -333,6 +429,8 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
     }
 
     public func pauseBackgroundMedia() {
+        sleepSweepTimer?.invalidate()
+        sleepSweepTimer = nil
         for wv in tabWebViews.values {
             wv.evaluateJavaScript("document.querySelectorAll('video, audio').forEach(m => m.pause());", completionHandler: nil)
         }
