@@ -3,6 +3,8 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -122,6 +124,19 @@ public sealed partial class PrismDetailPage : Page
         }
         post({ kind: 'capturedImage', reqId: reqId, dataUrl: result || '' });
     };
+
+    if (!window.__prismAuxClickAttached) {
+        window.__prismAuxClickAttached = true;
+        document.addEventListener('auxclick', function(e) {
+            if (e.button === 1) {
+                var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+                if (a && a.href && /^https?:\/\//i.test(a.href)) {
+                    e.preventDefault();
+                    post({ kind: 'openLinkInNewTab', url: a.href });
+                }
+            }
+        }, true);
+    }
 })();
 ";
 
@@ -136,6 +151,10 @@ public sealed partial class PrismDetailPage : Page
 
     private string _currentUrl = string.Empty;
     private string? _lastOpenedVaultClipId;
+    private string? _focusedVaultClipId;
+    private readonly Dictionary<string, Border> _vaultClipCards = new();
+    private string? _draggingTabId;
+    private static readonly HttpClient _imageInspectorHttpClient = new() { Timeout = TimeSpan.FromSeconds(12) };
     private string _currentPageTitle = "Start Page";
     private string? _currentOgImageUrl;
     private string? _detectedRssUrl;
@@ -566,6 +585,9 @@ public sealed partial class PrismDetailPage : Page
                     RenderTabStrip();
                 }
 
+                UpdateStandaloneImagePill();
+                UpdateSaveBookmarkIndicator();
+                UpdateZoomIndicator();
                 ApplyVaultFilter();
             }
 
@@ -649,6 +671,23 @@ public sealed partial class PrismDetailPage : Page
                             tcs.TrySetResult(dataUrl);
                         }
                         break;
+
+                    case "openLinkInNewTab":
+                        string midUrl = msg["url"]?.ToString() ?? string.Empty;
+                        if (!string.IsNullOrWhiteSpace(midUrl))
+                        {
+                            bool openFg = !Daily_WinUI.Services.SettingsService.Load().PrismOpenNewTabsInBackground;
+                            _prismService.OpenNewTab(midUrl, isPrivate: isPrivate, selectImmediately: openFg);
+                            if (!openFg)
+                            {
+                                ShowToast("Opened in Background Tab");
+                            }
+                            else
+                            {
+                                _ = SyncViewportToActiveTabAsync();
+                            }
+                        }
+                        break;
                 }
             }
             catch { }
@@ -679,7 +718,9 @@ public sealed partial class PrismDetailPage : Page
                 {
                     DispatcherQueue?.TryEnqueue(() =>
                     {
-                        _prismService.OpenNewTab(linkUri, isPrivate: isPrivate, selectImmediately: true);
+                        bool selectFg = !Daily_WinUI.Services.SettingsService.Load().PrismOpenNewTabsInBackground;
+                        _prismService.OpenNewTab(linkUri, isPrivate: isPrivate, selectImmediately: selectFg);
+                        if (!selectFg) ShowToast("Opened in Background Tab");
                     });
                 };
                 args.MenuItems.Insert(insertIndex++, openNewTabItem);
@@ -746,10 +787,25 @@ public sealed partial class PrismDetailPage : Page
                 {
                     DispatcherQueue?.TryEnqueue(() =>
                     {
-                        _prismService.OpenNewTab(imgSrc, title: "Image", isPrivate: isPrivate, selectImmediately: true);
+                        bool selectFg = !Daily_WinUI.Services.SettingsService.Load().PrismOpenNewTabsInBackground;
+                        _prismService.OpenNewTab(imgSrc, title: "Image", isPrivate: isPrivate, selectImmediately: selectFg);
+                        if (!selectFg) ShowToast("Opened Image in Background Tab");
                     });
                 };
                 args.MenuItems.Insert(insertIndex++, openImgTabItem);
+
+                var inspectImgItem = core.Environment.CreateContextMenuItem(
+                    "Inspect Image (Zoom / Rotate / Crop)",
+                    null,
+                    CoreWebView2ContextMenuItemKind.Command);
+                inspectImgItem.CustomItemSelected += (_, _) =>
+                {
+                    DispatcherQueue?.TryEnqueue(() =>
+                    {
+                        _ = OpenEphemeralImageInspectorDialogAsync(imgSrc, _currentPageTitle, captureCore: core);
+                    });
+                };
+                args.MenuItems.Insert(insertIndex++, inspectImgItem);
             }
         };
 
@@ -786,8 +842,16 @@ public sealed partial class PrismDetailPage : Page
             if (!isSsoFlow || isPrivate)
             {
                 args.Handled = true;
-                _prismService.OpenNewTab(target, isPrivate: isPrivate);
-                await SyncViewportToActiveTabAsync();
+                bool selectFg = !Daily_WinUI.Services.SettingsService.Load().PrismOpenNewTabsInBackground;
+                _prismService.OpenNewTab(target, isPrivate: isPrivate, selectImmediately: selectFg);
+                if (selectFg)
+                {
+                    await SyncViewportToActiveTabAsync();
+                }
+                else
+                {
+                    ShowToast("Opened in Background Tab");
+                }
                 return;
             }
 
@@ -958,6 +1022,10 @@ public sealed partial class PrismDetailPage : Page
         bool isFloatingStudio = !canDockStudio || (_studioFloatOverride ?? false);
         ToggleStudioFloatMenuItem.IsEnabled = canDockStudio;
         ToggleStudioFloatMenuItem.Text = isFloatingStudio ? "Dock Studio Pane" : "Float Studio Pane";
+        if (OpenNewTabsInBackgroundMenuItem != null)
+        {
+            OpenNewTabsInBackgroundMenuItem.IsChecked = settings.PrismOpenNewTabsInBackground;
+        }
         StudioFloatToggleBtn.Visibility = canDockStudio ? Visibility.Visible : Visibility.Collapsed;
         StudioFloatToggleIcon.Glyph = isFloatingStudio ? "\uE8A1" : "\uE8A7";
 
@@ -1027,6 +1095,37 @@ public sealed partial class PrismDetailPage : Page
 
         if (_prismService.Tabs.Count > 1)
         {
+            var tabsList = _prismService.Tabs;
+            int tabIdx = -1;
+            for (int i = 0; i < tabsList.Count; i++)
+            {
+                if (string.Equals(tabsList[i].Id, tab.Id, StringComparison.Ordinal))
+                {
+                    tabIdx = i;
+                    break;
+                }
+            }
+            if (tabIdx > 0)
+            {
+                var moveLeft = new MenuFlyoutItem { Text = "Move Tab Earlier" };
+                moveLeft.Click += (_, _) =>
+                {
+                    _prismService.MoveTabByOffset(tab.Id, -1);
+                    RenderTabStrip();
+                };
+                flyout.Items.Add(moveLeft);
+            }
+            if (tabIdx >= 0 && tabIdx + 1 < tabsList.Count)
+            {
+                var moveRight = new MenuFlyoutItem { Text = "Move Tab Later" };
+                moveRight.Click += (_, _) =>
+                {
+                    _prismService.MoveTabByOffset(tab.Id, 1);
+                    RenderTabStrip();
+                };
+                flyout.Items.Add(moveRight);
+            }
+
             flyout.Items.Add(new MenuFlyoutSeparator());
 
             var closeItem = new MenuFlyoutItem { Text = "Close Tab" };
@@ -1082,6 +1181,7 @@ public sealed partial class PrismDetailPage : Page
         foreach (var tab in tabs)
         {
             bool isActive = tab.Id == activeId;
+            bool isSavedInVault = _prismService.FindActiveClipMatchingUrl(tab.Url) != null;
 
             // 1. Horizontal Pill
             var pillGrid = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
@@ -1109,6 +1209,17 @@ public sealed partial class PrismDetailPage : Page
                     ? Colors.White
                     : (tab.IsHibernated ? Color.FromArgb(135, 255, 255, 255) : Color.FromArgb(195, 255, 255, 255)))
             });
+
+            if (isSavedInVault)
+            {
+                pillGrid.Children.Add(new FontIcon
+                {
+                    Glyph = "\uE8A4",
+                    FontFamily = new FontFamily("Segoe Fluent Icons"),
+                    FontSize = 9.5,
+                    Foreground = new SolidColorBrush(Color.FromArgb(255, 0, 229, 255))
+                });
+            }
 
             if (tab.IsHibernated && !tab.IsStartPage)
             {
@@ -1156,18 +1267,38 @@ public sealed partial class PrismDetailPage : Page
                 Height = 30,
                 Padding = new Thickness(11, 0, 9, 0),
                 CornerRadius = new CornerRadius(15),
+                CanDrag = true,
+                AllowDrop = true,
                 Background = new SolidColorBrush(isActive ? Color.FromArgb(64, 0, 229, 255) : Color.FromArgb(22, 255, 255, 255)),
                 BorderBrush = new SolidColorBrush(isActive ? Color.FromArgb(140, 0, 229, 255) : Color.FromArgb(36, 255, 255, 255)),
                 BorderThickness = new Thickness(1),
                 ContextFlyout = BuildTabContextMenu(tab, isActive)
             };
 
+            string pillTabId = tab.Id;
+            tabButton.DragStarting += (_, dragArgs) =>
+            {
+                _draggingTabId = pillTabId;
+                dragArgs.Data.RequestedOperation = DataPackageOperation.Move;
+            };
+            tabButton.DragOver += (_, dragArgs) =>
+            {
+                dragArgs.AcceptedOperation = DataPackageOperation.Move;
+            };
+            tabButton.Drop += (_, _) =>
+            {
+                if (!string.IsNullOrEmpty(_draggingTabId) && _draggingTabId != pillTabId)
+                {
+                    _prismService.MoveTab(_draggingTabId, pillTabId);
+                    _draggingTabId = null;
+                    RenderTabStrip();
+                }
+            };
             tabButton.Click += async (s, _) =>
             {
                 if (s is Button b && b.Tag is string tid)
                 {
-                    _prismService.SelectTab(tid);
-                    await SyncViewportToActiveTabAsync();
+                    await SelectTabWithVaultSyncAsync(tid);
                 }
             };
 
@@ -1181,6 +1312,7 @@ public sealed partial class PrismDetailPage : Page
             var vGrid = new Grid { ColumnSpacing = 8 };
             vGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             vGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            vGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             vGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             vGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
@@ -1223,6 +1355,20 @@ public sealed partial class PrismDetailPage : Page
             Grid.SetColumn(vTextStack, 1);
             vGrid.Children.Add(vTextStack);
 
+            if (isSavedInVault)
+            {
+                var savedVaultIcon = new FontIcon
+                {
+                    Glyph = "\uE8A4",
+                    FontFamily = new FontFamily("Segoe Fluent Icons"),
+                    FontSize = 10,
+                    Foreground = new SolidColorBrush(Color.FromArgb(255, 0, 229, 255)),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                Grid.SetColumn(savedVaultIcon, 2);
+                vGrid.Children.Add(savedVaultIcon);
+            }
+
             if (tab.IsHibernated && !tab.IsStartPage)
             {
                 var moonIcon = new FontIcon
@@ -1233,7 +1379,7 @@ public sealed partial class PrismDetailPage : Page
                     Foreground = new SolidColorBrush(Color.FromArgb(125, 255, 255, 255)),
                     VerticalAlignment = VerticalAlignment.Center
                 };
-                Grid.SetColumn(moonIcon, 2);
+                Grid.SetColumn(moonIcon, 3);
                 vGrid.Children.Add(moonIcon);
             }
 
@@ -1264,7 +1410,7 @@ public sealed partial class PrismDetailPage : Page
                         await SyncViewportToActiveTabAsync();
                     }
                 };
-                Grid.SetColumn(vCloseBtn, 3);
+                Grid.SetColumn(vCloseBtn, 4);
                 vGrid.Children.Add(vCloseBtn);
             }
 
@@ -1274,6 +1420,8 @@ public sealed partial class PrismDetailPage : Page
                 Content = vGrid,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                CanDrag = true,
+                AllowDrop = true,
                 Padding = new Thickness(9, 7, 7, 7),
                 CornerRadius = new CornerRadius(10),
                 Background = new SolidColorBrush(isActive ? Color.FromArgb(60, 0, 229, 255) : Color.FromArgb(14, 255, 255, 255)),
@@ -1281,14 +1429,32 @@ public sealed partial class PrismDetailPage : Page
                 BorderThickness = new Thickness(1),
                 ContextFlyout = BuildTabContextMenu(tab, isActive)
             };
+            string verticalTabId = tab.Id;
+            vRowBtn.DragStarting += (_, dragArgs) =>
+            {
+                _draggingTabId = verticalTabId;
+                dragArgs.Data.RequestedOperation = DataPackageOperation.Move;
+            };
+            vRowBtn.DragOver += (_, dragArgs) =>
+            {
+                dragArgs.AcceptedOperation = DataPackageOperation.Move;
+            };
+            vRowBtn.Drop += (_, _) =>
+            {
+                if (!string.IsNullOrEmpty(_draggingTabId) && _draggingTabId != verticalTabId)
+                {
+                    _prismService.MoveTab(_draggingTabId, verticalTabId);
+                    _draggingTabId = null;
+                    RenderTabStrip();
+                }
+            };
             vRowBtn.Click += async (s, _) =>
             {
                 if (s is Button b && b.Tag is string tid)
                 {
-                    _prismService.SelectTab(tid);
                     _isRetractableVerticalDrawerOpen = false;
                     ApplyLayoutState();
-                    await SyncViewportToActiveTabAsync();
+                    await SelectTabWithVaultSyncAsync(tid);
                 }
             };
             VerticalTabsListPanel.Children.Add(vRowBtn);
@@ -1327,6 +1493,8 @@ public sealed partial class PrismDetailPage : Page
         DetectedRssButton.Visibility = !string.IsNullOrWhiteSpace(_detectedRssUrl) ? Visibility.Visible : Visibility.Collapsed;
         PrivateBadgePill.Visibility = tab.IsPrivate ? Visibility.Visible : Visibility.Collapsed;
         UpdateShieldIndicator();
+        UpdateStandaloneImagePill();
+        UpdateSaveBookmarkIndicator();
 
         if (tab.IsStartPage)
         {
@@ -1337,6 +1505,7 @@ public sealed partial class PrismDetailPage : Page
             }
             WebBackButton.IsEnabled = false;
             WebForwardButton.IsEnabled = false;
+            UpdateZoomIndicator();
             EnforceTabSleepPolicy();
             return;
         }
@@ -1370,6 +1539,7 @@ public sealed partial class PrismDetailPage : Page
         }
 
         EnforceTabSleepPolicy();
+        UpdateZoomIndicator();
         RenderTabStrip();
     }
 
@@ -1637,6 +1807,246 @@ public sealed partial class PrismDetailPage : Page
         }
     }
 
+    private void PrismRootGrid_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        var props = e.GetCurrentPoint(this).Properties;
+        if (props.IsXButton1Pressed)
+        {
+            WebBackButton_Click(this, new RoutedEventArgs());
+            e.Handled = true;
+        }
+        else if (props.IsXButton2Pressed)
+        {
+            var core = ActiveWebViewControl?.CoreWebView2;
+            if (core?.CanGoForward == true)
+            {
+                core.GoForward();
+            }
+            e.Handled = true;
+        }
+    }
+
+    private async Task SelectTabWithVaultSyncAsync(string tabId)
+    {
+        var targetTab = _prismService.Tabs.FirstOrDefault(t => string.Equals(t.Id, tabId, StringComparison.Ordinal));
+        _prismService.SelectTab(tabId);
+        await SyncViewportToActiveTabAsync();
+
+        if (targetTab == null || string.IsNullOrWhiteSpace(targetTab.Url))
+        {
+            return;
+        }
+
+        var match = _prismService.FindActiveClipMatchingUrl(targetTab.Url);
+        if (match == null)
+        {
+            return;
+        }
+
+        _focusedVaultClipId = match.Id;
+        _lastOpenedVaultClipId = match.Id;
+        _vaultScope = match.FolderId ?? "all";
+        _vaultFilterType = "all";
+        if (VaultSearchBox != null)
+        {
+            VaultSearchBox.Text = string.Empty;
+        }
+
+        if (_isStudioPaneOpen)
+        {
+            StudioTabVaultBtn_Click(this, new RoutedEventArgs());
+        }
+        else
+        {
+            ApplyVaultFilter();
+        }
+
+        DispatcherQueue?.TryEnqueue(() =>
+        {
+            if (_vaultClipCards.TryGetValue(match.Id, out var card))
+            {
+                try { card.StartBringIntoView(); } catch { }
+            }
+        });
+    }
+
+    private static bool IsDirectImageUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return false;
+        string lower = url.Split('#')[0].Split('?')[0].ToLowerInvariant();
+        return lower.EndsWith(".jpg") || lower.EndsWith(".jpeg") || lower.EndsWith(".png") ||
+               lower.EndsWith(".webp") || lower.EndsWith(".gif") || lower.EndsWith(".avif") ||
+               url.Contains("pbs.twimg.com/media/", StringComparison.OrdinalIgnoreCase) ||
+               url.Contains("i.redd.it/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void UpdateStandaloneImagePill()
+    {
+        if (StandaloneImageInspectButton != null)
+        {
+            StandaloneImageInspectButton.Visibility = IsDirectImageUrl(_currentUrl) ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    private void UpdateSaveBookmarkIndicator()
+    {
+        if (SaveLinkIcon != null)
+        {
+            bool saved = !string.IsNullOrWhiteSpace(_currentUrl) && _prismService.FindActiveClipMatchingUrl(_currentUrl) != null;
+            SaveLinkIcon.Foreground = new SolidColorBrush(saved ? Color.FromArgb(255, 0, 229, 255) : Color.FromArgb(190, 255, 255, 255));
+        }
+    }
+
+    private void UpdateZoomIndicator()
+    {
+        if (PageZoomResetButton == null || PageZoomResetText == null) return;
+        double zoom = ActiveWebViewControl?.ZoomFactor ?? 1.0;
+        if (Math.Abs(zoom - 1.0) > 0.01)
+        {
+            PageZoomResetText.Text = $"{Math.Round(zoom * 100)}%";
+            PageZoomResetButton.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            PageZoomResetButton.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void AdjustActivePageZoom(double delta)
+    {
+        var wv = ActiveWebViewControl;
+        if (wv == null) return;
+        double next = Math.Clamp(Math.Round((wv.ZoomFactor + delta) * 10.0) / 10.0, 0.5, 3.0);
+        wv.ZoomFactor = next;
+        UpdateZoomIndicator();
+    }
+
+    private void ResetActivePageZoom()
+    {
+        var wv = ActiveWebViewControl;
+        if (wv != null)
+        {
+            wv.ZoomFactor = 1.0;
+        }
+        UpdateZoomIndicator();
+    }
+
+    private void ToggleOpenNewTabsInBackground_Click(object sender, RoutedEventArgs e)
+    {
+        var settings = Daily_WinUI.Services.SettingsService.Load();
+        settings.PrismOpenNewTabsInBackground = !settings.PrismOpenNewTabsInBackground;
+        Daily_WinUI.Services.SettingsService.Save(settings);
+        if (OpenNewTabsInBackgroundMenuItem != null)
+        {
+            OpenNewTabsInBackgroundMenuItem.IsChecked = settings.PrismOpenNewTabsInBackground;
+        }
+        ShowToast(settings.PrismOpenNewTabsInBackground
+            ? "New tabs open in background"
+            : "New tabs switch immediately");
+    }
+
+    private void ZoomIn_Click(object sender, RoutedEventArgs e) => AdjustActivePageZoom(0.1);
+    private void ZoomOut_Click(object sender, RoutedEventArgs e) => AdjustActivePageZoom(-0.1);
+    private void ZoomReset_Click(object sender, RoutedEventArgs e) => ResetActivePageZoom();
+
+    private async void InspectStandaloneImage_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsDirectImageUrl(_currentUrl))
+        {
+            await OpenEphemeralImageInspectorDialogAsync(_currentUrl, _currentPageTitle, captureCore: ActiveWebViewControl?.CoreWebView2);
+        }
+    }
+
+    private void FocusOmnibox_AcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        OmniboxTextBox?.Focus(FocusState.Keyboard);
+        OmniboxTextBox?.SelectAll();
+    }
+
+    private async void NewTab_AcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _prismService.OpenNewTab(isPrivate: false);
+        ApplyLayoutState();
+        await SyncViewportToActiveTabAsync();
+    }
+
+    private async void NewPrivateTab_AcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _prismService.OpenNewTab(isPrivate: true);
+        ApplyLayoutState();
+        await SyncViewportToActiveTabAsync();
+    }
+
+    private async void CloseTab_AcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        string? activeId = _prismService.ActiveTabId;
+        if (!string.IsNullOrEmpty(activeId) && _prismService.Tabs.Count > 1)
+        {
+            _prismService.CloseTab(activeId);
+            await SyncViewportToActiveTabAsync();
+        }
+    }
+
+    private void ReloadTab_AcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        WebReloadButton_Click(this, new RoutedEventArgs());
+    }
+
+    private void WebBack_AcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        WebBackButton_Click(this, new RoutedEventArgs());
+    }
+
+    private void WebForward_AcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        WebForwardButton_Click(this, new RoutedEventArgs());
+    }
+
+    private void ZoomIn_AcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        AdjustActivePageZoom(0.1);
+    }
+
+    private void ZoomOut_AcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        AdjustActivePageZoom(-0.1);
+    }
+
+    private void ZoomReset_AcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        ResetActivePageZoom();
+    }
+
+    private void SaveLink_AcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        SaveLinkButton_Click(this, new RoutedEventArgs());
+    }
+
+    private async void NextTab_AcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _prismService.SelectNextTab();
+        await SyncViewportToActiveTabAsync();
+    }
+
+    private async void PrevTab_AcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _prismService.SelectPreviousTab();
+        await SyncViewportToActiveTabAsync();
+    }
+
     private bool _isOmniboxFocused;
 
     private void OmniboxTextBox_KeyDown(object sender, KeyRoutedEventArgs e)
@@ -1723,6 +2133,7 @@ public sealed partial class PrismDetailPage : Page
             var rowGrid = new Grid { ColumnSpacing = 8 };
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var textStack = new StackPanel { Spacing = 1 };
             textStack.Children.Add(new TextBlock
@@ -1761,6 +2172,33 @@ public sealed partial class PrismDetailPage : Page
             };
             Grid.SetColumn(chip, 1);
             rowGrid.Children.Add(chip);
+
+            var forgetBtn = new Button
+            {
+                Width = 22,
+                Height = 22,
+                Padding = new Thickness(0),
+                CornerRadius = new CornerRadius(11),
+                Background = new SolidColorBrush(Color.FromArgb(22, 255, 255, 255)),
+                BorderThickness = new Thickness(0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Content = new FontIcon
+                {
+                    Glyph = "\uE711",
+                    FontFamily = new FontFamily("Segoe Fluent Icons"),
+                    FontSize = 9,
+                    Foreground = new SolidColorBrush(Color.FromArgb(200, 255, 255, 255))
+                }
+            };
+            ToolTipService.SetToolTip(forgetBtn, "Forget autocomplete suggestion");
+            var suggestionToForget = item;
+            forgetBtn.Click += (_, _) =>
+            {
+                _prismService.ForgetAutocompleteSuggestion(suggestionToForget);
+                RefreshOmniboxSuggestions();
+            };
+            Grid.SetColumn(forgetBtn, 2);
+            rowGrid.Children.Add(forgetBtn);
 
             var btn = new Button
             {
@@ -1843,8 +2281,15 @@ public sealed partial class PrismDetailPage : Page
             return;
         }
 
-        await _prismService.SaveLinkClipAsync(_currentUrl, _currentPageTitle, _currentOgImageUrl);
-        ShowToast("Saved Link to Prism Vault");
+        var toggleRes = await _prismService.ToggleSaveLinkClipAsync(_currentUrl, _currentPageTitle, _currentOgImageUrl);
+        ShowToast(toggleRes switch
+        {
+            PrismVaultToggleResult.Removed => "Removed Link from Prism Vault",
+            PrismVaultToggleResult.RestoredAsNew => "Restored Link to Vault as New",
+            _ => "Saved Link to Prism Vault"
+        });
+        UpdateSaveBookmarkIndicator();
+        RenderTabStrip();
     }
 
     private async void PinSiteButton_Click(object sender, RoutedEventArgs e)
@@ -2709,9 +3154,12 @@ public sealed partial class PrismDetailPage : Page
         }
 
         VaultClipsHostPanel.Children.Clear();
+        _vaultClipCards.Clear();
         foreach (var clip in filtered)
         {
-            VaultClipsHostPanel.Children.Add(BuildVaultClipCard(clip));
+            var card = BuildVaultClipCard(clip);
+            _vaultClipCards[clip.Id] = card;
+            VaultClipsHostPanel.Children.Add(card);
         }
     }
 
@@ -2983,6 +3431,11 @@ public sealed partial class PrismDetailPage : Page
             };
             thumbImage.ImageFailed += (_, _) => thumbBorder.Visibility = Visibility.Collapsed;
             thumbBorder.Child = thumbImage;
+            thumbBorder.Tapped += async (_, tapArgs) =>
+            {
+                tapArgs.Handled = true;
+                await OpenEphemeralImageInspectorDialogAsync(linkThumbUrl, clip.Title);
+            };
             Grid.SetColumn(thumbBorder, 1);
             contentGrid.Children.Add(thumbBorder);
             rootStack.Children.Add(contentGrid);
@@ -3002,6 +3455,15 @@ public sealed partial class PrismDetailPage : Page
             };
             var clipImage = new Image { Stretch = Stretch.Uniform };
             imageBorder.Child = clipImage;
+            string? resolvedClipPath = null;
+            imageBorder.Tapped += async (_, tapArgs) =>
+            {
+                tapArgs.Handled = true;
+                await OpenEphemeralImageInspectorDialogAsync(
+                    string.IsNullOrWhiteSpace(clip.SourceUrl) ? null : clip.SourceUrl,
+                    clip.Title,
+                    localFilePath: resolvedClipPath);
+            };
             rootStack.Children.Add(imageBorder);
 
             _ = Task.Run(async () =>
@@ -3009,6 +3471,7 @@ public sealed partial class PrismDetailPage : Page
                 string? localPath = await _prismService.ResolveClipImageLocalPathAsync(clip).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(localPath) && File.Exists(localPath))
                 {
+                    resolvedClipPath = localPath;
                     DispatcherQueue.TryEnqueue(() =>
                     {
                         try
@@ -3753,5 +4216,315 @@ public sealed partial class PrismDetailPage : Page
         };
 
         await dialog.ShowAsync();
+    }
+
+    private async Task OpenEphemeralImageInspectorDialogAsync(
+        string? imageUrl,
+        string title,
+        CoreWebView2? captureCore = null,
+        string? localFilePath = null)
+    {
+        if (XamlRoot == null) return;
+
+        byte[]? originalBytes = null;
+        if (!string.IsNullOrWhiteSpace(localFilePath) && File.Exists(localFilePath))
+        {
+            originalBytes = await File.ReadAllBytesAsync(localFilePath);
+        }
+
+        if ((originalBytes == null || originalBytes.Length == 0) && !string.IsNullOrWhiteSpace(imageUrl) && captureCore != null)
+        {
+            string reqId = Guid.NewGuid().ToString("N");
+            var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _pendingImageCaptures[reqId] = tcs;
+            string js = $"window.__prismCaptureImageDataUrl && window.__prismCaptureImageDataUrl({JsonConvert.SerializeObject(reqId)}, {JsonConvert.SerializeObject(imageUrl)});";
+            await captureCore.ExecuteScriptAsync(js);
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var _ = cts.Token.Register(() => tcs.TrySetResult(string.Empty));
+            string dataUrl = await tcs.Task;
+            _pendingImageCaptures.TryRemove(reqId, out var _removed);
+            if (dataUrl.StartsWith("data:image", StringComparison.OrdinalIgnoreCase))
+            {
+                originalBytes = DecodeDataUrlBytes(dataUrl);
+            }
+        }
+
+        if ((originalBytes == null || originalBytes.Length == 0) && !string.IsNullOrWhiteSpace(imageUrl))
+        {
+            try
+            {
+                originalBytes = await _imageInspectorHttpClient.GetByteArrayAsync(imageUrl);
+            }
+            catch { }
+        }
+
+        if (originalBytes == null || originalBytes.Length == 0)
+        {
+            ShowToast("Unable to load image for inspector");
+            return;
+        }
+
+        byte[] workingBytes = originalBytes;
+        double zoomFactor = 1.0;
+        bool isCropMode = false;
+        Point? cropStart = null;
+        Point? cropEnd = null;
+        uint pixelWidth = 1;
+        uint pixelHeight = 1;
+
+        var previewImage = new Image { Stretch = Stretch.Uniform };
+        var zoomText = new TextBlock
+        {
+            Text = "100%",
+            FontSize = 11.5,
+            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+            Foreground = new SolidColorBrush(Color.FromArgb(255, 0, 229, 255)),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var cropRect = new Microsoft.UI.Xaml.Shapes.Rectangle
+        {
+            Stroke = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129)),
+            StrokeThickness = 2,
+            Fill = new SolidColorBrush(Color.FromArgb(52, 16, 185, 129)),
+            Visibility = Visibility.Collapsed
+        };
+        var cropCanvas = new Canvas { Background = new SolidColorBrush(Colors.Transparent), Visibility = Visibility.Collapsed };
+        cropCanvas.Children.Add(cropRect);
+
+        var stageGrid = new Grid
+        {
+            Width = 520,
+            Height = 360,
+            Background = new SolidColorBrush(Color.FromArgb(160, 0, 0, 0)),
+            CornerRadius = new CornerRadius(12)
+        };
+        stageGrid.Children.Add(previewImage);
+        stageGrid.Children.Add(cropCanvas);
+
+        var scroller = new ScrollViewer
+        {
+            MaxHeight = 380,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            ZoomMode = ZoomMode.Enabled,
+            MinZoomFactor = 0.5f,
+            MaxZoomFactor = 6.0f,
+            Content = stageGrid
+        };
+
+        async Task LoadPreviewFromBytesAsync(byte[] bytes)
+        {
+            using var ms = new InMemoryRandomAccessStream();
+            await ms.WriteAsync(bytes.AsBuffer());
+            ms.Seek(0);
+            var decoder = await BitmapDecoder.CreateAsync(ms);
+            pixelWidth = Math.Max(1, decoder.PixelWidth);
+            pixelHeight = Math.Max(1, decoder.PixelHeight);
+            ms.Seek(0);
+            var bmp = new BitmapImage();
+            await bmp.SetSourceAsync(ms);
+            previewImage.Source = bmp;
+        }
+
+        async Task<byte[]> TransformWorkingBytesAsync(BitmapRotation rotation, BitmapBounds? cropBounds)
+        {
+            using var input = new InMemoryRandomAccessStream();
+            await input.WriteAsync(workingBytes.AsBuffer());
+            input.Seek(0);
+            var decoder = await BitmapDecoder.CreateAsync(input);
+
+            using var output = new InMemoryRandomAccessStream();
+            var encoder = await BitmapEncoder.CreateForTranscodingAsync(output, decoder);
+            if (rotation != BitmapRotation.None)
+            {
+                encoder.BitmapTransform.Rotation = rotation;
+            }
+            if (cropBounds.HasValue)
+            {
+                encoder.BitmapTransform.Bounds = cropBounds.Value;
+            }
+            await encoder.FlushAsync();
+            output.Seek(0);
+            byte[] outBytes = new byte[output.Size];
+            using var reader = new DataReader(output.GetInputStreamAt(0));
+            await reader.LoadAsync((uint)output.Size);
+            reader.ReadBytes(outBytes);
+            return outBytes;
+        }
+
+        await LoadPreviewFromBytesAsync(workingBytes);
+
+        cropCanvas.PointerPressed += (_, args) =>
+        {
+            if (!isCropMode) return;
+            cropStart = args.GetCurrentPoint(cropCanvas).Position;
+            cropEnd = cropStart;
+            Canvas.SetLeft(cropRect, cropStart.Value.X);
+            Canvas.SetTop(cropRect, cropStart.Value.Y);
+            cropRect.Width = 0;
+            cropRect.Height = 0;
+            cropRect.Visibility = Visibility.Visible;
+        };
+        cropCanvas.PointerMoved += (_, args) =>
+        {
+            if (!isCropMode || cropStart == null) return;
+            cropEnd = args.GetCurrentPoint(cropCanvas).Position;
+            double x = Math.Max(0, Math.Min(cropStart.Value.X, cropEnd.Value.X));
+            double y = Math.Max(0, Math.Min(cropStart.Value.Y, cropEnd.Value.Y));
+            double w = Math.Min(cropCanvas.ActualWidth - x, Math.Abs(cropEnd.Value.X - cropStart.Value.X));
+            double h = Math.Min(cropCanvas.ActualHeight - y, Math.Abs(cropEnd.Value.Y - cropStart.Value.Y));
+            Canvas.SetLeft(cropRect, x);
+            Canvas.SetTop(cropRect, y);
+            cropRect.Width = Math.Max(0, w);
+            cropRect.Height = Math.Max(0, h);
+        };
+
+        var applyCropBtn = new Button { Content = "Apply Crop", Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(12), Background = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129)), Foreground = new SolidColorBrush(Colors.Black) };
+        var toggleCropBtn = new Button { Content = "Crop", CornerRadius = new CornerRadius(12) };
+
+        void UpdateZoomView(double target)
+        {
+            zoomFactor = Math.Clamp(target, 0.5, 6.0);
+            scroller.ChangeView(null, null, (float)zoomFactor);
+            zoomText.Text = $"{Math.Round(zoomFactor * 100)}%";
+        }
+
+        toggleCropBtn.Click += (_, _) =>
+        {
+            isCropMode = !isCropMode;
+            cropCanvas.Visibility = isCropMode ? Visibility.Visible : Visibility.Collapsed;
+            applyCropBtn.Visibility = isCropMode ? Visibility.Visible : Visibility.Collapsed;
+            toggleCropBtn.Content = isCropMode ? "Cancel Crop" : "Crop";
+            cropRect.Visibility = Visibility.Collapsed;
+            cropStart = null;
+            cropEnd = null;
+            if (isCropMode) UpdateZoomView(1.0);
+        };
+
+        applyCropBtn.Click += async (_, _) =>
+        {
+            if (cropStart == null || cropEnd == null || cropCanvas.ActualWidth <= 1 || cropCanvas.ActualHeight <= 1) return;
+            double xNorm = Math.Clamp(Math.Min(cropStart.Value.X, cropEnd.Value.X) / cropCanvas.ActualWidth, 0, 1);
+            double yNorm = Math.Clamp(Math.Min(cropStart.Value.Y, cropEnd.Value.Y) / cropCanvas.ActualHeight, 0, 1);
+            double wNorm = Math.Clamp(Math.Abs(cropEnd.Value.X - cropStart.Value.X) / cropCanvas.ActualWidth, 0, 1 - xNorm);
+            double hNorm = Math.Clamp(Math.Abs(cropEnd.Value.Y - cropStart.Value.Y) / cropCanvas.ActualHeight, 0, 1 - yNorm);
+            if (wNorm < 0.04 || hNorm < 0.04) return;
+
+            uint bx = (uint)Math.Floor(xNorm * pixelWidth);
+            uint by = (uint)Math.Floor(yNorm * pixelHeight);
+            uint bw = Math.Max(1, (uint)Math.Round(wNorm * pixelWidth));
+            uint bh = Math.Max(1, (uint)Math.Round(hNorm * pixelHeight));
+            workingBytes = await TransformWorkingBytesAsync(BitmapRotation.None, new BitmapBounds { X = bx, Y = by, Width = bw, Height = bh });
+            await LoadPreviewFromBytesAsync(workingBytes);
+            isCropMode = false;
+            cropCanvas.Visibility = Visibility.Collapsed;
+            applyCropBtn.Visibility = Visibility.Collapsed;
+            cropRect.Visibility = Visibility.Collapsed;
+            toggleCropBtn.Content = "Crop";
+        };
+
+        var zoomOutBtn = new Button { Content = "-", CornerRadius = new CornerRadius(12) };
+        zoomOutBtn.Click += (_, _) => UpdateZoomView(zoomFactor - 0.25);
+        var zoomResetBtn = new Button { Content = "100%", CornerRadius = new CornerRadius(12) };
+        zoomResetBtn.Click += (_, _) => UpdateZoomView(1.0);
+        var zoomInBtn = new Button { Content = "+", CornerRadius = new CornerRadius(12) };
+        zoomInBtn.Click += (_, _) => UpdateZoomView(zoomFactor + 0.25);
+        var rotLeftBtn = new Button { Content = "↺ -90°", CornerRadius = new CornerRadius(12) };
+        rotLeftBtn.Click += async (_, _) =>
+        {
+            workingBytes = await TransformWorkingBytesAsync(BitmapRotation.Clockwise270Degrees, null);
+            await LoadPreviewFromBytesAsync(workingBytes);
+            UpdateZoomView(1.0);
+        };
+        var rotRightBtn = new Button { Content = "↻ +90°", CornerRadius = new CornerRadius(12) };
+        rotRightBtn.Click += async (_, _) =>
+        {
+            workingBytes = await TransformWorkingBytesAsync(BitmapRotation.Clockwise90Degrees, null);
+            await LoadPreviewFromBytesAsync(workingBytes);
+            UpdateZoomView(1.0);
+        };
+        var resetImgBtn = new Button { Content = "Reset", CornerRadius = new CornerRadius(12) };
+        resetImgBtn.Click += async (_, _) =>
+        {
+            workingBytes = originalBytes;
+            await LoadPreviewFromBytesAsync(workingBytes);
+            UpdateZoomView(1.0);
+        };
+        var saveLocalBtn = new Button
+        {
+            Content = "Save Locally…",
+            CornerRadius = new CornerRadius(12),
+            Background = new SolidColorBrush(Color.FromArgb(255, 0, 229, 255)),
+            Foreground = new SolidColorBrush(Colors.Black),
+            FontWeight = Microsoft.UI.Text.FontWeights.Bold
+        };
+        saveLocalBtn.Click += async (_, _) =>
+        {
+            try
+            {
+                var picker = new Windows.Storage.Pickers.FileSavePicker
+                {
+                    SuggestedFileName = Regex.Replace(string.IsNullOrWhiteSpace(title) ? "prism_image" : title, @"[^\w\-]+", "_"),
+                    SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.PicturesLibrary
+                };
+                picker.FileTypeChoices.Add("PNG Image", new List<string> { ".png" });
+                picker.FileTypeChoices.Add("JPEG Image", new List<string> { ".jpg" });
+                if (App.Current?.MainWindow != null)
+                {
+                    var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.Current.MainWindow);
+                    WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+                }
+                var file = await picker.PickSaveFileAsync();
+                if (file != null)
+                {
+                    await Windows.Storage.FileIO.WriteBytesAsync(file, workingBytes);
+                    ShowToast($"Saved locally to {file.Name}");
+                }
+            }
+            catch (Exception ex)
+            {
+                ShowToast($"Save failed: {ex.Message}");
+            }
+        };
+
+        var controlsBar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        controlsBar.Children.Add(zoomOutBtn);
+        controlsBar.Children.Add(zoomResetBtn);
+        controlsBar.Children.Add(zoomInBtn);
+        controlsBar.Children.Add(rotLeftBtn);
+        controlsBar.Children.Add(rotRightBtn);
+        controlsBar.Children.Add(toggleCropBtn);
+        controlsBar.Children.Add(applyCropBtn);
+        controlsBar.Children.Add(resetImgBtn);
+        controlsBar.Children.Add(saveLocalBtn);
+
+        var headerBar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        headerBar.Children.Add(new TextBlock
+        {
+            Text = "Ephemeral adjustments · does NOT create Vault duplicates",
+            FontSize = 11.5,
+            Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184)),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        headerBar.Children.Add(zoomText);
+
+        var dialogBody = new StackPanel { Spacing = 10 };
+        dialogBody.Children.Add(headerBar);
+        dialogBody.Children.Add(scroller);
+        dialogBody.Children.Add(new ScrollViewer
+        {
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = controlsBar
+        });
+
+        var dlg = new ContentDialog
+        {
+            Title = string.IsNullOrWhiteSpace(title) ? "Image Inspector" : title,
+            Content = dialogBody,
+            CloseButtonText = "Done",
+            XamlRoot = XamlRoot
+        };
+        await dlg.ShowAsync();
     }
 }

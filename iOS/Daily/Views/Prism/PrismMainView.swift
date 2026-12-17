@@ -1,6 +1,7 @@
 import SwiftUI
 import WebKit
 import UIKit
+import UniformTypeIdentifiers
 import DailyCore
 
 /// Adaptive Assisted Web & Capture Studio Hub (`daily://prism`) for iOS (iPhone & Foldable `SimulaDuo`).
@@ -31,6 +32,8 @@ public struct PrismMainView: View {
     @State private var newPinUrl: String = ""
     @State private var showHistorySheet: Bool = false
     @State private var historySearchQuery: String = ""
+    @State private var draggingTabId: UUID? = nil
+    @State private var inspectedImageInput: PrismEphemeralImageInputIOS? = nil
 
     public init(
         isFullResearchModeExternal: Bool = false,
@@ -97,8 +100,31 @@ public struct PrismMainView: View {
                                     .frame(width: 1)
                             }
 
-                            ZStack {
+                            ZStack(alignment: .topTrailing) {
                                 mainWebOrStartCanvas(isWideLayout: isWideLayout)
+
+                                if engine.isStandaloneImagePage {
+                                    Button {
+                                        Task { @MainActor in
+                                            let data = await engine.fetchStandaloneImageData()
+                                            inspectedImageInput = PrismEphemeralImageInputIOS(
+                                                title: engine.pageTitle.isEmpty ? "Image Preview" : engine.pageTitle,
+                                                initialData: data,
+                                                remoteUrl: engine.currentURLString
+                                            )
+                                        }
+                                    } label: {
+                                        Label("Inspect / Rotate / Crop", systemImage: "crop.rotate")
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .foregroundColor(.white)
+                                            .padding(.horizontal, 11)
+                                            .padding(.vertical, 6)
+                                            .background(Color(hex: "#0D1324").opacity(0.90), in: Capsule())
+                                            .overlay(Capsule().strokeBorder(ThemeColors.accentCyan.opacity(0.55), lineWidth: 1))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .padding(12)
+                                }
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -314,6 +340,41 @@ public struct PrismMainView: View {
         .sheet(isPresented: $showHistorySheet) {
             iosHistorySheet
         }
+        .sheet(item: $inspectedImageInput) { input in
+            PrismEphemeralImageInspectorSheetIOS(input: input)
+        }
+        .background {
+            Group {
+                Button("") { isOmniboxFocused = true }
+                    .keyboardShortcut("l", modifiers: [.command])
+                Button("") { prismStore.openNewTab(); omniboxText = ""; isOmniboxFocused = true }
+                    .keyboardShortcut("t", modifiers: [.command])
+                Button("") { prismStore.openNewTab(isPrivate: true); omniboxText = ""; isOmniboxFocused = true }
+                    .keyboardShortcut("n", modifiers: [.command, .shift])
+                Button("") {
+                    if prismStore.tabs.count > 1, let aid = prismStore.activeTabId { prismStore.closeTab(aid) }
+                }
+                .keyboardShortcut("w", modifiers: [.command])
+                Button("") { if let reopened = prismStore.reopenLastClosedTab() { omniboxText = reopened.url } }
+                    .keyboardShortcut("t", modifiers: [.command, .shift])
+                Button("") { showHistorySheet = true }
+                    .keyboardShortcut("y", modifiers: [.command])
+                Button("") { if engine.canGoBack || engine.isReaderModeActive { engine.goBack() } }
+                    .keyboardShortcut("[", modifiers: [.command])
+                Button("") { if engine.canGoForward { engine.goForward() } }
+                    .keyboardShortcut("]", modifiers: [.command])
+                Button("") { engine.zoomIn() }
+                    .keyboardShortcut("=", modifiers: [.command])
+                Button("") { engine.zoomOut() }
+                    .keyboardShortcut("-", modifiers: [.command])
+                Button("") { engine.resetZoom() }
+                    .keyboardShortcut("0", modifiers: [.command, .option])
+                Button("") { toggleSaveCurrentUrlInVaultIOS() }
+                    .keyboardShortcut("d", modifiers: [.command])
+            }
+            .frame(width: 0, height: 0)
+            .opacity(0.001)
+        }
     }
 
     private func openUrlInCurrentTab(_ rawUrl: String, title: String? = nil) {
@@ -479,6 +540,19 @@ public struct PrismMainView: View {
 
                 Divider()
 
+                Toggle(isOn: Binding(
+                    get: { settingsService.settings.prismOpenNewTabsInBackground },
+                    set: { val in settingsService.update { $0.prismOpenNewTabsInBackground = val } }
+                )) {
+                    Label("Open New Tabs in Background", systemImage: "rectangle.stack")
+                }
+
+                Menu("Page Zoom (\(Int(round(engine.pageZoom * 100)))%)") {
+                    Button { engine.zoomIn() } label: { Label("Zoom In", systemImage: "plus.magnifyingglass") }
+                    Button { engine.zoomOut() } label: { Label("Zoom Out", systemImage: "minus.magnifyingglass") }
+                    Button { engine.resetZoom() } label: { Label("Actual Size (100%)", systemImage: "1.magnifyingglass") }
+                }
+
                 Menu("Auto-Sleep Tabs (\(PrismTabState.shortSleepLabel(for: settingsService.settings.prismTabSleepMinutes)))") {
                     ForEach(PrismTabState.supportedSleepMinutes, id: \.self) { mins in
                         Button {
@@ -643,17 +717,13 @@ public struct PrismMainView: View {
                     }
 
                 if !engine.currentURLString.isEmpty && !isOmniboxFocused {
+                    let isSavedInVault = prismStore.activeClip(matchingUrl: engine.currentURLString) != nil
                     Button {
-                        prismStore.saveLinkClip(
-                            url: engine.currentURLString,
-                            title: engine.pageTitle,
-                            previewImageUrl: engine.ogImageUrl
-                        )
-                        engine.showToast("Saved Link to Vault")
+                        toggleSaveCurrentUrlInVaultIOS()
                     } label: {
-                        Image(systemName: prismStore.clips.contains(where: { $0.clipType == .link && $0.sourceUrl == engine.currentURLString }) ? "bookmark.fill" : "bookmark")
+                        Image(systemName: isSavedInVault ? "bookmark.fill" : "bookmark")
                             .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundColor(ThemeColors.accentCyan)
+                            .foregroundColor(isSavedInVault ? ThemeColors.accentCyan : .white.opacity(0.8))
                     }
                     .buttonStyle(.plain)
 
@@ -701,6 +771,23 @@ public struct PrismMainView: View {
                 )
             )
             .shadow(color: Color.black.opacity(0.45), radius: 14, x: 0, y: 6)
+            .gesture(
+                DragGesture(minimumDistance: 28, coordinateSpace: .local)
+                    .onEnded { value in
+                        guard !isOmniboxFocused,
+                              abs(value.translation.width) > 48,
+                              abs(value.translation.height) < 38,
+                              prismStore.tabs.count > 1 else { return }
+                        if value.translation.width < 0 {
+                            prismStore.selectNextTab()
+                        } else {
+                            prismStore.selectPreviousTab()
+                        }
+                        if settingsService.settings.hapticsEnabled {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        }
+                    }
+            )
             }
         }
     }
@@ -906,13 +993,13 @@ public struct PrismMainView: View {
                 )
 
                 if isSpaciousBar && !engine.currentURLString.isEmpty {
+                    let isSavedInVault = prismStore.activeClip(matchingUrl: engine.currentURLString) != nil
                     Button {
-                        prismStore.saveLinkClip(url: engine.currentURLString, title: engine.pageTitle, previewImageUrl: engine.ogImageUrl)
-                        engine.showToast("Saved Link to Vault")
+                        toggleSaveCurrentUrlInVaultIOS()
                     } label: {
-                        Image(systemName: "bookmark.fill")
+                        Image(systemName: isSavedInVault ? "bookmark.fill" : "bookmark")
                             .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundColor(ThemeColors.accentCyan)
+                            .foregroundColor(isSavedInVault ? ThemeColors.accentCyan : .white.opacity(0.8))
                             .frame(width: 30, height: 30)
                             .background(Color.white.opacity(0.08), in: Circle())
                     }
@@ -1091,14 +1178,27 @@ public struct PrismMainView: View {
                         }
                     }
 
+                    Toggle(isOn: Binding(
+                        get: { settingsService.settings.prismOpenNewTabsInBackground },
+                        set: { val in settingsService.update { $0.prismOpenNewTabsInBackground = val } }
+                    )) {
+                        Label("Open New Tabs in Background", systemImage: "rectangle.stack")
+                    }
+
+                    Menu("Page Zoom (\(Int(round(engine.pageZoom * 100)))%)") {
+                        Button { engine.zoomIn() } label: { Label("Zoom In", systemImage: "plus.magnifyingglass") }
+                        Button { engine.zoomOut() } label: { Label("Zoom Out", systemImage: "minus.magnifyingglass") }
+                        Button { engine.resetZoom() } label: { Label("Actual Size (100%)", systemImage: "1.magnifyingglass") }
+                    }
+
                     Divider()
 
                     if !isSpaciousBar && !engine.currentURLString.isEmpty {
+                        let isSavedInVault = prismStore.activeClip(matchingUrl: engine.currentURLString) != nil
                         Button {
-                            prismStore.saveLinkClip(url: engine.currentURLString, title: engine.pageTitle, previewImageUrl: engine.ogImageUrl)
-                            engine.showToast("Saved Link to Vault")
+                            toggleSaveCurrentUrlInVaultIOS()
                         } label: {
-                            Label("Save Link to Vault", systemImage: "bookmark.fill")
+                            Label(isSavedInVault ? "Remove Link from Vault" : "Save Link to Vault", systemImage: isSavedInVault ? "bookmark.slash" : "bookmark.fill")
                         }
 
                         Button {
@@ -1180,20 +1280,34 @@ public struct PrismMainView: View {
                             HStack(spacing: 6) {
                                 ForEach(prismStore.tabs) { tab in
                                     let isActive = (prismStore.activeTabId == tab.id)
+                                    let matchingClip = prismStore.activeClip(matchingUrl: tab.url)
+                                    let tabIcon = tab.isPrivate ? "eyeglasses" : (tab.isStartPage ? "sparkles" : "globe")
+                                    let tabIconColor: Color = tab.isPrivate ? Color(hex: "#A855F7") : (isActive ? ThemeColors.accentCyan : ThemeColors.fgMutedDark)
+                                    let tabTitleColor: Color = isActive ? .white : (tab.isHibernated ? .white.opacity(0.52) : .white.opacity(0.75))
                                     HStack(spacing: 5) {
                                         Button {
                                             prismStore.selectTab(tab.id)
+                                            if matchingClip != nil {
+                                                prismStore.focusVaultClipIfPresent(forUrl: tab.url)
+                                                if isWideSideStudioVisible { activeStudioTab = .vault }
+                                            }
                                         } label: {
                                             HStack(spacing: 4) {
-                                                Image(systemName: tab.isPrivate ? "eyeglasses" : (tab.isStartPage ? "sparkles" : "globe"))
+                                                Image(systemName: tabIcon)
                                                     .font(.system(size: 10, weight: .semibold))
-                                                    .foregroundColor(tab.isPrivate ? Color(hex: "#A855F7") : (isActive ? ThemeColors.accentCyan : ThemeColors.fgMutedDark))
+                                                    .foregroundColor(tabIconColor)
 
                                                 Text(tab.title.isEmpty ? "Tab" : tab.title)
                                                     .font(.system(size: 11.5, weight: isActive ? .semibold : .medium))
-                                                    .foregroundColor(isActive ? .white : (tab.isHibernated ? .white.opacity(0.52) : .white.opacity(0.75)))
+                                                    .foregroundColor(tabTitleColor)
                                                     .lineLimit(1)
                                                     .frame(maxWidth: 130, alignment: .leading)
+
+                                                if matchingClip != nil {
+                                                    Image(systemName: "bookmark.fill")
+                                                        .font(.system(size: 9, weight: .bold))
+                                                        .foregroundColor(ThemeColors.accentCyan)
+                                                }
 
                                                 if tab.isHibernated && !tab.isStartPage {
                                                     Image(systemName: "moon.zzz")
@@ -1220,6 +1334,19 @@ public struct PrismMainView: View {
                                     .padding(.vertical, 5)
                                     .fixedSize(horizontal: true, vertical: false)
                                     .background(isActive ? ThemeColors.accentBlue.opacity(0.24) : Color.white.opacity(0.05), in: Capsule())
+                                    .onDrag {
+                                        draggingTabId = tab.id
+                                        return NSItemProvider(object: tab.id.uuidString as NSString)
+                                    }
+                                    .onDrop(of: [UTType.text], delegate: PrismTabDropDelegateIOS(
+                                        targetTabId: tab.id,
+                                        draggingTabId: $draggingTabId,
+                                        onReorder: { fromId, toId in
+                                            withAnimation(.easeInOut(duration: 0.16)) {
+                                                prismStore.moveTab(id: fromId, beforeTargetId: toId)
+                                            }
+                                        }
+                                    ))
                                     .contextMenu {
                                         iosTabContextMenuItems(for: tab, isActive: isActive)
                                     }
@@ -1314,6 +1441,24 @@ public struct PrismMainView: View {
             }
         }
 
+        if let idx = prismStore.tabs.firstIndex(where: { $0.id == tab.id }), prismStore.tabs.count > 1 {
+            Divider()
+            if idx > 0 {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) { prismStore.moveTab(id: tab.id, offset: -1) }
+                } label: {
+                    Label("Move Tab Earlier", systemImage: "arrow.left")
+                }
+            }
+            if idx + 1 < prismStore.tabs.count {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) { prismStore.moveTab(id: tab.id, offset: 1) }
+                } label: {
+                    Label("Move Tab Later", systemImage: "arrow.right")
+                }
+            }
+        }
+
         Divider()
 
         if prismStore.tabs.count > 1 {
@@ -1405,9 +1550,14 @@ public struct PrismMainView: View {
                     LazyVStack(spacing: 4) {
                         ForEach(prismStore.tabs) { tab in
                             let isActive = (prismStore.activeTabId == tab.id)
+                            let matchingClip = prismStore.activeClip(matchingUrl: tab.url)
                             HStack(spacing: 8) {
                                 Button {
                                     prismStore.selectTab(tab.id)
+                                    if matchingClip != nil {
+                                        prismStore.focusVaultClipIfPresent(forUrl: tab.url)
+                                        if isWideSideStudioVisible { activeStudioTab = .vault }
+                                    }
                                     if isFloating {
                                         withAnimation(.spring(response: 0.26, dampingFraction: 0.85)) {
                                             isRetractableVerticalDrawerOpen = false
@@ -1436,12 +1586,20 @@ public struct PrismMainView: View {
 
                                         Spacer(minLength: 4)
 
+                                        if matchingClip != nil {
+                                            Image(systemName: "bookmark.fill")
+                                                .font(.system(size: 9.5, weight: .bold))
+                                                .foregroundColor(ThemeColors.accentCyan)
+                                        }
+
                                         if tab.isHibernated && !tab.isStartPage {
                                             Image(systemName: "moon.zzz")
                                                 .font(.system(size: 10, weight: .semibold))
                                                 .foregroundColor(.white.opacity(0.42))
                                         }
                                     }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
 
@@ -1460,6 +1618,7 @@ public struct PrismMainView: View {
                             .id(tab.id)
                             .padding(.horizontal, 9)
                             .padding(.vertical, 7)
+                            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                             .background(
                                 isActive
                                 ? ThemeColors.accentBlue.opacity(0.26)
@@ -1470,6 +1629,19 @@ public struct PrismMainView: View {
                                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                                     .strokeBorder(isActive ? ThemeColors.accentCyan.opacity(0.45) : Color.white.opacity(0.06), lineWidth: 1)
                             )
+                            .onDrag {
+                                draggingTabId = tab.id
+                                return NSItemProvider(object: tab.id.uuidString as NSString)
+                            }
+                            .onDrop(of: [UTType.text], delegate: PrismTabDropDelegateIOS(
+                                targetTabId: tab.id,
+                                draggingTabId: $draggingTabId,
+                                onReorder: { fromId, toId in
+                                    withAnimation(.easeInOut(duration: 0.16)) {
+                                        prismStore.moveTab(id: fromId, beforeTargetId: toId)
+                                    }
+                                }
+                            ))
                             .contextMenu {
                                 iosTabContextMenuItems(for: tab, isActive: isActive)
                             }
@@ -2026,42 +2198,73 @@ public struct PrismMainView: View {
         .presentationDetents([.medium])
     }
 
+    private func toggleSaveCurrentUrlInVaultIOS() {
+        guard !engine.currentURLString.isEmpty else { return }
+        let res = prismStore.toggleSaveLinkClip(
+            url: engine.currentURLString,
+            title: engine.pageTitle,
+            previewImageUrl: engine.ogImageUrl
+        )
+        switch res {
+        case .added:
+            engine.showToast("Saved Link to Prism Vault")
+        case .restoredAsNew:
+            engine.showToast("Restored to Prism Vault as New")
+        case .removed:
+            engine.showToast("Removed Link from Prism Vault")
+        }
+    }
+
     private func omniboxSuggestionCard(_ suggestions: [PrismOmniboxSuggestion]) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(suggestions) { item in
-                Button {
-                    isOmniboxFocused = false
-                    omniboxText = item.url
-                    engine.loadOmniboxInput(item.url)
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: item.source.iconName)
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundColor(item.source == .pinned ? Color(hex: "#FFD166") : (item.source == .vault ? ThemeColors.accentCyan : .white.opacity(0.65)))
-                            .frame(width: 18)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(item.title)
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .foregroundColor(.white)
-                                .lineLimit(1)
-                            Text(item.url)
-                                .font(.system(size: 10.5))
-                                .foregroundColor(ThemeColors.fgMutedDark)
-                                .lineLimit(1)
+                HStack(spacing: 6) {
+                    Button {
+                        isOmniboxFocused = false
+                        omniboxText = item.url
+                        engine.loadOmniboxInput(item.url)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: item.source.iconName)
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundColor(item.source == .pinned ? Color(hex: "#FFD166") : (item.source == .vault ? ThemeColors.accentCyan : .white.opacity(0.65)))
+                                .frame(width: 18)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(item.title)
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .foregroundColor(.white)
+                                    .lineLimit(1)
+                                Text(item.url)
+                                    .font(.system(size: 10.5))
+                                    .foregroundColor(ThemeColors.fgMutedDark)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 6)
+                            Text(item.source.displayLabel)
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundColor(.white.opacity(0.72))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.white.opacity(0.08), in: Capsule())
                         }
-                        Spacer(minLength: 6)
-                        Text(item.source.displayLabel)
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.72))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.white.opacity(0.08), in: Capsule())
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+
+                    Button {
+                        prismStore.forgetAutocompleteSuggestion(item)
+                        engine.showToast(item.source == .history ? "Removed from Local History" : "Hidden from Autocomplete")
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundColor(.white.opacity(0.55))
+                            .frame(width: 24, height: 24)
+                            .background(Color.white.opacity(0.06), in: Circle())
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
         }
         .padding(6)
@@ -2223,5 +2426,25 @@ public struct PrismMainView: View {
             }
         }
         .presentationDetents([.large])
+    }
+}
+
+private struct PrismTabDropDelegateIOS: DropDelegate {
+    let targetTabId: UUID
+    @Binding var draggingTabId: UUID?
+    let onReorder: (UUID, UUID) -> Void
+
+    func dropEntered(info: DropInfo) {
+        guard let draggingId = draggingTabId, draggingId != targetTabId else { return }
+        onReorder(draggingId, targetTabId)
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        draggingTabId = nil
+        return true
     }
 }

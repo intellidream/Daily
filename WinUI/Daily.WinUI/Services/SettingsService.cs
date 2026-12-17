@@ -100,6 +100,7 @@ public sealed class AppSettings
     public int PrismTabSleepMinutes { get; set; } = 15;
     public bool PrismVerticalTabsEnabled { get; set; } = false;
     public bool PrismVerticalTabsPinned { get; set; } = true;
+    public bool PrismOpenNewTabsInBackground { get; set; } = false;
 
     // ── Loreen Veil (Visual Privacy Shield for Tagdos & Notes) ──
     public bool LoreenVeilUnlocked { get; set; } = false;

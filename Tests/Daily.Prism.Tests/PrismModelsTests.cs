@@ -160,5 +160,9 @@ public sealed class PrismModelsTests
 
         Assert.True(plainPage.MatchesActiveUrl("HTTPS://EXAMPLE.COM/docs/#intro"));
         Assert.False(plainPage.MatchesActiveUrl("https://example.com/blog"));
+
+        Assert.Equal(PrismVaultToggleResult.Added, PrismVaultToggleResult.Added);
+        Assert.Equal(PrismVaultToggleResult.RestoredAsNew, PrismVaultToggleResult.RestoredAsNew);
+        Assert.Equal(PrismVaultToggleResult.Removed, PrismVaultToggleResult.Removed);
     }
 }

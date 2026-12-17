@@ -23,6 +23,7 @@ import com.intellidream.daily.model.PrismSuggestionSource
 import com.intellidream.daily.model.PrismTabState
 import com.intellidream.daily.model.PrismTrashPurgeResult
 import com.intellidream.daily.model.PrismTrashRetention
+import com.intellidream.daily.model.PrismVaultToggleResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -107,6 +108,13 @@ class PrismRepository(
 
     private val _isLoadingTrash = MutableStateFlow(false)
     val isLoadingTrash: StateFlow<Boolean> = _isLoadingTrash.asStateFlow()
+
+    private val _focusedVaultClipId = MutableStateFlow<String?>(null)
+    val focusedVaultClipId: StateFlow<String?> = _focusedVaultClipId.asStateFlow()
+
+    private val dismissedSuggestionKeys: MutableSet<String> by lazy {
+        (prefs.getStringSet("prism_dismissed_suggestions_v1", emptySet()) ?: emptySet()).toMutableSet()
+    }
 
     val cacheDir: File by lazy {
         File(context.cacheDir, "PrismClips").apply { if (!exists()) mkdirs() }
@@ -293,6 +301,32 @@ class PrismRepository(
         persistTabs()
     }
 
+    fun moveTab(fromId: String, beforeTargetId: String) {
+        if (fromId == beforeTargetId) return
+        val list = _tabs.value.toMutableList()
+        val fromIdx = list.indexOfFirst { it.id == fromId }
+        val targetIdx = list.indexOfFirst { it.id == beforeTargetId }
+        if (fromIdx < 0 || targetIdx < 0) return
+        val moving = list.removeAt(fromIdx)
+        val insertIdx = if (fromIdx < targetIdx) targetIdx - 1 else targetIdx
+        list.add(insertIdx.coerceIn(0, list.size), moving)
+        _tabs.value = list
+        persistTabs()
+    }
+
+    fun moveTabByOffset(tabId: String, delta: Int) {
+        if (delta == 0) return
+        val list = _tabs.value.toMutableList()
+        val fromIdx = list.indexOfFirst { it.id == tabId }
+        if (fromIdx < 0) return
+        val targetIdx = (fromIdx + delta).coerceIn(0, list.lastIndex)
+        if (targetIdx == fromIdx) return
+        val moving = list.removeAt(fromIdx)
+        list.add(targetIdx, moving)
+        _tabs.value = list
+        persistTabs()
+    }
+
     // MARK: - Local Browsing History, Recently Closed Tabs & Omnibox Autocomplete (Zero Egress)
 
     private fun normalizeHistoryKey(rawUrl: String): String {
@@ -436,7 +470,7 @@ class PrismRepository(
             val clean = url.trim()
             if (clean.isEmpty()) return
             val norm = normalizeHistoryKey(clean)
-            if (!seen.add(norm)) return
+            if (norm in dismissedSuggestionKeys || !seen.add(norm)) return
             val hay = "$title $domain $clean".lowercase(Locale.ROOT)
             if (!hay.contains(q)) return
             out.add(PrismOmniboxSuggestion("${prefix}_$norm", title.ifBlank { domain }, clean, domain, source))
@@ -446,6 +480,43 @@ class PrismRepository(
         _clips.value.forEach { tryAdd(it.title, it.sourceUrl, it.domain, PrismSuggestionSource.Vault, "vault") }
         _historyEntries.value.forEach { tryAdd(it.title, it.url, it.domain, PrismSuggestionSource.History, "hist") }
         return out
+    }
+
+    fun forgetAutocompleteSuggestion(suggestion: PrismOmniboxSuggestion) {
+        val norm = normalizeHistoryKey(suggestion.url)
+        if (suggestion.source == PrismSuggestionSource.History) {
+            val idsToDelete = _historyEntries.value
+                .filter { normalizeHistoryKey(it.url) == norm }
+                .map { it.id }
+            _historyEntries.value = _historyEntries.value.filterNot { normalizeHistoryKey(it.url) == norm }
+            scope.launch(Dispatchers.IO) {
+                idsToDelete.forEach { prismDao.deleteHistoryById(it) }
+            }
+        } else {
+            dismissedSuggestionKeys.add(norm)
+            prefs.edit().putStringSet("prism_dismissed_suggestions_v1", dismissedSuggestionKeys.toSet()).apply()
+        }
+    }
+
+    fun resetDismissedSuggestions() {
+        dismissedSuggestionKeys.clear()
+        prefs.edit().remove("prism_dismissed_suggestions_v1").apply()
+    }
+
+    fun activeClipMatchingUrl(url: String?): PrismClip? {
+        val target = url?.trim().orEmpty()
+        if (target.isEmpty()) return null
+        return _clips.value.firstOrNull { it.matchesActiveUrl(target) }
+    }
+
+    fun focusVaultClipIfPresent(url: String?): PrismClip? {
+        val match = activeClipMatchingUrl(url) ?: return null
+        _focusedVaultClipId.value = match.id
+        return match
+    }
+
+    fun clearFocusedVaultClip() {
+        _focusedVaultClipId.value = null
     }
 
     fun updateActiveTabMetadata(
@@ -531,6 +602,49 @@ class PrismRepository(
             prismDao.upsertClip(clip.toEntity(createdMs = now, updatedMs = now, isDirty = true))
             pushClipIfAuthenticated(clip)
         }
+    }
+
+    fun toggleSaveLinkClip(
+        url: String,
+        title: String,
+        previewImageUrl: String? = null,
+        folderId: String? = null
+    ): PrismVaultToggleResult {
+        val activeMatch = activeClipMatchingUrl(url)
+        if (activeMatch != null) {
+            deleteClip(activeMatch)
+            if (_focusedVaultClipId.value == activeMatch.id) {
+                _focusedVaultClipId.value = null
+            }
+            return PrismVaultToggleResult.Removed
+        }
+
+        val trashedMatch = _trashedClips.value.firstOrNull { it.matchesActiveUrl(url) }
+        if (trashedMatch != null) {
+            val now = System.currentTimeMillis()
+            val resolvedTitle = title.trim().ifBlank {
+                trashedMatch.title.ifBlank { PrismSearchEngine.extractCleanDomain(url) }
+            }
+            val restored = trashedMatch.copy(
+                title = resolvedTitle,
+                sourceUrl = url,
+                domain = PrismSearchEngine.extractCleanDomain(url),
+                previewImageUrl = previewImageUrl?.takeIf { it.isNotBlank() } ?: trashedMatch.previewImageUrl,
+                folderId = folderId,
+                isDeleted = false,
+                createdAt = Instant.ofEpochMilli(now).toString(),
+                updatedAt = Instant.ofEpochMilli(now).toString()
+            )
+            _focusedVaultClipId.value = restored.id
+            scope.launch(Dispatchers.IO) {
+                prismDao.upsertClip(restored.toEntity(createdMs = now, updatedMs = now, isDirty = true))
+                pushClipIfAuthenticated(restored)
+            }
+            return PrismVaultToggleResult.RestoredAsNew
+        }
+
+        saveLinkClip(url = url, title = title, previewImageUrl = previewImageUrl, folderId = folderId)
+        return PrismVaultToggleResult.Added
     }
 
     fun saveQuoteClip(quoteText: String, sourceUrl: String, pageTitle: String, userNote: String = "", tags: List<String> = emptyList(), folderId: String? = null): PrismClip {

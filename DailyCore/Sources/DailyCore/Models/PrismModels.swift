@@ -739,3 +739,9 @@ public enum PrismTrashRetention {
         now.timeIntervalSince(deletedAt) >= TimeInterval(retentionDays * 86_400)
     }
 }
+
+public enum PrismVaultToggleResult: Equatable, Sendable {
+    case added
+    case restoredAsNew
+    case removed
+}

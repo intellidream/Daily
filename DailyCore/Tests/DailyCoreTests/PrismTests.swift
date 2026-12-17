@@ -268,4 +268,58 @@ final class PrismTests: XCTestCase {
         XCTAssertTrue(plainPage.matchesActiveUrl("HTTPS://EXAMPLE.COM/about/#top"))
         XCTAssertFalse(plainPage.matchesActiveUrl("https://example.com/contact"))
     }
+
+    @MainActor
+    func testTabReorderAutocompleteForgetAndSmartVaultToggleRecycling() {
+        let store = PrismStore.shared
+        let firstTab = store.openNewTab(url: "https://example.com/tab-a", title: "Tab A")
+        let secondTab = store.openNewTab(url: "https://example.com/tab-b", title: "Tab B")
+        defer {
+            store.closeTab(firstTab.id)
+            store.closeTab(secondTab.id)
+        }
+
+        let beforeOrder = store.tabs.map(\.id)
+        if let idxA = beforeOrder.firstIndex(of: firstTab.id),
+           let idxB = beforeOrder.firstIndex(of: secondTab.id), idxA < idxB {
+            store.moveTab(id: secondTab.id, beforeTargetId: firstTab.id)
+            let afterOrder = store.tabs.map(\.id)
+            XCTAssertTrue(afterOrder.firstIndex(of: secondTab.id)! < afterOrder.firstIndex(of: firstTab.id)!)
+        }
+
+        let uniqueUrl = "https://forget-test-\(UUID().uuidString.lowercased()).example.com/docs"
+        store.recordHistoryVisit(url: uniqueUrl, title: "Forget Me Docs", isPrivate: false)
+        let suggestionsBefore = store.omniboxSuggestions(for: "Forget Me Docs", limit: 10)
+        XCTAssertTrue(suggestionsBefore.contains(where: { $0.url == uniqueUrl }))
+        if let match = suggestionsBefore.first(where: { $0.url == uniqueUrl }) {
+            store.forgetAutocompleteSuggestion(match)
+        }
+        let suggestionsAfter = store.omniboxSuggestions(for: "Forget Me Docs", limit: 10)
+        XCTAssertFalse(suggestionsAfter.contains(where: { $0.url == uniqueUrl }))
+        store.resetDismissedSuggestions()
+
+        let toggleUrl = "https://toggle-test-\(UUID().uuidString.lowercased()).example.com/article"
+        let addResult = store.toggleSaveLinkClip(url: toggleUrl, title: "Original Title")
+        XCTAssertEqual(addResult, .added)
+        let createdId = store.clips.first(where: { $0.matchesActiveUrl(toggleUrl) })?.id
+        XCTAssertNotNil(createdId)
+
+        let removeResult = store.toggleSaveLinkClip(url: toggleUrl, title: "Original Title")
+        XCTAssertEqual(removeResult, .removed)
+        XCTAssertNil(store.clips.first(where: { $0.matchesActiveUrl(toggleUrl) }))
+        XCTAssertNotNil(store.trashedClips.first(where: { $0.id == createdId }))
+
+        let readdResult = store.toggleSaveLinkClip(url: toggleUrl, title: "Re-Added Title")
+        XCTAssertEqual(readdResult, .restoredAsNew)
+        let matchingAll = store.allClips.filter { $0.matchesActiveUrl(toggleUrl) }
+        XCTAssertEqual(matchingAll.count, 1)
+        XCTAssertEqual(matchingAll.first?.id, createdId)
+        XCTAssertEqual(matchingAll.first?.isDeleted, false)
+        XCTAssertEqual(matchingAll.first?.title, "Re-Added Title")
+
+        if let cid = createdId {
+            store.deleteClip(cid)
+            Task { await store.permanentlyDeleteTrashItems(clipIds: [cid]) }
+        }
+    }
 }

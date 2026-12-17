@@ -394,3 +394,9 @@ object PrismTrashRetention {
         return kotlin.math.ceil(remMs.toDouble() / 86_400_000.0).toInt().coerceAtLeast(1)
     }
 }
+
+enum class PrismVaultToggleResult {
+    Added,
+    RestoredAsNew,
+    Removed
+}

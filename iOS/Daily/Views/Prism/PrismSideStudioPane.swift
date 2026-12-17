@@ -55,6 +55,7 @@ public struct PrismSideStudioPane: View {
     @State private var folderDraftName: String = PrismFolder.defaultName
     @State private var folderDraftColorHex: String = PrismFolder.defaultColorHex
     @State private var folderPendingDelete: PrismFolder? = nil
+    @State private var inspectedImageInput: PrismEphemeralImageInputIOS? = nil
 
     public init(
         activeStudioTab: Binding<PrismStudioTab>,
@@ -154,6 +155,9 @@ public struct PrismSideStudioPane: View {
         }
         .sheet(isPresented: $showTrashSheet) {
             iosVaultTrashSheet
+        }
+        .sheet(item: $inspectedImageInput) { input in
+            PrismEphemeralImageInspectorSheetIOS(input: input)
         }
         .alert(item: $folderPendingDelete) { folder in
             Alert(
@@ -609,37 +613,59 @@ public struct PrismSideStudioPane: View {
 
             Divider().background(Color.white.opacity(0.08))
 
-            ScrollView(.vertical, showsIndicators: false) {
-                LazyVStack(spacing: 12) {
-                    if vaultSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !visibleChildFolders.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ForEach(visibleChildFolders) { folder in
-                                folderRowCard(folder)
+            ScrollViewReader { scrollProxy in
+                ScrollView(.vertical, showsIndicators: false) {
+                    LazyVStack(spacing: 12) {
+                        if vaultSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !visibleChildFolders.isEmpty {
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(visibleChildFolders) { folder in
+                                    folderRowCard(folder)
+                                }
+                            }
+                        }
+
+                        if filteredClips.isEmpty && visibleChildFolders.isEmpty {
+                            VStack(spacing: 10) {
+                                Image(systemName: currentFolderId != nil ? "folder" : "tray")
+                                    .font(.system(size: 28))
+                                    .foregroundColor(ThemeColors.fgMutedDark)
+                                Text(currentFolderId != nil ? "This folder is empty" : "Your Prism Vault is clean")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundColor(.white)
+                                Text("Save links, select text on any page, long-press an image, or move clips here.")
+                                    .font(.system(size: 12))
+                                    .foregroundColor(ThemeColors.fgMutedDark)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .padding(28)
+                        } else {
+                            ForEach(filteredClips) { clip in
+                                vaultClipCard(clip)
+                                    .id(clip.id)
                             }
                         }
                     }
-
-                    if filteredClips.isEmpty && visibleChildFolders.isEmpty {
-                        VStack(spacing: 10) {
-                            Image(systemName: currentFolderId != nil ? "folder" : "tray")
-                                .font(.system(size: 28))
-                                .foregroundColor(ThemeColors.fgMutedDark)
-                            Text(currentFolderId != nil ? "This folder is empty" : "Your Prism Vault is clean")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundColor(.white)
-                            Text("Save links, select text on any page, long-press an image, or move clips here.")
-                                .font(.system(size: 12))
-                                .foregroundColor(ThemeColors.fgMutedDark)
-                                .multilineTextAlignment(.center)
-                        }
-                        .padding(28)
-                    } else {
-                        ForEach(filteredClips) { clip in
-                            vaultClipCard(clip)
+                    .padding(16)
+                }
+                .onChange(of: prismStore.focusedVaultClipId) { _, targetId in
+                    guard let targetId,
+                          let targetClip = prismStore.clips.first(where: { $0.id == targetId }) else { return }
+                    vaultSearchQuery = ""
+                    selectedTagFilter = nil
+                    if let selectedClipFilter, selectedClipFilter != targetClip.clipType {
+                        self.selectedClipFilter = nil
+                    }
+                    if let folderId = targetClip.folderId {
+                        vaultScope = .folder(folderId)
+                    } else if vaultScope != .all {
+                        vaultScope = .unfiled
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            scrollProxy.scrollTo(targetId, anchor: .center)
                         }
                     }
                 }
-                .padding(16)
             }
         }
     }
@@ -833,24 +859,38 @@ public struct PrismSideStudioPane: View {
                 if clip.clipType != .image,
                    let thumbUrlString = clip.resolvedLinkThumbnailUrl,
                    let thumbUrl = URL(string: thumbUrlString) {
-                    AsyncImage(url: thumbUrl) { phase in
-                        if case .success(let image) = phase {
-                            image
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 56, height: 56)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10)
-                                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
-                                )
+                    Button {
+                        inspectedImageInput = PrismEphemeralImageInputIOS(
+                            title: clip.title.isEmpty ? "Image Preview" : clip.title,
+                            remoteUrl: thumbUrlString
+                        )
+                    } label: {
+                        AsyncImage(url: thumbUrl) { phase in
+                            if case .success(let image) = phase {
+                                image
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 56, height: 56)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 10)
+                                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                                    )
+                            }
                         }
                     }
+                    .buttonStyle(.plain)
                 }
             }
 
             if clip.clipType == .image {
-                PrismClipImageViewIOS(clip: clip)
+                PrismClipImageViewIOS(clip: clip) { data, remoteUrl in
+                    inspectedImageInput = PrismEphemeralImageInputIOS(
+                        title: clip.title.isEmpty ? "Clipped Image" : clip.title,
+                        initialData: data,
+                        remoteUrl: remoteUrl
+                    )
+                }
                 if !clip.contentText.isEmpty {
                     Text(clip.contentText)
                         .font(.system(size: 12.5))
@@ -1651,17 +1691,36 @@ public struct PrismSideStudioPane: View {
 
 private struct PrismClipImageViewIOS: View {
     let clip: PrismClip
+    var onInspect: ((Data?, String?) -> Void)? = nil
     @State private var loadedImage: UIImage? = nil
+    @State private var loadedData: Data? = nil
     @State private var isDownloading: Bool = false
 
     var body: some View {
-        ZStack {
+        ZStack(alignment: .topTrailing) {
             if let img = loadedImage {
                 Image(uiImage: img)
                     .resizable()
                     .scaledToFit()
                     .frame(maxHeight: 180)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .onTapGesture {
+                        onInspect?(loadedData, clip.previewImageUrl ?? clip.sourceUrl)
+                    }
+
+                if onInspect != nil {
+                    Button {
+                        onInspect?(loadedData, clip.previewImageUrl ?? clip.sourceUrl)
+                    } label: {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(6)
+                            .background(Color.black.opacity(0.65), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(6)
+                }
             } else if isDownloading {
                 HStack(spacing: 8) {
                     ProgressView().tint(ThemeColors.accentCyan)
@@ -1692,7 +1751,9 @@ private struct PrismClipImageViewIOS: View {
         }
         .onAppear {
             if let localURL = PrismAttachmentManager.shared.existingLocalFileURL(for: clip),
-               let uiImg = UIImage(contentsOfFile: localURL.path) {
+               let data = try? Data(contentsOf: localURL),
+               let uiImg = UIImage(data: data) {
+                loadedData = data
                 loadedImage = uiImg
             } else {
                 downloadOnDemand()
@@ -1705,8 +1766,10 @@ private struct PrismClipImageViewIOS: View {
         isDownloading = true
         Task {
             if let url = try? await PrismAttachmentManager.shared.downloadClipImage(for: clip),
-               let uiImg = UIImage(contentsOfFile: url.path) {
+               let data = try? Data(contentsOf: url),
+               let uiImg = UIImage(data: data) {
                 await MainActor.run {
+                    self.loadedData = data
                     self.loadedImage = uiImg
                     self.isDownloading = false
                 }
@@ -1716,5 +1779,249 @@ private struct PrismClipImageViewIOS: View {
                 }
             }
         }
+    }
+}
+
+public struct PrismEphemeralImageInputIOS: Identifiable, Sendable {
+    public let id = UUID()
+    public let title: String
+    public let initialData: Data?
+    public let remoteUrl: String?
+
+    public init(title: String, initialData: Data? = nil, remoteUrl: String? = nil) {
+        self.title = title
+        self.initialData = initialData
+        self.remoteUrl = remoteUrl
+    }
+}
+
+/// Non-persistent Image Zoom, Rotate (±90°) & Crop sheet for iOS & Foldables.
+/// Never duplicates items in Vault — exports a modified copy locally/Photos only on explicit tap.
+public struct PrismEphemeralImageInspectorSheetIOS: View {
+    public let input: PrismEphemeralImageInputIOS
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var baseImage: UIImage? = nil
+    @State private var workingImage: UIImage? = nil
+    @State private var isLoading: Bool = true
+    @State private var zoomScale: CGFloat = 1.0
+    @State private var isCropping: Bool = false
+    @State private var cropStartNorm: CGPoint? = nil
+    @State private var cropEndNorm: CGPoint? = nil
+    @State private var statusBanner: String? = nil
+
+    public init(input: PrismEphemeralImageInputIOS) {
+        self.input = input
+    }
+
+    public var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                ZStack {
+                    Color(hex: "#050914")
+                    if let img = workingImage {
+                        GeometryReader { geo in
+                            ScrollView([.horizontal, .vertical], showsIndicators: true) {
+                                ZStack {
+                                    GeometryReader { imgGeo in
+                                        ZStack {
+                                            Image(uiImage: img)
+                                                .resizable()
+                                                .scaledToFit()
+                                                .frame(width: imgGeo.size.width, height: imgGeo.size.height)
+
+                                            if let rect = currentNormalizedCropRect {
+                                                Rectangle()
+                                                    .fill(ThemeColors.accentCyan.opacity(0.18))
+                                                    .overlay(Rectangle().stroke(ThemeColors.accentCyan, lineWidth: 2))
+                                                    .frame(width: rect.width * imgGeo.size.width, height: rect.height * imgGeo.size.height)
+                                                    .position(
+                                                        x: (rect.minX + rect.width / 2) * imgGeo.size.width,
+                                                        y: (rect.minY + rect.height / 2) * imgGeo.size.height
+                                                    )
+                                            }
+                                        }
+                                        .contentShape(Rectangle())
+                                        .gesture(
+                                            DragGesture(minimumDistance: 2)
+                                                .onChanged { val in
+                                                    guard isCropping, imgGeo.size.width > 0, imgGeo.size.height > 0 else { return }
+                                                    if cropStartNorm == nil {
+                                                        cropStartNorm = CGPoint(
+                                                            x: max(0, min(1, val.startLocation.x / imgGeo.size.width)),
+                                                            y: max(0, min(1, val.startLocation.y / imgGeo.size.height))
+                                                        )
+                                                    }
+                                                    cropEndNorm = CGPoint(
+                                                        x: max(0, min(1, val.location.x / imgGeo.size.width)),
+                                                        y: max(0, min(1, val.location.y / imgGeo.size.height))
+                                                    )
+                                                }
+                                        )
+                                    }
+                                    .aspectRatio(img.size.width / max(1, img.size.height), contentMode: .fit)
+                                }
+                                .frame(
+                                    width: max(260, geo.size.width - 24) * zoomScale,
+                                    height: max(260, geo.size.height - 24) * zoomScale
+                                )
+                                .padding(12)
+                            }
+                            .gesture(
+                                MagnificationGesture().onChanged { val in
+                                    zoomScale = max(0.5, min(5.0, val))
+                                }
+                            )
+                        }
+                    } else if isLoading {
+                        ProgressView().tint(ThemeColors.accentCyan)
+                    } else {
+                        Text("Unable to load image").foregroundColor(ThemeColors.fgMutedDark)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                VStack(spacing: 10) {
+                    if let statusBanner {
+                        Text(statusBanner)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(ThemeColors.accentCyan)
+                    }
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            Button { zoomScale = max(0.5, zoomScale - 0.25) } label: {
+                                Label("Out", systemImage: "minus.magnifyingglass")
+                            }
+                            Button("\(Int(round(zoomScale * 100)))%") { zoomScale = 1.0 }
+                            Button { zoomScale = min(5.0, zoomScale + 0.25) } label: {
+                                Label("In", systemImage: "plus.magnifyingglass")
+                            }
+                            Button { rotateWorking(clockwise: false) } label: {
+                                Label("-90°", systemImage: "rotate.left")
+                            }
+                            Button { rotateWorking(clockwise: true) } label: {
+                                Label("+90°", systemImage: "rotate.right")
+                            }
+                            Button {
+                                isCropping.toggle()
+                                cropStartNorm = nil
+                                cropEndNorm = nil
+                            } label: {
+                                Label(isCropping ? "Cancel Crop" : "Crop", systemImage: "crop")
+                            }
+                            if let rect = currentNormalizedCropRect, rect.width > 0.04, rect.height > 0.04 {
+                                Button("Apply Crop") { applyNormalizedCrop(rect) }
+                                    .tint(Color(hex: "#10B981"))
+                            }
+                            Button("Reset") {
+                                workingImage = baseImage
+                                zoomScale = 1.0
+                                isCropping = false
+                                cropStartNorm = nil
+                                cropEndNorm = nil
+                                statusBanner = "Original image restored"
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .font(.system(size: 12, weight: .semibold))
+                    }
+                }
+                .padding(12)
+                .background(Color(hex: "#0D1324"))
+            }
+            .navigationTitle(input.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        shareOrSaveLocally()
+                    } label: {
+                        Label("Save Locally", systemImage: "square.and.arrow.up")
+                    }
+                    .disabled(workingImage == nil)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .task { await loadInitialImage() }
+        }
+    }
+
+    private var currentNormalizedCropRect: CGRect? {
+        guard isCropping, let s = cropStartNorm, let e = cropEndNorm else { return nil }
+        return CGRect(x: min(s.x, e.x), y: min(s.y, e.y), width: abs(e.x - s.x), height: abs(e.y - s.y))
+    }
+
+    private func loadInitialImage() async {
+        isLoading = true
+        var imageData = input.initialData
+        if imageData == nil, let urlStr = input.remoteUrl, let url = URL(string: urlStr) {
+            var req = URLRequest(url: url, timeoutInterval: 18)
+            req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", forHTTPHeaderField: "User-Agent")
+            imageData = try? await URLSession.shared.data(for: req).0
+        }
+        if let imageData, let ui = UIImage(data: imageData) {
+            let normalized = normalizeOrientation(ui)
+            baseImage = normalized
+            workingImage = normalized
+        }
+        isLoading = false
+    }
+
+    private func normalizeOrientation(_ image: UIImage) -> UIImage {
+        guard image.imageOrientation != .up else { return image }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: image.size, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: image.size))
+        }
+    }
+
+    private func rotateWorking(clockwise: Bool) {
+        guard let img = workingImage else { return }
+        let newSize = CGSize(width: img.size.height, height: img.size.width)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let rotated = UIGraphicsImageRenderer(size: newSize, format: format).image { ctx in
+            ctx.cgContext.translateBy(x: newSize.width / 2, y: newSize.height / 2)
+            ctx.cgContext.rotate(by: clockwise ? .pi / 2 : -.pi / 2)
+            img.draw(in: CGRect(x: -img.size.width / 2, y: -img.size.height / 2, width: img.size.width, height: img.size.height))
+        }
+        workingImage = rotated
+        cropStartNorm = nil
+        cropEndNorm = nil
+        statusBanner = clockwise ? "Rotated +90° (ephemeral)" : "Rotated -90° (ephemeral)"
+    }
+
+    private func applyNormalizedCrop(_ rect: CGRect) {
+        guard let img = workingImage, let cg = img.cgImage else { return }
+        let pxRect = CGRect(
+            x: rect.minX * CGFloat(cg.width),
+            y: rect.minY * CGFloat(cg.height),
+            width: max(8, rect.width * CGFloat(cg.width)),
+            height: max(8, rect.height * CGFloat(cg.height))
+        ).integral
+        if let cropped = cg.cropping(to: pxRect) {
+            workingImage = UIImage(cgImage: cropped, scale: 1, orientation: .up)
+            isCropping = false
+            cropStartNorm = nil
+            cropEndNorm = nil
+            zoomScale = 1.0
+            statusBanner = "Cropped to \(cropped.width) × \(cropped.height)"
+        }
+    }
+
+    private func shareOrSaveLocally() {
+        guard let img = workingImage else { return }
+        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+              var topVC = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController else { return }
+        while let presented = topVC.presentedViewController {
+            topVC = presented
+        }
+        let ac = UIActivityViewController(activityItems: [img], applicationActivities: nil)
+        ac.popoverPresentationController?.sourceView = topVC.view
+        topVC.present(ac, animated: true)
     }
 }

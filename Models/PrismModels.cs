@@ -769,3 +769,10 @@ public static class PrismTrashRetention
         return (now.ToUniversalTime() - updatedAtUtc.ToUniversalTime()).TotalDays >= RetentionDays;
     }
 }
+
+public enum PrismVaultToggleResult
+{
+    Added,
+    RestoredAsNew,
+    Removed
+}

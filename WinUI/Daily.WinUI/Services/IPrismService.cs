@@ -36,6 +36,8 @@ public interface IPrismService
     void DuplicateTab(string tabId);
     void CloseTab(string tabId);
     void CloseOtherTabs(string exceptTabId);
+    void MoveTab(string tabId, string targetTabId);
+    void MoveTabByOffset(string tabId, int delta);
     void UpdateActiveTabMetadata(
         string? url = null,
         string? title = null,
@@ -97,6 +99,10 @@ public interface IPrismService
     Task DeleteHistoryEntryAsync(string entryId);
     Task ClearHistoryAsync(PrismHistoryClearRange range);
     IReadOnlyList<PrismOmniboxSuggestion> GetOmniboxSuggestions(string query, int limit = 8);
+    void ForgetAutocompleteSuggestion(PrismOmniboxSuggestion suggestion);
+    void ResetDismissedSuggestions();
+    PrismClip? FindActiveClipMatchingUrl(string? url);
+    Task<PrismVaultToggleResult> ToggleSaveLinkClipAsync(string url, string title, string? previewImageUrl = null, string? folderId = null);
     PrismTabState? ReopenLastClosedTab();
     PrismTabState? ReopenClosedTab(string closedTabId);
 

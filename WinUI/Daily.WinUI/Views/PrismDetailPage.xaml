@@ -13,11 +13,25 @@
     AutomationProperties.AutomationId="PrismDetailPageRoot">
 
     <Page.KeyboardAccelerators>
+        <KeyboardAccelerator Key="L" Modifiers="Control" Invoked="FocusOmnibox_AcceleratorInvoked" />
+        <KeyboardAccelerator Key="T" Modifiers="Control" Invoked="NewTab_AcceleratorInvoked" />
+        <KeyboardAccelerator Key="N" Modifiers="Control,Shift" Invoked="NewPrivateTab_AcceleratorInvoked" />
+        <KeyboardAccelerator Key="W" Modifiers="Control" Invoked="CloseTab_AcceleratorInvoked" />
+        <KeyboardAccelerator Key="R" Modifiers="Control" Invoked="ReloadTab_AcceleratorInvoked" />
+        <KeyboardAccelerator Key="F5" Invoked="ReloadTab_AcceleratorInvoked" />
+        <KeyboardAccelerator Key="Left" Modifiers="Menu" Invoked="WebBack_AcceleratorInvoked" />
+        <KeyboardAccelerator Key="Right" Modifiers="Menu" Invoked="WebForward_AcceleratorInvoked" />
+        <KeyboardAccelerator Key="Add" Modifiers="Control" Invoked="ZoomIn_AcceleratorInvoked" />
+        <KeyboardAccelerator Key="Subtract" Modifiers="Control" Invoked="ZoomOut_AcceleratorInvoked" />
+        <KeyboardAccelerator Key="Number0" Modifiers="Control" Invoked="ZoomReset_AcceleratorInvoked" />
+        <KeyboardAccelerator Key="D" Modifiers="Control" Invoked="SaveLink_AcceleratorInvoked" />
+        <KeyboardAccelerator Key="Tab" Modifiers="Control" Invoked="NextTab_AcceleratorInvoked" />
+        <KeyboardAccelerator Key="Tab" Modifiers="Control,Shift" Invoked="PrevTab_AcceleratorInvoked" />
         <KeyboardAccelerator Key="T" Modifiers="Control,Shift" Invoked="ReopenClosedTab_AcceleratorInvoked" />
         <KeyboardAccelerator Key="H" Modifiers="Control" Invoked="OpenHistory_AcceleratorInvoked" />
     </Page.KeyboardAccelerators>
 
-    <Grid Background="Transparent">
+    <Grid Background="Transparent" PointerPressed="PrismRootGrid_PointerPressed">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -239,6 +253,17 @@
 
             <!-- Capture & Studio Tools -->
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Button x:Name="PageZoomResetButton"
+                        Visibility="Collapsed"
+                        Click="ZoomReset_Click"
+                        Height="28" Padding="9,0" CornerRadius="14"
+                        Background="#2800E5FF"
+                        BorderBrush="#6600E5FF"
+                        BorderThickness="1"
+                        ToolTipService.ToolTip="Reset Page Zoom to 100% (Ctrl+0)">
+                    <TextBlock x:Name="PageZoomResetText" Text="100%" FontSize="11" FontWeight="Bold" Foreground="#FF00E5FF" />
+                </Button>
+
                 <Button x:Name="SaveLinkButton"
                         AutomationProperties.Name="Save Link to Prism Vault"
                         Click="SaveLinkButton_Click"
@@ -246,8 +271,8 @@
                         Background="{ThemeResource AppGlassColorBrush}"
                         BorderBrush="{ThemeResource AppGlassBorderColorBrush}"
                         BorderThickness="1"
-                        ToolTipService.ToolTip="Save Link to Prism Vault">
-                    <FontIcon Glyph="&#xE8A4;" FontFamily="Segoe Fluent Icons" FontSize="13" Foreground="#FF00E5FF" />
+                        ToolTipService.ToolTip="Save / Remove Link in Prism Vault (Ctrl+D)">
+                    <FontIcon x:Name="SaveLinkIcon" Glyph="&#xE8A4;" FontFamily="Segoe Fluent Icons" FontSize="13" Foreground="#FF00E5FF" />
                 </Button>
 
                 <Button x:Name="PinSiteButton"
@@ -331,6 +356,13 @@
                                 <MenuFlyoutItem Text="Never (Off)" Tag="0" Click="AutoSleepMinutesItem_Click" />
                             </MenuFlyoutSubItem>
                             <MenuFlyoutItem x:Name="SleepInactiveNowMenuItem" Text="Sleep Inactive Tabs Now" Click="SleepInactiveNowMenuItem_Click" />
+                            <ToggleMenuFlyoutItem x:Name="OpenNewTabsInBackgroundMenuItem" Text="Open New Tabs in Background" Click="ToggleOpenNewTabsInBackground_Click" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutSubItem Text="Page Zoom">
+                                <MenuFlyoutItem Text="Zoom In (Ctrl++)" Click="ZoomIn_Click" />
+                                <MenuFlyoutItem Text="Zoom Out (Ctrl+-)" Click="ZoomOut_Click" />
+                                <MenuFlyoutItem Text="Reset Zoom 100% (Ctrl+0)" Click="ZoomReset_Click" />
+                            </MenuFlyoutSubItem>
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem x:Name="ToggleStudioFloatMenuItem" Text="Float Studio Pane" Click="ToggleStudioFloatMenuItem_Click" />
                             <MenuFlyoutSeparator />
@@ -629,6 +661,24 @@
                         </StackPanel>
                     </Border>
                 </Grid>
+
+                <!-- Floating Standalone Image Zoom/Rotate/Crop Pill -->
+                <Button x:Name="StandaloneImageInspectButton"
+                        Visibility="Collapsed"
+                        Click="InspectStandaloneImage_Click"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        Margin="0,16,16,0"
+                        Height="32" Padding="12,0" CornerRadius="16"
+                        Background="#EB091020"
+                        BorderBrush="#6600E5FF"
+                        BorderThickness="1"
+                        ToolTipService.ToolTip="Open Ephemeral Zoom, Rotate &amp; Crop Inspector">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE7A8;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#FF00E5FF" />
+                        <TextBlock Text="Inspect Image (Zoom / Rotate / Crop)" FontSize="11.5" FontWeight="SemiBold" Foreground="White" />
+                    </StackPanel>
+                </Button>
 
                 <!-- Toast Notification Pill -->
                 <Border x:Name="ToastBanner"

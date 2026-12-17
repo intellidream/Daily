@@ -68,6 +68,8 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
     @Published public var isReaderModeActive: Bool = false
     @Published public var extractedReaderArticle: NewsArticle? = nil
     @Published public var isExtractingReader: Bool = false
+    @Published public var pageZoom: CGFloat = 1.0
+    @Published public var isStandaloneImagePage: Bool = false
     @Published public var toastMessage: String? = nil
 
     @Published public private(set) var activeTabId: UUID? = nil
@@ -365,6 +367,8 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
             estimatedProgress = existingWv.estimatedProgress
             isSecureHTTPS = currentURLString.lowercased().hasPrefix("https://")
             isReaderModeActive = tab.isReaderMode
+            pageZoom = existingWv.pageZoom
+            refreshStandaloneImageFlag(for: existingWv, fallbackUrl: currentURLString)
             detectedRssUrl = tab.detectedRssUrl
             detectedRssTitle = tab.detectedRssTitle
             selectionState = nil
@@ -387,6 +391,8 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
             selectionState = nil
             isReaderModeActive = tab.isReaderMode
             extractedReaderArticle = nil
+            pageZoom = wv.pageZoom
+            isStandaloneImagePage = false
             detectedRssUrl = tab.detectedRssUrl
             detectedRssTitle = tab.detectedRssTitle
             pendingScrollRestoreY = tab.scrollY
@@ -424,6 +430,62 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
         isSecureHTTPS = urlString.lowercased().hasPrefix("https://")
         let request = URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 25)
         activeWebView.load(request)
+    }
+
+    private static let zoomLevels: [CGFloat] = [0.5, 0.75, 0.85, 1.0, 1.15, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0]
+
+    public func setPageZoom(_ factor: CGFloat) {
+        let clamped = max(0.5, min(3.0, factor))
+        pageZoom = clamped
+        activeWebView.pageZoom = clamped
+        showToast("Zoom \(Int(round(clamped * 100)))%")
+    }
+
+    public func zoomIn() {
+        let next = Self.zoomLevels.first(where: { $0 > pageZoom + 0.02 }) ?? 3.0
+        setPageZoom(next)
+    }
+
+    public func zoomOut() {
+        let prev = Self.zoomLevels.last(where: { $0 < pageZoom - 0.02 }) ?? 0.5
+        setPageZoom(prev)
+    }
+
+    public func resetZoom() {
+        setPageZoom(1.0)
+    }
+
+    private func refreshStandaloneImageFlag(for webView: WKWebView, fallbackUrl: String) {
+        let urlStr = webView.url?.absoluteString ?? fallbackUrl
+        let lower = urlStr.lowercased()
+        let imgExts = ["jpg", "jpeg", "png", "webp", "gif", "avif", "heic", "bmp"]
+        let urlExtMatch = URL(string: lower).map { imgExts.contains($0.pathExtension) } ?? false
+        if urlExtMatch {
+            isStandaloneImagePage = true
+        }
+        webView.evaluateJavaScript("document.contentType || ''") { [weak self] res, _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.activeTabId == PrismStore.shared.activeTabId else { return }
+                let contentType = (res as? String ?? "").lowercased()
+                self.isStandaloneImagePage = contentType.hasPrefix("image/") || urlExtMatch
+            }
+        }
+    }
+
+    public func fetchStandaloneImageData() async -> Data? {
+        let targetUrl = activeWebView.url?.absoluteString ?? currentURLString
+        guard !targetUrl.isEmpty else { return nil }
+        if targetUrl.lowercased().hasPrefix("data:image/") {
+            return decodeDataUrl(targetUrl)
+        }
+        if let url = URL(string: targetUrl) {
+            var req = URLRequest(url: url, timeoutInterval: 15)
+            req.setValue(Self.mobileSafariUserAgent, forHTTPHeaderField: "User-Agent")
+            if let (data, _) = try? await URLSession.shared.data(for: req), !data.isEmpty {
+                return data
+            }
+        }
+        return nil
     }
 
     public func goBack() {
@@ -761,7 +823,9 @@ extension PrismWebEngineModel: WKNavigationDelegate, WKUIDelegate, WKScriptMessa
                 return
             }
             if navigationAction.navigationType == .linkActivated {
-                PrismStore.shared.openNewTab(url: url.absoluteString, isPrivate: activeIsPrivate)
+                let selectNow = !SettingsService.shared.settings.prismOpenNewTabsInBackground
+                PrismStore.shared.openNewTab(url: url.absoluteString, isPrivate: activeIsPrivate, selectImmediately: selectNow)
+                if !selectNow { showToast("Opened in Background Tab") }
                 decisionHandler(.cancel)
                 return
             } else {
@@ -812,6 +876,7 @@ extension PrismWebEngineModel: WKNavigationDelegate, WKUIDelegate, WKScriptMessa
             return
         }
         isLoading = false
+        refreshStandaloneImageFlag(for: webView, fallbackUrl: webView.url?.absoluteString ?? currentURLString)
         PrismStore.shared.recordHistoryVisit(
             url: webView.url?.absoluteString ?? currentURLString,
             title: webView.title ?? pageTitle,
@@ -856,14 +921,19 @@ extension PrismWebEngineModel: WKNavigationDelegate, WKUIDelegate, WKScriptMessa
         // 2. Normal link or target="_blank" window.open request -> OPEN IN NEW PRISM TAB reusing WebKit's configuration!
         let rawUrl = url?.absoluteString ?? ""
         let initialUrl = (rawUrl == "about:blank") ? "" : rawUrl
-        let newTab = PrismStore.shared.openNewTab(url: initialUrl, isPrivate: activeIsPrivate, selectImmediately: true)
+        let selectNow = !SettingsService.shared.settings.prismOpenNewTabsInBackground
+        let newTab = PrismStore.shared.openNewTab(url: initialUrl, isPrivate: activeIsPrivate, selectImmediately: selectNow)
         let newWv = buildWebView(isPrivate: newTab.isPrivate, existingConfiguration: configuration)
         tabWebViews[newTab.id] = newWv
         liveWebViewCount = tabWebViews.count
         delegateCreatedTabIds.insert(newTab.id)
-        activeTabId = newTab.id
-        activeIsPrivate = newTab.isPrivate
-        attachKVO(to: newWv)
+        if selectNow {
+            activeTabId = newTab.id
+            activeIsPrivate = newTab.isPrivate
+            attachKVO(to: newWv)
+        } else {
+            showToast("Opened in Background Tab")
+        }
         enforceTabSleepPolicy()
         objectWillChange.send()
         return newWv
@@ -904,7 +974,9 @@ extension PrismWebEngineModel: WKNavigationDelegate, WKUIDelegate, WKScriptMessa
                     title: "Open in New Tab",
                     image: UIImage(systemName: "plus.square.on.square")
                 ) { _ in
-                    PrismStore.shared.openNewTab(url: linkUrl.absoluteString, isPrivate: self?.activeIsPrivate ?? false)
+                    let selectNow = !SettingsService.shared.settings.prismOpenNewTabsInBackground
+                    PrismStore.shared.openNewTab(url: linkUrl.absoluteString, isPrivate: self?.activeIsPrivate ?? false, selectImmediately: selectNow)
+                    if !selectNow { self?.showToast("Opened in Background Tab") }
                 }
 
                 let openBgTabAction = UIAction(

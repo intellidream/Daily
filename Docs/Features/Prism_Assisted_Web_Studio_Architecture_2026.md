@@ -279,3 +279,39 @@
 - **Active Vault Clip State**: Each Vault card compares the active tab's normalized URL (`matchesActiveUrl`)—with domain fallback for redirecting links—to highlight the currently open clip with a cyan border, tinted glass card background, and an `Active` pill badge.
 - **Compact Right-Side Thumbnails for Links**: `PrismClip.resolvedLinkThumbnailUrl` resolves OpenGraph `previewImageUrl` or direct image URLs (`.jpg`/`.png`/`.webp`/`.gif`, `format=...`, `i.redd.it`, `pbs.twimg.com/media`, `images.unsplash.com`, `i.imgur.com`) into a `56×56` rounded right-side thumbnail inside non-image Vault cards (`AsyncImage` on Apple, in-memory `LruCache<String, Bitmap>` on Android, decoded `BitmapImage` on WinUI 3), collapsing cleanly on load failure.
 - **1-Click Studio History Access**: Added a dedicated circular History button directly in the Studio header across macOS (`⌘Y`), iOS, Android, and Windows (`Ctrl+H`), alongside fixing the macOS `⋯` menu so `History` and `Reopen Closed Tab` stay accessible on the Start Page as well as loaded sites.
+
+---
+
+## 14. Power-User Ergonomics, Ephemeral Image Inspector, Reordering & Zero-Orphan Vault Recycling (`macOS`, `iOS`, `Android`, `WinUI 3`)
+
+### A. Background New-Tab Preference (`prismOpenNewTabsInBackground`)
+- Added `prismOpenNewTabsInBackground` (`Bool`, default `false`) across `DailyCore` `AppSettings`, Android `AppSettings`, and WinUI `SettingsService`.
+- When enabled, middle-clicks, context-menu *Open in New Tab* actions, and `target="_blank"` / `window.open` non-SSO links create and load the new tab in the background without stealing focus from the active tab.
+
+### B. Web Page Zoom & Ephemeral Image Zoom / Rotate / Crop Inspector
+- **Page Zoom Controls**: Added per-tab Zoom In / Zoom Out / Reset (`100%`) across macOS (`WKWebView.pageZoom`, `⌘+`/`⌘-`/`⌘⌥0`), iOS (`WKWebView.pageZoom`), Android (`WebSettings.textZoom` + native zoom controls), and Windows (`WebView2.ZoomFactor`, `Ctrl+±0`), surfaced as a compact toolbar badge when zoom != `100%`.
+- **Ephemeral Image Inspector (Zero Vault Duplicates)**:
+  - Implemented dedicated non-persistent image inspectors on macOS (`PrismEphemeralImageInspectorSheet`), iOS (`PrismEphemeralImageInspectorSheetIOS`), Android (`AndroidEphemeralImageInspectorDialog`), and Windows (`OpenEphemeralImageInspectorDialogAsync`), launchable from standalone image pages, web image context menus, or Vault image/link thumbnails.
+  - Supports **Zoom In/Out/`100%`** (+ pinch/scroll zoom), **Rotate `-90°` / `+90°`**, **Interactive Drag Crop + Apply Crop**, and **Reset** purely in memory without touching `saveImageClip` or Supabase Storage.
+  - Exporting via **Save Locally…** writes only to a user-chosen local destination (`NSSavePanel`, `UIActivityViewController`, Android `MediaStore`, Windows `FileSavePicker`), avoiding duplicate Vault clips.
+
+### C. Full-Row Vertical Tabs & Persisted Cross-Mode Tab Reordering
+- Made every row in Vertical Tabs (`macOS`, `iOS`, `Android`, `WinUI 3`) respond across its entire row hit target rather than just the text label.
+- Added `moveTab(id:beforeTargetId:)` and `moveTabByOffset(id:offset:)` (`DailyCore` `PrismStore`, Android `PrismRepository`, WinUI `PrismService`), persisting tab order alongside `prismTabs`.
+- Wired native drag-and-drop reordering on both Horizontal Tab Bars and Vertical Tab Sidebars on macOS (`NSItemProvider` + `PrismTabDropDelegate`), iOS (`PrismTabDropDelegateIOS`), and Windows (`CanDrag` + `AllowDrop`), plus context-menu/button move actions (`Move Earlier/Later`, `Move Up/Down`) across all four platforms.
+
+### D. Autocomplete Forget (`×`) & Pinned/Vault vs Cleared History Clarification
+- Clearing local history (`clearHistory`) immediately removes all `History` autocomplete suggestions (`0` retained rows), while active **Pinned Speed Dial** sites (`Pin`) and active **Vault Clips** (`Vault`) intentionally remain searchable in Omnibox autocomplete until unpinned/deleted.
+- Added `dismissedSuggestionKeys` + `forgetAutocompleteSuggestion(_:)` + `resetDismissedSuggestions()` across all three core stores and wired an explicit `×` button directly on every Omnibox suggestion row (`macOS`, `iOS`, `Android`, `WinUI 3`) so users can suppress any unwanted `Pin`, `Vault`, or `History` suggestion instantaneously.
+
+### E. Mouse Side Buttons, Keyboard Shortcuts & Mobile Gestures
+- **macOS (`PrismWKWebView`) & Windows (`PrismRootGrid_PointerPressed`)**: Mouse extra buttons `XButton1`/`Back` (`buttonNumber 3`) and `XButton2`/`Forward` (`buttonNumber 4`) navigate Back/Forward, and middle-click (`buttonNumber 2` / `auxclick === 1`) opens links in Prism honoring background tab settings.
+- **Desktop / iPad Shortcuts**: `⌘L`/`Ctrl+L` focus omnibox, `⌘T`/`Ctrl+T` new tab, `⌘⇧N`/`Ctrl+Shift+N` private tab, `⌘W`/`Ctrl+W` close tab, `⌘R`/`Ctrl+R`/`F5` reload, `⌘[`/`Alt+Left` Back, `⌘]`/`Alt+Right` Forward, `⌘+`/`⌘-`/`⌘⌥0` & `Ctrl+±0` zoom, `⌘D`/`Ctrl+D` smart save toggle, `⌘⇧T`/`Ctrl+Shift+T` reopen closed tab, `⌘Y`/`Ctrl+H` history, `Ctrl+Tab`/`Ctrl+Shift+Tab` cycle tabs (leaving global Mac navigation `⌘1`–`⌘9` untouched).
+- **Mobile Gestures (`iOS` & `Android`)**: `WKWebView.allowsBackForwardNavigationGestures = true` on iOS, system `BackHandler` on Android, and horizontal swipe across the compact bottom omnibox pill to cycle previous/next tabs.
+
+### F. Open-Tab ↔ Vault Sync & Zero-Orphan Save Toggle
+- Open tabs whose URL matches an active Vault clip display a cyan bookmark indicator; clicking such a tab triggers `focusVaultClipIfPresent` and auto-scrolls the Vault list directly to that clip (`ScrollViewReader` on Apple, `LazyListState` on Android, `StartBringIntoView()` on WinUI).
+- Implemented `toggleSaveLinkClip` (`PrismVaultToggleResult`: `Added`, `RestoredAsNew`, `Removed`):
+  - Tapping **Save to Vault** on an already-saved URL soft-deletes it (`Removed`).
+  - Pressing **Save** again on that same URL checks Vault Trash first (`is_deleted = true`) and **recycles/restores the existing row in place** with fresh `created_at`/`updated_at` timestamps (`RestoredAsNew`), preventing orphaned soft-deleted duplicates in Trash.
+

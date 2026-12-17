@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 import DailyCore
 
 public enum PrismStudioTab: String, CaseIterable, Identifiable {
@@ -54,6 +55,7 @@ public struct PrismSideStudioPane: View {
     @State private var folderDraftName: String = PrismFolder.defaultName
     @State private var folderDraftColorHex: String = PrismFolder.defaultColorHex
     @State private var folderPendingDelete: PrismFolder? = nil
+    @State private var inspectedImageInput: PrismEphemeralImageInput? = nil
 
     public init(
         activeStudioTab: Binding<PrismStudioTab>,
@@ -155,6 +157,9 @@ public struct PrismSideStudioPane: View {
         }
         .sheet(isPresented: $showTrashSheet) {
             vaultTrashSheet
+        }
+        .sheet(item: $inspectedImageInput) { input in
+            PrismEphemeralImageInspectorSheet(input: input)
         }
         .alert(item: $folderPendingDelete) { folder in
             Alert(
@@ -636,37 +641,59 @@ public struct PrismSideStudioPane: View {
 
             Divider().background(Color.white.opacity(0.08))
 
-            ScrollView(.vertical, showsIndicators: false) {
-                LazyVStack(spacing: 10) {
-                    if vaultSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !visibleChildFolders.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            ForEach(visibleChildFolders) { folder in
-                                folderRowCard(folder)
+            ScrollViewReader { scrollProxy in
+                ScrollView(.vertical, showsIndicators: false) {
+                    LazyVStack(spacing: 10) {
+                        if vaultSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !visibleChildFolders.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(visibleChildFolders) { folder in
+                                    folderRowCard(folder)
+                                }
+                            }
+                        }
+
+                        if filteredClips.isEmpty && visibleChildFolders.isEmpty {
+                            VStack(spacing: 8) {
+                                Image(systemName: currentFolderId != nil ? "folder" : "tray")
+                                    .font(.system(size: 26))
+                                    .foregroundColor(ThemeColors.fgMutedDark)
+                                Text(currentFolderId != nil ? "This folder is empty" : "Your Prism Vault is clean")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundColor(.white)
+                                Text("Save links from the Omnibox, highlight quotes on any page, right-click an image, or move clips here.")
+                                    .font(.system(size: 11.5))
+                                    .foregroundColor(ThemeColors.fgMutedDark)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .padding(24)
+                        } else {
+                            ForEach(filteredClips) { clip in
+                                vaultClipCard(clip)
+                                    .id(clip.id)
                             }
                         }
                     }
-
-                    if filteredClips.isEmpty && visibleChildFolders.isEmpty {
-                        VStack(spacing: 8) {
-                            Image(systemName: currentFolderId != nil ? "folder" : "tray")
-                                .font(.system(size: 26))
-                                .foregroundColor(ThemeColors.fgMutedDark)
-                            Text(currentFolderId != nil ? "This folder is empty" : "Your Prism Vault is clean")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundColor(.white)
-                            Text("Save links from the Omnibox, highlight quotes on any page, right-click an image, or move clips here.")
-                                .font(.system(size: 11.5))
-                                .foregroundColor(ThemeColors.fgMutedDark)
-                                .multilineTextAlignment(.center)
-                        }
-                        .padding(24)
-                    } else {
-                        ForEach(filteredClips) { clip in
-                            vaultClipCard(clip)
+                    .padding(14)
+                }
+                .onChange(of: prismStore.focusedVaultClipId) { _, targetId in
+                    guard let targetId,
+                          let targetClip = prismStore.clips.first(where: { $0.id == targetId }) else { return }
+                    vaultSearchQuery = ""
+                    selectedTagFilter = nil
+                    if let selectedClipFilter, selectedClipFilter != targetClip.clipType {
+                        self.selectedClipFilter = nil
+                    }
+                    if let folderId = targetClip.folderId {
+                        vaultScope = .folder(folderId)
+                    } else if vaultScope != .all {
+                        vaultScope = .unfiled
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            scrollProxy.scrollTo(targetId, anchor: .center)
                         }
                     }
                 }
-                .padding(14)
             }
         }
     }
@@ -863,24 +890,39 @@ public struct PrismSideStudioPane: View {
                 if clip.clipType != .image,
                    let thumbUrlString = clip.resolvedLinkThumbnailUrl,
                    let thumbUrl = URL(string: thumbUrlString) {
-                    AsyncImage(url: thumbUrl) { phase in
-                        if case .success(let image) = phase {
-                            image
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 56, height: 56)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10)
-                                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
-                                )
+                    Button {
+                        inspectedImageInput = PrismEphemeralImageInput(
+                            title: clip.title.isEmpty ? "Image Preview" : clip.title,
+                            remoteUrl: thumbUrlString
+                        )
+                    } label: {
+                        AsyncImage(url: thumbUrl) { phase in
+                            if case .success(let image) = phase {
+                                image
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 56, height: 56)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 10)
+                                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                                    )
+                            }
                         }
                     }
+                    .buttonStyle(.plain)
+                    .help("Zoom / Rotate / Crop Locally (no Vault duplicate)")
                 }
             }
 
             if clip.clipType == .image {
-                PrismClipImageView(clip: clip)
+                PrismClipImageView(clip: clip) { data, remoteUrl in
+                    inspectedImageInput = PrismEphemeralImageInput(
+                        title: clip.title.isEmpty ? "Clipped Image" : clip.title,
+                        initialData: data,
+                        remoteUrl: remoteUrl
+                    )
+                }
                 if !clip.contentText.isEmpty {
                     Text(clip.contentText)
                         .font(.system(size: 12))
@@ -1695,17 +1737,37 @@ public struct PrismSideStudioPane: View {
 /// On-demand cached image preview for `PrismClip` (`image` type).
 private struct PrismClipImageView: View {
     let clip: PrismClip
+    var onInspect: ((Data?, String?) -> Void)? = nil
     @State private var loadedImage: NSImage? = nil
+    @State private var loadedData: Data? = nil
     @State private var isDownloading: Bool = false
 
     var body: some View {
-        ZStack {
+        ZStack(alignment: .topTrailing) {
             if let img = loadedImage {
                 Image(nsImage: img)
                     .resizable()
                     .scaledToFit()
                     .frame(maxHeight: 170)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .onTapGesture {
+                        onInspect?(loadedData, clip.previewImageUrl ?? clip.sourceUrl)
+                    }
+
+                if onInspect != nil {
+                    Button {
+                        onInspect?(loadedData, clip.previewImageUrl ?? clip.sourceUrl)
+                    } label: {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(6)
+                            .background(Color.black.opacity(0.65), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(6)
+                    .help("Zoom / Rotate / Crop Image")
+                }
             } else if isDownloading {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
@@ -1736,7 +1798,9 @@ private struct PrismClipImageView: View {
         }
         .onAppear {
             if let localURL = PrismAttachmentManager.shared.existingLocalFileURL(for: clip),
-               let nsImg = NSImage(contentsOf: localURL) {
+               let data = try? Data(contentsOf: localURL),
+               let nsImg = NSImage(data: data) {
+                loadedData = data
                 loadedImage = nsImg
             } else {
                 downloadOnDemand()
@@ -1749,8 +1813,10 @@ private struct PrismClipImageView: View {
         isDownloading = true
         Task {
             if let url = try? await PrismAttachmentManager.shared.downloadClipImage(for: clip),
-               let nsImg = NSImage(contentsOf: url) {
+               let data = try? Data(contentsOf: url),
+               let nsImg = NSImage(data: data) {
                 await MainActor.run {
+                    self.loadedData = data
                     self.loadedImage = nsImg
                     self.isDownloading = false
                 }
@@ -1758,6 +1824,316 @@ private struct PrismClipImageView: View {
                 await MainActor.run {
                     self.isDownloading = false
                 }
+            }
+        }
+    }
+}
+
+public struct PrismEphemeralImageInput: Identifiable, Sendable {
+    public let id = UUID()
+    public let title: String
+    public let initialData: Data?
+    public let remoteUrl: String?
+
+    public init(title: String, initialData: Data? = nil, remoteUrl: String? = nil) {
+        self.title = title
+        self.initialData = initialData
+        self.remoteUrl = remoteUrl
+    }
+}
+
+/// Non-persistent Image Zoom, Rotate (±90°) & Crop studio for macOS.
+/// Edits remain strictly ephemeral unless the user explicitly chooses "Save Copy Locally..." — zero Vault duplicates!
+public struct PrismEphemeralImageInspectorSheet: View {
+    public let input: PrismEphemeralImageInput
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var baseCGImage: CGImage? = nil
+    @State private var workingCGImage: CGImage? = nil
+    @State private var isLoadingImage: Bool = true
+    @State private var zoomScale: CGFloat = 1.0
+    @State private var isCroppingMode: Bool = false
+    @State private var cropStartNorm: CGPoint? = nil
+    @State private var cropEndNorm: CGPoint? = nil
+    @State private var statusMessage: String? = nil
+
+    public init(input: PrismEphemeralImageInput) {
+        self.input = input
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Label(input.title, systemImage: "photo.artframe")
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+
+                Spacer()
+
+                HStack(spacing: 4) {
+                    Button { zoomScale = max(0.4, zoomScale - 0.25) } label: {
+                        Image(systemName: "minus.magnifyingglass")
+                    }
+                    .buttonStyle(.bordered)
+                    .help("Zoom Out")
+
+                    Button("\(Int(round(zoomScale * 100)))%") {
+                        zoomScale = 1.0
+                    }
+                    .buttonStyle(.bordered)
+                    .help("Reset Zoom (100%)")
+
+                    Button { zoomScale = min(5.0, zoomScale + 0.25) } label: {
+                        Image(systemName: "plus.magnifyingglass")
+                    }
+                    .buttonStyle(.bordered)
+                    .help("Zoom In")
+                }
+
+                Divider().frame(height: 18)
+
+                HStack(spacing: 4) {
+                    Button { rotateWorkingImage(clockwise: false) } label: {
+                        Image(systemName: "rotate.left")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(workingCGImage == nil)
+                    .help("Rotate Left 90°")
+
+                    Button { rotateWorkingImage(clockwise: true) } label: {
+                        Image(systemName: "rotate.right")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(workingCGImage == nil)
+                    .help("Rotate Right 90°")
+
+                    Button {
+                        isCroppingMode.toggle()
+                        cropStartNorm = nil
+                        cropEndNorm = nil
+                    } label: {
+                        Label(isCroppingMode ? "Cancel Crop" : "Crop", systemImage: "crop")
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(isCroppingMode ? ThemeColors.accentCyan : nil)
+                    .disabled(workingCGImage == nil)
+
+                    if let rect = currentNormalizedCropRect, rect.width > 0.03, rect.height > 0.03 {
+                        Button("Apply Crop") {
+                            applyNormalizedCrop(rect)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Color(hex: "#10B981"))
+                    }
+
+                    Button("Reset") {
+                        workingCGImage = baseCGImage
+                        zoomScale = 1.0
+                        isCroppingMode = false
+                        cropStartNorm = nil
+                        cropEndNorm = nil
+                        statusMessage = "Restored original view"
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(baseCGImage == nil)
+                }
+
+                Spacer()
+
+                Button {
+                    saveModifiedCopyLocally()
+                } label: {
+                    Label("Save Copy Locally...", systemImage: "square.and.arrow.down")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(ThemeColors.accentCyan)
+                .disabled(workingCGImage == nil)
+
+                Button("Done") { dismiss() }
+            }
+            .padding(12)
+            .background(Color(hex: "#0D1324"))
+
+            Divider().background(Color.white.opacity(0.10))
+
+            ZStack {
+                Color(hex: "#050914")
+                if let cg = workingCGImage {
+                    let nsImg = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+                    ScrollView([.horizontal, .vertical], showsIndicators: true) {
+                        ZStack {
+                            GeometryReader { geo in
+                                ZStack {
+                                    Image(nsImage: nsImg)
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(width: geo.size.width, height: geo.size.height)
+
+                                    if let rect = currentNormalizedCropRect {
+                                        Rectangle()
+                                            .fill(ThemeColors.accentCyan.opacity(0.18))
+                                            .overlay(Rectangle().stroke(ThemeColors.accentCyan, lineWidth: 2))
+                                            .frame(
+                                                width: rect.width * geo.size.width,
+                                                height: rect.height * geo.size.height
+                                            )
+                                            .position(
+                                                x: (rect.minX + rect.width / 2) * geo.size.width,
+                                                y: (rect.minY + rect.height / 2) * geo.size.height
+                                            )
+                                    }
+                                }
+                                .contentShape(Rectangle())
+                                .gesture(
+                                    DragGesture(minimumDistance: 2)
+                                        .onChanged { val in
+                                            guard isCroppingMode, geo.size.width > 0, geo.size.height > 0 else { return }
+                                            if cropStartNorm == nil {
+                                                cropStartNorm = CGPoint(
+                                                    x: max(0, min(1, val.startLocation.x / geo.size.width)),
+                                                    y: max(0, min(1, val.startLocation.y / geo.size.height))
+                                                )
+                                            }
+                                            cropEndNorm = CGPoint(
+                                                x: max(0, min(1, val.location.x / geo.size.width)),
+                                                y: max(0, min(1, val.location.y / geo.size.height))
+                                            )
+                                        }
+                                )
+                            }
+                            .aspectRatio(CGFloat(cg.width) / max(1, CGFloat(cg.height)), contentMode: .fit)
+                        }
+                        .frame(
+                            width: max(460, min(900, CGFloat(cg.width))) * zoomScale,
+                            height: max(320, min(640, CGFloat(cg.height))) * zoomScale
+                        )
+                        .padding(24)
+                    }
+                    .gesture(
+                        MagnificationGesture()
+                            .onChanged { val in
+                                zoomScale = max(0.4, min(5.0, val))
+                            }
+                    )
+                } else if isLoadingImage {
+                    ProgressView("Loading full-resolution image...")
+                        .tint(ThemeColors.accentCyan)
+                } else {
+                    Text("Unable to load image")
+                        .foregroundColor(ThemeColors.fgMutedDark)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            HStack {
+                Text(statusMessage ?? "Ephemeral edits only — Vault remains unchanged unless you save a local file.")
+                    .font(.system(size: 11))
+                    .foregroundColor(ThemeColors.fgMutedDark)
+                Spacer()
+                if let cg = workingCGImage {
+                    Text("\(cg.width) × \(cg.height) px")
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundColor(.white.opacity(0.75))
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(Color(hex: "#0D1324"))
+        }
+        .frame(minWidth: 760, idealWidth: 920, minHeight: 580, idealHeight: 700)
+        .task { await loadInitialImage() }
+    }
+
+    private var currentNormalizedCropRect: CGRect? {
+        guard isCroppingMode, let s = cropStartNorm, let e = cropEndNorm else { return nil }
+        return CGRect(
+            x: min(s.x, e.x),
+            y: min(s.y, e.y),
+            width: abs(e.x - s.x),
+            height: abs(e.y - s.y)
+        )
+    }
+
+    private func loadInitialImage() async {
+        isLoadingImage = true
+        var imageData = input.initialData
+        if imageData == nil, let urlStr = input.remoteUrl, let url = URL(string: urlStr) {
+            var req = URLRequest(url: url, timeoutInterval: 18)
+            req.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
+            imageData = try? await URLSession.shared.data(for: req).0
+        }
+        if let data = imageData,
+           let nsImg = NSImage(data: data),
+           let cg = nsImg.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            baseCGImage = cg
+            workingCGImage = cg
+        }
+        isLoadingImage = false
+    }
+
+    private func rotateWorkingImage(clockwise: Bool) {
+        guard let cg = workingCGImage else { return }
+        let newW = cg.height
+        let newH = cg.width
+        let colorSpace = cg.colorSpace ?? CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: nil,
+            width: newW,
+            height: newH,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return }
+        ctx.translateBy(x: CGFloat(newW) / 2, y: CGFloat(newH) / 2)
+        ctx.rotate(by: clockwise ? -.pi / 2 : .pi / 2)
+        ctx.draw(cg, in: CGRect(x: -CGFloat(cg.width) / 2, y: -CGFloat(cg.height) / 2, width: CGFloat(cg.width), height: CGFloat(cg.height)))
+        if let rotated = ctx.makeImage() {
+            workingCGImage = rotated
+            cropStartNorm = nil
+            cropEndNorm = nil
+            statusMessage = clockwise ? "Rotated +90° (ephemeral)" : "Rotated -90° (ephemeral)"
+        }
+    }
+
+    private func applyNormalizedCrop(_ rect: CGRect) {
+        guard let cg = workingCGImage else { return }
+        let pxRect = CGRect(
+            x: rect.minX * CGFloat(cg.width),
+            y: rect.minY * CGFloat(cg.height),
+            width: max(8, rect.width * CGFloat(cg.width)),
+            height: max(8, rect.height * CGFloat(cg.height))
+        ).integral
+        if let cropped = cg.cropping(to: pxRect) {
+            workingCGImage = cropped
+            isCroppingMode = false
+            cropStartNorm = nil
+            cropEndNorm = nil
+            zoomScale = 1.0
+            statusMessage = "Cropped to \(cropped.width) × \(cropped.height) (ephemeral)"
+        }
+    }
+
+    private func saveModifiedCopyLocally() {
+        guard let cg = workingCGImage else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.png, .jpeg]
+        let cleanName = input.title
+            .replacingOccurrences(of: "/", with: "-")
+            .prefix(48)
+        panel.nameFieldStringValue = "\(cleanName.isEmpty ? "prism-image" : String(cleanName)).png"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let destUrl = panel.url {
+            let rep = NSBitmapImageRep(cgImage: cg)
+            let isJpeg = ["jpg", "jpeg"].contains(destUrl.pathExtension.lowercased())
+            let fileData = rep.representation(
+                using: isJpeg ? .jpeg : .png,
+                properties: isJpeg ? [.compressionFactor: 0.92] : [:]
+            )
+            if let fileData {
+                try? fileData.write(to: destUrl)
+                statusMessage = "Saved copy to \(destUrl.lastPathComponent)"
             }
         }
     }

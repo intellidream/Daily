@@ -24,6 +24,8 @@ public final class PrismStore: ObservableObject {
     @Published public private(set) var tabs: [PrismTabState] = []
     @Published public private(set) var historyEntries: [PrismHistoryEntry] = []
     @Published public private(set) var recentlyClosedTabs: [PrismClosedTabRecord] = []
+    @Published public private(set) var dismissedSuggestionKeys: Set<String> = []
+    @Published public var focusedVaultClipId: UUID? = nil
     @Published public var activeTabId: UUID?
     @Published public private(set) var isSyncing: Bool = false
     @Published public private(set) var isLoadingTrash: Bool = false
@@ -91,6 +93,7 @@ public final class PrismStore: ObservableObject {
     private let tabsStorageKey = "daily_prism_open_tabs_v1"
     private let historyStorageKey = "daily_prism_history_v1"
     private let closedTabsStorageKey = "daily_prism_closed_tabs_v1"
+    private let dismissedSuggestionsStorageKey = "daily_prism_dismissed_suggestions_v1"
     private let activeTabStorageKey = "daily_prism_active_tab_id_v1"
     private let clipsWatermarkKey = "daily_prism_clips_watermark_v1"
     private let foldersWatermarkKey = "daily_prism_folders_watermark_v1"
@@ -247,6 +250,10 @@ public final class PrismStore: ObservableObject {
         if let data = defaults.data(forKey: closedTabsStorageKey),
            let decoded = try? decoder.decode([PrismClosedTabRecord].self, from: data) {
             self.recentlyClosedTabs = Array(decoded.prefix(PrismClosedTabRecord.maxEntries))
+        }
+
+        if let dismissedArr = defaults.stringArray(forKey: dismissedSuggestionsStorageKey) {
+            self.dismissedSuggestionKeys = Set(dismissedArr)
         }
 
         pruneExpiredLocalTrash()
@@ -423,6 +430,26 @@ public final class PrismStore: ObservableObject {
         enforceHibernationPolicy()
     }
 
+    public func moveTab(id: UUID, beforeTargetId targetId: UUID) {
+        guard id != targetId,
+              let fromIndex = tabs.firstIndex(where: { $0.id == id }),
+              let targetIndex = tabs.firstIndex(where: { $0.id == targetId }) else { return }
+        let moving = tabs.remove(at: fromIndex)
+        let insertIndex = fromIndex < targetIndex ? targetIndex - 1 : targetIndex
+        tabs.insert(moving, at: max(0, min(insertIndex, tabs.count)))
+        saveTabsLocally()
+    }
+
+    public func moveTab(id: UUID, offset delta: Int) {
+        guard delta != 0,
+              let fromIndex = tabs.firstIndex(where: { $0.id == id }) else { return }
+        let targetIndex = max(0, min(tabs.count - 1, fromIndex + delta))
+        guard targetIndex != fromIndex else { return }
+        let moving = tabs.remove(at: fromIndex)
+        tabs.insert(moving, at: targetIndex)
+        saveTabsLocally()
+    }
+
     // MARK: - Local Browsing History, Recently Closed Tabs & Omnibox Autocomplete (Zero Egress)
 
     private static func normalizeHistoryKey(_ rawUrl: String) -> String {
@@ -556,7 +583,7 @@ public final class PrismStore: ObservableObject {
             let cleanUrl = url.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !cleanUrl.isEmpty else { return }
             let normKey = Self.normalizeHistoryKey(cleanUrl)
-            guard !seenUrls.contains(normKey) else { return }
+            guard !seenUrls.contains(normKey), !dismissedSuggestionKeys.contains(normKey) else { return }
             let matchHay = "\(title) \(domain) \(cleanUrl)".lowercased()
             guard matchHay.contains(q) else { return }
             seenUrls.insert(normKey)
@@ -579,6 +606,33 @@ public final class PrismStore: ObservableObject {
             tryAdd(title: h.title, url: h.url, domain: h.domain, source: .history, idPrefix: "hist")
         }
         return results
+    }
+
+    public func forgetAutocompleteSuggestion(_ suggestion: PrismOmniboxSuggestion) {
+        let normKey = Self.normalizeHistoryKey(suggestion.url)
+        if suggestion.source == .history {
+            historyEntries.removeAll { Self.normalizeHistoryKey($0.url) == normKey }
+            saveHistoryLocally()
+        } else {
+            dismissedSuggestionKeys.insert(normKey)
+            defaults.set(Array(dismissedSuggestionKeys), forKey: dismissedSuggestionsStorageKey)
+        }
+    }
+
+    public func resetDismissedSuggestions() {
+        dismissedSuggestionKeys.removeAll()
+        defaults.removeObject(forKey: dismissedSuggestionsStorageKey)
+    }
+
+    public func activeClip(matchingUrl rawUrl: String) -> PrismClip? {
+        clips.first { $0.matchesActiveUrl(rawUrl) }
+    }
+
+    @discardableResult
+    public func focusVaultClipIfPresent(forUrl rawUrl: String) -> PrismClip? {
+        guard let match = activeClip(matchingUrl: rawUrl) else { return nil }
+        focusedVaultClipId = match.id
+        return match
     }
 
     public func updateActiveTabMetadata(
@@ -686,6 +740,55 @@ public final class PrismStore: ObservableObject {
         saveClipsLocally()
         Task { await pushClipToSupabase(clip) }
         return clip
+    }
+
+    @discardableResult
+    public func toggleSaveLinkClip(
+        url: String,
+        title: String,
+        previewImageUrl: String? = nil,
+        folderId: UUID? = nil
+    ) -> PrismVaultToggleResult {
+        if let activeMatch = clips.first(where: { $0.matchesActiveUrl(url) }) {
+            deleteClip(activeMatch.id)
+            if focusedVaultClipId == activeMatch.id {
+                focusedVaultClipId = nil
+            }
+            return .removed
+        }
+
+        if let trashedIdx = allClips.firstIndex(where: { $0.isDeleted && $0.matchesActiveUrl(url) }) {
+            var recycled = allClips.remove(at: trashedIdx)
+            let now = Date()
+            recycled.isDeleted = false
+            recycled.sourceUrl = url
+            recycled.domain = PrismSearchEngine.extractCleanDomain(from: url)
+            if !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                recycled.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            if let previewImageUrl, !previewImageUrl.isEmpty {
+                recycled.previewImageUrl = previewImageUrl
+            }
+            if let folderId {
+                recycled.folderId = folderId
+            }
+            recycled.createdAt = now
+            recycled.updatedAt = now
+            allClips.insert(recycled, at: 0)
+            saveClipsLocally()
+            focusedVaultClipId = recycled.id
+            Task { await pushClipToSupabase(recycled) }
+            return .restoredAsNew
+        }
+
+        let created = saveLinkClip(
+            url: url,
+            title: title,
+            previewImageUrl: previewImageUrl,
+            folderId: folderId
+        )
+        focusedVaultClipId = created.id
+        return .added
     }
 
     @discardableResult

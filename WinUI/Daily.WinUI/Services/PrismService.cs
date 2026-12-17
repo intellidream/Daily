@@ -46,6 +46,7 @@ public sealed class PrismService : IPrismService
     private readonly string _clipsImageFolder;
     private readonly string _tabsStatePath;
     private readonly string _closedTabsStatePath;
+    private readonly string _dismissedSuggestionsPath;
     private readonly string _watermarksPath;
 
     private List<PrismClip> _clips = new();
@@ -54,6 +55,7 @@ public sealed class PrismService : IPrismService
     private List<PrismTabState> _tabs = new();
     private List<PrismHistoryEntry> _historyEntries = new();
     private List<PrismClosedTabRecord> _recentlyClosedTabs = new();
+    private HashSet<string> _dismissedSuggestionKeys = new(StringComparer.OrdinalIgnoreCase);
     private List<PrismClip> _trashedClips = new();
     private List<PrismFolder> _trashedFolders = new();
     private List<PrismPinnedSite> _trashedPinnedSites = new();
@@ -96,11 +98,13 @@ public sealed class PrismService : IPrismService
         _clipsImageFolder = Path.Combine(_appFolder, "PrismClips");
         _tabsStatePath = Path.Combine(_appFolder, "prism_tabs.json");
         _closedTabsStatePath = Path.Combine(_appFolder, "prism_closed_tabs.json");
+        _dismissedSuggestionsPath = Path.Combine(_appFolder, "prism_dismissed_suggestions.json");
         _watermarksPath = Path.Combine(_appFolder, "prism_sync_watermarks.json");
         Directory.CreateDirectory(_clipsImageFolder);
 
         LoadTabsFromDisk();
         LoadClosedTabsFromDisk();
+        LoadDismissedSuggestionsFromDisk();
 
         _authListener = OnAuthStateChanged;
         _supabaseClient.Auth.AddStateChangedListener(_authListener);
@@ -554,6 +558,56 @@ public sealed class PrismService : IPrismService
         NotifyDataChanged();
     }
 
+    public void MoveTab(string tabId, string targetTabId)
+    {
+        if (string.Equals(tabId, targetTabId, StringComparison.Ordinal)) return;
+        bool moved = false;
+        lock (_stateLock)
+        {
+            int fromIdx = _tabs.FindIndex(t => t.Id == tabId);
+            int targetIdx = _tabs.FindIndex(t => t.Id == targetTabId);
+            if (fromIdx >= 0 && targetIdx >= 0)
+            {
+                var moving = _tabs[fromIdx];
+                _tabs.RemoveAt(fromIdx);
+                int insertIdx = fromIdx < targetIdx ? targetIdx - 1 : targetIdx;
+                _tabs.Insert(Math.Clamp(insertIdx, 0, _tabs.Count), moving);
+                moved = true;
+            }
+        }
+        if (moved)
+        {
+            SaveTabsToDisk();
+            NotifyDataChanged();
+        }
+    }
+
+    public void MoveTabByOffset(string tabId, int delta)
+    {
+        if (delta == 0) return;
+        bool moved = false;
+        lock (_stateLock)
+        {
+            int fromIdx = _tabs.FindIndex(t => t.Id == tabId);
+            if (fromIdx >= 0)
+            {
+                int targetIdx = Math.Clamp(fromIdx + delta, 0, _tabs.Count - 1);
+                if (targetIdx != fromIdx)
+                {
+                    var moving = _tabs[fromIdx];
+                    _tabs.RemoveAt(fromIdx);
+                    _tabs.Insert(targetIdx, moving);
+                    moved = true;
+                }
+            }
+        }
+        if (moved)
+        {
+            SaveTabsToDisk();
+            NotifyDataChanged();
+        }
+    }
+
     public void CloseTab(string tabId)
     {
         lock (_stateLock)
@@ -731,6 +785,61 @@ public sealed class PrismService : IPrismService
         return clip;
     }
 
+    public PrismClip? FindActiveClipMatchingUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return null;
+        lock (_stateLock)
+        {
+            return _clips.FirstOrDefault(c => c.MatchesActiveUrl(url));
+        }
+    }
+
+    public async Task<PrismVaultToggleResult> ToggleSaveLinkClipAsync(
+        string url,
+        string title,
+        string? previewImageUrl = null,
+        string? folderId = null)
+    {
+        await EnsureLoadedAsync().ConfigureAwait(false);
+        var activeMatch = FindActiveClipMatchingUrl(url);
+        if (activeMatch != null)
+        {
+            await DeleteClipAsync(activeMatch.Id).ConfigureAwait(false);
+            return PrismVaultToggleResult.Removed;
+        }
+
+        var conn = _databaseService.Connection;
+        var deletedRows = await conn.Table<LocalPrismClip>().Where(c => c.IsDeleted).ToListAsync().ConfigureAwait(false);
+        var matchedDeleted = deletedRows.FirstOrDefault(r => FromLocalClip(r).MatchesActiveUrl(url));
+        if (matchedDeleted != null)
+        {
+            var now = DateTime.UtcNow;
+            matchedDeleted.IsDeleted = false;
+            matchedDeleted.SourceUrl = url.Trim();
+            matchedDeleted.Domain = PrismSearchEngineHelper.ExtractCleanDomain(url);
+            if (!string.IsNullOrWhiteSpace(title))
+            {
+                matchedDeleted.Title = title.Trim();
+            }
+            if (!string.IsNullOrWhiteSpace(previewImageUrl))
+            {
+                matchedDeleted.PreviewImageUrl = previewImageUrl;
+            }
+            matchedDeleted.FolderId = folderId;
+            matchedDeleted.CreatedAtTicks = now.Ticks;
+            matchedDeleted.UpdatedAtTicks = now.Ticks;
+            matchedDeleted.SyncedAtTicks = null;
+            await conn.InsertOrReplaceAsync(matchedDeleted).ConfigureAwait(false);
+            await ReloadLocalStateCoreAsync().ConfigureAwait(false);
+            NotifyDataChanged();
+            _ = Task.Run(() => PushSingleClipIfAuthenticatedAsync(FromLocalClip(matchedDeleted)));
+            return PrismVaultToggleResult.RestoredAsNew;
+        }
+
+        await SaveLinkClipAsync(url, title, previewImageUrl, folderId: folderId).ConfigureAwait(false);
+        return PrismVaultToggleResult.Added;
+    }
+
     public async Task<PrismClip> SaveQuoteClipAsync(
         string quoteText,
         string sourceUrl,
@@ -759,6 +868,61 @@ public sealed class PrismService : IPrismService
 
         await PersistAndPushClipAsync(clip).ConfigureAwait(false);
         return clip;
+    }
+
+    public PrismClip? FindActiveClipMatchingUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return null;
+        lock (_stateLock)
+        {
+            return _clips.FirstOrDefault(c => c.MatchesActiveUrl(url));
+        }
+    }
+
+    public async Task<PrismVaultToggleResult> ToggleSaveLinkClipAsync(
+        string url,
+        string title,
+        string? previewImageUrl = null,
+        string? folderId = null)
+    {
+        await EnsureLoadedAsync().ConfigureAwait(false);
+        var activeMatch = FindActiveClipMatchingUrl(url);
+        if (activeMatch != null)
+        {
+            await DeleteClipAsync(activeMatch.Id).ConfigureAwait(false);
+            return PrismVaultToggleResult.Removed;
+        }
+
+        var conn = _databaseService.Connection;
+        var deletedRows = await conn.Table<LocalPrismClip>().Where(c => c.IsDeleted).ToListAsync().ConfigureAwait(false);
+        var matchedDeleted = deletedRows.FirstOrDefault(r => FromLocalClip(r).MatchesActiveUrl(url));
+        if (matchedDeleted != null)
+        {
+            var now = DateTime.UtcNow;
+            matchedDeleted.IsDeleted = false;
+            matchedDeleted.SourceUrl = url.Trim();
+            matchedDeleted.Domain = PrismSearchEngineHelper.ExtractCleanDomain(url);
+            if (!string.IsNullOrWhiteSpace(title))
+            {
+                matchedDeleted.Title = title.Trim();
+            }
+            if (!string.IsNullOrWhiteSpace(previewImageUrl))
+            {
+                matchedDeleted.PreviewImageUrl = previewImageUrl;
+            }
+            matchedDeleted.FolderId = folderId;
+            matchedDeleted.CreatedAtTicks = now.Ticks;
+            matchedDeleted.UpdatedAtTicks = now.Ticks;
+            matchedDeleted.SyncedAtTicks = null;
+            await conn.InsertOrReplaceAsync(matchedDeleted).ConfigureAwait(false);
+            await ReloadLocalStateCoreAsync().ConfigureAwait(false);
+            NotifyDataChanged();
+            _ = Task.Run(() => PushSingleClipIfAuthenticatedAsync(FromLocalClip(matchedDeleted)));
+            return PrismVaultToggleResult.RestoredAsNew;
+        }
+
+        await SaveLinkClipAsync(url, title, previewImageUrl, folderId: folderId).ConfigureAwait(false);
+        return PrismVaultToggleResult.Added;
     }
 
     public async Task<PrismClip> SaveAiSummaryClipAsync(PrismCoPilotTurn turn, string? folderId = null)
@@ -793,6 +957,61 @@ public sealed class PrismService : IPrismService
 
         await PersistAndPushClipAsync(clip).ConfigureAwait(false);
         return clip;
+    }
+
+    public PrismClip? FindActiveClipMatchingUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return null;
+        lock (_stateLock)
+        {
+            return _clips.FirstOrDefault(c => c.MatchesActiveUrl(url));
+        }
+    }
+
+    public async Task<PrismVaultToggleResult> ToggleSaveLinkClipAsync(
+        string url,
+        string title,
+        string? previewImageUrl = null,
+        string? folderId = null)
+    {
+        await EnsureLoadedAsync().ConfigureAwait(false);
+        var activeMatch = FindActiveClipMatchingUrl(url);
+        if (activeMatch != null)
+        {
+            await DeleteClipAsync(activeMatch.Id).ConfigureAwait(false);
+            return PrismVaultToggleResult.Removed;
+        }
+
+        var conn = _databaseService.Connection;
+        var deletedRows = await conn.Table<LocalPrismClip>().Where(c => c.IsDeleted).ToListAsync().ConfigureAwait(false);
+        var matchedDeleted = deletedRows.FirstOrDefault(r => FromLocalClip(r).MatchesActiveUrl(url));
+        if (matchedDeleted != null)
+        {
+            var now = DateTime.UtcNow;
+            matchedDeleted.IsDeleted = false;
+            matchedDeleted.SourceUrl = url.Trim();
+            matchedDeleted.Domain = PrismSearchEngineHelper.ExtractCleanDomain(url);
+            if (!string.IsNullOrWhiteSpace(title))
+            {
+                matchedDeleted.Title = title.Trim();
+            }
+            if (!string.IsNullOrWhiteSpace(previewImageUrl))
+            {
+                matchedDeleted.PreviewImageUrl = previewImageUrl;
+            }
+            matchedDeleted.FolderId = folderId;
+            matchedDeleted.CreatedAtTicks = now.Ticks;
+            matchedDeleted.UpdatedAtTicks = now.Ticks;
+            matchedDeleted.SyncedAtTicks = null;
+            await conn.InsertOrReplaceAsync(matchedDeleted).ConfigureAwait(false);
+            await ReloadLocalStateCoreAsync().ConfigureAwait(false);
+            NotifyDataChanged();
+            _ = Task.Run(() => PushSingleClipIfAuthenticatedAsync(FromLocalClip(matchedDeleted)));
+            return PrismVaultToggleResult.RestoredAsNew;
+        }
+
+        await SaveLinkClipAsync(url, title, previewImageUrl, folderId: folderId).ConfigureAwait(false);
+        return PrismVaultToggleResult.Added;
     }
 
     public async Task<PrismClip> SaveImageClipAsync(
@@ -865,6 +1084,61 @@ public sealed class PrismService : IPrismService
 
         await PersistAndPushClipAsync(clip).ConfigureAwait(false);
         return clip;
+    }
+
+    public PrismClip? FindActiveClipMatchingUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return null;
+        lock (_stateLock)
+        {
+            return _clips.FirstOrDefault(c => c.MatchesActiveUrl(url));
+        }
+    }
+
+    public async Task<PrismVaultToggleResult> ToggleSaveLinkClipAsync(
+        string url,
+        string title,
+        string? previewImageUrl = null,
+        string? folderId = null)
+    {
+        await EnsureLoadedAsync().ConfigureAwait(false);
+        var activeMatch = FindActiveClipMatchingUrl(url);
+        if (activeMatch != null)
+        {
+            await DeleteClipAsync(activeMatch.Id).ConfigureAwait(false);
+            return PrismVaultToggleResult.Removed;
+        }
+
+        var conn = _databaseService.Connection;
+        var deletedRows = await conn.Table<LocalPrismClip>().Where(c => c.IsDeleted).ToListAsync().ConfigureAwait(false);
+        var matchedDeleted = deletedRows.FirstOrDefault(r => FromLocalClip(r).MatchesActiveUrl(url));
+        if (matchedDeleted != null)
+        {
+            var now = DateTime.UtcNow;
+            matchedDeleted.IsDeleted = false;
+            matchedDeleted.SourceUrl = url.Trim();
+            matchedDeleted.Domain = PrismSearchEngineHelper.ExtractCleanDomain(url);
+            if (!string.IsNullOrWhiteSpace(title))
+            {
+                matchedDeleted.Title = title.Trim();
+            }
+            if (!string.IsNullOrWhiteSpace(previewImageUrl))
+            {
+                matchedDeleted.PreviewImageUrl = previewImageUrl;
+            }
+            matchedDeleted.FolderId = folderId;
+            matchedDeleted.CreatedAtTicks = now.Ticks;
+            matchedDeleted.UpdatedAtTicks = now.Ticks;
+            matchedDeleted.SyncedAtTicks = null;
+            await conn.InsertOrReplaceAsync(matchedDeleted).ConfigureAwait(false);
+            await ReloadLocalStateCoreAsync().ConfigureAwait(false);
+            NotifyDataChanged();
+            _ = Task.Run(() => PushSingleClipIfAuthenticatedAsync(FromLocalClip(matchedDeleted)));
+            return PrismVaultToggleResult.RestoredAsNew;
+        }
+
+        await SaveLinkClipAsync(url, title, previewImageUrl, folderId: folderId).ConfigureAwait(false);
+        return PrismVaultToggleResult.Added;
     }
 
     public async Task ToggleFavoriteClipAsync(string clipId)
@@ -2743,11 +3017,13 @@ public sealed class PrismService : IPrismService
         List<PrismPinnedSite> pins;
         List<PrismClip> clips;
         List<PrismHistoryEntry> history;
+        HashSet<string> dismissed;
         lock (_stateLock)
         {
             pins = _pinnedSites.ToList();
             clips = _clips.ToList();
             history = _historyEntries.ToList();
+            dismissed = new HashSet<string>(_dismissedSuggestionKeys, StringComparer.OrdinalIgnoreCase);
         }
 
         static double ScoreMatch(string candidateTitle, string candidateDomain, string candidateUrl, string q, double baseScore)
@@ -2772,7 +3048,7 @@ public sealed class PrismService : IPrismService
             double s = ScoreMatch(pin.Title, pin.Domain, pin.Url, trimmed, 300);
             if (s < 0) continue;
             string norm = NormalizeHistoryUrl(pin.Url);
-            if (!seenUrls.Add(norm)) continue;
+            if (dismissed.Contains(norm) || !seenUrls.Add(norm)) continue;
             scored.Add((s, new PrismOmniboxSuggestion
             {
                 Id = $"pin-{pin.Id}",
@@ -2788,7 +3064,7 @@ public sealed class PrismService : IPrismService
             double s = ScoreMatch(clip.Title, clip.Domain, clip.SourceUrl, trimmed, 200);
             if (s < 0) continue;
             string norm = NormalizeHistoryUrl(clip.SourceUrl);
-            if (!seenUrls.Add(norm)) continue;
+            if (dismissed.Contains(norm) || !seenUrls.Add(norm)) continue;
             scored.Add((s, new PrismOmniboxSuggestion
             {
                 Id = $"clip-{clip.Id}",
@@ -2806,7 +3082,7 @@ public sealed class PrismService : IPrismService
             double s = ScoreMatch(h.Title, h.Domain, h.Url, trimmed, 100 + recencyBoost + visitBoost);
             if (s < 0) continue;
             string norm = NormalizeHistoryUrl(h.Url);
-            if (!seenUrls.Add(norm)) continue;
+            if (dismissed.Contains(norm) || !seenUrls.Add(norm)) continue;
             scored.Add((s, new PrismOmniboxSuggestion
             {
                 Id = $"hist-{h.Id}",
@@ -2824,6 +3100,74 @@ public sealed class PrismService : IPrismService
             .Take(Math.Max(1, limit))
             .Select(x => x.Item)
             .ToList();
+    }
+
+    private void LoadDismissedSuggestionsFromDisk()
+    {
+        try
+        {
+            if (!File.Exists(_dismissedSuggestionsPath)) return;
+            var arr = JsonConvert.DeserializeObject<List<string>>(File.ReadAllText(_dismissedSuggestionsPath));
+            if (arr != null)
+            {
+                lock (_stateLock)
+                {
+                    _dismissedSuggestionKeys = new HashSet<string>(arr.Where(s => !string.IsNullOrWhiteSpace(s)), StringComparer.OrdinalIgnoreCase);
+                }
+            }
+        }
+        catch { }
+    }
+
+    private void SaveDismissedSuggestionsToDisk()
+    {
+        try
+        {
+            List<string> snapshot;
+            lock (_stateLock) snapshot = _dismissedSuggestionKeys.ToList();
+            Directory.CreateDirectory(_appFolder);
+            File.WriteAllText(_dismissedSuggestionsPath, JsonConvert.SerializeObject(snapshot));
+        }
+        catch { }
+    }
+
+    public void ForgetAutocompleteSuggestion(PrismOmniboxSuggestion suggestion)
+    {
+        string norm = NormalizeHistoryUrl(suggestion.Url);
+        if (suggestion.Source == PrismSuggestionSource.History)
+        {
+            List<string> idsToDelete;
+            lock (_stateLock)
+            {
+                idsToDelete = _historyEntries
+                    .Where(h => string.Equals(NormalizeHistoryUrl(h.Url), norm, StringComparison.OrdinalIgnoreCase))
+                    .Select(h => h.Id)
+                    .ToList();
+                _historyEntries.RemoveAll(h => string.Equals(NormalizeHistoryUrl(h.Url), norm, StringComparison.OrdinalIgnoreCase));
+            }
+            NotifyDataChanged();
+            _ = Task.Run(async () =>
+            {
+                var conn = _databaseService.Connection;
+                foreach (var id in idsToDelete)
+                {
+                    await conn.DeleteAsync<LocalPrismHistoryEntry>(id).ConfigureAwait(false);
+                }
+            });
+        }
+        else
+        {
+            lock (_stateLock) _dismissedSuggestionKeys.Add(norm);
+            SaveDismissedSuggestionsToDisk();
+            NotifyDataChanged();
+        }
+    }
+
+    public void ResetDismissedSuggestions()
+    {
+        lock (_stateLock) _dismissedSuggestionKeys.Clear();
+        try { if (File.Exists(_dismissedSuggestionsPath)) File.Delete(_dismissedSuggestionsPath); } catch { }
+        NotifyDataChanged();
     }
 
     // ── Vault Trash / Recently Deleted (On-Demand Fetch + Purge RPC) ─────────

@@ -3,17 +3,23 @@ package com.intellidream.daily.presentation.prism
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.provider.MediaStore
 import android.util.Base64
 import android.util.LruCache
+import androidx.activity.compose.BackHandler
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -29,6 +35,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -70,6 +79,7 @@ import androidx.compose.material.icons.rounded.Article
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.ChevronLeft
@@ -82,12 +92,15 @@ import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Link
@@ -97,6 +110,8 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RotateLeft
+import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Send
@@ -106,6 +121,8 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.VerticalSplit
 import androidx.compose.material.icons.rounded.ViewSidebar
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.ZoomOut
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -143,8 +160,15 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -189,6 +213,7 @@ import com.intellidream.daily.model.PrismSearchEngine
 import com.intellidream.daily.model.PrismShieldRules
 import com.intellidream.daily.model.PrismSuggestionSource
 import com.intellidream.daily.model.PrismTrashRetention
+import com.intellidream.daily.model.PrismVaultToggleResult
 import com.intellidream.daily.network.PrismRemoteService
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -390,6 +415,7 @@ fun PrismMainView(
     val clipboardCandidate by prismRepository.clipboardCandidateUrl.collectAsState()
     val historyEntries by prismRepository.historyEntries.collectAsState()
     val recentlyClosedTabs by prismRepository.recentlyClosedTabs.collectAsState()
+    val focusedVaultClipId by prismRepository.focusedVaultClipId.collectAsState()
 
     val activeTab = remember(tabs, activeTabId) {
         tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
@@ -440,7 +466,21 @@ fun PrismMainView(
     var showAddPinDialog by remember { mutableStateOf(false) }
     var showHistorySheet by remember { mutableStateOf(false) }
     var isOmniboxFocused by remember { mutableStateOf(false) }
+    var pageZoomPercent by remember { mutableIntStateOf(100) }
+    var inspectedImageRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
     var toastMessage by remember { mutableStateOf<String?>(null) }
+
+    val savedTabUrlKeys = remember(clips) {
+        clips.map { it.sourceUrl.trim().trimEnd('/').lowercase() }.toSet()
+    }
+
+    val isStandaloneImagePage = remember(currentUrl) {
+        val clean = currentUrl.substringBefore('#').substringBefore('?').lowercase()
+        clean.endsWith(".jpg") || clean.endsWith(".jpeg") || clean.endsWith(".png") ||
+            clean.endsWith(".webp") || clean.endsWith(".gif") || clean.endsWith(".avif") ||
+            currentUrl.lowercase().contains("pbs.twimg.com/media/") ||
+            currentUrl.lowercase().contains("i.redd.it/")
+    }
 
     fun showToast(msg: String) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -726,6 +766,32 @@ fun PrismMainView(
         }
     }
 
+    fun toggleSaveCurrentUrlInVaultAndroid() {
+        if (currentUrl.isBlank()) return
+        when (prismRepository.toggleSaveLinkClip(currentUrl, pageTitle, ogImageUrl)) {
+            PrismVaultToggleResult.Added -> showToast("Saved Link to Prism Vault")
+            PrismVaultToggleResult.RestoredAsNew -> showToast("Restored to Prism Vault as New")
+            PrismVaultToggleResult.Removed -> showToast("Removed Link from Prism Vault")
+        }
+    }
+
+    fun selectTabWithVaultSync(tabId: String) {
+        val targetTab = tabs.firstOrNull { it.id == tabId }
+        prismRepository.selectTab(tabId)
+        if (targetTab != null && prismRepository.activeClipMatchingUrl(targetTab.url) != null) {
+            prismRepository.focusVaultClipIfPresent(targetTab.url)
+            if (isWideSideStudioVisible) activeStudioPaneTab = 1
+        }
+    }
+
+    BackHandler(enabled = canGoBack || isReaderMode) {
+        if (isReaderMode) {
+            isReaderMode = false
+        } else {
+            currentActiveWebView()?.goBack()
+        }
+    }
+
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isWideFoldable = maxWidth >= 600.dp
         val isSpaciousWide = maxWidth >= 780.dp
@@ -749,6 +815,10 @@ fun PrismMainView(
                     isFloatingVerticalTabs = isFloatingVerticalTabs,
                     isRetractableDrawerOpen = isRetractableVerticalDrawerOpen,
                     sleepTimeoutMinutes = settings.prismTabSleepMinutes,
+                    openNewTabsInBackground = settings.prismOpenNewTabsInBackground,
+                    pageZoomPercent = pageZoomPercent,
+                    isCurrentUrlSaved = prismRepository.activeClipMatchingUrl(currentUrl) != null,
+                    savedTabUrlKeys = savedTabUrlKeys,
                     liveWebViewCount = tabWebViews.size,
                     tabs = tabs,
                     activeTabId = activeTab?.id,
@@ -809,7 +879,16 @@ fun PrismMainView(
                         showToast("Tab put to sleep")
                     },
                     onDuplicateTab = { id -> prismRepository.duplicateTab(id) },
+                    onMoveTabByOffset = { id, delta -> prismRepository.moveTabByOffset(id, delta) },
                     onCloseOtherTabs = { id -> prismRepository.closeOtherTabs(id) },
+                    onToggleOpenNewTabsInBackground = {
+                        val next = !settings.prismOpenNewTabsInBackground
+                        onUpdateSettings { it.copy(prismOpenNewTabsInBackground = next) }
+                        showToast(if (next) "New tabs open in background" else "New tabs switch immediately")
+                    },
+                    onZoomIn = { pageZoomPercent = (pageZoomPercent + 15).coerceAtMost(250); showToast("Zoom $pageZoomPercent%") },
+                    onZoomOut = { pageZoomPercent = (pageZoomPercent - 15).coerceAtLeast(50); showToast("Zoom $pageZoomPercent%") },
+                    onResetZoom = { pageZoomPercent = 100; showToast("Zoom 100%") },
                     onSelectPreviousTab = { prismRepository.selectPreviousTab() },
                     onSelectNextTab = { prismRepository.selectNextTab() },
                     onNavigateBack = onNavigateBack,
@@ -821,13 +900,10 @@ fun PrismMainView(
                         if (isLoading) wv?.stopLoading() else wv?.reload()
                     },
                     onToggleShield = ::toggleShieldForDomain,
-                    onSelectTab = { prismRepository.selectTab(it) },
+                    onSelectTab = ::selectTabWithVaultSync,
                     onCloseTab = { prismRepository.closeTab(it) },
                     onNewTab = { prismRepository.openNewTab(isPrivate = it) },
-                    onSaveBookmark = {
-                        prismRepository.saveLinkClip(currentUrl, pageTitle, ogImageUrl)
-                        showToast("Saved Link to Prism Vault")
-                    },
+                    onSaveBookmark = ::toggleSaveCurrentUrlInVaultAndroid,
                     onTogglePin = {
                         prismRepository.togglePinSite(pageTitle, currentUrl)
                         showToast("Updated Speed Dial")
@@ -876,12 +952,14 @@ fun PrismMainView(
                                 activeTabId = activeTab?.id,
                                 liveWebViewCount = tabWebViews.size,
                                 sleepTimeoutMinutes = settings.prismTabSleepMinutes,
+                                savedTabUrlKeys = savedTabUrlKeys,
                                 isFloating = false,
                                 canPin = canPinVerticalTabs,
-                                onSelectTab = { prismRepository.selectTab(it) },
+                                onSelectTab = ::selectTabWithVaultSync,
                                 onCloseTab = { prismRepository.closeTab(it) },
                                 onNewTab = { priv -> prismRepository.openNewTab(isPrivate = priv) },
                                 onDuplicateTab = { prismRepository.duplicateTab(it) },
+                                onMoveTabByOffset = { id, delta -> prismRepository.moveTabByOffset(id, delta) },
                                 onCloseOtherTabs = { prismRepository.closeOtherTabs(it) },
                                 onSleepTab = { id ->
                                     sleepTab(id)
@@ -965,6 +1043,10 @@ fun PrismMainView(
                                                 this.settings.setSupportMultipleWindows(true)
                                                 this.settings.javaScriptCanOpenWindowsAutomatically = true
                                                 this.settings.mediaPlaybackRequiresUserGesture = false
+                                                this.settings.setSupportZoom(true)
+                                                this.settings.builtInZoomControls = true
+                                                this.settings.displayZoomControls = false
+                                                this.settings.textZoom = pageZoomPercent
 
                                                 val cm = CookieManager.getInstance()
                                                 cm.setAcceptCookie(true)
@@ -1171,7 +1253,9 @@ fun PrismMainView(
                                                             (extra.startsWith("http://") || extra.startsWith("https://")) &&
                                                             !isAndroidOAuthUrl(extra)
                                                         ) {
-                                                            prismRepository.openNewTab(url = extra, isPrivate = currentTab.isPrivate)
+                                                            val selectNow = !settings.prismOpenNewTabsInBackground
+                                                            prismRepository.openNewTab(url = extra, isPrivate = currentTab.isPrivate, selectImmediately = selectNow)
+                                                            if (!selectNow) showToast("Opened in Background Tab")
                                                             return false
                                                         }
                                                         oauthPopupTransport = resultMsg
@@ -1202,9 +1286,32 @@ fun PrismMainView(
                                             }
                                             canGoBack = wv.canGoBack()
                                             canGoForward = wv.canGoForward()
+                                            if (wv.settings.textZoom != pageZoomPercent) {
+                                                wv.settings.textZoom = pageZoomPercent
+                                            }
                                         },
                                         modifier = Modifier.fillMaxSize()
                                     )
+
+                                    if (isStandaloneImagePage && currentUrl.isNotBlank()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(12.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFF0D1324).copy(alpha = 0.90f))
+                                                .border(1.dp, ThemeColors.accentCyan.copy(alpha = 0.55f), CircleShape)
+                                                .clickable {
+                                                    inspectedImageRequest = (pageTitle.ifBlank { "Image Preview" }) to currentUrl
+                                                }
+                                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(Icons.Rounded.Crop, null, tint = ThemeColors.accentCyan, modifier = Modifier.size(14.dp))
+                                            Text("Inspect / Rotate / Crop", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
 
                                     // Floating Selection Pill
                                     selectionState?.let { sel ->
@@ -1452,10 +1559,11 @@ fun PrismMainView(
                                 activeTabId = activeTab?.id,
                                 liveWebViewCount = tabWebViews.size,
                                 sleepTimeoutMinutes = settings.prismTabSleepMinutes,
+                                savedTabUrlKeys = savedTabUrlKeys,
                                 isFloating = true,
                                 canPin = canPinVerticalTabs,
                                 onSelectTab = {
-                                    prismRepository.selectTab(it)
+                                    selectTabWithVaultSync(it)
                                     isRetractableVerticalDrawerOpen = false
                                 },
                                 onCloseTab = { prismRepository.closeTab(it) },
@@ -1464,6 +1572,7 @@ fun PrismMainView(
                                     isRetractableVerticalDrawerOpen = false
                                 },
                                 onDuplicateTab = { prismRepository.duplicateTab(it) },
+                                onMoveTabByOffset = { id, delta -> prismRepository.moveTabByOffset(id, delta) },
                                 onCloseOtherTabs = { prismRepository.closeOtherTabs(it) },
                                 onSleepTab = { id ->
                                     sleepTab(id)
@@ -1583,6 +1692,10 @@ fun PrismMainView(
                         focusManager.clearFocus()
                         navigateOmnibox(item.url)
                     },
+                    onForget = { item ->
+                        prismRepository.forgetAutocompleteSuggestion(item)
+                        showToast(if (item.source == PrismSuggestionSource.History) "Removed from History" else "Hidden from Autocomplete")
+                    },
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 60.dp, start = 16.dp, end = 16.dp)
@@ -1606,6 +1719,10 @@ fun PrismMainView(
                                 focusManager.clearFocus()
                                 navigateOmnibox(item.url)
                             },
+                            onForget = { item ->
+                                prismRepository.forgetAutocompleteSuggestion(item)
+                                showToast(if (item.source == PrismSuggestionSource.History) "Removed from History" else "Hidden from Autocomplete")
+                            },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -1625,15 +1742,15 @@ fun PrismMainView(
                         canGoBack = canGoBack || isReaderMode,
                         isLoading = isLoading,
                         isShieldActive = isShieldActiveForDomain,
-                        isBookmarked = clips.any { it.parsedType == PrismClipType.Link && it.sourceUrl == currentUrl },
+                        isBookmarked = prismRepository.activeClipMatchingUrl(currentUrl) != null,
                         clipsCount = clips.size,
                         hasLoadedUrl = currentUrl.isNotBlank(),
                         onExpand = { isBottomOmniboxCollapsed = false },
                         onBack = { if (isReaderMode) isReaderMode = false else currentActiveWebView()?.goBack() },
                         onToggleShield = ::toggleShieldForDomain,
-                        onBookmark = {
-                            prismRepository.saveLinkClip(currentUrl, pageTitle, ogImageUrl)
-                            showToast("Saved Link to Vault")
+                        onBookmark = ::toggleSaveCurrentUrlInVaultAndroid,
+                        onSwipeTab = { delta ->
+                            if (delta < 0) prismRepository.selectNextTab() else prismRepository.selectPreviousTab()
                         },
                         onReload = {
                             val wv = currentActiveWebView()
@@ -1828,7 +1945,9 @@ fun PrismMainView(
                     val linkPrivate = activeTab?.isPrivate == true
                     PrismContextSheetRow(Icons.AutoMirrored.Rounded.OpenInNew, "Open Link in New Tab", ThemeColors.accentCyan) {
                         webContextTarget = null
-                        prismRepository.openNewTab(url = link, isPrivate = linkPrivate, selectImmediately = true)
+                        val selectNow = !settings.prismOpenNewTabsInBackground
+                        prismRepository.openNewTab(url = link, isPrivate = linkPrivate, selectImmediately = selectNow)
+                        if (!selectNow) showToast("Opened in Background Tab")
                     }
                     PrismContextSheetRow(Icons.Rounded.Layers, "Open Link in Background Tab", Color.White) {
                         webContextTarget = null
@@ -1862,7 +1981,13 @@ fun PrismMainView(
                     }
                     PrismContextSheetRow(Icons.Rounded.OpenInFull, "Open Image in New Tab", ThemeColors.accentCyan) {
                         webContextTarget = null
-                        prismRepository.openNewTab(url = imgSrc, title = "Image", isPrivate = imgPrivate, selectImmediately = true)
+                        val selectNow = !settings.prismOpenNewTabsInBackground
+                        prismRepository.openNewTab(url = imgSrc, title = "Image", isPrivate = imgPrivate, selectImmediately = selectNow)
+                        if (!selectNow) showToast("Opened Image in Background Tab")
+                    }
+                    PrismContextSheetRow(Icons.Rounded.Crop, "Inspect / Rotate / Crop Image", Color.White) {
+                        webContextTarget = null
+                        inspectedImageRequest = pageTitle.ifBlank { "Web Image" } to imgSrc
                     }
                 }
 
@@ -2054,6 +2179,14 @@ fun PrismMainView(
             }
         )
     }
+
+    inspectedImageRequest?.let { (imgTitle, imgUrl) ->
+        AndroidEphemeralImageInspectorDialog(
+            title = imgTitle,
+            imageUrl = imgUrl,
+            onDismiss = { inspectedImageRequest = null }
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -2065,6 +2198,8 @@ private fun PrismTopBar(
     isFloatingVerticalTabs: Boolean,
     isRetractableDrawerOpen: Boolean,
     sleepTimeoutMinutes: Int,
+    openNewTabsInBackground: Boolean,
+    pageZoomPercent: Int,
     liveWebViewCount: Int,
     tabs: List<PrismTabState>,
     activeTabId: String?,
@@ -2077,6 +2212,8 @@ private fun PrismTopBar(
     canReopenClosedTab: Boolean,
     onReopenClosedTab: () -> Unit,
     currentUrl: String,
+    isCurrentUrlSaved: Boolean,
+    savedTabUrlKeys: Set<String>,
     canGoBack: Boolean,
     isLoading: Boolean,
     isShieldActive: Boolean,
@@ -2097,9 +2234,14 @@ private fun PrismTopBar(
     onSleepInactiveTabsNow: () -> Unit,
     onSleepSpecificTab: (String) -> Unit,
     onDuplicateTab: (String) -> Unit,
+    onMoveTabByOffset: (String, Int) -> Unit,
     onCloseOtherTabs: (String) -> Unit,
     onSelectPreviousTab: () -> Unit,
     onSelectNextTab: () -> Unit,
+    onToggleOpenNewTabsInBackground: () -> Unit,
+    onZoomIn: () -> Unit,
+    onZoomOut: () -> Unit,
+    onResetZoom: () -> Unit,
     onNavigateBack: () -> Unit,
     onWebBack: () -> Unit,
     onReload: () -> Unit,
@@ -2257,8 +2399,26 @@ private fun PrismTopBar(
                 }
 
                 if (isSpaciousWide && currentUrl.isNotBlank()) {
+                    if (pageZoomPercent != 100) {
+                        Text(
+                            "$pageZoomPercent%",
+                            color = ThemeColors.accentCyan,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(ThemeColors.accentCyan.opacityCompat(0.16f))
+                                .clickable(onClick = onResetZoom)
+                                .padding(horizontal = 6.dp, vertical = 3.dp)
+                        )
+                    }
                     IconButton(onClick = onSaveBookmark, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Rounded.Bookmark, null, tint = ThemeColors.accentCyan, modifier = Modifier.size(17.dp))
+                        Icon(
+                            if (isCurrentUrlSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                            null,
+                            tint = if (isCurrentUrlSaved) ThemeColors.accentCyan else Color.White.copy(alpha = 0.78f),
+                            modifier = Modifier.size(17.dp)
+                        )
                     }
                     IconButton(onClick = onToggleReader, modifier = Modifier.size(30.dp)) {
                         Icon(Icons.Rounded.Article, null, tint = if (isReaderMode) ThemeColors.accentCyan else Color.White, modifier = Modifier.size(17.dp))
@@ -2318,8 +2478,11 @@ private fun PrismTopBar(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    itemsIndexed(tabs, key = { _, t -> t.id }) { _, tab ->
+                    itemsIndexed(tabs, key = { _, t -> t.id }) { tabIdx, tab ->
                         val active = (tab.id == activeTabId)
+                        val isSavedInVault = remember(tab.url, savedTabUrlKeys) {
+                            tab.url.trim().trimEnd('/').lowercase() in savedTabUrlKeys
+                        }
                         var showTabMenu by remember(tab.id) { mutableStateOf(false) }
                         Box {
                             Row(
@@ -2347,6 +2510,9 @@ private fun PrismTopBar(
                                     modifier = Modifier.widthIn(max = 96.dp),
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                if (isSavedInVault) {
+                                    Icon(Icons.Rounded.Bookmark, null, tint = ThemeColors.accentCyan, modifier = Modifier.size(10.dp))
+                                }
                                 if (tab.isHibernated && !tab.isStartPage) {
                                     Icon(Icons.Rounded.DarkMode, null, tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(10.dp))
                                 }
@@ -2365,6 +2531,20 @@ private fun PrismTopBar(
                                     leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
                                     onClick = { showTabMenu = false; onDuplicateTab(tab.id) }
                                 )
+                                if (tabIdx > 0) {
+                                    DropdownMenuItem(
+                                        text = { Text("Move Tab Left") },
+                                        leadingIcon = { Icon(Icons.Rounded.ChevronLeft, null) },
+                                        onClick = { showTabMenu = false; onMoveTabByOffset(tab.id, -1) }
+                                    )
+                                }
+                                if (tabIdx + 1 < tabs.size) {
+                                    DropdownMenuItem(
+                                        text = { Text("Move Tab Right") },
+                                        leadingIcon = { Icon(Icons.Rounded.ChevronRight, null) },
+                                        onClick = { showTabMenu = false; onMoveTabByOffset(tab.id, 1) }
+                                    )
+                                }
                                 if (!active && !tab.isHibernated && !tab.isStartPage) {
                                     DropdownMenuItem(
                                         text = { Text("Put Tab to Sleep") },
@@ -2463,10 +2643,32 @@ private fun PrismTopBar(
                             onClick = { onSetShowMoreMenu(false); onSelectSleepMinutes(mins) }
                         )
                     }
+                    DropdownMenuItem(
+                        text = { Text("Open New Tabs in Background${if (openNewTabsInBackground) " ✓" else ""}") },
+                        leadingIcon = { Icon(Icons.Rounded.Add, null) },
+                        onClick = { onSetShowMoreMenu(false); onToggleOpenNewTabsInBackground() }
+                    )
                     if (currentUrl.isNotBlank()) {
                         DropdownMenuItem(
-                            text = { Text("Save Link to Vault") },
-                            leadingIcon = { Icon(Icons.Rounded.Bookmark, null) },
+                            text = { Text("Zoom In ($pageZoomPercent%)") },
+                            leadingIcon = { Icon(Icons.Rounded.ZoomIn, null) },
+                            onClick = { onSetShowMoreMenu(false); onZoomIn() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Zoom Out ($pageZoomPercent%)") },
+                            leadingIcon = { Icon(Icons.Rounded.ZoomOut, null) },
+                            onClick = { onSetShowMoreMenu(false); onZoomOut() }
+                        )
+                        if (pageZoomPercent != 100) {
+                            DropdownMenuItem(
+                                text = { Text("Reset Zoom (100%)") },
+                                leadingIcon = { Icon(Icons.Rounded.Refresh, null) },
+                                onClick = { onSetShowMoreMenu(false); onResetZoom() }
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text(if (isCurrentUrlSaved) "Remove Link from Vault" else "Save Link to Vault") },
+                            leadingIcon = { Icon(if (isCurrentUrlSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, null) },
                             onClick = { onSetShowMoreMenu(false); onSaveBookmark() }
                         )
                         DropdownMenuItem(
@@ -2527,8 +2729,11 @@ private fun PrismTopBar(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    itemsIndexed(tabs, key = { _, t -> t.id }) { _, tab ->
+                    itemsIndexed(tabs, key = { _, t -> t.id }) { tabIdx, tab ->
                         val active = (tab.id == activeTabId)
+                        val isSavedInVault = remember(tab.url, savedTabUrlKeys) {
+                            tab.url.trim().trimEnd('/').lowercase() in savedTabUrlKeys
+                        }
                         var showTabMenu by remember(tab.id) { mutableStateOf(false) }
                         Box {
                             Row(
@@ -2555,6 +2760,9 @@ private fun PrismTopBar(
                                     modifier = Modifier.widthIn(max = 140.dp),
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                if (isSavedInVault) {
+                                    Icon(Icons.Rounded.Bookmark, null, tint = ThemeColors.accentCyan, modifier = Modifier.size(10.dp))
+                                }
                                 if (tab.isHibernated && !tab.isStartPage) {
                                     Icon(Icons.Rounded.DarkMode, null, tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(10.dp))
                                 }
@@ -2573,6 +2781,20 @@ private fun PrismTopBar(
                                     leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
                                     onClick = { showTabMenu = false; onDuplicateTab(tab.id) }
                                 )
+                                if (tabIdx > 0) {
+                                    DropdownMenuItem(
+                                        text = { Text("Move Tab Left") },
+                                        leadingIcon = { Icon(Icons.Rounded.ChevronLeft, null) },
+                                        onClick = { showTabMenu = false; onMoveTabByOffset(tab.id, -1) }
+                                    )
+                                }
+                                if (tabIdx + 1 < tabs.size) {
+                                    DropdownMenuItem(
+                                        text = { Text("Move Tab Right") },
+                                        leadingIcon = { Icon(Icons.Rounded.ChevronRight, null) },
+                                        onClick = { showTabMenu = false; onMoveTabByOffset(tab.id, 1) }
+                                    )
+                                }
                                 if (!active && !tab.isHibernated && !tab.isStartPage) {
                                     DropdownMenuItem(
                                         text = { Text("Put Tab to Sleep") },
@@ -2641,6 +2863,7 @@ private fun PrismTopBar(
 private fun PrismVerticalTabsSidebar(
     tabs: List<PrismTabState>,
     activeTabId: String?,
+    savedTabUrlKeys: Set<String>,
     liveWebViewCount: Int,
     sleepTimeoutMinutes: Int,
     isFloating: Boolean,
@@ -2649,6 +2872,7 @@ private fun PrismVerticalTabsSidebar(
     onCloseTab: (String) -> Unit,
     onNewTab: (Boolean) -> Unit,
     onDuplicateTab: (String) -> Unit,
+    onMoveTabByOffset: (String, Int) -> Unit,
     onCloseOtherTabs: (String) -> Unit,
     onSleepTab: (String) -> Unit,
     onSelectSleepMinutes: (Int) -> Unit,
@@ -2735,8 +2959,11 @@ private fun PrismVerticalTabsSidebar(
             contentPadding = PaddingValues(8.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            items(tabs, key = { it.id }) { tab ->
+            itemsIndexed(tabs, key = { _, t -> t.id }) { tabIdx, tab ->
                 val active = (tab.id == activeTabId)
+                val isSavedInVault = remember(tab.url, savedTabUrlKeys) {
+                    tab.url.trim().trimEnd('/').lowercase() in savedTabUrlKeys
+                }
                 var showItemMenu by remember(tab.id) { mutableStateOf(false) }
                 Box {
                     Row(
@@ -2754,7 +2981,7 @@ private fun PrismVerticalTabsSidebar(
                                 onLongClick = { showItemMenu = true }
                             )
                             .padding(horizontal = 9.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -2782,10 +3009,29 @@ private fun PrismVerticalTabsSidebar(
                                 )
                             }
                         }
+                        if (isSavedInVault) {
+                            Icon(Icons.Rounded.Bookmark, null, tint = ThemeColors.accentCyan, modifier = Modifier.size(11.dp))
+                        }
                         if (tab.isHibernated && !tab.isStartPage) {
                             Icon(Icons.Rounded.DarkMode, null, tint = Color.White.copy(alpha = 0.42f), modifier = Modifier.size(11.dp))
                         }
                         if (tabs.size > 1) {
+                            if (tabIdx > 0) {
+                                Icon(
+                                    Icons.Rounded.KeyboardArrowUp,
+                                    contentDescription = "Move Tab Up",
+                                    tint = Color.White.copy(alpha = 0.55f),
+                                    modifier = Modifier.size(14.dp).clickable { onMoveTabByOffset(tab.id, -1) }
+                                )
+                            }
+                            if (tabIdx + 1 < tabs.size) {
+                                Icon(
+                                    Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = "Move Tab Down",
+                                    tint = Color.White.copy(alpha = 0.55f),
+                                    modifier = Modifier.size(14.dp).clickable { onMoveTabByOffset(tab.id, 1) }
+                                )
+                            }
                             Icon(
                                 Icons.Rounded.Close,
                                 null,
@@ -2801,6 +3047,20 @@ private fun PrismVerticalTabsSidebar(
                             leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
                             onClick = { showItemMenu = false; onDuplicateTab(tab.id) }
                         )
+                        if (tabIdx > 0) {
+                            DropdownMenuItem(
+                                text = { Text("Move Tab Up") },
+                                leadingIcon = { Icon(Icons.Rounded.KeyboardArrowUp, null) },
+                                onClick = { showItemMenu = false; onMoveTabByOffset(tab.id, -1) }
+                            )
+                        }
+                        if (tabIdx + 1 < tabs.size) {
+                            DropdownMenuItem(
+                                text = { Text("Move Tab Down") },
+                                leadingIcon = { Icon(Icons.Rounded.KeyboardArrowDown, null) },
+                                onClick = { showItemMenu = false; onMoveTabByOffset(tab.id, 1) }
+                            )
+                        }
                         if (!active && !tab.isHibernated && !tab.isStartPage) {
                             DropdownMenuItem(
                                 text = { Text("Put Tab to Sleep") },
@@ -2920,6 +3180,7 @@ private fun PrismCompactBottomOmnibox(
     onBookmark: () -> Unit,
     onReload: () -> Unit,
     onOpenStudio: () -> Unit,
+    onSwipeTab: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     if (isCollapsed) {
@@ -2948,6 +3209,20 @@ private fun PrismCompactBottomOmnibox(
                     if (isPrivateTab) Color(0xFFA855F7).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.16f),
                     CircleShape
                 )
+                .pointerInput(Unit) {
+                    var accumDrag = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { accumDrag = 0f },
+                        onHorizontalDrag = { _, dragAmount -> accumDrag += dragAmount },
+                        onDragEnd = {
+                            if (abs(accumDrag) > 56f) {
+                                onSwipeTab(if (accumDrag < 0f) -1 else 1)
+                            }
+                            accumDrag = 0f
+                        },
+                        onDragCancel = { accumDrag = 0f }
+                    )
+                }
                 .padding(horizontal = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -3403,7 +3678,11 @@ private fun PrismStudioContent(
             val trashedFolders by prismRepository.trashedFolders.collectAsState()
             val trashedPins by prismRepository.trashedPinnedSites.collectAsState()
             val isLoadingTrash by prismRepository.isLoadingTrash.collectAsState()
+            val focusedClipId by prismRepository.focusedVaultClipId.collectAsState()
             val totalTrashedCount = trashedClips.size + trashedFolders.size + trashedPins.size
+
+            val vaultListState = rememberLazyListState()
+            var inspectedClipImage by remember { mutableStateOf<Triple<String, String?, Bitmap?>?>(null) }
 
             var vaultScope by remember { mutableStateOf("all") } // "all", "unfiled", or folderId
             var isMultiSelectMode by remember { mutableStateOf(false) }
@@ -3634,6 +3913,7 @@ private fun PrismStudioContent(
             }
 
             LazyColumn(
+                state = vaultListState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -3835,12 +4115,23 @@ private fun PrismStudioContent(
                                 }
                             }
                             if (!linkThumbUrl.isNullOrBlank()) {
-                                AndroidLinkThumbnail(url = linkThumbUrl)
+                                AndroidLinkThumbnail(
+                                    url = linkThumbUrl,
+                                    onClick = { loadedBmp ->
+                                        inspectedClipImage = Triple(clip.title, linkThumbUrl, loadedBmp)
+                                    }
+                                )
                             }
                         }
 
                         if (clip.parsedType == PrismClipType.Image) {
-                            PrismClipThumbnailAndroid(clip = clip, repository = prismRepository)
+                            PrismClipThumbnailAndroid(
+                                clip = clip,
+                                repository = prismRepository,
+                                onClick = { loadedBmp ->
+                                    inspectedClipImage = Triple(clip.title, clip.sourceUrl.takeIf { it.isNotBlank() }, loadedBmp)
+                                }
+                            )
                             if (clip.contentText.isNotBlank()) {
                                 Text(clip.contentText, color = Color.White.copy(alpha = 0.86f), fontSize = 12.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
                             }
@@ -4173,6 +4464,48 @@ private fun PrismStudioContent(
                     }
                 )
             }
+
+            LaunchedEffect(focusedClipId) {
+                val targetId = focusedClipId ?: return@LaunchedEffect
+                val targetClip = clips.firstOrNull { it.id == targetId }
+                if (targetClip != null) {
+                    lastOpenedClipId = targetId
+                    searchQuery = ""
+                    selectedType = null
+                    vaultScope = targetClip.folderId ?: "all"
+                    delay(90)
+                    val targetFolderScope = targetClip.folderId ?: "all"
+                    val matchingList = clips.filter { c ->
+                        when (targetFolderScope) {
+                            "all" -> true
+                            "unfiled" -> c.folderId.isNullOrBlank()
+                            else -> c.folderId == targetFolderScope
+                        }
+                    }
+                    val clipIdx = matchingList.indexOfFirst { it.id == targetId }
+                    if (clipIdx >= 0) {
+                        val headerFolders = folders.count { f ->
+                            when (targetFolderScope) {
+                                "all" -> f.parentId.isNullOrBlank()
+                                "unfiled" -> false
+                                else -> f.parentId == targetFolderScope
+                            }
+                        }
+                        vaultListState.animateScrollToItem((headerFolders + clipIdx).coerceAtLeast(0))
+                    }
+                    delay(350)
+                    prismRepository.clearFocusedVaultClip()
+                }
+            }
+
+            inspectedClipImage?.let { (imgTitle, imgUrl, imgBmp) ->
+                AndroidEphemeralImageInspectorDialog(
+                    title = imgTitle,
+                    imageUrl = imgUrl,
+                    initialBitmap = imgBmp,
+                    onDismiss = { inspectedClipImage = null }
+                )
+            }
         }
     }
 }
@@ -4181,6 +4514,7 @@ private fun PrismStudioContent(
 private fun AndroidOmniboxSuggestionCard(
     suggestions: List<PrismOmniboxSuggestion>,
     onSelect: (PrismOmniboxSuggestion) -> Unit,
+    onForget: (PrismOmniboxSuggestion) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -4222,6 +4556,21 @@ private fun AndroidOmniboxSuggestionCard(
                     fontSize = 9.5.sp,
                     modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.08f)).padding(horizontal = 6.dp, vertical = 2.dp)
                 )
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable { onForget(item) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = "Forget Suggestion",
+                        tint = Color.White.copy(alpha = 0.72f),
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
             }
         }
     }
@@ -4312,7 +4661,11 @@ private fun PrismContextSheetRow(
 }
 
 @Composable
-private fun PrismClipThumbnailAndroid(clip: PrismClip, repository: PrismRepository) {
+private fun PrismClipThumbnailAndroid(
+    clip: PrismClip,
+    repository: PrismRepository,
+    onClick: ((Bitmap?) -> Unit)? = null
+) {
     var bmp by remember(clip.id) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(clip.id) {
         val file = repository.loadOrDownloadClipImage(clip)
@@ -4320,11 +4673,15 @@ private fun PrismClipThumbnailAndroid(clip: PrismClip, repository: PrismReposito
             bmp = BitmapFactory.decodeFile(file.absolutePath)
         }
     }
-    bmp?.let {
+    bmp?.let { decoded ->
         Image(
-            bitmap = it.asImageBitmap(),
+            bitmap = decoded.asImageBitmap(),
             contentDescription = clip.title,
-            modifier = Modifier.fillMaxWidth().heightIn(max = 170.dp).clip(RoundedCornerShape(10.dp))
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 170.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .then(if (onClick != null) Modifier.clickable { onClick(decoded) } else Modifier)
         )
     }
 }
@@ -4332,7 +4689,10 @@ private fun PrismClipThumbnailAndroid(clip: PrismClip, repository: PrismReposito
 private val androidLinkThumbnailCache = object : LruCache<String, Bitmap>(40) {}
 
 @Composable
-private fun AndroidLinkThumbnail(url: String) {
+private fun AndroidLinkThumbnail(
+    url: String,
+    onClick: ((Bitmap?) -> Unit)? = null
+) {
     var bmp by remember(url) { mutableStateOf(androidLinkThumbnailCache.get(url)) }
     LaunchedEffect(url) {
         if (bmp != null) return@LaunchedEffect
@@ -4367,17 +4727,337 @@ private fun AndroidLinkThumbnail(url: String) {
             bmp = loaded
         }
     }
-    bmp?.let {
+    bmp?.let { decoded ->
         Image(
-            bitmap = it.asImageBitmap(),
+            bitmap = decoded.asImageBitmap(),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .size(56.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                .then(if (onClick != null) Modifier.clickable { onClick(decoded) } else Modifier)
         )
     }
+}
+
+@Composable
+private fun AndroidEphemeralImageInspectorDialog(
+    title: String,
+    imageUrl: String? = null,
+    initialBitmap: Bitmap? = null,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var baseBitmap by remember(imageUrl, initialBitmap) { mutableStateOf(initialBitmap) }
+    var workingBitmap by remember(imageUrl, initialBitmap) { mutableStateOf(initialBitmap) }
+    var isLoading by remember(imageUrl, initialBitmap) { mutableStateOf(initialBitmap == null && !imageUrl.isNullOrBlank()) }
+    var statusBanner by remember { mutableStateOf<String?>(null) }
+
+    var zoomScale by remember { mutableFloatStateOf(1f) }
+    var panOffset by remember { mutableStateOf(Offset.Zero) }
+    var isCropMode by remember { mutableStateOf(false) }
+    var cropStartNorm by remember { mutableStateOf<Offset?>(null) }
+    var cropEndNorm by remember { mutableStateOf<Offset?>(null) }
+    var viewportSize by remember { mutableStateOf(IntSize(1, 1)) }
+
+    LaunchedEffect(imageUrl, initialBitmap) {
+        if (initialBitmap == null && !imageUrl.isNullOrBlank()) {
+            isLoading = true
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching {
+                    val conn = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 8000
+                        readTimeout = 10000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "Mozilla/5.0 DailyPrism/1.0")
+                    }
+                    conn.inputStream.use { stream ->
+                        val bytes = stream.readBytes()
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    }
+                }.getOrNull()
+            }
+            baseBitmap = loaded
+            workingBitmap = loaded
+            isLoading = false
+        }
+    }
+
+    fun rotateWorking(degrees: Float) {
+        val current = workingBitmap ?: return
+        val matrix = Matrix().apply { postRotate(degrees) }
+        workingBitmap = Bitmap.createBitmap(current, 0, 0, current.width, current.height, matrix, true)
+        zoomScale = 1f
+        panOffset = Offset.Zero
+        cropStartNorm = null
+        cropEndNorm = null
+    }
+
+    fun applyCrop() {
+        val current = workingBitmap ?: return
+        val s = cropStartNorm ?: return
+        val e = cropEndNorm ?: return
+        val minX = min(s.x, e.x).coerceIn(0f, 1f)
+        val maxX = max(s.x, e.x).coerceIn(0f, 1f)
+        val minY = min(s.y, e.y).coerceIn(0f, 1f)
+        val maxY = max(s.y, e.y).coerceIn(0f, 1f)
+        if (maxX - minX < 0.04f || maxY - minY < 0.04f) return
+
+        val pxX = (minX * current.width).roundToInt().coerceIn(0, current.width - 1)
+        val pxY = (minY * current.height).roundToInt().coerceIn(0, current.height - 1)
+        val pxW = ((maxX - minX) * current.width).roundToInt().coerceIn(1, current.width - pxX)
+        val pxH = ((maxY - minY) * current.height).roundToInt().coerceIn(1, current.height - pxY)
+        workingBitmap = Bitmap.createBitmap(current, pxX, pxY, pxW, pxH)
+        isCropMode = false
+        cropStartNorm = null
+        cropEndNorm = null
+        zoomScale = 1f
+        panOffset = Offset.Zero
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF050814))
+                .navigationBarsPadding()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        title.ifBlank { "Image Inspector" },
+                        color = Color.White,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "Ephemeral edits · does NOT create Vault duplicates",
+                        color = ThemeColors.textSecondary,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    "${(zoomScale * 100f).roundToInt()}%",
+                    color = ThemeColors.accentCyan,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(ThemeColors.accentCyan.opacityCompat(0.16f))
+                        .clickable {
+                            zoomScale = 1f
+                            panOffset = Offset.Zero
+                        }
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                )
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.Close, "Close", tint = Color.White)
+                }
+            }
+
+            if (!statusBanner.isNullOrBlank()) {
+                Text(
+                    statusBanner ?: "",
+                    color = Color(0xFF10B981),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            val transformState = rememberTransformableState { zoomChange, offsetChange, _ ->
+                if (!isCropMode) {
+                    val nextZoom = (zoomScale * zoomChange).coerceIn(0.5f, 6f)
+                    zoomScale = nextZoom
+                    panOffset = if (nextZoom > 1.02f) panOffset + offsetChange else Offset.Zero
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+                    .onSizeChanged { viewportSize = it }
+                    .then(
+                        if (isCropMode) {
+                            Modifier.pointerInput(workingBitmap, viewportSize) {
+                                detectDragGestures(
+                                    onDragStart = { start ->
+                                        val w = viewportSize.width.coerceAtLeast(1).toFloat()
+                                        val h = viewportSize.height.coerceAtLeast(1).toFloat()
+                                        val norm = Offset((start.x / w).coerceIn(0f, 1f), (start.y / h).coerceIn(0f, 1f))
+                                        cropStartNorm = norm
+                                        cropEndNorm = norm
+                                    },
+                                    onDrag = { change, _ ->
+                                        change.consume()
+                                        val w = viewportSize.width.coerceAtLeast(1).toFloat()
+                                        val h = viewportSize.height.coerceAtLeast(1).toFloat()
+                                        cropEndNorm = Offset(
+                                            (change.position.x / w).coerceIn(0f, 1f),
+                                            (change.position.y / h).coerceIn(0f, 1f)
+                                        )
+                                    }
+                                )
+                            }
+                        } else {
+                            Modifier.transformable(state = transformState)
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(color = ThemeColors.accentCyan)
+                } else if (workingBitmap != null) {
+                    val bmp = workingBitmap!!
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = title,
+                        contentScale = if (isCropMode) ContentScale.FillBounds else ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer(
+                                scaleX = zoomScale,
+                                scaleY = zoomScale,
+                                translationX = panOffset.x,
+                                translationY = panOffset.y
+                            )
+                    )
+                    if (isCropMode && cropStartNorm != null && cropEndNorm != null) {
+                        ComposeCanvas(modifier = Modifier.fillMaxSize()) {
+                            val s = cropStartNorm!!
+                            val e = cropEndNorm!!
+                            val left = min(s.x, e.x) * size.width
+                            val top = min(s.y, e.y) * size.height
+                            val w = abs(e.x - s.x) * size.width
+                            val h = abs(e.y - s.y) * size.height
+                            drawRect(
+                                color = Color(0xFF10B981).copy(alpha = 0.22f),
+                                topLeft = Offset(left, top),
+                                size = Size(w, h)
+                            )
+                            drawRect(
+                                color = Color(0xFF10B981),
+                                topLeft = Offset(left, top),
+                                size = Size(w, h),
+                                style = Stroke(
+                                    width = 4f,
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+                                )
+                            )
+                        }
+                    }
+                } else {
+                    Text("Could not load image", color = ThemeColors.textSecondary, fontSize = 13.sp)
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PrismPillChip("Zoom -", Color.White.copy(alpha = 0.08f), Color.White) {
+                    zoomScale = (zoomScale - 0.25f).coerceAtLeast(0.5f)
+                    if (zoomScale <= 1.02f) panOffset = Offset.Zero
+                }
+                PrismPillChip("100%", Color.White.copy(alpha = 0.08f), ThemeColors.accentCyan) {
+                    zoomScale = 1f
+                    panOffset = Offset.Zero
+                }
+                PrismPillChip("Zoom +", Color.White.copy(alpha = 0.08f), Color.White) {
+                    zoomScale = (zoomScale + 0.25f).coerceAtMost(6f)
+                }
+                PrismPillChip("Rotate -90°", Color.White.copy(alpha = 0.08f), Color.White) {
+                    rotateWorking(-90f)
+                }
+                PrismPillChip("Rotate +90°", Color.White.copy(alpha = 0.08f), Color.White) {
+                    rotateWorking(90f)
+                }
+                PrismPillChip(
+                    if (isCropMode) "Cancel Crop" else "Crop",
+                    if (isCropMode) Color(0xFF10B981).copy(alpha = 0.24f) else Color.White.copy(alpha = 0.08f),
+                    if (isCropMode) Color(0xFF10B981) else Color.White
+                ) {
+                    isCropMode = !isCropMode
+                    if (isCropMode) {
+                        zoomScale = 1f
+                        panOffset = Offset.Zero
+                    }
+                    cropStartNorm = null
+                    cropEndNorm = null
+                }
+                if (isCropMode && cropStartNorm != null && cropEndNorm != null) {
+                    PrismPillChip("Apply Crop", Color(0xFF10B981), Color.Black) {
+                        applyCrop()
+                    }
+                }
+                PrismPillChip("Reset", Color.White.copy(alpha = 0.08f), Color.White) {
+                    workingBitmap = baseBitmap
+                    zoomScale = 1f
+                    panOffset = Offset.Zero
+                    isCropMode = false
+                    cropStartNorm = null
+                    cropEndNorm = null
+                }
+                PrismPillChip("Save Locally", ThemeColors.accentCyan, Color.Black) {
+                    val bmp = workingBitmap ?: return@PrismPillChip
+                    scope.launch {
+                        val saved = withContext(Dispatchers.IO) {
+                            saveBitmapToGalleryAndroid(context, bmp, title)
+                        }
+                        statusBanner = if (saved) "Saved locally to Pictures/DailyPrism" else "Failed to save image locally"
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun saveBitmapToGalleryAndroid(context: Context, bitmap: Bitmap, title: String): Boolean {
+    return runCatching {
+        val safeTitle = title.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "prism_image" }.take(36)
+        val fileName = "${safeTitle}_${System.currentTimeMillis()}.png"
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/DailyPrism")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+        }
+        val resolver = context.contentResolver
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+        resolver.openOutputStream(uri)?.use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        }
+        true
+    }.getOrDefault(false)
 }
 
 @Composable
