@@ -25,6 +25,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -73,6 +74,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.OpenInFull
@@ -84,6 +86,7 @@ import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.VerticalSplit
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -114,6 +117,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -299,7 +303,12 @@ fun PrismMainView(
 
     var showStudioSheet by remember { mutableStateOf(false) }
     var isWideSideStudioVisible by remember { mutableStateOf(isFullResearchModeExternal) }
+    var studioFloatOverride by remember { mutableStateOf<Boolean?>(null) }
     var activeStudioPaneTab by remember { mutableIntStateOf(0) } // 0 = Co-Pilot, 1 = Vault
+
+    LaunchedEffect(isFullResearchModeExternal) {
+        studioFloatOverride = null
+    }
 
     val turns = remember { mutableStateListOf<PrismCoPilotTurn>() }
     var isGeneratingTurn by remember { mutableStateOf(false) }
@@ -469,14 +478,21 @@ fun PrismMainView(
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isWideFoldable = maxWidth >= 600.dp
+        val isSpaciousWide = maxWidth >= 780.dp
+        val isHalfPaneMode = !isFullResearchModeExternal && (onToggleFullResearchMode != null)
+        val canToggleFloatingMode = maxWidth >= 740.dp
+        val defaultFloating = isHalfPaneMode || maxWidth < 760.dp
+        val isFloatingStudio = if (canToggleFloatingMode) (studioFloatOverride ?: defaultFloating) else true
 
         Box(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
                 // Top Header Bar
                 PrismTopBar(
                     isWideFoldable = isWideFoldable,
+                    isSpaciousWide = isSpaciousWide,
                     tabs = tabs,
                     activeTabId = activeTab?.id,
+                    isPrivateTab = activeTab?.isPrivate == true,
                     omniboxInput = omniboxInput,
                     onOmniboxChange = { omniboxInput = it },
                     onOmniboxSubmit = { navigateOmnibox(omniboxInput) },
@@ -549,9 +565,10 @@ fun PrismMainView(
                     HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
                 }
 
-                // Main Split Canvas (65% Web + 35% Studio on Unfolded RADAR, or Full Bleed on Trapper)
-                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    Box(modifier = Modifier.weight(if (isWideFoldable && isWideSideStudioVisible) 0.64f else 1f).fillMaxHeight()) {
+                // Main Split Canvas (Live WebView stays in stable Row slot while Studio docks or floats)
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = Modifier.weight(if (isWideFoldable && isWideSideStudioVisible && !isFloatingStudio) 0.64f else 1f).fillMaxHeight()) {
                         when {
                             activeTab?.isStartPage != false -> {
                                 PrismStartPage(
@@ -896,8 +913,8 @@ fun PrismMainView(
                         }
                     }
 
-                    // Docked 35% Right Studio Pane on Unfolded Foldable (`RADAR`)
-                    if (isWideFoldable && isWideSideStudioVisible) {
+                    // Docked 35% Right Studio Pane on Unfolded Foldable / Tablet when not floating
+                    if (isWideFoldable && isWideSideStudioVisible && !isFloatingStudio) {
                         Box(modifier = Modifier.fillMaxHeight().width(1.dp).background(Color.White.copy(alpha = 0.10f)))
                         PrismStudioContent(
                             activeTab = activeStudioPaneTab,
@@ -948,8 +965,94 @@ fun PrismMainView(
                             },
                             onOpenUrl = ::navigateOmnibox,
                             onClose = { isWideSideStudioVisible = false },
+                            canToggleFloatingMode = canToggleFloatingMode,
+                            isFloatingMode = false,
+                            onToggleFloatingMode = { studioFloatOverride = true },
                             modifier = Modifier.weight(0.36f).fillMaxHeight()
                         )
+                    }
+                    }
+
+                    // Floating Liquid Glass Studio Pane (Half-Pane Foldable / Narrow Wide Mode)
+                    if (isWideFoldable && isWideSideStudioVisible && isFloatingStudio) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.32f))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { isWideSideStudioVisible = false }
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .widthIn(min = 300.dp, max = 380.dp)
+                                .fillMaxHeight()
+                                .padding(10.dp)
+                                .shadow(16.dp, RoundedCornerShape(18.dp))
+                                .clip(RoundedCornerShape(18.dp))
+                                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {}
+                        ) {
+                            PrismStudioContent(
+                                activeTab = activeStudioPaneTab,
+                                onSelectTab = { activeStudioPaneTab = it },
+                                clips = clips,
+                                turns = turns,
+                                isGeneratingTurn = isGeneratingTurn,
+                                currentUrl = currentUrl,
+                                pageTitle = pageTitle,
+                                prismRepository = prismRepository,
+                                onRunCoPilotAction = { executeCoPilotAction(it) },
+                                onSubmitCustomQuestion = { q ->
+                                    isGeneratingTurn = true
+                                    scope.launch {
+                                        val (bodyText, selText) = extractDomContext()
+                                        val turn = prismRemoteService.askCoPilotQuestion(q, pageTitle, currentUrl, bodyText, selText, settings.geminiApiKey)
+                                        turns.add(0, turn)
+                                        isGeneratingTurn = false
+                                    }
+                                },
+                                onSendClipToTagdos = { clip ->
+                                    val tagFooter = (listOf("prism") + clip.tags).distinct().joinToString(" ") { "#$it" }
+                                    tagdosRepository.createQuickNote(
+                                        title = "💎 ${clip.title}",
+                                        content = "${if (clip.contentText.isNotBlank()) "> ${clip.contentText}\n\n" else ""}🔗 ${clip.sourceUrl}\n$tagFooter"
+                                    )
+                                    showToast("Mirrored to TagDoS (#prism)")
+                                },
+                                onSendTasksToTagdos = { tasksList ->
+                                    tagdosRepository.createQuickNote(
+                                        title = "🎯 Tasks: $pageTitle",
+                                        content = tasksList.joinToString("\n") { "- [ ] $it" } + "\n\n🔗 $currentUrl\n#prism #tasks"
+                                    )
+                                    showToast("Sent Tasks to TagDoS")
+                                },
+                                onSendToReadLater = { clip ->
+                                    scope.launch {
+                                        newsRepository.toggleReadLater(
+                                            NewsArticle(
+                                                title = clip.title,
+                                                link = clip.sourceUrl,
+                                                description = clip.contentText,
+                                                publicationName = clip.domain
+                                            )
+                                        )
+                                        showToast("Added to News Read Later")
+                                    }
+                                },
+                                onOpenUrl = ::navigateOmnibox,
+                                onClose = { isWideSideStudioVisible = false },
+                                canToggleFloatingMode = canToggleFloatingMode,
+                                isFloatingMode = true,
+                                onToggleFloatingMode = { studioFloatOverride = false },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                     }
                 }
             }
@@ -958,6 +1061,7 @@ fun PrismMainView(
             if (!isWideFoldable) {
                 PrismCompactBottomOmnibox(
                     isCollapsed = isBottomOmniboxCollapsed && currentUrl.isNotBlank(),
+                    isPrivateTab = activeTab?.isPrivate == true,
                     currentDomain = currentDomain,
                     omniboxInput = omniboxInput,
                     onOmniboxChange = { omniboxInput = it },
@@ -1151,8 +1255,10 @@ fun PrismMainView(
 @Composable
 private fun PrismTopBar(
     isWideFoldable: Boolean,
+    isSpaciousWide: Boolean,
     tabs: List<com.intellidream.daily.model.PrismTabState>,
     activeTabId: String?,
+    isPrivateTab: Boolean,
     omniboxInput: String,
     onOmniboxChange: (String) -> Unit,
     onOmniboxSubmit: () -> Unit,
@@ -1187,41 +1293,46 @@ private fun PrismTopBar(
     onToggleFullResearchMode: () -> Unit,
     onToggleWideStudio: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.08f))
                     .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
                     .clickable(onClick = onNavigateBack),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.ChevronLeft, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.ChevronLeft, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(19.dp))
             }
 
             if (isWideFoldable) {
-                IconButton(onClick = onWebBack, enabled = canGoBack, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = if (canGoBack) Color.White else Color.White.copy(alpha = 0.3f), modifier = Modifier.size(18.dp))
+                IconButton(onClick = onWebBack, enabled = canGoBack, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = if (canGoBack) Color.White else Color.White.copy(alpha = 0.3f), modifier = Modifier.size(17.dp))
                 }
-                IconButton(onClick = onReload, modifier = Modifier.size(32.dp)) {
-                    Icon(if (isLoading) Icons.Rounded.Close else Icons.Rounded.Refresh, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                IconButton(onClick = onReload, modifier = Modifier.size(30.dp)) {
+                    Icon(if (isLoading) Icons.Rounded.Close else Icons.Rounded.Refresh, null, tint = Color.White, modifier = Modifier.size(17.dp))
                 }
 
-                // Wide Omnibox
+                // Wide Omnibox (fixed single-line 38dp capsule)
                 Row(
                     modifier = Modifier
                         .weight(1f)
+                        .height(38.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.08f))
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .border(
+                            1.dp,
+                            if (isPrivateTab) Color(0xFFA855F7).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.14f),
+                            CircleShape
+                        )
+                        .padding(horizontal = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -1230,56 +1341,108 @@ private fun PrismTopBar(
                         tint = if (isShieldActive) Color(0xFF10B981) else ThemeColors.textSecondary,
                         modifier = Modifier.size(16.dp).clickable(onClick = onToggleShield)
                     )
+                    if (isPrivateTab) {
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFA855F7).copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.VisibilityOff, null, tint = Color(0xFFA855F7), modifier = Modifier.size(12.dp))
+                        }
+                    }
                     BasicTextField(
                         value = omniboxInput,
                         onValueChange = onOmniboxChange,
                         singleLine = true,
-                        textStyle = TextStyle(color = Color.White, fontSize = 13.5.sp),
+                        textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
                         cursorBrush = SolidColor(ThemeColors.accentCyan),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(onGo = { onOmniboxSubmit() }),
                         modifier = Modifier.weight(1f),
                         decorationBox = { inner ->
                             if (omniboxInput.isEmpty()) {
-                                Text("Search with ${currentSearchEngine.displayName} or enter URL...", color = ThemeColors.textSecondary, fontSize = 13.sp)
+                                Text("Search or enter URL...", color = ThemeColors.textSecondary, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             inner()
                         }
                     )
                     if (!detectedRssUrl.isNullOrBlank()) {
-                        PrismPillChip("+RSS", Color(0xFF10B981).copy(alpha = 0.2f), Color(0xFF10B981)) {
-                            onSubscribeRss(detectedRssUrl)
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF10B981).copy(alpha = 0.20f))
+                                .clickable { onSubscribeRss(detectedRssUrl) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.RssFeed, contentDescription = "Subscribe RSS", tint = Color(0xFF10B981), modifier = Modifier.size(13.dp))
                         }
                     }
-                }
-
-                if (currentUrl.isNotBlank()) {
-                    IconButton(onClick = onSaveBookmark, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.Bookmark, null, tint = ThemeColors.accentCyan, modifier = Modifier.size(18.dp))
-                    }
-                    IconButton(onClick = onToggleReader, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.Article, null, tint = if (isReaderMode) ThemeColors.accentCyan else Color.White, modifier = Modifier.size(18.dp))
-                    }
-                    IconButton(onClick = onToggleCrop, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.Crop, null, tint = if (isRegionCropMode) Color(0xFF10B981) else Color.White, modifier = Modifier.size(18.dp))
+                    if (currentUrl.isNotBlank()) {
+                        Icon(
+                            Icons.Rounded.PushPin,
+                            contentDescription = "Pin to Speed Dial",
+                            tint = Color.White.copy(alpha = 0.58f),
+                            modifier = Modifier.size(15.dp).clickable(onClick = onTogglePin)
+                        )
                     }
                 }
 
-                IconButton(onClick = onToggleFullResearchMode, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Rounded.OpenInFull, "Research Split", tint = if (isFullResearchModeExternal) ThemeColors.accentCyan else Color.White, modifier = Modifier.size(17.dp))
+                if (isSpaciousWide && currentUrl.isNotBlank()) {
+                    IconButton(onClick = onSaveBookmark, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Rounded.Bookmark, null, tint = ThemeColors.accentCyan, modifier = Modifier.size(17.dp))
+                    }
+                    IconButton(onClick = onToggleReader, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Rounded.Article, null, tint = if (isReaderMode) ThemeColors.accentCyan else Color.White, modifier = Modifier.size(17.dp))
+                    }
+                    IconButton(onClick = onToggleCrop, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Rounded.Crop, null, tint = if (isRegionCropMode) Color(0xFF10B981) else Color.White, modifier = Modifier.size(17.dp))
+                    }
+                }
+
+                if (canToggleFullResearchMode) {
+                    IconButton(onClick = onToggleFullResearchMode, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Rounded.OpenInFull, "Research Split", tint = if (isFullResearchModeExternal) ThemeColors.accentCyan else Color.White, modifier = Modifier.size(16.dp))
+                    }
                 }
 
                 Row(
                     modifier = Modifier
+                        .height(32.dp)
                         .clip(CircleShape)
                         .background(if (isWideStudioVisible) ThemeColors.accentCyan else Color.White.copy(alpha = 0.10f))
                         .clickable(onClick = onToggleWideStudio)
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                        .padding(horizontal = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.AutoAwesome, null, tint = if (isWideStudioVisible) Color.Black else Color.White, modifier = Modifier.size(14.dp))
-                    Text("Studio", color = if (isWideStudioVisible) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Rounded.AutoAwesome, null, tint = if (isWideStudioVisible) Color.Black else Color.White, modifier = Modifier.size(13.5.dp))
+                    if (isSpaciousWide) {
+                        Text(
+                            "Studio",
+                            color = if (isWideStudioVisible) Color.Black else Color.White,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    if (clipsCount > 0) {
+                        Text(
+                            "$clipsCount",
+                            color = if (isWideStudioVisible) Color.Black.copy(alpha = 0.85f) else Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (isWideStudioVisible) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.18f))
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
                 }
             } else {
                 // Compact Phone Tab Strip + Overflow Menu
@@ -1307,6 +1470,7 @@ private fun PrismTopBar(
                                 fontSize = 11.5.sp,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                                 maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.widthIn(max = 96.dp),
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1323,8 +1487,15 @@ private fun PrismTopBar(
                 }
 
                 if (!detectedRssUrl.isNullOrBlank()) {
-                    PrismPillChip("+RSS", Color(0xFF10B981).copy(alpha = 0.2f), Color(0xFF10B981)) {
-                        onSubscribeRss(detectedRssUrl)
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF10B981).copy(alpha = 0.20f))
+                            .clickable { onSubscribeRss(detectedRssUrl) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.RssFeed, contentDescription = "Subscribe RSS", tint = Color(0xFF10B981), modifier = Modifier.size(14.dp))
                     }
                 }
 
@@ -1341,7 +1512,7 @@ private fun PrismTopBar(
             }
 
             Box {
-                IconButton(onClick = { onSetShowMoreMenu(true) }, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = { onSetShowMoreMenu(true) }, modifier = Modifier.size(32.dp)) {
                     Icon(Icons.Rounded.MoreVert, "More", tint = Color.White)
                 }
                 DropdownMenu(expanded = showMoreMenu, onDismissRequest = { onSetShowMoreMenu(false) }) {
@@ -1356,6 +1527,11 @@ private fun PrismTopBar(
                         onClick = { onSetShowMoreMenu(false); onNewTab(true) }
                     )
                     if (currentUrl.isNotBlank()) {
+                        DropdownMenuItem(
+                            text = { Text("Save Link to Vault") },
+                            leadingIcon = { Icon(Icons.Rounded.Bookmark, null) },
+                            onClick = { onSetShowMoreMenu(false); onSaveBookmark() }
+                        )
                         DropdownMenuItem(
                             text = { Text(if (isReaderMode) "Exit Reader Mode" else "Reader Mode") },
                             leadingIcon = { Icon(Icons.Rounded.Article, null) },
@@ -1405,11 +1581,15 @@ private fun PrismTopBar(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (tab.isPrivate) {
+                            Icon(Icons.Rounded.VisibilityOff, null, tint = Color(0xFFA855F7), modifier = Modifier.size(11.dp))
+                        }
                         Text(
                             tab.title.ifBlank { "Tab" },
                             color = if (active) Color.White else Color.White.copy(alpha = 0.68f),
                             fontSize = 11.5.sp,
                             maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.widthIn(max = 140.dp),
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1433,6 +1613,16 @@ private fun PrismTopBar(
                 ) {
                     Icon(Icons.Rounded.Add, null, tint = Color.White, modifier = Modifier.size(14.dp))
                 }
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFA855F7).copy(alpha = 0.16f))
+                        .clickable { onNewTab(true) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.VisibilityOff, null, tint = Color(0xFFA855F7), modifier = Modifier.size(12.dp))
+                }
             }
         }
     }
@@ -1441,6 +1631,7 @@ private fun PrismTopBar(
 @Composable
 private fun PrismCompactBottomOmnibox(
     isCollapsed: Boolean,
+    isPrivateTab: Boolean,
     currentDomain: String,
     omniboxInput: String,
     onOmniboxChange: (String) -> Unit,
@@ -1471,16 +1662,21 @@ private fun PrismCompactBottomOmnibox(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(Icons.Rounded.Shield, null, tint = ThemeColors.accentCyan, modifier = Modifier.size(13.dp))
-            Text(currentDomain, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(currentDomain, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
         }
     } else {
         Row(
             modifier = modifier
                 .fillMaxWidth()
+                .height(46.dp)
                 .clip(CircleShape)
                 .background(Color(0xFF070D1B).copy(alpha = 0.95f))
-                .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                .padding(horizontal = 10.dp, vertical = 7.dp),
+                .border(
+                    1.dp,
+                    if (isPrivateTab) Color(0xFFA855F7).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.16f),
+                    CircleShape
+                )
+                .padding(horizontal = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1496,6 +1692,17 @@ private fun PrismCompactBottomOmnibox(
                 tint = if (isShieldActive) Color(0xFF10B981) else ThemeColors.textSecondary,
                 modifier = Modifier.size(17.dp).clickable(onClick = onToggleShield)
             )
+            if (isPrivateTab) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFA855F7).copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.VisibilityOff, null, tint = Color(0xFFA855F7), modifier = Modifier.size(12.dp))
+                }
+            }
             BasicTextField(
                 value = omniboxInput,
                 onValueChange = onOmniboxChange,
@@ -1507,7 +1714,7 @@ private fun PrismCompactBottomOmnibox(
                 modifier = Modifier.weight(1f),
                 decorationBox = { inner ->
                     if (omniboxInput.isEmpty()) {
-                        Text("Search or enter URL...", color = ThemeColors.textSecondary, fontSize = 13.sp)
+                        Text("Search or enter URL...", color = ThemeColors.textSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     inner()
                 }
@@ -1528,16 +1735,17 @@ private fun PrismCompactBottomOmnibox(
             }
             Row(
                 modifier = Modifier
+                    .height(32.dp)
                     .clip(CircleShape)
                     .background(ThemeColors.accentCyan)
                     .clickable(onClick = onOpenStudio)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Rounded.AutoAwesome, null, tint = Color.Black, modifier = Modifier.size(14.dp))
                 if (clipsCount > 0) {
-                    Text("$clipsCount", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("$clipsCount", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -1706,6 +1914,9 @@ private fun PrismStudioContent(
     onSendToReadLater: (PrismClip) -> Unit,
     onOpenUrl: (String) -> Unit,
     onClose: () -> Unit,
+    canToggleFloatingMode: Boolean = false,
+    isFloatingMode: Boolean = false,
+    onToggleFloatingMode: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
@@ -1714,18 +1925,87 @@ private fun PrismStudioContent(
 
     Column(modifier = modifier.background(Color(0xFF090F1E))) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
-                modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.06f)).padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.06f)).padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                PrismPillChip("✨ Co-Pilot", if (activeTab == 0) ThemeColors.accentBlue else Color.Transparent, Color.White) { onSelectTab(0) }
-                PrismPillChip("Vault (${clips.size})", if (activeTab == 1) ThemeColors.accentBlue else Color.Transparent, Color.White) { onSelectTab(1) }
+                Row(
+                    modifier = Modifier
+                        .height(30.dp)
+                        .clip(CircleShape)
+                        .background(if (activeTab == 0) ThemeColors.accentBlue else Color.Transparent)
+                        .clickable { onSelectTab(0) }
+                        .padding(horizontal = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(12.dp))
+                    Text("Co-Pilot", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
+
+                Row(
+                    modifier = Modifier
+                        .height(30.dp)
+                        .clip(CircleShape)
+                        .background(if (activeTab == 1) ThemeColors.accentBlue else Color.Transparent)
+                        .clickable { onSelectTab(1) }
+                        .padding(horizontal = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Vault", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    if (clips.isNotEmpty()) {
+                        Text(
+                            "${clips.size}",
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = if (activeTab == 1) 0.22f else 0.12f))
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
+                }
             }
-            Icon(Icons.Rounded.Close, "Close", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(20.dp).clickable(onClick = onClose))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (canToggleFloatingMode && onToggleFloatingMode != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .clickable(onClick = onToggleFloatingMode),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            if (isFloatingMode) Icons.Rounded.VerticalSplit else Icons.Rounded.Layers,
+                            contentDescription = if (isFloatingMode) "Dock Studio" else "Float Studio",
+                            tint = Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable(onClick = onClose),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Close, "Close", tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.size(16.dp))
+                }
+            }
         }
 
         HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
@@ -1963,6 +2243,6 @@ private fun PrismPillChip(label: String, bg: Color, fg: Color, onClick: () -> Un
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp)
     ) {
-        Text(label, color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(label, color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
     }
 }

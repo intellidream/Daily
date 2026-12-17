@@ -18,6 +18,9 @@ public struct PrismSideStudioPane: View {
 
     public let onOpenUrlInPrism: (String, String?) -> Void
     public let onClosePane: (() -> Void)?
+    public let canToggleFloatingMode: Bool
+    public let isFloatingMode: Bool
+    public let onToggleFloatingMode: (() -> Void)?
 
     @State private var turns: [PrismCoPilotTurn] = []
     @State private var isGeneratingTurn: Bool = false
@@ -34,12 +37,18 @@ public struct PrismSideStudioPane: View {
         activeStudioTab: Binding<PrismStudioTab>,
         engine: PrismWebEngineModel,
         onOpenUrlInPrism: @escaping (String, String?) -> Void,
-        onClosePane: (() -> Void)? = nil
+        onClosePane: (() -> Void)? = nil,
+        canToggleFloatingMode: Bool = false,
+        isFloatingMode: Bool = false,
+        onToggleFloatingMode: (() -> Void)? = nil
     ) {
         self._activeStudioTab = activeStudioTab
         self.engine = engine
         self.onOpenUrlInPrism = onOpenUrlInPrism
         self.onClosePane = onClosePane
+        self.canToggleFloatingMode = canToggleFloatingMode
+        self.isFloatingMode = isFloatingMode
+        self.onToggleFloatingMode = onToggleFloatingMode
     }
 
     private var allUniqueTags: [String] {
@@ -91,35 +100,33 @@ public struct PrismSideStudioPane: View {
     // MARK: - Top Studio Switcher
 
     private var headerSwitcher: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 4) {
+        HStack(spacing: 6) {
+            HStack(spacing: 3) {
                 studioTabButton(tab: .copilot, icon: "sparkles", badge: nil)
                 studioTabButton(tab: .vault, icon: "tray.full.fill", badge: prismStore.clips.count)
             }
-            .padding(4)
+            .padding(3)
             .background(Color.white.opacity(0.06), in: Capsule())
 
-            Spacer()
+            Spacer(minLength: 4)
 
             if prismStore.isSyncing {
                 ProgressView()
                     .controlSize(.mini)
                     .tint(ThemeColors.accentCyan)
                     .help("Syncing with Supabase...")
-            } else if activeStudioTab == .vault {
-                Button {
-                    Task { @MainActor in
-                        await prismStore.syncWithSupabase(forceFullPull: true)
-                    }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
+            }
+
+            if canToggleFloatingMode, let onToggleFloatingMode = onToggleFloatingMode {
+                Button(action: onToggleFloatingMode) {
+                    Image(systemName: isFloatingMode ? "sidebar.right" : "macwindow.on.rectangle")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(ThemeColors.fgMutedDark)
-                        .frame(width: 24, height: 24)
-                        .background(Color.white.opacity(0.06), in: Circle())
+                        .foregroundColor(.white.opacity(0.82))
+                        .frame(width: 26, height: 26)
+                        .background(Color.white.opacity(0.08), in: Circle())
                 }
                 .buttonStyle(.plain)
-                .help("Refresh Vault from Supabase")
+                .help(isFloatingMode ? "Dock Studio Side-by-Side" : "Float Studio Pane")
             }
 
             if let onClosePane = onClosePane {
@@ -134,8 +141,8 @@ public struct PrismSideStudioPane: View {
                 .help("Close Studio Pane")
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
     }
 
     private func studioTabButton(tab: PrismStudioTab, icon: String, badge: Int?) -> some View {
@@ -145,22 +152,42 @@ public struct PrismSideStudioPane: View {
                 activeStudioTab = tab
             }
         } label: {
-            HStack(spacing: 5) {
-                Image(systemName: icon)
-                    .font(.system(size: 11.5, weight: .semibold))
-                Text(tab.rawValue)
-                    .font(.system(size: 12, weight: .semibold))
-                if let badge = badge, badge > 0 {
-                    Text("\(badge)")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(Color.white.opacity(isSelected ? 0.22 : 0.10), in: Capsule())
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) {
+                    Image(systemName: icon)
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(tab.rawValue)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .lineLimit(1)
+                    if let badge = badge, badge > 0 {
+                        Text("\(badge)")
+                            .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                            .lineLimit(1)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Color.white.opacity(isSelected ? 0.22 : 0.10), in: Capsule())
+                    }
                 }
+                .fixedSize(horizontal: true, vertical: false)
+
+                HStack(spacing: 4) {
+                    Text(tab.rawValue)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .lineLimit(1)
+                    if let badge = badge, badge > 0 {
+                        Text("\(badge)")
+                            .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                            .lineLimit(1)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Color.white.opacity(isSelected ? 0.22 : 0.10), in: Capsule())
+                    }
+                }
+                .fixedSize(horizontal: true, vertical: false)
             }
             .foregroundColor(isSelected ? .white : .white.opacity(0.65))
-            .padding(.horizontal, 11)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 9)
+            .frame(height: 28)
             .background {
                 if isSelected {
                     Capsule()
@@ -425,52 +452,67 @@ public struct PrismSideStudioPane: View {
 
     private var vaultBody: some View {
         VStack(spacing: 0) {
-            // Search Box
+            // Search Box + Inline Manual Refresh
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 12))
-                    .foregroundColor(ThemeColors.fgMutedDark)
-                TextField("Search links, quotes, images, #tags...", text: $vaultSearchQuery)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12.5))
-                    .foregroundColor(.white)
-                if !vaultSearchQuery.isEmpty {
-                    Button {
-                        vaultSearchQuery = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 12))
-                            .foregroundColor(ThemeColors.fgMutedDark)
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 12))
+                        .foregroundColor(ThemeColors.fgMutedDark)
+                    TextField("Search links, quotes, images, #tags...", text: $vaultSearchQuery)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12.5))
+                        .foregroundColor(.white)
+                    if !vaultSearchQuery.isEmpty {
+                        Button {
+                            vaultSearchQuery = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 12))
+                                .foregroundColor(ThemeColors.fgMutedDark)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+
+                Button {
+                    Task { @MainActor in
+                        await prismStore.syncWithSupabase(forceFullPull: true)
+                    }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(prismStore.isSyncing ? ThemeColors.accentCyan : ThemeColors.fgMutedDark)
+                        .frame(width: 28, height: 28)
+                        .background(Color.white.opacity(0.07), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(prismStore.isSyncing)
+                .help("Refresh Vault from Supabase")
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
             .padding(.horizontal, 14)
             .padding(.top, 10)
 
-            // Type Filter Strip
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    filterChip(title: "All", icon: "square.grid.2x2", isSelected: selectedClipFilter == nil) {
-                        selectedClipFilter = nil
-                    }
-                    ForEach(PrismClipType.allCases, id: \.self) { type in
-                        filterChip(
-                            title: type.displayName,
-                            icon: type.iconName,
-                            accentHex: type.accentHex,
-                            isSelected: selectedClipFilter == type
-                        ) {
-                            selectedClipFilter = (selectedClipFilter == type) ? nil : type
-                        }
+            // Type Filter Grid (mouse-friendly, zero horizontal scrolling needed)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 68), spacing: 6)], spacing: 6) {
+                filterChip(title: "All", icon: "square.grid.2x2", isSelected: selectedClipFilter == nil) {
+                    selectedClipFilter = nil
+                }
+                ForEach(PrismClipType.allCases, id: \.self) { type in
+                    filterChip(
+                        title: type.displayName,
+                        icon: type.iconName,
+                        accentHex: type.accentHex,
+                        isSelected: selectedClipFilter == type
+                    ) {
+                        selectedClipFilter = (selectedClipFilter == type) ? nil : type
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
 
             if !allUniqueTags.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -532,10 +574,13 @@ public struct PrismSideStudioPane: View {
                     .font(.system(size: 10.5, weight: .semibold))
                 Text(title)
                     .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
             }
+            .fixedSize(horizontal: true, vertical: false)
             .foregroundColor(isSelected ? .white : .white.opacity(0.70))
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity)
+            .frame(height: 26)
             .background(isSelected ? tint.opacity(0.28) : Color.white.opacity(0.06), in: Capsule())
             .overlay(Capsule().strokeBorder(isSelected ? tint.opacity(0.65) : Color.white.opacity(0.10), lineWidth: 1))
         }

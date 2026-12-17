@@ -18,6 +18,9 @@ public struct PrismSideStudioPane: View {
 
     public let onOpenUrlInPrism: (String, String?) -> Void
     public let onClosePane: (() -> Void)?
+    public let canToggleFloatingMode: Bool
+    public let isFloatingMode: Bool
+    public let onToggleFloatingMode: (() -> Void)?
 
     @State private var turns: [PrismCoPilotTurn] = []
     @State private var isGeneratingTurn: Bool = false
@@ -34,12 +37,18 @@ public struct PrismSideStudioPane: View {
         activeStudioTab: Binding<PrismStudioTab>,
         engine: PrismWebEngineModel,
         onOpenUrlInPrism: @escaping (String, String?) -> Void,
-        onClosePane: (() -> Void)? = nil
+        onClosePane: (() -> Void)? = nil,
+        canToggleFloatingMode: Bool = false,
+        isFloatingMode: Bool = false,
+        onToggleFloatingMode: (() -> Void)? = nil
     ) {
         self._activeStudioTab = activeStudioTab
         self.engine = engine
         self.onOpenUrlInPrism = onOpenUrlInPrism
         self.onClosePane = onClosePane
+        self.canToggleFloatingMode = canToggleFloatingMode
+        self.isFloatingMode = isFloatingMode
+        self.onToggleFloatingMode = onToggleFloatingMode
     }
 
     private var allUniqueTags: [String] {
@@ -87,32 +96,30 @@ public struct PrismSideStudioPane: View {
     }
 
     private var headerSwitcher: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 4) {
+        HStack(spacing: 6) {
+            HStack(spacing: 3) {
                 studioTabButton(tab: .copilot, icon: "sparkles", badge: nil)
                 studioTabButton(tab: .vault, icon: "tray.full.fill", badge: prismStore.clips.count)
             }
-            .padding(4)
+            .padding(3)
             .background(Color.white.opacity(0.06), in: Capsule())
 
-            Spacer()
+            Spacer(minLength: 4)
 
             if prismStore.isSyncing {
                 ProgressView()
                     .progressViewStyle(CircularProgressViewStyle())
                     .scaleEffect(0.7)
                     .tint(ThemeColors.accentCyan)
-            } else if activeStudioTab == .vault {
-                Button {
-                    Task { @MainActor in
-                        await prismStore.syncWithSupabase(forceFullPull: true)
-                    }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(ThemeColors.fgMutedDark)
+            }
+
+            if canToggleFloatingMode, let onToggleFloatingMode = onToggleFloatingMode {
+                Button(action: onToggleFloatingMode) {
+                    Image(systemName: isFloatingMode ? "sidebar.right" : "macwindow.on.rectangle")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.85))
                         .frame(width: 28, height: 28)
-                        .background(Color.white.opacity(0.06), in: Circle())
+                        .background(Color.white.opacity(0.08), in: Circle())
                 }
                 .buttonStyle(.plain)
             }
@@ -128,8 +135,8 @@ public struct PrismSideStudioPane: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
     }
 
     private func studioTabButton(tab: PrismStudioTab, icon: String, badge: Int?) -> some View {
@@ -139,22 +146,42 @@ public struct PrismSideStudioPane: View {
                 activeStudioTab = tab
             }
         } label: {
-            HStack(spacing: 5) {
-                Image(systemName: icon)
-                    .font(.system(size: 12, weight: .semibold))
-                Text(tab.rawValue)
-                    .font(.system(size: 13, weight: .semibold))
-                if let badge = badge, badge > 0 {
-                    Text("\(badge)")
-                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1.5)
-                        .background(Color.white.opacity(isSelected ? 0.22 : 0.10), in: Capsule())
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) {
+                    Image(systemName: icon)
+                        .font(.system(size: 11.5, weight: .semibold))
+                    Text(tab.rawValue)
+                        .font(.system(size: 12, weight: .semibold))
+                        .lineLimit(1)
+                    if let badge = badge, badge > 0 {
+                        Text("\(badge)")
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .lineLimit(1)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Color.white.opacity(isSelected ? 0.22 : 0.10), in: Capsule())
+                    }
                 }
+                .fixedSize(horizontal: true, vertical: false)
+
+                HStack(spacing: 4) {
+                    Text(tab.rawValue)
+                        .font(.system(size: 12, weight: .semibold))
+                        .lineLimit(1)
+                    if let badge = badge, badge > 0 {
+                        Text("\(badge)")
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .lineLimit(1)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Color.white.opacity(isSelected ? 0.22 : 0.10), in: Capsule())
+                    }
+                }
+                .fixedSize(horizontal: true, vertical: false)
             }
             .foregroundColor(isSelected ? .white : .white.opacity(0.65))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
+            .padding(.horizontal, 10)
+            .frame(height: 30)
             .background {
                 if isSelected {
                     Capsule()
@@ -401,27 +428,43 @@ public struct PrismSideStudioPane: View {
     private var vaultBody: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 13))
-                    .foregroundColor(ThemeColors.fgMutedDark)
-                TextField("Search links, quotes, images, #tags...", text: $vaultSearchQuery)
-                    .font(.system(size: 13.5))
-                    .foregroundColor(.white)
-                    .autocorrectionDisabled()
-                if !vaultSearchQuery.isEmpty {
-                    Button {
-                        vaultSearchQuery = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 13))
-                            .foregroundColor(ThemeColors.fgMutedDark)
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 13))
+                        .foregroundColor(ThemeColors.fgMutedDark)
+                    TextField("Search links, quotes, images, #tags...", text: $vaultSearchQuery)
+                        .font(.system(size: 13.5))
+                        .foregroundColor(.white)
+                        .autocorrectionDisabled()
+                    if !vaultSearchQuery.isEmpty {
+                        Button {
+                            vaultSearchQuery = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 13))
+                                .foregroundColor(ThemeColors.fgMutedDark)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+
+                Button {
+                    Task { @MainActor in
+                        await prismStore.syncWithSupabase(forceFullPull: true)
+                    }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(prismStore.isSyncing ? ThemeColors.accentCyan : ThemeColors.fgMutedDark)
+                        .frame(width: 34, height: 34)
+                        .background(Color.white.opacity(0.07), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(prismStore.isSyncing)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
             .padding(.horizontal, 16)
             .padding(.top, 10)
 
@@ -505,7 +548,9 @@ public struct PrismSideStudioPane: View {
                     .font(.system(size: 11, weight: .semibold))
                 Text(title)
                     .font(.system(size: 11.5, weight: .semibold))
+                    .lineLimit(1)
             }
+            .fixedSize(horizontal: true, vertical: false)
             .foregroundColor(isSelected ? .white : .white.opacity(0.72))
             .padding(.horizontal, 10)
             .padding(.vertical, 6)

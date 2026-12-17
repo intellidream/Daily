@@ -145,3 +145,31 @@
   - `isOAuthCompletionRedirect` detects when the popup navigates back to the root application domain (e.g. `threads.net`) or OAuth callback routes (`/oauth/callback`, `/login/callback`).
   - Supports app-specific callback schemes (`threads://`, `instagram://`, `barcelona://`, `fbconnect://`).
   - When the OAuth popup completes or calls `window.close()` / `webViewDidClose`, the popup sheet auto-dismisses and triggers `activeWebView.reload()` after 300ms, seamlessly hydrating the logged-in session into the main tab.
+
+---
+
+## 8. Responsive Overflow Prevention, Icon-First Omnibox & Floating Studio Overlay (macOS, iOS & Android)
+
+### A. Adaptive Top Navigation Chrome & Overflow Menu
+- **Half-Pane / Constrained Width Protection**:
+  - Added width-aware breakpoints across `macOS` (`containerWidth >= 760`), `iOS` (`containerWidth >= 780`), and `Android` (`maxWidth >= 780.dp`).
+  - In full-width mode (`>= 760–780`), Bookmark, Reader Mode, Crop, Full Research Split, Studio (`ViewThatFits`), and external browser buttons sit inline cleanly.
+  - In Dual-Pane half-width or compact foldable modes, secondary page tools (`Forward`, `Save Link to Vault`, `Reader Mode`, `Capture Visual Region`, `Pin/Unpin`, `Subscribe RSS`, `Open in Browser`, `Search Engine`) collapse automatically into a single compact `•••` menu so right-hand controls never clip or spill outside the panel.
+  - Added `.clipped()` on top chrome bars (`macOS` & `iOS`) and `softWrap = false` across pill controls (`Android`).
+
+### B. Fixed-Height Icon-First Omnibox (`34pt` Apple / `38dp–46dp` Android)
+- **Zero Vertical or Horizontal Bloating**:
+  - Replaced verbose text badges inside the Omnibox (`"PRIVATE"`, `"+ News RSS"` / `"In News"` / `"+RSS"`) with compact, fixed-size icon badges (`eyeglasses` in purple with a tinted Omnibox capsule border for Private tabs; `22pt`/`24dp` circular green `dot.radiowaves.up.forward` / `RssFeed` or `checkmark.circle.fill` for auto-detected News RSS feeds).
+  - Locked Omnibox containers to a single-line height (`34pt` on macOS/iOS wide, `44pt` on iOS compact bottom, `38dp`/`46dp` on Android) with `.lineLimit(1)` / `singleLine = true` and `.layoutPriority(1)` / `Modifier.weight(1f)`.
+
+### C. Floating vs. Docked Studio Pane (Zero WebView Teardown)
+- **Smart Default by Screen Geometry**:
+  - In Dual-Pane half-width or narrow wide layouts (`< 800pt` on Apple / `< 760.dp` on Android), Studio opens automatically as a **Floating Liquid Glass Overlay Pane** anchored to the trailing edge over a dismissible scrim, avoiding cramped double-splitting of an already-half-width pane.
+  - In full-window / unfolded wide layouts (`>= 800pt` / `>= 760.dp`), Studio defaults to the **65% / 35% Docked Split**, with a 1-tap header toggle (`macwindow.on.rectangle` / `sidebar.right` on Apple, `Layers` / `VerticalSplit` on Android) whenever width allows (`>= 760pt` / `>= 740.dp`).
+  - Kept the live `WKWebView` / Android `WebView` mounted in a structurally invariant `ZStack { HStack { ... } }` / `Box { Row { ... } }` container so toggling Studio between Closed, Floating, and Docked never reloads or resets page state.
+
+### D. Anti-Bloat Studio Switcher & Mouse-Friendly Vault Filters
+- **Fixed-Height Tab Pills (`Co-Pilot` | `Vault [N]`)**:
+  - Moved the manual Supabase refresh (`arrow.clockwise`) button out of `headerSwitcher` into the `vaultBody` search row so tapping `Vault` causes zero header width shift.
+  - Wrapped `studioTabButton` in `ViewThatFits(in: .horizontal)` (`macOS` & `iOS`) and `maxLines = 1, softWrap = false` (`Android`) with strict fixed heights (`28pt`/`30pt`/`30dp`) so `Vault` + clip count badge never wraps onto 2 lines.
+  - Converted macOS `vaultBody` type filters (`All`, `Links`, `Quotes`, `Images`, `AI Notes`) into an adaptive `LazyVGrid` so Mac mouse users can select every filter without horizontal scrolling.

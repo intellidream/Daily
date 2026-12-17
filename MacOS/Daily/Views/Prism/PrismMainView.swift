@@ -19,6 +19,7 @@ public struct PrismMainView: View {
     @FocusState private var isOmniboxFocused: Bool
 
     @State private var isSideStudioVisible: Bool = false
+    @State private var studioFloatOverride: Bool? = nil
     @State private var activeStudioTab: PrismStudioTab = .copilot
 
     @State private var isRegionCropMode: Bool = false
@@ -54,34 +55,76 @@ public struct PrismMainView: View {
     }
 
     private var activePrismWorkspaceView: some View {
-        VStack(spacing: 0) {
-            topNavigationChrome
+        GeometryReader { rootGeo in
+            let containerWidth = rootGeo.size.width
+            let isSpaciousBar = containerWidth >= 760
+            let isHalfPaneMode = !isInPopOutWindow && !isFullResearchModeExternal && (onToggleFullResearchMode != nil)
+            let canToggleFloatingMode = containerWidth >= 760
+            let defaultFloating = isHalfPaneMode || containerWidth < 800
+            let isFloatingStudio = canToggleFloatingMode ? (studioFloatOverride ?? defaultFloating) : true
 
-            tabStripBar
+            VStack(spacing: 0) {
+                topNavigationChrome(containerWidth: containerWidth, isSpaciousBar: isSpaciousBar)
 
-            if engine.isLoading {
-                ProgressView(value: max(0.08, min(1.0, engine.estimatedProgress)))
-                    .progressViewStyle(.linear)
-                    .tint(ThemeColors.accentCyan)
-                    .frame(height: 2)
-            } else {
-                Rectangle()
-                    .fill(Color.white.opacity(0.08))
-                    .frame(height: 1)
-            }
+                tabStripBar
 
-            // Main Split Canvas: Live Web (65%) + Assisted Studio (35%) when Studio is active
-            GeometryReader { geo in
-                HStack(spacing: 0) {
-                    ZStack {
-                        mainWebOrStartCanvas
+                if engine.isLoading {
+                    ProgressView(value: max(0.08, min(1.0, engine.estimatedProgress)))
+                        .progressViewStyle(.linear)
+                        .tint(ThemeColors.accentCyan)
+                        .frame(height: 2)
+                } else {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.08))
+                        .frame(height: 1)
+                }
+
+                // Main Split Canvas: Live Web + Docked or Floating Studio without tearing down WebView
+                ZStack(alignment: .trailing) {
+                    HStack(spacing: 0) {
+                        ZStack {
+                            mainWebOrStartCanvas
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                        if isSideStudioVisible && !isFloatingStudio {
+                            Rectangle()
+                                .fill(Color.white.opacity(0.10))
+                                .frame(width: 1)
+
+                            PrismSideStudioPane(
+                                activeStudioTab: $activeStudioTab,
+                                engine: engine,
+                                onOpenUrlInPrism: { url, title in
+                                    prismStore.requestOpenInPrism(url: url, title: title)
+                                },
+                                onClosePane: {
+                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
+                                        isSideStudioVisible = false
+                                    }
+                                },
+                                canToggleFloatingMode: canToggleFloatingMode,
+                                isFloatingMode: false,
+                                onToggleFloatingMode: {
+                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
+                                        studioFloatOverride = true
+                                    }
+                                }
+                            )
+                            .frame(width: max(310, min(420, containerWidth * 0.35)))
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                        }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                    if isSideStudioVisible {
-                        Rectangle()
-                            .fill(Color.white.opacity(0.10))
-                            .frame(width: 1)
+                    if isSideStudioVisible && isFloatingStudio {
+                        Color.black.opacity(0.28)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                                    isSideStudioVisible = false
+                                }
+                            }
+                            .transition(.opacity)
 
                         PrismSideStudioPane(
                             activeStudioTab: $activeStudioTab,
@@ -93,12 +136,29 @@ public struct PrismMainView: View {
                                 withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
                                     isSideStudioVisible = false
                                 }
+                            },
+                            canToggleFloatingMode: canToggleFloatingMode,
+                            isFloatingMode: true,
+                            onToggleFloatingMode: {
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
+                                    studioFloatOverride = false
+                                }
                             }
                         )
-                        .frame(width: max(310, min(420, geo.size.width * 0.35)))
+                        .frame(width: min(370, max(290, containerWidth - 24)))
+                        .frame(maxHeight: .infinity)
+                        .background(Color(hex: "#090F1E").opacity(0.96), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
+                        )
+                        .shadow(color: Color.black.opacity(0.55), radius: 22, x: -4, y: 6)
+                        .padding(10)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .overlay(alignment: .bottom) {
@@ -139,6 +199,9 @@ public struct PrismMainView: View {
         }
         .onChange(of: prismStore.pendingNavigationRequest) { _, _ in
             consumePendingNavigationIfNeeded()
+        }
+        .onChange(of: isFullResearchModeExternal) { _, _ in
+            studioFloatOverride = nil
         }
         .sheet(isPresented: Binding(
             get: { engine.oauthPopupWebView != nil },
@@ -245,16 +308,16 @@ public struct PrismMainView: View {
 
     // MARK: - Top Navigation Chrome & Smart Omnibox
 
-    private var topNavigationChrome: some View {
-        HStack(spacing: 8) {
+    private func topNavigationChrome(containerWidth: CGFloat, isSpaciousBar: Bool) -> some View {
+        HStack(spacing: 6) {
             if isInPopOutWindow {
                 Spacer().frame(width: 76) // Clearance for macOS traffic lights in pop-out window
             } else {
                 Button(action: onNavigateBack) {
                     Image(systemName: "chevron.left")
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.system(size: 13, weight: .bold))
                         .foregroundColor(.white)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 30, height: 30)
                         .background(Circle().fill(Color.white.opacity(0.08)))
                         .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
                 }
@@ -262,13 +325,15 @@ public struct PrismMainView: View {
                 .help("Back to Workspace")
             }
 
-            // Back / Forward / Reload Controls
+            // Back / (Optional Forward) / Reload Controls
             HStack(spacing: 4) {
                 chromeIconButton(icon: "arrow.left", enabled: engine.canGoBack || engine.isReaderModeActive, help: "Back") {
                     engine.goBack()
                 }
-                chromeIconButton(icon: "arrow.right", enabled: engine.canGoForward, help: "Forward") {
-                    engine.goForward()
+                if isSpaciousBar {
+                    chromeIconButton(icon: "arrow.right", enabled: engine.canGoForward, help: "Forward") {
+                        engine.goForward()
+                    }
                 }
                 chromeIconButton(
                     icon: engine.isLoading ? "xmark" : "arrow.clockwise",
@@ -281,10 +346,12 @@ public struct PrismMainView: View {
 
             // Smart Omnibox
             smartOmniboxBar
+                .frame(minWidth: 110, maxWidth: .infinity)
+                .layoutPriority(1)
 
             // Action Controls
-            HStack(spacing: 6) {
-                if !engine.currentURLString.isEmpty {
+            HStack(spacing: 5) {
+                if isSpaciousBar && !engine.currentURLString.isEmpty {
                     // Save Link to Vault
                     chromeIconButton(
                         icon: "bookmark.fill",
@@ -342,44 +409,62 @@ public struct PrismMainView: View {
                         isSideStudioVisible.toggle()
                     }
                 } label: {
-                    ViewThatFits(in: .horizontal) {
-                        // Full width: Icon + "Studio" + badge
-                        HStack(spacing: 5) {
-                            Image(systemName: "sparkles")
-                                .font(.system(size: 12, weight: .bold))
-                            Text("Studio")
-                                .font(.system(size: 12, weight: .semibold))
-                                .lineLimit(1)
-                            if !prismStore.clips.isEmpty {
-                                Text("\(prismStore.clips.count)")
-                                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    if isSpaciousBar {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 5) {
+                                Image(systemName: "sparkles")
+                                    .font(.system(size: 11.5, weight: .bold))
+                                Text("Studio")
+                                    .font(.system(size: 11.5, weight: .semibold))
                                     .lineLimit(1)
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 1)
-                                    .background(Color.white.opacity(0.18), in: Capsule())
+                                if !prismStore.clips.isEmpty {
+                                    Text("\(prismStore.clips.count)")
+                                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                                        .lineLimit(1)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(Color.white.opacity(0.18), in: Capsule())
+                                }
                             }
-                        }
-                        .fixedSize(horizontal: true, vertical: false)
+                            .fixedSize(horizontal: true, vertical: false)
 
-                        // Compact fallback: Icon + badge only, omitting "Studio" text to prevent line wrapping
+                            HStack(spacing: 4) {
+                                Image(systemName: "sparkles")
+                                    .font(.system(size: 11.5, weight: .bold))
+                                if !prismStore.clips.isEmpty {
+                                    Text("\(prismStore.clips.count)")
+                                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                                        .lineLimit(1)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(Color.white.opacity(0.18), in: Capsule())
+                                }
+                            }
+                            .fixedSize(horizontal: true, vertical: false)
+                        }
+                        .foregroundColor(isSideStudioVisible ? .black : .white)
+                        .padding(.horizontal, 10)
+                        .frame(height: 28)
+                        .background(isSideStudioVisible ? ThemeColors.accentCyan : Color.white.opacity(0.10), in: Capsule())
+                    } else {
                         HStack(spacing: 4) {
                             Image(systemName: "sparkles")
-                                .font(.system(size: 12, weight: .bold))
+                                .font(.system(size: 11.5, weight: .bold))
                             if !prismStore.clips.isEmpty {
                                 Text("\(prismStore.clips.count)")
-                                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                                    .font(.system(size: 9.5, weight: .bold, design: .rounded))
                                     .lineLimit(1)
-                                    .padding(.horizontal, 5)
+                                    .padding(.horizontal, 4)
                                     .padding(.vertical, 1)
                                     .background(Color.white.opacity(0.18), in: Capsule())
                             }
                         }
                         .fixedSize(horizontal: true, vertical: false)
+                        .foregroundColor(isSideStudioVisible ? .black : .white)
+                        .padding(.horizontal, 9)
+                        .frame(height: 28)
+                        .background(isSideStudioVisible ? ThemeColors.accentCyan : Color.white.opacity(0.10), in: Capsule())
                     }
-                    .foregroundColor(isSideStudioVisible ? .black : .white)
-                    .padding(.horizontal, 10)
-                    .frame(height: 30)
-                    .background(isSideStudioVisible ? ThemeColors.accentCyan : Color.white.opacity(0.10), in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .help("Toggle Co-Pilot & Vault Studio")
@@ -393,23 +478,126 @@ public struct PrismMainView: View {
                     }
                 }
 
-                if !engine.currentURLString.isEmpty {
-                    chromeIconButton(
-                        icon: "arrow.up.forward.app",
-                        help: "Open in Default System Browser"
-                    ) {
-                        engine.openInSystemBrowser()
+                if isSpaciousBar {
+                    if !engine.currentURLString.isEmpty {
+                        chromeIconButton(
+                            icon: "arrow.up.forward.app",
+                            help: "Open in Default System Browser"
+                        ) {
+                            engine.openInSystemBrowser()
+                        }
                     }
+                } else {
+                    Menu {
+                        if engine.canGoForward {
+                            Button {
+                                engine.goForward()
+                            } label: {
+                                Label("Forward", systemImage: "arrow.right")
+                            }
+                        }
+
+                        if !engine.currentURLString.isEmpty {
+                            Button {
+                                prismStore.saveLinkClip(
+                                    url: engine.currentURLString,
+                                    title: engine.pageTitle,
+                                    previewImageUrl: engine.ogImageUrl
+                                )
+                                engine.showToast("Saved Link to Prism Vault")
+                            } label: {
+                                Label("Save Link to Prism Vault", systemImage: "bookmark.fill")
+                            }
+
+                            Button {
+                                engine.toggleReaderMode()
+                            } label: {
+                                Label(engine.isReaderModeActive ? "Exit Reader Mode" : "Reader Mode", systemImage: "doc.text.magnifyingglass")
+                            }
+
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    isRegionCropMode.toggle()
+                                    cropDragStart = nil
+                                    cropDragCurrent = nil
+                                }
+                            } label: {
+                                Label("Capture Visual Region", systemImage: "crop")
+                            }
+
+                            let pinned = prismStore.isPinned(url: engine.currentURLString)
+                            Button {
+                                prismStore.togglePinSite(title: engine.pageTitle, url: engine.currentURLString)
+                                engine.showToast(pinned ? "Removed from Speed Dial" : "Pinned to Speed Dial")
+                            } label: {
+                                Label(pinned ? "Unpin from Speed Dial" : "Pin to Speed Dial", systemImage: pinned ? "pin.slash" : "pin")
+                            }
+
+                            if let rssUrl = engine.detectedRssUrl {
+                                let subscribed = prismStore.isFeedSubscribedInNews(feedUrl: rssUrl)
+                                Button {
+                                    if !subscribed {
+                                        prismStore.subscribeFeedInNews(
+                                            feedUrl: rssUrl,
+                                            title: engine.detectedRssTitle ?? engine.pageTitle,
+                                            siteUrl: engine.currentURLString
+                                        )
+                                        engine.showToast("Subscribed in News Hub!")
+                                    }
+                                } label: {
+                                    Label(subscribed ? "Subscribed in News Hub" : "Subscribe RSS in News Hub", systemImage: subscribed ? "checkmark.circle.fill" : "dot.radiowaves.up.forward")
+                                }
+                                .disabled(subscribed)
+                            }
+
+                            Divider()
+
+                            Button {
+                                engine.openInSystemBrowser()
+                            } label: {
+                                Label("Open in Default System Browser", systemImage: "arrow.up.forward.app")
+                            }
+                        }
+
+                        Divider()
+
+                        Menu("Search Engine (\(settingsService.settings.prismSearchEngine.displayName))") {
+                            ForEach(PrismSearchEngine.allCases, id: \.self) { se in
+                                Button {
+                                    settingsService.update { $0.prismSearchEngine = se }
+                                } label: {
+                                    HStack {
+                                        Text(se.displayName)
+                                        if settingsService.settings.prismSearchEngine == se {
+                                            Image(systemName: "checkmark")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 12.5, weight: .bold))
+                            .foregroundColor(.white.opacity(0.88))
+                            .frame(width: 28, height: 28)
+                            .background(Color.white.opacity(0.08), in: Circle())
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Page Tools & Settings")
                 }
             }
         }
         .padding(.top, isInPopOutWindow ? 6 : 8)
         .padding(.bottom, isInPopOutWindow ? 6 : 8)
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
+        .clipped()
     }
 
     private var smartOmniboxBar: some View {
-        HStack(spacing: 8) {
+        let isPrivate = prismStore.activeTab?.isPrivate == true
+        return HStack(spacing: 6) {
             // Search Engine Picker
             Menu {
                 ForEach(PrismSearchEngine.allCases, id: \.self) { se in
@@ -426,11 +614,13 @@ public struct PrismMainView: View {
                 }
             } label: {
                 Image(systemName: settingsService.settings.prismSearchEngine.iconName)
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(ThemeColors.accentCyan)
+                    .frame(width: 22, height: 22)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
+            .frame(width: 22, height: 22)
             .fixedSize()
             .help("Search Engine: \(settingsService.settings.prismSearchEngine.displayName)")
 
@@ -441,30 +631,35 @@ public struct PrismMainView: View {
                 Image(systemName: engine.isShieldActiveForCurrentDomain ? "shield.lefthalf.filled.badge.checkmark" : "shield.slash")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(engine.isShieldActiveForCurrentDomain ? Color(hex: "#10B981") : ThemeColors.fgMutedDark)
+                    .frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
+            .fixedSize()
             .help(engine.isShieldActiveForCurrentDomain ? "Prism Ad/Tracker Shield Active (Click to pause for site)" : "Prism Shield Paused for Site")
 
-            if prismStore.activeTab?.isPrivate == true {
-                Text("PRIVATE")
-                    .font(.system(size: 9.5, weight: .bold))
+            if isPrivate {
+                Image(systemName: "eyeglasses")
+                    .font(.system(size: 11.5, weight: .bold))
                     .foregroundColor(Color(hex: "#A855F7"))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color(hex: "#A855F7").opacity(0.18), in: Capsule())
+                    .frame(width: 20, height: 20)
+                    .background(Color(hex: "#A855F7").opacity(0.18), in: Circle())
+                    .fixedSize()
+                    .help("Private Tab — Ephemeral Session (Zero Cache/History)")
             }
 
-            TextField("Search with \(settingsService.settings.prismSearchEngine.displayName) or enter URL...", text: $omniboxText)
+            TextField("Search or enter URL...", text: $omniboxText)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13))
+                .font(.system(size: 12.5))
                 .foregroundColor(.white)
+                .lineLimit(1)
+                .frame(minWidth: 40, maxWidth: .infinity)
                 .focused($isOmniboxFocused)
                 .onSubmit {
                     isOmniboxFocused = false
                     engine.loadOmniboxInput(omniboxText)
                 }
 
-            // Auto-Sniffed RSS / Substack "+ Subscribe in News" Badge
+            // Compact Icon-Only Auto-Sniffed RSS / News Hub Badge
             if let rssUrl = engine.detectedRssUrl {
                 let subscribed = prismStore.isFeedSubscribedInNews(feedUrl: rssUrl)
                 Button {
@@ -477,21 +672,18 @@ public struct PrismMainView: View {
                         engine.showToast("Subscribed in News Hub!")
                     }
                 } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: subscribed ? "checkmark.circle.fill" : "dot.radiowaves.up.forward")
-                            .font(.system(size: 10.5, weight: .bold))
-                        Text(subscribed ? "In News" : "+ News RSS")
-                            .font(.system(size: 10.5, weight: .bold))
-                    }
-                    .foregroundColor(subscribed ? .white.opacity(0.65) : Color(hex: "#10B981"))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color(hex: "#10B981").opacity(subscribed ? 0.08 : 0.18), in: Capsule())
+                    Image(systemName: subscribed ? "checkmark.circle.fill" : "dot.radiowaves.up.forward")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(subscribed ? Color(hex: "#10B981").opacity(0.85) : Color(hex: "#10B981"))
+                        .frame(width: 22, height: 22)
+                        .background(Color(hex: "#10B981").opacity(subscribed ? 0.10 : 0.20), in: Circle())
                 }
                 .buttonStyle(.plain)
+                .fixedSize()
+                .help(subscribed ? "RSS Feed Subscribed in News Hub" : "Subscribe to Site's RSS Feed in News Hub")
             }
 
-            // Pin to Speed Dial Star
+            // Pin to Speed Dial
             if !engine.currentURLString.isEmpty {
                 let pinned = prismStore.isPinned(url: engine.currentURLString)
                 Button {
@@ -501,15 +693,24 @@ public struct PrismMainView: View {
                     Image(systemName: pinned ? "pin.fill" : "pin")
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundColor(pinned ? Color(hex: "#FFD166") : .white.opacity(0.55))
+                        .frame(width: 22, height: 22)
                 }
                 .buttonStyle(.plain)
+                .fixedSize()
                 .help(pinned ? "Unpin Site" : "Pin Site to Speed Dial")
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .padding(.horizontal, 10)
+        .frame(height: 34)
         .background(Color.white.opacity(0.08), in: Capsule())
-        .overlay(Capsule().strokeBorder(isOmniboxFocused ? ThemeColors.accentCyan.opacity(0.65) : Color.white.opacity(0.14), lineWidth: 1))
+        .overlay(
+            Capsule().strokeBorder(
+                isOmniboxFocused
+                ? ThemeColors.accentCyan.opacity(0.65)
+                : (isPrivate ? Color(hex: "#A855F7").opacity(0.50) : Color.white.opacity(0.14)),
+                lineWidth: 1
+            )
+        )
     }
 
     private func chromeIconButton(
@@ -521,9 +722,9 @@ public struct PrismMainView: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 12.5, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(enabled ? tint : .white.opacity(0.25))
-                .frame(width: 30, height: 30)
+                .frame(width: 28, height: 28)
                 .background(Color.white.opacity(0.07), in: Circle())
         }
         .buttonStyle(.plain)
@@ -577,6 +778,7 @@ public struct PrismMainView: View {
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
+                        .fixedSize(horizontal: true, vertical: false)
                         .background(
                             isActive
                             ? ThemeColors.accentBlue.opacity(0.24)
