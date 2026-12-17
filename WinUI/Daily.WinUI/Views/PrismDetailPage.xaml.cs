@@ -153,6 +153,7 @@ public sealed partial class PrismDetailPage : Page
     private string? _lastOpenedVaultClipId;
     private string? _focusedVaultClipId;
     private readonly Dictionary<string, Border> _vaultClipCards = new();
+    private readonly Dictionary<string, double> _tabZoomFactors = new();
     private string? _draggingTabId;
     private static readonly HttpClient _imageInspectorHttpClient = new() { Timeout = TimeSpan.FromSeconds(12) };
     private string _currentPageTitle = "Start Page";
@@ -588,6 +589,14 @@ public sealed partial class PrismDetailPage : Page
                 UpdateStandaloneImagePill();
                 UpdateSaveBookmarkIndicator();
                 UpdateZoomIndicator();
+                if (_tabZoomFactors.TryGetValue(tabId, out double savedZoom) && Math.Abs(savedZoom - 1.0) > 0.01)
+                {
+                    try
+                    {
+                        await core.ExecuteScriptAsync($"document.documentElement.style.zoom='{savedZoom.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}';");
+                    }
+                    catch { }
+                }
                 ApplyVaultFilter();
             }
 
@@ -684,7 +693,7 @@ public sealed partial class PrismDetailPage : Page
                             }
                             else
                             {
-                                _ = SyncViewportToActiveTabAsync();
+                                var syncTask = SyncViewportToActiveTabAsync();
                             }
                         }
                         break;
@@ -802,7 +811,7 @@ public sealed partial class PrismDetailPage : Page
                 {
                     DispatcherQueue?.TryEnqueue(() =>
                     {
-                        _ = OpenEphemeralImageInspectorDialogAsync(imgSrc, _currentPageTitle, captureCore: core);
+                        var inspectorTask = OpenEphemeralImageInspectorDialogAsync(imgSrc, _currentPageTitle, captureCore: core);
                     });
                 };
                 args.MenuItems.Insert(insertIndex++, inspectImgItem);
@@ -1900,7 +1909,8 @@ public sealed partial class PrismDetailPage : Page
     private void UpdateZoomIndicator()
     {
         if (PageZoomResetButton == null || PageZoomResetText == null) return;
-        double zoom = ActiveWebViewControl?.ZoomFactor ?? 1.0;
+        string? activeId = _prismService.ActiveTabId;
+        double zoom = (activeId != null && _tabZoomFactors.TryGetValue(activeId, out double z)) ? z : 1.0;
         if (Math.Abs(zoom - 1.0) > 0.01)
         {
             PageZoomResetText.Text = $"{Math.Round(zoom * 100)}%";
@@ -1914,19 +1924,27 @@ public sealed partial class PrismDetailPage : Page
 
     private void AdjustActivePageZoom(double delta)
     {
-        var wv = ActiveWebViewControl;
-        if (wv == null) return;
-        double next = Math.Clamp(Math.Round((wv.ZoomFactor + delta) * 10.0) / 10.0, 0.5, 3.0);
-        wv.ZoomFactor = next;
+        string? activeId = _prismService.ActiveTabId;
+        var core = ActiveWebViewControl?.CoreWebView2;
+        if (activeId == null || core == null) return;
+        double current = _tabZoomFactors.TryGetValue(activeId, out double z) ? z : 1.0;
+        double next = Math.Clamp(Math.Round((current + delta) * 10.0) / 10.0, 0.5, 3.0);
+        _tabZoomFactors[activeId] = next;
+        _ = core.ExecuteScriptAsync($"document.documentElement.style.zoom='{next.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}';");
         UpdateZoomIndicator();
     }
 
     private void ResetActivePageZoom()
     {
-        var wv = ActiveWebViewControl;
-        if (wv != null)
+        string? activeId = _prismService.ActiveTabId;
+        var core = ActiveWebViewControl?.CoreWebView2;
+        if (activeId != null)
         {
-            wv.ZoomFactor = 1.0;
+            _tabZoomFactors[activeId] = 1.0;
+        }
+        if (core != null)
+        {
+            _ = core.ExecuteScriptAsync("document.documentElement.style.zoom='1';");
         }
         UpdateZoomIndicator();
     }
