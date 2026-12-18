@@ -873,7 +873,7 @@ public sealed partial class MainWindow : Window
             OrbitMultiCamWindow.OpenOrFocus();
         }
 
-        if (constellation.PendingCameraInvite is OrbitCameraShareInvite camInvite)
+        if (constellation.PendingCameraInvite is Daily.Models.OrbitCameraShareInvite camInvite)
         {
             _pendingHandoffUrl = null;
             _activeHandoffKey = null;
@@ -938,7 +938,7 @@ public sealed partial class MainWindow : Window
     private void ConstellationCamAcceptBtn_Click(object sender, RoutedEventArgs e)
     {
         var constellation = App.Current?.Services?.GetService<Services.IOrbitConstellationService>();
-        if (constellation?.PendingCameraInvite is OrbitCameraShareInvite invite)
+        if (constellation?.PendingCameraInvite is Daily.Models.OrbitCameraShareInvite invite)
         {
             OrbitMultiCamWindow.OpenOrFocus();
             _ = constellation.AcceptCameraShareAsync(invite);
@@ -949,7 +949,7 @@ public sealed partial class MainWindow : Window
     private void ConstellationHandoffCloseBtn_Click(object sender, RoutedEventArgs e)
     {
         var constellation = App.Current?.Services?.GetService<Services.IOrbitConstellationService>();
-        if (constellation?.PendingCameraInvite is OrbitCameraShareInvite invite)
+        if (constellation?.PendingCameraInvite is Daily.Models.OrbitCameraShareInvite invite)
         {
             _ = constellation.DeclineCameraShareAsync(invite);
             ConstellationHandoffPill.Visibility = Visibility.Collapsed;
