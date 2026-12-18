@@ -345,6 +345,29 @@
                     <FontIcon Glyph="&#xE712;" FontFamily="Segoe Fluent Icons" FontSize="13" Foreground="{ThemeResource AppFgColorBrush}" />
                     <Button.Flyout>
                         <MenuFlyout>
+                            <MenuFlyoutItem Text="New Tab (Ctrl+T)" Click="NewTabButton_Click">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE710;" FontFamily="Segoe Fluent Icons" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem Text="New Private Tab (Ctrl+Shift+N)" Click="NewPrivateTabButton_Click">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE727;" FontFamily="Segoe Fluent Icons" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem x:Name="HistoryMenuItem" Text="History (Ctrl+H)" Click="OpenHistory_Click">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE81C;" FontFamily="Segoe Fluent Icons" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem x:Name="VaultTrashMenuItem" Text="Vault Trash" Click="VaultTrash_Click">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE74D;" FontFamily="Segoe Fluent Icons" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem x:Name="ReopenClosedTabMenuItem" Text="Reopen Closed Tab (Ctrl+Shift+T)" Click="ReopenClosedTab_Click" />
+                            <MenuFlyoutSeparator />
                             <MenuFlyoutItem x:Name="ToggleVerticalTabsMenuItem" Text="Use Vertical Tabs Sidebar" Click="ToggleVerticalTabsMenuItem_Click" />
                             <MenuFlyoutItem x:Name="ToggleVerticalPinMenuItem" Text="Pin Left Sidebar Fixed" Click="ToggleVerticalPinMenuItem_Click" />
                             <MenuFlyoutSeparator />
@@ -365,9 +388,6 @@
                             </MenuFlyoutSubItem>
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem x:Name="ToggleStudioFloatMenuItem" Text="Float Studio Pane" Click="ToggleStudioFloatMenuItem_Click" />
-                            <MenuFlyoutSeparator />
-                            <MenuFlyoutItem x:Name="HistoryMenuItem" Text="History (Ctrl+H)" Click="OpenHistory_Click" />
-                            <MenuFlyoutItem x:Name="ReopenClosedTabMenuItem" Text="Reopen Closed Tab (Ctrl+Shift+T)" Click="ReopenClosedTab_Click" />
                         </MenuFlyout>
                     </Button.Flyout>
                 </Button>
@@ -713,11 +733,12 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!-- Studio Mode Switcher, History & Float/Dock Toggle -->
+                <!-- Studio Mode Switcher, History, Trash & Float/Dock Toggle -->
                 <Grid Grid.Row="0" Margin="0,0,0,10" ColumnSpacing="6">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
@@ -745,8 +766,16 @@
                             ToolTipService.ToolTip="Local Browsing History (Ctrl+H)">
                         <FontIcon Glyph="&#xE81C;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="{ThemeResource AppFgColorBrush}" />
                     </Button>
-                    <Button x:Name="StudioFloatToggleBtn"
+                    <Button x:Name="StudioTrashBtn"
                             Grid.Column="3"
+                            Click="VaultTrash_Click"
+                            Width="30" Height="30" CornerRadius="15" Padding="0"
+                            Background="#16FFFFFF" BorderThickness="0"
+                            ToolTipService.ToolTip="Vault Trash (Recently Deleted)">
+                        <FontIcon x:Name="StudioTrashIcon" Glyph="&#xE74D;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="{ThemeResource AppFgColorBrush}" />
+                    </Button>
+                    <Button x:Name="StudioFloatToggleBtn"
+                            Grid.Column="4"
                             Click="ToggleStudioFloatMenuItem_Click"
                             Width="30" Height="30" CornerRadius="15" Padding="0"
                             Background="#16FFFFFF" BorderThickness="0"
@@ -844,7 +873,6 @@
                                 <Button x:Name="VaultScopeUnfiledBtn" Content="Unfiled" Click="VaultScopeUnfiled_Click" CornerRadius="11" Padding="9,3" FontSize="11" />
                                 <Button x:Name="VaultNewFolderBtn" Content="+ Folder" Click="VaultNewFolder_Click" CornerRadius="11" Padding="9,3" FontSize="11" />
                                 <Button x:Name="VaultSelectModeBtn" Content="Select" Click="VaultToggleSelectMode_Click" CornerRadius="11" Padding="9,3" FontSize="11" />
-                                <Button x:Name="VaultTrashBtn" Content="Trash" Click="VaultTrash_Click" CornerRadius="11" Padding="9,3" FontSize="11" />
                             </StackPanel>
                         </ScrollViewer>
 

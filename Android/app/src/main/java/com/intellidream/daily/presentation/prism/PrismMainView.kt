@@ -465,6 +465,7 @@ fun PrismMainView(
     var showMoreMenu by remember { mutableStateOf(false) }
     var showAddPinDialog by remember { mutableStateOf(false) }
     var showHistorySheet by remember { mutableStateOf(false) }
+    var showTrashSheet by remember { mutableStateOf(false) }
     var isOmniboxFocused by remember { mutableStateOf(false) }
     var pageZoomPercent by remember { mutableIntStateOf(100) }
     var inspectedImageRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -832,6 +833,10 @@ fun PrismMainView(
                         navigateOmnibox(omniboxInput)
                     },
                     onOpenHistory = { showHistorySheet = true },
+                    onOpenTrash = {
+                        showTrashSheet = true
+                        prismRepository.loadRemoteTrash()
+                    },
                     canReopenClosedTab = recentlyClosedTabs.isNotEmpty(),
                     onReopenClosedTab = {
                         prismRepository.reopenLastClosedTab()?.let { tab ->
@@ -1520,6 +1525,10 @@ fun PrismMainView(
                             },
                             onOpenUrl = ::navigateOmnibox,
                             onOpenHistory = { showHistorySheet = true },
+                            onOpenTrash = {
+                                showTrashSheet = true
+                                prismRepository.loadRemoteTrash()
+                            },
                             onClose = { isWideSideStudioVisible = false },
                             canToggleFloatingMode = canToggleFloatingMode,
                             isFloatingMode = false,
@@ -1668,6 +1677,10 @@ fun PrismMainView(
                                 },
                                 onOpenUrl = ::navigateOmnibox,
                                 onOpenHistory = { showHistorySheet = true },
+                                onOpenTrash = {
+                                    showTrashSheet = true
+                                    prismRepository.loadRemoteTrash()
+                                },
                                 onClose = { isWideSideStudioVisible = false },
                                 canToggleFloatingMode = canToggleFloatingMode,
                                 isFloatingMode = true,
@@ -1843,6 +1856,11 @@ fun PrismMainView(
                 onOpenHistory = {
                     showStudioSheet = false
                     showHistorySheet = true
+                },
+                onOpenTrash = {
+                    showStudioSheet = false
+                    showTrashSheet = true
+                    prismRepository.loadRemoteTrash()
                 },
                 onClose = { showStudioSheet = false },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 420.dp, max = 680.dp)
@@ -2182,6 +2200,13 @@ fun PrismMainView(
         }
     }
 
+    if (showTrashSheet) {
+        AndroidVaultTrashSheet(
+            prismRepository = prismRepository,
+            onDismiss = { showTrashSheet = false }
+        )
+    }
+
     if (showAddPinDialog) {
         var pinTitle by remember { mutableStateOf("") }
         var pinUrl by remember { mutableStateOf("") }
@@ -2236,6 +2261,7 @@ private fun PrismTopBar(
     onOmniboxFocusChange: (Boolean) -> Unit,
     onOmniboxSubmit: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenTrash: () -> Unit,
     canReopenClosedTab: Boolean,
     onReopenClosedTab: () -> Unit,
     currentUrl: String,
@@ -2636,10 +2662,16 @@ private fun PrismTopBar(
                         leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) },
                         onClick = { onSetShowMoreMenu(false); onNewTab(true) }
                     )
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
                     DropdownMenuItem(
                         text = { Text("History") },
                         leadingIcon = { Icon(Icons.Rounded.History, null) },
                         onClick = { onSetShowMoreMenu(false); onOpenHistory() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Vault Trash") },
+                        leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) },
+                        onClick = { onSetShowMoreMenu(false); onOpenTrash() }
                     )
                     if (canReopenClosedTab) {
                         DropdownMenuItem(
@@ -2648,6 +2680,7 @@ private fun PrismTopBar(
                             onClick = { onSetShowMoreMenu(false); onReopenClosedTab() }
                         )
                     }
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
                     if (isWideFoldable) {
                         DropdownMenuItem(
                             text = { Text(if (useVerticalTabs) "Use Horizontal Tab Bar" else "Use Vertical Tabs Sidebar") },
@@ -3489,6 +3522,7 @@ private fun PrismStudioContent(
     onSendToReadLater: (PrismClip) -> Unit,
     onOpenUrl: (String) -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenTrash: () -> Unit,
     onClose: () -> Unit,
     canToggleFloatingMode: Boolean = false,
     isFloatingMode: Boolean = false,
@@ -3499,6 +3533,10 @@ private fun PrismStudioContent(
     var selectedType by remember { mutableStateOf<PrismClipType?>(null) }
     var customQuestion by remember { mutableStateOf("") }
     var lastOpenedClipId by remember { mutableStateOf<String?>(null) }
+    val headerTrashedClips by prismRepository.trashedClips.collectAsState()
+    val headerTrashedFolders by prismRepository.trashedFolders.collectAsState()
+    val headerTrashedPins by prismRepository.trashedPinnedSites.collectAsState()
+    val headerTotalTrashedCount = headerTrashedClips.size + headerTrashedFolders.size + headerTrashedPins.size
 
     Column(modifier = modifier.background(Color(0xFF090F1E))) {
         Row(
@@ -3568,6 +3606,32 @@ private fun PrismStudioContent(
                         tint = Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.size(15.dp)
                     )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable(onClick = onOpenTrash),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.DeleteOutline,
+                        contentDescription = "Vault Trash",
+                        tint = if (headerTotalTrashedCount > 0) Color(0xFFFCA5A5) else Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(15.dp)
+                    )
+                    if (headerTotalTrashedCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(3.dp)
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFEF4444))
+                        )
+                    }
                 }
 
                 if (canToggleFloatingMode && onToggleFloatingMode != null) {
@@ -3702,11 +3766,7 @@ private fun PrismStudioContent(
         } else {
             val folders by prismRepository.folders.collectAsState()
             val trashedClips by prismRepository.trashedClips.collectAsState()
-            val trashedFolders by prismRepository.trashedFolders.collectAsState()
-            val trashedPins by prismRepository.trashedPinnedSites.collectAsState()
-            val isLoadingTrash by prismRepository.isLoadingTrash.collectAsState()
             val focusedClipId by prismRepository.focusedVaultClipId.collectAsState()
-            val totalTrashedCount = trashedClips.size + trashedFolders.size + trashedPins.size
 
             val vaultListState = rememberLazyListState()
             var inspectedClipImage by remember { mutableStateOf<Triple<String, String?, Bitmap?>?>(null) }
@@ -3715,11 +3775,6 @@ private fun PrismStudioContent(
             var isMultiSelectMode by remember { mutableStateOf(false) }
             var selectedClipIds by remember { mutableStateOf(setOf<String>()) }
             var showFolderEditorDialog by remember { mutableStateOf(false) }
-            var showTrashSheet by remember { mutableStateOf(false) }
-            var trashFilterTab by remember { mutableStateOf("all") }
-            var trashMultiSelect by remember { mutableStateOf(false) }
-            var selectedTrashKeys by remember { mutableStateOf(setOf<String>()) }
-            var confirmEmptyTrash by remember { mutableStateOf(false) }
             var editingFolderTarget by remember { mutableStateOf<PrismFolder?>(null) }
             var draftParentId by remember { mutableStateOf<String?>(null) }
             var draftFolderName by remember { mutableStateOf(PrismFolder.DEFAULT_NAME) }
@@ -3828,26 +3883,6 @@ private fun PrismStudioContent(
                 ) {
                     isMultiSelectMode = !isMultiSelectMode
                     if (!isMultiSelectMode) selectedClipIds = emptySet()
-                }
-
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .clickable {
-                            selectedTrashKeys = emptySet()
-                            trashMultiSelect = false
-                            showTrashSheet = true
-                            prismRepository.loadRemoteTrash()
-                        }
-                        .padding(horizontal = 9.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Rounded.DeleteOutline, null, tint = Color.White.opacityCompat(0.85f), modifier = Modifier.size(13.dp))
-                    if (totalTrashedCount > 0) {
-                        Text("$totalTrashedCount", color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                    }
                 }
             }
 
@@ -4379,188 +4414,6 @@ private fun PrismStudioContent(
                     },
                     dismissButton = {
                         TextButton(onClick = { moveClipsTargets = null }) { Text("Cancel") }
-                    }
-                )
-            }
-
-            if (showTrashSheet) {
-                ModalBottomSheet(
-                    onDismissRequest = { showTrashSheet = false },
-                    containerColor = Color(0xFF090F1E)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 360.dp, max = 640.dp)
-                            .navigationBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.DeleteSweep, null, tint = ThemeColors.accentCyan, modifier = Modifier.size(18.dp))
-                                Text("Vault Trash", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                if (isLoadingTrash) {
-                                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = ThemeColors.accentCyan)
-                                }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (totalTrashedCount > 0) {
-                                    PrismPillChip(
-                                        if (trashMultiSelect) "Done" else "Select",
-                                        if (trashMultiSelect) ThemeColors.accentCyan else ThemeColors.accentCyan.copy(alpha = 0.14f),
-                                        if (trashMultiSelect) Color.Black else ThemeColors.accentCyan
-                                    ) {
-                                        trashMultiSelect = !trashMultiSelect
-                                        if (!trashMultiSelect) selectedTrashKeys = emptySet()
-                                    }
-                                    Text(
-                                        "Empty",
-                                        color = Color(0xFFEF4444),
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.clickable { confirmEmptyTrash = true }
-                                    )
-                                }
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            PrismPillChip("All ($totalTrashedCount)", if (trashFilterTab == "all") ThemeColors.accentCyan else Color.White.copy(alpha = 0.08f), if (trashFilterTab == "all") Color.Black else Color.White) { trashFilterTab = "all" }
-                            PrismPillChip("Clips (${trashedClips.size})", if (trashFilterTab == "clips") ThemeColors.accentCyan else Color.White.copy(alpha = 0.08f), if (trashFilterTab == "clips") Color.Black else Color.White) { trashFilterTab = "clips" }
-                            PrismPillChip("Folders (${trashedFolders.size})", if (trashFilterTab == "folders") ThemeColors.accentCyan else Color.White.copy(alpha = 0.08f), if (trashFilterTab == "folders") Color.Black else Color.White) { trashFilterTab = "folders" }
-                            PrismPillChip("Pins (${trashedPins.size})", if (trashFilterTab == "pins") ThemeColors.accentCyan else Color.White.copy(alpha = 0.08f), if (trashFilterTab == "pins") Color.Black else Color.White) { trashFilterTab = "pins" }
-                        }
-
-                        Text(
-                            "Deleted items stay recoverable for 30 days, then are permanently purged automatically.",
-                            color = ThemeColors.textSecondary,
-                            fontSize = 11.sp
-                        )
-
-                        if (trashMultiSelect && selectedTrashKeys.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.06f)).padding(horizontal = 10.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("${selectedTrashKeys.size} selected", color = Color.White, fontSize = 11.5.sp)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    PrismPillChip("Restore", ThemeColors.accentCyan, Color.Black) {
-                                        selectedTrashKeys.forEach { key ->
-                                            val parts = key.split(":", limit = 2)
-                                            if (parts.size == 2) {
-                                                when (parts[0]) {
-                                                    "c" -> prismRepository.restoreClip(parts[1])
-                                                    "f" -> prismRepository.restoreFolder(parts[1])
-                                                    "p" -> prismRepository.restorePinnedSite(parts[1])
-                                                }
-                                            }
-                                        }
-                                        selectedTrashKeys = emptySet()
-                                        trashMultiSelect = false
-                                    }
-                                    PrismPillChip("Delete", Color(0xFFEF4444), Color.White) {
-                                        val cIds = selectedTrashKeys.filter { it.startsWith("c:") }.map { it.removePrefix("c:") }
-                                        val fIds = selectedTrashKeys.filter { it.startsWith("f:") }.map { it.removePrefix("f:") }
-                                        val pIds = selectedTrashKeys.filter { it.startsWith("p:") }.map { it.removePrefix("p:") }
-                                        prismRepository.permanentlyDeleteTrashItems(cIds, fIds, pIds)
-                                        selectedTrashKeys = emptySet()
-                                        trashMultiSelect = false
-                                    }
-                                }
-                            }
-                        }
-
-                        LazyColumn(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (totalTrashedCount == 0) {
-                                item {
-                                    Text("Trash is empty.", color = ThemeColors.textSecondary, fontSize = 12.5.sp, modifier = Modifier.padding(24.dp))
-                                }
-                            } else {
-                                if (trashFilterTab == "all" || trashFilterTab == "clips") {
-                                    items(trashedClips, key = { "tc_${it.id}" }) { tc ->
-                                        val k = "c:${tc.id}"
-                                        AndroidTrashItemRow(
-                                            isMultiSelect = trashMultiSelect,
-                                            isSelected = selectedTrashKeys.contains(k),
-                                            title = tc.title,
-                                            subtitle = "${tc.parsedType.displayName} · ${tc.domain}",
-                                            tint = Color(tc.parsedType.accentHex),
-                                            updatedAtIso = tc.updatedAt,
-                                            onToggleSelect = {
-                                                selectedTrashKeys = if (selectedTrashKeys.contains(k)) selectedTrashKeys - k else selectedTrashKeys + k
-                                            },
-                                            onRestore = { prismRepository.restoreClip(tc.id) },
-                                            onDeleteForever = { prismRepository.permanentlyDeleteTrashItems(clipIds = listOf(tc.id)) }
-                                        )
-                                    }
-                                }
-                                if (trashFilterTab == "all" || trashFilterTab == "folders") {
-                                    items(trashedFolders, key = { "tf_${it.id}" }) { tf ->
-                                        val k = "f:${tf.id}"
-                                        AndroidTrashItemRow(
-                                            isMultiSelect = trashMultiSelect,
-                                            isSelected = selectedTrashKeys.contains(k),
-                                            title = tf.name,
-                                            subtitle = "Folder",
-                                            tint = parseHexColorSafe(tf.colorHex),
-                                            updatedAtIso = tf.updatedAt,
-                                            onToggleSelect = {
-                                                selectedTrashKeys = if (selectedTrashKeys.contains(k)) selectedTrashKeys - k else selectedTrashKeys + k
-                                            },
-                                            onRestore = { prismRepository.restoreFolder(tf.id) },
-                                            onDeleteForever = { prismRepository.permanentlyDeleteTrashItems(folderIds = listOf(tf.id)) }
-                                        )
-                                    }
-                                }
-                                if (trashFilterTab == "all" || trashFilterTab == "pins") {
-                                    items(trashedPins, key = { "tp_${it.id}" }) { tp ->
-                                        val k = "p:${tp.id}"
-                                        AndroidTrashItemRow(
-                                            isMultiSelect = trashMultiSelect,
-                                            isSelected = selectedTrashKeys.contains(k),
-                                            title = tp.title,
-                                            subtitle = "Pinned Site · ${tp.domain}",
-                                            tint = Color(0xFFFFD166),
-                                            updatedAtIso = tp.updatedAt,
-                                            onToggleSelect = {
-                                                selectedTrashKeys = if (selectedTrashKeys.contains(k)) selectedTrashKeys - k else selectedTrashKeys + k
-                                            },
-                                            onRestore = { prismRepository.restorePinnedSite(tp.id) },
-                                            onDeleteForever = { prismRepository.permanentlyDeleteTrashItems(pinIds = listOf(tp.id)) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (confirmEmptyTrash) {
-                AlertDialog(
-                    onDismissRequest = { confirmEmptyTrash = false },
-                    title = { Text("Empty Trash Permanently?") },
-                    text = { Text("This permanently removes ${trashedClips.size} clip(s), ${trashedFolders.size} folder(s), and ${trashedPins.size} pinned site(s) from Supabase and Storage. Active Vault items stay untouched.") },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            prismRepository.emptyTrash()
-                            confirmEmptyTrash = false
-                        }) { Text("Empty Trash", color = Color(0xFFEF4444)) }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { confirmEmptyTrash = false }) { Text("Cancel") }
                     }
                 )
             }
@@ -5158,6 +5011,208 @@ private fun saveBitmapToGalleryAndroid(context: Context, bitmap: Bitmap, title: 
         }
         true
     }.getOrDefault(false)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AndroidVaultTrashSheet(
+    prismRepository: PrismRepository,
+    onDismiss: () -> Unit
+) {
+    val trashedClips by prismRepository.trashedClips.collectAsState()
+    val trashedFolders by prismRepository.trashedFolders.collectAsState()
+    val trashedPins by prismRepository.trashedPinnedSites.collectAsState()
+    val isLoadingTrash by prismRepository.isLoadingTrash.collectAsState()
+    val totalTrashedCount = trashedClips.size + trashedFolders.size + trashedPins.size
+
+    var trashFilterTab by remember { mutableStateOf("all") }
+    var trashMultiSelect by remember { mutableStateOf(false) }
+    var selectedTrashKeys by remember { mutableStateOf(setOf<String>()) }
+    var confirmEmptyTrash by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        prismRepository.loadRemoteTrash()
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF090F1E)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 360.dp, max = 640.dp)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.DeleteSweep, null, tint = ThemeColors.accentCyan, modifier = Modifier.size(18.dp))
+                    Text("Vault Trash", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    if (isLoadingTrash) {
+                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = ThemeColors.accentCyan)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (totalTrashedCount > 0) {
+                        PrismPillChip(
+                            if (trashMultiSelect) "Done" else "Select",
+                            if (trashMultiSelect) ThemeColors.accentCyan else ThemeColors.accentCyan.copy(alpha = 0.14f),
+                            if (trashMultiSelect) Color.Black else ThemeColors.accentCyan
+                        ) {
+                            trashMultiSelect = !trashMultiSelect
+                            if (!trashMultiSelect) selectedTrashKeys = emptySet()
+                        }
+                        Text(
+                            "Empty",
+                            color = Color(0xFFEF4444),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable { confirmEmptyTrash = true }
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                PrismPillChip("All ($totalTrashedCount)", if (trashFilterTab == "all") ThemeColors.accentCyan else Color.White.copy(alpha = 0.08f), if (trashFilterTab == "all") Color.Black else Color.White) { trashFilterTab = "all" }
+                PrismPillChip("Clips (${trashedClips.size})", if (trashFilterTab == "clips") ThemeColors.accentCyan else Color.White.copy(alpha = 0.08f), if (trashFilterTab == "clips") Color.Black else Color.White) { trashFilterTab = "clips" }
+                PrismPillChip("Folders (${trashedFolders.size})", if (trashFilterTab == "folders") ThemeColors.accentCyan else Color.White.copy(alpha = 0.08f), if (trashFilterTab == "folders") Color.Black else Color.White) { trashFilterTab = "folders" }
+                PrismPillChip("Pins (${trashedPins.size})", if (trashFilterTab == "pins") ThemeColors.accentCyan else Color.White.copy(alpha = 0.08f), if (trashFilterTab == "pins") Color.Black else Color.White) { trashFilterTab = "pins" }
+            }
+
+            Text(
+                "Deleted items stay recoverable for 30 days, then are permanently purged automatically.",
+                color = ThemeColors.textSecondary,
+                fontSize = 11.sp
+            )
+
+            if (trashMultiSelect && selectedTrashKeys.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.06f)).padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("${selectedTrashKeys.size} selected", color = Color.White, fontSize = 11.5.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PrismPillChip("Restore", ThemeColors.accentCyan, Color.Black) {
+                            selectedTrashKeys.forEach { key ->
+                                val parts = key.split(":", limit = 2)
+                                if (parts.size == 2) {
+                                    when (parts[0]) {
+                                        "c" -> prismRepository.restoreClip(parts[1])
+                                        "f" -> prismRepository.restoreFolder(parts[1])
+                                        "p" -> prismRepository.restorePinnedSite(parts[1])
+                                    }
+                                }
+                            }
+                            selectedTrashKeys = emptySet()
+                            trashMultiSelect = false
+                        }
+                        PrismPillChip("Delete", Color(0xFFEF4444), Color.White) {
+                            val cIds = selectedTrashKeys.filter { it.startsWith("c:") }.map { it.removePrefix("c:") }
+                            val fIds = selectedTrashKeys.filter { it.startsWith("f:") }.map { it.removePrefix("f:") }
+                            val pIds = selectedTrashKeys.filter { it.startsWith("p:") }.map { it.removePrefix("p:") }
+                            prismRepository.permanentlyDeleteTrashItems(cIds, fIds, pIds)
+                            selectedTrashKeys = emptySet()
+                            trashMultiSelect = false
+                        }
+                    }
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (totalTrashedCount == 0) {
+                    item {
+                        Text("Trash is empty.", color = ThemeColors.textSecondary, fontSize = 12.5.sp, modifier = Modifier.padding(24.dp))
+                    }
+                } else {
+                    if (trashFilterTab == "all" || trashFilterTab == "clips") {
+                        items(trashedClips, key = { "tc_${it.id}" }) { tc ->
+                            val k = "c:${tc.id}"
+                            AndroidTrashItemRow(
+                                isMultiSelect = trashMultiSelect,
+                                isSelected = selectedTrashKeys.contains(k),
+                                title = tc.title,
+                                subtitle = "${tc.parsedType.displayName} · ${tc.domain}",
+                                tint = Color(tc.parsedType.accentHex),
+                                updatedAtIso = tc.updatedAt,
+                                onToggleSelect = {
+                                    selectedTrashKeys = if (selectedTrashKeys.contains(k)) selectedTrashKeys - k else selectedTrashKeys + k
+                                },
+                                onRestore = { prismRepository.restoreClip(tc.id) },
+                                onDeleteForever = { prismRepository.permanentlyDeleteTrashItems(clipIds = listOf(tc.id)) }
+                            )
+                        }
+                    }
+                    if (trashFilterTab == "all" || trashFilterTab == "folders") {
+                        items(trashedFolders, key = { "tf_${it.id}" }) { tf ->
+                            val k = "f:${tf.id}"
+                            AndroidTrashItemRow(
+                                isMultiSelect = trashMultiSelect,
+                                isSelected = selectedTrashKeys.contains(k),
+                                title = tf.name,
+                                subtitle = "Folder",
+                                tint = parseHexColorSafe(tf.colorHex),
+                                updatedAtIso = tf.updatedAt,
+                                onToggleSelect = {
+                                    selectedTrashKeys = if (selectedTrashKeys.contains(k)) selectedTrashKeys - k else selectedTrashKeys + k
+                                },
+                                onRestore = { prismRepository.restoreFolder(tf.id) },
+                                onDeleteForever = { prismRepository.permanentlyDeleteTrashItems(folderIds = listOf(tf.id)) }
+                            )
+                        }
+                    }
+                    if (trashFilterTab == "all" || trashFilterTab == "pins") {
+                        items(trashedPins, key = { "tp_${it.id}" }) { tp ->
+                            val k = "p:${tp.id}"
+                            AndroidTrashItemRow(
+                                isMultiSelect = trashMultiSelect,
+                                isSelected = selectedTrashKeys.contains(k),
+                                title = tp.title,
+                                subtitle = "Pinned Site · ${tp.domain}",
+                                tint = Color(0xFFFFD166),
+                                updatedAtIso = tp.updatedAt,
+                                onToggleSelect = {
+                                    selectedTrashKeys = if (selectedTrashKeys.contains(k)) selectedTrashKeys - k else selectedTrashKeys + k
+                                },
+                                onRestore = { prismRepository.restorePinnedSite(tp.id) },
+                                onDeleteForever = { prismRepository.permanentlyDeleteTrashItems(pinIds = listOf(tp.id)) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (confirmEmptyTrash) {
+        AlertDialog(
+            onDismissRequest = { confirmEmptyTrash = false },
+            title = { Text("Empty Trash Permanently?") },
+            text = { Text("This permanently removes ${trashedClips.size} clip(s), ${trashedFolders.size} folder(s), and ${trashedPins.size} pinned site(s) from Supabase and Storage. Active Vault items stay untouched.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    prismRepository.emptyTrash()
+                    confirmEmptyTrash = false
+                }) { Text("Empty Trash", color = Color(0xFFEF4444)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmEmptyTrash = false }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 @Composable

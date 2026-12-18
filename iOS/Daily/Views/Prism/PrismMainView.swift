@@ -31,6 +31,7 @@ public struct PrismMainView: View {
     @State private var newPinTitle: String = ""
     @State private var newPinUrl: String = ""
     @State private var showHistorySheet: Bool = false
+    @State private var showTrashSheet: Bool = false
     @State private var historySearchQuery: String = ""
     @State private var draggingTabId: UUID? = nil
     @State private var inspectedImageInput: PrismEphemeralImageInputIOS? = nil
@@ -142,6 +143,9 @@ public struct PrismMainView: View {
                                     onOpenHistory: {
                                         showHistorySheet = true
                                     },
+                                    onOpenTrash: {
+                                        showTrashSheet = true
+                                    },
                                     onClosePane: {
                                         withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
                                             isWideSideStudioVisible = false
@@ -201,6 +205,9 @@ public struct PrismMainView: View {
                                     },
                                     onOpenHistory: {
                                         showHistorySheet = true
+                                    },
+                                    onOpenTrash: {
+                                        showTrashSheet = true
                                     },
                                     onClosePane: {
                                         withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
@@ -306,6 +313,10 @@ public struct PrismMainView: View {
                     showingStudioSheet = false
                     showHistorySheet = true
                 },
+                onOpenTrash: {
+                    showingStudioSheet = false
+                    showTrashSheet = true
+                },
                 autoCloseOnOpen: true,
                 onClosePane: {
                     showingStudioSheet = false
@@ -339,6 +350,9 @@ public struct PrismMainView: View {
         }
         .sheet(isPresented: $showHistorySheet) {
             iosHistorySheet
+        }
+        .sheet(isPresented: $showTrashSheet) {
+            PrismVaultTrashSheetIOS(engine: engine)
         }
         .sheet(item: $inspectedImageInput) { input in
             PrismEphemeralImageInspectorSheetIOS(input: input)
@@ -494,10 +508,18 @@ public struct PrismMainView: View {
                     Label("New Private Tab", systemImage: "eyeglasses")
                 }
 
+                Divider()
+
                 Button {
                     showHistorySheet = true
                 } label: {
                     Label("History", systemImage: "clock.arrow.circlepath")
+                }
+
+                Button {
+                    showTrashSheet = true
+                } label: {
+                    Label("Vault Trash", systemImage: "trash")
                 }
 
                 if let lastClosed = prismStore.recentlyClosedTabs.first {
@@ -509,6 +531,8 @@ public struct PrismMainView: View {
                         Label("Reopen Closed Tab (\(lastClosed.domain.isEmpty ? lastClosed.title : lastClosed.domain))", systemImage: "arrow.uturn.backward.circle")
                     }
                 }
+
+                Divider()
 
                 if !engine.currentURLString.isEmpty {
                     Divider()
@@ -1110,6 +1134,48 @@ public struct PrismMainView: View {
 
                 Menu {
                     Button {
+                        prismStore.openNewTab()
+                        omniboxText = ""
+                        isOmniboxFocused = true
+                    } label: {
+                        Label("New Tab", systemImage: "plus")
+                    }
+
+                    Button {
+                        prismStore.openNewTab(isPrivate: true)
+                        omniboxText = ""
+                        isOmniboxFocused = true
+                    } label: {
+                        Label("New Private Tab", systemImage: "eyeglasses")
+                    }
+
+                    Divider()
+
+                    Button {
+                        showHistorySheet = true
+                    } label: {
+                        Label("History", systemImage: "clock.arrow.circlepath")
+                    }
+
+                    Button {
+                        showTrashSheet = true
+                    } label: {
+                        Label("Vault Trash", systemImage: "trash")
+                    }
+
+                    if let lastClosed = prismStore.recentlyClosedTabs.first {
+                        Button {
+                            if let tab = prismStore.reopenLastClosedTab() {
+                                omniboxText = tab.url
+                            }
+                        } label: {
+                            Label("Reopen Closed Tab", systemImage: "arrow.uturn.backward.circle")
+                        }
+                    }
+
+                    Divider()
+
+                    Button {
                         withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
                             let next = !settingsService.settings.prismVerticalTabsEnabled
                             settingsService.update { $0.prismVerticalTabsEnabled = next }
@@ -1161,22 +1227,6 @@ public struct PrismMainView: View {
                         Label("Sleep Inactive Tabs (\(max(0, engine.liveWebViewCount - 1)) live)", systemImage: "moon.zzz")
                     }
                     .disabled(engine.liveWebViewCount <= 1)
-
-                    Button {
-                        showHistorySheet = true
-                    } label: {
-                        Label("History", systemImage: "clock.arrow.circlepath")
-                    }
-
-                    if let lastClosed = prismStore.recentlyClosedTabs.first {
-                        Button {
-                            if let tab = prismStore.reopenLastClosedTab() {
-                                omniboxText = tab.url
-                            }
-                        } label: {
-                            Label("Reopen Closed Tab", systemImage: "arrow.uturn.backward.circle")
-                        }
-                    }
 
                     Toggle(isOn: Binding(
                         get: { settingsService.settings.prismOpenNewTabsInBackground },

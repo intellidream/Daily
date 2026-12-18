@@ -24,6 +24,7 @@ public struct PrismSideStudioPane: View {
 
     public let onOpenUrlInPrism: (String, String?) -> Void
     public let onOpenHistory: (() -> Void)?
+    public let onOpenTrash: (() -> Void)?
     public let autoCloseOnOpen: Bool
     public let onClosePane: (() -> Void)?
     public let canToggleFloatingMode: Bool
@@ -45,11 +46,6 @@ public struct PrismSideStudioPane: View {
     @State private var editNoteText: String = ""
     @State private var editTagsText: String = ""
     @State private var showFolderEditorSheet: Bool = false
-    @State private var showTrashSheet: Bool = false
-    @State private var trashFilterTab: String = "all"
-    @State private var trashMultiSelect: Bool = false
-    @State private var selectedTrashKeys: Set<String> = []
-    @State private var confirmEmptyTrash: Bool = false
     @State private var editingFolderTarget: PrismFolder? = nil
     @State private var folderParentId: UUID? = nil
     @State private var folderDraftName: String = PrismFolder.defaultName
@@ -63,6 +59,7 @@ public struct PrismSideStudioPane: View {
         engine: PrismWebEngineModel,
         onOpenUrlInPrism: @escaping (String, String?) -> Void,
         onOpenHistory: (() -> Void)? = nil,
+        onOpenTrash: (() -> Void)? = nil,
         autoCloseOnOpen: Bool = false,
         onClosePane: (() -> Void)? = nil,
         canToggleFloatingMode: Bool = false,
@@ -73,6 +70,7 @@ public struct PrismSideStudioPane: View {
         self.engine = engine
         self.onOpenUrlInPrism = onOpenUrlInPrism
         self.onOpenHistory = onOpenHistory
+        self.onOpenTrash = onOpenTrash
         self.autoCloseOnOpen = autoCloseOnOpen
         self.onClosePane = onClosePane
         self.canToggleFloatingMode = canToggleFloatingMode
@@ -153,9 +151,6 @@ public struct PrismSideStudioPane: View {
         }
         .sheet(isPresented: $showFolderEditorSheet) {
             folderEditorSheet
-        }
-        .sheet(isPresented: $showTrashSheet) {
-            iosVaultTrashSheet
         }
         .sheet(item: $inspectedImageInput) { input in
             PrismEphemeralImageInspectorSheetIOS(input: input)
@@ -242,6 +237,30 @@ public struct PrismSideStudioPane: View {
                         .foregroundColor(.white.opacity(0.85))
                         .frame(width: 28, height: 28)
                         .background(Color.white.opacity(0.08), in: Circle())
+                }
+                .buttonStyle(.plain)
+            }
+
+            if let onOpenTrash = onOpenTrash {
+                Button {
+                    Task { @MainActor in
+                        await prismStore.loadRemoteTrash()
+                    }
+                    onOpenTrash()
+                } label: {
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: "trash")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.85))
+                            .frame(width: 28, height: 28)
+                            .background(Color.white.opacity(0.08), in: Circle())
+                        if prismStore.totalTrashedCount > 0 {
+                            Circle()
+                                .fill(Color(hex: "#EF4444"))
+                                .frame(width: 7, height: 7)
+                                .offset(x: 1, y: -1)
+                        }
+                    }
                 }
                 .buttonStyle(.plain)
             }
@@ -1085,29 +1104,6 @@ public struct PrismSideStudioPane: View {
                             .background(isMultiSelectMode ? ThemeColors.accentCyan : ThemeColors.accentCyan.opacity(0.14), in: Capsule())
                     }
                     .buttonStyle(.plain)
-
-                    Button {
-                        selectedTrashKeys.removeAll()
-                        trashMultiSelect = false
-                        showTrashSheet = true
-                        Task { @MainActor in
-                            await prismStore.loadRemoteTrash()
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "trash")
-                                .font(.system(size: 11, weight: .semibold))
-                            if prismStore.totalTrashedCount > 0 {
-                                Text("\(prismStore.totalTrashedCount)")
-                                    .font(.system(size: 10.5, weight: .bold))
-                            }
-                        }
-                        .foregroundColor(.white.opacity(0.84))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.white.opacity(0.08), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
                 }
             }
 
@@ -1150,85 +1146,93 @@ public struct PrismSideStudioPane: View {
     }
 
     private var bulkSelectionBar: some View {
-        HStack(spacing: 8) {
-            Button {
-                let visibleIds = Set(filteredClips.map(\.id))
-                if !visibleIds.isEmpty && visibleIds.isSubset(of: selectedClipIds) {
-                    selectedClipIds.subtract(visibleIds)
-                } else {
-                    selectedClipIds.formUnion(visibleIds)
-                }
-            } label: {
-                let visibleIds = Set(filteredClips.map(\.id))
-                let allSelected = !visibleIds.isEmpty && visibleIds.isSubset(of: selectedClipIds)
-                Text(allSelected ? "Clear All" : "Select All")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.white)
-            }
-            .buttonStyle(.plain)
-
-            Text("\(selectedClipIds.count) selected")
-                .font(.system(size: 11.5))
-                .foregroundColor(ThemeColors.fgMutedDark)
-
-            Spacer()
-
-            Menu {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
                 Button {
-                    let ids = Array(selectedClipIds)
-                    prismStore.moveClips(ids, toFolder: nil)
-                    engine.showToast("Moved \(ids.count) clip(s) to Unfiled")
-                    selectedClipIds.removeAll()
-                    isMultiSelectMode = false
-                } label: {
-                    Label("Unfiled (Root)", systemImage: "tray")
-                }
-
-                if !prismStore.folders.isEmpty {
-                    Divider()
-                    ForEach(prismStore.flattenedFolderHierarchy()) { node in
-                        Button {
-                            let ids = Array(selectedClipIds)
-                            prismStore.moveClips(ids, toFolder: node.folder.id)
-                            engine.showToast("Moved \(ids.count) clip(s) to \(node.folder.name)")
-                            selectedClipIds.removeAll()
-                            isMultiSelectMode = false
-                        } label: {
-                            let indent = String(repeating: "  ", count: node.depth)
-                            Text("\(indent)\(node.folder.name)")
-                        }
+                    let visibleIds = Set(filteredClips.map(\.id))
+                    if !visibleIds.isEmpty && visibleIds.isSubset(of: selectedClipIds) {
+                        selectedClipIds.subtract(visibleIds)
+                    } else {
+                        selectedClipIds.formUnion(visibleIds)
                     }
+                } label: {
+                    let visibleIds = Set(filteredClips.map(\.id))
+                    let allSelected = !visibleIds.isEmpty && visibleIds.isSubset(of: selectedClipIds)
+                    Text(allSelected ? "Clear All" : "Select All")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .foregroundColor(.white)
                 }
-            } label: {
-                Label("Move (\(selectedClipIds.count))", systemImage: "folder.badge.gearshape")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.black)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(selectedClipIds.isEmpty ? Color.white.opacity(0.25) : ThemeColors.accentCyan, in: Capsule())
-            }
-            .disabled(selectedClipIds.isEmpty)
+                .buttonStyle(.plain)
 
-            Button {
-                showConfirmBulkDelete = true
-            } label: {
-                Label("Delete (\(selectedClipIds.count))", systemImage: "trash")
-                    .font(.system(size: 12, weight: .semibold))
+                Text("\(selectedClipIds.count) sel")
+                    .font(.system(size: 11))
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
-                    .foregroundColor(selectedClipIds.isEmpty ? .white.opacity(0.45) : Color(hex: "#FF6B6B"))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(
-                        selectedClipIds.isEmpty ? Color.white.opacity(0.12) : Color(hex: "#EF4444").opacity(0.22),
-                        in: Capsule()
-                    )
+                    .foregroundColor(ThemeColors.fgMutedDark)
+
+                Menu {
+                    Button {
+                        let ids = Array(selectedClipIds)
+                        prismStore.moveClips(ids, toFolder: nil)
+                        engine.showToast("Moved \(ids.count) clip(s) to Unfiled")
+                        selectedClipIds.removeAll()
+                        isMultiSelectMode = false
+                    } label: {
+                        Label("Unfiled (Root)", systemImage: "tray")
+                    }
+
+                    if !prismStore.folders.isEmpty {
+                        Divider()
+                        ForEach(prismStore.flattenedFolderHierarchy()) { node in
+                            Button {
+                                let ids = Array(selectedClipIds)
+                                prismStore.moveClips(ids, toFolder: node.folder.id)
+                                engine.showToast("Moved \(ids.count) clip(s) to \(node.folder.name)")
+                                selectedClipIds.removeAll()
+                                isMultiSelectMode = false
+                            } label: {
+                                let indent = String(repeating: "  ", count: node.depth)
+                                Text("\(indent)\(node.folder.name)")
+                            }
+                        }
+                    }
+                } label: {
+                    Label("Move (\(selectedClipIds.count))", systemImage: "folder.badge.gearshape")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(selectedClipIds.isEmpty ? Color.white.opacity(0.25) : ThemeColors.accentCyan, in: Capsule())
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                .disabled(selectedClipIds.isEmpty)
+
+                Button {
+                    showConfirmBulkDelete = true
+                } label: {
+                    Label("Delete (\(selectedClipIds.count))", systemImage: "trash")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .foregroundColor(selectedClipIds.isEmpty ? .white.opacity(0.45) : Color(hex: "#FF6B6B"))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            selectedClipIds.isEmpty ? Color.white.opacity(0.12) : Color(hex: "#EF4444").opacity(0.22),
+                            in: Capsule()
+                        )
+                }
+                .buttonStyle(.plain)
+                .fixedSize(horizontal: true, vertical: false)
+                .disabled(selectedClipIds.isEmpty)
             }
-            .buttonStyle(.plain)
-            .disabled(selectedClipIds.isEmpty)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
     }
 
@@ -1451,8 +1455,23 @@ public struct PrismSideStudioPane: View {
         }
         .presentationDetents([.medium])
     }
+}
 
-    private var iosVaultTrashSheet: some View {
+public struct PrismVaultTrashSheetIOS: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject public var engine: PrismWebEngineModel
+    @ObservedObject private var prismStore = PrismStore.shared
+
+    @State private var trashFilterTab: String = "all"
+    @State private var trashMultiSelect: Bool = false
+    @State private var selectedTrashKeys: Set<String> = []
+    @State private var confirmEmptyTrash: Bool = false
+
+    public init(engine: PrismWebEngineModel) {
+        self.engine = engine
+    }
+
+    public var body: some View {
         let clips = prismStore.trashedClips
         let folders = prismStore.trashedFolders
         let pins = prismStore.trashedPinnedSites
@@ -1460,7 +1479,7 @@ public struct PrismSideStudioPane: View {
         let showFolders = (trashFilterTab == "all" || trashFilterTab == "folders")
         let showPins = (trashFilterTab == "all" || trashFilterTab == "pins")
 
-        return NavigationStack {
+        NavigationStack {
             VStack(spacing: 0) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
@@ -1603,23 +1622,24 @@ public struct PrismSideStudioPane: View {
             .navigationTitle("Vault Trash")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    HStack(spacing: 12) {
-                        if prismStore.totalTrashedCount > 0 {
-                            Button(trashMultiSelect ? "Done" : "Select") {
-                                trashMultiSelect.toggle()
-                                if !trashMultiSelect { selectedTrashKeys.removeAll() }
-                            }
-                            Button("Empty", role: .destructive) {
-                                confirmEmptyTrash = true
-                            }
-                            .foregroundColor(.red)
+                if prismStore.totalTrashedCount > 0 {
+                    ToolbarItemGroup(placement: .topBarLeading) {
+                        Button(trashMultiSelect ? "Done" : "Select") {
+                            trashMultiSelect.toggle()
+                            if !trashMultiSelect { selectedTrashKeys.removeAll() }
                         }
+                        Button("Empty", role: .destructive) {
+                            confirmEmptyTrash = true
+                        }
+                        .foregroundColor(.red)
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Close") { showTrashSheet = false }
+                    Button("Close") { dismiss() }
                 }
+            }
+            .task {
+                await prismStore.loadRemoteTrash()
             }
             .alert("Empty Trash Permanently?", isPresented: $confirmEmptyTrash) {
                 Button("Empty Trash (\(prismStore.totalTrashedCount))", role: .destructive) {

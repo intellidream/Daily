@@ -935,10 +935,18 @@ public sealed partial class PrismDetailPage : Page
             ReopenClosedTabMenuItem.IsEnabled = _prismService.RecentlyClosedTabs.Count > 0;
         }
 
-        if (VaultTrashBtn != null)
+        int trashCount = _prismService.TrashedClips.Count + _prismService.TrashedFolders.Count + _prismService.TrashedPinnedSites.Count;
+        if (StudioTrashBtn != null)
         {
-            int trashCount = _prismService.TrashedClips.Count + _prismService.TrashedFolders.Count + _prismService.TrashedPinnedSites.Count;
-            VaultTrashBtn.Content = trashCount > 0 ? $"Trash ({trashCount})" : "Trash";
+            ToolTipService.SetToolTip(StudioTrashBtn, trashCount > 0 ? $"Vault Trash ({trashCount})" : "Vault Trash (Recently Deleted)");
+        }
+        if (StudioTrashIcon != null)
+        {
+            StudioTrashIcon.Foreground = new SolidColorBrush(trashCount > 0 ? Color.FromArgb(255, 248, 113, 113) : Colors.White);
+        }
+        if (VaultTrashMenuItem != null)
+        {
+            VaultTrashMenuItem.Text = trashCount > 0 ? $"Vault Trash ({trashCount})" : "Vault Trash";
         }
 
         ApplyVaultFilter();
