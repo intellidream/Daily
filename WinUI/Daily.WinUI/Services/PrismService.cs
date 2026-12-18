@@ -2783,6 +2783,16 @@ public sealed class PrismService : IPrismService
         return OpenNewTab(match.Url, match.Title, isPrivate: false, selectImmediately: true);
     }
 
+    public void ClearRecentlyClosedTabs()
+    {
+        lock (_stateLock)
+        {
+            _recentlyClosedTabs.Clear();
+        }
+        SaveClosedTabsToDisk();
+        NotifyDataChanged();
+    }
+
     private static bool ShouldRecordHistoryUrl(string? rawUrl)
     {
         if (string.IsNullOrWhiteSpace(rawUrl))
@@ -2910,6 +2920,11 @@ public sealed class PrismService : IPrismService
         if (range == PrismHistoryClearRange.AllTime)
         {
             await conn.DeleteAllAsync<LocalPrismHistoryEntry>().ConfigureAwait(false);
+            lock (_stateLock)
+            {
+                _recentlyClosedTabs.Clear();
+            }
+            SaveClosedTabsToDisk();
         }
         else
         {
@@ -2922,6 +2937,11 @@ public sealed class PrismService : IPrismService
             {
                 await conn.DeleteAsync(row).ConfigureAwait(false);
             }
+            lock (_stateLock)
+            {
+                _recentlyClosedTabs.RemoveAll(r => r.ClosedAt.Ticks >= cutoffTicks);
+            }
+            SaveClosedTabsToDisk();
         }
 
         await ReloadLocalStateCoreAsync().ConfigureAwait(false);

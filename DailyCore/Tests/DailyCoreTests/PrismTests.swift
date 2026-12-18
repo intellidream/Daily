@@ -205,8 +205,17 @@ final class PrismTests: XCTestCase {
         if let reopenedId = reopened?.id {
             store.closeTab(reopenedId)
         }
+        XCTAssertFalse(store.recentlyClosedTabs.isEmpty)
         store.clearHistory(.allTime)
         XCTAssertTrue(store.historyEntries.isEmpty)
+        XCTAssertTrue(store.recentlyClosedTabs.isEmpty)
+
+        // Independent clearRecentlyClosedTabs() works even without calling clearHistory()
+        let extraTab = store.openNewTab(url: "https://webkit.org", title: "WebKit")
+        store.closeTab(extraTab.id)
+        XCTAssertFalse(store.recentlyClosedTabs.isEmpty)
+        store.clearRecentlyClosedTabs()
+        XCTAssertTrue(store.recentlyClosedTabs.isEmpty)
     }
 
     @MainActor

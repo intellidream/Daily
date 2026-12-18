@@ -2203,13 +2203,20 @@ public struct PrismMainView: View {
                             engine.showToast("Cleared History (\(range.rawValue))")
                         }
                     }
+                    if !prismStore.recentlyClosedTabs.isEmpty {
+                        Divider()
+                        Button("Clear Recently Closed Tabs", role: .destructive) {
+                            prismStore.clearRecentlyClosedTabs()
+                            engine.showToast("Cleared Recently Closed Tabs")
+                        }
+                    }
                 } label: {
                     Label("Clear...", systemImage: "trash")
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundColor(.red.opacity(0.9))
                 }
                 .menuStyle(.borderlessButton)
-                .disabled(prismStore.historyEntries.isEmpty)
+                .disabled(prismStore.historyEntries.isEmpty && prismStore.recentlyClosedTabs.isEmpty)
 
                 Button("Done") { showHistorySheet = false }
                     .buttonStyle(.borderedProminent)
@@ -2237,10 +2244,20 @@ public struct PrismMainView: View {
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     if !prismStore.recentlyClosedTabs.isEmpty && q.isEmpty {
-                        Text("Recently Closed Tabs (⌘⇧T)")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(ThemeColors.accentCyan)
-                            .padding(.top, 4)
+                        HStack {
+                            Text("Recently Closed Tabs (⌘⇧T)")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(ThemeColors.accentCyan)
+                            Spacer()
+                            Button("Clear") {
+                                prismStore.clearRecentlyClosedTabs()
+                                engine.showToast("Cleared Recently Closed Tabs")
+                            }
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(.red.opacity(0.9))
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.top, 4)
 
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 6) {

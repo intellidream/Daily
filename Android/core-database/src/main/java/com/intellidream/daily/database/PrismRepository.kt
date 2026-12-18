@@ -391,22 +391,37 @@ class PrismRepository(
     }
 
     fun clearHistory(range: PrismHistoryClearRange) {
-        scope.launch(Dispatchers.IO) {
-            val now = System.currentTimeMillis()
-            when (range) {
-                PrismHistoryClearRange.LastHour -> prismDao.deleteHistorySince(now - 3_600_000L)
-                PrismHistoryClearRange.Today -> {
-                    val cal = java.util.Calendar.getInstance().apply {
-                        set(java.util.Calendar.HOUR_OF_DAY, 0)
-                        set(java.util.Calendar.MINUTE, 0)
-                        set(java.util.Calendar.SECOND, 0)
-                        set(java.util.Calendar.MILLISECOND, 0)
-                    }
-                    prismDao.deleteHistorySince(cal.timeInMillis)
+        val now = System.currentTimeMillis()
+        when (range) {
+            PrismHistoryClearRange.LastHour -> {
+                val cutoff = now - 3_600_000L
+                _recentlyClosedTabs.value = _recentlyClosedTabs.value.filterNot { it.closedAtMs >= cutoff }
+                persistClosedTabs()
+                scope.launch(Dispatchers.IO) { prismDao.deleteHistorySince(cutoff) }
+            }
+            PrismHistoryClearRange.Today -> {
+                val cal = java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                    set(java.util.Calendar.MINUTE, 0)
+                    set(java.util.Calendar.SECOND, 0)
+                    set(java.util.Calendar.MILLISECOND, 0)
                 }
-                PrismHistoryClearRange.AllTime -> prismDao.deleteAllHistory()
+                val startOfDay = cal.timeInMillis
+                _recentlyClosedTabs.value = _recentlyClosedTabs.value.filterNot { it.closedAtMs >= startOfDay }
+                persistClosedTabs()
+                scope.launch(Dispatchers.IO) { prismDao.deleteHistorySince(startOfDay) }
+            }
+            PrismHistoryClearRange.AllTime -> {
+                _recentlyClosedTabs.value = emptyList()
+                persistClosedTabs()
+                scope.launch(Dispatchers.IO) { prismDao.deleteAllHistory() }
             }
         }
+    }
+
+    fun clearRecentlyClosedTabs() {
+        _recentlyClosedTabs.value = emptyList()
+        persistClosedTabs()
     }
 
     private suspend fun pruneExpiredHistory() {

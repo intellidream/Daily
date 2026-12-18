@@ -529,13 +529,22 @@ public final class PrismStore: ObservableObject {
         case .lastHour:
             let cutoff = Date().addingTimeInterval(-3600)
             historyEntries.removeAll { $0.lastVisitedAt >= cutoff }
+            recentlyClosedTabs.removeAll { $0.closedAt >= cutoff }
         case .today:
             let startOfDay = Calendar.current.startOfDay(for: Date())
             historyEntries.removeAll { $0.lastVisitedAt >= startOfDay }
+            recentlyClosedTabs.removeAll { $0.closedAt >= startOfDay }
         case .allTime:
             historyEntries.removeAll()
+            recentlyClosedTabs.removeAll()
         }
         saveHistoryLocally()
+        saveClosedTabsLocally()
+    }
+
+    public func clearRecentlyClosedTabs() {
+        recentlyClosedTabs.removeAll()
+        saveClosedTabsLocally()
     }
 
     private func recordClosedTabIfEligible(_ tab: PrismTabState) {

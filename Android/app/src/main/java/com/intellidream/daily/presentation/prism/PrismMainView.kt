@@ -2030,12 +2030,13 @@ fun PrismMainView(
                         Text("Prism History", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
                     Box {
+                        val canClear = historyEntries.isNotEmpty() || recentlyClosedTabs.isNotEmpty()
                         Text(
                             "Clear",
-                            color = if (historyEntries.isEmpty()) Color.White.opacityCompat(0.35f) else Color(0xFFEF4444),
+                            color = if (!canClear) Color.White.opacityCompat(0.35f) else Color(0xFFEF4444),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clickable(enabled = historyEntries.isNotEmpty()) { showClearMenu = true }
+                            modifier = Modifier.clickable(enabled = canClear) { showClearMenu = true }
                         )
                         DropdownMenu(expanded = showClearMenu, onDismissRequest = { showClearMenu = false }) {
                             PrismHistoryClearRange.entries.forEach { range ->
@@ -2045,6 +2046,16 @@ fun PrismMainView(
                                         showClearMenu = false
                                         prismRepository.clearHistory(range)
                                         showToast("Cleared History (${range.label})")
+                                    }
+                                )
+                            }
+                            if (recentlyClosedTabs.isNotEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text("Clear Recently Closed Tabs") },
+                                    onClick = {
+                                        showClearMenu = false
+                                        prismRepository.clearRecentlyClosedTabs()
+                                        showToast("Cleared Recently Closed Tabs")
                                     }
                                 )
                             }
@@ -2077,7 +2088,23 @@ fun PrismMainView(
                 }
 
                 if (recentlyClosedTabs.isNotEmpty() && historySearch.isBlank()) {
-                    Text("Recently Closed Tabs", color = ThemeColors.accentCyan, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Recently Closed Tabs", color = ThemeColors.accentCyan, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Clear",
+                            color = Color(0xFFEF4444),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable {
+                                prismRepository.clearRecentlyClosedTabs()
+                                showToast("Cleared Recently Closed Tabs")
+                            }
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)

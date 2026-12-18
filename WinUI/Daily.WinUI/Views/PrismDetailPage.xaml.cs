@@ -3866,13 +3866,37 @@ public sealed partial class PrismDetailPage : Page
             var closed = _prismService.RecentlyClosedTabs;
             if (closed.Count > 0)
             {
-                closedPanel.Children.Add(new TextBlock
+                var closedHeader = new Grid();
+                closedHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                closedHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                var closedTitle = new TextBlock
                 {
                     Text = "Recently Closed Tabs",
                     FontSize = 11.5,
                     FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                    Foreground = new SolidColorBrush(Color.FromArgb(255, 0, 229, 255))
-                });
+                    Foreground = new SolidColorBrush(Color.FromArgb(255, 0, 229, 255)),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                var clearClosedBtn = new Button
+                {
+                    Content = "Clear",
+                    FontSize = 11,
+                    Padding = new Thickness(8, 2, 8, 2),
+                    CornerRadius = new CornerRadius(10),
+                    Foreground = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68))
+                };
+                clearClosedBtn.Click += (_, _) =>
+                {
+                    _prismService.ClearRecentlyClosedTabs();
+                    RebuildLists();
+                    ShowToast("Cleared Recently Closed Tabs");
+                };
+                Grid.SetColumn(closedTitle, 0);
+                Grid.SetColumn(clearClosedBtn, 1);
+                closedHeader.Children.Add(closedTitle);
+                closedHeader.Children.Add(clearClosedBtn);
+                closedPanel.Children.Add(closedHeader);
                 var closedRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
                 foreach (var c in closed.Take(6))
                 {

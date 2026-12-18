@@ -106,6 +106,7 @@ public interface IPrismService
     Task<PrismVaultToggleResult> ToggleSaveLinkClipAsync(string url, string title, string? previewImageUrl = null, string? folderId = null);
     PrismTabState? ReopenLastClosedTab();
     PrismTabState? ReopenClosedTab(string closedTabId);
+    void ClearRecentlyClosedTabs();
 
     Task LoadRemoteTrashAsync(CancellationToken ct = default);
     Task RestoreClipAsync(string clipId);
