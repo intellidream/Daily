@@ -515,6 +515,45 @@ public sealed class OrbitCommandAck
     public string Message { get; set; } = string.Empty;
 }
 
+public sealed class OrbitCameraShareInvite
+{
+    public string SessionId { get; set; } = string.Empty;
+    public string CameraToken { get; set; } = string.Empty;
+    public string SourceDeviceKey { get; set; } = string.Empty;
+    public string SourceDeviceName { get; set; } = string.Empty;
+    public OrbitDevicePlatform SourcePlatform { get; set; } = OrbitDevicePlatform.Ios;
+    public string Facing { get; set; } = "back";
+    public DateTime ReceivedAtUtc { get; set; } = DateTime.UtcNow;
+}
+
+public sealed class OrbitCameraStreamSession
+{
+    public string SessionId { get; set; } = string.Empty;
+    public string CameraToken { get; set; } = string.Empty;
+    public string DeviceKey { get; set; } = string.Empty;
+    public string DeviceName { get; set; } = string.Empty;
+    public OrbitDevicePlatform Platform { get; set; } = OrbitDevicePlatform.Ios;
+    public string Facing { get; set; } = "back";
+    public double Zoom { get; set; } = 1.0;
+    public bool TorchOn { get; set; }
+    public bool IsRecording { get; set; }
+    public long? RecStartedAtMs { get; set; }
+    public int Fps { get; set; }
+    public bool IsConnected { get; set; }
+    public string StatusText { get; set; } = "Connecting LAN...";
+}
+
+public sealed class OrbitCameraShareControlRequest
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("D").ToLowerInvariant();
+    public string SessionId { get; set; } = string.Empty;
+    public string SourceDeviceKey { get; set; } = string.Empty;
+    public string SourceDeviceName { get; set; } = string.Empty;
+    public string Cmd { get; set; } = string.Empty;
+    public string? Value { get; set; }
+    public long? SyncTsMs { get; set; }
+}
+
 public static class OrbitConstellationEngine
 {
     public static bool ShouldProcessCommand(
@@ -609,5 +648,32 @@ public static class OrbitConstellationEngine
         string input = $"{(userId ?? string.Empty).Trim().ToLowerInvariant()}:orbit-lan-v1";
         byte[] hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(input));
         return Convert.ToHexString(hash).ToLowerInvariant()[..32];
+    }
+
+    public static string CameraFeedSlug(string displayName)
+    {
+        if (string.IsNullOrWhiteSpace(displayName)) return "cam";
+        string decomposed = displayName.Normalize(System.Text.NormalizationForm.FormD);
+        var sb = new System.Text.StringBuilder(24);
+        bool prevDash = false;
+        foreach (char ch in decomposed)
+        {
+            var cat = System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch);
+            if (cat == System.Globalization.UnicodeCategory.NonSpacingMark) continue;
+            char lower = char.ToLowerInvariant(ch);
+            if ((lower >= 'a' && lower <= 'z') || (lower >= '0' && lower <= '9'))
+            {
+                sb.Append(lower);
+                prevDash = false;
+            }
+            else if (sb.Length > 0 && !prevDash)
+            {
+                sb.Append('-');
+                prevDash = true;
+            }
+            if (sb.Length >= 24) break;
+        }
+        string slug = sb.ToString().TrimEnd('-');
+        return string.IsNullOrEmpty(slug) ? "cam" : slug;
     }
 }

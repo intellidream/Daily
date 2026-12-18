@@ -811,6 +811,17 @@ public sealed partial class MainWindow : Window
             }
             catch { }
         };
+        constellation.CameraInviteReceived += invite =>
+        {
+            try
+            {
+                var builder = new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder()
+                    .AddText($"Camera Share · {invite.SourceDeviceName}")
+                    .AddText($"{invite.SourceDeviceName} wants to share camera — open Daily to Accept");
+                Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Show(builder.BuildNotification());
+            }
+            catch { }
+        };
         constellation.ScreenDirectorRequested += module =>
         {
             DispatcherQueue.TryEnqueue(() =>
@@ -856,6 +867,22 @@ public sealed partial class MainWindow : Window
         }
 
         if (ConstellationHandoffPill == null || ConstellationHandoffText == null) return;
+
+        if (constellation.IsMultiCamDirectorPresented && constellation.ActiveIncomingCameras.Count > 0)
+        {
+            OrbitMultiCamWindow.OpenOrFocus();
+        }
+
+        if (constellation.PendingCameraInvite is OrbitCameraShareInvite camInvite)
+        {
+            _pendingHandoffUrl = null;
+            _activeHandoffKey = null;
+            ConstellationHandoffText.Text = $"{camInvite.SourceDeviceName} wants to share camera";
+            if (ConstellationCamAcceptBtn != null) ConstellationCamAcceptBtn.Visibility = Visibility.Visible;
+            ConstellationHandoffPill.Visibility = Visibility.Visible;
+            return;
+        }
+        if (ConstellationCamAcceptBtn != null) ConstellationCamAcceptBtn.Visibility = Visibility.Collapsed;
 
         if (!string.IsNullOrWhiteSpace(constellation.LastAckToast))
         {
@@ -908,8 +935,26 @@ public sealed partial class MainWindow : Window
         ConstellationHandoffPill.Visibility = Visibility.Collapsed;
     }
 
+    private void ConstellationCamAcceptBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var constellation = App.Current?.Services?.GetService<Services.IOrbitConstellationService>();
+        if (constellation?.PendingCameraInvite is OrbitCameraShareInvite invite)
+        {
+            OrbitMultiCamWindow.OpenOrFocus();
+            _ = constellation.AcceptCameraShareAsync(invite);
+        }
+        ConstellationHandoffPill.Visibility = Visibility.Collapsed;
+    }
+
     private void ConstellationHandoffCloseBtn_Click(object sender, RoutedEventArgs e)
     {
+        var constellation = App.Current?.Services?.GetService<Services.IOrbitConstellationService>();
+        if (constellation?.PendingCameraInvite is OrbitCameraShareInvite invite)
+        {
+            _ = constellation.DeclineCameraShareAsync(invite);
+            ConstellationHandoffPill.Visibility = Visibility.Collapsed;
+            return;
+        }
         DismissCurrentHandoffBanner();
     }
 

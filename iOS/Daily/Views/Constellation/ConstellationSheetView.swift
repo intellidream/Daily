@@ -1,6 +1,5 @@
 import SwiftUI
 import UIKit
-import AVFoundation
 import UniformTypeIdentifiers
 import DailyCore
 
@@ -15,6 +14,7 @@ public struct ConstellationSheetView: View {
     @State private var aiPromptText: String = ""
     @State private var shortcutInput: String = ""
     @State private var showLocalCamera: Bool = false
+    @State private var initialCameraShareTargetKey: String? = nil
     @State private var showFileImporter: Bool = false
     @State private var shareFileURL: URL? = nil
     @State private var beamableTab: (url: String, title: String)? = nil
@@ -78,6 +78,9 @@ public struct ConstellationSheetView: View {
                     HStack(spacing: 16) {
                         ScrollView(.vertical, showsIndicators: false) {
                             VStack(alignment: .leading, spacing: 14) {
+                                if let invite = constellation.pendingCameraInvite {
+                                    cameraInviteCard(invite)
+                                }
                                 if let status = constellation.lastAckToast, !status.isEmpty {
                                     inlineStatusBanner(status)
                                 }
@@ -107,6 +110,9 @@ public struct ConstellationSheetView: View {
                 } else {
                     ScrollView(.vertical, showsIndicators: false) {
                         VStack(alignment: .leading, spacing: 14) {
+                            if let invite = constellation.pendingCameraInvite {
+                                cameraInviteCard(invite)
+                            }
                             if let status = constellation.lastAckToast, !status.isEmpty {
                                 inlineStatusBanner(status)
                             }
@@ -133,8 +139,9 @@ public struct ConstellationSheetView: View {
                 Task { await constellation.refreshFleetAndDrops() }
             }
             .fullScreenCover(isPresented: $showLocalCamera) {
-                OrbitRemoteCameraView(request: nil) {
+                OrbitRemoteCameraView(request: nil, initialShareTargetKey: initialCameraShareTargetKey) {
                     showLocalCamera = false
+                    initialCameraShareTargetKey = nil
                 }
             }
             .fileImporter(
@@ -191,6 +198,49 @@ public struct ConstellationSheetView: View {
                 }
             }
         }
+    }
+
+    private func cameraInviteCard(_ invite: OrbitCameraShareInvite) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "video.fill")
+                .font(.system(size: 16, weight: .bold))
+                .foregroundColor(ThemeColors.accentCyan)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(invite.sourceDeviceName) wants to share camera")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(.white)
+                Text("LAN Fast Lane auto-connects with 0 B egress")
+                    .font(.system(size: 11))
+                    .foregroundColor(.white.opacity(0.68))
+            }
+            Spacer()
+            Button("Accept") {
+                triggerSuccessHaptic()
+                Task {
+                    await constellation.acceptCameraShare(invite)
+                    dismiss()
+                }
+            }
+            .font(.system(size: 12, weight: .bold))
+            .foregroundColor(.black)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Color.green, in: Capsule())
+
+            Button {
+                triggerHaptic()
+                Task { await constellation.declineCameraShare(invite) }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(.white.opacity(0.8))
+                    .frame(width: 28, height: 28)
+                    .background(Color.white.opacity(0.12), in: Circle())
+            }
+        }
+        .padding(12)
+        .background(ThemeColors.accentCyan.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(ThemeColors.accentCyan.opacity(0.45), lineWidth: 1))
     }
 
     private func inlineStatusBanner(_ message: String) -> some View {
@@ -362,6 +412,7 @@ public struct ConstellationSheetView: View {
 
                 Button {
                     triggerHaptic()
+                    initialCameraShareTargetKey = nil
                     showLocalCamera = true
                 } label: {
                     Label("Camera", systemImage: "camera.fill")
@@ -514,6 +565,22 @@ public struct ConstellationSheetView: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 8)
                                 .background(ThemeColors.accentBlue.opacity(0.16), in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    if !isWatch {
+                        Button {
+                            triggerHaptic()
+                            initialCameraShareTargetKey = device.deviceKey
+                            showLocalCamera = true
+                        } label: {
+                            Label("Share Cam", systemImage: "video.fill")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundColor(ThemeColors.accentCyan)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                                .background(ThemeColors.accentCyan.opacity(0.16), in: RoundedRectangle(cornerRadius: 10))
                         }
                         .buttonStyle(.plain)
                     }
@@ -1004,295 +1071,6 @@ public struct ConstellationSheetView: View {
         case .locked: return .yellow
         case .background: return .cyan
         case .offline: return .gray
-        }
-    }
-}
-
-// MARK: - Remote Camera Shutter View (M4)
-
-@MainActor
-private final class OrbitCameraController: NSObject, ObservableObject, @unchecked Sendable {
-    @Published var isAuthorized = false
-    @Published var isUsingFront = false
-    @Published var statusLabel = "Ready"
-    @Published var flashPulse = false
-
-    let session = AVCaptureSession()
-    private let output = AVCapturePhotoOutput()
-    private let sessionQueue = DispatchQueue(label: "com.intellidream.daily.orbit.camera")
-    private var captureDelegate: CameraCaptureBridge?
-
-    func configureAndStart() {
-        switch AVCaptureDevice.authorizationStatus(for: .video) {
-        case .authorized:
-            isAuthorized = true
-            setupSession(front: isUsingFront)
-        case .notDetermined:
-            AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
-                Task { @MainActor [weak self] in
-                    self?.isAuthorized = granted
-                    if granted {
-                        self?.setupSession(front: self?.isUsingFront ?? false)
-                    } else {
-                        self?.statusLabel = "Camera permission denied"
-                    }
-                }
-            }
-        default:
-            isAuthorized = false
-            statusLabel = "Enable Camera in Settings"
-        }
-    }
-
-    func flipCamera() {
-        isUsingFront.toggle()
-        guard isAuthorized else { return }
-        setupSession(front: isUsingFront)
-    }
-
-    func snapPhoto() {
-        guard isAuthorized else { return }
-        flashPulse = true
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 140_000_000)
-            self?.flashPulse = false
-        }
-        let bridge = CameraCaptureBridge { [weak self] ok, msg in
-            Task { @MainActor [weak self] in
-                self?.statusLabel = msg
-                if ok {
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    OrbitConstellationService.shared.reportLocalNotice("Photo saved to Library")
-                }
-            }
-        }
-        self.captureDelegate = bridge
-        sessionQueue.async { [output] in
-            let settings = AVCapturePhotoSettings()
-            output.capturePhoto(with: settings, delegate: bridge)
-        }
-    }
-
-    func stop() {
-        sessionQueue.async { [session] in
-            if session.isRunning {
-                session.stopRunning()
-            }
-        }
-    }
-
-    private func setupSession(front: Bool) {
-        let pos: AVCaptureDevice.Position = front ? .front : .back
-        sessionQueue.async { [session, output] in
-            session.beginConfiguration()
-            session.sessionPreset = .photo
-            for input in session.inputs {
-                session.removeInput(input)
-            }
-            if let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: pos),
-               let input = try? AVCaptureDeviceInput(device: device),
-               session.canAddInput(input) {
-                session.addInput(input)
-            }
-            if !session.outputs.contains(output), session.canAddOutput(output) {
-                session.addOutput(output)
-            }
-            session.commitConfiguration()
-            if !session.isRunning {
-                session.startRunning()
-            }
-        }
-    }
-}
-
-private final class CameraCaptureBridge: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Sendable {
-    private let completion: @Sendable (Bool, String) -> Void
-
-    init(completion: @escaping @Sendable (Bool, String) -> Void) {
-        self.completion = completion
-    }
-
-    func photoOutput(
-        _ output: AVCapturePhotoOutput,
-        didFinishProcessingPhoto photo: AVCapturePhoto,
-        error: Error?
-    ) {
-        if let error {
-            completion(false, "Capture error: \(error.localizedDescription)")
-            return
-        }
-        guard let data = photo.fileDataRepresentation(),
-              let image = UIImage(data: data) else {
-            completion(false, "No image data")
-            return
-        }
-        DispatchQueue.main.async {
-            UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
-        }
-        completion(true, "Saved to Photos ✓")
-    }
-}
-
-private struct CameraPreviewLayerView: UIViewRepresentable {
-    let session: AVCaptureSession
-
-    final class PreviewUIView: UIView {
-        override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
-        var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
-    }
-
-    func makeUIView(context: Context) -> PreviewUIView {
-        let v = PreviewUIView()
-        v.previewLayer.session = session
-        v.previewLayer.videoGravity = .resizeAspectFill
-        return v
-    }
-
-    func updateUIView(_ uiView: PreviewUIView, context: Context) {
-        uiView.previewLayer.session = session
-    }
-}
-
-public struct OrbitRemoteCameraView: View {
-    public let request: OrbitCameraShutterRequest?
-    public let onDismiss: () -> Void
-
-    @StateObject private var controller = OrbitCameraController()
-    @State private var countdownRemaining: Int = 0
-    @State private var handledRequestId: String? = nil
-    @State private var countdownTask: Task<Void, Never>? = nil
-
-    public init(request: OrbitCameraShutterRequest?, onDismiss: @escaping () -> Void) {
-        self.request = request
-        self.onDismiss = onDismiss
-    }
-
-    public var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-
-            if controller.isAuthorized {
-                CameraPreviewLayerView(session: controller.session)
-                    .ignoresSafeArea()
-            } else {
-                VStack(spacing: 10) {
-                    Image(systemName: "camera.fill")
-                        .font(.system(size: 38))
-                        .foregroundColor(.white.opacity(0.6))
-                    Text(controller.statusLabel)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.white)
-                }
-            }
-
-            if controller.flashPulse {
-                Color.white.opacity(0.8).ignoresSafeArea()
-            }
-
-            if countdownRemaining > 0 {
-                Text("\(countdownRemaining)")
-                    .font(.system(size: 76, weight: .heavy, design: .rounded))
-                    .foregroundColor(ThemeColors.accentCyan)
-                    .shadow(color: .black.opacity(0.6), radius: 12)
-            }
-
-            VStack {
-                HStack {
-                    Button {
-                        countdownTask?.cancel()
-                        controller.stop()
-                        onDismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundColor(.white)
-                            .frame(width: 38, height: 38)
-                            .background(.ultraThinMaterial, in: Circle())
-                    }
-                    Spacer()
-                    Text(request.map { "Shutter · \($0.sourceDeviceName)" } ?? "Orbit Remote Camera")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(.ultraThinMaterial, in: Capsule())
-                    Spacer()
-                    Button {
-                        controller.flipCamera()
-                    } label: {
-                        Image(systemName: "arrow.triangle.2.circlepath.camera")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundColor(.white)
-                            .frame(width: 38, height: 38)
-                            .background(.ultraThinMaterial, in: Circle())
-                    }
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 12)
-
-                Spacer()
-
-                Text(controller.statusLabel)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 5)
-                    .background(Color.black.opacity(0.55), in: Capsule())
-
-                Button {
-                    controller.snapPhoto()
-                } label: {
-                    ZStack {
-                        Circle()
-                            .stroke(Color.white, lineWidth: 4)
-                            .frame(width: 72, height: 72)
-                        Circle()
-                            .fill(Color.white)
-                            .frame(width: 58, height: 58)
-                    }
-                }
-                .padding(.top, 10)
-                .padding(.bottom, 26)
-            }
-        }
-        .onAppear {
-            controller.configureAndStart()
-            processRequest(request)
-        }
-        .onChange(of: request?.id) { _, _ in
-            processRequest(request)
-        }
-        .onDisappear {
-            countdownTask?.cancel()
-            controller.stop()
-        }
-    }
-
-    private func processRequest(_ req: OrbitCameraShutterRequest?) {
-        guard let req, req.id != handledRequestId else { return }
-        handledRequestId = req.id
-        countdownTask?.cancel()
-        if req.op == "flip" {
-            controller.flipCamera()
-            return
-        }
-        guard req.op == "snap" else { return }
-        countdownTask = Task { @MainActor in
-            if req.delaySec > 0 {
-                for sec in stride(from: req.delaySec, through: 1, by: -1) {
-                    if Task.isCancelled { return }
-                    countdownRemaining = sec
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    try? await Task.sleep(nanoseconds: 1_000_000_000)
-                }
-                countdownRemaining = 0
-            } else {
-                try? await Task.sleep(nanoseconds: 650_000_000)
-            }
-            if !Task.isCancelled {
-                controller.snapPhoto()
-            }
         }
     }
 }

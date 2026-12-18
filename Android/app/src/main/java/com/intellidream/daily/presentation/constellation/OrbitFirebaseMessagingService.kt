@@ -238,6 +238,25 @@ class OrbitFirebaseMessagingService : FirebaseMessagingService() {
                 }
                 OrbitFindRinger.postGuardianAlert(applicationContext, title, body)
             }
+            "camera_share" -> {
+                val sid = data["session_id"] ?: cmdId
+                val token = data["camera_token"] ?: ""
+                val facing = data["facing"] ?: "back"
+                val plat = data["platform"]
+                val title = data["title"] ?: "Camera Share · $sourceName"
+                val body = data["body"] ?: "$sourceName wants to share camera"
+                runCatching {
+                    DailyApp.instance.orbitConstellationService.handleIncomingPushCameraInvite(
+                        sessionId = sid,
+                        cameraToken = token,
+                        sourceDeviceKey = sourceKey,
+                        sourceDeviceName = sourceName,
+                        facing = facing,
+                        platformRaw = plat
+                    )
+                }
+                OrbitFindRinger.postGuardianAlert(applicationContext, title, body)
+            }
             "battery_guardian" -> {
                 val title = data["title"] ?: "Orbit Constellation"
                 val body = data["body"] ?: "Activity from $sourceName"

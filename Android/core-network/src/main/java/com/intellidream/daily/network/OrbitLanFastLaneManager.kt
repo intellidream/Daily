@@ -16,14 +16,20 @@ import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.BufferedReader
+import java.io.DataInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStreamReader
+import java.io.OutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 
 /**
  * Strictly opt-in LAN Fast Lane (_orbit-mesh._tcp.) for Android.
@@ -46,6 +52,15 @@ class OrbitLanFastLaneManager(private val context: Context) {
 
     private val peers = ConcurrentHashMap<String, PeerEndpoint>()
     private val hostedFiles = ConcurrentHashMap<String, HostedFileEntry>()
+    private val activeCameraTokens = ConcurrentHashMap.newKeySet<String>()
+    private data class CameraSubscriber(
+        val id: String,
+        val token: String,
+        val socket: Socket,
+        val out: OutputStream,
+        val isWriting: AtomicBoolean = AtomicBoolean(false)
+    )
+    private val cameraSubscribers = ConcurrentHashMap<String, CameraSubscriber>()
     private val _peerCount = MutableStateFlow(0)
     val peerCount: StateFlow<Int> = _peerCount.asStateFlow()
 
@@ -92,6 +107,9 @@ class OrbitLanFastLaneManager(private val context: Context) {
         isEnabled = false
         peers.clear()
         hostedFiles.clear()
+        activeCameraTokens.clear()
+        cameraSubscribers.values.forEach { sub -> runCatching { sub.socket.close() } }
+        cameraSubscribers.clear()
         _peerCount.value = 0
         runCatching { serverSocket?.close() }
         serverSocket = null
@@ -148,6 +166,107 @@ class OrbitLanFastLaneManager(private val context: Context) {
 
     fun unregisterHostedFile(token: String) {
         hostedFiles.remove(token)
+    }
+
+    fun registerCameraStream(token: String) {
+        activeCameraTokens.add(token)
+    }
+
+    fun unregisterCameraStream(token: String) {
+        activeCameraTokens.remove(token)
+        val iterator = cameraSubscribers.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            if (entry.value.token == token) {
+                runCatching { entry.value.socket.close() }
+                iterator.remove()
+            }
+        }
+    }
+
+    fun pushCameraFrame(token: String, jpegBytes: ByteArray) {
+        if (!isEnabled || !activeCameraTokens.contains(token)) return
+        if (jpegBytes.isEmpty() || jpegBytes.size > 2_000_000) return
+        val len = jpegBytes.size
+        val header = byteArrayOf(
+            ((len ushr 24) and 0xFF).toByte(),
+            ((len ushr 16) and 0xFF).toByte(),
+            ((len ushr 8) and 0xFF).toByte(),
+            (len and 0xFF).toByte()
+        )
+        for ((subId, sub) in cameraSubscribers) {
+            if (sub.token != token) continue
+            if (!sub.isWriting.compareAndSet(false, true)) continue
+            scope.launch {
+                val ok = runCatching {
+                    sub.out.write(header)
+                    sub.out.write(jpegBytes)
+                    sub.out.flush()
+                    true
+                }.getOrDefault(false)
+                if (!ok) {
+                    cameraSubscribers.remove(subId)
+                    runCatching { sub.socket.close() }
+                } else {
+                    sub.isWriting.set(false)
+                }
+            }
+        }
+    }
+
+    fun subscribeCameraStream(
+        cameraToken: String,
+        sourceDeviceKey: String,
+        onFrame: (ByteArray) -> Unit,
+        onConnected: (Boolean) -> Unit
+    ): Job {
+        return scope.launch {
+            val endpoint = peers[sourceDeviceKey]
+            if (!isEnabled || authToken.isEmpty() || endpoint == null) {
+                onConnected(false)
+                return@launch
+            }
+            val sock = Socket()
+            try {
+                sock.tcpNoDelay = true
+                sock.connect(InetSocketAddress(endpoint.host, endpoint.port), 2000)
+                sock.soTimeout = 10_000
+                val reqObj = JSONObject().apply {
+                    put("auth", authToken)
+                    put("event", "cam_subscribe")
+                    put("payload", JSONObject().apply { put("camera_token", cameraToken) })
+                }
+                val out = sock.getOutputStream()
+                out.write((reqObj.toString() + "\n").toByteArray(Charsets.UTF_8))
+                out.flush()
+
+                val input = BufferedInputStream(sock.getInputStream(), 262_144)
+                val headerBytes = ArrayList<Byte>(256)
+                var b = input.read()
+                while (b != -1 && b != '\n'.code) {
+                    headerBytes.add(b.toByte())
+                    if (headerBytes.size > 16_384) throw IllegalStateException("Header too large")
+                    b = input.read()
+                }
+                val hdr = JSONObject(String(headerBytes.toByteArray(), Charsets.UTF_8))
+                if (!hdr.optBoolean("ok", false)) throw IllegalStateException("Stream refused")
+
+                onConnected(true)
+                val dis = DataInputStream(input)
+                while (isActive && isEnabled) {
+                    val frameLen = dis.readInt()
+                    if (frameLen <= 0 || frameLen > 2_000_000) break
+                    val frameBuf = ByteArray(frameLen)
+                    dis.readFully(frameBuf)
+                    onFrame(frameBuf)
+                }
+            } catch (_: Throwable) {
+                // Propagated via onConnected(false) in finally
+            } finally {
+                runCatching { sock.close() }
+                onConnected(false)
+            }
+        }
     }
 
     suspend fun downloadFile(
@@ -226,10 +345,11 @@ class OrbitLanFastLaneManager(private val context: Context) {
     }
 
     private fun handleClient(socket: Socket) {
-        socket.use { sock ->
+        var keepOpenForStream = false
+        try {
             runCatching {
-                sock.soTimeout = 30_000
-                val rawIn = BufferedInputStream(sock.getInputStream(), 65_536)
+                socket.soTimeout = 30_000
+                val rawIn = BufferedInputStream(socket.getInputStream(), 65_536)
                 val lineBuf = ArrayList<Byte>(1024)
                 var b = rawIn.read()
                 while (b != -1 && b != '\n'.code) {
@@ -244,15 +364,39 @@ class OrbitLanFastLaneManager(private val context: Context) {
                 val event = obj.optString("event")
                 val payloadObj = obj.optJSONObject("payload") ?: return
                 if (event == "ping") {
-                    val out = sock.getOutputStream()
+                    val out = socket.getOutputStream()
                     out.write("{\"ok\":true}\n".toByteArray(Charsets.UTF_8))
                     out.flush()
+                    return
+                }
+                if (event == "cam_subscribe") {
+                    val token = payloadObj.optString("camera_token")
+                    val out = BufferedOutputStream(socket.getOutputStream(), 131_072)
+                    if (token.isBlank() || !activeCameraTokens.contains(token)) {
+                        out.write("{\"ok\":false,\"error\":\"not_found\"}\n".toByteArray(Charsets.UTF_8))
+                        out.flush()
+                        return
+                    }
+                    socket.tcpNoDelay = true
+                    socket.soTimeout = 0
+                    out.write("{\"ok\":true,\"codec\":\"mjpeg\"}\n".toByteArray(Charsets.UTF_8))
+                    out.flush()
+                    val subId = UUID.randomUUID().toString()
+                    cameraSubscribers[subId] = CameraSubscriber(subId, token, socket, out)
+                    keepOpenForStream = true
+                    // Block this handler coroutine until remote disconnects or stream unregisters
+                    val sentinel = ByteArray(64)
+                    while (isEnabled && activeCameraTokens.contains(token) && !socket.isClosed) {
+                        val r = runCatching { rawIn.read(sentinel) }.getOrDefault(-1)
+                        if (r < 0) break
+                    }
+                    cameraSubscribers.remove(subId)
                     return
                 }
                 if (event == "file_fetch") {
                     val token = payloadObj.optString("lan_token")
                     val entry = hostedFiles[token]?.takeIf { it.expiresAtMs > System.currentTimeMillis() }
-                    val out = sock.getOutputStream()
+                    val out = socket.getOutputStream()
                     if (entry == null) {
                         out.write("{\"ok\":false,\"error\":\"not_found\"}\n".toByteArray(Charsets.UTF_8))
                         out.flush()
@@ -282,6 +426,10 @@ class OrbitLanFastLaneManager(private val context: Context) {
                     return
                 }
                 onIncomingMessage?.invoke(event, payloadObj.toString())
+            }
+        } finally {
+            if (!keepOpenForStream || !socket.isClosed) {
+                runCatching { socket.close() }
             }
         }
     }

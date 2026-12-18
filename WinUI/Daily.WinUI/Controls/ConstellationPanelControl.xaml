@@ -31,6 +31,9 @@
                     <TextBlock x:Name="MeshStatusText" Text="Connecting to Mesh..." FontSize="11" Opacity="0.7" Foreground="{ThemeResource AppFgColorBrush}"/>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5">
+                    <Button x:Name="MultiCamBtn" Click="MultiCamBtn_Click" Visibility="Collapsed" Background="#FF00E5FF" BorderThickness="0" CornerRadius="12" Padding="8,5" ToolTipService.ToolTip="Open Multi-Cam Director">
+                        <TextBlock Text="Multi-Cam" FontSize="10.5" FontWeight="Bold" Foreground="Black"/>
+                    </Button>
                     <Button x:Name="LanToggleBtn" Click="LanToggleBtn_Click" Background="#14FFFFFF" BorderThickness="0" CornerRadius="12" Padding="8,5" ToolTipService.ToolTip="Toggle opt-in LAN Fast Lane">
                         <TextBlock x:Name="LanToggleLabel" Text="LAN Off" FontSize="10.5" FontWeight="Bold" Foreground="#FFAAAAAA"/>
                     </Button>
@@ -42,6 +45,20 @@
 
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Spacing="10" Padding="0,0,4,0">
+
+            <!-- Inline Feedback Banner -->
+            <Border x:Name="CameraInviteBanner" Visibility="Collapsed" Background="#2400E5FF" BorderBrush="#7700E5FF" BorderThickness="1" CornerRadius="10" Padding="10,7">
+                <Grid ColumnSpacing="6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="CameraInviteText" Grid.Column="0" Text="" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="White"/>
+                    <Button Grid.Column="1" Click="AcceptCamInviteBtn_Click" Content="Accept" Background="#FF34C759" Foreground="Black" FontSize="10.5" FontWeight="Bold" Padding="9,3" CornerRadius="10"/>
+                    <Button Grid.Column="2" Click="DeclineCamInviteBtn_Click" Content="Decline" Background="#22FFFFFF" Foreground="White" FontSize="10.5" Padding="8,3" CornerRadius="10"/>
+                </Grid>
+            </Border>
 
             <!-- Inline Feedback Banner -->
             <Border x:Name="StatusBanner" Visibility="Collapsed" Background="#2434C759" BorderBrush="#5534C759" BorderThickness="1" CornerRadius="10" Padding="10,6">

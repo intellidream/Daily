@@ -1421,6 +1421,14 @@ fun DailyRootScreen(
             )
         }
 
+        val isMultiCamPresented by constellationService.isMultiCamDirectorPresented.collectAsStateWithLifecycle()
+        if (isMultiCamPresented) {
+            com.intellidream.daily.presentation.constellation.OrbitCameraShareViewerDialog(
+                constellationService = constellationService,
+                onDismiss = { }
+            )
+        }
+
         if (showConstellationSheet) {
             com.intellidream.daily.presentation.constellation.ConstellationSheet(
                 constellationService = constellationService,

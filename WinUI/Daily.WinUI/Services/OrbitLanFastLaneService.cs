@@ -176,6 +176,89 @@ public sealed class OrbitLanFastLaneService : IDisposable
         _hostedFiles.TryRemove(token, out _);
     }
 
+    public async Task SubscribeCameraStreamAsync(
+        string cameraToken,
+        string sourceDeviceKey,
+        Action<byte[]> onFrame,
+        Action<bool> onConnected,
+        CancellationToken ct)
+    {
+        if (!_isEnabled || string.IsNullOrEmpty(_authToken))
+        {
+            onConnected(false);
+            return;
+        }
+        if (!_peers.TryGetValue(sourceDeviceKey, out var peer))
+        {
+            onConnected(false);
+            return;
+        }
+
+        try
+        {
+            var envelope = new JObject
+            {
+                ["auth"] = _authToken,
+                ["event"] = "cam_subscribe",
+                ["payload"] = new JObject { ["camera_token"] = cameraToken }
+            };
+            byte[] reqBytes = Encoding.UTF8.GetBytes(envelope.ToString(Newtonsoft.Json.Formatting.None) + "\n");
+
+            using var client = new TcpClient { NoDelay = true };
+            using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            connectCts.CancelAfter(2500);
+            await client.ConnectAsync(peer.Host, peer.Port, connectCts.Token).ConfigureAwait(false);
+            client.ReceiveTimeout = 10_000;
+
+            using var net = client.GetStream();
+            await net.WriteAsync(reqBytes, ct).ConfigureAwait(false);
+            await net.FlushAsync(ct).ConfigureAwait(false);
+
+            var headerBytes = new List<byte>(256);
+            byte[] one = new byte[1];
+            while (true)
+            {
+                int r = await net.ReadAsync(one, ct).ConfigureAwait(false);
+                if (r <= 0) { onConnected(false); return; }
+                if (one[0] == (byte)'\n') break;
+                headerBytes.Add(one[0]);
+                if (headerBytes.Count > 16_384) { onConnected(false); return; }
+            }
+
+            var hdr = JObject.Parse(Encoding.UTF8.GetString(headerBytes.ToArray()));
+            if (hdr["ok"]?.Value<bool>() != true) { onConnected(false); return; }
+
+            onConnected(true);
+            byte[] lenBuf = new byte[4];
+            while (!ct.IsCancellationRequested && _isEnabled)
+            {
+                if (!await ReadExactAsync(net, lenBuf, 4, ct).ConfigureAwait(false)) break;
+                int frameLen = (lenBuf[0] << 24) | (lenBuf[1] << 16) | (lenBuf[2] << 8) | lenBuf[3];
+                if (frameLen <= 0 || frameLen > 2_000_000) break;
+                byte[] frameBuf = new byte[frameLen];
+                if (!await ReadExactAsync(net, frameBuf, frameLen, ct).ConfigureAwait(false)) break;
+                onFrame(frameBuf);
+            }
+        }
+        catch { }
+        finally
+        {
+            onConnected(false);
+        }
+    }
+
+    private static async Task<bool> ReadExactAsync(Stream stream, byte[] buffer, int count, CancellationToken ct)
+    {
+        int offset = 0;
+        while (offset < count)
+        {
+            int read = await stream.ReadAsync(buffer.AsMemory(offset, count - offset), ct).ConfigureAwait(false);
+            if (read <= 0) return false;
+            offset += read;
+        }
+        return true;
+    }
+
     public async Task<bool> DownloadFileAsync(string lanToken, string sourceDeviceKey, string destPath, CancellationToken ct = default)
     {
         if (!_isEnabled || string.IsNullOrEmpty(_authToken)) return false;

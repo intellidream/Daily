@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -90,6 +91,12 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
     private readonly Dictionary<string, string> _hostedFileTokensByDropId = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _downloadingDropIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<OrbitDropItem> _incomingDrops = new();
+    private readonly List<OrbitCameraStreamSession> _activeIncomingCameras = new();
+    private readonly object _cameraLock = new();
+    private readonly ConcurrentDictionary<string, CancellationTokenSource> _incomingCameraCts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, int> _incomingFrameCounts = new(StringComparer.OrdinalIgnoreCase);
+    private Timer? _incomingFpsTimer;
+    private volatile bool _lanAutoEnabledForCameraShare;
 
     private readonly OrbitDeviceCapabilities _localCapabilities = new()
     {
@@ -133,11 +140,26 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
     public bool LanFastLaneEnabled { get; private set; }
     public int LanPeerCount => _lanFastLane.PeerCount;
     public bool IsUploadingFile { get; private set; }
+    public OrbitCameraShareInvite? PendingCameraInvite { get; private set; }
+    public IReadOnlyList<OrbitCameraStreamSession> ActiveIncomingCameras
+    {
+        get
+        {
+            lock (_cameraLock)
+            {
+                return _activeIncomingCameras.ToList();
+            }
+        }
+    }
+    public bool IsMultiCamDirectorPresented { get; private set; }
 
     public event Action? StateChanged;
     public event Action<string>? ScreenDirectorRequested;
     public event Action<string, string?>? PrismBeamRequested;
     public event Action<OrbitDropItem>? DropReceived;
+    public event Action<OrbitCameraShareInvite>? CameraInviteReceived;
+    public event Action<string, byte[]>? IncomingCameraFrameReceived;
+    public event Action<string>? IncomingCameraClosed;
 
     public OrbitConstellationService(
         Supabase.Client supabaseClient,
@@ -314,6 +336,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         _channel = null;
         _broadcast = null;
         _presence = null;
+        CleanupAllCameraShareStateOnStop();
         _lanFastLane.Stop();
         StopBreathingVisual();
         IsConnected = false;
@@ -905,6 +928,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
 
     public async Task SetLanFastLaneEnabledAsync(bool enabled)
     {
+        _lanAutoEnabledForCameraShare = false;
         LanFastLaneEnabled = enabled;
         try { File.WriteAllText(LanPrefPath, enabled ? "true" : "false"); } catch { }
         if (enabled)
@@ -922,6 +946,388 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
             LastAckToast = "LAN Fast Lane off";
         }
         NotifyStateChanged();
+    }
+
+    private async Task EnsureLanFastLaneForCameraShareAsync()
+    {
+        if (LanFastLaneEnabled) return;
+        string? uid = _activeUserId ?? _supabaseClient.Auth.CurrentUser?.Id?.ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(uid)) return;
+        _lanAutoEnabledForCameraShare = true;
+        LanFastLaneEnabled = true;
+        await _lanFastLane.StartAsync(uid, LocalDeviceKey, "windows").ConfigureAwait(false);
+        NotifyStateChanged();
+    }
+
+    private void ReleaseLanFastLaneIfAutoEnabled()
+    {
+        if (!_lanAutoEnabledForCameraShare) return;
+        lock (_cameraLock)
+        {
+            if (_activeIncomingCameras.Count > 0) return;
+        }
+        _lanAutoEnabledForCameraShare = false;
+        _lanFastLane.Stop();
+        LanFastLaneEnabled = LoadLanFastLanePreference();
+        NotifyStateChanged();
+    }
+
+    private void CleanupAllCameraShareStateOnStop()
+    {
+        _incomingFpsTimer?.Dispose();
+        _incomingFpsTimer = null;
+        foreach (var kv in _incomingCameraCts)
+        {
+            try { kv.Value.Cancel(); kv.Value.Dispose(); } catch { }
+        }
+        _incomingCameraCts.Clear();
+        _incomingFrameCounts.Clear();
+        lock (_cameraLock)
+        {
+            _activeIncomingCameras.Clear();
+        }
+        PendingCameraInvite = null;
+        IsMultiCamDirectorPresented = false;
+        if (_lanAutoEnabledForCameraShare)
+        {
+            _lanAutoEnabledForCameraShare = false;
+            LanFastLaneEnabled = LoadLanFastLanePreference();
+        }
+    }
+
+    public async Task AcceptCameraShareAsync(OrbitCameraShareInvite invite)
+    {
+        if (PendingCameraInvite?.SessionId == invite.SessionId)
+        {
+            PendingCameraInvite = null;
+        }
+        await EnsureLanFastLaneForCameraShareAsync().ConfigureAwait(false);
+
+        string? evictedSessionId = null;
+        lock (_cameraLock)
+        {
+            var sameDevice = _activeIncomingCameras.FirstOrDefault(c => string.Equals(c.DeviceKey, invite.SourceDeviceKey, StringComparison.OrdinalIgnoreCase));
+            if (sameDevice != null)
+            {
+                evictedSessionId = sameDevice.SessionId;
+            }
+        }
+        if (evictedSessionId != null)
+        {
+            RemoveIncomingCameraLocalState(evictedSessionId);
+        }
+
+        while (true)
+        {
+            string? oldestId = null;
+            lock (_cameraLock)
+            {
+                if (_activeIncomingCameras.Count >= 3)
+                {
+                    oldestId = _activeIncomingCameras[0].SessionId;
+                }
+            }
+            if (oldestId == null) break;
+            await DisconnectIncomingCameraAsync(oldestId).ConfigureAwait(false);
+        }
+
+        var session = new OrbitCameraStreamSession
+        {
+            SessionId = invite.SessionId,
+            CameraToken = invite.CameraToken,
+            DeviceKey = invite.SourceDeviceKey,
+            DeviceName = invite.SourceDeviceName,
+            Platform = invite.SourcePlatform,
+            Facing = invite.Facing,
+            StatusText = "Discovering LAN peer..."
+        };
+        lock (_cameraLock)
+        {
+            _activeIncomingCameras.Add(session);
+        }
+        IsMultiCamDirectorPresented = true;
+        EnsureIncomingFpsTimer();
+        NotifyStateChanged();
+
+        var acceptCmd = new OrbitRemoteCommand
+        {
+            SourceDeviceKey = LocalDeviceKey,
+            SourceDeviceName = LocalDisplayName,
+            TargetDeviceKey = invite.SourceDeviceKey,
+            Action = "camera_share",
+            Payload = new Dictionary<string, string>
+            {
+                ["op"] = "accept",
+                ["session_id"] = invite.SessionId,
+                ["camera_token"] = invite.CameraToken
+            },
+            TtlMs = 20_000
+        };
+        await SendBroadcastAsync("cmd", acceptCmd).ConfigureAwait(false);
+        StartIncomingCameraConnectionLoop(session);
+    }
+
+    public async Task DeclineCameraShareAsync(OrbitCameraShareInvite invite)
+    {
+        if (PendingCameraInvite?.SessionId == invite.SessionId)
+        {
+            PendingCameraInvite = null;
+            NotifyStateChanged();
+        }
+        var cmd = new OrbitRemoteCommand
+        {
+            SourceDeviceKey = LocalDeviceKey,
+            SourceDeviceName = LocalDisplayName,
+            TargetDeviceKey = invite.SourceDeviceKey,
+            Action = "camera_share",
+            Payload = new Dictionary<string, string>
+            {
+                ["op"] = "decline",
+                ["session_id"] = invite.SessionId
+            },
+            TtlMs = 15_000
+        };
+        await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
+    }
+
+    public async Task DisconnectIncomingCameraAsync(string sessionId)
+    {
+        string? targetKey = null;
+        lock (_cameraLock)
+        {
+            targetKey = _activeIncomingCameras.FirstOrDefault(c => c.SessionId == sessionId)?.DeviceKey;
+        }
+        RemoveIncomingCameraLocalState(sessionId);
+        lock (_cameraLock)
+        {
+            if (_activeIncomingCameras.Count == 0) IsMultiCamDirectorPresented = false;
+        }
+        ReleaseLanFastLaneIfAutoEnabled();
+        NotifyStateChanged();
+
+        if (!string.IsNullOrWhiteSpace(targetKey))
+        {
+            var cmd = new OrbitRemoteCommand
+            {
+                SourceDeviceKey = LocalDeviceKey,
+                SourceDeviceName = LocalDisplayName,
+                TargetDeviceKey = targetKey,
+                Action = "camera_share",
+                Payload = new Dictionary<string, string>
+                {
+                    ["op"] = "stop",
+                    ["session_id"] = sessionId
+                },
+                TtlMs = 15_000
+            };
+            await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
+        }
+    }
+
+    public async Task StopAllIncomingCamerasAsync()
+    {
+        List<OrbitCameraStreamSession> snapshot;
+        lock (_cameraLock)
+        {
+            snapshot = _activeIncomingCameras.ToList();
+        }
+        foreach (var s in snapshot)
+        {
+            RemoveIncomingCameraLocalState(s.SessionId);
+        }
+        IsMultiCamDirectorPresented = false;
+        ReleaseLanFastLaneIfAutoEnabled();
+        NotifyStateChanged();
+
+        foreach (var s in snapshot)
+        {
+            var cmd = new OrbitRemoteCommand
+            {
+                SourceDeviceKey = LocalDeviceKey,
+                SourceDeviceName = LocalDisplayName,
+                TargetDeviceKey = s.DeviceKey,
+                Action = "camera_share",
+                Payload = new Dictionary<string, string>
+                {
+                    ["op"] = "stop",
+                    ["session_id"] = s.SessionId
+                },
+                TtlMs = 15_000
+            };
+            await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
+        }
+    }
+
+    public void RetryIncomingCamera(string sessionId)
+    {
+        OrbitCameraStreamSession? session = null;
+        lock (_cameraLock)
+        {
+            session = _activeIncomingCameras.FirstOrDefault(c => c.SessionId == sessionId);
+            if (session != null)
+            {
+                session.IsConnected = false;
+                session.Fps = 0;
+                session.StatusText = "Reconnecting LAN...";
+            }
+        }
+        if (session == null) return;
+        NotifyStateChanged();
+        StartIncomingCameraConnectionLoop(session);
+    }
+
+    public async Task SendCameraControlAsync(string sessionId, string targetDeviceKey, string cmd, string? value = null, long? syncTsMs = null)
+    {
+        var payload = new Dictionary<string, string>
+        {
+            ["op"] = "control",
+            ["session_id"] = sessionId,
+            ["cmd"] = cmd
+        };
+        if (value != null) payload["value"] = value;
+        if (syncTsMs.HasValue) payload["sync_ts_ms"] = syncTsMs.Value.ToString();
+
+        var remote = new OrbitRemoteCommand
+        {
+            SourceDeviceKey = LocalDeviceKey,
+            SourceDeviceName = LocalDisplayName,
+            TargetDeviceKey = targetDeviceKey,
+            Action = "camera_share",
+            Payload = payload,
+            TtlMs = 15_000
+        };
+        await SendBroadcastAsync("cmd", remote).ConfigureAwait(false);
+    }
+
+    public async Task SendRecordAllCamerasAsync(bool start)
+    {
+        List<OrbitCameraStreamSession> snapshot;
+        lock (_cameraLock)
+        {
+            snapshot = _activeIncomingCameras.ToList();
+        }
+        if (snapshot.Count == 0) return;
+        long syncTs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 250;
+        string cmdName = start ? "rec_start" : "rec_stop";
+        await Task.WhenAll(snapshot.Select(s => SendCameraControlAsync(s.SessionId, s.DeviceKey, cmdName, null, syncTs))).ConfigureAwait(false);
+    }
+
+    private void RemoveIncomingCameraLocalState(string sessionId)
+    {
+        if (_incomingCameraCts.TryRemove(sessionId, out var cts))
+        {
+            try { cts.Cancel(); cts.Dispose(); } catch { }
+        }
+        _incomingFrameCounts.TryRemove(sessionId, out _);
+        lock (_cameraLock)
+        {
+            _activeIncomingCameras.RemoveAll(c => c.SessionId == sessionId);
+            if (_activeIncomingCameras.Count == 0)
+            {
+                _incomingFpsTimer?.Dispose();
+                _incomingFpsTimer = null;
+            }
+        }
+        IncomingCameraClosed?.Invoke(sessionId);
+    }
+
+    private void EnsureIncomingFpsTimer()
+    {
+        if (_incomingFpsTimer != null) return;
+        _incomingFpsTimer = new Timer(_ =>
+        {
+            bool changed = false;
+            lock (_cameraLock)
+            {
+                foreach (var s in _activeIncomingCameras)
+                {
+                    int fps = 0;
+                    if (_incomingFrameCounts.TryGetValue(s.SessionId, out int c))
+                    {
+                        fps = c;
+                        _incomingFrameCounts[s.SessionId] = 0;
+                    }
+                    if (s.Fps != fps)
+                    {
+                        s.Fps = fps;
+                        changed = true;
+                    }
+                }
+            }
+            if (changed) NotifyStateChanged();
+        }, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+    }
+
+    private void StartIncomingCameraConnectionLoop(OrbitCameraStreamSession session)
+    {
+        string sid = session.SessionId;
+        if (_incomingCameraCts.TryRemove(sid, out var oldCts))
+        {
+            try { oldCts.Cancel(); oldCts.Dispose(); } catch { }
+        }
+        var cts = new CancellationTokenSource();
+        _incomingCameraCts[sid] = cts;
+        var ct = cts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var deadline = DateTime.UtcNow.AddSeconds(15);
+                while (!ct.IsCancellationRequested && DateTime.UtcNow < deadline)
+                {
+                    if (_lanFastLane.HasPeer(session.DeviceKey)) break;
+                    await Task.Delay(300, ct).ConfigureAwait(false);
+                }
+                if (ct.IsCancellationRequested) return;
+
+                if (!_lanFastLane.HasPeer(session.DeviceKey))
+                {
+                    lock (_cameraLock)
+                    {
+                        var cur = _activeIncomingCameras.FirstOrDefault(c => c.SessionId == sid);
+                        if (cur != null)
+                        {
+                            cur.IsConnected = false;
+                            cur.StatusText = "LAN peer not found (same Wi-Fi?)";
+                        }
+                    }
+                    NotifyStateChanged();
+                    return;
+                }
+
+                lock (_cameraLock)
+                {
+                    var cur = _activeIncomingCameras.FirstOrDefault(c => c.SessionId == sid);
+                    if (cur != null) cur.StatusText = "Connecting LAN stream...";
+                }
+                NotifyStateChanged();
+
+                await _lanFastLane.SubscribeCameraStreamAsync(
+                    session.CameraToken,
+                    session.DeviceKey,
+                    onFrame: bytes =>
+                    {
+                        _incomingFrameCounts.AddOrUpdate(sid, 1, (_, prev) => prev + 1);
+                        IncomingCameraFrameReceived?.Invoke(sid, bytes);
+                    },
+                    onConnected: connected =>
+                    {
+                        lock (_cameraLock)
+                        {
+                            var cur = _activeIncomingCameras.FirstOrDefault(c => c.SessionId == sid);
+                            if (cur != null)
+                            {
+                                cur.IsConnected = connected;
+                                cur.StatusText = connected ? "Live · LAN" : "Stream disconnected";
+                            }
+                        }
+                        NotifyStateChanged();
+                    },
+                    ct).ConfigureAwait(false);
+            }
+            catch { }
+        }, ct);
     }
 
     public async Task SendSyncedBreathingAsync(bool active, int durationSec = 64, string label = "Orbit Focus Breath")
@@ -1559,11 +1965,97 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                     await SendAckAsync(cmd, true, "Nudged").ConfigureAwait(false);
                     break;
                 }
+
+                case "camera_share":
+                {
+                    HandleCameraShareCommand(cmd);
+                    break;
+                }
             }
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"[OrbitConstellation] HandleBroadcastAsync error: {ex.Message}");
+        }
+    }
+
+    private void HandleCameraShareCommand(OrbitRemoteCommand cmd)
+    {
+        string op = cmd.Payload.TryGetValue("op", out var opVal) ? opVal : string.Empty;
+        string sid = cmd.Payload.TryGetValue("session_id", out var sidVal) ? sidVal : string.Empty;
+        switch (op)
+        {
+            case "invite":
+            {
+                string token = cmd.Payload.TryGetValue("camera_token", out var tokVal) ? tokVal : string.Empty;
+                if (string.IsNullOrWhiteSpace(sid) || string.IsNullOrWhiteSpace(token)) return;
+                if (!_processedCmdSet.Add($"cam_inv_{sid}")) return;
+                string facing = cmd.Payload.TryGetValue("facing", out var fVal) ? fVal : "back";
+                string? platRaw = cmd.Payload.TryGetValue("platform", out var pVal) ? pVal : null;
+                var platform = !string.IsNullOrWhiteSpace(platRaw)
+                    ? OrbitDevicePlatformExtensions.FromWireValue(platRaw)
+                    : (Devices.FirstOrDefault(d => string.Equals(d.DeviceKey, cmd.SourceDeviceKey, StringComparison.OrdinalIgnoreCase))?.Platform ?? OrbitDevicePlatform.Ios);
+                var invite = new OrbitCameraShareInvite
+                {
+                    SessionId = sid,
+                    CameraToken = token,
+                    SourceDeviceKey = cmd.SourceDeviceKey,
+                    SourceDeviceName = cmd.SourceDeviceName,
+                    SourcePlatform = platform,
+                    Facing = facing
+                };
+                PendingCameraInvite = invite;
+                LastAckToast = $"{cmd.SourceDeviceName} wants to share camera";
+                CameraInviteReceived?.Invoke(invite);
+                NotifyStateChanged();
+                break;
+            }
+
+            case "stop":
+            {
+                if (PendingCameraInvite?.SessionId == sid)
+                {
+                    PendingCameraInvite = null;
+                }
+                bool removed = false;
+                lock (_cameraLock)
+                {
+                    removed = _activeIncomingCameras.Any(c => c.SessionId == sid);
+                }
+                if (removed)
+                {
+                    RemoveIncomingCameraLocalState(sid);
+                    lock (_cameraLock)
+                    {
+                        if (_activeIncomingCameras.Count == 0) IsMultiCamDirectorPresented = false;
+                    }
+                    ReleaseLanFastLaneIfAutoEnabled();
+                    LastAckToast = $"{cmd.SourceDeviceName} stopped camera share";
+                }
+                NotifyStateChanged();
+                break;
+            }
+
+            case "status":
+            {
+                lock (_cameraLock)
+                {
+                    var cur = _activeIncomingCameras.FirstOrDefault(c => c.SessionId == sid);
+                    if (cur != null)
+                    {
+                        if (cmd.Payload.TryGetValue("facing", out var f)) cur.Facing = f;
+                        if (cmd.Payload.TryGetValue("zoom", out var z) && double.TryParse(z, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsedZoom)) cur.Zoom = parsedZoom;
+                        if (cmd.Payload.TryGetValue("torch_on", out var t)) cur.TorchOn = t == "true";
+                        if (cmd.Payload.TryGetValue("is_recording", out var r)) cur.IsRecording = r == "true";
+                        if (cur.IsRecording && cmd.Payload.TryGetValue("rec_started_at_ms", out var rts) && long.TryParse(rts, out var parsedRts))
+                            cur.RecStartedAtMs = parsedRts;
+                        else if (!cur.IsRecording)
+                            cur.RecStartedAtMs = null;
+                    }
+                }
+                NotifyStateChanged();
+                break;
+            }
         }
     }
 

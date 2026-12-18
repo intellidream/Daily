@@ -235,7 +235,8 @@ enum class OrbitRemoteAction(val wireValue: String) {
     @SerialName("ai_offload_result") AI_OFFLOAD_RESULT("ai_offload_result"),
     @SerialName("camera_shutter") CAMERA_SHUTTER("camera_shutter"),
     @SerialName("torch_toggle") TORCH_TOGGLE("torch_toggle"),
-    @SerialName("haptic_nudge") HAPTIC_NUDGE("haptic_nudge")
+    @SerialName("haptic_nudge") HAPTIC_NUDGE("haptic_nudge"),
+    @SerialName("camera_share") CAMERA_SHARE("camera_share")
 }
 
 @Serializable
@@ -291,6 +292,54 @@ data class OrbitCameraShutterRequest(
     val op: String = "snap",
     val delaySec: Int = 0,
     val receivedAtMs: Long = System.currentTimeMillis()
+)
+
+data class OrbitCameraShareInvite(
+    val sessionId: String,
+    val cameraToken: String,
+    val sourceDeviceKey: String,
+    val sourceDeviceName: String,
+    val sourcePlatform: OrbitDevicePlatform = OrbitDevicePlatform.ANDROID,
+    val facing: String = "back",
+    val receivedAtMs: Long = System.currentTimeMillis()
+) {
+    val id: String get() = sessionId
+}
+
+data class OrbitCameraStreamSession(
+    val sessionId: String,
+    val cameraToken: String,
+    val deviceKey: String,
+    val deviceName: String,
+    val platform: OrbitDevicePlatform,
+    val facing: String = "back",
+    val zoom: Double = 1.0,
+    val torchOn: Boolean = false,
+    val isRecording: Boolean = false,
+    val recStartedAtMs: Long? = null,
+    val fps: Int = 0,
+    val isConnected: Boolean = false,
+    val statusText: String = "Connecting LAN..."
+) {
+    val id: String get() = sessionId
+}
+
+data class OrbitCameraShareControlRequest(
+    val id: String,
+    val sessionId: String,
+    val sourceDeviceKey: String,
+    val sourceDeviceName: String,
+    val cmd: String,
+    val value: String? = null,
+    val syncTsMs: Long? = null
+)
+
+data class OrbitCameraShareSenderEvent(
+    val id: String,
+    val sessionId: String,
+    val op: String,
+    val peerDeviceKey: String,
+    val peerDeviceName: String
 )
 
 enum class OrbitBatteryGuardianEvent(val wireValue: String) {
@@ -470,5 +519,25 @@ object OrbitConstellationEngine {
     fun sanitizeAiPrompt(raw: String): String {
         val trimmed = raw.trim()
         return if (trimmed.length <= 600) trimmed else trimmed.take(600)
+    }
+
+    fun cameraFeedSlug(displayName: String): String {
+        val normalized = java.text.Normalizer.normalize(displayName, java.text.Normalizer.Form.NFD)
+            .replace("\\p{Mn}+".toRegex(), "")
+            .lowercase()
+        val sb = StringBuilder()
+        var prevDash = false
+        for (ch in normalized) {
+            if (ch in 'a'..'z' || ch in '0'..'9') {
+                sb.append(ch)
+                prevDash = false
+            } else if (sb.isNotEmpty() && !prevDash) {
+                sb.append('-')
+                prevDash = true
+            }
+            if (sb.length >= 24) break
+        }
+        val res = sb.toString().trimEnd('-')
+        return res.ifEmpty { "cam" }
     }
 }

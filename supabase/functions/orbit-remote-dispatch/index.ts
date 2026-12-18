@@ -172,14 +172,14 @@ async function sendApnsPush(
   const url = `https://${host}/3/device/${token}`;
 
   const isFind = action === 'find_ping';
-  const isUrgent = isFind || action === 'haptic_nudge' || action === 'screen_director' || action === 'wake_drop';
-  const expiration = Math.floor(Date.now() / 1000) + (isFind ? 30 : 300);
+  const isUrgent = isFind || action === 'haptic_nudge' || action === 'screen_director' || action === 'wake_drop' || action === 'camera_share';
+  const expiration = Math.floor(Date.now() / 1000) + (isFind ? 30 : action === 'camera_share' ? 60 : 300);
 
   const apsPayload: Record<string, unknown> = {
     alert: { title, body },
-    'interruption-level': isFind ? 'time-sensitive' : 'active'
+    'interruption-level': isFind || action === 'camera_share' ? 'time-sensitive' : 'active'
   };
-  if (isFind || action === 'wake_drop' || (action === 'haptic_nudge' && device.platform === 'watchos')) {
+  if (isFind || action === 'wake_drop' || action === 'camera_share' || (action === 'haptic_nudge' && device.platform === 'watchos')) {
     apsPayload['sound'] = 'default';
   }
   if (isFind) {
@@ -232,7 +232,7 @@ async function sendFcmPush(
   const token = device.push_token?.trim();
   if (!token) return { ok: false, status: 0, shouldPrune: false, error: 'missing_token' };
 
-  const isUrgent = action === 'find_ping' || action === 'haptic_nudge' || action === 'screen_director' || action === 'wake_drop';
+  const isUrgent = action === 'find_ping' || action === 'haptic_nudge' || action === 'screen_director' || action === 'wake_drop' || action === 'camera_share';
   const dataPayload: Record<string, string> = {
     orbit_action: action,
     source_device_key: sourceDeviceKey,
@@ -252,7 +252,7 @@ async function sendFcmPush(
       data: dataPayload,
       android: {
         priority: isUrgent ? 'HIGH' : 'NORMAL',
-        ttl: action === 'find_ping' ? '30s' : '300s'
+        ttl: action === 'find_ping' ? '30s' : action === 'camera_share' ? '60s' : '300s'
       }
     }
   };
@@ -318,7 +318,7 @@ Deno.serve(async (req: Request) => {
 
     const body: DispatchRequest = await req.json().catch(() => ({}));
     const action = (body.action || '').trim();
-    if (!['find_ping', 'battery_guardian', 'wake_drop', 'haptic_nudge', 'screen_director'].includes(action)) {
+    if (!['find_ping', 'battery_guardian', 'wake_drop', 'haptic_nudge', 'screen_director', 'camera_share'].includes(action)) {
       return new Response(JSON.stringify({ error: `Unsupported action: ${action}` }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' }

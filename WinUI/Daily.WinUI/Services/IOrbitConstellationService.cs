@@ -19,11 +19,17 @@ public interface IOrbitConstellationService
     bool LanFastLaneEnabled { get; }
     int LanPeerCount { get; }
     bool IsUploadingFile { get; }
+    OrbitCameraShareInvite? PendingCameraInvite { get; }
+    IReadOnlyList<OrbitCameraStreamSession> ActiveIncomingCameras { get; }
+    bool IsMultiCamDirectorPresented { get; }
 
     event Action? StateChanged;
     event Action<string>? ScreenDirectorRequested;
     event Action<string, string?>? PrismBeamRequested;
     event Action<OrbitDropItem>? DropReceived;
+    event Action<OrbitCameraShareInvite>? CameraInviteReceived;
+    event Action<string, byte[]>? IncomingCameraFrameReceived;
+    event Action<string>? IncomingCameraClosed;
 
     Task StartAsync();
     Task StopAsync();
@@ -50,6 +56,13 @@ public interface IOrbitConstellationService
     Task SendHapticNudgeAsync(string label, string targetDeviceKey);
     Task SendShortcutRunAsync(string name, string targetDeviceKey);
     Task SetLanFastLaneEnabledAsync(bool enabled);
+    Task AcceptCameraShareAsync(OrbitCameraShareInvite invite);
+    Task DeclineCameraShareAsync(OrbitCameraShareInvite invite);
+    Task DisconnectIncomingCameraAsync(string sessionId);
+    Task StopAllIncomingCamerasAsync();
+    void RetryIncomingCamera(string sessionId);
+    Task SendCameraControlAsync(string sessionId, string targetDeviceKey, string cmd, string? value = null, long? syncTsMs = null);
+    Task SendRecordAllCamerasAsync(bool start);
     Task ConsumeDropAsync(OrbitDropItem drop);
     void ClearAckToast();
 }

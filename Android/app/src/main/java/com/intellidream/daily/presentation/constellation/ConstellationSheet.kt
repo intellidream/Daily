@@ -111,6 +111,7 @@ fun ConstellationSheet(
     val lanPeerCount by constellationService.lanPeerCount.collectAsStateWithLifecycle()
     val downloadingDropIds by constellationService.downloadingDropIds.collectAsStateWithLifecycle()
     val isUploadingFile by constellationService.isUploadingFile.collectAsStateWithLifecycle()
+    val pendingCamInvite by constellationService.pendingCameraInvite.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -120,6 +121,7 @@ fun ConstellationSheet(
     var quickDropText by remember { mutableStateOf("") }
     var aiPromptText by remember { mutableStateOf("") }
     var showLocalCamera by remember { mutableStateOf(false) }
+    var initialCameraShareTargetKey by remember { mutableStateOf<String?>(null) }
     val selectedTarget = remember(devices, selectedTargetKey) {
         devices.firstOrNull { it.deviceKey == selectedTargetKey && !it.isLocalDevice }
     }
@@ -250,6 +252,63 @@ fun ConstellationSheet(
                 }
             }
 
+            if (pendingCamInvite != null) {
+                val inv = pendingCamInvite!!
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(ThemeColors.accentCyan.copy(alpha = 0.14f))
+                        .border(1.dp, ThemeColors.accentCyan.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${inv.sourceDeviceName} wants to share camera",
+                            color = Color.White,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "LAN Fast Lane auto-connects (0 B egress)",
+                            color = Color.White.copy(alpha = 0.7f),
+                            fontSize = 11.sp
+                        )
+                    }
+                    Text(
+                        text = "Accept",
+                        color = Color.Black,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color(0xFF34C759))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                scope.launch {
+                                    constellationService.acceptCameraShare(inv)
+                                    onDismiss()
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                    Text(
+                        text = "Decline",
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 11.5.sp,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .clickable {
+                                scope.launch { constellationService.declineCameraShare(inv) }
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
             // Global Continuity Bar
             Row(
                 modifier = Modifier
@@ -338,6 +397,7 @@ fun ConstellationSheet(
                     highlighted = false
                 ) {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    initialCameraShareTargetKey = null
                     showLocalCamera = true
                 }
             }
@@ -424,6 +484,11 @@ fun ConstellationSheet(
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 scope.launch { constellationService.sendCameraShutter(op, delaySec, key) }
                             },
+                            onShareCamera = { key ->
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                initialCameraShareTargetKey = key
+                                showLocalCamera = true
+                            },
                             onNudge = { key ->
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 scope.launch { constellationService.sendHapticNudge(targetDeviceKey = key) }
@@ -495,6 +560,11 @@ fun ConstellationSheet(
                         onShutter = { key, op, delaySec ->
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             scope.launch { constellationService.sendCameraShutter(op, delaySec, key) }
+                        },
+                        onShareCamera = { key ->
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            initialCameraShareTargetKey = key
+                            showLocalCamera = true
                         },
                         onNudge = { key ->
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -610,7 +680,11 @@ fun ConstellationSheet(
         OrbitRemoteCameraDialog(
             request = null,
             constellationService = constellationService,
-            onDismiss = { showLocalCamera = false }
+            initialShareTargetKey = initialCameraShareTargetKey,
+            onDismiss = {
+                showLocalCamera = false
+                initialCameraShareTargetKey = null
+            }
         )
     }
 }
@@ -777,6 +851,7 @@ private fun TargetDeckSection(
     onSlide: (String, String) -> Unit,
     onLock: (String) -> Unit,
     onShutter: (String, String, Int) -> Unit,
+    onShareCamera: (String) -> Unit,
     onNudge: (String) -> Unit,
     onTorch: (String) -> Unit,
     onShortcut: (String, String) -> Unit,
@@ -836,6 +911,17 @@ private fun TargetDeckSection(
                             .padding(horizontal = 12.dp, vertical = 7.dp)
                     ) {
                         Text("Nudge", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = ThemeColors.accentBlue)
+                    }
+                }
+                if (!isWatch) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(ThemeColors.accentCyan.copy(alpha = 0.18f))
+                            .clickable { onShareCamera(target.deviceKey) }
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Text("Share Cam", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = ThemeColors.accentCyan)
                     }
                 }
                 if (!isWatch && target.capabilities.canLoreenVeil) {

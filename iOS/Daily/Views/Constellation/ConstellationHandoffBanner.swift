@@ -44,6 +44,48 @@ public struct ConstellationHandoffBanner: View {
                 )
                 .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
                 .transition(.move(edge: .top).combined(with: .opacity))
+            } else if let camInvite = constellation.pendingCameraInvite {
+                HStack(spacing: 8) {
+                    Image(systemName: "video.fill")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(ThemeColors.accentCyan)
+                    Text("\(camInvite.sourceDeviceName) wants to share camera")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                    Button("Accept") {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        Task { await constellation.acceptCameraShare(camInvite) }
+                    }
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Color.green, in: Capsule())
+
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        Task { await constellation.declineCameraShare(camInvite) }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(.white.opacity(0.88))
+                            .frame(width: 30, height: 30)
+                            .background(Color.white.opacity(0.14), in: Circle())
+                    }
+                }
+                .padding(.leading, 14)
+                .padding(.trailing, 8)
+                .padding(.vertical, 6)
+                .frame(minHeight: 44)
+                .background(
+                    Capsule()
+                        .fill(Color.black.opacity(0.86))
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .overlay(Capsule().strokeBorder(ThemeColors.accentCyan.opacity(0.72), lineWidth: 1.5))
+                )
+                .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
+                .transition(.move(edge: .top).combined(with: .opacity))
             } else if let toast = constellation.lastAckToast {
                 HStack(spacing: 6) {
                     Image(systemName: "dot.radiowaves.left.and.right")

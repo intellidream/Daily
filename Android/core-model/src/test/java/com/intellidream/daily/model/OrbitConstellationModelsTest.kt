@@ -273,4 +273,34 @@ class OrbitConstellationModelsTest {
         val sanitized = OrbitConstellationEngine.sanitizeAiPrompt("  " + "a".repeat(700) + "  ")
         assertEquals(600, sanitized.length)
     }
+
+    @Test
+    fun cameraShareWireContractsAndSlug() {
+        assertEquals("camera_share", OrbitRemoteAction.CAMERA_SHARE.wireValue)
+
+        val cmd = OrbitRemoteCommand(
+            cmdId = "cam-cmd-1",
+            sourceDeviceKey = "android-trapper",
+            sourceDeviceName = "Trapper",
+            targetDeviceKey = "macos-hawkeye",
+            action = OrbitRemoteAction.CAMERA_SHARE,
+            payload = mapOf(
+                "op" to "invite",
+                "session_id" to "sess-1",
+                "camera_token" to "tok123",
+                "facing" to "back"
+            ),
+            issuedAtMs = 1_765_700_000_000L,
+            ttlMs = 45_000L
+        )
+        val raw = json.encodeToString(cmd)
+        assertTrue(raw.contains("\"action\":\"camera_share\""))
+        val decoded = json.decodeFromString<OrbitRemoteCommand>(raw)
+        assertEquals(OrbitRemoteAction.CAMERA_SHARE, decoded.action)
+        assertEquals("sess-1", decoded.payload["session_id"])
+
+        assertEquals("schmitz", OrbitConstellationEngine.cameraFeedSlug("Schmitz"))
+        assertEquals("galaxy-z-fold-8", OrbitConstellationEngine.cameraFeedSlug("Galaxy Z Fold 8!"))
+        assertEquals("cam", OrbitConstellationEngine.cameraFeedSlug(" --- "))
+    }
 }

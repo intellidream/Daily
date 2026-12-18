@@ -76,6 +76,49 @@ public final class OrbitLanFastLaneService: ObservableObject {
         #endif
     }
 
+    public func registerCameraStream(token: String) {
+        #if canImport(Network)
+        transport.registerCameraStream(token: token)
+        #endif
+    }
+
+    public func unregisterCameraStream(token: String) {
+        #if canImport(Network)
+        transport.unregisterCameraStream(token: token)
+        #endif
+    }
+
+    public func pushCameraFrame(token: String, jpegData: Data) {
+        guard isEnabled, !jpegData.isEmpty, jpegData.count <= 2_000_000 else { return }
+        #if canImport(Network)
+        transport.pushCameraFrame(token: token, jpegData: jpegData)
+        #endif
+    }
+
+    public func subscribeCameraStream(
+        cameraToken: String,
+        fromDeviceKey: String,
+        onFrame: @escaping @Sendable (Data) -> Void,
+        onStateChanged: @escaping @Sendable (Bool) -> Void
+    ) -> UUID {
+        #if canImport(Network)
+        return transport.subscribeCameraStream(
+            cameraToken: cameraToken,
+            fromDeviceKey: fromDeviceKey,
+            onFrame: onFrame,
+            onStateChanged: onStateChanged
+        )
+        #else
+        return UUID()
+        #endif
+    }
+
+    public func unsubscribeCameraStream(id: UUID) {
+        #if canImport(Network)
+        transport.unsubscribeCameraStream(id: id)
+        #endif
+    }
+
     public func downloadFile(
         lanToken: String,
         fromDeviceKey: String,
@@ -141,6 +184,33 @@ private final class LanMeshTransport: @unchecked Sendable {
         let expiresAt: Date
     }
 
+    private final class CameraSubscriber: @unchecked Sendable {
+        let id = UUID()
+        let token: String
+        let conn: NWConnection
+        var isWriting = false
+
+        init(token: String, conn: NWConnection) {
+            self.token = token
+            self.conn = conn
+        }
+    }
+
+    private final class CameraStreamClient: @unchecked Sendable {
+        let id: UUID
+        let conn: NWConnection
+        var cancelled = false
+        let onFrame: @Sendable (Data) -> Void
+        let onStateChanged: @Sendable (Bool) -> Void
+
+        init(id: UUID, conn: NWConnection, onFrame: @escaping @Sendable (Data) -> Void, onStateChanged: @escaping @Sendable (Bool) -> Void) {
+            self.id = id
+            self.conn = conn
+            self.onFrame = onFrame
+            self.onStateChanged = onStateChanged
+        }
+    }
+
     private var listener: NWListener?
     private var browser: NWBrowser?
     private var authToken: String = ""
@@ -148,6 +218,9 @@ private final class LanMeshTransport: @unchecked Sendable {
     private var localDeviceKey: String = ""
     private var discoveredPeers: [String: NWEndpoint] = [:]
     private var hostedFiles: [String: HostedFileEntry] = [:]
+    private var activeCameraTokens: Set<String> = []
+    private var cameraSubscribers: [UUID: CameraSubscriber] = [:]
+    private var activeStreamClients: [UUID: CameraStreamClient] = [:]
 
     var onPeersChanged: (@Sendable (Set<String>) -> Void)?
     var onMessage: (@Sendable (_ event: String, _ payloadData: Data) -> Void)?
@@ -193,6 +266,190 @@ private final class LanMeshTransport: @unchecked Sendable {
             if let removed = self?.hostedFiles.removeValue(forKey: token) {
                 Self.cleanupStagedFileIfNeeded(removed.url)
             }
+        }
+    }
+
+    func registerCameraStream(token: String) {
+        queue.async { [weak self] in
+            self?.activeCameraTokens.insert(token)
+        }
+    }
+
+    func unregisterCameraStream(token: String) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.activeCameraTokens.remove(token)
+            let matchingIds = self.cameraSubscribers.filter { $0.value.token == token }.map(\.key)
+            for id in matchingIds {
+                if let sub = self.cameraSubscribers.removeValue(forKey: id) {
+                    sub.conn.cancel()
+                }
+            }
+        }
+    }
+
+    func pushCameraFrame(token: String, jpegData: Data) {
+        var build = Data(capacity: 4 + jpegData.count)
+        var lenBE = UInt32(jpegData.count).bigEndian
+        withUnsafeBytes(of: &lenBE) { build.append(contentsOf: $0) }
+        build.append(jpegData)
+        let packet = build
+
+        queue.async { [weak self] in
+            guard let self, self.activeCameraTokens.contains(token) else { return }
+            for (subId, sub) in self.cameraSubscribers where sub.token == token {
+                if sub.isWriting { continue } // Zero-lag frame drop on slow links
+                sub.isWriting = true
+                sub.conn.send(content: packet, completion: .contentProcessed { [weak self] err in
+                    self?.queue.async { [weak self] in
+                        guard let self else { return }
+                        if err != nil {
+                            if let removed = self.cameraSubscribers.removeValue(forKey: subId) {
+                                removed.conn.cancel()
+                            }
+                        } else if let current = self.cameraSubscribers[subId] {
+                            current.isWriting = false
+                        }
+                    }
+                })
+            }
+        }
+    }
+
+    func subscribeCameraStream(
+        cameraToken: String,
+        fromDeviceKey: String,
+        onFrame: @escaping @Sendable (Data) -> Void,
+        onStateChanged: @escaping @Sendable (Bool) -> Void
+    ) -> UUID {
+        let clientId = UUID()
+        queue.async { [weak self] in
+            guard let self,
+                  let endpoint = self.discoveredPeers[fromDeviceKey],
+                  !self.authToken.isEmpty,
+                  let reqData = try? JSONSerialization.data(withJSONObject: [
+                      "auth": self.authToken,
+                      "event": "cam_subscribe",
+                      "payload": ["camera_token": cameraToken]
+                  ]),
+                  var reqText = String(data: reqData, encoding: .utf8) else {
+                onStateChanged(false)
+                return
+            }
+            reqText += "\n"
+            guard let frameData = reqText.data(using: .utf8) else {
+                onStateChanged(false)
+                return
+            }
+
+            let params = NWParameters.tcp
+            if let tcp = params.defaultProtocolStack.transportProtocol as? NWProtocolTCP.Options {
+                tcp.noDelay = true
+            }
+            let conn = NWConnection(to: endpoint, using: params)
+            let client = CameraStreamClient(id: clientId, conn: conn, onFrame: onFrame, onStateChanged: onStateChanged)
+            self.activeStreamClients[clientId] = client
+
+            conn.stateUpdateHandler = { [weak self] state in
+                guard let self else { return }
+                switch state {
+                case .ready:
+                    conn.send(content: frameData, completion: .contentProcessed { [weak self] err in
+                        guard let self else { return }
+                        if err != nil || client.cancelled {
+                            self.finishStreamClient(clientId, notifyDisconnected: true)
+                            return
+                        }
+                        self.readCameraStreamHandshake(client: client, buffer: Data())
+                    })
+                case .failed, .cancelled:
+                    self.finishStreamClient(clientId, notifyDisconnected: true)
+                default:
+                    break
+                }
+            }
+            conn.start(queue: self.queue)
+        }
+        return clientId
+    }
+
+    func unsubscribeCameraStream(id: UUID) {
+        queue.async { [weak self] in
+            self?.finishStreamClient(id, notifyDisconnected: false)
+        }
+    }
+
+    private func finishStreamClient(_ id: UUID, notifyDisconnected: Bool) {
+        guard let client = activeStreamClients.removeValue(forKey: id) else { return }
+        client.cancelled = true
+        client.conn.cancel()
+        if notifyDisconnected {
+            client.onStateChanged(false)
+        }
+    }
+
+    private func readCameraStreamHandshake(client: CameraStreamClient, buffer: Data) {
+        guard !client.cancelled else { return }
+        client.conn.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { [weak self] data, _, isComplete, error in
+            guard let self, !client.cancelled else { return }
+            if error != nil {
+                self.finishStreamClient(client.id, notifyDisconnected: true)
+                return
+            }
+            var acc = buffer
+            if let data, !data.isEmpty { acc.append(data) }
+            if let nl = acc.firstIndex(of: 0x0A) {
+                let headerData = Data(acc[..<nl])
+                let remainder = Data(acc[acc.index(after: nl)...])
+                guard let obj = try? JSONSerialization.jsonObject(with: headerData) as? [String: Any],
+                      (obj["ok"] as? Bool) == true else {
+                    self.finishStreamClient(client.id, notifyDisconnected: true)
+                    return
+                }
+                client.onStateChanged(true)
+                self.readCameraFrames(client: client, buffer: remainder)
+                return
+            }
+            if isComplete || acc.count > 16_384 {
+                self.finishStreamClient(client.id, notifyDisconnected: true)
+                return
+            }
+            self.readCameraStreamHandshake(client: client, buffer: acc)
+        }
+    }
+
+    private func readCameraFrames(client: CameraStreamClient, buffer: Data) {
+        guard !client.cancelled else { return }
+        var acc = buffer
+        while acc.count >= 4 {
+            let b0 = Int(acc[acc.startIndex])
+            let b1 = Int(acc[acc.index(acc.startIndex, offsetBy: 1)])
+            let b2 = Int(acc[acc.index(acc.startIndex, offsetBy: 2)])
+            let b3 = Int(acc[acc.index(acc.startIndex, offsetBy: 3)])
+            let frameLen = (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+            if frameLen <= 0 || frameLen > 2_000_000 {
+                finishStreamClient(client.id, notifyDisconnected: true)
+                return
+            }
+            guard acc.count >= 4 + frameLen else { break }
+            let startIdx = acc.index(acc.startIndex, offsetBy: 4)
+            let endIdx = acc.index(startIdx, offsetBy: frameLen)
+            let frameData = Data(acc[startIdx..<endIdx])
+            acc.removeSubrange(acc.startIndex..<endIdx)
+            client.onFrame(frameData)
+        }
+        let pendingBuffer = acc.isEmpty ? Data() : acc
+        client.conn.receive(minimumIncompleteLength: 1, maximumLength: 262_144) { [weak self] data, _, isComplete, error in
+            guard let self, !client.cancelled else { return }
+            var nextBuf = pendingBuffer
+            if let data, !data.isEmpty {
+                nextBuf.append(data)
+            }
+            if error != nil || (isComplete && nextBuf.count < 4) {
+                self.finishStreamClient(client.id, notifyDisconnected: true)
+                return
+            }
+            self.readCameraFrames(client: client, buffer: nextBuf)
         }
     }
 
@@ -392,6 +649,16 @@ private final class LanMeshTransport: @unchecked Sendable {
             Self.cleanupStagedFileIfNeeded(entry.url)
         }
         hostedFiles.removeAll()
+        activeCameraTokens.removeAll()
+        for (_, sub) in cameraSubscribers {
+            sub.conn.cancel()
+        }
+        cameraSubscribers.removeAll()
+        for (_, client) in activeStreamClients {
+            client.cancelled = true
+            client.conn.cancel()
+        }
+        activeStreamClients.removeAll()
         onPeersChanged?([])
     }
 
@@ -503,9 +770,45 @@ private final class LanMeshTransport: @unchecked Sendable {
             streamHostedFile(token: token, over: conn)
             return
         }
+        if event == "cam_subscribe", let conn = replyConn {
+            let payloadMap = payloadObj as? [String: Any]
+            let token = (payloadMap?["camera_token"] as? String) ?? ""
+            attachCameraSubscriber(token: token, over: conn)
+            return
+        }
         replyConn?.cancel()
         guard let payloadData = try? JSONSerialization.data(withJSONObject: payloadObj) else { return }
         onMessage?(event, payloadData)
+    }
+
+    private func attachCameraSubscriber(token: String, over conn: NWConnection) {
+        guard !token.isEmpty, activeCameraTokens.contains(token) else {
+            let errData = "{\"ok\":false,\"error\":\"not_found\"}\n".data(using: .utf8) ?? Data()
+            conn.send(content: errData, completion: .contentProcessed { _ in conn.cancel() })
+            return
+        }
+        let okData = "{\"ok\":true,\"codec\":\"mjpeg\"}\n".data(using: .utf8) ?? Data()
+        let sub = CameraSubscriber(token: token, conn: conn)
+        conn.stateUpdateHandler = { [weak self] state in
+            if case .failed = state {
+                self?.queue.async { [weak self] in
+                    self?.cameraSubscribers.removeValue(forKey: sub.id)
+                }
+            } else if case .cancelled = state {
+                self?.queue.async { [weak self] in
+                    self?.cameraSubscribers.removeValue(forKey: sub.id)
+                }
+            }
+        }
+        conn.send(content: okData, completion: .contentProcessed { [weak self] err in
+            self?.queue.async { [weak self] in
+                guard let self, err == nil, self.activeCameraTokens.contains(token) else {
+                    conn.cancel()
+                    return
+                }
+                self.cameraSubscribers[sub.id] = sub
+            }
+        })
     }
 
     private func streamHostedFile(token: String, over conn: NWConnection) {

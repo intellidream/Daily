@@ -30,6 +30,16 @@ public final class OrbitConstellationService: ObservableObject {
     @Published public private(set) var downloadingDropIds: Set<UUID> = []
     @Published public private(set) var uploadingFileProgress: Double? = nil
 
+    // MARK: - Live Camera Share / Multi-Cam Director State
+    @Published public private(set) var pendingCameraInvite: OrbitCameraShareInvite?
+    @Published public private(set) var activeIncomingCameras: [OrbitCameraStreamSession] = []
+    @Published public var isMultiCamDirectorPresented: Bool = false
+    @Published public private(set) var activeOutgoingCameraSessionId: String?
+    @Published public private(set) var outgoingCameraTargetKey: String?
+    @Published public private(set) var outgoingCameraViewers: Set<String> = []
+    @Published public private(set) var incomingCameraControl: OrbitCameraShareControlRequest?
+    @Published public private(set) var latestCameraSenderEvent: OrbitCameraShareSenderEvent?
+
     public var onVolumeCommand: ((_ level: Int?, _ delta: Int?, _ muted: String?) -> (ok: Bool, message: String))?
     public var onReadVolumeState: (@MainActor () -> (pct: Int?, muted: Bool?))?
     public var onMediaCommand: ((_ op: String) -> (ok: Bool, message: String))?
@@ -41,6 +51,11 @@ public final class OrbitConstellationService: ObservableObject {
     public var onTorchCommand: ((_ mode: String) -> (ok: Bool, on: Bool, message: String))?
     public var onReadTorchState: (@MainActor () -> Bool?)?
     public var onHapticNudgeCommand: ((_ sourceDeviceName: String, _ label: String) -> Void)?
+    public var onIncomingCameraFrame: (@Sendable (_ sessionId: String, _ jpegData: Data) -> Void)? {
+        get { cameraFrameSink.get() }
+        set { cameraFrameSink.set(newValue) }
+    }
+    public var onCameraSessionRemoved: ((_ sessionId: String) -> Void)?
 
     // MARK: - Local Device Identity
 
@@ -85,6 +100,13 @@ public final class OrbitConstellationService: ObservableObject {
     private var notifiedDropSet: Set<String> = []
     private let maxNotifiedDropHistory = 200
     private var localHostedFileTokensByDropId: [UUID: String] = [:]
+    private var lanAutoEnabledForCameraShare: Bool = false
+    private var outgoingCameraToken: String?
+    private var incomingCameraTasks: [String: Task<Void, Never>] = [:]
+    private var incomingCameraClientIds: [String: UUID] = [:]
+    private var incomingCameraFpsTimer: Task<Void, Never>?
+    private let cameraFrameCounters = CameraFrameCounterBox()
+    private let cameraFrameSink = CameraFrameSinkBox()
 
     private static let isoFormatter = ISO8601DateFormatter()
 
@@ -296,6 +318,7 @@ public final class OrbitConstellationService: ObservableObject {
             await SupabaseService.shared.client.removeChannel(dropsCh)
             dropsRealtimeChannel = nil
         }
+        cleanupAllCameraShareStateOnStop()
         lanFastLane.stop()
         isConnected = false
     }
@@ -1023,6 +1046,7 @@ public final class OrbitConstellationService: ObservableObject {
     }
 
     public func setLanFastLaneEnabled(_ enabled: Bool) async {
+        lanAutoEnabledForCameraShare = false
         lanFastLaneEnabled = enabled
         GroupDefaults.shared.userDefaults.set(enabled, forKey: lanFastLaneDefaultsKey)
         if enabled {
@@ -1033,6 +1057,435 @@ public final class OrbitConstellationService: ObservableObject {
         } else {
             lanFastLane.stop()
             reportLocalNotice("LAN Fast Lane off")
+        }
+    }
+
+    // MARK: - Live Camera Share / Multi-Cam Director
+
+    private func ensureLanFastLaneForCameraShare() async {
+        if lanFastLane.isEnabled { return }
+        guard let userId = await effectiveUserIdAsync() else { return }
+        lanAutoEnabledForCameraShare = true
+        lanFastLaneEnabled = true
+        lanFastLane.start(userId: userId, localDeviceKey: localDeviceKey, platform: localPlatform.rawValue)
+    }
+
+    private func releaseLanFastLaneIfAutoEnabled() {
+        guard lanAutoEnabledForCameraShare,
+              activeOutgoingCameraSessionId == nil,
+              activeIncomingCameras.isEmpty else {
+            return
+        }
+        lanAutoEnabledForCameraShare = false
+        lanFastLane.stop()
+        lanFastLaneEnabled = GroupDefaults.shared.userDefaults.bool(forKey: lanFastLaneDefaultsKey)
+    }
+
+    private func cleanupAllCameraShareStateOnStop() {
+        incomingCameraFpsTimer?.cancel()
+        incomingCameraFpsTimer = nil
+        for (_, task) in incomingCameraTasks { task.cancel() }
+        incomingCameraTasks.removeAll()
+        for (_, cid) in incomingCameraClientIds { lanFastLane.unsubscribeCameraStream(id: cid) }
+        incomingCameraClientIds.removeAll()
+        cameraFrameCounters.resetAll()
+        if let tok = outgoingCameraToken {
+            lanFastLane.unregisterCameraStream(token: tok)
+        }
+        outgoingCameraToken = nil
+        activeOutgoingCameraSessionId = nil
+        outgoingCameraTargetKey = nil
+        outgoingCameraViewers.removeAll()
+        activeIncomingCameras.removeAll()
+        pendingCameraInvite = nil
+        isMultiCamDirectorPresented = false
+        if lanAutoEnabledForCameraShare {
+            lanAutoEnabledForCameraShare = false
+            lanFastLaneEnabled = GroupDefaults.shared.userDefaults.bool(forKey: lanFastLaneDefaultsKey)
+        }
+    }
+
+    private var maxIncomingCameraSlots: Int {
+        switch localPlatform {
+        case .macos, .windows: return 3
+        case .ios, .android: return localFormFactor == .foldable ? 2 : 1
+        case .watchos, .wearos: return 0
+        }
+    }
+
+    @discardableResult
+    public func startCameraShare(targetDeviceKey: String, facing: String = "back") async -> (sessionId: String, cameraToken: String)? {
+        guard localPlatform == .ios || localPlatform == .android else { return nil }
+        await ensureLanFastLaneForCameraShare()
+        if let oldTok = outgoingCameraToken {
+            lanFastLane.unregisterCameraStream(token: oldTok)
+        }
+        let sessionId = UUID().uuidString.lowercased()
+        let cameraToken = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        outgoingCameraToken = cameraToken
+        activeOutgoingCameraSessionId = sessionId
+        outgoingCameraTargetKey = targetDeviceKey
+        outgoingCameraViewers = []
+        lanFastLane.registerCameraStream(token: cameraToken)
+
+        let targetLabel = targetDeviceKey == "all" ? "Fleet" : targetName(for: targetDeviceKey)
+        let cmdId = UUID().uuidString.lowercased()
+        let cmd = OrbitRemoteCommand(
+            cmdId: cmdId,
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetDeviceKey,
+            action: .cameraShare,
+            payload: [
+                "op": "invite",
+                "session_id": sessionId,
+                "camera_token": cameraToken,
+                "facing": facing,
+                "platform": localPlatform.rawValue
+            ],
+            ttlMs: 45_000
+        )
+        reportLocalNotice("Camera Share invite → \(targetLabel)")
+        if !isConnected { await start() }
+        async let broadcastTask: Void = sendBroadcastCommand(cmd)
+        async let pushTask: Int = invokeRemoteDispatch(
+            action: "camera_share",
+            targetDeviceKey: targetDeviceKey,
+            title: "Camera Share · \(localDisplayName)",
+            body: "\(localDisplayName) wants to share camera",
+            cmdId: cmdId,
+            extra: [
+                "session_id": sessionId,
+                "camera_token": cameraToken,
+                "facing": facing,
+                "platform": localPlatform.rawValue,
+                "exclude_watches": "true"
+            ]
+        )
+        _ = await (broadcastTask, pushTask)
+        return (sessionId, cameraToken)
+    }
+
+    public func stopOutgoingCameraShare() async {
+        guard let sessionId = activeOutgoingCameraSessionId else {
+            releaseLanFastLaneIfAutoEnabled()
+            return
+        }
+        let targetKey = outgoingCameraTargetKey ?? "all"
+        let viewers = outgoingCameraViewers
+        if let tok = outgoingCameraToken {
+            lanFastLane.unregisterCameraStream(token: tok)
+        }
+        outgoingCameraToken = nil
+        activeOutgoingCameraSessionId = nil
+        outgoingCameraTargetKey = nil
+        outgoingCameraViewers.removeAll()
+
+        let recipients: [String] = viewers.isEmpty ? [targetKey] : Array(viewers)
+        for dest in recipients {
+            let cmd = OrbitRemoteCommand(
+                sourceDeviceKey: localDeviceKey,
+                sourceDeviceName: localDisplayName,
+                targetDeviceKey: dest,
+                action: .cameraShare,
+                payload: ["op": "stop", "session_id": sessionId],
+                ttlMs: 15_000
+            )
+            await sendBroadcastCommand(cmd)
+        }
+        releaseLanFastLaneIfAutoEnabled()
+        reportLocalNotice("Camera Share stopped")
+    }
+
+    public func pushOutgoingCameraFrame(jpegData: Data) {
+        guard let tok = outgoingCameraToken else { return }
+        lanFastLane.pushCameraFrame(token: tok, jpegData: jpegData)
+    }
+
+    public func acceptCameraShare(_ invite: OrbitCameraShareInvite) async {
+        guard maxIncomingCameraSlots > 0 else { return }
+        if pendingCameraInvite?.sessionId == invite.sessionId {
+            pendingCameraInvite = nil
+        }
+        await ensureLanFastLaneForCameraShare()
+
+        // Replace existing session from same device or enforce platform slot cap
+        if let existingSameDevice = activeIncomingCameras.first(where: { $0.deviceKey == invite.sourceDeviceKey }) {
+            removeIncomingCameraLocalState(sessionId: existingSameDevice.sessionId)
+        }
+        while activeIncomingCameras.count >= maxIncomingCameraSlots, let oldest = activeIncomingCameras.first {
+            await disconnectIncomingCamera(sessionId: oldest.sessionId)
+        }
+
+        let session = OrbitCameraStreamSession(
+            sessionId: invite.sessionId,
+            cameraToken: invite.cameraToken,
+            deviceKey: invite.sourceDeviceKey,
+            deviceName: invite.sourceDeviceName,
+            platform: invite.sourcePlatform,
+            facing: invite.facing,
+            statusText: "Discovering LAN peer..."
+        )
+        activeIncomingCameras.append(session)
+        isMultiCamDirectorPresented = true
+        ensureIncomingCameraFpsTimer()
+
+        let acceptCmd = OrbitRemoteCommand(
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: invite.sourceDeviceKey,
+            action: .cameraShare,
+            payload: [
+                "op": "accept",
+                "session_id": invite.sessionId,
+                "camera_token": invite.cameraToken
+            ],
+            ttlMs: 20_000
+        )
+        if !isConnected { await start() }
+        await sendBroadcastCommand(acceptCmd)
+        startIncomingCameraConnectionLoop(session: session)
+    }
+
+    public func declineCameraShare(_ invite: OrbitCameraShareInvite) async {
+        if pendingCameraInvite?.sessionId == invite.sessionId {
+            pendingCameraInvite = nil
+        }
+        let cmd = OrbitRemoteCommand(
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: invite.sourceDeviceKey,
+            action: .cameraShare,
+            payload: ["op": "decline", "session_id": invite.sessionId],
+            ttlMs: 15_000
+        )
+        if !isConnected { await start() }
+        await sendBroadcastCommand(cmd)
+    }
+
+    public func disconnectIncomingCamera(sessionId: String) async {
+        let targetKey = activeIncomingCameras.first(where: { $0.sessionId == sessionId })?.deviceKey
+        removeIncomingCameraLocalState(sessionId: sessionId)
+        if activeIncomingCameras.isEmpty {
+            isMultiCamDirectorPresented = false
+        }
+        releaseLanFastLaneIfAutoEnabled()
+        if let targetKey {
+            let cmd = OrbitRemoteCommand(
+                sourceDeviceKey: localDeviceKey,
+                sourceDeviceName: localDisplayName,
+                targetDeviceKey: targetKey,
+                action: .cameraShare,
+                payload: ["op": "stop", "session_id": sessionId],
+                ttlMs: 15_000
+            )
+            await sendBroadcastCommand(cmd)
+        }
+    }
+
+    public func stopAllIncomingCameras() async {
+        let sessions = activeIncomingCameras
+        for s in sessions {
+            removeIncomingCameraLocalState(sessionId: s.sessionId)
+        }
+        isMultiCamDirectorPresented = false
+        releaseLanFastLaneIfAutoEnabled()
+        for s in sessions {
+            let cmd = OrbitRemoteCommand(
+                sourceDeviceKey: localDeviceKey,
+                sourceDeviceName: localDisplayName,
+                targetDeviceKey: s.deviceKey,
+                action: .cameraShare,
+                payload: ["op": "stop", "session_id": s.sessionId],
+                ttlMs: 15_000
+            )
+            await sendBroadcastCommand(cmd)
+        }
+    }
+
+    public func retryIncomingCamera(sessionId: String) {
+        guard let idx = activeIncomingCameras.firstIndex(where: { $0.sessionId == sessionId }) else { return }
+        activeIncomingCameras[idx].isConnected = false
+        activeIncomingCameras[idx].fps = 0
+        activeIncomingCameras[idx].statusText = "Reconnecting LAN..."
+        let session = activeIncomingCameras[idx]
+        startIncomingCameraConnectionLoop(session: session)
+    }
+
+    public func sendCameraControl(
+        sessionId: String,
+        targetDeviceKey: String,
+        cmd controlCmd: String,
+        value: String? = nil,
+        syncTsMs: Int64? = nil
+    ) async {
+        var payload: [String: String] = [
+            "op": "control",
+            "session_id": sessionId,
+            "cmd": controlCmd
+        ]
+        if let value { payload["value"] = value }
+        if let syncTsMs { payload["sync_ts_ms"] = "\(syncTsMs)" }
+        let remote = OrbitRemoteCommand(
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetDeviceKey,
+            action: .cameraShare,
+            payload: payload,
+            ttlMs: 15_000
+        )
+        await sendBroadcastCommand(remote)
+    }
+
+    public func sendRecordAllCameras(start: Bool) async {
+        let sessions = activeIncomingCameras
+        guard !sessions.isEmpty else { return }
+        let syncTs = Int64(Date().timeIntervalSince1970 * 1000) + 250
+        let cmdName = start ? "rec_start" : "rec_stop"
+        await withTaskGroup(of: Void.self) { group in
+            for s in sessions {
+                group.addTask {
+                    await self.sendCameraControl(
+                        sessionId: s.sessionId,
+                        targetDeviceKey: s.deviceKey,
+                        cmd: cmdName,
+                        syncTsMs: syncTs
+                    )
+                }
+            }
+        }
+    }
+
+    public func publishCameraStatus(
+        sessionId: String,
+        targetDeviceKey: String,
+        facing: String,
+        zoom: Double,
+        torchOn: Bool,
+        isRecording: Bool,
+        recStartedAtMs: Int64?
+    ) async {
+        var payload: [String: String] = [
+            "op": "status",
+            "session_id": sessionId,
+            "facing": facing,
+            "zoom": String(format: "%.2f", zoom),
+            "torch_on": torchOn ? "true" : "false",
+            "is_recording": isRecording ? "true" : "false"
+        ]
+        if let recStartedAtMs { payload["rec_started_at_ms"] = "\(recStartedAtMs)" }
+        let cmd = OrbitRemoteCommand(
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetDeviceKey,
+            action: .cameraShare,
+            payload: payload,
+            ttlMs: 15_000
+        )
+        await sendBroadcastCommand(cmd)
+    }
+
+    public func handleIncomingPushCameraInvite(
+        sessionId: String,
+        cameraToken: String,
+        sourceDeviceKey: String,
+        sourceDeviceName: String,
+        facing: String,
+        platformRaw: String? = nil
+    ) {
+        guard maxIncomingCameraSlots > 0 else { return }
+        guard sourceDeviceKey != localDeviceKey, !sessionId.isEmpty, !cameraToken.isEmpty else { return }
+        guard !processedCmdSet.contains("cam_inv_\(sessionId)") else { return }
+        recordProcessedCmdId("cam_inv_\(sessionId)")
+        let platform = platformRaw.flatMap(OrbitDevicePlatform.init(rawValue:))
+            ?? devices.first(where: { $0.deviceKey == sourceDeviceKey })?.platform
+            ?? .ios
+        pendingCameraInvite = OrbitCameraShareInvite(
+            sessionId: sessionId,
+            cameraToken: cameraToken,
+            sourceDeviceKey: sourceDeviceKey,
+            sourceDeviceName: sourceDeviceName,
+            sourcePlatform: platform,
+            facing: facing
+        )
+        reportLocalNotice("\(sourceDeviceName) wants to share camera")
+    }
+
+    private func removeIncomingCameraLocalState(sessionId: String) {
+        incomingCameraTasks.removeValue(forKey: sessionId)?.cancel()
+        if let cid = incomingCameraClientIds.removeValue(forKey: sessionId) {
+            lanFastLane.unsubscribeCameraStream(id: cid)
+        }
+        cameraFrameCounters.remove(sessionId)
+        activeIncomingCameras.removeAll(where: { $0.sessionId == sessionId })
+        onCameraSessionRemoved?(sessionId)
+        if activeIncomingCameras.isEmpty {
+            incomingCameraFpsTimer?.cancel()
+            incomingCameraFpsTimer = nil
+        }
+    }
+
+    private func ensureIncomingCameraFpsTimer() {
+        guard incomingCameraFpsTimer == nil else { return }
+        incomingCameraFpsTimer = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard let self, !Task.isCancelled else { return }
+                let counts = self.cameraFrameCounters.drainAll()
+                var changed = false
+                for idx in self.activeIncomingCameras.indices {
+                    let sid = self.activeIncomingCameras[idx].sessionId
+                    let fps = counts[sid] ?? 0
+                    if self.activeIncomingCameras[idx].fps != fps {
+                        self.activeIncomingCameras[idx].fps = fps
+                        changed = true
+                    }
+                }
+                if !changed { continue }
+            }
+        }
+    }
+
+    private func startIncomingCameraConnectionLoop(session: OrbitCameraStreamSession) {
+        let sid = session.sessionId
+        incomingCameraTasks.removeValue(forKey: sid)?.cancel()
+        if let oldCid = incomingCameraClientIds.removeValue(forKey: sid) {
+            lanFastLane.unsubscribeCameraStream(id: oldCid)
+        }
+        let counters = cameraFrameCounters
+        incomingCameraTasks[sid] = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let deadline = Date().addingTimeInterval(15.0)
+            while !Task.isCancelled && Date() < deadline {
+                if self.lanFastLane.hasPeer(session.deviceKey) { break }
+                try? await Task.sleep(nanoseconds: 300_000_000)
+            }
+            guard !Task.isCancelled else { return }
+            guard let idx = self.activeIncomingCameras.firstIndex(where: { $0.sessionId == sid }) else { return }
+            guard self.lanFastLane.hasPeer(session.deviceKey) else {
+                self.activeIncomingCameras[idx].isConnected = false
+                self.activeIncomingCameras[idx].statusText = "LAN peer not found (same Wi-Fi?)"
+                return
+            }
+            self.activeIncomingCameras[idx].statusText = "Connecting LAN stream..."
+            let sink = self.cameraFrameSink
+            let clientId = self.lanFastLane.subscribeCameraStream(
+                cameraToken: session.cameraToken,
+                fromDeviceKey: session.deviceKey,
+                onFrame: { data in
+                    counters.increment(sid)
+                    sink.deliver(sid, data)
+                },
+                onStateChanged: { [weak self] connected in
+                    Task { @MainActor [weak self] in
+                        guard let self,
+                              let sIdx = self.activeIncomingCameras.firstIndex(where: { $0.sessionId == sid }) else { return }
+                        self.activeIncomingCameras[sIdx].isConnected = connected
+                        self.activeIncomingCameras[sIdx].statusText = connected ? "Live · LAN" : "Stream disconnected"
+                    }
+                }
+            )
+            self.incomingCameraClientIds[sid] = clientId
         }
     }
 
@@ -1475,6 +1928,106 @@ public final class OrbitConstellationService: ObservableObject {
             onHapticNudgeCommand?(cmd.sourceDeviceName, label)
             reportLocalNotice("Nudge from \(cmd.sourceDeviceName)")
             await sendAck(for: cmd, ok: true, message: "Nudged")
+
+        case .cameraShare:
+            await handleCameraShareCommand(cmd)
+        }
+    }
+
+    private func handleCameraShareCommand(_ cmd: OrbitRemoteCommand) async {
+        let op = cmd.payload["op"] ?? ""
+        let sid = cmd.payload["session_id"] ?? ""
+        switch op {
+        case "invite":
+            guard maxIncomingCameraSlots > 0 else { return }
+            let token = cmd.payload["camera_token"] ?? ""
+            guard !sid.isEmpty, !token.isEmpty else { return }
+            let facing = cmd.payload["facing"] ?? "back"
+            let plat = cmd.payload["platform"]
+            handleIncomingPushCameraInvite(
+                sessionId: sid,
+                cameraToken: token,
+                sourceDeviceKey: cmd.sourceDeviceKey,
+                sourceDeviceName: cmd.sourceDeviceName,
+                facing: facing,
+                platformRaw: plat
+            )
+
+        case "accept":
+            guard sid == activeOutgoingCameraSessionId else { return }
+            outgoingCameraViewers.insert(cmd.sourceDeviceKey)
+            latestCameraSenderEvent = OrbitCameraShareSenderEvent(
+                sessionId: sid,
+                op: "accept",
+                peerDeviceKey: cmd.sourceDeviceKey,
+                peerDeviceName: cmd.sourceDeviceName
+            )
+            reportLocalNotice("Live on \(cmd.sourceDeviceName)")
+
+        case "decline":
+            guard sid == activeOutgoingCameraSessionId else { return }
+            latestCameraSenderEvent = OrbitCameraShareSenderEvent(
+                sessionId: sid,
+                op: "decline",
+                peerDeviceKey: cmd.sourceDeviceKey,
+                peerDeviceName: cmd.sourceDeviceName
+            )
+            reportLocalNotice("\(cmd.sourceDeviceName) declined camera share")
+            if outgoingCameraViewers.isEmpty {
+                await stopOutgoingCameraShare()
+            }
+
+        case "stop":
+            if pendingCameraInvite?.sessionId == sid {
+                pendingCameraInvite = nil
+            }
+            if activeIncomingCameras.contains(where: { $0.sessionId == sid }) {
+                removeIncomingCameraLocalState(sessionId: sid)
+                if activeIncomingCameras.isEmpty {
+                    isMultiCamDirectorPresented = false
+                }
+                releaseLanFastLaneIfAutoEnabled()
+                reportLocalNotice("\(cmd.sourceDeviceName) stopped camera share")
+            }
+            if sid == activeOutgoingCameraSessionId {
+                outgoingCameraViewers.remove(cmd.sourceDeviceKey)
+                if outgoingCameraViewers.isEmpty {
+                    latestCameraSenderEvent = OrbitCameraShareSenderEvent(
+                        sessionId: sid,
+                        op: "stop",
+                        peerDeviceKey: cmd.sourceDeviceKey,
+                        peerDeviceName: cmd.sourceDeviceName
+                    )
+                    await stopOutgoingCameraShare()
+                }
+            }
+
+        case "control":
+            guard sid == activeOutgoingCameraSessionId else { return }
+            incomingCameraControl = OrbitCameraShareControlRequest(
+                id: cmd.cmdId,
+                sessionId: sid,
+                sourceDeviceKey: cmd.sourceDeviceKey,
+                sourceDeviceName: cmd.sourceDeviceName,
+                cmd: cmd.payload["cmd"] ?? "",
+                value: cmd.payload["value"],
+                syncTsMs: cmd.payload["sync_ts_ms"].flatMap(Int64.init)
+            )
+
+        case "status":
+            guard let idx = activeIncomingCameras.firstIndex(where: { $0.sessionId == sid }) else { return }
+            if let f = cmd.payload["facing"] { activeIncomingCameras[idx].facing = f }
+            if let z = cmd.payload["zoom"].flatMap(Double.init) { activeIncomingCameras[idx].zoom = z }
+            if let t = cmd.payload["torch_on"] { activeIncomingCameras[idx].torchOn = (t == "true") }
+            if let r = cmd.payload["is_recording"] { activeIncomingCameras[idx].isRecording = (r == "true") }
+            if let ts = cmd.payload["rec_started_at_ms"].flatMap(Int64.init) {
+                activeIncomingCameras[idx].recStartedAtMs = ts
+            } else if activeIncomingCameras[idx].isRecording == false {
+                activeIncomingCameras[idx].recStartedAtMs = nil
+            }
+
+        default:
+            break
         }
     }
 
@@ -1904,5 +2457,61 @@ public final class OrbitConstellationService: ObservableObject {
             if uid != "guest" { return uid }
         }
         return nil
+    }
+}
+
+private final class CameraFrameCounterBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var counts: [String: Int] = [:]
+
+    func increment(_ sessionId: String) {
+        lock.lock()
+        counts[sessionId, default: 0] += 1
+        lock.unlock()
+    }
+
+    func remove(_ sessionId: String) {
+        lock.lock()
+        counts.removeValue(forKey: sessionId)
+        lock.unlock()
+    }
+
+    func drainAll() -> [String: Int] {
+        lock.lock()
+        let copy = counts
+        counts.removeAll()
+        lock.unlock()
+        return copy
+    }
+
+    func resetAll() {
+        lock.lock()
+        counts.removeAll()
+        lock.unlock()
+    }
+}
+
+private final class CameraFrameSinkBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var handler: (@Sendable (String, Data) -> Void)?
+
+    func get() -> (@Sendable (String, Data) -> Void)? {
+        lock.lock()
+        let h = handler
+        lock.unlock()
+        return h
+    }
+
+    func set(_ newValue: (@Sendable (String, Data) -> Void)?) {
+        lock.lock()
+        handler = newValue
+        lock.unlock()
+    }
+
+    func deliver(_ sessionId: String, _ data: Data) {
+        lock.lock()
+        let h = handler
+        lock.unlock()
+        h?(sessionId, data)
     }
 }

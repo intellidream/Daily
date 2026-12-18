@@ -420,4 +420,37 @@ final class OrbitConstellationTests: XCTestCase {
         XCTAssertEqual(OrbitConstellationService.asciiStorageFileName(for: tricky), "blob.pdf")
         XCTAssertEqual(OrbitConstellationService.asciiStorageFileName(for: "noext"), "blob.bin")
     }
+
+    func testCameraShareWireContractsAndSlug() throws {
+        XCTAssertEqual(OrbitRemoteAction.cameraShare.rawValue, "camera_share")
+
+        let cmd = OrbitRemoteCommand(
+            cmdId: "cam-cmd-1",
+            sourceDeviceKey: "ios-schmitz",
+            sourceDeviceName: "Schmitz",
+            targetDeviceKey: "macos-hawkeye",
+            action: .cameraShare,
+            payload: [
+                "op": "invite",
+                "session_id": "sess-1",
+                "camera_token": "tok123",
+                "facing": "back",
+                "platform": "ios"
+            ],
+            issuedAtMs: 1_765_700_000_000,
+            ttlMs: 45_000
+        )
+        let data = try JSONEncoder().encode(cmd)
+        let json = try XCTUnwrap(String(data: data, encoding: .utf8))
+        XCTAssertTrue(json.contains("\"action\":\"camera_share\""))
+        let decoded = try JSONDecoder().decode(OrbitRemoteCommand.self, from: data)
+        XCTAssertEqual(decoded.action, .cameraShare)
+        XCTAssertEqual(decoded.payload["session_id"], "sess-1")
+        XCTAssertEqual(decoded.payload["camera_token"], "tok123")
+
+        XCTAssertEqual(OrbitConstellationEngine.cameraFeedSlug(for: "Schmitz"), "schmitz")
+        XCTAssertEqual(OrbitConstellationEngine.cameraFeedSlug(for: "Galaxy Z Fold 8!"), "galaxy-z-fold-8")
+        XCTAssertEqual(OrbitConstellationEngine.cameraFeedSlug(for: "   ---  "), "cam")
+        XCTAssertLessThanOrEqual(OrbitConstellationEngine.cameraFeedSlug(for: "Very Long Device Name Exceeding Limit").count, 24)
+    }
 }

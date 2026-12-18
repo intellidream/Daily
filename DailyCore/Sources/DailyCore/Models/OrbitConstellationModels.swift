@@ -119,6 +119,132 @@ public struct OrbitCameraShutterRequest: Identifiable, Hashable, Sendable {
     }
 }
 
+public struct OrbitCameraShareInvite: Identifiable, Hashable, Sendable {
+    public var id: String { sessionId }
+    public let sessionId: String
+    public let cameraToken: String
+    public let sourceDeviceKey: String
+    public let sourceDeviceName: String
+    public let sourcePlatform: OrbitDevicePlatform
+    public let facing: String
+    public let receivedAt: Date
+
+    public init(
+        sessionId: String,
+        cameraToken: String,
+        sourceDeviceKey: String,
+        sourceDeviceName: String,
+        sourcePlatform: OrbitDevicePlatform = .ios,
+        facing: String = "back",
+        receivedAt: Date = Date()
+    ) {
+        self.sessionId = sessionId
+        self.cameraToken = cameraToken
+        self.sourceDeviceKey = sourceDeviceKey
+        self.sourceDeviceName = sourceDeviceName
+        self.sourcePlatform = sourcePlatform
+        self.facing = facing
+        self.receivedAt = receivedAt
+    }
+}
+
+public struct OrbitCameraStreamSession: Identifiable, Hashable, Sendable {
+    public var id: String { sessionId }
+    public let sessionId: String
+    public let cameraToken: String
+    public let deviceKey: String
+    public let deviceName: String
+    public let platform: OrbitDevicePlatform
+    public var facing: String
+    public var zoom: Double
+    public var torchOn: Bool
+    public var isRecording: Bool
+    public var recStartedAtMs: Int64?
+    public var fps: Int
+    public var isConnected: Bool
+    public var statusText: String
+
+    public init(
+        sessionId: String,
+        cameraToken: String,
+        deviceKey: String,
+        deviceName: String,
+        platform: OrbitDevicePlatform,
+        facing: String = "back",
+        zoom: Double = 1.0,
+        torchOn: Bool = false,
+        isRecording: Bool = false,
+        recStartedAtMs: Int64? = nil,
+        fps: Int = 0,
+        isConnected: Bool = false,
+        statusText: String = "Connecting LAN..."
+    ) {
+        self.sessionId = sessionId
+        self.cameraToken = cameraToken
+        self.deviceKey = deviceKey
+        self.deviceName = deviceName
+        self.platform = platform
+        self.facing = facing
+        self.zoom = zoom
+        self.torchOn = torchOn
+        self.isRecording = isRecording
+        self.recStartedAtMs = recStartedAtMs
+        self.fps = fps
+        self.isConnected = isConnected
+        self.statusText = statusText
+    }
+}
+
+public struct OrbitCameraShareControlRequest: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let sessionId: String
+    public let sourceDeviceKey: String
+    public let sourceDeviceName: String
+    public let cmd: String
+    public let value: String?
+    public let syncTsMs: Int64?
+
+    public init(
+        id: String = UUID().uuidString.lowercased(),
+        sessionId: String,
+        sourceDeviceKey: String,
+        sourceDeviceName: String,
+        cmd: String,
+        value: String? = nil,
+        syncTsMs: Int64? = nil
+    ) {
+        self.id = id
+        self.sessionId = sessionId
+        self.sourceDeviceKey = sourceDeviceKey
+        self.sourceDeviceName = sourceDeviceName
+        self.cmd = cmd
+        self.value = value
+        self.syncTsMs = syncTsMs
+    }
+}
+
+public struct OrbitCameraShareSenderEvent: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let sessionId: String
+    public let op: String
+    public let peerDeviceKey: String
+    public let peerDeviceName: String
+
+    public init(
+        id: String = UUID().uuidString.lowercased(),
+        sessionId: String,
+        op: String,
+        peerDeviceKey: String,
+        peerDeviceName: String
+    ) {
+        self.id = id
+        self.sessionId = sessionId
+        self.op = op
+        self.peerDeviceKey = peerDeviceKey
+        self.peerDeviceName = peerDeviceName
+    }
+}
+
 // MARK: - Canonical Platform & State Enums
 
 public enum OrbitDevicePlatform: String, Codable, Sendable, CaseIterable {
@@ -689,6 +815,7 @@ public enum OrbitRemoteAction: String, Codable, Sendable {
     case cameraShutter = "camera_shutter"
     case torchToggle = "torch_toggle"
     case hapticNudge = "haptic_nudge"
+    case cameraShare = "camera_share"
 }
 
 public struct OrbitRemoteCommand: Codable, Hashable, Sendable {
@@ -963,5 +1090,26 @@ public enum OrbitConstellationEngine {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count > 600 else { return trimmed }
         return String(trimmed.prefix(600))
+    }
+
+    /// Produces a deterministic lowercase ASCII slug (max 24 chars, fallback `"cam"`) for OBS localhost URLs.
+    public static func cameraFeedSlug(for displayName: String) -> String {
+        let folded = displayName.folding(options: .diacriticInsensitive, locale: Locale(identifier: "en_US_POSIX"))
+            .lowercased()
+        var out = ""
+        var prevDash = false
+        for scalar in folded.unicodeScalars {
+            let isAlnum = (scalar.value >= 97 && scalar.value <= 122) || (scalar.value >= 48 && scalar.value <= 57)
+            if isAlnum {
+                out.unicodeScalars.append(scalar)
+                prevDash = false
+            } else if !out.isEmpty && !prevDash {
+                out.append("-")
+                prevDash = true
+            }
+            if out.count >= 24 { break }
+        }
+        while out.hasSuffix("-") { out.removeLast() }
+        return out.isEmpty ? "cam" : out
     }
 }

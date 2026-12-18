@@ -22,13 +22,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,23 +61,26 @@ fun ConstellationHandoffBanner(
 ) {
     val toast by constellationService.lastAckToast.collectAsStateWithLifecycle()
     val ringAlert by constellationService.activeFindRingAlert.collectAsStateWithLifecycle()
+    val camInvite by constellationService.pendingCameraInvite.collectAsStateWithLifecycle()
     val candidate by constellationService.activeHandoffCandidate.collectAsStateWithLifecycle()
     val dismissedKey by constellationService.dismissedHandoffKey.collectAsStateWithLifecycle()
     val currentUrl = prismRepository.activeTab()?.url
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val dismissThresholdPx = with(LocalDensity.current) { 24.dp.toPx() }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
 
     val candidateUrl = candidate?.handoff?.url
     val candidateKey = if (candidate != null && !candidateUrl.isNullOrBlank()) "${candidate!!.deviceKey}|$candidateUrl" else null
     val showCandidate = ringAlert == null &&
+        camInvite == null &&
         toast == null &&
         !candidateUrl.isNullOrBlank() &&
         candidateUrl != currentUrl &&
         candidateKey != dismissedKey
 
     AnimatedVisibility(
-        visible = ringAlert != null || toast != null || showCandidate,
+        visible = ringAlert != null || camInvite != null || toast != null || showCandidate,
         enter = fadeIn() + slideInVertically { -it },
         exit = fadeOut() + slideOutVertically { -it },
         modifier = modifier.padding(horizontal = 12.dp)
@@ -114,6 +120,62 @@ fun ConstellationHandoffBanner(
                         }
                         .padding(horizontal = 14.dp, vertical = 6.dp)
                 )
+            }
+        } else if (camInvite != null) {
+            val inv = camInvite!!
+            Row(
+                modifier = Modifier
+                    .heightIn(min = 44.dp)
+                    .shadow(10.dp, CircleShape)
+                    .clip(CircleShape)
+                    .background(Color(0xE0060B16))
+                    .border(1.5.dp, ThemeColors.accentCyan.copy(alpha = 0.72f), CircleShape)
+                    .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Videocam,
+                    contentDescription = null,
+                    tint = ThemeColors.accentCyan,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "${inv.sourceDeviceName} wants to share camera",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 175.dp)
+                )
+                Text(
+                    text = "Accept",
+                    color = Color.Black,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color(0xFF34C759))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            scope.launch { constellationService.acceptCameraShare(inv) }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            scope.launch { constellationService.declineCameraShare(inv) }
+                        }
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Decline", tint = Color.White, modifier = Modifier.size(14.dp))
+                }
             }
         } else if (toast != null) {
             Row(

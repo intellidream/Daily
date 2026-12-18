@@ -281,8 +281,16 @@ public struct RootView: View {
         .onAppear {
             MacOSWindowManager.shared.openWindowAction = openWindow
             MacOSWindowManager.shared.dismissWindowAction = dismissWindow
+            _ = OrbitMultiCamFrameStore.shared
             if authService.isAuthenticated {
                 Task { await FeedbackService.shared.refreshAdminStatus() }
+            }
+        }
+        .onChange(of: constellation.isMultiCamDirectorPresented) { _, presented in
+            if presented {
+                OrbitMultiCamWindowController.shared.openOrFocus()
+            } else {
+                OrbitMultiCamWindowController.shared.close()
             }
         }
         .onChange(of: authService.isAuthenticated) { _, isAuth in

@@ -23,6 +23,39 @@ public struct ConstellationPopoverView: View {
         ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: 12) {
                 headerSection
+                if let invite = constellation.pendingCameraInvite {
+                    HStack(spacing: 8) {
+                        Image(systemName: "video.fill")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(ThemeColors.accentCyan)
+                        Text("\(invite.sourceDeviceName) wants to share camera")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(.white)
+                            .lineLimit(2)
+                        Spacer(minLength: 4)
+                        Button("Accept") {
+                            Task { await constellation.acceptCameraShare(invite) }
+                        }
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Color.green, in: Capsule())
+                        .buttonStyle(.plain)
+                        Button("Decline") {
+                            Task { await constellation.declineCameraShare(invite) }
+                        }
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.8))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.white.opacity(0.12), in: Capsule())
+                        .buttonStyle(.plain)
+                    }
+                    .padding(10)
+                    .background(ThemeColors.accentCyan.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(ThemeColors.accentCyan.opacity(0.45), lineWidth: 1))
+                }
                 if let status = constellation.lastAckToast, !status.isEmpty {
                     inlineStatusBanner(status)
                 }
@@ -137,6 +170,24 @@ public struct ConstellationPopoverView: View {
             }
 
             Spacer()
+
+            if !constellation.activeIncomingCameras.isEmpty {
+                Button {
+                    OrbitMultiCamWindowController.shared.openOrFocus()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "video.fill")
+                            .font(.system(size: 10, weight: .bold))
+                        Text("Multi-Cam")
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(ThemeColors.accentCyan, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
 
             Button {
                 NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)

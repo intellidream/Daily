@@ -66,6 +66,17 @@ public sealed partial class ConstellationPanelControl : UserControl
             ? $"Mesh Live · {onlineCount} online"
             : "Connecting to Mesh...";
 
+        if (_constellation.PendingCameraInvite is OrbitCameraShareInvite camInvite)
+        {
+            CameraInviteBanner.Visibility = Visibility.Visible;
+            CameraInviteText.Text = $"{camInvite.SourceDeviceName} wants to share camera";
+        }
+        else
+        {
+            CameraInviteBanner.Visibility = Visibility.Collapsed;
+        }
+        MultiCamBtn.Visibility = _constellation.ActiveIncomingCameras.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
         if (!string.IsNullOrWhiteSpace(_constellation.LastAckToast))
         {
             StatusBanner.Visibility = Visibility.Visible;
@@ -527,6 +538,28 @@ public sealed partial class ConstellationPanelControl : UserControl
         if (_constellation == null) return;
         bool nextActive = string.IsNullOrWhiteSpace(_constellation.ActiveBreathingPhase);
         _ = _constellation.SendSyncedBreathingAsync(nextActive);
+    }
+
+    private void MultiCamBtn_Click(object sender, RoutedEventArgs e)
+    {
+        OrbitMultiCamWindow.OpenOrFocus();
+    }
+
+    private void AcceptCamInviteBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_constellation?.PendingCameraInvite is OrbitCameraShareInvite invite)
+        {
+            OrbitMultiCamWindow.OpenOrFocus();
+            _ = _constellation.AcceptCameraShareAsync(invite);
+        }
+    }
+
+    private void DeclineCamInviteBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_constellation?.PendingCameraInvite is OrbitCameraShareInvite invite)
+        {
+            _ = _constellation.DeclineCameraShareAsync(invite);
+        }
     }
 
     private void StopBreathingBtn_Click(object sender, RoutedEventArgs e)

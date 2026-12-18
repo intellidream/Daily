@@ -297,6 +297,18 @@ public struct RootView: View {
                         constellation.clearPendingCameraRequest()
                     }
                 }
+                .fullScreenCover(
+                    isPresented: Binding(
+                        get: { constellation.isMultiCamDirectorPresented },
+                        set: { presented in
+                            if !presented {
+                                Task { await constellation.stopAllIncomingCameras() }
+                            }
+                        }
+                    )
+                ) {
+                    OrbitCameraShareViewerView()
+                }
                 .onReceive(NotificationCenter.default.publisher(for: .orbitConstellationNavigate)) { notification in
                     if let module = (notification.userInfo?["module"] as? String)?.lowercased() {
                         let mapped: NavigationTab? = switch module {

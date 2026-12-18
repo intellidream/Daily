@@ -237,6 +237,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                         cmdId: cmdId
                     )
                 }
+            } else if action == "camera_share" {
+                let sid = (userInfo["session_id"] as? String) ?? cmdId
+                let token = (userInfo["camera_token"] as? String) ?? ""
+                let facing = (userInfo["facing"] as? String) ?? "back"
+                let plat = userInfo["platform"] as? String
+                Task { @MainActor in
+                    OrbitConstellationService.shared.handleIncomingPushCameraInvite(
+                        sessionId: sid,
+                        cameraToken: token,
+                        sourceDeviceKey: sourceKey,
+                        sourceDeviceName: sourceName,
+                        facing: facing,
+                        platformRaw: plat
+                    )
+                }
             } else if action == "wake_drop" {
                 let dropId = (userInfo["drop_id"] as? String) ?? cmdId
                 let dropType = (userInfo["drop_type"] as? String) ?? "quick_note"
