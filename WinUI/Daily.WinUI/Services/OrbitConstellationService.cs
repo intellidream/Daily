@@ -459,7 +459,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
             TtlMs = 30_000
         };
         await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
-        await InsertDurableDropAsync(targetDeviceKey, "prism_beam", title, url, null).ConfigureAwait(false);
+        await InsertDurableDropAsync(Guid.NewGuid().ToString("D").ToLowerInvariant(), targetDeviceKey, "prism_beam", title, url, null).ConfigureAwait(false);
         LastAckToast = $"Beamed to {(target == "all" ? "Constellation" : TargetName(target))}";
         NotifyStateChanged();
     }
