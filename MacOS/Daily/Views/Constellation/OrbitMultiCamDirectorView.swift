@@ -405,17 +405,20 @@ public struct OrbitMultiCamDirectorView: View {
                     tileControlButton("Flip", icon: "arrow.triangle.2.circlepath.camera") {
                         Task { await constellation.sendCameraControl(sessionId: session.sessionId, targetDeviceKey: session.deviceKey, cmd: "flip") }
                     }
-                    ForEach([("0.5x", "0.5"), ("1x", "1.0"), ("2x", "2.0")], id: \.0) { label, val in
-                        let selected = abs(session.zoom - (Double(val) ?? 1.0)) < 0.18
-                        Button(label) {
-                            Task { await constellation.sendCameraControl(sessionId: session.sessionId, targetDeviceKey: session.deviceKey, cmd: "zoom", value: val) }
+                    if session.availableZooms.count > 1 {
+                        ForEach(session.availableZooms, id: \.self) { factor in
+                            let selected = abs(session.zoom - factor) < 0.18
+                            let valStr = String(format: "%.2f", factor)
+                            Button(OrbitConstellationEngine.formatZoomLabel(factor)) {
+                                Task { await constellation.sendCameraControl(sessionId: session.sessionId, targetDeviceKey: session.deviceKey, cmd: "zoom", value: valStr) }
+                            }
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundColor(selected ? .black : .white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background((selected ? ThemeColors.accentCyan : Color.black.opacity(0.65)), in: Capsule())
+                            .buttonStyle(.plain)
                         }
-                        .font(.system(size: 10.5, weight: .bold))
-                        .foregroundColor(selected ? .black : .white)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background((selected ? ThemeColors.accentCyan : Color.black.opacity(0.65)), in: Capsule())
-                        .buttonStyle(.plain)
                     }
                     if session.facing == "back" {
                         Button {

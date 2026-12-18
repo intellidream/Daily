@@ -319,18 +319,26 @@ private fun ViewerCameraCard(
                 Icon(Icons.Rounded.Cameraswitch, contentDescription = "Flip", tint = Color.White, modifier = Modifier.size(16.dp))
             }
 
-            listOf("0.5x" to "0.5", "1x" to "1.0", "2x" to "2.0").forEach { (label, valStr) ->
-                val selected = abs(session.zoom - (valStr.toDoubleOrNull() ?: 1.0)) < 0.18
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (selected) ThemeColors.accentCyan else Color.Black.copy(alpha = 0.65f))
-                        .clickable {
-                            scope.launch { constellationService.sendCameraControl(session.sessionId, session.deviceKey, "zoom", valStr) }
-                        }
-                        .padding(horizontal = 10.dp, vertical = 7.dp)
-                ) {
-                    Text(label, color = if (selected) Color.Black else Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+            if (session.availableZooms.size > 1) {
+                session.availableZooms.forEach { factor ->
+                    val valStr = String.format(Locale.US, "%.2f", factor)
+                    val selected = abs(session.zoom - factor) < 0.18
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (selected) ThemeColors.accentCyan else Color.Black.copy(alpha = 0.65f))
+                            .clickable {
+                                scope.launch { constellationService.sendCameraControl(session.sessionId, session.deviceKey, "zoom", valStr) }
+                            }
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            com.intellidream.daily.model.OrbitConstellationEngine.formatZoomLabel(factor),
+                            color = if (selected) Color.Black else Color.White,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
 

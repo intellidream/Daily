@@ -127,6 +127,7 @@ public struct OrbitCameraShareInvite: Identifiable, Hashable, Sendable {
     public let sourceDeviceName: String
     public let sourcePlatform: OrbitDevicePlatform
     public let facing: String
+    public let availableZooms: [Double]
     public let receivedAt: Date
 
     public init(
@@ -136,6 +137,7 @@ public struct OrbitCameraShareInvite: Identifiable, Hashable, Sendable {
         sourceDeviceName: String,
         sourcePlatform: OrbitDevicePlatform = .ios,
         facing: String = "back",
+        availableZooms: [Double] = [1.0, 2.0],
         receivedAt: Date = Date()
     ) {
         self.sessionId = sessionId
@@ -144,6 +146,7 @@ public struct OrbitCameraShareInvite: Identifiable, Hashable, Sendable {
         self.sourceDeviceName = sourceDeviceName
         self.sourcePlatform = sourcePlatform
         self.facing = facing
+        self.availableZooms = availableZooms
         self.receivedAt = receivedAt
     }
 }
@@ -157,6 +160,7 @@ public struct OrbitCameraStreamSession: Identifiable, Hashable, Sendable {
     public let platform: OrbitDevicePlatform
     public var facing: String
     public var zoom: Double
+    public var availableZooms: [Double]
     public var torchOn: Bool
     public var isRecording: Bool
     public var recStartedAtMs: Int64?
@@ -172,6 +176,7 @@ public struct OrbitCameraStreamSession: Identifiable, Hashable, Sendable {
         platform: OrbitDevicePlatform,
         facing: String = "back",
         zoom: Double = 1.0,
+        availableZooms: [Double] = [1.0, 2.0],
         torchOn: Bool = false,
         isRecording: Bool = false,
         recStartedAtMs: Int64? = nil,
@@ -186,6 +191,7 @@ public struct OrbitCameraStreamSession: Identifiable, Hashable, Sendable {
         self.platform = platform
         self.facing = facing
         self.zoom = zoom
+        self.availableZooms = availableZooms
         self.torchOn = torchOn
         self.isRecording = isRecording
         self.recStartedAtMs = recStartedAtMs
@@ -1111,5 +1117,23 @@ public enum OrbitConstellationEngine {
         }
         while out.hasSuffix("-") { out.removeLast() }
         return out.isEmpty ? "cam" : out
+    }
+
+    public static func parseZoomOptions(_ raw: String?) -> [Double] {
+        guard let raw, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return [1.0, 2.0]
+        }
+        let parsed = raw.split(separator: ",")
+            .compactMap { Double($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            .filter { $0 >= 0.4 && $0 <= 10.0 }
+        return parsed.isEmpty ? [1.0] : parsed
+    }
+
+    public static func formatZoomLabel(_ factor: Double) -> String {
+        let rounded = (factor * 10.0).rounded() / 10.0
+        if abs(rounded - rounded.rounded()) < 0.05 {
+            return "\(Int(rounded.rounded()))x"
+        }
+        return String(format: "%.1fx", rounded)
     }
 }

@@ -53,9 +53,9 @@ public sealed partial class OrbitMultiCamWindow : Window
         public required Border RecBadge;
         public required TextBlock RecTimerText;
         public required Button FlipBtn;
-        public required Button Zoom05Btn;
-        public required Button Zoom1Btn;
-        public required Button Zoom2Btn;
+        public required StackPanel ZoomPanel;
+        public string ZoomSignature = string.Empty;
+        public readonly List<(double Factor, Button Btn)> ZoomButtons = new();
         public required Button TorchBtn;
         public required Button RecBtn;
         public required Button CopyUrlBtn;
@@ -359,17 +359,13 @@ public sealed partial class OrbitMultiCamWindow : Window
         topRow.Children.Add(topRight);
 
         var flipBtn = MakeCtrlBtn("Flip");
-        var z05 = MakeCtrlBtn("0.5x");
-        var z1 = MakeCtrlBtn("1x");
-        var z2 = MakeCtrlBtn("2x");
+        var zoomPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         var torchBtn = MakeCtrlBtn("Torch");
         var recBtn = MakeCtrlBtn("Rec");
 
         var ctrlBar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
         ctrlBar.Children.Add(flipBtn);
-        ctrlBar.Children.Add(z05);
-        ctrlBar.Children.Add(z1);
-        ctrlBar.Children.Add(z2);
+        ctrlBar.Children.Add(zoomPanel);
         ctrlBar.Children.Add(torchBtn);
         ctrlBar.Children.Add(recBtn);
 
@@ -407,9 +403,7 @@ public sealed partial class OrbitMultiCamWindow : Window
             RecBadge = recBadge,
             RecTimerText = recTimerText,
             FlipBtn = flipBtn,
-            Zoom05Btn = z05,
-            Zoom1Btn = z1,
-            Zoom2Btn = z2,
+            ZoomPanel = zoomPanel,
             TorchBtn = torchBtn,
             RecBtn = recBtn,
             CopyUrlBtn = copyUrlBtn,
@@ -426,9 +420,6 @@ public sealed partial class OrbitMultiCamWindow : Window
         };
         retryBtn.Click += (_, _) => _constellation?.RetryIncomingCamera(sid);
         flipBtn.Click += (_, _) => _ = SendControlForSlot(sid, "flip");
-        z05.Click += (_, _) => _ = SendControlForSlot(sid, "zoom", "0.5");
-        z1.Click += (_, _) => _ = SendControlForSlot(sid, "zoom", "1.0");
-        z2.Click += (_, _) => _ = SendControlForSlot(sid, "zoom", "2.0");
         torchBtn.Click += (_, _) => _ = SendControlForSlot(sid, "torch", "toggle");
         recBtn.Click += (_, _) =>
         {
@@ -472,9 +463,35 @@ public sealed partial class OrbitMultiCamWindow : Window
         slot.ObsActiveBadge.Visibility = isFocused ? Visibility.Visible : Visibility.Collapsed;
         slot.RootBorder.BorderBrush = new SolidColorBrush(isFocused ? Color.FromArgb(0xFF, 0x00, 0xE5, 0xFF) : Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF));
 
-        StyleZoomBtn(slot.Zoom05Btn, Math.Abs(s.Zoom - 0.5) < 0.18);
-        StyleZoomBtn(slot.Zoom1Btn, Math.Abs(s.Zoom - 1.0) < 0.18);
-        StyleZoomBtn(slot.Zoom2Btn, Math.Abs(s.Zoom - 2.0) < 0.18);
+        var zooms = s.AvailableZooms ?? new List<double> { 1.0 };
+        string sig = string.Join(",", zooms.Select(z => z.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)));
+        if (!string.Equals(slot.ZoomSignature, sig, StringComparison.Ordinal))
+        {
+            slot.ZoomSignature = sig;
+            slot.ZoomPanel.Children.Clear();
+            slot.ZoomButtons.Clear();
+            if (zooms.Count > 1)
+            {
+                string sid = s.SessionId;
+                foreach (var factor in zooms)
+                {
+                    var btn = MakeCtrlBtn(OrbitConstellationEngine.FormatZoomLabel(factor));
+                    string valStr = factor.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+                    btn.Click += (_, _) => _ = SendControlForSlot(sid, "zoom", valStr);
+                    slot.ZoomPanel.Children.Add(btn);
+                    slot.ZoomButtons.Add((factor, btn));
+                }
+                slot.ZoomPanel.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                slot.ZoomPanel.Visibility = Visibility.Collapsed;
+            }
+        }
+        foreach (var (factor, btn) in slot.ZoomButtons)
+        {
+            StyleZoomBtn(btn, Math.Abs(s.Zoom - factor) < 0.18);
+        }
 
         slot.TorchBtn.Visibility = string.Equals(s.Facing, "back", StringComparison.OrdinalIgnoreCase) ? Visibility.Visible : Visibility.Collapsed;
         slot.TorchBtn.Content = s.TorchOn ? "Torch ON" : "Torch";

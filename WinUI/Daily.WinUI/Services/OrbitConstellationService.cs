@@ -97,6 +97,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
     private readonly ConcurrentDictionary<string, int> _incomingFrameCounts = new(StringComparer.OrdinalIgnoreCase);
     private Timer? _incomingFpsTimer;
     private volatile bool _lanAutoEnabledForCameraShare;
+    private CancellationTokenSource? _autoLanReleaseCts;
 
     private readonly OrbitDeviceCapabilities _localCapabilities = new()
     {
@@ -928,6 +929,8 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
 
     public async Task SetLanFastLaneEnabledAsync(bool enabled)
     {
+        try { _autoLanReleaseCts?.Cancel(); _autoLanReleaseCts?.Dispose(); } catch { }
+        _autoLanReleaseCts = null;
         _lanAutoEnabledForCameraShare = false;
         LanFastLaneEnabled = enabled;
         try { File.WriteAllText(LanPrefPath, enabled ? "true" : "false"); } catch { }
@@ -950,6 +953,8 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
 
     private async Task EnsureLanFastLaneForCameraShareAsync()
     {
+        try { _autoLanReleaseCts?.Cancel(); _autoLanReleaseCts?.Dispose(); } catch { }
+        _autoLanReleaseCts = null;
         if (LanFastLaneEnabled) return;
         string? uid = _activeUserId ?? _supabaseClient.Auth.CurrentUser?.Id?.ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(uid)) return;
@@ -961,19 +966,39 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
 
     private void ReleaseLanFastLaneIfAutoEnabled()
     {
+        try { _autoLanReleaseCts?.Cancel(); _autoLanReleaseCts?.Dispose(); } catch { }
+        _autoLanReleaseCts = null;
         if (!_lanAutoEnabledForCameraShare) return;
         lock (_cameraLock)
         {
             if (_activeIncomingCameras.Count > 0) return;
         }
-        _lanAutoEnabledForCameraShare = false;
-        _lanFastLane.Stop();
-        LanFastLaneEnabled = LoadLanFastLanePreference();
-        NotifyStateChanged();
+        var cts = new CancellationTokenSource();
+        _autoLanReleaseCts = cts;
+        var ct = cts.Token;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(45), ct).ConfigureAwait(false);
+                if (ct.IsCancellationRequested || !_lanAutoEnabledForCameraShare) return;
+                lock (_cameraLock)
+                {
+                    if (_activeIncomingCameras.Count > 0) return;
+                }
+                _lanAutoEnabledForCameraShare = false;
+                _lanFastLane.Stop();
+                LanFastLaneEnabled = LoadLanFastLanePreference();
+                NotifyStateChanged();
+            }
+            catch { }
+        }, ct);
     }
 
     private void CleanupAllCameraShareStateOnStop()
     {
+        try { _autoLanReleaseCts?.Cancel(); _autoLanReleaseCts?.Dispose(); } catch { }
+        _autoLanReleaseCts = null;
         _incomingFpsTimer?.Dispose();
         _incomingFpsTimer = null;
         foreach (var kv in _incomingCameraCts)
@@ -1039,6 +1064,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
             DeviceName = invite.SourceDeviceName,
             Platform = invite.SourcePlatform,
             Facing = invite.Facing,
+            AvailableZooms = invite.AvailableZooms.ToList(),
             StatusText = "Discovering LAN peer..."
         };
         lock (_cameraLock)
@@ -1063,7 +1089,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
             },
             TtlMs = 20_000
         };
-        await SendBroadcastAsync("cmd", acceptCmd).ConfigureAwait(false);
+        await SendSignalingAsync(acceptCmd).ConfigureAwait(false);
         StartIncomingCameraConnectionLoop(session);
     }
 
@@ -1087,7 +1113,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
             },
             TtlMs = 15_000
         };
-        await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
+        await SendSignalingAsync(cmd).ConfigureAwait(false);
     }
 
     public async Task DisconnectIncomingCameraAsync(string sessionId)
@@ -1102,7 +1128,6 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         {
             if (_activeIncomingCameras.Count == 0) IsMultiCamDirectorPresented = false;
         }
-        ReleaseLanFastLaneIfAutoEnabled();
         NotifyStateChanged();
 
         if (!string.IsNullOrWhiteSpace(targetKey))
@@ -1120,8 +1145,9 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                 },
                 TtlMs = 15_000
             };
-            await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
+            await SendSignalingAsync(cmd).ConfigureAwait(false);
         }
+        ReleaseLanFastLaneIfAutoEnabled();
     }
 
     public async Task StopAllIncomingCamerasAsync()
@@ -1136,7 +1162,6 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
             RemoveIncomingCameraLocalState(s.SessionId);
         }
         IsMultiCamDirectorPresented = false;
-        ReleaseLanFastLaneIfAutoEnabled();
         NotifyStateChanged();
 
         foreach (var s in snapshot)
@@ -1154,8 +1179,9 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                 },
                 TtlMs = 15_000
             };
-            await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
+            await SendSignalingAsync(cmd).ConfigureAwait(false);
         }
+        ReleaseLanFastLaneIfAutoEnabled();
     }
 
     public void RetryIncomingCamera(string sessionId)
@@ -1196,7 +1222,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
             Payload = payload,
             TtlMs = 15_000
         };
-        await SendBroadcastAsync("cmd", remote).ConfigureAwait(false);
+        await SendSignalingAsync(remote).ConfigureAwait(false);
     }
 
     public async Task SendRecordAllCamerasAsync(bool start)
@@ -1258,7 +1284,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         }, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
     }
 
-    private void StartIncomingCameraConnectionLoop(OrbitCameraStreamSession session)
+    private void StartIncomingCameraConnectionLoop(OrbitCameraStreamSession session, int attempt = 0)
     {
         string sid = session.SessionId;
         if (_incomingCameraCts.TryRemove(sid, out var oldCts))
@@ -1303,6 +1329,8 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                 }
                 NotifyStateChanged();
 
+                var connectStart = DateTime.UtcNow;
+                bool retrying = false;
                 await _lanFastLane.SubscribeCameraStreamAsync(
                     session.CameraToken,
                     session.DeviceKey,
@@ -1313,18 +1341,38 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                     },
                     onConnected: connected =>
                     {
+                        if (!connected && attempt < 2 && (DateTime.UtcNow - connectStart).TotalSeconds < 3.0)
+                        {
+                            retrying = true;
+                        }
                         lock (_cameraLock)
                         {
                             var cur = _activeIncomingCameras.FirstOrDefault(c => c.SessionId == sid);
                             if (cur != null)
                             {
                                 cur.IsConnected = connected;
-                                cur.StatusText = connected ? "Live · LAN" : "Stream disconnected";
+                                cur.StatusText = connected
+                                    ? "Live · LAN"
+                                    : (retrying ? "Retrying stream..." : "Stream disconnected");
                             }
                         }
                         NotifyStateChanged();
                     },
                     ct).ConfigureAwait(false);
+
+                if (retrying && !ct.IsCancellationRequested)
+                {
+                    await Task.Delay(600, ct).ConfigureAwait(false);
+                    OrbitCameraStreamSession? current = null;
+                    lock (_cameraLock)
+                    {
+                        current = _activeIncomingCameras.FirstOrDefault(c => c.SessionId == sid);
+                    }
+                    if (current != null && !ct.IsCancellationRequested)
+                    {
+                        StartIncomingCameraConnectionLoop(current, attempt + 1);
+                    }
+                }
             }
             catch { }
         }, ct);
@@ -1992,6 +2040,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                 if (!_processedCmdSet.Add($"cam_inv_{sid}")) return;
                 string facing = cmd.Payload.TryGetValue("facing", out var fVal) ? fVal : "back";
                 string? platRaw = cmd.Payload.TryGetValue("platform", out var pVal) ? pVal : null;
+                string? zoomRaw = cmd.Payload.TryGetValue("zoom_options", out var zVal) ? zVal : null;
                 var platform = !string.IsNullOrWhiteSpace(platRaw)
                     ? OrbitDevicePlatformExtensions.FromWireValue(platRaw)
                     : (Devices.FirstOrDefault(d => string.Equals(d.DeviceKey, cmd.SourceDeviceKey, StringComparison.OrdinalIgnoreCase))?.Platform ?? OrbitDevicePlatform.Ios);
@@ -2002,7 +2051,8 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                     SourceDeviceKey = cmd.SourceDeviceKey,
                     SourceDeviceName = cmd.SourceDeviceName,
                     SourcePlatform = platform,
-                    Facing = facing
+                    Facing = facing,
+                    AvailableZooms = OrbitConstellationEngine.ParseZoomOptions(zoomRaw)
                 };
                 PendingCameraInvite = invite;
                 LastAckToast = $"{cmd.SourceDeviceName} wants to share camera";
@@ -2045,6 +2095,8 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                     {
                         if (cmd.Payload.TryGetValue("facing", out var f)) cur.Facing = f;
                         if (cmd.Payload.TryGetValue("zoom", out var z) && double.TryParse(z, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsedZoom)) cur.Zoom = parsedZoom;
+                        if (cmd.Payload.TryGetValue("zoom_options", out var zo) && !string.IsNullOrWhiteSpace(zo))
+                            cur.AvailableZooms = OrbitConstellationEngine.ParseZoomOptions(zo);
                         if (cmd.Payload.TryGetValue("torch_on", out var t)) cur.TorchOn = t == "true";
                         if (cmd.Payload.TryGetValue("is_recording", out var r)) cur.IsRecording = r == "true";
                         if (cur.IsRecording && cmd.Payload.TryGetValue("rec_started_at_ms", out var rts) && long.TryParse(rts, out var parsedRts))
@@ -2103,6 +2155,32 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         finally
         {
             _aiOffloadLock.Release();
+        }
+    }
+
+    private async Task SendSignalingAsync(OrbitRemoteCommand cmd)
+    {
+        var jPayload = JObject.FromObject(cmd);
+        if (LanFastLaneEnabled && !string.IsNullOrWhiteSpace(cmd.TargetDeviceKey) &&
+            !string.Equals(cmd.TargetDeviceKey, "all", StringComparison.OrdinalIgnoreCase))
+        {
+            await _lanFastLane.SendAsync("cmd", jPayload, cmd.TargetDeviceKey).ConfigureAwait(false);
+        }
+        if (_broadcast == null) return;
+        try
+        {
+            var dict = jPayload.ToObject<Dictionary<string, object>>() ?? new Dictionary<string, object>();
+            var envelope = new OrbitRealtimeBroadcast
+            {
+                Type = "broadcast",
+                Event = "cmd",
+                Payload = dict
+            };
+            await _broadcast.Send("cmd", envelope).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[OrbitConstellation] Signaling broadcast error: {ex.Message}");
         }
     }
 

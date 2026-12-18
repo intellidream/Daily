@@ -301,6 +301,7 @@ data class OrbitCameraShareInvite(
     val sourceDeviceName: String,
     val sourcePlatform: OrbitDevicePlatform = OrbitDevicePlatform.ANDROID,
     val facing: String = "back",
+    val availableZooms: List<Double> = listOf(1.0, 2.0),
     val receivedAtMs: Long = System.currentTimeMillis()
 ) {
     val id: String get() = sessionId
@@ -314,6 +315,7 @@ data class OrbitCameraStreamSession(
     val platform: OrbitDevicePlatform,
     val facing: String = "back",
     val zoom: Double = 1.0,
+    val availableZooms: List<Double> = listOf(1.0, 2.0),
     val torchOn: Boolean = false,
     val isRecording: Boolean = false,
     val recStartedAtMs: Long? = null,
@@ -539,5 +541,20 @@ object OrbitConstellationEngine {
         }
         val res = sb.toString().trimEnd('-')
         return res.ifEmpty { "cam" }
+    }
+
+    fun parseZoomOptions(raw: String?): List<Double> {
+        if (raw.isNullOrBlank()) return listOf(1.0, 2.0)
+        val parsed = raw.split(",").mapNotNull { it.trim().toDoubleOrNull() }.filter { it in 0.4..10.0 }
+        return parsed.ifEmpty { listOf(1.0) }
+    }
+
+    fun formatZoomLabel(factor: Double): String {
+        val rounded = kotlin.math.round(factor * 10.0) / 10.0
+        return if (kotlin.math.abs(rounded - kotlin.math.round(rounded)) < 0.05) {
+            "${kotlin.math.round(rounded).toInt()}x"
+        } else {
+            String.format(java.util.Locale.US, "%.1fx", rounded)
+        }
     }
 }

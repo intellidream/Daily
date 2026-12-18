@@ -234,6 +234,7 @@ class OrbitConstellationService(
     var onCameraInviteNotification: ((OrbitCameraShareInvite) -> Unit)? = null
 
     @Volatile private var lanAutoEnabledForCameraShare = false
+    private var autoLanReleaseJob: Job? = null
     @Volatile private var outgoingCameraToken: String? = null
     private val incomingCameraConnectJobs = ConcurrentHashMap<String, Job>()
     private val incomingCameraStreamJobs = ConcurrentHashMap<String, Job>()
@@ -1038,6 +1039,8 @@ class OrbitConstellationService(
     }
 
     suspend fun setLanFastLaneEnabled(enabled: Boolean) {
+        autoLanReleaseJob?.cancel()
+        autoLanReleaseJob = null
         lanAutoEnabledForCameraShare = false
         _lanFastLaneEnabled.value = enabled
         prefs.edit().putBoolean("lan_fast_lane_enabled_v1", enabled).apply()
@@ -1054,6 +1057,8 @@ class OrbitConstellationService(
     }
 
     private suspend fun ensureLanFastLaneForCameraShare() {
+        autoLanReleaseJob?.cancel()
+        autoLanReleaseJob = null
         if (_lanFastLaneEnabled.value) return
         val uid = activeUserId ?: clientManager.client.auth.currentUserOrNull()?.id?.lowercase() ?: return
         lanAutoEnabledForCameraShare = true
@@ -1062,14 +1067,30 @@ class OrbitConstellationService(
     }
 
     private fun releaseLanFastLaneIfAutoEnabled() {
-        if (!lanAutoEnabledForCameraShare) return
-        if (_activeOutgoingCameraSessionId.value != null || _activeIncomingCameras.value.isNotEmpty()) return
-        lanAutoEnabledForCameraShare = false
-        lanFastLane.stop()
-        _lanFastLaneEnabled.value = prefs.getBoolean("lan_fast_lane_enabled_v1", false)
+        autoLanReleaseJob?.cancel()
+        if (!lanAutoEnabledForCameraShare) {
+            autoLanReleaseJob = null
+            return
+        }
+        if (_activeOutgoingCameraSessionId.value != null || _activeIncomingCameras.value.isNotEmpty()) {
+            autoLanReleaseJob = null
+            return
+        }
+        // Keep Auto-LAN warm for 45s so back-to-back Camera Share sessions reconnect immediately.
+        autoLanReleaseJob = scope.launch {
+            delay(45_000L)
+            autoLanReleaseJob = null
+            if (!lanAutoEnabledForCameraShare) return@launch
+            if (_activeOutgoingCameraSessionId.value != null || _activeIncomingCameras.value.isNotEmpty()) return@launch
+            lanAutoEnabledForCameraShare = false
+            lanFastLane.stop()
+            _lanFastLaneEnabled.value = prefs.getBoolean("lan_fast_lane_enabled_v1", false)
+        }
     }
 
     private fun cleanupAllCameraShareStateOnStop() {
+        autoLanReleaseJob?.cancel()
+        autoLanReleaseJob = null
         incomingFpsJob?.cancel()
         incomingFpsJob = null
         incomingCameraConnectJobs.values.forEach { it.cancel() }
@@ -1095,15 +1116,23 @@ class OrbitConstellationService(
         return if (localFormFactor == OrbitDeviceFormFactor.FOLDABLE) 2 else 1
     }
 
-    suspend fun startCameraShare(targetDeviceKey: String, facing: String = "back"): Pair<String, String>? {
+    suspend fun startCameraShare(
+        targetDeviceKey: String,
+        facing: String = "back",
+        availableZooms: List<Double> = listOf(1.0, 2.0)
+    ): Pair<String, String>? {
         ensureLanFastLaneForCameraShare()
         outgoingCameraToken?.let { lanFastLane.unregisterCameraStream(it) }
         val sessionId = UUID.randomUUID().toString().lowercase()
         val cameraToken = UUID.randomUUID().toString().replace("-", "").lowercase()
+        val zoomStr = (if (availableZooms.isEmpty()) listOf(1.0) else availableZooms)
+            .joinToString(",") { String.format(Locale.US, "%.2f", it) }
         outgoingCameraToken = cameraToken
         _activeOutgoingCameraSessionId.value = sessionId
         _outgoingCameraTargetKey.value = targetDeviceKey
         _outgoingCameraViewers.value = emptySet()
+        _latestCameraSenderEvent.value = null
+        _lastAckToast.value = null
         lanFastLane.registerCameraStream(cameraToken)
 
         val targetLabel = if (targetDeviceKey == "all") "Fleet" else targetName(targetDeviceKey)
@@ -1119,6 +1148,7 @@ class OrbitConstellationService(
                 "session_id" to sessionId,
                 "camera_token" to cameraToken,
                 "facing" to facing,
+                "zoom_options" to zoomStr,
                 "platform" to OrbitDevicePlatform.ANDROID.wireValue
             ),
             issuedAtMs = System.currentTimeMillis(),
@@ -1126,31 +1156,29 @@ class OrbitConstellationService(
         )
         reportLocalNotice("Camera Share invite → $targetLabel")
         if (!_isConnected.value) start()
-        coroutineScope {
-            val b = async { sendBroadcastCommand(cmd) }
-            val p = async {
-                invokeRemoteDispatch(
-                    action = "camera_share",
-                    targetDeviceKey = targetDeviceKey,
-                    title = "Camera Share · $localDisplayName",
-                    body = "$localDisplayName wants to share camera",
-                    cmdId = cmdId,
-                    extra = mapOf(
-                        "session_id" to sessionId,
-                        "camera_token" to cameraToken,
-                        "facing" to facing,
-                        "platform" to OrbitDevicePlatform.ANDROID.wireValue,
-                        "exclude_watches" to "true"
-                    )
+        sendSignalingCommand(cmd)
+        val senderName = localDisplayName
+        scope.launch {
+            invokeRemoteDispatch(
+                action = "camera_share",
+                targetDeviceKey = targetDeviceKey,
+                title = "Camera Share · $senderName",
+                body = "$senderName wants to share camera",
+                cmdId = cmdId,
+                extra = mapOf(
+                    "session_id" to sessionId,
+                    "camera_token" to cameraToken,
+                    "facing" to facing,
+                    "zoom_options" to zoomStr,
+                    "platform" to OrbitDevicePlatform.ANDROID.wireValue,
+                    "exclude_watches" to "true"
                 )
-            }
-            b.await()
-            p.await()
+            )
         }
         return sessionId to cameraToken
     }
 
-    suspend fun stopOutgoingCameraShare() {
+    suspend fun stopOutgoingCameraShare(notifyPeers: Boolean = true) {
         val sessionId = _activeOutgoingCameraSessionId.value ?: run {
             releaseLanFastLaneIfAutoEnabled()
             return
@@ -1163,19 +1191,21 @@ class OrbitConstellationService(
         _outgoingCameraTargetKey.value = null
         _outgoingCameraViewers.value = emptySet()
 
-        val recipients = if (viewers.isEmpty()) listOf(targetKey) else viewers.toList()
-        for (dest in recipients) {
-            val cmd = OrbitRemoteCommand(
-                cmdId = UUID.randomUUID().toString().lowercase(),
-                sourceDeviceKey = localDeviceKey,
-                sourceDeviceName = localDisplayName,
-                targetDeviceKey = dest,
-                action = OrbitRemoteAction.CAMERA_SHARE,
-                payload = mapOf("op" to "stop", "session_id" to sessionId),
-                issuedAtMs = System.currentTimeMillis(),
-                ttlMs = 15_000L
-            )
-            sendBroadcastCommand(cmd)
+        if (notifyPeers) {
+            val recipients = if (viewers.isEmpty()) listOf(targetKey) else viewers.toList()
+            for (dest in recipients) {
+                val cmd = OrbitRemoteCommand(
+                    cmdId = UUID.randomUUID().toString().lowercase(),
+                    sourceDeviceKey = localDeviceKey,
+                    sourceDeviceName = localDisplayName,
+                    targetDeviceKey = dest,
+                    action = OrbitRemoteAction.CAMERA_SHARE,
+                    payload = mapOf("op" to "stop", "session_id" to sessionId),
+                    issuedAtMs = System.currentTimeMillis(),
+                    ttlMs = 15_000L
+                )
+                sendSignalingCommand(cmd)
+            }
         }
         releaseLanFastLaneIfAutoEnabled()
         reportLocalNotice("Camera Share stopped")
@@ -1208,6 +1238,7 @@ class OrbitConstellationService(
             deviceName = invite.sourceDeviceName,
             platform = invite.sourcePlatform,
             facing = invite.facing,
+            availableZooms = invite.availableZooms,
             statusText = "Discovering LAN peer..."
         )
         _activeIncomingCameras.value = _activeIncomingCameras.value + session
@@ -1229,7 +1260,7 @@ class OrbitConstellationService(
             ttlMs = 20_000L
         )
         if (!_isConnected.value) start()
-        sendBroadcastCommand(acceptCmd)
+        sendSignalingCommand(acceptCmd)
         startIncomingCameraConnectionLoop(session)
     }
 
@@ -1248,7 +1279,7 @@ class OrbitConstellationService(
             ttlMs = 15_000L
         )
         if (!_isConnected.value) start()
-        sendBroadcastCommand(cmd)
+        sendSignalingCommand(cmd)
     }
 
     suspend fun disconnectIncomingCamera(sessionId: String) {
@@ -1257,7 +1288,6 @@ class OrbitConstellationService(
         if (_activeIncomingCameras.value.isEmpty()) {
             _isMultiCamDirectorPresented.value = false
         }
-        releaseLanFastLaneIfAutoEnabled()
         if (targetKey != null) {
             val cmd = OrbitRemoteCommand(
                 cmdId = UUID.randomUUID().toString().lowercase(),
@@ -1269,15 +1299,15 @@ class OrbitConstellationService(
                 issuedAtMs = System.currentTimeMillis(),
                 ttlMs = 15_000L
             )
-            sendBroadcastCommand(cmd)
+            sendSignalingCommand(cmd)
         }
+        releaseLanFastLaneIfAutoEnabled()
     }
 
     suspend fun stopAllIncomingCameras() {
         val sessions = _activeIncomingCameras.value
         sessions.forEach { removeIncomingCameraLocalState(it.sessionId) }
         _isMultiCamDirectorPresented.value = false
-        releaseLanFastLaneIfAutoEnabled()
         for (s in sessions) {
             val cmd = OrbitRemoteCommand(
                 cmdId = UUID.randomUUID().toString().lowercase(),
@@ -1289,8 +1319,9 @@ class OrbitConstellationService(
                 issuedAtMs = System.currentTimeMillis(),
                 ttlMs = 15_000L
             )
-            sendBroadcastCommand(cmd)
+            sendSignalingCommand(cmd)
         }
+        releaseLanFastLaneIfAutoEnabled()
     }
 
     fun retryIncomingCamera(sessionId: String) {
@@ -1323,7 +1354,7 @@ class OrbitConstellationService(
             issuedAtMs = System.currentTimeMillis(),
             ttlMs = 15_000L
         )
-        sendBroadcastCommand(cmd)
+        sendSignalingCommand(cmd)
     }
 
     suspend fun sendRecordAllCameras(start: Boolean) {
@@ -1345,7 +1376,8 @@ class OrbitConstellationService(
         zoom: Double,
         torchOn: Boolean,
         isRecording: Boolean,
-        recStartedAtMs: Long?
+        recStartedAtMs: Long?,
+        availableZooms: List<Double>? = null
     ) {
         val payload = buildMap {
             put("op", "status")
@@ -1355,6 +1387,9 @@ class OrbitConstellationService(
             put("torch_on", torchOn.toString())
             put("is_recording", isRecording.toString())
             if (recStartedAtMs != null) put("rec_started_at_ms", recStartedAtMs.toString())
+            if (!availableZooms.isNullOrEmpty()) {
+                put("zoom_options", availableZooms.joinToString(",") { String.format(Locale.US, "%.2f", it) })
+            }
         }
         val cmd = OrbitRemoteCommand(
             cmdId = UUID.randomUUID().toString().lowercase(),
@@ -1366,7 +1401,7 @@ class OrbitConstellationService(
             issuedAtMs = System.currentTimeMillis(),
             ttlMs = 15_000L
         )
-        sendBroadcastCommand(cmd)
+        sendSignalingCommand(cmd)
     }
 
     fun handleIncomingPushCameraInvite(
@@ -1375,7 +1410,8 @@ class OrbitConstellationService(
         sourceDeviceKey: String,
         sourceDeviceName: String,
         facing: String,
-        platformRaw: String? = null
+        platformRaw: String? = null,
+        zoomOptionsRaw: String? = null
     ) {
         if (sourceDeviceKey == localDeviceKey || sessionId.isBlank() || cameraToken.isBlank()) return
         if (processedCmdSet.contains("cam_inv_$sessionId")) return
@@ -1383,13 +1419,15 @@ class OrbitConstellationService(
         val platform = platformRaw?.let { raw ->
             OrbitDevicePlatform.entries.firstOrNull { it.wireValue.equals(raw, ignoreCase = true) }
         } ?: _devices.value.firstOrNull { it.deviceKey == sourceDeviceKey }?.platform ?: OrbitDevicePlatform.IOS
+        _lastAckToast.value = null
         val invite = OrbitCameraShareInvite(
             sessionId = sessionId,
             cameraToken = cameraToken,
             sourceDeviceKey = sourceDeviceKey,
             sourceDeviceName = sourceDeviceName,
             sourcePlatform = platform,
-            facing = facing
+            facing = facing,
+            availableZooms = OrbitConstellationEngine.parseZoomOptions(zoomOptionsRaw)
         )
         _pendingCameraInvite.value = invite
         onCameraInviteNotification?.invoke(invite)
@@ -1434,7 +1472,7 @@ class OrbitConstellationService(
         }
     }
 
-    private fun startIncomingCameraConnectionLoop(session: OrbitCameraStreamSession) {
+    private fun startIncomingCameraConnectionLoop(session: OrbitCameraStreamSession, attempt: Int = 0) {
         val sid = session.sessionId
         incomingCameraConnectJobs.remove(sid)?.cancel()
         incomingCameraStreamJobs.remove(sid)?.cancel()
@@ -1453,6 +1491,7 @@ class OrbitConstellationService(
             }
             updateIncomingSession(sid) { it.copy(statusText = "Connecting LAN stream...") }
             val counter = incomingFrameCounts.getOrPut(sid) { AtomicInteger(0) }
+            val connectStart = System.currentTimeMillis()
             val job = lanFastLane.subscribeCameraStream(
                 cameraToken = session.cameraToken,
                 sourceDeviceKey = session.deviceKey,
@@ -1461,11 +1500,25 @@ class OrbitConstellationService(
                     onIncomingCameraFrame?.invoke(sid, bytes)
                 },
                 onConnected = { connected ->
-                    updateIncomingSession(sid) {
-                        it.copy(
-                            isConnected = connected,
-                            statusText = if (connected) "Live · LAN" else "Stream disconnected"
-                        )
+                    if (connected) {
+                        updateIncomingSession(sid) {
+                            it.copy(isConnected = true, statusText = "Live · LAN")
+                        }
+                    } else if (attempt < 2 && System.currentTimeMillis() - connectStart < 3_000L) {
+                        updateIncomingSession(sid) {
+                            it.copy(isConnected = false, statusText = "Retrying stream...")
+                        }
+                        scope.launch {
+                            delay(600L)
+                            val current = _activeIncomingCameras.value.firstOrNull { it.sessionId == sid }
+                            if (current != null) {
+                                startIncomingCameraConnectionLoop(current, attempt + 1)
+                            }
+                        }
+                    } else {
+                        updateIncomingSession(sid) {
+                            it.copy(isConnected = false, statusText = "Stream disconnected")
+                        }
                     }
                 }
             )
@@ -1914,7 +1967,8 @@ class OrbitConstellationService(
                     sourceDeviceKey = cmd.sourceDeviceKey,
                     sourceDeviceName = cmd.sourceDeviceName,
                     facing = facing,
-                    platformRaw = cmd.payload["platform"]
+                    platformRaw = cmd.payload["platform"],
+                    zoomOptionsRaw = cmd.payload["zoom_options"]
                 )
             }
             "accept" -> {
@@ -1965,7 +2019,7 @@ class OrbitConstellationService(
                             peerDeviceKey = cmd.sourceDeviceKey,
                             peerDeviceName = cmd.sourceDeviceName
                         )
-                        stopOutgoingCameraShare()
+                        stopOutgoingCameraShare(notifyPeers = false)
                     }
                 }
             }
@@ -1987,9 +2041,14 @@ class OrbitConstellationService(
                     val recTs = if (rec) {
                         cmd.payload["rec_started_at_ms"]?.toLongOrNull() ?: s.recStartedAtMs
                     } else null
+                    val zoomOpts = cmd.payload["zoom_options"]
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { OrbitConstellationEngine.parseZoomOptions(it) }
+                        ?: s.availableZooms
                     s.copy(
                         facing = cmd.payload["facing"] ?: s.facing,
                         zoom = cmd.payload["zoom"]?.toDoubleOrNull() ?: s.zoom,
+                        availableZooms = zoomOpts,
                         torchOn = cmd.payload["torch_on"]?.let { it == "true" } ?: s.torchOn,
                         isRecording = rec,
                         recStartedAtMs = recTs
@@ -2004,6 +2063,18 @@ class OrbitConstellationService(
         val ack = runCatching { json.decodeFromJsonElement<OrbitCommandAck>(inner) }.getOrNull() ?: return
         if (ack.deviceKey != localDeviceKey) {
             reportLocalNotice("${ack.deviceName}: ${ack.message}", isError = !ack.ok)
+        }
+    }
+
+    private suspend fun sendSignalingCommand(cmd: OrbitRemoteCommand) {
+        if (_lanFastLaneEnabled.value && cmd.targetDeviceKey != "all") {
+            val payloadStr = json.encodeToString(cmd)
+            lanFastLane.send("cmd", payloadStr, cmd.targetDeviceKey)
+        }
+        val ch = realtimeChannel ?: return
+        runCatching {
+            val obj = json.encodeToJsonElement(cmd).jsonObject
+            ch.broadcast("cmd", obj)
         }
     }
 

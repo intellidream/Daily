@@ -302,5 +302,13 @@ class OrbitConstellationModelsTest {
         assertEquals("schmitz", OrbitConstellationEngine.cameraFeedSlug("Schmitz"))
         assertEquals("galaxy-z-fold-8", OrbitConstellationEngine.cameraFeedSlug("Galaxy Z Fold 8!"))
         assertEquals("cam", OrbitConstellationEngine.cameraFeedSlug(" --- "))
+
+        assertEquals(listOf(0.5, 1.0, 2.0, 5.0), OrbitConstellationEngine.parseZoomOptions("0.50, 1.00, 2.00, 5.00"))
+        assertEquals(listOf(1.0), OrbitConstellationEngine.parseZoomOptions("1.0"))
+        assertEquals(listOf(1.0, 2.0), OrbitConstellationEngine.parseZoomOptions(null))
+        assertEquals("0.5x", OrbitConstellationEngine.formatZoomLabel(0.5))
+        assertEquals("1x", OrbitConstellationEngine.formatZoomLabel(1.0))
+        assertEquals("2x", OrbitConstellationEngine.formatZoomLabel(2.0))
+        assertEquals("5x", OrbitConstellationEngine.formatZoomLabel(5.0))
     }
 }

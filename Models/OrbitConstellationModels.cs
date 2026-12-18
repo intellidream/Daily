@@ -523,6 +523,7 @@ public sealed class OrbitCameraShareInvite
     public string SourceDeviceName { get; set; } = string.Empty;
     public OrbitDevicePlatform SourcePlatform { get; set; } = OrbitDevicePlatform.Ios;
     public string Facing { get; set; } = "back";
+    public List<double> AvailableZooms { get; set; } = new() { 1.0, 2.0 };
     public DateTime ReceivedAtUtc { get; set; } = DateTime.UtcNow;
 }
 
@@ -535,6 +536,7 @@ public sealed class OrbitCameraStreamSession
     public OrbitDevicePlatform Platform { get; set; } = OrbitDevicePlatform.Ios;
     public string Facing { get; set; } = "back";
     public double Zoom { get; set; } = 1.0;
+    public List<double> AvailableZooms { get; set; } = new() { 1.0, 2.0 };
     public bool TorchOn { get; set; }
     public bool IsRecording { get; set; }
     public long? RecStartedAtMs { get; set; }
@@ -675,5 +677,25 @@ public static class OrbitConstellationEngine
         }
         string slug = sb.ToString().TrimEnd('-');
         return string.IsNullOrEmpty(slug) ? "cam" : slug;
+    }
+
+    public static List<double> ParseZoomOptions(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return new List<double> { 1.0, 2.0 };
+        var list = raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(s => double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : -1.0)
+            .Where(d => d >= 0.4 && d <= 10.0)
+            .ToList();
+        return list.Count > 0 ? list : new List<double> { 1.0 };
+    }
+
+    public static string FormatZoomLabel(double factor)
+    {
+        double rounded = Math.Round(factor * 10.0) / 10.0;
+        if (Math.Abs(rounded - Math.Round(rounded)) < 0.05)
+        {
+            return $"{(int)Math.Round(rounded)}x";
+        }
+        return $"{rounded.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}x";
     }
 }

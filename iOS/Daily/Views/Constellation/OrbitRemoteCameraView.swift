@@ -123,7 +123,8 @@ private final class OrbitCameraController: NSObject, ObservableObject, @unchecke
     @Published var torchOn = false
     @Published var isRecording = false
     @Published var recStartedAtMs: Int64? = nil
-    @Published var supportsUltraWide = false
+    @Published var availableZooms: [Double] = [1.0, 2.0]
+    @Published var sessionGeneration: Int = 0
 
     let session = AVCaptureSession()
     private let photoOutput = AVCapturePhotoOutput()
@@ -397,11 +398,32 @@ private final class OrbitCameraController: NSObject, ObservableObject, @unchecke
             )
             let chosen = discovery.devices.first ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: pos)
             var ultraWideCap = false
+            var computedZooms: [Double] = front ? [1.0] : [1.0, 2.0]
             if let device = chosen, let input = try? AVCaptureDeviceInput(device: device), self.session.canAddInput(input) {
                 self.session.addInput(input)
                 self.activeVideoDevice = device
                 ultraWideCap = !front && !device.virtualDeviceSwitchOverVideoZoomFactors.isEmpty && (device.virtualDeviceSwitchOverVideoZoomFactors[0].doubleValue >= 1.9)
                 self.hasUltraWideVirtualDevice = ultraWideCap
+                if front {
+                    computedZooms = [1.0]
+                } else {
+                    var zooms: [Double] = ultraWideCap ? [0.5, 1.0] : [1.0]
+                    let scale = ultraWideCap ? 2.0 : 1.0
+                    let maxUserZoom = min(Double(device.maxAvailableVideoZoomFactor) / scale, 6.0)
+                    for factorNum in device.virtualDeviceSwitchOverVideoZoomFactors {
+                        let z = Double(factorNum.doubleValue) / scale
+                        if z >= 1.8 && z <= maxUserZoom {
+                            let rounded = (z * 10.0).rounded() / 10.0
+                            if !zooms.contains(where: { abs($0 - rounded) < 0.15 }) {
+                                zooms.append(rounded)
+                            }
+                        }
+                    }
+                    if maxUserZoom >= 1.95 && !zooms.contains(where: { abs($0 - 2.0) < 0.15 }) {
+                        zooms.append(2.0)
+                    }
+                    computedZooms = zooms.sorted()
+                }
                 if ultraWideCap {
                     do {
                         try device.lockForConfiguration()
@@ -412,6 +434,7 @@ private final class OrbitCameraController: NSObject, ObservableObject, @unchecke
             } else {
                 self.activeVideoDevice = nil
                 self.hasUltraWideVirtualDevice = false
+                computedZooms = [1.0]
             }
 
             if includeAudio,
@@ -444,9 +467,12 @@ private final class OrbitCameraController: NSObject, ObservableObject, @unchecke
                 self.session.startRunning()
             }
             Task { @MainActor [weak self] in
-                self?.supportsUltraWide = ultraWideCap
+                self?.availableZooms = computedZooms
                 self?.currentZoom = 1.0
                 self?.torchOn = false
+                self?.isRecording = wasRecording ? false : (self?.isRecording ?? false)
+                if wasRecording { self?.recStartedAtMs = nil }
+                self?.sessionGeneration += 1
             }
         }
     }
@@ -656,11 +682,11 @@ public struct OrbitRemoteCameraView: View {
 
                 // Controls Bar: Zoom + Torch + Rec + Stop Share
                 HStack(spacing: 8) {
-                    if controller.supportsUltraWide {
-                        zoomPill(0.5, label: "0.5x")
+                    if controller.availableZooms.count > 1 {
+                        ForEach(controller.availableZooms, id: \.self) { factor in
+                            zoomPill(factor, label: OrbitConstellationEngine.formatZoomLabel(factor))
+                        }
                     }
-                    zoomPill(1.0, label: "1x")
-                    zoomPill(2.0, label: "2x")
 
                     if !controller.isUsingFront {
                         Button {
@@ -756,6 +782,9 @@ public struct OrbitRemoteCameraView: View {
                 handleRemoteControl(ctrl)
             }
         }
+        .onChange(of: controller.sessionGeneration) { _, _ in
+            syncRemoteStatus()
+        }
         .onChange(of: constellation.latestCameraSenderEvent?.id) { _, _ in
             if let ev = constellation.latestCameraSenderEvent, ev.id != handledSenderEventId {
                 handledSenderEventId = ev.id
@@ -764,7 +793,24 @@ public struct OrbitRemoteCameraView: View {
                     syncRemoteStatus()
                 } else if ev.op == "stop" {
                     controller.setLiveSharing(false)
+                    let wasRec = controller.isRecording
+                    if wasRec {
+                        controller.stopLocalRecording()
+                    }
                     controller.statusLabel = "\(ev.peerDeviceName) ended stream"
+                    if let targetKey = initialShareTargetKey, !targetKey.isEmpty {
+                        if wasRec {
+                            Task {
+                                for _ in 0..<15 {
+                                    try? await Task.sleep(nanoseconds: 120_000_000)
+                                    if !controller.isRecording { break }
+                                }
+                                closeAndCleanup()
+                            }
+                        } else {
+                            closeAndCleanup()
+                        }
+                    }
                 } else if ev.op == "decline" {
                     controller.setLiveSharing(false)
                     controller.statusLabel = "\(ev.peerDeviceName) declined"
@@ -811,8 +857,13 @@ public struct OrbitRemoteCameraView: View {
         controller.setLiveSharing(true)
         controller.statusLabel = "Inviting receiver..."
         let facing = controller.isUsingFront ? "front" : "back"
+        let zooms = controller.availableZooms
         Task {
-            _ = await constellation.startCameraShare(targetDeviceKey: targetDeviceKey, facing: facing)
+            _ = await constellation.startCameraShare(
+                targetDeviceKey: targetDeviceKey,
+                facing: facing,
+                availableZooms: zooms
+            )
         }
     }
 
@@ -827,7 +878,8 @@ public struct OrbitRemoteCameraView: View {
                 zoom: controller.currentZoom,
                 torchOn: controller.torchOn,
                 isRecording: controller.isRecording,
-                recStartedAtMs: controller.recStartedAtMs
+                recStartedAtMs: controller.recStartedAtMs,
+                availableZooms: controller.availableZooms
             )
         }
     }

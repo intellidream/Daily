@@ -452,5 +452,13 @@ final class OrbitConstellationTests: XCTestCase {
         XCTAssertEqual(OrbitConstellationEngine.cameraFeedSlug(for: "Galaxy Z Fold 8!"), "galaxy-z-fold-8")
         XCTAssertEqual(OrbitConstellationEngine.cameraFeedSlug(for: "   ---  "), "cam")
         XCTAssertLessThanOrEqual(OrbitConstellationEngine.cameraFeedSlug(for: "Very Long Device Name Exceeding Limit").count, 24)
+
+        XCTAssertEqual(OrbitConstellationEngine.parseZoomOptions("0.50, 1.00, 2.00, 5.00"), [0.5, 1.0, 2.0, 5.0])
+        XCTAssertEqual(OrbitConstellationEngine.parseZoomOptions("1.0"), [1.0])
+        XCTAssertEqual(OrbitConstellationEngine.parseZoomOptions(nil), [1.0, 2.0])
+        XCTAssertEqual(OrbitConstellationEngine.formatZoomLabel(0.5), "0.5x")
+        XCTAssertEqual(OrbitConstellationEngine.formatZoomLabel(1.0), "1x")
+        XCTAssertEqual(OrbitConstellationEngine.formatZoomLabel(2.0), "2x")
+        XCTAssertEqual(OrbitConstellationEngine.formatZoomLabel(5.0), "5x")
     }
 }

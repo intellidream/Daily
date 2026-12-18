@@ -59,3 +59,19 @@ Handshake & Frame Wire Format:
    - `http://127.0.0.1:<port>/cam/<slug>.mjpeg` — dedicated feed per phone (e.g., `schmitz`, `trapper`, `radar`).
    - `http://127.0.0.1:<port>/cam/active` or `/cam/<slug>` — minimal black HTML `<img>` wrapper for OBS Browser Source.
 3. In OBS Studio, add a **Media Source** (uncheck *Local File*, Input = `.mjpeg` URL) or **Browser Source** (HTML URL), then click **Start Virtual Camera** to use it in Zoom, Google Meet, or Microsoft Teams.
+
+---
+
+## Stability, Lens-Capabilities & Fast Re-Invite Architecture
+
+1. **Dual-Path Signaling & Clean `End All` Teardown**:
+   - Session lifecycle commands (`invite`, `accept`, `decline`, `stop`, `status`, `control`) use `sendSignalingCommand` / `SendSignalingAsync`, dispatching over **both** active LAN sockets (when available) and Supabase Realtime Broadcast (`cmdId`-deduplicated on all receivers).
+   - `disconnectIncomingCamera` / `stopAllIncomingCameras` send `op = "stop"` **before** scheduling the Auto-LAN release timer, and phone senders stop streaming, stop active 1080p recording cleanly, and auto-dismiss when launched from direct Peer-Card `Share Cam` (`initialShareTargetKey`), passing `notifyPeers: false` when stopping in response to a remote `"stop"`.
+2. **Dynamic Per-Lens Zoom Capabilities (`zoom_options`)**:
+   - Senders probe hardware camera capabilities per active facing lens (`[1.0]` strictly on front selfie cameras; real optical presets such as `0.5x`, `1x`, `2x`, or optical tele ratios on rear cameras) and propagate `zoom_options` via `invite` and `status` events (`OrbitConstellationEngine.parseZoomOptions` / `formatZoomLabel`).
+   - Both sender camera controls (`iOS`/`Android`) and receiver controls (`macOS` / `WinUI` / `iOS` / `Android` viewers) render zoom pills strictly from the active lens's `availableZooms` (hiding the zoom strip whenever `<= 1` lens exists).
+3. **Serialized Android Camera2 Flip (`OrbitRemoteCameraDialog.kt`)**:
+   - `Camera2StudioController.openCamera` serializes camera teardown + reopen onto `bgHandler` guarded by `openGeneration` (`AtomicInteger`), resetting `lastFrameEmitMs = 0` without mutating `liveSharing` inside `closeCameraOnly()`, keeping live LAN MJPEG streaming unbroken across rapid Back ↔ Front flips and syncing fresh capabilities to connected Directors.
+4. **45s Warm Auto-LAN Cooldown & Back-to-Back Reconnects**:
+   - `releaseLanFastLaneIfAutoEnabled` keeps auto-enabled mDNS/TCP listeners warm for **45 seconds** after the last stream closes so back-to-back sessions avoid mDNS cold discovery.
+   - Outgoing `startCameraShare` dispatches APNs/FCM push notifications asynchronously without blocking UI/Realtime signaling, clears stale `lastAckToast` messages on new invites, and `startIncomingCameraConnectionLoop` retries up to 2x (600 ms backoff) on transient quick disconnects (`< 3s`).

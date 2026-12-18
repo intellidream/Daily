@@ -91,6 +91,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.content.ContextCompat
 import com.intellidream.daily.designsystem.ThemeColors
 import com.intellidream.daily.model.OrbitCameraShutterRequest
+import com.intellidream.daily.model.OrbitConstellationEngine
 import com.intellidream.daily.model.OrbitDevicePlatform
 import com.intellidream.daily.network.OrbitConstellationService
 import kotlinx.coroutines.delay
@@ -99,6 +100,7 @@ import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 @Composable
 fun OrbitRemoteCameraDialog(
@@ -128,7 +130,7 @@ fun OrbitRemoteCameraDialog(
     var countdown by remember { mutableIntStateOf(0) }
     var flashPulse by remember { mutableStateOf(false) }
     var currentZoom by remember { mutableFloatStateOf(1.0f) }
-    var supportsUltraWide by remember { mutableStateOf(false) }
+    var availableZooms by remember { mutableStateOf(listOf(1.0, 2.0)) }
     var torchOn by remember { mutableStateOf(false) }
     var isRecording by remember { mutableStateOf(false) }
     var recStartedAtMs by remember { mutableLongStateOf(0L) }
@@ -172,18 +174,6 @@ fun OrbitRemoteCameraDialog(
         }
     }
 
-    val controller = remember(context) {
-        Camera2StudioController(
-            context = context.applicationContext,
-            onFrame = { jpegBytes -> constellationService.pushOutgoingCameraFrame(jpegBytes) },
-            onCapsUpdated = { ultraWide, zoom ->
-                supportsUltraWide = ultraWide
-                currentZoom = zoom
-            },
-            onStatusMsg = { msg -> statusText = msg }
-        )
-    }
-
     fun syncRemoteStatus() {
         val sid = constellationService.activeOutgoingCameraSessionId.value ?: return
         val target = constellationService.outgoingCameraTargetKey.value ?: return
@@ -195,9 +185,25 @@ fun OrbitRemoteCameraDialog(
                 zoom = currentZoom.toDouble(),
                 torchOn = torchOn,
                 isRecording = isRecording,
-                recStartedAtMs = if (isRecording && recStartedAtMs > 0L) recStartedAtMs else null
+                recStartedAtMs = if (isRecording && recStartedAtMs > 0L) recStartedAtMs else null,
+                availableZooms = availableZooms
             )
         }
+    }
+
+    val controller = remember(context) {
+        Camera2StudioController(
+            context = context.applicationContext,
+            onFrame = { jpegBytes -> constellationService.pushOutgoingCameraFrame(jpegBytes) },
+            onCapsUpdated = { zooms, zoom ->
+                availableZooms = zooms
+                currentZoom = zoom
+                if (constellationService.activeOutgoingCameraSessionId.value != null) {
+                    syncRemoteStatus()
+                }
+            },
+            onStatusMsg = { msg -> statusText = msg }
+        )
     }
 
     fun startSharing(targetDeviceKey: String) {
@@ -205,8 +211,13 @@ fun OrbitRemoteCameraDialog(
         controller.setLiveSharing(true)
         statusText = "Inviting receiver..."
         val facing = if (useFront) "front" else "back"
+        val zooms = availableZooms
         scope.launch {
-            constellationService.startCameraShare(targetDeviceKey = targetDeviceKey, facing = facing)
+            constellationService.startCameraShare(
+                targetDeviceKey = targetDeviceKey,
+                facing = facing,
+                availableZooms = zooms
+            )
         }
     }
 
@@ -242,7 +253,17 @@ fun OrbitRemoteCameraDialog(
             }
             "stop" -> {
                 controller.setLiveSharing(false)
+                if (isRecording) {
+                    val savedMsg = controller.stopRecording()
+                    isRecording = false
+                    recStartedAtMs = 0L
+                    constellationService.reportLocalNotice(savedMsg)
+                }
                 statusText = "${ev.peerDeviceName} ended stream"
+                if (!initialShareTargetKey.isNullOrBlank()) {
+                    controller.release()
+                    onDismiss()
+                }
             }
             "decline" -> {
                 controller.setLiveSharing(false)
@@ -257,6 +278,12 @@ fun OrbitRemoteCameraDialog(
         handledCtrlId = ctrl.id
         when (ctrl.cmd) {
             "flip" -> {
+                if (isRecording) {
+                    val savedMsg = controller.stopRecording()
+                    isRecording = false
+                    recStartedAtMs = 0L
+                    constellationService.reportLocalNotice(savedMsg)
+                }
                 useFront = !useFront
                 torchOn = false
                 currentZoom = 1.0f
@@ -484,6 +511,12 @@ fun OrbitRemoteCameraDialog(
 
                     IconButton(
                         onClick = {
+                            if (isRecording) {
+                                val savedMsg = controller.stopRecording()
+                                isRecording = false
+                                recStartedAtMs = 0L
+                                constellationService.reportLocalNotice(savedMsg)
+                            }
                             useFront = !useFront
                             torchOn = false
                             currentZoom = 1.0f
@@ -567,19 +600,17 @@ fun OrbitRemoteCameraDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (supportsUltraWide) {
-                        ZoomPillChip("0.5x", selected = kotlin.math.abs(currentZoom - 0.5f) < 0.18f) {
-                            currentZoom = controller.setZoom(0.5f)
-                            syncRemoteStatus()
+                    if (availableZooms.size > 1) {
+                        availableZooms.forEach { factor ->
+                            val fFloat = factor.toFloat()
+                            ZoomPillChip(
+                                label = OrbitConstellationEngine.formatZoomLabel(factor),
+                                selected = kotlin.math.abs(currentZoom - fFloat) < 0.18f
+                            ) {
+                                currentZoom = controller.setZoom(fFloat)
+                                syncRemoteStatus()
+                            }
                         }
-                    }
-                    ZoomPillChip("1x", selected = kotlin.math.abs(currentZoom - 1.0f) < 0.18f) {
-                        currentZoom = controller.setZoom(1.0f)
-                        syncRemoteStatus()
-                    }
-                    ZoomPillChip("2x", selected = kotlin.math.abs(currentZoom - 2.0f) < 0.18f) {
-                        currentZoom = controller.setZoom(2.0f)
-                        syncRemoteStatus()
                     }
 
                     if (!useFront) {
@@ -709,7 +740,7 @@ private fun ZoomPillChip(label: String, selected: Boolean, onClick: () -> Unit) 
 private class Camera2StudioController(
     private val context: Context,
     private val onFrame: (ByteArray) -> Unit,
-    private val onCapsUpdated: (ultraWide: Boolean, currentZoom: Float) -> Unit,
+    private val onCapsUpdated: (zooms: List<Double>, currentZoom: Float) -> Unit,
     private val onStatusMsg: (String) -> Unit
 ) {
     private val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
@@ -735,6 +766,7 @@ private class Camera2StudioController(
     private val liveSharing = AtomicBoolean(false)
     private val isRecordingVideo = AtomicBoolean(false)
     private val pendingFrameSnap = AtomicBoolean(false)
+    private val openGeneration = AtomicInteger(0)
     private var snapCallback: ((Boolean, String) -> Unit)? = null
     private var lastFrameEmitMs: Long = 0L
 
@@ -788,83 +820,105 @@ private class Camera2StudioController(
 
     @SuppressLint("MissingPermission")
     private fun openCamera(tv: TextureView, front: Boolean) {
-        closeCameraOnly()
+        val st = tv.surfaceTexture ?: return
+        st.setDefaultBufferSize(1280, 960)
         currentFront = front
         ensureThread()
+        val handler = bgHandler ?: return
+        val gen = openGeneration.incrementAndGet()
 
-        val targetLens = if (front) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
-        val camId = cameraManager.cameraIdList.firstOrNull { id ->
-            cameraManager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) == targetLens
-        } ?: cameraManager.cameraIdList.firstOrNull() ?: return
-        activeCamId = camId
+        handler.post {
+            if (gen != openGeneration.get()) return@post
+            closeCameraOnly()
+            lastFrameEmitMs = 0L
 
-        val chars = cameraManager.getCameraCharacteristics(camId)
-        sensorOrientation = chars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val zRange = chars.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
-            minZoomRatio = zRange?.lower ?: 1.0f
-            maxZoomRatio = (zRange?.upper ?: 4.0f).coerceAtMost(8.0f)
-        } else {
-            minZoomRatio = 1.0f
-            maxZoomRatio = 1.0f
-        }
-        currentZoomRatio = 1.0f.coerceIn(minZoomRatio, maxZoomRatio)
-        val hasUltraWide = !front && minZoomRatio <= 0.65f
-        Handler(context.mainLooper).post {
-            onCapsUpdated(hasUltraWide, currentZoomRatio)
-        }
+            val targetLens = if (front) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
+            val camId = cameraManager.cameraIdList.firstOrNull { id ->
+                cameraManager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) == targetLens
+            } ?: cameraManager.cameraIdList.firstOrNull() ?: return@post
+            activeCamId = camId
 
-        val yuvReader = ImageReader.newInstance(960, 720, ImageFormat.YUV_420_888, 2)
-        yuvReader.setOnImageAvailableListener({ r ->
-            val img = r.acquireLatestImage() ?: return@setOnImageAvailableListener
-            img.use { image ->
-                val wantSnap = pendingFrameSnap.compareAndSet(true, false)
-                val nowMs = System.currentTimeMillis()
-                val wantLive = liveSharing.get() && (nowMs - lastFrameEmitMs >= 45L)
-                if (!wantSnap && !wantLive) return@use
-                if (wantLive) lastFrameEmitMs = nowMs
+            val chars = cameraManager.getCameraCharacteristics(camId)
+            sensorOrientation = chars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val zRange = chars.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
+                minZoomRatio = zRange?.lower ?: 1.0f
+                maxZoomRatio = (zRange?.upper ?: 4.0f).coerceAtMost(8.0f)
+            } else {
+                minZoomRatio = 1.0f
+                maxZoomRatio = 1.0f
+            }
+            currentZoomRatio = 1.0f.coerceIn(minZoomRatio, maxZoomRatio)
+            val computedZooms: List<Double> = if (front) {
+                listOf(1.0)
+            } else {
+                buildList {
+                    if (minZoomRatio <= 0.65f) add(0.5)
+                    add(1.0)
+                    if (maxZoomRatio >= 1.95f) add(2.0)
+                }
+            }
+            Handler(context.mainLooper).post {
+                if (gen == openGeneration.get()) {
+                    onCapsUpdated(computedZooms, currentZoomRatio)
+                }
+            }
 
-                val rotatedJpeg = encodeYuvImageToOrientedJpeg(image, front = (currentFront == true), quality = if (wantSnap) 90 else 68)
-                if (rotatedJpeg != null) {
-                    if (wantLive) onFrame(rotatedJpeg)
-                    if (wantSnap) {
-                        val saved = saveToMediaStore(rotatedJpeg)
-                        val cb = snapCallback
-                        snapCallback = null
-                        Handler(context.mainLooper).post {
-                            cb?.invoke(saved, if (saved) "Saved to Pictures/Orbit ✓" else "Save failed")
+            val yuvReader = ImageReader.newInstance(960, 720, ImageFormat.YUV_420_888, 2)
+            yuvReader.setOnImageAvailableListener({ r ->
+                val img = r.acquireLatestImage() ?: return@setOnImageAvailableListener
+                img.use { image ->
+                    val wantSnap = pendingFrameSnap.compareAndSet(true, false)
+                    val nowMs = System.currentTimeMillis()
+                    val wantLive = liveSharing.get() && (nowMs - lastFrameEmitMs >= 45L)
+                    if (!wantSnap && !wantLive) return@use
+                    if (wantLive) lastFrameEmitMs = nowMs
+
+                    val rotatedJpeg = encodeYuvImageToOrientedJpeg(image, front = (currentFront == true), quality = if (wantSnap) 90 else 68)
+                    if (rotatedJpeg != null) {
+                        if (wantLive) onFrame(rotatedJpeg)
+                        if (wantSnap) {
+                            val saved = saveToMediaStore(rotatedJpeg)
+                            val cb = snapCallback
+                            snapCallback = null
+                            Handler(context.mainLooper).post {
+                                cb?.invoke(saved, if (saved) "Saved to Pictures/Orbit ✓" else "Save failed")
+                            }
                         }
                     }
                 }
+            }, handler)
+            streamReader = yuvReader
+
+            jpegReader = if (!isRecordingVideo.get()) ImageReader.newInstance(1920, 1440, ImageFormat.JPEG, 2) else null
+            previewSurface = Surface(st)
+
+            runCatching {
+                cameraManager.openCamera(camId, object : CameraDevice.StateCallback() {
+                    override fun onOpened(camera: CameraDevice) {
+                        if (gen != openGeneration.get()) {
+                            runCatching { camera.close() }
+                            return
+                        }
+                        cameraDevice = camera
+                        createActiveSession(camera, gen)
+                    }
+                    override fun onDisconnected(camera: CameraDevice) {
+                        runCatching { camera.close() }
+                        if (cameraDevice === camera) cameraDevice = null
+                    }
+                    override fun onError(camera: CameraDevice, error: Int) {
+                        runCatching { camera.close() }
+                        if (cameraDevice === camera) cameraDevice = null
+                    }
+                }, handler)
             }
-        }, bgHandler)
-        streamReader = yuvReader
-
-        jpegReader = if (!isRecordingVideo.get()) ImageReader.newInstance(1920, 1440, ImageFormat.JPEG, 2) else null
-        val st = tv.surfaceTexture ?: return
-        st.setDefaultBufferSize(1280, 960)
-        previewSurface = Surface(st)
-
-        runCatching {
-            cameraManager.openCamera(camId, object : CameraDevice.StateCallback() {
-                override fun onOpened(camera: CameraDevice) {
-                    cameraDevice = camera
-                    createActiveSession(camera)
-                }
-                override fun onDisconnected(camera: CameraDevice) {
-                    camera.close()
-                    cameraDevice = null
-                }
-                override fun onError(camera: CameraDevice, error: Int) {
-                    camera.close()
-                    cameraDevice = null
-                }
-            }, bgHandler)
         }
     }
 
     @Suppress("DEPRECATION")
-    private fun createActiveSession(camera: CameraDevice) {
+    private fun createActiveSession(camera: CameraDevice, expectedGen: Int = openGeneration.get()) {
+        if (expectedGen != openGeneration.get()) return
         val prev = previewSurface ?: return
         val yuv = streamReader ?: return
         val surfaces = buildList {
@@ -882,6 +936,10 @@ private class Camera2StudioController(
         runCatching {
             camera.createCaptureSession(surfaces, object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(session: CameraCaptureSession) {
+                    if (expectedGen != openGeneration.get()) {
+                        runCatching { session.close() }
+                        return
+                    }
                     captureSession = session
                     updateRepeatingRequest(surfacesToTarget = if (isRecordingVideo.get()) listOfNotNull(prev, yuv.surface, runCatching { mediaRecorder?.surface }.getOrNull()) else listOf(prev, yuv.surface))
                     if (isRecordingVideo.get()) {
@@ -1155,7 +1213,6 @@ private class Camera2StudioController(
     }
 
     private fun closeCameraOnly() {
-        liveSharing.set(false)
         if (isRecordingVideo.get()) stopRecording()
         runCatching { captureSession?.close() }
         captureSession = null
@@ -1170,6 +1227,8 @@ private class Camera2StudioController(
     }
 
     fun release() {
+        openGeneration.incrementAndGet()
+        liveSharing.set(false)
         closeCameraOnly()
         attachedTextureView = null
         runCatching { bgThread?.quitSafely() }

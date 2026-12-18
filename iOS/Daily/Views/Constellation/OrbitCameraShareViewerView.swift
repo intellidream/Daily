@@ -197,16 +197,19 @@ public struct OrbitCameraShareViewerView: View {
                             .background(Color.black.opacity(0.65), in: Circle())
                     }
 
-                    ForEach([("0.5x", "0.5"), ("1x", "1.0"), ("2x", "2.0")], id: \.0) { label, val in
-                        let selected = abs(session.zoom - (Double(val) ?? 1.0)) < 0.18
-                        Button(label) {
-                            Task { await constellation.sendCameraControl(sessionId: session.sessionId, targetDeviceKey: session.deviceKey, cmd: "zoom", value: val) }
+                    if session.availableZooms.count > 1 {
+                        ForEach(session.availableZooms, id: \.self) { factor in
+                            let selected = abs(session.zoom - factor) < 0.18
+                            let valStr = String(format: "%.2f", factor)
+                            Button(OrbitConstellationEngine.formatZoomLabel(factor)) {
+                                Task { await constellation.sendCameraControl(sessionId: session.sessionId, targetDeviceKey: session.deviceKey, cmd: "zoom", value: valStr) }
+                            }
+                            .font(.system(size: 11.5, weight: .bold))
+                            .foregroundColor(selected ? .black : .white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background((selected ? ThemeColors.accentCyan : Color.black.opacity(0.65)), in: Capsule())
                         }
-                        .font(.system(size: 11.5, weight: .bold))
-                        .foregroundColor(selected ? .black : .white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background((selected ? ThemeColors.accentCyan : Color.black.opacity(0.65)), in: Capsule())
                     }
 
                     if session.facing == "back" {
