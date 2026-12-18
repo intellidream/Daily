@@ -481,8 +481,10 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
 
     public async Task SendScreenDirectorAsync(string module, string targetDeviceKey)
     {
+        string cmdId = Guid.NewGuid().ToString("D").ToLowerInvariant();
         var cmd = new OrbitRemoteCommand
         {
+            CmdId = cmdId,
             SourceDeviceKey = LocalDeviceKey,
             SourceDeviceName = LocalDisplayName,
             TargetDeviceKey = targetDeviceKey,
@@ -490,7 +492,24 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
             Payload = new Dictionary<string, string> { ["module"] = module },
             TtlMs = 15_000
         };
-        await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
+        var targetDev = Devices.FirstOrDefault(d => string.Equals(d.DeviceKey, targetDeviceKey, StringComparison.OrdinalIgnoreCase));
+        bool isWatchTarget = targetDev?.Platform is OrbitDevicePlatform.Watchos or OrbitDevicePlatform.Wearos;
+        if (isWatchTarget)
+        {
+            var broadcastTask = SendBroadcastAsync("cmd", cmd);
+            var pushTask = InvokeRemoteDispatchAsync(
+                "screen_director",
+                targetDeviceKey,
+                $"Open {module}",
+                $"{LocalDisplayName} → {module}",
+                cmdId,
+                new Dictionary<string, string> { ["module"] = module });
+            await Task.WhenAll(broadcastTask, pushTask).ConfigureAwait(false);
+        }
+        else
+        {
+            await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
+        }
         LastAckToast = $"Directed {TargetName(targetDeviceKey)} → {module}";
         NotifyStateChanged();
     }
@@ -685,16 +704,26 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
 
     public async Task SendHapticNudgeAsync(string label, string targetDeviceKey)
     {
+        string cmdId = Guid.NewGuid().ToString("D").ToLowerInvariant();
+        string resolvedLabel = string.IsNullOrWhiteSpace(label) ? "Ping" : label;
         var cmd = new OrbitRemoteCommand
         {
+            CmdId = cmdId,
             SourceDeviceKey = LocalDeviceKey,
             SourceDeviceName = LocalDisplayName,
             TargetDeviceKey = targetDeviceKey,
             Action = "haptic_nudge",
-            Payload = new Dictionary<string, string> { ["label"] = string.IsNullOrWhiteSpace(label) ? "Ping" : label },
-            TtlMs = 10_000
+            Payload = new Dictionary<string, string> { ["label"] = resolvedLabel },
+            TtlMs = 15_000
         };
-        await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
+        var broadcastTask = SendBroadcastAsync("cmd", cmd);
+        var pushTask = InvokeRemoteDispatchAsync(
+            "haptic_nudge",
+            targetDeviceKey,
+            $"Nudge · {LocalDisplayName}",
+            resolvedLabel,
+            cmdId);
+        await Task.WhenAll(broadcastTask, pushTask).ConfigureAwait(false);
         LastAckToast = $"Nudge → {TargetName(targetDeviceKey)}";
         NotifyStateChanged();
     }
@@ -839,7 +868,8 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         string targetDeviceKey,
         string title,
         string body,
-        string cmdId)
+        string cmdId,
+        Dictionary<string, string>? extra = null)
     {
         string? token = _supabaseClient.Auth.CurrentSession?.AccessToken;
         if (string.IsNullOrWhiteSpace(token)) return 0;
@@ -854,7 +884,8 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                 target_device_key = targetDeviceKey,
                 title,
                 body,
-                cmd_id = cmdId
+                cmd_id = cmdId,
+                extra = extra ?? new Dictionary<string, string>()
             };
             using var req = new HttpRequestMessage(HttpMethod.Post, $"{Secrets.SupabaseUrl}/functions/v1/orbit-remote-dispatch");
             req.Headers.Add("Authorization", $"Bearer {token}");

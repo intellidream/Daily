@@ -8,8 +8,12 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -22,18 +26,28 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.intellidream.daily.database.PrismRepository
 import com.intellidream.daily.designsystem.ThemeColors
 import com.intellidream.daily.network.OrbitConstellationService
+import kotlin.math.roundToInt
 
 @Composable
 fun ConstellationHandoffBanner(
@@ -45,78 +59,124 @@ fun ConstellationHandoffBanner(
     val toast by constellationService.lastAckToast.collectAsStateWithLifecycle()
     val ringAlert by constellationService.activeFindRingAlert.collectAsStateWithLifecycle()
     val candidate by constellationService.activeHandoffCandidate.collectAsStateWithLifecycle()
+    val dismissedKey by constellationService.dismissedHandoffKey.collectAsStateWithLifecycle()
     val currentUrl = prismRepository.activeTab()?.url
+    val haptic = LocalHapticFeedback.current
+    val dismissThresholdPx = with(LocalDensity.current) { 24.dp.toPx() }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
 
+    val candidateUrl = candidate?.handoff?.url
+    val candidateKey = if (candidate != null && !candidateUrl.isNullOrBlank()) "${candidate!!.deviceKey}|$candidateUrl" else null
     val showCandidate = ringAlert == null &&
         toast == null &&
-        candidate?.handoff?.url != null &&
-        candidate?.handoff?.url != currentUrl
+        !candidateUrl.isNullOrBlank() &&
+        candidateUrl != currentUrl &&
+        candidateKey != dismissedKey
 
     AnimatedVisibility(
         visible = ringAlert != null || toast != null || showCandidate,
         enter = fadeIn() + slideInVertically { -it },
         exit = fadeOut() + slideOutVertically { -it },
-        modifier = modifier
+        modifier = modifier.padding(horizontal = 12.dp)
     ) {
         if (ringAlert != null) {
             Row(
                 modifier = Modifier
+                    .heightIn(min = 44.dp)
+                    .shadow(10.dp, CircleShape)
                     .clip(CircleShape)
-                    .background(Color(0xD9060B16))
+                    .background(Color(0xE0060B16))
                     .border(1.5.dp, Color(0xFFFF9F0A), CircleShape)
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                    .padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
                     text = "Ringing from ${ringAlert?.sourceDeviceName}",
                     color = Color.White,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 180.dp)
+                    modifier = Modifier.widthIn(max = 190.dp)
                 )
                 Text(
                     text = "Stop",
                     color = Color.Black,
-                    fontSize = 11.sp,
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(Color(0xFFFF9F0A))
-                        .clickable { constellationService.stopFindRing() }
-                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            constellationService.stopFindRing()
+                        }
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
                 )
             }
         } else if (toast != null) {
             Row(
                 modifier = Modifier
+                    .offset { IntOffset(0, dragOffsetY.coerceAtMost(0f).roundToInt()) }
+                    .pointerInput(Unit) {
+                        detectVerticalDragGestures(
+                            onDragEnd = {
+                                if (dragOffsetY < -dismissThresholdPx) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    constellationService.clearAckToast()
+                                }
+                                dragOffsetY = 0f
+                            },
+                            onDragCancel = { dragOffsetY = 0f }
+                        ) { _, dragAmount ->
+                            dragOffsetY = (dragOffsetY + dragAmount).coerceAtMost(0f)
+                        }
+                    }
+                    .heightIn(min = 44.dp)
+                    .shadow(10.dp, CircleShape)
                     .clip(CircleShape)
-                    .background(Color(0xCC060B16))
-                    .border(1.dp, ThemeColors.accentCyan.copy(alpha = 0.35f), CircleShape)
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                    .background(Color(0xD9060B16))
+                    .border(1.dp, ThemeColors.accentCyan.copy(alpha = 0.40f), CircleShape)
+                    .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Icon(Icons.Rounded.Devices, contentDescription = null, tint = ThemeColors.accentCyan, modifier = Modifier.size(14.dp))
+                Icon(Icons.Rounded.Devices, contentDescription = null, tint = ThemeColors.accentCyan, modifier = Modifier.size(15.dp))
                 Text(
                     text = toast ?: "",
                     color = Color.White,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 220.dp)
                 )
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "Dismiss",
-                    tint = Color.White.copy(alpha = 0.65f),
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(14.dp)
-                        .clickable { constellationService.clearAckToast() }
-                )
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            constellationService.clearAckToast()
+                        }
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.opacityCompat(0.14f))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Dismiss",
+                            tint = Color.White.copy(alpha = 0.88f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
             }
         } else if (showCandidate) {
             val c = candidate ?: return@AnimatedVisibility
@@ -124,26 +184,82 @@ fun ConstellationHandoffBanner(
             val url = handoff.url ?: return@AnimatedVisibility
             Row(
                 modifier = Modifier
+                    .offset { IntOffset(0, dragOffsetY.coerceAtMost(0f).roundToInt()) }
+                    .pointerInput(candidateKey) {
+                        detectVerticalDragGestures(
+                            onDragEnd = {
+                                if (dragOffsetY < -dismissThresholdPx) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    constellationService.dismissActiveHandoff()
+                                }
+                                dragOffsetY = 0f
+                            },
+                            onDragCancel = { dragOffsetY = 0f }
+                        ) { _, dragAmount ->
+                            dragOffsetY = (dragOffsetY + dragAmount).coerceAtMost(0f)
+                        }
+                    }
+                    .heightIn(min = 44.dp)
+                    .shadow(10.dp, CircleShape)
                     .clip(CircleShape)
-                    .background(Color(0xC2060B16))
-                    .border(1.dp, ThemeColors.accentBlue.copy(alpha = 0.38f), CircleShape)
-                    .clickable { onOpenPrismUrl(url, handoff.title) }
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                    .background(Color(0xD4060B16))
+                    .border(1.dp, ThemeColors.accentBlue.copy(alpha = 0.42f), CircleShape)
+                    .padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Icon(Icons.Rounded.Devices, contentDescription = null, tint = ThemeColors.accentBlue, modifier = Modifier.size(14.dp))
-                Text(
-                    text = "${c.displayName}: ${handoff.title}",
-                    color = Color.White,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 210.dp)
-                )
-                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = ThemeColors.accentCyan, modifier = Modifier.size(13.dp))
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = 40.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onOpenPrismUrl(url, handoff.title)
+                        }
+                        .padding(end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Rounded.Devices, contentDescription = null, tint = ThemeColors.accentBlue, modifier = Modifier.size(15.dp))
+                    Text(
+                        text = "${c.displayName}: ${handoff.title}",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 205.dp)
+                    )
+                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = ThemeColors.accentCyan, modifier = Modifier.size(14.dp))
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            constellationService.dismissActiveHandoff()
+                        }
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Dismiss",
+                            tint = Color.White.copy(alpha = 0.88f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
             }
         }
     }
 }
+
+private fun Color.opacityCompat(alpha: Float): Color = copy(alpha = alpha)

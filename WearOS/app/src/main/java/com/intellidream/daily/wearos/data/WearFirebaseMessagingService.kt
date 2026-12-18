@@ -180,7 +180,8 @@ object WearFindRinger {
         appCtx: Context,
         id: Int,
         title: String,
-        body: String
+        body: String,
+        targetPage: Int = -1
     ) {
         val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(CHANNEL_ALERTS) == null) {
@@ -188,12 +189,15 @@ object WearFindRinger {
                 NotificationChannel(
                     CHANNEL_ALERTS,
                     "Orbit Alerts",
-                    NotificationManager.IMPORTANCE_DEFAULT
+                    NotificationManager.IMPORTANCE_HIGH
                 )
             )
         }
         val intent = Intent(appCtx, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            if (targetPage in 0..7) {
+                putExtra("page", targetPage)
+            }
         }
         val pi = PendingIntent.getActivity(
             appCtx,
@@ -235,9 +239,36 @@ class WearFirebaseMessagingService : FirebaseMessagingService() {
         val action = data["orbit_action"] ?: return
         val sourceName = data["source_device_name"] ?: "Orbit Device"
 
+        val cmdId = data["cmd_id"] ?: System.currentTimeMillis().toString()
+
         when (action) {
             "find_ping" -> {
                 WearFindRinger.startRinging(applicationContext, sourceName)
+            }
+            "haptic_nudge" -> {
+                WatchConstellationRepository.getInstance(applicationContext).handleIncomingNudge(sourceName, cmdId)
+                val title = data["title"] ?: "Nudge · $sourceName"
+                val body = data["body"] ?: "Ping"
+                WearFindRinger.postAlertNotification(
+                    appCtx = applicationContext,
+                    id = (System.currentTimeMillis() % 100_000).toInt(),
+                    title = title,
+                    body = body
+                )
+            }
+            "screen_director" -> {
+                val mod = data["module"].orEmpty()
+                if (mod.isNotEmpty()) {
+                    WatchConstellationRepository.getInstance(applicationContext).applyRemoteScreenDirector(mod, sourceName, cmdId)
+                    val page = WatchConstellationRepository.mapWatchModuleToPage(mod) ?: -1
+                    WearFindRinger.postAlertNotification(
+                        appCtx = applicationContext,
+                        id = 8800 + (page.coerceAtLeast(0)),
+                        title = "Open ${mod.replaceFirstChar { it.uppercase() }}",
+                        body = "$sourceName → ${mod.replaceFirstChar { it.uppercase() }}",
+                        targetPage = page
+                    )
+                }
             }
             "battery_guardian", "wake_drop" -> {
                 val title = data["title"] ?: "Orbit Constellation"

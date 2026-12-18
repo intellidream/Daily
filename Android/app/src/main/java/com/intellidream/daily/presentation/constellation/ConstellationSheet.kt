@@ -780,7 +780,7 @@ private fun TargetDeckSection(
                             .clip(RoundedCornerShape(10.dp))
                             .background(Color(0xFFFF9F0A).copy(alpha = 0.22f))
                             .clickable { onRing(target.deviceKey) }
-                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
                     ) {
                         Text("Ring", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF9F0A))
                     }
@@ -791,34 +791,9 @@ private fun TargetDeckSection(
                             .clip(RoundedCornerShape(10.dp))
                             .background(ThemeColors.accentBlue.copy(alpha = 0.22f))
                             .clickable { onNudge(target.deviceKey) }
-                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
                     ) {
                         Text("Nudge", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = ThemeColors.accentBlue)
-                    }
-                }
-                if (!isWatch && target.capabilities.canScreenDirector) {
-                    listOf("prism" to "Prism", "cosmos" to "Cosmos", "tagdos" to "TagDoS", "health" to "Health").forEach { (mod, label) ->
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color.White.copy(alpha = 0.1f))
-                                .clickable { onDirect(mod, target.deviceKey) }
-                                .padding(horizontal = 10.dp, vertical = 7.dp)
-                        ) {
-                            Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                        }
-                    }
-                } else if (isWatch) {
-                    listOf("tagdos" to "TagDoS", "bubbles" to "Bubbles", "pulse" to "Pulse").forEach { (mod, label) ->
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color.White.copy(alpha = 0.1f))
-                                .clickable { onDirect(mod, target.deviceKey) }
-                                .padding(horizontal = 10.dp, vertical = 7.dp)
-                        ) {
-                            Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                        }
                     }
                 }
                 if (!isWatch && target.capabilities.canLoreenVeil) {
@@ -827,7 +802,7 @@ private fun TargetDeckSection(
                             .clip(RoundedCornerShape(10.dp))
                             .background(ThemeColors.accentCyan.copy(alpha = 0.16f))
                             .clickable { onToggleVeil(target.deviceKey, !target.loreenVeil) }
-                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
                     ) {
                         Text(
                             text = if (target.loreenVeil) "Unveil" else "Veil",
@@ -835,6 +810,77 @@ private fun TargetDeckSection(
                             fontWeight = FontWeight.SemiBold,
                             color = ThemeColors.accentCyan
                         )
+                    }
+                }
+            }
+
+            if (!isWatch && target.capabilities.canScreenDirector) {
+                val desktopModules = buildList {
+                    add("dashboard" to "Home")
+                    add("habits" to "Habits")
+                    add("health" to "Health")
+                    add("tagdos" to "TagDoS")
+                    add("finances" to "Finances")
+                    add("weather" to "Weather")
+                    add("cosmos" to "Cosmos")
+                    add("news" to "News")
+                    add("prism" to "Prism")
+                    if (target.platform == OrbitDevicePlatform.WINDOWS) add("calendar" to "Calendar")
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    desktopModules.chunked(3).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            rowItems.forEach { (mod, label) ->
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color.White.copy(alpha = 0.1f))
+                                        .clickable { onDirect(mod, target.deviceKey) }
+                                        .padding(horizontal = 6.dp, vertical = 7.dp)
+                                ) {
+                                    Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            repeat(3 - rowItems.size) { Spacer(modifier = Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            } else if (isWatch) {
+                val watchModules = listOf(
+                    "dashboard" to "Home",
+                    "bubbles" to "Bubbles",
+                    "smokes" to "Smokes",
+                    "tagdos" to "TagDoS",
+                    "pulse" to "Pulse",
+                    "orbit" to "Orbit",
+                    "constellation" to "Mesh"
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    watchModules.chunked(3).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            rowItems.forEach { (mod, label) ->
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color.White.copy(alpha = 0.1f))
+                                        .clickable { onDirect(mod, target.deviceKey) }
+                                        .padding(horizontal = 6.dp, vertical = 7.dp)
+                                ) {
+                                    Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            repeat(3 - rowItems.size) { Spacer(modifier = Modifier.weight(1f)) }
+                        }
                     }
                 }
             }

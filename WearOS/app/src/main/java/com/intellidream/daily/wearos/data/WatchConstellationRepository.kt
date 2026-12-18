@@ -172,6 +172,18 @@ class WatchConstellationRepository private constructor(private val context: Cont
         @Volatile
         private var instance: WatchConstellationRepository? = null
 
+        fun mapWatchModuleToPage(module: String): Int? = when (module.lowercase()) {
+            "dashboard", "home" -> 0
+            "bubbles" -> 1
+            "smokes" -> 2
+            "tagdos", "notes" -> 3
+            "pulse", "health" -> 4
+            "orbit", "hub" -> 5
+            "constellation", "mesh" -> 6
+            "about" -> 7
+            else -> null
+        }
+
         fun getInstance(context: Context): WatchConstellationRepository {
             return instance ?: synchronized(this) {
                 instance ?: WatchConstellationRepository(context.applicationContext).also { instance = it }
@@ -311,15 +323,31 @@ class WatchConstellationRepository private constructor(private val context: Cont
         hasSyncedPushTokenThisSession = true
     }
 
-    fun onScreenActive() {
+    fun onAppResumed() {
         resetIdleDisconnectTimer()
         scope.launch { connectOnDemand() }
     }
 
-    fun onScreenInactive() {
+    fun onAppPaused() {
         idleJob?.cancel()
         idleJob = null
         scope.launch { disconnect() }
+    }
+
+    fun keepAlive() {
+        resetIdleDisconnectTimer()
+        if (!_isConnected.value && !isConnecting) {
+            scope.launch { connectOnDemand() }
+        }
+    }
+
+    fun onScreenActive() {
+        onAppResumed()
+    }
+
+    fun onScreenInactive() {
+        // KeepRealtime connected across watch pages while app is in foreground;
+        // lifecycle disconnect happens on ON_PAUSE or 120s foreground idle timeout.
     }
 
     fun refreshNow() {
@@ -333,7 +361,7 @@ class WatchConstellationRepository private constructor(private val context: Cont
     private fun resetIdleDisconnectTimer() {
         idleJob?.cancel()
         idleJob = scope.launch {
-            delay(30_000L)
+            delay(120_000L)
             disconnect()
         }
     }
@@ -461,8 +489,9 @@ class WatchConstellationRepository private constructor(private val context: Cont
     suspend fun sendScreenDirector(module: String, targetKey: String) {
         resetIdleDisconnectTimer()
         if (!_isConnected.value) connectOnDemand()
+        val cmdId = UUID.randomUUID().toString().lowercase()
         val cmd = WearOrbitCommand(
-            cmdId = UUID.randomUUID().toString().lowercase(),
+            cmdId = cmdId,
             sourceDeviceKey = localDeviceKey,
             sourceDeviceName = localDisplayName,
             targetDeviceKey = targetKey,
@@ -471,8 +500,28 @@ class WatchConstellationRepository private constructor(private val context: Cont
             issuedAtMs = System.currentTimeMillis(),
             ttlMs = 15_000L
         )
-        sendBroadcast(cmd)
-        _statusBanner.value = "Directed → $module"
+        val targetDev = _devices.value.firstOrNull { it.deviceKey == targetKey }
+        val isWatchTarget = targetDev?.platform == "watchos" || targetDev?.platform == "wearos"
+        if (isWatchTarget) {
+            coroutineScope {
+                val b = async { sendBroadcast(cmd) }
+                val p = async {
+                    invokeRemoteDispatch(
+                        action = "screen_director",
+                        targetKey = targetKey,
+                        title = "Open ${module.replaceFirstChar { it.uppercase() }}",
+                        body = "$localDisplayName → ${module.replaceFirstChar { it.uppercase() }}",
+                        cmdId = cmdId,
+                        extra = mapOf("module" to module)
+                    )
+                }
+                b.await()
+                p.await()
+            }
+        } else {
+            sendBroadcast(cmd)
+        }
+        _statusBanner.value = "→ ${module.replaceFirstChar { it.uppercase() }} ✓"
     }
 
     suspend fun sendFindPing(targetKey: String) {
@@ -720,18 +769,61 @@ class WatchConstellationRepository private constructor(private val context: Cont
     suspend fun sendHapticNudge(label: String = "Ping", targetKey: String) {
         resetIdleDisconnectTimer()
         if (!_isConnected.value) connectOnDemand()
+        val cmdId = UUID.randomUUID().toString().lowercase()
         val cmd = WearOrbitCommand(
-            cmdId = UUID.randomUUID().toString().lowercase(),
+            cmdId = cmdId,
             sourceDeviceKey = localDeviceKey,
             sourceDeviceName = localDisplayName,
             targetDeviceKey = targetKey,
             action = "haptic_nudge",
             payload = mapOf("label" to label),
             issuedAtMs = System.currentTimeMillis(),
-            ttlMs = 10_000L
+            ttlMs = 15_000L
         )
-        sendBroadcast(cmd)
-        _statusBanner.value = "Nudge sent ✓"
+        coroutineScope {
+            val b = async { sendBroadcast(cmd) }
+            val p = async {
+                invokeRemoteDispatch(
+                    action = "haptic_nudge",
+                    targetKey = targetKey,
+                    title = "Nudge · $localDisplayName",
+                    body = label,
+                    cmdId = cmdId
+                )
+            }
+            b.await()
+            val sent = p.await()
+            _statusBanner.value = if (sent > 0) "Nudge sent (Push ✓)" else "Nudge sent ✓"
+        }
+    }
+
+    fun handleIncomingNudge(sourceName: String, cmdId: String) {
+        if (processedCmdSet.contains(cmdId)) return
+        processedCmdSet.add(cmdId)
+        processedCmdOrder.addLast(cmdId)
+        if (processedCmdOrder.size > 50) processedCmdSet.remove(processedCmdOrder.removeFirst())
+        _statusBanner.value = "Nudge: $sourceName"
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+        vibrator?.vibrate(
+            VibrationEffect.createWaveform(longArrayOf(0L, 65L, 90L, 90L), intArrayOf(0, 180, 0, 240), -1)
+        )
+    }
+
+    fun applyRemoteScreenDirector(module: String, sourceName: String, cmdId: String): Boolean {
+        val mapped = mapWatchModuleToPage(module) ?: return false
+        if (!processedCmdSet.contains(cmdId)) {
+            processedCmdSet.add(cmdId)
+            processedCmdOrder.addLast(cmdId)
+            if (processedCmdOrder.size > 50) processedCmdSet.remove(processedCmdOrder.removeFirst())
+        }
+        _pendingNavigatePage.value = mapped
+        _statusBanner.value = "$sourceName → $module"
+        return true
     }
 
     suspend fun sendShortcutRun(name: String, targetKey: String) {
@@ -834,38 +926,12 @@ class WatchConstellationRepository private constructor(private val context: Cont
             runCatching { ch.broadcast("ack", json.encodeToJsonElement(ack).jsonObject) }
         } else if (cmd.action == "screen_director") {
             val mod = cmd.payload["module"]?.lowercase().orEmpty()
-            val mapped: Int? = when (mod) {
-                "dashboard" -> 0
-                "bubbles" -> 1
-                "smokes" -> 2
-                "tagdos" -> 3
-                "pulse", "health" -> 4
-                "orbit" -> 5
-                "constellation" -> 6
-                "about" -> 7
-                else -> null
-            }
+            val switched = applyRemoteScreenDirector(mod, cmd.sourceDeviceName, cmd.cmdId)
             val ch = channel ?: return
-            if (mapped != null) {
-                _pendingNavigatePage.value = mapped
-                _statusBanner.value = "${cmd.sourceDeviceName} → $mod"
-                val ack = WearOrbitAck(cmd.cmdId, localDeviceKey, localDisplayName, true, "Switched to $mod")
-                runCatching { ch.broadcast("ack", json.encodeToJsonElement(ack).jsonObject) }
-            } else {
-                val ack = WearOrbitAck(cmd.cmdId, localDeviceKey, localDisplayName, false, "Unsupported on watch")
-                runCatching { ch.broadcast("ack", json.encodeToJsonElement(ack).jsonObject) }
-            }
+            val ack = WearOrbitAck(cmd.cmdId, localDeviceKey, localDisplayName, switched, if (switched) "Switched to $mod" else "Unsupported on watch")
+            runCatching { ch.broadcast("ack", json.encodeToJsonElement(ack).jsonObject) }
         } else if (cmd.action == "haptic_nudge") {
-            _statusBanner.value = "Nudge: ${cmd.sourceDeviceName}"
-            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager)?.defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                context.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
-            }
-            vibrator?.vibrate(
-                VibrationEffect.createWaveform(longArrayOf(0L, 55L, 90L, 75L), intArrayOf(0, 160, 0, 220), -1)
-            )
+            handleIncomingNudge(cmd.sourceDeviceName, cmd.cmdId)
             val ch = channel ?: return
             val ack = WearOrbitAck(cmd.cmdId, localDeviceKey, localDisplayName, true, "Nudged")
             runCatching { ch.broadcast("ack", json.encodeToJsonElement(ack).jsonObject) }
@@ -957,7 +1023,8 @@ class WatchConstellationRepository private constructor(private val context: Cont
         @SerialName("target_device_key") val targetDeviceKey: String,
         val title: String,
         val body: String,
-        @SerialName("cmd_id") val cmdId: String
+        @SerialName("cmd_id") val cmdId: String,
+        val extra: Map<String, String> = emptyMap()
     )
 
     private suspend fun invokeRemoteDispatch(
@@ -965,7 +1032,8 @@ class WatchConstellationRepository private constructor(private val context: Cont
         targetKey: String,
         title: String,
         body: String,
-        cmdId: String
+        cmdId: String,
+        extra: Map<String, String> = emptyMap()
     ): Int = withContext(Dispatchers.IO) {
         val mgr = WatchSessionManager.getInstance(context)
         val token = mgr.supabaseClient.auth.currentAccessTokenOrNull() ?: return@withContext -1
@@ -977,7 +1045,8 @@ class WatchConstellationRepository private constructor(private val context: Cont
                 targetDeviceKey = targetKey,
                 title = title,
                 body = body,
-                cmdId = cmdId
+                cmdId = cmdId,
+                extra = extra
             )
         )
         runCatching {

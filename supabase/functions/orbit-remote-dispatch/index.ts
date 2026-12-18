@@ -172,13 +172,16 @@ async function sendApnsPush(
   const url = `https://${host}/3/device/${token}`;
 
   const isFind = action === 'find_ping';
-  const expiration = Math.floor(Date.now() / 1000) + (isFind ? 30 : 300);
+  const isUrgent = isFind || action === 'haptic_nudge' || action === 'screen_director';
+  const expiration = Math.floor(Date.now() / 1000) + (isUrgent ? 30 : 300);
 
   const apsPayload: Record<string, unknown> = {
     alert: { title, body },
-    sound: 'default',
     'interruption-level': isFind ? 'time-sensitive' : 'active'
   };
+  if (isFind || (action === 'haptic_nudge' && device.platform === 'watchos')) {
+    apsPayload['sound'] = 'default';
+  }
   if (isFind) {
     apsPayload['mutable-content'] = 1;
   }
@@ -198,7 +201,7 @@ async function sendApnsPush(
       authorization: `bearer ${jwt}`,
       'apns-topic': topic,
       'apns-push-type': 'alert',
-      'apns-priority': isFind ? '10' : '5',
+      'apns-priority': isUrgent ? '10' : '5',
       'apns-expiration': String(expiration),
       'content-type': 'application/json'
     },
@@ -229,7 +232,7 @@ async function sendFcmPush(
   const token = device.push_token?.trim();
   if (!token) return { ok: false, status: 0, shouldPrune: false, error: 'missing_token' };
 
-  const isFind = action === 'find_ping';
+  const isUrgent = action === 'find_ping' || action === 'haptic_nudge' || action === 'screen_director';
   const dataPayload: Record<string, string> = {
     orbit_action: action,
     source_device_key: sourceDeviceKey,
@@ -248,8 +251,8 @@ async function sendFcmPush(
       token,
       data: dataPayload,
       android: {
-        priority: isFind ? 'HIGH' : 'NORMAL',
-        ttl: isFind ? '30s' : '300s'
+        priority: isUrgent ? 'HIGH' : 'NORMAL',
+        ttl: isUrgent ? '30s' : '300s'
       }
     }
   };
@@ -315,7 +318,7 @@ Deno.serve(async (req: Request) => {
 
     const body: DispatchRequest = await req.json().catch(() => ({}));
     const action = (body.action || '').trim();
-    if (!['find_ping', 'battery_guardian', 'wake_drop'].includes(action)) {
+    if (!['find_ping', 'battery_guardian', 'wake_drop', 'haptic_nudge', 'screen_director'].includes(action)) {
       return new Response(JSON.stringify({ error: `Unsupported action: ${action}` }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' }

@@ -481,15 +481,26 @@ public struct ConstellationSheetView: View {
                     }
 
                     if !isWatch && device.capabilities.canScreenDirector {
-                        directorChip(device: device, title: "Prism", module: "prism", icon: "safari.fill")
-                        directorChip(device: device, title: "Cosmos", module: "cosmos", icon: "moon.stars.fill")
-                        directorChip(device: device, title: "TagDoS", module: "tagdos", icon: "checklist")
+                        directorChip(device: device, title: "Home", module: "dashboard", icon: "square.grid.2x2.fill")
+                        directorChip(device: device, title: "Habits", module: "habits", icon: "sparkles")
                         directorChip(device: device, title: "Health", module: "health", icon: "heart.fill")
-                        directorChip(device: device, title: "Weather", module: "weather", icon: "cloud.sun.fill")
-                    } else if isWatch {
                         directorChip(device: device, title: "TagDoS", module: "tagdos", icon: "checklist")
-                        directorChip(device: device, title: "Bubbles", module: "bubbles", icon: "circle.grid.2x2.fill")
+                        directorChip(device: device, title: "Finances", module: "finances", icon: "dollarsign.circle.fill")
+                        directorChip(device: device, title: "Weather", module: "weather", icon: "cloud.sun.fill")
+                        directorChip(device: device, title: "Cosmos", module: "cosmos", icon: "moon.stars.fill")
+                        directorChip(device: device, title: "News", module: "news", icon: "newspaper.fill")
+                        directorChip(device: device, title: "Prism", module: "prism", icon: "safari.fill")
+                        if device.platform == .windows {
+                            directorChip(device: device, title: "Calendar", module: "calendar", icon: "calendar")
+                        }
+                    } else if isWatch {
+                        directorChip(device: device, title: "Home", module: "dashboard", icon: "square.grid.2x2.fill")
+                        directorChip(device: device, title: "Bubbles", module: "bubbles", icon: "drop.fill")
+                        directorChip(device: device, title: "Smokes", module: "smokes", icon: "flame.fill")
+                        directorChip(device: device, title: "TagDoS", module: "tagdos", icon: "checklist")
                         directorChip(device: device, title: "Pulse", module: "pulse", icon: "heart.fill")
+                        directorChip(device: device, title: "Orbit", module: "orbit", icon: "chart.pie.fill")
+                        directorChip(device: device, title: "Mesh", module: "constellation", icon: "dot.radiowaves.left.and.right")
                     }
 
                     if !isWatch && device.capabilities.canLoreenVeil {
@@ -734,9 +745,12 @@ public struct ConstellationSheetView: View {
             Task { await constellation.sendScreenDirector(module: module, targetDeviceKey: device.deviceKey) }
         } label: {
             Label(title, systemImage: icon)
-                .font(.system(size: 11.5, weight: .semibold))
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundColor(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
+                .padding(.horizontal, 6)
                 .padding(.vertical, 8)
                 .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
         }

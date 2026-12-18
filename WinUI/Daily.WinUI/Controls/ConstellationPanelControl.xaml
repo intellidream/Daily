@@ -6,15 +6,20 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-    <Border Width="360" MaxHeight="520"
+    <Border Width="400" MaxHeight="580"
             Background="{ThemeResource CapsuleBackgroundBrush}"
             BorderBrush="{ThemeResource CapsuleBorderBrush}"
             BorderThickness="1"
             CornerRadius="16"
             Padding="14">
-        <StackPanel Spacing="10">
-            <!-- Header -->
-            <Grid>
+        <Grid RowSpacing="10">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- Fixed Header -->
+            <Grid Grid.Row="0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
@@ -34,6 +39,9 @@
                     </Button>
                 </StackPanel>
             </Grid>
+
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="10" Padding="0,0,4,0">
 
             <!-- Inline Feedback Banner -->
             <Border x:Name="StatusBanner" Visibility="Collapsed" Background="#2434C759" BorderBrush="#5534C759" BorderThickness="1" CornerRadius="10" Padding="10,6">
@@ -100,35 +108,67 @@
                 <StackPanel Spacing="6">
                     <TextBlock x:Name="TargetDirectorTitle" Text="DIRECT DEVICE" FontSize="10" FontWeight="Bold" Opacity="0.65" Foreground="{ThemeResource AppFgColorBrush}"/>
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <Button x:Name="RingTargetBtn" Click="RingTargetBtn_Click" Content="Ring" FontSize="11" FontWeight="Bold" Padding="8,4" CornerRadius="10" Background="#33FF9F0A" Foreground="#FFFF9F0A"/>
-                        <Button x:Name="NudgeTargetBtn" Click="NudgeTargetBtn_Click" Content="Nudge" FontSize="11" FontWeight="Bold" Padding="8,4" CornerRadius="10" Background="#283A82F6" Foreground="#FF60A5FA"/>
-                        <Button x:Name="ToggleVeilBtn" Click="ToggleTargetVeilBtn_Click" Content="Toggle Veil" FontSize="11" Padding="8,4" CornerRadius="10" Foreground="#FF00E5FF"/>
+                        <Button x:Name="RingTargetBtn" Click="RingTargetBtn_Click" Content="Ring" FontSize="11" FontWeight="Bold" Padding="10,4" CornerRadius="10" Background="#33FF9F0A" Foreground="#FFFF9F0A"/>
+                        <Button x:Name="NudgeTargetBtn" Click="NudgeTargetBtn_Click" Content="Nudge" FontSize="11" FontWeight="Bold" Padding="10,4" CornerRadius="10" Background="#283A82F6" Foreground="#FF60A5FA"/>
+                        <Button x:Name="ToggleVeilBtn" Click="ToggleTargetVeilBtn_Click" Content="Veil" FontSize="11" Padding="10,4" CornerRadius="10" Foreground="#FF00E5FF"/>
+                        <Button x:Name="LockTargetBtn" Click="LockTargetBtn_Click" Visibility="Collapsed" Content="Lock PC" FontSize="11" FontWeight="Bold" Padding="10,4" CornerRadius="10" Background="#33FF453A" Foreground="#FFFF453A"/>
                     </StackPanel>
-                    <StackPanel x:Name="DesktopDirectorRow" Orientation="Horizontal" Spacing="6">
-                        <Button Tag="prism" Click="DirectModuleBtn_Click" Content="Prism" FontSize="11" Padding="8,4" CornerRadius="10"/>
-                        <Button Tag="cosmos" Click="DirectModuleBtn_Click" Content="Cosmos" FontSize="11" Padding="8,4" CornerRadius="10"/>
-                        <Button Tag="tagdos" Click="DirectModuleBtn_Click" Content="TagDoS" FontSize="11" Padding="8,4" CornerRadius="10"/>
-                        <Button Tag="health" Click="DirectModuleBtn_Click" Content="Health" FontSize="11" Padding="8,4" CornerRadius="10"/>
-                    </StackPanel>
-                    <StackPanel x:Name="WatchDirectorRow" Visibility="Collapsed" Orientation="Horizontal" Spacing="6">
-                        <Button Tag="tagdos" Click="DirectModuleBtn_Click" Content="TagDoS" FontSize="11" Padding="8,4" CornerRadius="10"/>
-                        <Button Tag="bubbles" Click="DirectModuleBtn_Click" Content="Bubbles" FontSize="11" Padding="8,4" CornerRadius="10"/>
-                        <Button Tag="pulse" Click="DirectModuleBtn_Click" Content="Pulse" FontSize="11" Padding="8,4" CornerRadius="10"/>
-                    </StackPanel>
-                    <StackPanel x:Name="SystemRemoteRow" Orientation="Horizontal" Spacing="6">
-                        <StackPanel x:Name="VolumeRow" Orientation="Horizontal" Spacing="6">
-                            <Button Tag="-10" Click="RemoteVolumeBtn_Click" Content="Vol -" FontSize="11" Padding="7,4" CornerRadius="10"/>
-                            <Button Tag="mute" Click="RemoteVolumeBtn_Click" Content="Mute" FontSize="11" Padding="7,4" CornerRadius="10"/>
-                            <Button Tag="10" Click="RemoteVolumeBtn_Click" Content="Vol +" FontSize="11" Padding="7,4" CornerRadius="10"/>
+                    <Grid x:Name="DesktopDirectorRow" ColumnSpacing="5" RowSpacing="5">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Button Grid.Row="0" Grid.Column="0" HorizontalAlignment="Stretch" Tag="dashboard" Click="DirectModuleBtn_Click" Content="Home" FontSize="11" Padding="6,4" CornerRadius="9"/>
+                        <Button Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch" Tag="habits" Click="DirectModuleBtn_Click" Content="Habits" FontSize="11" Padding="6,4" CornerRadius="9"/>
+                        <Button Grid.Row="0" Grid.Column="2" HorizontalAlignment="Stretch" Tag="health" Click="DirectModuleBtn_Click" Content="Health" FontSize="11" Padding="6,4" CornerRadius="9"/>
+                        <Button Grid.Row="1" Grid.Column="0" HorizontalAlignment="Stretch" Tag="tagdos" Click="DirectModuleBtn_Click" Content="TagDoS" FontSize="11" Padding="6,4" CornerRadius="9"/>
+                        <Button Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" Tag="finances" Click="DirectModuleBtn_Click" Content="Finances" FontSize="11" Padding="6,4" CornerRadius="9"/>
+                        <Button Grid.Row="1" Grid.Column="2" HorizontalAlignment="Stretch" Tag="weather" Click="DirectModuleBtn_Click" Content="Weather" FontSize="11" Padding="6,4" CornerRadius="9"/>
+                        <Button Grid.Row="2" Grid.Column="0" HorizontalAlignment="Stretch" Tag="cosmos" Click="DirectModuleBtn_Click" Content="Cosmos" FontSize="11" Padding="6,4" CornerRadius="9"/>
+                        <Button Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch" Tag="news" Click="DirectModuleBtn_Click" Content="News" FontSize="11" Padding="6,4" CornerRadius="9"/>
+                        <Button Grid.Row="2" Grid.Column="2" HorizontalAlignment="Stretch" Tag="prism" Click="DirectModuleBtn_Click" Content="Prism" FontSize="11" Padding="6,4" CornerRadius="9"/>
+                        <Button x:Name="CalendarDirectorBtn" Grid.Row="3" Grid.Column="0" Visibility="Collapsed" HorizontalAlignment="Stretch" Tag="calendar" Click="DirectModuleBtn_Click" Content="Calendar" FontSize="11" Padding="6,4" CornerRadius="9"/>
+                    </Grid>
+                    <Grid x:Name="WatchDirectorRow" Visibility="Collapsed" ColumnSpacing="5" RowSpacing="5">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Button Grid.Row="0" Grid.Column="0" HorizontalAlignment="Stretch" Tag="dashboard" Click="DirectModuleBtn_Click" Content="Home" FontSize="11" Padding="6,4" CornerRadius="9"/>
+                        <Button Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch" Tag="bubbles" Click="DirectModuleBtn_Click" Content="Bubbles" FontSize="11" Padding="6,4" CornerRadius="9"/>
+                        <Button Grid.Row="0" Grid.Column="2" HorizontalAlignment="Stretch" Tag="smokes" Click="DirectModuleBtn_Click" Content="Smokes" FontSize="11" Padding="6,4" CornerRadius="9"/>
+                        <Button Grid.Row="1" Grid.Column="0" HorizontalAlignment="Stretch" Tag="tagdos" Click="DirectModuleBtn_Click" Content="TagDoS" FontSize="11" Padding="6,4" CornerRadius="9"/>
+                        <Button Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" Tag="pulse" Click="DirectModuleBtn_Click" Content="Pulse" FontSize="11" Padding="6,4" CornerRadius="9"/>
+                        <Button Grid.Row="1" Grid.Column="2" HorizontalAlignment="Stretch" Tag="orbit" Click="DirectModuleBtn_Click" Content="Orbit" FontSize="11" Padding="6,4" CornerRadius="9"/>
+                        <Button Grid.Row="2" Grid.Column="0" HorizontalAlignment="Stretch" Tag="constellation" Click="DirectModuleBtn_Click" Content="Mesh" FontSize="11" Padding="6,4" CornerRadius="9"/>
+                    </Grid>
+                    <StackPanel x:Name="SystemRemoteRow" Orientation="Horizontal" Spacing="5">
+                        <StackPanel x:Name="VolumeRow" Orientation="Horizontal" Spacing="5">
+                            <Button Tag="-10" Click="RemoteVolumeBtn_Click" Content="−" ToolTipService.ToolTip="Volume -10%" FontSize="12" Padding="8,4" CornerRadius="9"/>
+                            <Button Tag="mute" Click="RemoteVolumeBtn_Click" Content="🔇" ToolTipService.ToolTip="Mute Toggle" FontSize="11" Padding="8,4" CornerRadius="9"/>
+                            <Button Tag="10" Click="RemoteVolumeBtn_Click" Content="+" ToolTipService.ToolTip="Volume +10%" FontSize="12" Padding="8,4" CornerRadius="9"/>
                         </StackPanel>
-                        <StackPanel x:Name="MediaRow" Orientation="Horizontal" Spacing="6">
-                            <Button Tag="previous" Click="RemoteMediaBtn_Click" Content="⏮" FontSize="11" Padding="7,4" CornerRadius="10"/>
-                            <Button Tag="play_pause" Click="RemoteMediaBtn_Click" Content="⏯" FontSize="11" Padding="7,4" CornerRadius="10"/>
-                            <Button Tag="next" Click="RemoteMediaBtn_Click" Content="⏭" FontSize="11" Padding="7,4" CornerRadius="10"/>
+                        <StackPanel x:Name="MediaRow" Orientation="Horizontal" Spacing="5">
+                            <Button Tag="previous" Click="RemoteMediaBtn_Click" Content="⏮" ToolTipService.ToolTip="Previous Track" FontSize="11" Padding="8,4" CornerRadius="9"/>
+                            <Button Tag="play_pause" Click="RemoteMediaBtn_Click" Content="⏯" ToolTipService.ToolTip="Play / Pause" FontSize="11" Padding="8,4" CornerRadius="9"/>
+                            <Button Tag="next" Click="RemoteMediaBtn_Click" Content="⏭" ToolTipService.ToolTip="Next Track" FontSize="11" Padding="8,4" CornerRadius="9"/>
                         </StackPanel>
-                        <StackPanel x:Name="SlidesRow" Orientation="Horizontal" Spacing="6">
-                            <Button Tag="prev" Click="RemoteSlideBtn_Click" Content="◀" FontSize="11" Padding="7,4" CornerRadius="10"/>
-                            <Button Tag="next" Click="RemoteSlideBtn_Click" Content="▶" FontSize="11" Padding="7,4" CornerRadius="10"/>
+                        <StackPanel x:Name="SlidesRow" Orientation="Horizontal" Spacing="5">
+                            <Button Tag="prev" Click="RemoteSlideBtn_Click" Content="◀" ToolTipService.ToolTip="Previous Slide" FontSize="11" Padding="8,4" CornerRadius="9"/>
+                            <Button Tag="next" Click="RemoteSlideBtn_Click" Content="▶" ToolTipService.ToolTip="Next Slide" FontSize="11" Padding="8,4" CornerRadius="9"/>
                         </StackPanel>
                     </StackPanel>
                     <StackPanel x:Name="HardwareRow" Visibility="Collapsed" Orientation="Horizontal" Spacing="6">
@@ -171,6 +211,8 @@
                     <FontIcon Glyph="&#xE724;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#FF00E5FF"/>
                 </Button>
             </Grid>
-        </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
     </Border>
 </UserControl>

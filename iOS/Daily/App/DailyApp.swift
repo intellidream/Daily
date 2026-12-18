@@ -50,19 +50,32 @@ private final class DailyAppDelegate: NSObject, UIApplicationDelegate {
         didReceiveRemoteNotification userInfo: [AnyHashable: Any],
         fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
     ) {
-        if let action = userInfo["orbit_action"] as? String, action == "find_ping" {
+        if let action = userInfo["orbit_action"] as? String {
             let sourceKey = (userInfo["source_device_key"] as? String) ?? "remote"
             let sourceName = (userInfo["source_device_name"] as? String) ?? "Orbit Device"
             let cmdId = (userInfo["cmd_id"] as? String) ?? UUID().uuidString.lowercased()
-            Task { @MainActor in
-                OrbitConstellationService.shared.handleIncomingFindPing(
-                    sourceDeviceKey: sourceKey,
-                    sourceDeviceName: sourceName,
-                    cmdId: cmdId
-                )
+            if action == "find_ping" {
+                Task { @MainActor in
+                    OrbitConstellationService.shared.handleIncomingFindPing(
+                        sourceDeviceKey: sourceKey,
+                        sourceDeviceName: sourceName,
+                        cmdId: cmdId
+                    )
+                }
+                completionHandler(.newData)
+                return
+            } else if action == "haptic_nudge" {
+                Task { @MainActor in
+                    OrbitConstellationService.shared.handleIncomingPushNudge(
+                        sourceDeviceKey: sourceKey,
+                        sourceDeviceName: sourceName,
+                        label: "Ping",
+                        cmdId: cmdId
+                    )
+                }
+                completionHandler(.newData)
+                return
             }
-            completionHandler(.newData)
-            return
         }
         completionHandler(.noData)
     }

@@ -55,10 +55,23 @@ class ExtensionDelegate: NSObject, WKApplicationDelegate, UNUserNotificationCent
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
         let userInfo = notification.request.content.userInfo
-        if let action = userInfo["orbit_action"] as? String, action == "find_ping" {
+        if let action = userInfo["orbit_action"] as? String {
             let sourceName = (userInfo["source_device_name"] as? String) ?? "Orbit Device"
-            await MainActor.run {
-                WatchConstellationStore.shared.triggerWristRingAlert(sourceDeviceName: sourceName)
+            let cmdId = (userInfo["cmd_id"] as? String) ?? UUID().uuidString.lowercased()
+            if action == "find_ping" {
+                await MainActor.run {
+                    WatchConstellationStore.shared.triggerWristRingAlert(sourceDeviceName: sourceName)
+                }
+            } else if action == "haptic_nudge" {
+                await MainActor.run {
+                    WatchConstellationStore.shared.handleIncomingPushNudge(sourceDeviceName: sourceName, label: "Ping", cmdId: cmdId)
+                }
+                return [.banner, .list]
+            } else if action == "screen_director", let mod = userInfo["module"] as? String {
+                await MainActor.run {
+                    WatchConstellationStore.shared.applyRemoteScreenDirector(module: mod, sourceDeviceName: sourceName, cmdId: cmdId)
+                }
+                return []
             }
         }
         return [.banner, .sound, .list]
@@ -69,20 +82,41 @@ class ExtensionDelegate: NSObject, WKApplicationDelegate, UNUserNotificationCent
         didReceive response: UNNotificationResponse
     ) async {
         let userInfo = response.notification.request.content.userInfo
-        if let action = userInfo["orbit_action"] as? String, action == "find_ping" {
-            await MainActor.run {
-                WatchConstellationStore.shared.stopWristRingAlert()
+        if let action = userInfo["orbit_action"] as? String {
+            let sourceName = (userInfo["source_device_name"] as? String) ?? "Orbit Device"
+            let cmdId = (userInfo["cmd_id"] as? String) ?? UUID().uuidString.lowercased()
+            if action == "find_ping" {
+                await MainActor.run {
+                    WatchConstellationStore.shared.stopWristRingAlert()
+                }
+            } else if action == "screen_director", let mod = userInfo["module"] as? String {
+                await MainActor.run {
+                    WatchConstellationStore.shared.applyRemoteScreenDirector(module: mod, sourceDeviceName: sourceName, cmdId: cmdId)
+                }
             }
         }
     }
 
     func didReceiveRemoteNotification(_ userInfo: [AnyHashable: Any]) async -> WKBackgroundFetchResult {
-        if let action = userInfo["orbit_action"] as? String, action == "find_ping" {
+        if let action = userInfo["orbit_action"] as? String {
             let sourceName = (userInfo["source_device_name"] as? String) ?? "Orbit Device"
-            await MainActor.run {
-                WatchConstellationStore.shared.triggerWristRingAlert(sourceDeviceName: sourceName)
+            let cmdId = (userInfo["cmd_id"] as? String) ?? UUID().uuidString.lowercased()
+            if action == "find_ping" {
+                await MainActor.run {
+                    WatchConstellationStore.shared.triggerWristRingAlert(sourceDeviceName: sourceName)
+                }
+                return .newData
+            } else if action == "haptic_nudge" {
+                await MainActor.run {
+                    WatchConstellationStore.shared.handleIncomingPushNudge(sourceDeviceName: sourceName, label: "Ping", cmdId: cmdId)
+                }
+                return .newData
+            } else if action == "screen_director", let mod = userInfo["module"] as? String {
+                await MainActor.run {
+                    WatchConstellationStore.shared.applyRemoteScreenDirector(module: mod, sourceDeviceName: sourceName, cmdId: cmdId)
+                }
+                return .newData
             }
-            return .newData
         }
         return .noData
     }

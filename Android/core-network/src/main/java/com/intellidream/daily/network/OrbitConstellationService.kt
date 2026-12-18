@@ -152,6 +152,9 @@ class OrbitConstellationService(
     private val _lanFastLaneEnabled = MutableStateFlow(prefs.getBoolean("lan_fast_lane_enabled_v1", false))
     val lanFastLaneEnabled: StateFlow<Boolean> = _lanFastLaneEnabled.asStateFlow()
 
+    private val _dismissedHandoffKey = MutableStateFlow<String?>(null)
+    val dismissedHandoffKey: StateFlow<String?> = _dismissedHandoffKey.asStateFlow()
+
     private val lanFastLane = OrbitLanFastLaneManager(context).apply {
         onIncomingMessage = { event, payloadJson ->
             val obj = runCatching { json.parseToJsonElement(payloadJson).jsonObject }.getOrNull()
@@ -493,8 +496,9 @@ class OrbitConstellationService(
     }
 
     suspend fun sendScreenDirector(module: String, targetDeviceKey: String) {
+        val cmdId = UUID.randomUUID().toString().lowercase()
         val cmd = OrbitRemoteCommand(
-            cmdId = UUID.randomUUID().toString().lowercase(),
+            cmdId = cmdId,
             sourceDeviceKey = localDeviceKey,
             sourceDeviceName = localDisplayName,
             targetDeviceKey = targetDeviceKey,
@@ -505,7 +509,27 @@ class OrbitConstellationService(
         )
         reportLocalNotice("Directed ${targetName(targetDeviceKey)} → $module")
         if (!_isConnected.value) start()
-        sendBroadcastCommand(cmd)
+        val targetDev = _devices.value.firstOrNull { it.deviceKey == targetDeviceKey }
+        val isWatchTarget = targetDev?.platform == OrbitDevicePlatform.WATCHOS || targetDev?.platform == OrbitDevicePlatform.WEAROS
+        if (isWatchTarget) {
+            coroutineScope {
+                val b = async { sendBroadcastCommand(cmd) }
+                val p = async {
+                    invokeRemoteDispatch(
+                        action = "screen_director",
+                        targetDeviceKey = targetDeviceKey,
+                        title = "Open ${module.replaceFirstChar { it.uppercase() }}",
+                        body = "$localDisplayName → ${module.replaceFirstChar { it.uppercase() }}",
+                        cmdId = cmdId,
+                        extra = mapOf("module" to module)
+                    )
+                }
+                b.await()
+                p.await()
+            }
+        } else {
+            sendBroadcastCommand(cmd)
+        }
     }
 
     suspend fun sendFindPing(targetDeviceKey: String) {
@@ -731,19 +755,46 @@ class OrbitConstellationService(
     }
 
     suspend fun sendHapticNudge(label: String = "Ping", targetDeviceKey: String) {
+        val cmdId = UUID.randomUUID().toString().lowercase()
         val cmd = OrbitRemoteCommand(
-            cmdId = UUID.randomUUID().toString().lowercase(),
+            cmdId = cmdId,
             sourceDeviceKey = localDeviceKey,
             sourceDeviceName = localDisplayName,
             targetDeviceKey = targetDeviceKey,
             action = OrbitRemoteAction.HAPTIC_NUDGE,
             payload = mapOf("label" to label),
             issuedAtMs = System.currentTimeMillis(),
-            ttlMs = 10_000L
+            ttlMs = 15_000L
         )
         reportLocalNotice("Nudge → ${targetName(targetDeviceKey)}")
         if (!_isConnected.value) start()
-        sendBroadcastCommand(cmd)
+        coroutineScope {
+            val b = async { sendBroadcastCommand(cmd) }
+            val p = async {
+                invokeRemoteDispatch(
+                    action = "haptic_nudge",
+                    targetDeviceKey = targetDeviceKey,
+                    title = "Nudge · $localDisplayName",
+                    body = label,
+                    cmdId = cmdId
+                )
+            }
+            b.await()
+            p.await()
+        }
+    }
+
+    fun handleIncomingPushNudge(sourceDeviceKey: String, sourceDeviceName: String, cmdId: String) {
+        if (sourceDeviceKey == localDeviceKey) return
+        if (processedCmdSet.contains(cmdId)) return
+        recordProcessedCmdId(cmdId)
+        reportLocalNotice("Nudge from $sourceDeviceName")
+    }
+
+    fun dismissActiveHandoff() {
+        val candidate = _activeHandoffCandidate.value ?: return
+        val url = candidate.handoff?.url?.takeIf { it.isNotBlank() } ?: return
+        _dismissedHandoffKey.value = "${candidate.deviceKey}|$url"
     }
 
     suspend fun sendShortcutRun(name: String, targetDeviceKey: String) {

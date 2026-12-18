@@ -58,12 +58,11 @@ struct ContentView: View {
                         WatchConstellationStore.shared.pendingNavigateTab = nil
                     }
                 }
+                .onAppear {
+                    WatchConstellationStore.shared.onAppActive(isConstellationTab: selectedTab == 6)
+                }
                 .onChange(of: selectedTab) { _, newTab in
-                    if newTab == 6 {
-                        WatchConstellationStore.shared.onViewAppear()
-                    } else {
-                        WatchConstellationStore.shared.onViewDisappear()
-                    }
+                    WatchConstellationStore.shared.onAppActive(isConstellationTab: newTab == 6)
                     if newTab == 3 {
                         Task {
                             await WatchTagdosStore.shared.fetchTagdosData()
@@ -82,14 +81,13 @@ struct ContentView: View {
                     if newPhase != .active {
                         WatchConstellationStore.shared.onViewDisappear()
                     } else {
+                        WatchConstellationStore.shared.onAppActive(isConstellationTab: selectedTab == 6)
                         if selectedTab == 3 {
                             Task { await WatchTagdosStore.shared.fetchTagdosData() }
                         } else if selectedTab == 4 {
                             Task { await WatchPulseStore.shared.fetchPulseData() }
                         } else if selectedTab == 5 {
                             Task { await WatchSmartLedgerStore.shared.fetchLedgerData() }
-                        } else if selectedTab == 6 {
-                            WatchConstellationStore.shared.onViewAppear()
                         }
                     }
                 }

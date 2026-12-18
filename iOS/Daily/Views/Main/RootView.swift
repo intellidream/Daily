@@ -183,7 +183,8 @@ public struct RootView: View {
                                     selectedTab = .prism
                                 }
                             }
-                            .padding(.top, 6)
+                            .padding(.top, 10)
+                            .zIndex(50)
 
                             if showScreenshotPromptBanner {
                                 Button {

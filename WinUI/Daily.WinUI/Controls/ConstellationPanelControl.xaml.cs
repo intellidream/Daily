@@ -200,8 +200,10 @@ public sealed partial class ConstellationPanelControl : UserControl
             NudgeTargetBtn.Visibility = target.Capabilities.CanNudge ? Visibility.Visible : Visibility.Collapsed;
             ToggleVeilBtn.Visibility = (!isWatch && target.Capabilities.CanLoreenVeil) ? Visibility.Visible : Visibility.Collapsed;
             ToggleVeilBtn.Content = target.LoreenVeil ? "Unveil" : "Veil";
+            LockTargetBtn.Visibility = target.Capabilities.CanLock ? Visibility.Visible : Visibility.Collapsed;
 
             DesktopDirectorRow.Visibility = (!isWatch && target.Capabilities.CanScreenDirector) ? Visibility.Visible : Visibility.Collapsed;
+            CalendarDirectorBtn.Visibility = target.Platform == OrbitDevicePlatform.Windows ? Visibility.Visible : Visibility.Collapsed;
             WatchDirectorRow.Visibility = isWatch ? Visibility.Visible : Visibility.Collapsed;
 
             bool showVol = !isWatch && target.Capabilities.CanVolume;
@@ -393,6 +395,12 @@ public sealed partial class ConstellationPanelControl : UserControl
     {
         if (_constellation == null || string.IsNullOrWhiteSpace(_selectedTargetKey)) return;
         _ = _constellation.SendHapticNudgeAsync("Ping", _selectedTargetKey);
+    }
+
+    private void LockTargetBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_constellation == null || string.IsNullOrWhiteSpace(_selectedTargetKey)) return;
+        _ = _constellation.SendLockDeviceAsync(_selectedTargetKey);
     }
 
     private void RemoteSlideBtn_Click(object sender, RoutedEventArgs e)

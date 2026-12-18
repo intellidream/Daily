@@ -60,6 +60,9 @@ fun DailyWearApp(targetPage: Int = -1) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 sessionManager.onAppResumed()
+                if (isAuthenticated) constellationRepo.onAppResumed()
+            } else if (event == Lifecycle.Event.ON_PAUSE) {
+                constellationRepo.onAppPaused()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -82,6 +85,10 @@ fun DailyWearApp(targetPage: Int = -1) {
                     initialPage = mappedTarget,
                     pageCount = { 8 }
                 )
+
+                LaunchedEffect(pagerState.currentPage) {
+                    constellationRepo.keepAlive()
+                }
 
                 LaunchedEffect(targetPage) {
                     if (targetPage in 0..7 && pagerState.currentPage != targetPage) {

@@ -314,29 +314,61 @@ private struct WatchTargetControlSheet: View {
 
                 if !isWatch && target.capabilities.canScreenDirector {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
-                        watchPillActionButton(icon: "globe", label: "Prism") {
-                            Task { await store.sendScreenDirector(module: "prism", targetKey: target.deviceKey) }
+                        watchPillActionButton(icon: "square.grid.2x2.fill", label: "Home") {
+                            Task { await store.sendScreenDirector(module: "dashboard", targetKey: target.deviceKey) }
                         }
-                        watchPillActionButton(icon: "moon.stars.fill", label: "Cosmos") {
-                            Task { await store.sendScreenDirector(module: "cosmos", targetKey: target.deviceKey) }
-                        }
-                        watchPillActionButton(icon: "checklist", label: "TagDoS") {
-                            Task { await store.sendScreenDirector(module: "tagdos", targetKey: target.deviceKey) }
+                        watchPillActionButton(icon: "sparkles", label: "Habits") {
+                            Task { await store.sendScreenDirector(module: "habits", targetKey: target.deviceKey) }
                         }
                         watchPillActionButton(icon: "heart.fill", label: "Health") {
                             Task { await store.sendScreenDirector(module: "health", targetKey: target.deviceKey) }
                         }
-                    }
-                } else if isWatch {
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
                         watchPillActionButton(icon: "checklist", label: "TagDoS") {
                             Task { await store.sendScreenDirector(module: "tagdos", targetKey: target.deviceKey) }
                         }
-                        watchPillActionButton(icon: "circle.grid.2x2.fill", label: "Bubbles") {
+                        watchPillActionButton(icon: "dollarsign.circle.fill", label: "Finances") {
+                            Task { await store.sendScreenDirector(module: "finances", targetKey: target.deviceKey) }
+                        }
+                        watchPillActionButton(icon: "cloud.sun.fill", label: "Weather") {
+                            Task { await store.sendScreenDirector(module: "weather", targetKey: target.deviceKey) }
+                        }
+                        watchPillActionButton(icon: "moon.stars.fill", label: "Cosmos") {
+                            Task { await store.sendScreenDirector(module: "cosmos", targetKey: target.deviceKey) }
+                        }
+                        watchPillActionButton(icon: "newspaper.fill", label: "News") {
+                            Task { await store.sendScreenDirector(module: "news", targetKey: target.deviceKey) }
+                        }
+                        watchPillActionButton(icon: "globe", label: "Prism") {
+                            Task { await store.sendScreenDirector(module: "prism", targetKey: target.deviceKey) }
+                        }
+                        if target.platform == "windows" {
+                            watchPillActionButton(icon: "calendar", label: "Calendar") {
+                                Task { await store.sendScreenDirector(module: "calendar", targetKey: target.deviceKey) }
+                            }
+                        }
+                    }
+                } else if isWatch {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                        watchPillActionButton(icon: "square.grid.2x2.fill", label: "Home") {
+                            Task { await store.sendScreenDirector(module: "dashboard", targetKey: target.deviceKey) }
+                        }
+                        watchPillActionButton(icon: "drop.fill", label: "Bubbles") {
                             Task { await store.sendScreenDirector(module: "bubbles", targetKey: target.deviceKey) }
+                        }
+                        watchPillActionButton(icon: "flame.fill", label: "Smokes") {
+                            Task { await store.sendScreenDirector(module: "smokes", targetKey: target.deviceKey) }
+                        }
+                        watchPillActionButton(icon: "checklist", label: "TagDoS") {
+                            Task { await store.sendScreenDirector(module: "tagdos", targetKey: target.deviceKey) }
                         }
                         watchPillActionButton(icon: "heart.fill", label: "Pulse") {
                             Task { await store.sendScreenDirector(module: "pulse", targetKey: target.deviceKey) }
+                        }
+                        watchPillActionButton(icon: "chart.pie.fill", label: "Orbit") {
+                            Task { await store.sendScreenDirector(module: "orbit", targetKey: target.deviceKey) }
+                        }
+                        watchPillActionButton(icon: "dot.radiowaves.left.and.right", label: "Mesh") {
+                            Task { await store.sendScreenDirector(module: "constellation", targetKey: target.deviceKey) }
                         }
                     }
                 }

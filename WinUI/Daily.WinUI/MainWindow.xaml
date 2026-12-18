@@ -346,23 +346,48 @@
                 <Frame x:Name="RootFrame" x:FieldModifier="public" Opacity="0.0" />
 
                 <!-- Orbit Constellation Handoff / Toast Pill -->
-                <Button x:Name="ConstellationHandoffPill"
+                <Border x:Name="ConstellationHandoffPill"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Top"
-                        Margin="0,10,0,0"
+                        Margin="0,12,0,0"
                         Canvas.ZIndex="1001"
                         Visibility="Collapsed"
-                        Click="ConstellationHandoffPill_Click"
-                        Background="#CC0A1224"
+                        MinHeight="40"
+                        Background="#D90A1224"
                         BorderBrush="#6600E5FF"
                         BorderThickness="1"
-                        CornerRadius="16"
-                        Padding="12,6">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <FontIcon Glyph="&#xE701;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#FF00E5FF"/>
-                        <TextBlock x:Name="ConstellationHandoffText" Text="" FontSize="11.5" FontWeight="SemiBold" Foreground="White" MaxWidth="280" TextTrimming="CharacterEllipsis"/>
+                        CornerRadius="20"
+                        Padding="8,4,4,4"
+                        ManipulationMode="TranslateY"
+                        ManipulationDelta="ConstellationHandoffPill_ManipulationDelta"
+                        ManipulationCompleted="ConstellationHandoffPill_ManipulationCompleted">
+                    <Border.RenderTransform>
+                        <TranslateTransform x:Name="ConstellationHandoffTransform" />
+                    </Border.RenderTransform>
+                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <Button x:Name="ConstellationHandoffActionBtn"
+                                Click="ConstellationHandoffPill_Click"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Padding="8,4"
+                                CornerRadius="16">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <FontIcon Glyph="&#xE701;" FontFamily="Segoe Fluent Icons" FontSize="12.5" Foreground="#FF00E5FF"/>
+                                <TextBlock x:Name="ConstellationHandoffText" Text="" FontSize="12" FontWeight="SemiBold" Foreground="White" MaxWidth="290" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ConstellationHandoffCloseBtn"
+                                Click="ConstellationHandoffCloseBtn_Click"
+                                Width="30" Height="30"
+                                Padding="0"
+                                CornerRadius="15"
+                                Background="#24FFFFFF"
+                                BorderThickness="0"
+                                ToolTipService.ToolTip="Dismiss">
+                            <FontIcon Glyph="&#xE711;" FontFamily="Segoe Fluent Icons" FontSize="10.5" Foreground="White"/>
+                        </Button>
                     </StackPanel>
-                </Button>
+                </Border>
 
                 <!-- Floating Liquid Glass Navigation Capsule + Quick Feedback Orb (Docked at bottom) -->
                 <StackPanel x:Name="BottomDockPanel"

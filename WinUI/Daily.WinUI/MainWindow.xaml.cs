@@ -789,6 +789,8 @@ public sealed partial class MainWindow : Window
     // ── Orbit Constellation Wiring ────────────────────────────────────────────
 
     private string? _pendingHandoffUrl;
+    private string? _activeHandoffKey;
+    private string? _dismissedHandoffKey;
 
     private void WireOrbitConstellation()
     {
@@ -845,6 +847,7 @@ public sealed partial class MainWindow : Window
         if (!string.IsNullOrWhiteSpace(constellation.LastAckToast))
         {
             _pendingHandoffUrl = null;
+            _activeHandoffKey = null;
             ConstellationHandoffText.Text = constellation.LastAckToast;
             ConstellationHandoffPill.Visibility = Visibility.Visible;
             return;
@@ -852,15 +855,27 @@ public sealed partial class MainWindow : Window
 
         var candidate = constellation.ActiveHandoffCandidate;
         var prismService = App.Current?.Services?.GetService<Services.IPrismService>();
-        if (candidate?.Handoff?.Url is string url && !string.IsNullOrWhiteSpace(url) && prismService?.GetActiveTab()?.Url != url)
+        if (candidate?.Handoff?.Url is string url &&
+            !string.IsNullOrWhiteSpace(url) &&
+            prismService?.GetActiveTab()?.Url != url)
         {
+            string hKey = $"{candidate.DeviceKey}|{url}";
+            if (string.Equals(_dismissedHandoffKey, hKey, StringComparison.OrdinalIgnoreCase))
+            {
+                _pendingHandoffUrl = null;
+                _activeHandoffKey = null;
+                ConstellationHandoffPill.Visibility = Visibility.Collapsed;
+                return;
+            }
             _pendingHandoffUrl = url;
+            _activeHandoffKey = hKey;
             ConstellationHandoffText.Text = $"Continue from {candidate.DisplayName}: {candidate.Handoff.Title}";
             ConstellationHandoffPill.Visibility = Visibility.Visible;
         }
         else
         {
             _pendingHandoffUrl = null;
+            _activeHandoffKey = null;
             ConstellationHandoffPill.Visibility = Visibility.Collapsed;
         }
     }
@@ -876,6 +891,45 @@ public sealed partial class MainWindow : Window
         else
         {
             constellation?.ClearAckToast();
+        }
+        ConstellationHandoffPill.Visibility = Visibility.Collapsed;
+    }
+
+    private void ConstellationHandoffCloseBtn_Click(object sender, RoutedEventArgs e)
+    {
+        DismissCurrentHandoffBanner();
+    }
+
+    private void ConstellationHandoffPill_ManipulationDelta(object sender, Microsoft.UI.Xaml.Input.ManipulationDeltaRoutedEventArgs e)
+    {
+        if (ConstellationHandoffTransform != null)
+        {
+            ConstellationHandoffTransform.Y = Math.Min(0, ConstellationHandoffTransform.Y + e.Delta.Translation.Y);
+        }
+    }
+
+    private void ConstellationHandoffPill_ManipulationCompleted(object sender, Microsoft.UI.Xaml.Input.ManipulationCompletedRoutedEventArgs e)
+    {
+        if (ConstellationHandoffTransform != null)
+        {
+            ConstellationHandoffTransform.Y = 0;
+        }
+        if (e.Cumulative.Translation.Y < -18)
+        {
+            DismissCurrentHandoffBanner();
+        }
+    }
+
+    private void DismissCurrentHandoffBanner()
+    {
+        var constellation = App.Current?.Services?.GetService<Services.IOrbitConstellationService>();
+        if (!string.IsNullOrWhiteSpace(constellation?.LastAckToast))
+        {
+            constellation.ClearAckToast();
+        }
+        else if (!string.IsNullOrWhiteSpace(_activeHandoffKey))
+        {
+            _dismissedHandoffKey = _activeHandoffKey;
         }
         ConstellationHandoffPill.Visibility = Visibility.Collapsed;
     }

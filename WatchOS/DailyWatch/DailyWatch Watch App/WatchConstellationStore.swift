@@ -533,15 +533,32 @@ public final class WatchConstellationStore: ObservableObject {
         }
     }
 
-    /// Connects ONLY while the Constellation tab is visible on wrist (pure HTTPS REST + 10s active poll).
-    public func onViewAppear() {
+    /// Connects while the Watch app is active; keeps Realtime alive across all tabs (0–7) and only polls on Constellation tab.
+    public func onAppActive(isConstellationTab: Bool) {
         resetIdleDisconnectTimer()
-        Task {
-            await connectOnDemand()
+        if isConstellationTab {
+            Task {
+                await connectOnDemand()
+            }
+        } else {
+            pollingTask?.cancel()
+            pollingTask = nil
+            if realtimeChannel == nil && realtimeConnectTask == nil,
+               let userId = resolvedUserId(),
+               resolvedAccessToken() != nil {
+                realtimeConnectTask = Task { [weak self] in
+                    await self?.startRealtimePresence(userId: userId)
+                }
+            }
         }
     }
 
-    /// Immediately stops active polling when user swipes away or screen dims (0% background drain).
+    /// Connects ONLY while the Constellation tab is visible on wrist (pure HTTPS REST + 10s active poll).
+    public func onViewAppear() {
+        onAppActive(isConstellationTab: true)
+    }
+
+    /// Stops polling & disconnects socket when app backgrounds (`scenePhase != .active`).
     public func onViewDisappear() {
         idleDisconnectTask?.cancel()
         idleDisconnectTask = nil
@@ -583,7 +600,7 @@ public final class WatchConstellationStore: ObservableObject {
     private func resetIdleDisconnectTimer() {
         idleDisconnectTask?.cancel()
         idleDisconnectTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 45_000_000_000)
+            try? await Task.sleep(nanoseconds: 120_000_000_000)
             guard !Task.isCancelled else { return }
             await self?.disconnect()
         }
@@ -855,11 +872,9 @@ public final class WatchConstellationStore: ObservableObject {
     public func sendScreenDirector(module: String, targetKey: String) async {
         resetIdleDisconnectTimer()
         WKInterfaceDevice.current().play(.click)
-        if realtimeChannel?.status != .subscribed {
-            statusBanner = "Directing → \(module.capitalized)..."
-        }
+        let cmdId = UUID().uuidString.lowercased()
         let cmd = WatchOrbitCommand(
-            cmdId: UUID().uuidString.lowercased(),
+            cmdId: cmdId,
             sourceDeviceKey: localDeviceKey,
             sourceDeviceName: localDisplayName,
             targetDeviceKey: targetKey,
@@ -868,11 +883,31 @@ public final class WatchConstellationStore: ObservableObject {
             issuedAtMs: Int64(Date().timeIntervalSince1970 * 1000),
             ttlMs: 15_000
         )
-        let ok = await sendBroadcast(cmd)
-        if ok {
-            statusBanner = "Directed → \(module.capitalized) ✓"
+        let targetDev = devices.first(where: { $0.deviceKey == targetKey })
+        let isWatchTarget = targetDev?.platform == "watchos" || targetDev?.platform == "wearos"
+        if isWatchTarget {
+            async let b: Bool = sendBroadcast(cmd)
+            async let p = invokeRemoteDispatch(
+                action: "screen_director",
+                targetKey: targetKey,
+                title: "Open \(module.capitalized)",
+                body: "\(localDisplayName) → \(module.capitalized)",
+                cmdId: cmdId,
+                extra: ["module": module]
+            )
+            let (ok, pushRes) = await (b, p)
+            if ok || (pushRes?.sent ?? 0) > 0 {
+                statusBanner = "→ \(module.capitalized) ✓"
+            } else {
+                WKInterfaceDevice.current().play(.failure)
+            }
         } else {
-            WKInterfaceDevice.current().play(.failure)
+            let ok = await sendBroadcast(cmd)
+            if ok {
+                statusBanner = "→ \(module.capitalized) ✓"
+            } else {
+                WKInterfaceDevice.current().play(.failure)
+            }
         }
     }
 
@@ -1221,22 +1256,79 @@ public final class WatchConstellationStore: ObservableObject {
     public func sendHapticNudge(label: String = "Ping", targetKey: String) async {
         resetIdleDisconnectTimer()
         WKInterfaceDevice.current().play(.click)
+        let cmdId = UUID().uuidString.lowercased()
         let cmd = WatchOrbitCommand(
-            cmdId: UUID().uuidString.lowercased(),
+            cmdId: cmdId,
             sourceDeviceKey: localDeviceKey,
             sourceDeviceName: localDisplayName,
             targetDeviceKey: targetKey,
             action: "haptic_nudge",
             payload: ["label": label],
             issuedAtMs: Int64(Date().timeIntervalSince1970 * 1000),
-            ttlMs: 10_000
+            ttlMs: 15_000
         )
-        let ok = await sendBroadcast(cmd)
-        if ok {
+        async let b: Bool = sendBroadcast(cmd)
+        async let p = invokeRemoteDispatch(
+            action: "haptic_nudge",
+            targetKey: targetKey,
+            title: "Nudge · \(localDisplayName)",
+            body: label,
+            cmdId: cmdId
+        )
+        let (ok, pushRes) = await (b, p)
+        let pushSent = pushRes?.sent ?? 0
+        if pushSent > 0 {
+            statusBanner = "Nudge sent (Push ✓)"
+        } else if ok {
             statusBanner = "Nudge sent ✓"
         } else {
             WKInterfaceDevice.current().play(.failure)
         }
+    }
+
+    public func handleIncomingPushNudge(sourceDeviceName: String, label: String, cmdId: String) {
+        guard !processedCmdSet.contains(cmdId) else { return }
+        processedCmdSet.insert(cmdId)
+        processedCmdOrder.append(cmdId)
+        if processedCmdOrder.count > 50 {
+            let removed = processedCmdOrder.removeFirst()
+            processedCmdSet.remove(removed)
+        }
+        statusBanner = "Nudge: \(sourceDeviceName)"
+        WKInterfaceDevice.current().play(.directionUp)
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            WKInterfaceDevice.current().play(.directionUp)
+        }
+    }
+
+    @discardableResult
+    public func applyRemoteScreenDirector(module: String, sourceDeviceName: String, cmdId: String) -> Bool {
+        let mod = module.lowercased()
+        let mapped: Int? = switch mod {
+        case "dashboard", "home": 0
+        case "bubbles": 1
+        case "smokes": 2
+        case "tagdos", "notes": 3
+        case "pulse", "health": 4
+        case "orbit", "hub": 5
+        case "constellation", "mesh": 6
+        case "about": 7
+        default: nil
+        }
+        guard let mapped else { return false }
+        if !processedCmdSet.contains(cmdId) {
+            processedCmdSet.insert(cmdId)
+            processedCmdOrder.append(cmdId)
+            if processedCmdOrder.count > 50 {
+                let removed = processedCmdOrder.removeFirst()
+                processedCmdSet.remove(removed)
+            }
+        }
+        pendingNavigateTab = mapped
+        statusBanner = "\(sourceDeviceName) → \(mod)"
+        WKInterfaceDevice.current().play(.click)
+        return true
     }
 
     public func sendShortcutRun(name: String, targetKey: String) async {
@@ -1391,7 +1483,8 @@ public final class WatchConstellationStore: ObservableObject {
         targetKey: String,
         title: String,
         body: String,
-        cmdId: String
+        cmdId: String,
+        extra: [String: String] = [:]
     ) async -> (sent: Int, failed: Int, reason: String?)? {
         guard let token = resolvedAccessToken() else { return nil }
         let endpoint = WatchSessionManager.shared.supabaseUrl
@@ -1407,6 +1500,7 @@ public final class WatchConstellationStore: ObservableObject {
             let title: String
             let body: String
             let cmd_id: String
+            let extra: [String: String]
         }
 
         struct DispatchResponse: Decodable {
@@ -1429,7 +1523,8 @@ public final class WatchConstellationStore: ObservableObject {
                 target_device_key: targetKey,
                 title: title,
                 body: body,
-                cmd_id: cmdId
+                cmd_id: cmdId,
+                extra: extra
             )
         )
         guard let (data, resp) = try? await httpSession.data(for: req),
@@ -1694,31 +1789,10 @@ public final class WatchConstellationStore: ObservableObject {
             await sendBroadcastAck(for: cmd, ok: true, message: active ? "Breathing synced" : "Breathing stopped")
         } else if cmd.action == "screen_director" {
             let mod = (cmd.payload["module"] ?? "").lowercased()
-            let mapped: Int? = switch mod {
-            case "dashboard": 0
-            case "bubbles": 1
-            case "smokes": 2
-            case "tagdos": 3
-            case "pulse", "health": 4
-            case "orbit": 5
-            case "constellation": 6
-            case "about": 7
-            default: nil
-            }
-            if let mapped {
-                pendingNavigateTab = mapped
-                statusBanner = "\(cmd.sourceDeviceName) → \(mod)"
-                await sendBroadcastAck(for: cmd, ok: true, message: "Switched to \(mod)")
-            } else {
-                await sendBroadcastAck(for: cmd, ok: false, message: "Unsupported on watch")
-            }
+            let switched = applyRemoteScreenDirector(module: mod, sourceDeviceName: cmd.sourceDeviceName, cmdId: cmd.cmdId)
+            await sendBroadcastAck(for: cmd, ok: switched, message: switched ? "Switched to \(mod)" : "Unsupported on watch")
         } else if cmd.action == "haptic_nudge" {
-            statusBanner = "Nudge: \(cmd.sourceDeviceName)"
-            WKInterfaceDevice.current().play(.directionUp)
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 150_000_000)
-                WKInterfaceDevice.current().play(.directionUp)
-            }
+            handleIncomingPushNudge(sourceDeviceName: cmd.sourceDeviceName, label: cmd.payload["label"] ?? "Ping", cmdId: cmd.cmdId)
             await sendBroadcastAck(for: cmd, ok: true, message: "Nudged")
         }
     }

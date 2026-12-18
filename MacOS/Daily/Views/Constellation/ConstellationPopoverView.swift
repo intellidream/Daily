@@ -20,24 +20,27 @@ public struct ConstellationPopoverView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            headerSection
-            if let status = constellation.lastAckToast, !status.isEmpty {
-                inlineStatusBanner(status)
+        ScrollView(.vertical, showsIndicators: true) {
+            VStack(alignment: .leading, spacing: 12) {
+                headerSection
+                if let status = constellation.lastAckToast, !status.isEmpty {
+                    inlineStatusBanner(status)
+                }
+                targetIndicatorBar
+                globalContinuityBar
+                if let aiResult = constellation.lastAiOffloadResult {
+                    aiResultCard(aiResult)
+                }
+                fleetListSection
+                if !constellation.incomingDrops.isEmpty {
+                    incomingDropsSection
+                }
+                quickDropComposer
             }
-            targetIndicatorBar
-            globalContinuityBar
-            if let aiResult = constellation.lastAiOffloadResult {
-                aiResultCard(aiResult)
-            }
-            fleetListSection
-            if !constellation.incomingDrops.isEmpty {
-                incomingDropsSection
-            }
-            quickDropComposer
+            .padding(16)
         }
-        .padding(16)
-        .frame(width: 390)
+        .frame(width: 420)
+        .frame(maxHeight: 590)
         .background(Color(nsColor: .windowBackgroundColor).opacity(0.65))
         .background(.ultraThinMaterial)
         .onAppear {
@@ -370,21 +373,51 @@ public struct ConstellationPopoverView: View {
 
             if isSelected && !device.isLocalDevice {
                 let isWatch = (device.platform == .watchos || device.platform == .wearos)
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 5) {
+                let desktopModules: [(title: String, mod: String, icon: String)] = {
+                    var list: [(String, String, String)] = [
+                        ("Home", "dashboard", "square.grid.2x2.fill"),
+                        ("Habits", "habits", "sparkles"),
+                        ("Health", "health", "heart.fill"),
+                        ("TagDoS", "tagdos", "checklist"),
+                        ("Finances", "finances", "dollarsign.circle.fill"),
+                        ("Weather", "weather", "cloud.sun.fill"),
+                        ("Cosmos", "cosmos", "moon.stars.fill"),
+                        ("News", "news", "newspaper.fill"),
+                        ("Prism", "prism", "safari.fill")
+                    ]
+                    if device.platform == .windows {
+                        list.append(("Calendar", "calendar", "calendar"))
+                    }
+                    return list
+                }()
+                let watchModules: [(title: String, mod: String, icon: String)] = [
+                    ("Home", "dashboard", "square.grid.2x2.fill"),
+                    ("Bubbles", "bubbles", "drop.fill"),
+                    ("Smokes", "smokes", "flame.fill"),
+                    ("TagDoS", "tagdos", "checklist"),
+                    ("Pulse", "pulse", "heart.fill"),
+                    ("Orbit", "orbit", "chart.pie.fill"),
+                    ("Mesh", "constellation", "dot.radiowaves.left.and.right")
+                ]
+
+                VStack(alignment: .leading, spacing: 8) {
+                    // Row 1: Primary quick actions (clean single-line capsules, zero vertical wrap)
+                    HStack(spacing: 6) {
                         if device.capabilities.canFindRing {
                             Button {
                                 NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
                                 Task { await constellation.sendFindPing(targetDeviceKey: device.deviceKey) }
                             } label: {
                                 Label("Ring", systemImage: "bell.and.waves.left.and.right.fill")
-                                    .font(.system(size: 10, weight: .bold))
+                                    .font(.system(size: 10.5, weight: .bold))
+                                    .lineLimit(1)
                                     .foregroundColor(.orange)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 4)
-                                    .background(Color.orange.opacity(0.16), in: Capsule())
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 5)
+                                    .background(Color.orange.opacity(0.18), in: Capsule())
                             }
                             .buttonStyle(.plain)
+                            .fixedSize(horizontal: true, vertical: false)
                             .help("Ring \(device.displayName)")
                         }
 
@@ -394,88 +427,106 @@ public struct ConstellationPopoverView: View {
                                 Task { await constellation.sendHapticNudge(targetDeviceKey: device.deviceKey) }
                             } label: {
                                 Label("Nudge", systemImage: "waveform.path")
-                                    .font(.system(size: 10, weight: .bold))
+                                    .font(.system(size: 10.5, weight: .bold))
+                                    .lineLimit(1)
                                     .foregroundColor(ThemeColors.accentBlue)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 4)
-                                    .background(ThemeColors.accentBlue.opacity(0.16), in: Capsule())
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 5)
+                                    .background(ThemeColors.accentBlue.opacity(0.18), in: Capsule())
                             }
                             .buttonStyle(.plain)
+                            .fixedSize(horizontal: true, vertical: false)
                             .help("Subtle Haptic Nudge")
                         }
 
-                        if !isWatch && device.capabilities.canScreenDirector {
-                            screenDirectorButton(device: device, title: "Prism", module: "prism")
-                            screenDirectorButton(device: device, title: "Cosmos", module: "cosmos")
-                            screenDirectorButton(device: device, title: "TagDoS", module: "tagdos")
-                            screenDirectorButton(device: device, title: "Health", module: "health")
-                        } else if isWatch {
-                            screenDirectorButton(device: device, title: "TagDoS", module: "tagdos")
-                            screenDirectorButton(device: device, title: "Bubbles", module: "bubbles")
-                            screenDirectorButton(device: device, title: "Pulse", module: "pulse")
-                        }
-                        Spacer()
                         if !isWatch && device.capabilities.canLoreenVeil {
                             Button {
+                                NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
                                 Task { await constellation.toggleLoreenVeilOnDevice(device.deviceKey, enabled: !device.loreenVeil) }
                             } label: {
-                                Image(systemName: device.loreenVeil ? "eye.fill" : "eye.slash")
-                                    .font(.system(size: 10, weight: .bold))
+                                Label(device.loreenVeil ? "Unveil" : "Veil", systemImage: device.loreenVeil ? "eye.fill" : "eye.slash")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .lineLimit(1)
                                     .foregroundColor(ThemeColors.accentCyan)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 5)
                                     .background(ThemeColors.accentCyan.opacity(0.15), in: Capsule())
                             }
                             .buttonStyle(.plain)
+                            .fixedSize(horizontal: true, vertical: false)
                             .help("Toggle Loreen Veil on \(device.displayName)")
+                        }
+
+                        Spacer(minLength: 4)
+
+                        if device.capabilities.canLock {
+                            Button {
+                                NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+                                Task { await constellation.sendLockDevice(targetDeviceKey: device.deviceKey) }
+                            } label: {
+                                Label("Lock", systemImage: "lock.fill")
+                                    .font(.system(size: 10.5, weight: .bold))
+                                    .lineLimit(1)
+                                    .foregroundColor(.red)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 5)
+                                    .background(Color.red.opacity(0.18), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .help("Lock \(device.displayName)")
                         }
                     }
 
-                    if !isWatch && (device.capabilities.canVolume || device.capabilities.canMedia || device.capabilities.canSlides || device.capabilities.canLock) {
+                    // Row 2: Complete 3-column Screen Director grid
+                    if !isWatch && device.capabilities.canScreenDirector {
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 5), GridItem(.flexible(), spacing: 5), GridItem(.flexible(), spacing: 5)], spacing: 5) {
+                            ForEach(desktopModules, id: \.mod) { item in
+                                screenDirectorButton(device: device, title: item.title, module: item.mod, icon: item.icon)
+                            }
+                        }
+                    } else if isWatch {
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 5), GridItem(.flexible(), spacing: 5), GridItem(.flexible(), spacing: 5)], spacing: 5) {
+                            ForEach(watchModules, id: \.mod) { item in
+                                screenDirectorButton(device: device, title: item.title, module: item.mod, icon: item.icon)
+                            }
+                        }
+                    }
+
+                    // Row 3: Compact icon-only System Remote (Volume / Media / Slides)
+                    if !isWatch && (device.capabilities.canVolume || device.capabilities.canMedia || device.capabilities.canSlides) {
                         HStack(spacing: 5) {
                             if device.capabilities.canVolume {
-                                remoteActionChip("Vol -") {
+                                remoteIconChip("speaker.wave.1.fill", help: "Volume -10%") {
                                     Task { await constellation.sendVolume(delta: -10, targetDeviceKey: device.deviceKey) }
                                 }
-                                remoteActionChip("Mute") {
+                                remoteIconChip(device.capabilities.isMuted == true ? "speaker.slash.fill" : "speaker.wave.2.fill", tint: device.capabilities.isMuted == true ? .red : .white.opacity(0.9), help: "Mute Toggle") {
                                     Task { await constellation.sendVolume(muted: "toggle", targetDeviceKey: device.deviceKey) }
                                 }
-                                remoteActionChip("Vol +") {
+                                remoteIconChip("speaker.wave.3.fill", help: "Volume +10%") {
                                     Task { await constellation.sendVolume(delta: 10, targetDeviceKey: device.deviceKey) }
                                 }
                             }
                             if device.capabilities.canMedia {
-                                remoteActionChip("⏮") {
+                                remoteIconChip("backward.fill", help: "Previous Track") {
                                     Task { await constellation.sendMedia(op: "previous", targetDeviceKey: device.deviceKey) }
                                 }
-                                remoteActionChip("⏯") {
+                                remoteIconChip("playpause.fill", help: "Play / Pause") {
                                     Task { await constellation.sendMedia(op: "play_pause", targetDeviceKey: device.deviceKey) }
                                 }
-                                remoteActionChip("⏭") {
+                                remoteIconChip("forward.fill", help: "Next Track") {
                                     Task { await constellation.sendMedia(op: "next", targetDeviceKey: device.deviceKey) }
                                 }
                             }
                             if device.capabilities.canSlides {
-                                remoteActionChip("◀") {
+                                remoteIconChip("chevron.left.square.fill", help: "Previous Slide") {
                                     Task { await constellation.sendSlide(direction: "prev", targetDeviceKey: device.deviceKey) }
                                 }
-                                remoteActionChip("▶") {
+                                remoteIconChip("chevron.right.square.fill", help: "Next Slide") {
                                     Task { await constellation.sendSlide(direction: "next", targetDeviceKey: device.deviceKey) }
                                 }
                             }
                             Spacer()
-                            if device.capabilities.canLock {
-                                Button("Lock") {
-                                    NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
-                                    Task { await constellation.sendLockDevice(targetDeviceKey: device.deviceKey) }
-                                }
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(.red)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3.5)
-                                .background(Color.red.opacity(0.16), in: Capsule())
-                                .buttonStyle(.plain)
-                            }
                         }
                     }
 
@@ -484,16 +535,13 @@ public struct ConstellationPopoverView: View {
                     if supportsShutter || supportsTorch {
                         HStack(spacing: 5) {
                             if supportsShutter {
-                                Label("Cam", systemImage: "camera.fill")
-                                    .font(.system(size: 10, weight: .bold))
-                                    .foregroundColor(.white.opacity(0.72))
-                                remoteActionChip("Snap") {
+                                remoteActionChip("Snap", icon: "camera.fill") {
                                     Task { await constellation.sendCameraShutter(op: "snap", delaySec: 0, targetDeviceKey: device.deviceKey) }
                                 }
-                                remoteActionChip("3s") {
+                                remoteActionChip("3s", icon: "timer") {
                                     Task { await constellation.sendCameraShutter(op: "snap", delaySec: 3, targetDeviceKey: device.deviceKey) }
                                 }
-                                remoteActionChip("Flip") {
+                                remoteActionChip("Flip", icon: "arrow.triangle.2.circlepath.camera.fill") {
                                     Task { await constellation.sendCameraShutter(op: "flip", delaySec: 0, targetDeviceKey: device.deviceKey) }
                                 }
                             }
@@ -505,12 +553,14 @@ public struct ConstellationPopoverView: View {
                                 } label: {
                                     Label(lit ? "Torch ON" : "Torch", systemImage: lit ? "flashlight.on.fill" : "flashlight.off.fill")
                                         .font(.system(size: 10, weight: .bold))
+                                        .lineLimit(1)
                                         .foregroundColor(lit ? .yellow : .white.opacity(0.88))
-                                        .padding(.horizontal, 7)
-                                        .padding(.vertical, 3.5)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
                                         .background((lit ? Color.yellow.opacity(0.24) : Color.white.opacity(0.10)), in: Capsule())
                                 }
                                 .buttonStyle(.plain)
+                                .fixedSize(horizontal: true, vertical: false)
                             }
                             Spacer()
                         }
@@ -518,9 +568,9 @@ public struct ConstellationPopoverView: View {
 
                     if !isWatch && (device.capabilities.canShortcuts || device.platform == .macos || device.platform == .ios) {
                         let presets = device.platform == .macos ? ["Lock Mac", "Play Pause", "Focus"] : ["Focus", "Low Power", "Home"]
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: 5) {
                             HStack(spacing: 5) {
-                                Label("Shortcuts", systemImage: "bolt.square.fill")
+                                Image(systemName: "bolt.square.fill")
                                     .font(.system(size: 10, weight: .bold))
                                     .foregroundColor(ThemeColors.accentCyan)
                                 ForEach(presets, id: \.self) { name in
@@ -550,11 +600,13 @@ public struct ConstellationPopoverView: View {
                                     Task { await constellation.sendShortcut(name: s, targetDeviceKey: device.deviceKey) }
                                 }
                                 .font(.system(size: 10, weight: .bold))
+                                .lineLimit(1)
                                 .foregroundColor(ThemeColors.accentCyan)
-                                .padding(.horizontal, 7)
+                                .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
                                 .background(ThemeColors.accentCyan.opacity(0.16), in: Capsule())
                                 .buttonStyle(.plain)
+                                .fixedSize(horizontal: true, vertical: false)
                             }
                         }
                     }
@@ -642,34 +694,63 @@ public struct ConstellationPopoverView: View {
         }
     }
 
-    private func screenDirectorButton(device: OrbitConstellationDevice, title: String, module: String) -> some View {
+    private func screenDirectorButton(device: OrbitConstellationDevice, title: String, module: String, icon: String) -> some View {
         Button {
             NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
             Task { await constellation.sendScreenDirector(module: module, targetDeviceKey: device.deviceKey) }
         } label: {
-            Text(title)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundColor(.white.opacity(0.88))
-                .padding(.horizontal, 7)
-                .padding(.vertical, 4)
-                .background(Color.white.opacity(0.10), in: Capsule())
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 9.5, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 10, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundColor(.white.opacity(0.9))
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 5)
+            .background(Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
     }
 
-    private func remoteActionChip(_ title: String, action: @escaping () -> Void) -> some View {
+    private func remoteIconChip(_ systemImage: String, tint: Color = .white.opacity(0.9), help: String, action: @escaping () -> Void) -> some View {
         Button {
             NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
             action()
         } label: {
-            Text(title)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundColor(.white.opacity(0.9))
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3.5)
+            Image(systemName: systemImage)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(tint)
+                .frame(width: 28, height: 24)
                 .background(Color.white.opacity(0.10), in: Capsule())
         }
         .buttonStyle(.plain)
+        .help(help)
+    }
+
+    private func remoteActionChip(_ title: String, icon: String? = nil, action: @escaping () -> Void) -> some View {
+        Button {
+            NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+            action()
+        } label: {
+            HStack(spacing: 3) {
+                if let icon {
+                    Image(systemName: icon)
+                        .font(.system(size: 9.5, weight: .semibold))
+                }
+                Text(title)
+                    .font(.system(size: 10, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundColor(.white.opacity(0.9))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Color.white.opacity(0.10), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func aiResultCard(_ res: OrbitAiOffloadResult) -> some View {

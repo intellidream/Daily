@@ -26,6 +26,7 @@ public final class OrbitConstellationService: ObservableObject {
     @Published public var lanFastLaneEnabled: Bool = false
     @Published public private(set) var lanPeerCount: Int = 0
     @Published public private(set) var lanPeerKeys: Set<String> = []
+    @Published public private(set) var dismissedHandoffKey: String?
 
     public var onVolumeCommand: ((_ level: Int?, _ delta: Int?, _ muted: String?) -> (ok: Bool, message: String))?
     public var onReadVolumeState: (@MainActor () -> (pct: Int?, muted: Bool?))?
@@ -535,7 +536,9 @@ public final class OrbitConstellationService: ObservableObject {
     }
 
     public func sendScreenDirector(module: String, targetDeviceKey: String) async {
+        let cmdId = UUID().uuidString.lowercased()
         let cmd = OrbitRemoteCommand(
+            cmdId: cmdId,
             sourceDeviceKey: localDeviceKey,
             sourceDeviceName: localDisplayName,
             targetDeviceKey: targetDeviceKey,
@@ -547,7 +550,22 @@ public final class OrbitConstellationService: ObservableObject {
         if !isConnected {
             await start()
         }
-        await sendBroadcastCommand(cmd)
+        let targetDev = devices.first(where: { $0.deviceKey == targetDeviceKey })
+        let isWatchTarget = targetDev?.platform == .watchos || targetDev?.platform == .wearos
+        if isWatchTarget {
+            async let broadcastTask: Void = sendBroadcastCommand(cmd)
+            async let pushTask: Int = invokeRemoteDispatch(
+                action: "screen_director",
+                targetDeviceKey: targetDeviceKey,
+                title: "Open \(module.capitalized)",
+                body: "\(localDisplayName) → \(module.capitalized)",
+                cmdId: cmdId,
+                extra: ["module": module]
+            )
+            _ = await (broadcastTask, pushTask)
+        } else {
+            await sendBroadcastCommand(cmd)
+        }
     }
 
     public func sendFindPing(targetDeviceKey: String) async {
@@ -780,17 +798,42 @@ public final class OrbitConstellationService: ObservableObject {
     }
 
     public func sendHapticNudge(label: String = "Ping", targetDeviceKey: String) async {
+        let cmdId = UUID().uuidString.lowercased()
+        let targetLabel = targetName(for: targetDeviceKey)
         let cmd = OrbitRemoteCommand(
+            cmdId: cmdId,
             sourceDeviceKey: localDeviceKey,
             sourceDeviceName: localDisplayName,
             targetDeviceKey: targetDeviceKey,
             action: .hapticNudge,
             payload: ["label": label],
-            ttlMs: 10_000
+            ttlMs: 15_000
         )
-        reportLocalNotice("Nudge → \(targetName(for: targetDeviceKey))")
+        reportLocalNotice("Nudge → \(targetLabel)")
         if !isConnected { await start() }
-        await sendBroadcastCommand(cmd)
+        async let broadcastTask: Void = sendBroadcastCommand(cmd)
+        async let pushTask: Int = invokeRemoteDispatch(
+            action: "haptic_nudge",
+            targetDeviceKey: targetDeviceKey,
+            title: "Nudge · \(localDisplayName)",
+            body: label,
+            cmdId: cmdId
+        )
+        _ = await (broadcastTask, pushTask)
+    }
+
+    public func handleIncomingPushNudge(sourceDeviceKey: String, sourceDeviceName: String, label: String, cmdId: String) {
+        guard sourceDeviceKey != localDeviceKey else { return }
+        guard !processedCmdSet.contains(cmdId) else { return }
+        recordProcessedCmdId(cmdId)
+        onHapticNudgeCommand?(sourceDeviceName, label)
+        reportLocalNotice("Nudge from \(sourceDeviceName)")
+    }
+
+    public func dismissActiveHandoff() {
+        if let candidate = activeHandoffCandidate, let url = candidate.handoff?.url, !url.isEmpty {
+            dismissedHandoffKey = "\(candidate.deviceKey)|\(url)"
+        }
     }
 
     public func clearPendingCameraRequest() {

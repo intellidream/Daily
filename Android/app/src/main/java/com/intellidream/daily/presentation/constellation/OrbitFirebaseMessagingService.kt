@@ -208,6 +208,15 @@ class OrbitFirebaseMessagingService : FirebaseMessagingService() {
                 }
                 OrbitFindRinger.startRinging(applicationContext, sourceName)
             }
+            "haptic_nudge" -> {
+                runCatching {
+                    OrbitSystemRemoteController.handleHapticNudge(applicationContext)
+                    DailyApp.instance.orbitConstellationService.handleIncomingPushNudge(sourceKey, sourceName, cmdId)
+                }
+                val title = data["title"] ?: "Orbit Nudge · $sourceName"
+                val body = data["body"] ?: "Ping"
+                OrbitFindRinger.postGuardianAlert(applicationContext, title, body)
+            }
             "battery_guardian", "wake_drop" -> {
                 val title = data["title"] ?: "Orbit Constellation"
                 val body = data["body"] ?: "Activity from $sourceName"

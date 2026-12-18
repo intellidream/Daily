@@ -21,21 +21,30 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.Article
+import androidx.compose.material.icons.filled.AttachMoney
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.LaptopMac
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PhoneIphone
+import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
@@ -474,84 +483,108 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
 
                                 if (showScreenDir) {
                                     item {
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            modifier = Modifier.fillMaxWidth(0.92f)
-                                        ) {
-                                            PillActionChip(
-                                                icon = Icons.Filled.Public,
-                                                label = "Prism",
-                                                modifier = Modifier.weight(1f)
-                                            ) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth(0.92f)) {
+                                            PillActionChip(icon = Icons.Filled.Home, label = "Home", modifier = Modifier.weight(1f)) {
                                                 SoundAndHapticFeedback.playClick(context, view)
-                                                scope.launch { repo.sendScreenDirector("prism", target.deviceKey) }
+                                                scope.launch { repo.sendScreenDirector("dashboard", target.deviceKey) }
                                             }
-                                            PillActionChip(
-                                                icon = Icons.Filled.NightsStay,
-                                                label = "Cosmos",
-                                                modifier = Modifier.weight(1f)
-                                            ) {
+                                            PillActionChip(icon = Icons.Filled.AutoAwesome, label = "Habits", modifier = Modifier.weight(1f)) {
                                                 SoundAndHapticFeedback.playClick(context, view)
-                                                scope.launch { repo.sendScreenDirector("cosmos", target.deviceKey) }
+                                                scope.launch { repo.sendScreenDirector("habits", target.deviceKey) }
                                             }
                                         }
                                     }
-
                                     item {
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            modifier = Modifier.fillMaxWidth(0.92f)
-                                        ) {
-                                            PillActionChip(
-                                                icon = Icons.Filled.Checklist,
-                                                label = "TagDoS",
-                                                modifier = Modifier.weight(1f)
-                                            ) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth(0.92f)) {
+                                            PillActionChip(icon = Icons.Filled.Favorite, label = "Health", modifier = Modifier.weight(1f)) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendScreenDirector("health", target.deviceKey) }
+                                            }
+                                            PillActionChip(icon = Icons.Filled.Checklist, label = "TagDoS", modifier = Modifier.weight(1f)) {
                                                 SoundAndHapticFeedback.playClick(context, view)
                                                 scope.launch { repo.sendScreenDirector("tagdos", target.deviceKey) }
                                             }
-                                            PillActionChip(
-                                                icon = Icons.Filled.Favorite,
-                                                label = "Health",
-                                                modifier = Modifier.weight(1f)
-                                            ) {
+                                        }
+                                    }
+                                    item {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth(0.92f)) {
+                                            PillActionChip(icon = Icons.Filled.AttachMoney, label = "Finances", modifier = Modifier.weight(1f)) {
                                                 SoundAndHapticFeedback.playClick(context, view)
-                                                scope.launch { repo.sendScreenDirector("health", target.deviceKey) }
+                                                scope.launch { repo.sendScreenDirector("finances", target.deviceKey) }
+                                            }
+                                            PillActionChip(icon = Icons.Filled.Cloud, label = "Weather", modifier = Modifier.weight(1f)) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendScreenDirector("weather", target.deviceKey) }
+                                            }
+                                        }
+                                    }
+                                    item {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth(0.92f)) {
+                                            PillActionChip(icon = Icons.Filled.NightsStay, label = "Cosmos", modifier = Modifier.weight(1f)) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendScreenDirector("cosmos", target.deviceKey) }
+                                            }
+                                            PillActionChip(icon = Icons.Filled.Article, label = "News", modifier = Modifier.weight(1f)) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendScreenDirector("news", target.deviceKey) }
+                                            }
+                                        }
+                                    }
+                                    item {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth(0.92f)) {
+                                            PillActionChip(icon = Icons.Filled.Public, label = "Prism", modifier = Modifier.weight(1f)) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendScreenDirector("prism", target.deviceKey) }
+                                            }
+                                            if (target.platform == "windows") {
+                                                PillActionChip(icon = Icons.Filled.CalendarMonth, label = "Calendar", modifier = Modifier.weight(1f)) {
+                                                    SoundAndHapticFeedback.playClick(context, view)
+                                                    scope.launch { repo.sendScreenDirector("calendar", target.deviceKey) }
+                                                }
                                             }
                                         }
                                     }
                                 } else if (isWatchTarget) {
                                     item {
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            modifier = Modifier.fillMaxWidth(0.92f)
-                                        ) {
-                                            PillActionChip(
-                                                icon = Icons.Filled.Checklist,
-                                                label = "TagDoS",
-                                                modifier = Modifier.weight(1f)
-                                            ) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth(0.92f)) {
+                                            PillActionChip(icon = Icons.Filled.Home, label = "Home", modifier = Modifier.weight(1f)) {
                                                 SoundAndHapticFeedback.playClick(context, view)
-                                                scope.launch { repo.sendScreenDirector("tagdos", target.deviceKey) }
+                                                scope.launch { repo.sendScreenDirector("dashboard", target.deviceKey) }
                                             }
-                                            PillActionChip(
-                                                icon = Icons.Filled.WaterDrop,
-                                                label = "Bubbles",
-                                                modifier = Modifier.weight(1f)
-                                            ) {
+                                            PillActionChip(icon = Icons.Filled.WaterDrop, label = "Bubbles", modifier = Modifier.weight(1f)) {
                                                 SoundAndHapticFeedback.playClick(context, view)
                                                 scope.launch { repo.sendScreenDirector("bubbles", target.deviceKey) }
                                             }
                                         }
                                     }
                                     item {
-                                        PillActionChip(
-                                            icon = Icons.Filled.Favorite,
-                                            label = "Pulse",
-                                            modifier = Modifier.fillMaxWidth(0.92f)
-                                        ) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth(0.92f)) {
+                                            PillActionChip(icon = Icons.Filled.LocalFireDepartment, label = "Smokes", modifier = Modifier.weight(1f)) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendScreenDirector("smokes", target.deviceKey) }
+                                            }
+                                            PillActionChip(icon = Icons.Filled.Checklist, label = "TagDoS", modifier = Modifier.weight(1f)) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendScreenDirector("tagdos", target.deviceKey) }
+                                            }
+                                        }
+                                    }
+                                    item {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth(0.92f)) {
+                                            PillActionChip(icon = Icons.Filled.Favorite, label = "Pulse", modifier = Modifier.weight(1f)) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendScreenDirector("pulse", target.deviceKey) }
+                                            }
+                                            PillActionChip(icon = Icons.Filled.PieChart, label = "Orbit", modifier = Modifier.weight(1f)) {
+                                                SoundAndHapticFeedback.playClick(context, view)
+                                                scope.launch { repo.sendScreenDirector("orbit", target.deviceKey) }
+                                            }
+                                        }
+                                    }
+                                    item {
+                                        PillActionChip(icon = Icons.Filled.Hub, label = "Mesh", modifier = Modifier.fillMaxWidth(0.92f)) {
                                             SoundAndHapticFeedback.playClick(context, view)
-                                            scope.launch { repo.sendScreenDirector("pulse", target.deviceKey) }
+                                            scope.launch { repo.sendScreenDirector("constellation", target.deviceKey) }
                                         }
                                     }
                                 }
