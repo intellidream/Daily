@@ -55,6 +55,15 @@ public final class OrbitLanFastLaneService: ObservableObject {
         isEnabled && lanPeerKeys.contains(deviceKey)
     }
 
+    public func probePeer(_ deviceKey: String) async -> Bool {
+        guard isEnabled else { return false }
+        #if canImport(Network)
+        return await transport.probePeer(deviceKey: deviceKey)
+        #else
+        return false
+        #endif
+    }
+
     public func registerHostedFile(token: String, url: URL, fileName: String, fileSize: Int64) {
         #if canImport(Network)
         transport.registerHostedFile(token: token, url: url, fileName: fileName, fileSize: fileSize)
@@ -165,6 +174,10 @@ private final class LanMeshTransport: @unchecked Sendable {
         queue.async { [weak self] in
             guard let self else { return }
             let now = Date()
+            let expired = self.hostedFiles.filter { $0.value.expiresAt <= now }
+            for (_, entry) in expired {
+                Self.cleanupStagedFileIfNeeded(entry.url)
+            }
             self.hostedFiles = self.hostedFiles.filter { $0.value.expiresAt > now }
             self.hostedFiles[token] = HostedFileEntry(
                 url: url,
@@ -177,8 +190,81 @@ private final class LanMeshTransport: @unchecked Sendable {
 
     func unregisterHostedFile(token: String) {
         queue.async { [weak self] in
-            self?.hostedFiles.removeValue(forKey: token)
+            if let removed = self?.hostedFiles.removeValue(forKey: token) {
+                Self.cleanupStagedFileIfNeeded(removed.url)
+            }
         }
+    }
+
+    func probePeer(deviceKey: String) async -> Bool {
+        await withCheckedContinuation { continuation in
+            queue.async { [weak self] in
+                guard let self,
+                      let endpoint = self.discoveredPeers[deviceKey],
+                      !self.authToken.isEmpty,
+                      let pingData = try? JSONSerialization.data(withJSONObject: [
+                          "auth": self.authToken,
+                          "event": "ping",
+                          "payload": [String: String]()
+                      ]),
+                      var pingText = String(data: pingData, encoding: .utf8) else {
+                    self?.evictPeerOnQueue(deviceKey)
+                    continuation.resume(returning: false)
+                    return
+                }
+                pingText += "\n"
+                guard let frameData = pingText.data(using: .utf8) else {
+                    continuation.resume(returning: false)
+                    return
+                }
+
+                let conn = NWConnection(to: endpoint, using: .tcp)
+                let sendOnce = OnceSendGuard(conn: conn, continuation: continuation)
+
+                self.queue.asyncAfter(deadline: .now() + 0.65) { [weak self] in
+                    self?.evictPeerOnQueue(deviceKey)
+                    sendOnce.complete(false)
+                }
+
+                conn.stateUpdateHandler = { [weak self] state in
+                    switch state {
+                    case .ready:
+                        conn.send(content: frameData, completion: .contentProcessed { err in
+                            if err != nil {
+                                self?.evictPeerOnQueue(deviceKey)
+                                sendOnce.complete(false)
+                                return
+                            }
+                            conn.receive(minimumIncompleteLength: 1, maximumLength: 512) { data, _, _, recvErr in
+                                if recvErr == nil, let data, !data.isEmpty {
+                                    sendOnce.complete(true)
+                                } else {
+                                    self?.evictPeerOnQueue(deviceKey)
+                                    sendOnce.complete(false)
+                                }
+                            }
+                        })
+                    case .failed, .cancelled:
+                        self?.evictPeerOnQueue(deviceKey)
+                        sendOnce.complete(false)
+                    default:
+                        break
+                    }
+                }
+                conn.start(queue: self.queue)
+            }
+        }
+    }
+
+    private func evictPeerOnQueue(_ deviceKey: String) {
+        if discoveredPeers.removeValue(forKey: deviceKey) != nil {
+            onPeersChanged?(Set(discoveredPeers.keys))
+        }
+    }
+
+    private static func cleanupStagedFileIfNeeded(_ url: URL) {
+        guard url.path.contains("/OrbitHosted/") else { return }
+        try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
     }
 
     func downloadFile(
@@ -302,6 +388,10 @@ private final class LanMeshTransport: @unchecked Sendable {
         browser?.cancel()
         browser = nil
         discoveredPeers.removeAll()
+        for (_, entry) in hostedFiles {
+            Self.cleanupStagedFileIfNeeded(entry.url)
+        }
+        hostedFiles.removeAll()
         onPeersChanged?([])
     }
 
@@ -309,6 +399,7 @@ private final class LanMeshTransport: @unchecked Sendable {
         do {
             let params = NWParameters.tcp
             params.allowLocalEndpointReuse = true
+            params.includePeerToPeer = true
             let listener = try NWListener(using: params)
             let txt = NWTXTRecord([
                 "dk": localDeviceKey,
@@ -399,6 +490,11 @@ private final class LanMeshTransport: @unchecked Sendable {
               let event = obj["event"] as? String,
               let payloadObj = obj["payload"] else {
             replyConn?.cancel()
+            return
+        }
+        if event == "ping", let conn = replyConn {
+            let pongData = "{\"ok\":true}\n".data(using: .utf8) ?? Data()
+            conn.send(content: pongData, completion: .contentProcessed { _ in conn.cancel() })
             return
         }
         if event == "file_fetch", let conn = replyConn {

@@ -414,5 +414,10 @@ final class OrbitConstellationTests: XCTestCase {
         XCTAssertTrue(decodedFile.displayPreview.contains("Contract_2026.pdf"))
         XCTAssertTrue(decodedFile.displayPreview.contains("LAN"))
         XCTAssertEqual(decodedFile.notificationTitle, "File · HAWKEYE")
+
+        // Diacritics/Unicode filenames must become strictly ASCII storage keys for Supabase S3
+        let tricky = "Explicat\u{0326}ie_s\u{0326}i_pas\u{0326}i_de_verificare_-_Calorifer_rece_i\u{0302}n_baie.pdf"
+        XCTAssertEqual(OrbitConstellationService.asciiStorageFileName(for: tricky), "blob.pdf")
+        XCTAssertEqual(OrbitConstellationService.asciiStorageFileName(for: "noext"), "blob.bin")
     }
 }

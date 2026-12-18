@@ -569,7 +569,8 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         string fileName = fi.Name;
         string mimeType = MimeTypeForExtension(fi.Extension);
         string target = string.IsNullOrWhiteSpace(targetDeviceKey) ? "all" : targetDeviceKey;
-        bool useLan = !string.IsNullOrWhiteSpace(targetDeviceKey) && _lanFastLane.HasPeer(target);
+        bool useLan = !string.IsNullOrWhiteSpace(targetDeviceKey)
+            && await _lanFastLane.ProbePeerAsync(target).ConfigureAwait(false);
 
         if (useLan && fileSize > MaxLanBytes)
         {
@@ -603,8 +604,9 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                 ReportLocalNotice("Sign in required for Cloud File Drop");
                 return;
             }
-            string safeName = fileName.Replace("/", "_").Replace(" ", "_");
-            string remotePath = $"{uid}/{dropId}/{safeName}";
+            string rawExt = new string(fi.Extension.TrimStart('.').ToLowerInvariant().Where(c => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')).Take(10).ToArray());
+            string asciiBlob = string.IsNullOrEmpty(rawExt) ? "blob.bin" : $"blob.{rawExt}";
+            string remotePath = $"{uid}/{dropId}/{asciiBlob}";
             string uploadUrl = $"{Secrets.SupabaseUrl.TrimEnd('/')}/storage/v1/object/orbit-drops/{remotePath}";
             IsUploadingFile = true;
             NotifyStateChanged();
@@ -621,7 +623,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                 using var resp = await _httpClient.SendAsync(req).ConfigureAwait(false);
                 if (!resp.IsSuccessStatusCode)
                 {
-                    ReportLocalNotice("File upload failed (check 25 MB limit / bucket)");
+                    ReportLocalNotice($"File upload failed (HTTP {(int)resp.StatusCode})");
                     return;
                 }
                 storagePath = remotePath;

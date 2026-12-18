@@ -591,29 +591,55 @@ public final class OrbitConstellationService: ObservableObject {
             if accessing { fileURL.stopAccessingSecurityScopedResource() }
         }
 
-        let attrs = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)) ?? [:]
+        let fileName = fileURL.lastPathComponent
+        let mimeType = Self.mimeType(forExtension: fileURL.pathExtension)
+        let asciiBlobName = Self.asciiStorageFileName(for: fileName)
+        let dropId = UUID()
+        let dropIdStr = dropId.uuidString.lowercased()
+
+        // Stage a local readable copy while security scope is active so async uploads & LAN reads never hit EPERM.
+        let stageDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("OrbitHosted", isDirectory: true)
+            .appendingPathComponent(dropIdStr, isDirectory: true)
+        let stagedURL = stageDir.appendingPathComponent(asciiBlobName)
+        do {
+            try FileManager.default.createDirectory(at: stageDir, withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: stagedURL.path) {
+                try? FileManager.default.removeItem(at: stagedURL)
+            }
+            try FileManager.default.copyItem(at: fileURL, to: stagedURL)
+        } catch {
+            try? FileManager.default.removeItem(at: stageDir)
+            reportLocalNotice("Cannot read file: \(error.localizedDescription)", isError: true)
+            return
+        }
+
+        let attrs = (try? FileManager.default.attributesOfItem(atPath: stagedURL.path)) ?? [:]
         let fileSize = (attrs[.size] as? NSNumber)?.int64Value ?? 0
         guard fileSize > 0 else {
+            try? FileManager.default.removeItem(at: stageDir)
             reportLocalNotice("Cannot send empty file", isError: true)
             return
         }
 
-        let fileName = fileURL.lastPathComponent
-        let mimeType = Self.mimeType(forExtension: fileURL.pathExtension)
         let target = targetDeviceKey ?? "all"
-        let useLan = (targetDeviceKey != nil) && lanFastLane.hasPeer(target)
+        let useLan: Bool = if let targetKey = targetDeviceKey {
+            await lanFastLane.probePeer(targetKey)
+        } else {
+            false
+        }
 
         if useLan && fileSize > maxLanBytes {
+            try? FileManager.default.removeItem(at: stageDir)
             reportLocalNotice("File exceeds 250 MB LAN limit", isError: true)
             return
         }
         if !useLan && fileSize > maxCloudBytes {
+            try? FileManager.default.removeItem(at: stageDir)
             reportLocalNotice("File exceeds 25 MB Cloud limit (enable LAN for up to 250 MB)", isError: true)
             return
         }
 
-        let dropId = UUID()
-        let dropIdStr = dropId.uuidString.lowercased()
         let formattedSize = Self.formatByteCount(fileSize)
 
         var transport = "cloud"
@@ -625,14 +651,15 @@ public final class OrbitConstellationService: ObservableObject {
             let tok = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
             lanToken = tok
             localHostedFileTokensByDropId[dropId] = tok
-            lanFastLane.registerHostedFile(token: tok, url: fileURL, fileName: fileName, fileSize: fileSize)
+            lanFastLane.registerHostedFile(token: tok, url: stagedURL, fileName: fileName, fileSize: fileSize)
         } else {
+            defer { try? FileManager.default.removeItem(at: stageDir) }
             guard let userId = await effectiveUserIdAsync() else {
                 reportLocalNotice("Sign in required for Cloud File Drop", isError: true)
                 return
             }
-            let safeName = fileName.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: " ", with: "_")
-            let remotePath = "\(userId.lowercased())/\(dropIdStr)/\(safeName)"
+            let uidClean = userId.lowercased()
+            let remotePath = "\(uidClean)/\(dropIdStr)/\(asciiBlobName)"
             uploadingFileProgress = 0.25
             defer { uploadingFileProgress = nil }
             guard let session = try? await SupabaseService.shared.client.auth.session else {
@@ -644,7 +671,9 @@ public final class OrbitConstellationService: ObservableObject {
                 .appendingPathComponent("v1")
                 .appendingPathComponent("object")
                 .appendingPathComponent("orbit-drops")
-                .appendingPathComponent(remotePath)
+                .appendingPathComponent(uidClean)
+                .appendingPathComponent(dropIdStr)
+                .appendingPathComponent(asciiBlobName)
 
             var req = URLRequest(url: uploadURL)
             req.httpMethod = "POST"
@@ -655,9 +684,11 @@ public final class OrbitConstellationService: ObservableObject {
             req.setValue(mimeType, forHTTPHeaderField: "Content-Type")
 
             do {
-                let (_, response) = try await URLSession.shared.upload(for: req, fromFile: fileURL)
+                let (respData, response) = try await URLSession.shared.upload(for: req, fromFile: stagedURL)
                 guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-                    reportLocalNotice("File upload failed (bucket/size check)", isError: true)
+                    let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    let detail = String(data: respData, encoding: .utf8)?.prefix(80) ?? ""
+                    reportLocalNotice("Upload failed (HTTP \(code)) \(detail)", isError: true)
                     return
                 }
                 storagePath = remotePath
@@ -766,13 +797,15 @@ public final class OrbitConstellationService: ObservableObject {
             throw NSError(domain: "OrbitConstellation", code: 401, userInfo: [NSLocalizedDescriptionKey: "Auth session missing"])
         }
 
-        let downloadURL = SupabaseService.shared.supabaseUrl
+        var downloadURL = SupabaseService.shared.supabaseUrl
             .appendingPathComponent("storage")
             .appendingPathComponent("v1")
             .appendingPathComponent("object")
             .appendingPathComponent("authenticated")
             .appendingPathComponent("orbit-drops")
-            .appendingPathComponent(storagePath)
+        for seg in storagePath.split(separator: "/") {
+            downloadURL = downloadURL.appendingPathComponent(String(seg))
+        }
 
         var req = URLRequest(url: downloadURL)
         req.timeoutInterval = 180
@@ -1762,6 +1795,15 @@ public final class OrbitConstellationService: ObservableObject {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard clean.count > limit else { return clean }
         return String(clean.prefix(limit - 1)) + "…"
+    }
+
+    nonisolated static func asciiStorageFileName(for fileName: String) -> String {
+        let rawExt = (fileName as NSString).pathExtension.lowercased()
+        let filteredScalars = rawExt.unicodeScalars.filter {
+            ($0.value >= 97 && $0.value <= 122) || ($0.value >= 48 && $0.value <= 57)
+        }
+        let cleanExt = String(String.UnicodeScalarView(filteredScalars)).prefix(10)
+        return cleanExt.isEmpty ? "blob.bin" : "blob.\(cleanExt)"
     }
 
     private static func formatByteCount(_ bytes: Int64) -> String {

@@ -33,6 +33,7 @@ public sealed class OrbitLanFastLaneService : IDisposable
     private sealed record HostedFileEntry(string FilePath, string FileName, long FileSize, DateTime ExpiresUtc);
 
     private readonly ConcurrentDictionary<string, LanPeer> _peers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, string> _watcherIdToDeviceKey = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, HostedFileEntry> _hostedFiles = new(StringComparer.OrdinalIgnoreCase);
     private StreamSocketListener? _listener;
     private DnssdServiceInstance? _dnssdInstance;
@@ -94,6 +95,7 @@ public sealed class OrbitLanFastLaneService : IDisposable
     {
         _isEnabled = false;
         _peers.Clear();
+        _watcherIdToDeviceKey.Clear();
         _hostedFiles.Clear();
 
         try
@@ -127,6 +129,37 @@ public sealed class OrbitLanFastLaneService : IDisposable
     }
 
     public bool HasPeer(string deviceKey) => _isEnabled && _peers.ContainsKey(deviceKey);
+
+    public async Task<bool> ProbePeerAsync(string deviceKey)
+    {
+        if (!_isEnabled || string.IsNullOrEmpty(_authToken)) return false;
+        if (!_peers.TryGetValue(deviceKey, out var peer)) return false;
+
+        try
+        {
+            var ping = new JObject
+            {
+                ["auth"] = _authToken,
+                ["event"] = "ping",
+                ["payload"] = new JObject()
+            };
+            byte[] reqBytes = Encoding.UTF8.GetBytes(ping.ToString(Newtonsoft.Json.Formatting.None) + "\n");
+            using var cts = new CancellationTokenSource(650);
+            using var client = new TcpClient();
+            await client.ConnectAsync(peer.Host, peer.Port, cts.Token).ConfigureAwait(false);
+            using var stream = client.GetStream();
+            await stream.WriteAsync(reqBytes, cts.Token).ConfigureAwait(false);
+            await stream.FlushAsync(cts.Token).ConfigureAwait(false);
+            byte[] buf = new byte[64];
+            int r = await stream.ReadAsync(buf, cts.Token).ConfigureAwait(false);
+            if (r > 0) return true;
+        }
+        catch { }
+
+        _peers.TryRemove(deviceKey, out _);
+        PeersChanged?.Invoke();
+        return false;
+    }
 
     public void RegisterHostedFile(string token, string filePath, string fileName, long fileSize)
     {
@@ -253,20 +286,23 @@ public sealed class OrbitLanFastLaneService : IDisposable
 
     private void OnWatcherAddedOrUpdated(DeviceWatcher sender, DeviceInformation args)
     {
-        TryIndexPeer(args.Properties);
+        TryIndexPeer(args.Id, args.Properties);
     }
 
     private void OnWatcherUpdated(DeviceWatcher sender, DeviceInformationUpdate args)
     {
-        TryIndexPeer(args.Properties);
+        TryIndexPeer(args.Id, args.Properties);
     }
 
     private void OnWatcherRemoved(DeviceWatcher sender, DeviceInformationUpdate args)
     {
-        // Peer TTL / fallback handles stale endpoints automatically
+        if (_watcherIdToDeviceKey.TryRemove(args.Id, out var dk) && _peers.TryRemove(dk, out _))
+        {
+            PeersChanged?.Invoke();
+        }
     }
 
-    private void TryIndexPeer(IReadOnlyDictionary<string, object> props)
+    private void TryIndexPeer(string watcherId, IReadOnlyDictionary<string, object> props)
     {
         try
         {
@@ -297,6 +333,7 @@ public sealed class OrbitLanFastLaneService : IDisposable
                 && !string.Equals(dk, _localDeviceKey, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(u, _userTag, StringComparison.Ordinal))
             {
+                _watcherIdToDeviceKey[watcherId] = dk;
                 _peers[dk] = new LanPeer(host, port);
                 PeersChanged?.Invoke();
             }
@@ -327,6 +364,15 @@ public sealed class OrbitLanFastLaneService : IDisposable
             if (!string.Equals(auth, _authToken, StringComparison.Ordinal)) return;
             string? eventName = obj["event"]?.ToString();
             if (string.IsNullOrWhiteSpace(eventName) || obj["payload"] is not JObject payload) return;
+
+            if (string.Equals(eventName, "ping", StringComparison.Ordinal))
+            {
+                using var outStream = socket.OutputStream.AsStreamForWrite();
+                byte[] pong = Encoding.UTF8.GetBytes("{\"ok\":true}\n");
+                await outStream.WriteAsync(pong).ConfigureAwait(false);
+                await outStream.FlushAsync().ConfigureAwait(false);
+                return;
+            }
 
             if (string.Equals(eventName, "file_fetch", StringComparison.Ordinal))
             {

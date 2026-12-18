@@ -103,6 +103,33 @@ class OrbitLanFastLaneManager(private val context: Context) {
 
     fun hasPeer(deviceKey: String): Boolean = isEnabled && peers.containsKey(deviceKey)
 
+    suspend fun probePeer(deviceKey: String): Boolean {
+        if (!isEnabled || authToken.isEmpty()) return false
+        val endpoint = peers[deviceKey] ?: return false
+        return withContext(Dispatchers.IO) {
+            val ok = runCatching {
+                val pingLine = JSONObject().apply {
+                    put("auth", authToken)
+                    put("event", "ping")
+                    put("payload", JSONObject())
+                }.toString() + "\n"
+                Socket().use { sock ->
+                    sock.connect(InetSocketAddress(endpoint.host, endpoint.port), 650)
+                    sock.soTimeout = 650
+                    sock.getOutputStream().write(pingLine.toByteArray(Charsets.UTF_8))
+                    sock.getOutputStream().flush()
+                    val reply = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8)).readLine()
+                    !reply.isNullOrBlank()
+                }
+            }.getOrDefault(false)
+            if (!ok) {
+                peers.remove(deviceKey)
+                _peerCount.value = peers.size
+            }
+            ok
+        }
+    }
+
     fun registerHostedFile(
         token: String,
         fileName: String,
@@ -216,6 +243,12 @@ class OrbitLanFastLaneManager(private val context: Context) {
                 if (obj.optString("auth") != authToken) return
                 val event = obj.optString("event")
                 val payloadObj = obj.optJSONObject("payload") ?: return
+                if (event == "ping") {
+                    val out = sock.getOutputStream()
+                    out.write("{\"ok\":true}\n".toByteArray(Charsets.UTF_8))
+                    out.flush()
+                    return
+                }
                 if (event == "file_fetch") {
                     val token = payloadObj.optString("lan_token")
                     val entry = hostedFiles[token]?.takeIf { it.expiresAtMs > System.currentTimeMillis() }

@@ -580,7 +580,7 @@ class OrbitConstellationService(
         }
         val mimeType = resolver.getType(uri) ?: "application/octet-stream"
         val target = targetDeviceKey ?: "all"
-        val useLan = !targetDeviceKey.isNullOrBlank() && lanFastLane.hasPeer(target)
+        val useLan = !targetDeviceKey.isNullOrBlank() && lanFastLane.probePeer(target)
 
         if (useLan && fileSize > maxLanBytes) {
             reportLocalNotice("File exceeds 250 MB LAN limit", isError = true)
@@ -611,10 +611,12 @@ class OrbitConstellationService(
                 reportLocalNotice("Sign in required for Cloud File Drop", isError = true)
                 return
             }
-            val safeName = fileName.replace("/", "_").replace(" ", "_")
-            val remotePath = "$uid/$dropId/$safeName"
+            val rawExt = fileName.substringAfterLast('.', "").lowercase().filter { it in 'a'..'z' || it in '0'..'9' }.take(10)
+            val asciiBlobName = if (rawExt.isEmpty()) "blob.bin" else "blob.$rawExt"
+            val remotePath = "$uid/$dropId/$asciiBlobName"
             val uploadUrl = "${SupabaseClientManager.SUPABASE_URL}/storage/v1/object/orbit-drops/$remotePath"
             _isUploadingFile.value = true
+            var uploadStatus = 0
             val ok = try {
                 withContext(Dispatchers.IO) {
                     val streamingBody = object : RequestBody() {
@@ -638,13 +640,16 @@ class OrbitConstellationService(
                         .addHeader("x-upsert", "true")
                         .post(streamingBody)
                         .build()
-                    httpClient.newCall(req).execute().use { it.isSuccessful }
+                    httpClient.newCall(req).execute().use { resp ->
+                        uploadStatus = resp.code
+                        resp.isSuccessful
+                    }
                 }
             } finally {
                 _isUploadingFile.value = false
             }
             if (!ok) {
-                reportLocalNotice("File upload failed (check 25 MB limit / bucket)", isError = true)
+                reportLocalNotice("File upload failed (HTTP $uploadStatus)", isError = true)
                 return
             }
             storagePath = remotePath
