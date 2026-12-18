@@ -18,10 +18,12 @@ public interface IOrbitConstellationService
     string? ActiveBreathingPhase { get; }
     bool LanFastLaneEnabled { get; }
     int LanPeerCount { get; }
+    bool IsUploadingFile { get; }
 
     event Action? StateChanged;
     event Action<string>? ScreenDirectorRequested;
     event Action<string, string?>? PrismBeamRequested;
+    event Action<OrbitDropItem>? DropReceived;
 
     Task StartAsync();
     Task StopAsync();
@@ -31,6 +33,10 @@ public interface IOrbitConstellationService
     Task ToggleLoreenVeilOnDeviceAsync(string targetDeviceKey, bool enabled);
     Task BeamPrismAsync(string url, string? title, string? targetDeviceKey = null);
     Task SendDropAsync(string? text, string? url = null, string? title = null, string dropType = "clipboard_text", string? targetDeviceKey = null);
+    Task SendFileDropAsync(string filePath, string? targetDeviceKey = null);
+    Task<string?> DownloadFileDropAsync(OrbitDropItem drop);
+    bool IsDropDownloading(string dropId);
+    void ReportLocalNotice(string message);
     Task SendScreenDirectorAsync(string module, string targetDeviceKey);
     Task SendFindPingAsync(string targetDeviceKey);
     void StopFindRing();

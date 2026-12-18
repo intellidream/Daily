@@ -18,7 +18,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.Article
@@ -30,6 +34,7 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Favorite
@@ -79,13 +84,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -103,6 +111,7 @@ import com.google.android.horologist.compose.layout.ScreenScaffold
 import com.google.android.horologist.compose.layout.rememberResponsiveColumnState
 import com.intellidream.daily.wearos.data.WatchConstellationRepository
 import com.intellidream.daily.wearos.data.WearOrbitDeviceUi
+import com.intellidream.daily.wearos.data.WearOrbitDropUi
 import com.intellidream.daily.wearos.util.SoundAndHapticFeedback
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -116,6 +125,7 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
     val repo = remember { WatchConstellationRepository.getInstance(context) }
 
     val devices by repo.devices.collectAsState()
+    val incomingDrops by repo.incomingDrops.collectAsState()
     val isConnected by repo.isConnected.collectAsState()
     val statusBanner by repo.statusBanner.collectAsState()
     val globalVeilOn by repo.globalLoreenVeilOn.collectAsState()
@@ -125,6 +135,8 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
     val pendingAutoOpen by repo.pendingAutoOpenDevice.collectAsState()
 
     var selectedTarget by remember { mutableStateOf<WearOrbitDeviceUi?>(null) }
+    var quickDropTarget by remember { mutableStateOf<WearOrbitDeviceUi?>(null) }
+    var quickDropText by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val columnState = rememberResponsiveColumnState(
         rotaryMode = ScalingLazyColumnState.RotaryMode.Scroll
@@ -277,6 +289,60 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
                         maxLines = 2,
                         lineHeight = 13.sp
                     )
+                }
+            }
+
+            if (incomingDrops.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "INCOMING DROPS",
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White.copy(alpha = 0.55f)
+                    )
+                }
+                items(incomingDrops.size.coerceAtMost(4), key = { idx -> "drop_${incomingDrops[idx].id}" }) { idx ->
+                    val drop: WearOrbitDropUi = incomingDrops[idx]
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth(0.92f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF141B2B))
+                            .padding(horizontal = 9.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = drop.sourceDeviceName,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF00E5FF),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = drop.displayPreview,
+                                fontSize = 11.sp,
+                                color = Color.White,
+                                maxLines = 3,
+                                lineHeight = 14.sp,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Dismiss",
+                            tint = Color.White.copy(alpha = 0.65f),
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clickable {
+                                    SoundAndHapticFeedback.playClick(context, view)
+                                    scope.launch { repo.consumeDrop(drop.id) }
+                                }
+                                .padding(3.dp)
+                        )
+                    }
                 }
             }
 
@@ -789,6 +855,113 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
                                         }
                                     }
                                 }
+
+                                item {
+                                    PillActionChip(
+                                        icon = Icons.AutoMirrored.Filled.Send,
+                                        label = "Quick Drop",
+                                        tint = Color(0xFF00E5FF),
+                                        bgColor = Color(0x2200E5FF),
+                                        modifier = Modifier.fillMaxWidth(0.92f)
+                                    ) {
+                                        SoundAndHapticFeedback.playClick(context, view)
+                                        quickDropTarget = target
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val composerTarget = quickDropTarget
+    Dialog(
+        showDialog = composerTarget != null,
+        onDismissRequest = {
+            quickDropText = ""
+            quickDropTarget = null
+        }
+    ) {
+        if (composerTarget != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Drop → ${composerTarget.displayName}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF00E5FF),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF1A2234))
+                            .border(1.dp, Color(0xFF00E5FF).copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        if (quickDropText.isEmpty()) {
+                            Text(
+                                text = "Voice / keyboard note...",
+                                fontSize = 12.sp,
+                                color = Color.White.copy(alpha = 0.4f)
+                            )
+                        }
+                        BasicTextField(
+                            value = quickDropText,
+                            onValueChange = { quickDropText = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = Color.White, fontSize = 12.sp),
+                            cursorBrush = SolidColor(Color(0xFF00E5FF)),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(
+                                onSend = {
+                                    val msg = quickDropText.trim()
+                                    if (msg.isNotEmpty()) {
+                                        quickDropText = ""
+                                        quickDropTarget = null
+                                        scope.launch { repo.sendQuickDrop(msg, composerTarget.deviceKey) }
+                                    }
+                                }
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PillActionChip(
+                            icon = Icons.Filled.Close,
+                            label = "Cancel",
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            quickDropText = ""
+                            quickDropTarget = null
+                        }
+                        PillActionChip(
+                            icon = Icons.AutoMirrored.Filled.Send,
+                            label = "Send",
+                            tint = Color(0xFF00E5FF),
+                            bgColor = Color(0x2800E5FF),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            val msg = quickDropText.trim()
+                            if (msg.isNotEmpty()) {
+                                quickDropText = ""
+                                quickDropTarget = null
+                                SoundAndHapticFeedback.playClick(context, view)
+                                scope.launch { repo.sendQuickDrop(msg, composerTarget.deviceKey) }
                             }
                         }
                     }

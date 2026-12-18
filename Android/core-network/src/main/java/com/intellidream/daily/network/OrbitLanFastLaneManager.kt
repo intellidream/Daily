@@ -13,7 +13,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.BufferedReader
+import java.io.File
+import java.io.FileOutputStream
 import java.io.InputStreamReader
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -33,8 +37,15 @@ class OrbitLanFastLaneManager(private val context: Context) {
     }
 
     private data class PeerEndpoint(val host: InetAddress, val port: Int)
+    private data class HostedFileEntry(
+        val fileName: String,
+        val fileSize: Long,
+        val expiresAtMs: Long,
+        val openStream: () -> java.io.InputStream?
+    )
 
     private val peers = ConcurrentHashMap<String, PeerEndpoint>()
+    private val hostedFiles = ConcurrentHashMap<String, HostedFileEntry>()
     private val _peerCount = MutableStateFlow(0)
     val peerCount: StateFlow<Int> = _peerCount.asStateFlow()
 
@@ -80,6 +91,7 @@ class OrbitLanFastLaneManager(private val context: Context) {
     fun stop() {
         isEnabled = false
         peers.clear()
+        hostedFiles.clear()
         _peerCount.value = 0
         runCatching { serverSocket?.close() }
         serverSocket = null
@@ -87,6 +99,82 @@ class OrbitLanFastLaneManager(private val context: Context) {
         registrationListener = null
         discoveryListener?.let { l -> runCatching { nsdManager?.stopServiceDiscovery(l) } }
         discoveryListener = null
+    }
+
+    fun hasPeer(deviceKey: String): Boolean = isEnabled && peers.containsKey(deviceKey)
+
+    fun registerHostedFile(
+        token: String,
+        fileName: String,
+        fileSize: Long,
+        openStream: () -> java.io.InputStream?
+    ) {
+        val now = System.currentTimeMillis()
+        hostedFiles.entries.removeIf { it.value.expiresAtMs <= now }
+        hostedFiles[token] = HostedFileEntry(
+            fileName = fileName,
+            fileSize = fileSize,
+            expiresAtMs = now + 900_000L,
+            openStream = openStream
+        )
+    }
+
+    fun unregisterHostedFile(token: String) {
+        hostedFiles.remove(token)
+    }
+
+    suspend fun downloadFile(
+        lanToken: String,
+        sourceDeviceKey: String,
+        destFile: File
+    ): Boolean {
+        if (!isEnabled || authToken.isEmpty()) return false
+        val endpoint = peers[sourceDeviceKey] ?: return false
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val reqObj = JSONObject().apply {
+                    put("auth", authToken)
+                    put("event", "file_fetch")
+                    put("payload", JSONObject().apply { put("lan_token", lanToken) })
+                }
+                Socket().use { sock ->
+                    sock.connect(InetSocketAddress(endpoint.host, endpoint.port), 1500)
+                    sock.soTimeout = 30_000
+                    val out = sock.getOutputStream()
+                    out.write((reqObj.toString() + "\n").toByteArray(Charsets.UTF_8))
+                    out.flush()
+
+                    val input = BufferedInputStream(sock.getInputStream(), 65_536)
+                    val headerBytes = ArrayList<Byte>(256)
+                    var b = input.read()
+                    while (b != -1 && b != '\n'.code) {
+                        headerBytes.add(b.toByte())
+                        if (headerBytes.size > 16_384) return@runCatching false
+                        b = input.read()
+                    }
+                    val headerStr = String(headerBytes.toByteArray(), Charsets.UTF_8)
+                    val headerJson = JSONObject(headerStr)
+                    if (!headerJson.optBoolean("ok", false)) return@runCatching false
+                    val expected = headerJson.optLong("file_size", -1L)
+                    if (expected < 0L) return@runCatching false
+
+                    destFile.parentFile?.mkdirs()
+                    var total = 0L
+                    val buf = ByteArray(65_536)
+                    FileOutputStream(destFile).use { fos ->
+                        val bos = BufferedOutputStream(fos, 65_536)
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read <= 0) break
+                            bos.write(buf, 0, read)
+                            total += read
+                        }
+                        bos.flush()
+                    }
+                    total >= expected
+                }
+            }.getOrDefault(false)
+        }
     }
 
     suspend fun send(event: String, payloadJson: String, targetDeviceKey: String): Boolean {
@@ -113,13 +201,54 @@ class OrbitLanFastLaneManager(private val context: Context) {
     private fun handleClient(socket: Socket) {
         socket.use { sock ->
             runCatching {
-                sock.soTimeout = 1000
-                val line = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8)).readLine() ?: return
+                sock.soTimeout = 30_000
+                val rawIn = BufferedInputStream(sock.getInputStream(), 65_536)
+                val lineBuf = ArrayList<Byte>(1024)
+                var b = rawIn.read()
+                while (b != -1 && b != '\n'.code) {
+                    lineBuf.add(b.toByte())
+                    if (lineBuf.size > 65_536) return
+                    b = rawIn.read()
+                }
+                val line = String(lineBuf.toByteArray(), Charsets.UTF_8)
+                if (line.isBlank()) return
                 val obj = JSONObject(line)
                 if (obj.optString("auth") != authToken) return
                 val event = obj.optString("event")
-                val payload = obj.optJSONObject("payload")?.toString() ?: return
-                onIncomingMessage?.invoke(event, payload)
+                val payloadObj = obj.optJSONObject("payload") ?: return
+                if (event == "file_fetch") {
+                    val token = payloadObj.optString("lan_token")
+                    val entry = hostedFiles[token]?.takeIf { it.expiresAtMs > System.currentTimeMillis() }
+                    val out = sock.getOutputStream()
+                    if (entry == null) {
+                        out.write("{\"ok\":false,\"error\":\"not_found\"}\n".toByteArray(Charsets.UTF_8))
+                        out.flush()
+                        return
+                    }
+                    val stream = entry.openStream()
+                    if (stream == null) {
+                        out.write("{\"ok\":false,\"error\":\"unreadable\"}\n".toByteArray(Charsets.UTF_8))
+                        out.flush()
+                        return
+                    }
+                    stream.use { src ->
+                        val hdr = JSONObject().apply {
+                            put("ok", true)
+                            put("file_size", entry.fileSize)
+                            put("file_name", entry.fileName)
+                        }.toString() + "\n"
+                        out.write(hdr.toByteArray(Charsets.UTF_8))
+                        val buf = ByteArray(65_536)
+                        while (true) {
+                            val r = src.read(buf)
+                            if (r <= 0) break
+                            out.write(buf, 0, r)
+                        }
+                        out.flush()
+                    }
+                    return
+                }
+                onIncomingMessage?.invoke(event, payloadObj.toString())
             }
         }
     }

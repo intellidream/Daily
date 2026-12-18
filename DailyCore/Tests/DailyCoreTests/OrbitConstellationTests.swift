@@ -371,4 +371,48 @@ final class OrbitConstellationTests: XCTestCase {
         let longPrompt = "  " + String(repeating: "x", count: 720) + "  "
         XCTAssertEqual(OrbitConstellationEngine.sanitizeAiPrompt(longPrompt).count, 600)
     }
+
+    func testDropDisplayPreviewAndFileDropDecoding() throws {
+        // Generic title ("Quick Drop") must NEVER mask actual contentText
+        let quickDrop = OrbitDropItem(
+            userId: "user-1",
+            sourceDeviceKey: "win-1",
+            sourceDeviceName: "Windows 11",
+            dropType: .quickNote,
+            title: "Quick Drop",
+            contentText: "Meeting code is 4829"
+        )
+        XCTAssertEqual(quickDrop.displayPreview, "Meeting code is 4829")
+        XCTAssertEqual(quickDrop.notificationTitle, "Quick Note · Windows 11")
+        XCTAssertEqual(quickDrop.notificationBody, "Meeting code is 4829")
+
+        // File Drop decodes cleanly from JSON and formats size + transport
+        let fileJson = #"""
+        {
+          "id": "11111111-1111-1111-1111-111111111111",
+          "user_id": "user-1",
+          "source_device_key": "mac-1",
+          "source_device_name": "HAWKEYE",
+          "drop_type": "file",
+          "title": "Contract_2026.pdf",
+          "file_name": "Contract_2026.pdf",
+          "file_size": 2400000,
+          "mime_type": "application/pdf",
+          "lan_token": "abc123",
+          "transport": "lan",
+          "is_consumed": false,
+          "created_at": "2026-12-18T11:00:00Z",
+          "expires_at": "2026-12-19T11:00:00Z"
+        }
+        """#
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decodedFile = try decoder.decode(OrbitDropItem.self, from: Data(fileJson.utf8))
+        XCTAssertEqual(decodedFile.dropType, .file)
+        XCTAssertEqual(decodedFile.fileName, "Contract_2026.pdf")
+        XCTAssertEqual(decodedFile.transport, "lan")
+        XCTAssertTrue(decodedFile.displayPreview.contains("Contract_2026.pdf"))
+        XCTAssertTrue(decodedFile.displayPreview.contains("LAN"))
+        XCTAssertEqual(decodedFile.notificationTitle, "File · HAWKEYE")
+    }
 }

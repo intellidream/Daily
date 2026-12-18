@@ -20,6 +20,7 @@ namespace Daily_WinUI;
 
 public sealed partial class MainWindow : Window
 {
+    public static IntPtr ActiveHwnd { get; private set; }
     private readonly AppSettings _settings;
     private DispatcherTimer? _dateTimer;
     private Windows.UI.ViewManagement.UISettings? _uiSettings;
@@ -794,10 +795,22 @@ public sealed partial class MainWindow : Window
 
     private void WireOrbitConstellation()
     {
+        try { ActiveHwnd = WinRT.Interop.WindowNative.GetWindowHandle(this); } catch { }
         var constellation = App.Current?.Services?.GetService<Services.IOrbitConstellationService>();
         if (constellation == null) return;
 
         constellation.StateChanged += () => DispatcherQueue.TryEnqueue(UpdateConstellationBannerAndBadge);
+        constellation.DropReceived += drop =>
+        {
+            try
+            {
+                var builder = new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder()
+                    .AddText(drop.NotificationTitle)
+                    .AddText(drop.NotificationBody);
+                Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Show(builder.BuildNotification());
+            }
+            catch { }
+        };
         constellation.ScreenDirectorRequested += module =>
         {
             DispatcherQueue.TryEnqueue(() =>

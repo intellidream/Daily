@@ -138,6 +138,44 @@ struct WatchConstellationView: View {
                         .padding(.horizontal, 6)
                 }
 
+                if !store.incomingDrops.isEmpty {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("INCOMING DROPS")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundColor(.white.opacity(0.55))
+                            .padding(.leading, 4)
+
+                        ForEach(store.incomingDrops.prefix(4)) { drop in
+                            HStack(alignment: .top, spacing: 6) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(drop.sourceDeviceName)
+                                        .font(.system(size: 9.5, weight: .bold))
+                                        .foregroundColor(Color(hex: "#00E5FF"))
+                                    Text(drop.displayPreview)
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundColor(.white)
+                                        .lineLimit(3)
+                                }
+                                Spacer(minLength: 4)
+                                Button {
+                                    WKInterfaceDevice.current().play(.click)
+                                    Task { await store.consumeDrop(drop) }
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 9.5, weight: .bold))
+                                        .foregroundColor(.white.opacity(0.75))
+                                        .frame(width: 24, height: 24)
+                                        .background(Color.white.opacity(0.12), in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 7)
+                            .background(Color(hex: "#141B2B"), in: RoundedRectangle(cornerRadius: 12))
+                        }
+                    }
+                }
+
                 // Fleet Glass Cards
                 if store.devices.isEmpty {
                     Text(store.isConnected || store.statusBanner == nil ? "Connecting to Mesh..." : "Tap ↻ to connect")
@@ -490,7 +528,7 @@ private struct WatchTargetControlSheet: View {
                     }
                 }
 
-                if !isWatch && target.capabilities.canClipboard {
+                if true {
                     if showQuickDropField {
                         TextField("Voice / Scribble Drop", text: $quickDropText)
                             .font(.system(size: 11.5))

@@ -201,13 +201,21 @@
             </StackPanel>
 
             <!-- Quick Drop Composer -->
+            <StackPanel x:Name="FileUploadProgressRow" Visibility="Collapsed" Orientation="Horizontal" Spacing="8">
+                <ProgressRing IsActive="True" Width="14" Height="14"/>
+                <TextBlock Text="Sending file..." FontSize="11" Opacity="0.78" Foreground="{ThemeResource AppFgColorBrush}"/>
+            </StackPanel>
             <Grid ColumnSpacing="6">
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBox x:Name="QuickDropInput" Grid.Column="0" PlaceholderText="Send quick note or URL..." CornerRadius="16" FontSize="12" KeyDown="QuickDropInput_KeyDown"/>
-                <Button Grid.Column="1" Click="SendQuickDropBtn_Click" Background="#2400E5FF" BorderThickness="0" CornerRadius="16" Padding="10,6">
+                <Button x:Name="AttachFileDropBtn" Grid.Column="0" Click="AttachFileDropBtn_Click" ToolTipService.ToolTip="Send File (LAN 250 MB / Cloud 25 MB)" Background="#1800E5FF" BorderThickness="0" CornerRadius="16" Padding="9,6">
+                    <FontIcon Glyph="&#xE723;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#FF00E5FF"/>
+                </Button>
+                <TextBox x:Name="QuickDropInput" Grid.Column="1" PlaceholderText="Send quick note or URL..." CornerRadius="16" FontSize="12" KeyDown="QuickDropInput_KeyDown"/>
+                <Button Grid.Column="2" Click="SendQuickDropBtn_Click" Background="#2400E5FF" BorderThickness="0" CornerRadius="16" Padding="10,6">
                     <FontIcon Glyph="&#xE724;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#FF00E5FF"/>
                 </Button>
             </Grid>

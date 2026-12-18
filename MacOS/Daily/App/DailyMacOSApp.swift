@@ -237,6 +237,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                         cmdId: cmdId
                     )
                 }
+            } else if action == "wake_drop" {
+                let dropId = (userInfo["drop_id"] as? String) ?? cmdId
+                let dropType = (userInfo["drop_type"] as? String) ?? "quick_note"
+                let aps = userInfo["aps"] as? [String: Any]
+                let alert = aps?["alert"] as? [String: Any]
+                let title = (userInfo["title"] as? String) ?? (alert?["title"] as? String)
+                let body = (userInfo["text"] as? String) ?? (alert?["body"] as? String)
+                let url = userInfo["url"] as? String
+                let fileName = userInfo["file_name"] as? String
+                let fileSize = (userInfo["file_size"] as? String).flatMap(Int64.init)
+                let transport = userInfo["transport"] as? String
+                Task { @MainActor in
+                    OrbitConstellationService.shared.handleIncomingPushDrop(
+                        dropId: dropId,
+                        sourceDeviceKey: sourceKey,
+                        sourceDeviceName: sourceName,
+                        dropTypeRaw: dropType,
+                        title: title,
+                        body: body,
+                        url: url,
+                        fileName: fileName,
+                        fileSize: fileSize,
+                        transport: transport
+                    )
+                }
             }
         }
     }

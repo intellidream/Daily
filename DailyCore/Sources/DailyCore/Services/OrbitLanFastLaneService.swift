@@ -51,6 +51,41 @@ public final class OrbitLanFastLaneService: ObservableObject {
         #endif
     }
 
+    public func hasPeer(_ deviceKey: String) -> Bool {
+        isEnabled && lanPeerKeys.contains(deviceKey)
+    }
+
+    public func registerHostedFile(token: String, url: URL, fileName: String, fileSize: Int64) {
+        #if canImport(Network)
+        transport.registerHostedFile(token: token, url: url, fileName: fileName, fileSize: fileSize)
+        #endif
+    }
+
+    public func unregisterHostedFile(token: String) {
+        #if canImport(Network)
+        transport.unregisterHostedFile(token: token)
+        #endif
+    }
+
+    public func downloadFile(
+        lanToken: String,
+        fromDeviceKey: String,
+        destinationURL: URL,
+        onProgress: (@Sendable (Double) -> Void)? = nil
+    ) async -> Bool {
+        guard isEnabled else { return false }
+        #if canImport(Network)
+        return await transport.downloadFile(
+            lanToken: lanToken,
+            fromDeviceKey: fromDeviceKey,
+            destinationURL: destinationURL,
+            onProgress: onProgress
+        )
+        #else
+        return false
+        #endif
+    }
+
     public func send(event: String, payloadJSON: Data, toDeviceKey: String) async -> Bool {
         guard isEnabled else { return false }
         #if canImport(Network)
@@ -90,12 +125,20 @@ private final class LanMeshTransport: @unchecked Sendable {
     private static let serviceType = "_orbit-mesh._tcp"
     private let queue = DispatchQueue(label: "com.intellidream.daily.orbit.lan", qos: .utility)
 
+    private struct HostedFileEntry {
+        let url: URL
+        let fileName: String
+        let fileSize: Int64
+        let expiresAt: Date
+    }
+
     private var listener: NWListener?
     private var browser: NWBrowser?
     private var authToken: String = ""
     private var userTag: String = ""
     private var localDeviceKey: String = ""
     private var discoveredPeers: [String: NWEndpoint] = [:]
+    private var hostedFiles: [String: HostedFileEntry] = [:]
 
     var onPeersChanged: (@Sendable (Set<String>) -> Void)?
     var onMessage: (@Sendable (_ event: String, _ payloadData: Data) -> Void)?
@@ -115,6 +158,89 @@ private final class LanMeshTransport: @unchecked Sendable {
     func stop() {
         queue.async { [weak self] in
             self?.stopOnQueue()
+        }
+    }
+
+    func registerHostedFile(token: String, url: URL, fileName: String, fileSize: Int64) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            let now = Date()
+            self.hostedFiles = self.hostedFiles.filter { $0.value.expiresAt > now }
+            self.hostedFiles[token] = HostedFileEntry(
+                url: url,
+                fileName: fileName,
+                fileSize: fileSize,
+                expiresAt: now.addingTimeInterval(900)
+            )
+        }
+    }
+
+    func unregisterHostedFile(token: String) {
+        queue.async { [weak self] in
+            self?.hostedFiles.removeValue(forKey: token)
+        }
+    }
+
+    func downloadFile(
+        lanToken: String,
+        fromDeviceKey: String,
+        destinationURL: URL,
+        onProgress: (@Sendable (Double) -> Void)?
+    ) async -> Bool {
+        await withCheckedContinuation { continuation in
+            queue.async { [weak self] in
+                guard let self,
+                      let endpoint = self.discoveredPeers[fromDeviceKey],
+                      !self.authToken.isEmpty,
+                      let reqData = try? JSONSerialization.data(withJSONObject: [
+                          "auth": self.authToken,
+                          "event": "file_fetch",
+                          "payload": ["lan_token": lanToken]
+                      ]),
+                      var reqText = String(data: reqData, encoding: .utf8) else {
+                    continuation.resume(returning: false)
+                    return
+                }
+                reqText += "\n"
+                guard let frameData = reqText.data(using: .utf8) else {
+                    continuation.resume(returning: false)
+                    return
+                }
+
+                let conn = NWConnection(to: endpoint, using: .tcp)
+                let sendOnce = OnceSendGuard(conn: conn, continuation: continuation)
+
+                self.queue.asyncAfter(deadline: .now() + 90.0) {
+                    sendOnce.complete(false)
+                }
+
+                conn.stateUpdateHandler = { state in
+                    switch state {
+                    case .ready:
+                        conn.send(content: frameData, completion: .contentProcessed { err in
+                            if err != nil {
+                                sendOnce.complete(false)
+                                return
+                            }
+                            self.receiveFileStream(
+                                conn: conn,
+                                destinationURL: destinationURL,
+                                headerBuffer: Data(),
+                                expectedBytes: nil,
+                                writtenBytes: 0,
+                                fileHandle: nil,
+                                onProgress: onProgress,
+                                finish: { ok in sendOnce.complete(ok) }
+                            )
+                        })
+                    case .failed, .cancelled:
+                        sendOnce.complete(false)
+                    default:
+                        break
+                    }
+                }
+                conn.start(queue: self.queue)
+            }
         }
     }
 
@@ -252,13 +378,12 @@ private final class LanMeshTransport: @unchecked Sendable {
             if let data { acc.append(data) }
             if let newlineIdx = acc.firstIndex(of: 0x0A) {
                 let line = acc[..<newlineIdx]
-                self.processEnvelopeData(Data(line))
-                conn.cancel()
+                self.processEnvelopeData(Data(line), replyConn: conn)
                 return
             }
             if isComplete || error != nil || acc.count > 65_536 {
                 if !acc.isEmpty && acc.count <= 65_536 {
-                    self.processEnvelopeData(acc)
+                    self.processEnvelopeData(acc, replyConn: nil)
                 }
                 conn.cancel()
                 return
@@ -267,16 +392,177 @@ private final class LanMeshTransport: @unchecked Sendable {
         }
     }
 
-    private func processEnvelopeData(_ lineData: Data) {
+    private func processEnvelopeData(_ lineData: Data, replyConn: NWConnection?) {
         guard let obj = try? JSONSerialization.jsonObject(with: lineData) as? [String: Any],
               let auth = obj["auth"] as? String,
               auth == authToken,
               let event = obj["event"] as? String,
-              let payloadObj = obj["payload"],
-              let payloadData = try? JSONSerialization.data(withJSONObject: payloadObj) else {
+              let payloadObj = obj["payload"] else {
+            replyConn?.cancel()
             return
         }
+        if event == "file_fetch", let conn = replyConn {
+            let payloadMap = payloadObj as? [String: Any]
+            let token = (payloadMap?["lan_token"] as? String) ?? ""
+            streamHostedFile(token: token, over: conn)
+            return
+        }
+        replyConn?.cancel()
+        guard let payloadData = try? JSONSerialization.data(withJSONObject: payloadObj) else { return }
         onMessage?(event, payloadData)
+    }
+
+    private func streamHostedFile(token: String, over conn: NWConnection) {
+        let now = Date()
+        guard let entry = hostedFiles[token], entry.expiresAt > now else {
+            let errData = "{\"ok\":false,\"error\":\"not_found\"}\n".data(using: .utf8) ?? Data()
+            conn.send(content: errData, completion: .contentProcessed { _ in conn.cancel() })
+            return
+        }
+        guard let handle = try? FileHandle(forReadingFrom: entry.url) else {
+            let errData = "{\"ok\":false,\"error\":\"unreadable\"}\n".data(using: .utf8) ?? Data()
+            conn.send(content: errData, completion: .contentProcessed { _ in conn.cancel() })
+            return
+        }
+        let headerObj: [String: Any] = ["ok": true, "file_size": entry.fileSize, "file_name": entry.fileName]
+        guard let hData = try? JSONSerialization.data(withJSONObject: headerObj),
+              var hStr = String(data: hData, encoding: .utf8) else {
+            try? handle.close()
+            conn.cancel()
+            return
+        }
+        hStr += "\n"
+        guard let headerBytes = hStr.data(using: .utf8) else {
+            try? handle.close()
+            conn.cancel()
+            return
+        }
+
+        conn.send(content: headerBytes, completion: .contentProcessed { [weak self] err in
+            guard let self, err == nil else {
+                try? handle.close()
+                conn.cancel()
+                return
+            }
+            self.sendNextFileChunk(handle: handle, conn: conn)
+        })
+    }
+
+    private func sendNextFileChunk(handle: FileHandle, conn: NWConnection) {
+        queue.async { [weak self] in
+            guard let self else {
+                try? handle.close()
+                conn.cancel()
+                return
+            }
+            let chunk = (try? handle.read(upToCount: 65_536)) ?? Data()
+            if chunk.isEmpty {
+                try? handle.close()
+                conn.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in
+                    conn.cancel()
+                })
+                return
+            }
+            conn.send(content: chunk, completion: .contentProcessed { [weak self] err in
+                if err != nil {
+                    try? handle.close()
+                    conn.cancel()
+                    return
+                }
+                self?.sendNextFileChunk(handle: handle, conn: conn)
+            })
+        }
+    }
+
+    private func receiveFileStream(
+        conn: NWConnection,
+        destinationURL: URL,
+        headerBuffer: Data,
+        expectedBytes: Int64?,
+        writtenBytes: Int64,
+        fileHandle: FileHandle?,
+        onProgress: (@Sendable (Double) -> Void)?,
+        finish: @escaping @Sendable (Bool) -> Void
+    ) {
+        conn.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] data, _, isComplete, error in
+            guard let self else {
+                try? fileHandle?.close()
+                finish(false)
+                return
+            }
+            if let error {
+                _ = error
+                try? fileHandle?.close()
+                finish(false)
+                return
+            }
+            var handle = fileHandle
+            var expected = expectedBytes
+            var written = writtenBytes
+            var acc = headerBuffer
+
+            if let data, !data.isEmpty {
+                if expected == nil {
+                    acc.append(data)
+                    if let newlineIdx = acc.firstIndex(of: 0x0A) {
+                        let headerLine = Data(acc[..<newlineIdx])
+                        let rest = Data(acc[acc.index(after: newlineIdx)...])
+                        guard let json = try? JSONSerialization.jsonObject(with: headerLine) as? [String: Any],
+                              (json["ok"] as? Bool) == true,
+                              let total = (json["file_size"] as? NSNumber)?.int64Value, total >= 0 else {
+                            finish(false)
+                            return
+                        }
+                        expected = total
+                        try? FileManager.default.createDirectory(at: destinationURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                        FileManager.default.createFile(atPath: destinationURL.path, contents: nil)
+                        guard let newHandle = try? FileHandle(forWritingTo: destinationURL) else {
+                            finish(false)
+                            return
+                        }
+                        handle = newHandle
+                        acc.removeAll()
+                        if !rest.isEmpty {
+                            try? newHandle.write(contentsOf: rest)
+                            written += Int64(rest.count)
+                        }
+                    } else if acc.count > 16_384 {
+                        finish(false)
+                        return
+                    }
+                } else if let h = handle {
+                    try? h.write(contentsOf: data)
+                    written += Int64(data.count)
+                }
+            }
+
+            if let exp = expected, exp > 0 {
+                onProgress?(min(1.0, Double(written) / Double(exp)))
+            }
+
+            if let exp = expected, written >= exp {
+                try? handle?.close()
+                finish(true)
+                return
+            }
+            if isComplete {
+                try? handle?.close()
+                let ok = expected != nil && (expected == 0 || written >= expected!)
+                finish(ok)
+                return
+            }
+
+            self.receiveFileStream(
+                conn: conn,
+                destinationURL: destinationURL,
+                headerBuffer: acc,
+                expectedBytes: expected,
+                writtenBytes: written,
+                fileHandle: handle,
+                onProgress: onProgress,
+                finish: finish
+            )
+        }
     }
 }
 #endif

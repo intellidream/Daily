@@ -169,6 +169,30 @@ public final class IOSPresenceMonitor {
                 }
             }
         )
+        observers.append(
+            center.addObserver(forName: .orbitConstellationDropReceived, object: nil, queue: .main) { notification in
+                guard let drop = notification.object as? OrbitDropItem else { return }
+                Task { @MainActor in
+                    guard OrbitConstellationService.shared.markDropNotified(drop.id.uuidString.lowercased()) else { return }
+                    let content = UNMutableNotificationContent()
+                    content.title = drop.notificationTitle
+                    content.body = drop.notificationBody
+                    content.sound = .default
+                    if let url = drop.url, !url.isEmpty,
+                       let encoded = url.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+                        content.userInfo = ["deepLink": "daily://prism?url=\(encoded)"]
+                    } else {
+                        content.userInfo = ["deepLink": "daily://constellation"]
+                    }
+                    let req = UNNotificationRequest(
+                        identifier: "orbit-drop-\(drop.id.uuidString.lowercased())",
+                        content: content,
+                        trigger: nil
+                    )
+                    try? await UNUserNotificationCenter.current().add(req)
+                }
+            }
+        )
 
         OrbitConstellationService.shared.onSyncedBreathingCommand = { session in
             Task { @MainActor in

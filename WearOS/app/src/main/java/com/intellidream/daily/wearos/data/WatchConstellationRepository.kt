@@ -47,6 +47,51 @@ import java.net.URL
 import java.time.Instant
 import java.util.UUID
 
+@Immutable
+data class WearOrbitDropUi(
+    val id: String,
+    val sourceDeviceKey: String,
+    val sourceDeviceName: String,
+    val dropType: String,
+    val displayPreview: String
+)
+
+@Serializable
+private data class WearOrbitDropRow(
+    val id: String,
+    @SerialName("user_id") val userId: String = "",
+    @SerialName("source_device_key") val sourceDeviceKey: String = "",
+    @SerialName("source_device_name") val sourceDeviceName: String = "Orbit Device",
+    @SerialName("target_device_key") val targetDeviceKey: String? = null,
+    @SerialName("drop_type") val dropType: String = "quick_note",
+    val title: String? = null,
+    val url: String? = null,
+    @SerialName("content_text") val contentText: String? = null
+) {
+    fun toUiOrNull(): WearOrbitDropUi? {
+        if (dropType == "file") return null
+        val generic = setOf("Quick Drop", "Shared Link", "Watch Link", "Watch Drop", "Clipboard Drop", "Clipboard", "Clipboard Link", "Clipboard Text")
+        val txt = contentText?.trim()?.takeIf { it.isNotEmpty() }
+        val u = url?.trim()?.takeIf { it.isNotEmpty() }
+        val t = title?.trim()?.takeIf { it.isNotEmpty() && !generic.contains(it) }
+        val preview = when {
+            txt != null -> txt
+            u != null && t != null && t != u -> "$t · $u"
+            u != null -> u
+            t != null -> t
+            else -> ""
+        }
+        if (preview.isEmpty()) return null
+        return WearOrbitDropUi(
+            id = id,
+            sourceDeviceKey = sourceDeviceKey,
+            sourceDeviceName = sourceDeviceName,
+            dropType = dropType,
+            displayPreview = preview
+        )
+    }
+}
+
 @Serializable
 data class WearOrbitCapabilities(
     @SerialName("can_beam") val canBeam: Boolean = false,
@@ -217,6 +262,9 @@ class WatchConstellationRepository private constructor(private val context: Cont
     private val _devices = MutableStateFlow<List<WearOrbitDeviceUi>>(emptyList())
     val devices: StateFlow<List<WearOrbitDeviceUi>> = _devices.asStateFlow()
 
+    private val _incomingDrops = MutableStateFlow<List<WearOrbitDropUi>>(emptyList())
+    val incomingDrops: StateFlow<List<WearOrbitDropUi>> = _incomingDrops.asStateFlow()
+
     private val _isConnected = MutableStateFlow(false)
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
 
@@ -354,7 +402,10 @@ class WatchConstellationRepository private constructor(private val context: Cont
         resetIdleDisconnectTimer()
         scope.launch {
             if (!_isConnected.value) connectOnDemand()
-            else fetchDurableFleet()
+            else {
+                fetchDurableFleet()
+                fetchDurableDrops()
+            }
         }
     }
 
@@ -381,6 +432,7 @@ class WatchConstellationRepository private constructor(private val context: Cont
         try {
             disconnect()
             fetchDurableFleet()
+            fetchDurableDrops()
 
             runCatching {
                 val ch = client.channel("orbit_remote:$userId") {
@@ -428,6 +480,7 @@ class WatchConstellationRepository private constructor(private val context: Cont
                 ensurePushTokenSynced()
                 upsertWatchRecord(userId)
                 fetchDurableFleet()
+                fetchDurableDrops()
             }.onFailure { err ->
                 _isConnected.value = false
                 _statusBanner.value = "Offline: ${err.message?.take(32) ?: "retry"}"
@@ -935,6 +988,29 @@ class WatchConstellationRepository private constructor(private val context: Cont
             val ch = channel ?: return
             val ack = WearOrbitAck(cmd.cmdId, localDeviceKey, localDisplayName, true, "Nudged")
             runCatching { ch.broadcast("ack", json.encodeToJsonElement(ack).jsonObject) }
+        } else if (cmd.action == "orbit_drop") {
+            val dropType = cmd.payload["drop_type"] ?: "quick_note"
+            if (dropType == "file") return
+            val dropId = cmd.payload["drop_id"] ?: UUID.randomUUID().toString().lowercase()
+            val row = WearOrbitDropRow(
+                id = dropId,
+                sourceDeviceKey = cmd.sourceDeviceKey,
+                sourceDeviceName = cmd.sourceDeviceName,
+                targetDeviceKey = if (cmd.targetDeviceKey == "all") null else cmd.targetDeviceKey,
+                dropType = dropType,
+                title = cmd.payload["title"],
+                url = cmd.payload["url"],
+                contentText = cmd.payload["text"]
+            )
+            val ui = row.toUiOrNull()
+            if (ui != null && _incomingDrops.value.none { it.id == ui.id }) {
+                _incomingDrops.value = (listOf(ui) + _incomingDrops.value).take(12)
+                _statusBanner.value = "${ui.sourceDeviceName}: ${ui.displayPreview.take(36)}"
+                _hapticAckPulse.value += 1
+            }
+            val ch = channel ?: return
+            val ack = WearOrbitAck(cmd.cmdId, localDeviceKey, localDisplayName, true, "Drop received")
+            runCatching { ch.broadcast("ack", json.encodeToJsonElement(ack).jsonObject) }
         }
     }
 
@@ -1072,6 +1148,158 @@ class WatchConstellationRepository private constructor(private val context: Cont
             conn.disconnect()
             sent
         }.getOrDefault(-1)
+    }
+
+    @Serializable
+    private data class InsertWearDropRow(
+        val id: String,
+        @SerialName("user_id") val userId: String,
+        @SerialName("source_device_key") val sourceDeviceKey: String,
+        @SerialName("source_device_name") val sourceDeviceName: String,
+        @SerialName("target_device_key") val targetDeviceKey: String?,
+        @SerialName("drop_type") val dropType: String,
+        val title: String?,
+        val url: String?,
+        @SerialName("content_text") val contentText: String?
+    )
+
+    suspend fun sendQuickDrop(text: String, targetKey: String?) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        resetIdleDisconnectTimer()
+        if (!_isConnected.value) connectOnDemand()
+
+        val target = targetKey ?: "all"
+        val dropId = UUID.randomUUID().toString().lowercase()
+        val isUrl = trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)
+        val dropType = if (isUrl) "link" else "quick_note"
+        val payload = buildMap {
+            put("drop_type", dropType)
+            put("drop_id", dropId)
+            if (isUrl) put("url", trimmed) else put("text", trimmed)
+        }
+        val cmd = WearOrbitCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = target,
+            action = "orbit_drop",
+            payload = payload,
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 30_000L
+        )
+        val notifTitle = "${if (isUrl) "Link Drop" else "Quick Note"} · $localDisplayName"
+        val notifBody = if (trimmed.length > 240) trimmed.take(239) + "…" else trimmed
+        val pushExtra = buildMap {
+            put("drop_id", dropId)
+            put("drop_type", dropType)
+            if (isUrl) put("url", trimmed) else put("text", trimmed.take(400))
+        }
+        coroutineScope {
+            val b = async { sendBroadcast(cmd) }
+            val d = async {
+                val mgr = WatchSessionManager.getInstance(context)
+                val uid = mgr.currentUserId.value?.lowercase()
+                if (!uid.isNullOrBlank()) {
+                    runCatching {
+                        mgr.supabaseClient.postgrest["orbit_drops"].insert(
+                            InsertWearDropRow(
+                                id = dropId,
+                                userId = uid,
+                                sourceDeviceKey = localDeviceKey,
+                                sourceDeviceName = localDisplayName,
+                                targetDeviceKey = if (target == "all") null else target,
+                                dropType = dropType,
+                                title = null,
+                                url = if (isUrl) trimmed else null,
+                                contentText = if (isUrl) null else trimmed
+                            )
+                        )
+                    }
+                }
+            }
+            val p = async {
+                invokeRemoteDispatch(
+                    action = "wake_drop",
+                    targetKey = target,
+                    title = notifTitle,
+                    body = notifBody,
+                    cmdId = dropId,
+                    extra = pushExtra
+                )
+            }
+            b.await()
+            d.await()
+            val sent = p.await()
+            _statusBanner.value = if (sent > 0) "Drop sent (Push ✓)" else "Drop sent ✓"
+        }
+    }
+
+    suspend fun consumeDrop(dropId: String) {
+        _incomingDrops.value = _incomingDrops.value.filterNot { it.id == dropId }
+        val mgr = WatchSessionManager.getInstance(context)
+        val uid = mgr.currentUserId.value?.lowercase() ?: return
+        runCatching {
+            mgr.supabaseClient.postgrest["orbit_drops"].update({ set("is_consumed", true) }) {
+                filter {
+                    eq("id", dropId)
+                    eq("user_id", uid)
+                }
+            }
+        }
+    }
+
+    fun handleIncomingPushDrop(
+        dropId: String,
+        sourceDeviceKey: String,
+        sourceDeviceName: String,
+        dropType: String,
+        title: String?,
+        body: String?,
+        url: String?
+    ) {
+        if (sourceDeviceKey == localDeviceKey || dropType == "file") return
+        val row = WearOrbitDropRow(
+            id = dropId,
+            sourceDeviceKey = sourceDeviceKey,
+            sourceDeviceName = sourceDeviceName,
+            dropType = dropType,
+            title = title,
+            url = url,
+            contentText = body
+        )
+        val ui = row.toUiOrNull()
+        if (ui != null && _incomingDrops.value.none { it.id == ui.id }) {
+            _incomingDrops.value = (listOf(ui) + _incomingDrops.value).take(12)
+            _statusBanner.value = "${ui.sourceDeviceName}: ${ui.displayPreview.take(36)}"
+        }
+        scope.launch { fetchDurableDrops() }
+    }
+
+    private suspend fun fetchDurableDrops() {
+        val sessionMgr = WatchSessionManager.getInstance(context)
+        val userId = sessionMgr.currentUserId.value?.lowercase() ?: return
+        runCatching {
+            val rows = sessionMgr.supabaseClient.postgrest["orbit_drops"].select {
+                filter {
+                    eq("user_id", userId)
+                    eq("is_consumed", false)
+                    neq("drop_type", "file")
+                }
+                order("created_at", Order.DESCENDING)
+                limit(10)
+            }.decodeList<WearOrbitDropRow>()
+
+            val filtered = rows.filter { drop ->
+                drop.sourceDeviceKey != localDeviceKey
+                    && (drop.targetDeviceKey == null || drop.targetDeviceKey == "all" || drop.targetDeviceKey == localDeviceKey)
+            }.mapNotNull { it.toUiOrNull() }
+
+            val merged = (_incomingDrops.value + filtered)
+                .distinctBy { it.id }
+                .take(12)
+            _incomingDrops.value = merged
+        }
     }
 
     private suspend fun fetchDurableFleet() {

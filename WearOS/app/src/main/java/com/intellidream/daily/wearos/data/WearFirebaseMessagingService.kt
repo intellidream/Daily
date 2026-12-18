@@ -270,7 +270,29 @@ class WearFirebaseMessagingService : FirebaseMessagingService() {
                     )
                 }
             }
-            "battery_guardian", "wake_drop" -> {
+            "wake_drop" -> {
+                val sourceKey = data["source_device_key"] ?: "remote"
+                val dropId = data["drop_id"] ?: cmdId
+                val dropType = data["drop_type"] ?: "quick_note"
+                val title = data["title"] ?: "Orbit Constellation"
+                val body = data["text"] ?: data["body"] ?: "Activity from $sourceName"
+                WatchConstellationRepository.getInstance(applicationContext).handleIncomingPushDrop(
+                    dropId = dropId,
+                    sourceDeviceKey = sourceKey,
+                    sourceDeviceName = sourceName,
+                    dropType = dropType,
+                    title = data["title"],
+                    body = body,
+                    url = data["url"]
+                )
+                WearFindRinger.postAlertNotification(
+                    appCtx = applicationContext,
+                    id = (System.currentTimeMillis() % 100_000).toInt(),
+                    title = title,
+                    body = body
+                )
+            }
+            "battery_guardian" -> {
                 val title = data["title"] ?: "Orbit Constellation"
                 val body = data["body"] ?: "Activity from $sourceName"
                 WearFindRinger.postAlertNotification(

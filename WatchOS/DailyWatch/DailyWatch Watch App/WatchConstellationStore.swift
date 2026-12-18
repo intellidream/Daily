@@ -294,6 +294,42 @@ public struct WatchOrbitDevice: Identifiable, Hashable {
     }
 }
 
+public struct WatchOrbitDrop: Identifiable, Codable, Hashable, Sendable {
+    public var id: String
+    public var sourceDeviceKey: String
+    public var sourceDeviceName: String
+    public var targetDeviceKey: String?
+    public var dropType: String
+    public var title: String?
+    public var url: String?
+    public var contentText: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case sourceDeviceKey = "source_device_key"
+        case sourceDeviceName = "source_device_name"
+        case targetDeviceKey = "target_device_key"
+        case dropType = "drop_type"
+        case title
+        case url
+        case contentText = "content_text"
+    }
+
+    public var displayPreview: String {
+        let generic: Set<String> = ["Quick Drop", "Shared Link", "Watch Link", "Watch Drop", "Clipboard Drop", "Clipboard", "Clipboard Link", "Clipboard Text"]
+        if let txt = contentText?.trimmingCharacters(in: .whitespacesAndNewlines), !txt.isEmpty {
+            return txt
+        }
+        if let u = url?.trimmingCharacters(in: .whitespacesAndNewlines), !u.isEmpty {
+            if let t = title?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty, !generic.contains(t), t != u {
+                return "\(t) · \(u)"
+            }
+            return u
+        }
+        return title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+}
+
 public struct WatchOrbitCommand: Codable, Sendable {
     public var cmdId: String
     public var sourceDeviceKey: String
@@ -339,6 +375,7 @@ public final class WatchConstellationStore: ObservableObject {
     public static let shared = WatchConstellationStore()
 
     @Published public private(set) var devices: [WatchOrbitDevice] = []
+    @Published public private(set) var incomingDrops: [WatchOrbitDrop] = []
     @Published public private(set) var isConnected: Bool = false
     @Published public private(set) var isRealtimeLive: Bool = false
     @Published public private(set) var statusBanner: String? = nil
@@ -588,6 +625,7 @@ public final class WatchConstellationStore: ObservableObject {
                 await connectOnDemand()
             } else {
                 _ = await fetchDurableFleet()
+                await fetchDurableDrops()
                 if realtimeChannel == nil && realtimeConnectTask == nil, let userId = resolvedUserId() {
                     realtimeConnectTask = Task { [weak self] in
                         await self?.startRealtimePresence(userId: userId, bypassCooldown: true)
@@ -639,6 +677,7 @@ public final class WatchConstellationStore: ObservableObject {
         if let ch = realtimeChannel, isConnected {
             try? await ch.track(buildPresencePayload())
             _ = await fetchDurableFleet(userIdOverride: userId)
+            await fetchDurableDrops(userIdOverride: userId)
             return
         }
 
@@ -653,8 +692,9 @@ public final class WatchConstellationStore: ObservableObject {
         }
 
         async let fleetTask: Bool = fetchDurableFleet(userIdOverride: userId)
+        async let dropsTask: Void = fetchDurableDrops(userIdOverride: userId)
         async let upsertTask: Void = upsertWatchRecord(userId: userId, force: false)
-        let (fetched, _) = await (fleetTask, upsertTask)
+        let (fetched, _, _) = await (fleetTask, dropsTask, upsertTask)
         isConnected = fetched || realtimeChannel != nil
         if fetched && (statusBanner?.hasPrefix("Mesh offline:") == true || statusBanner == "Sign in to link Mesh") {
             statusBanner = nil
@@ -919,14 +959,18 @@ public final class WatchConstellationStore: ObservableObject {
         statusBanner = "Sending drop..."
 
         let target = targetKey ?? "all"
+        let dropId = UUID().uuidString.lowercased()
         let isUrl = trimmed.lowercased().hasPrefix("http://") || trimmed.lowercased().hasPrefix("https://")
         let dropType = isUrl ? "link" : "quick_note"
         var payload: [String: String] = [
             "drop_type": dropType,
-            "text": trimmed,
-            "title": isUrl ? "Watch Link" : "Watch Drop"
+            "drop_id": dropId
         ]
-        if isUrl { payload["url"] = trimmed }
+        if isUrl {
+            payload["url"] = trimmed
+        } else {
+            payload["text"] = trimmed
+        }
 
         let cmd = WatchOrbitCommand(
             cmdId: UUID().uuidString.lowercased(),
@@ -938,13 +982,90 @@ public final class WatchConstellationStore: ObservableObject {
             issuedAtMs: Int64(Date().timeIntervalSince1970 * 1000),
             ttlMs: 30_000
         )
+        let notifTitle = "\(isUrl ? "Link Drop" : "Quick Note") · \(localDisplayName)"
+        let notifBody = trimmed.count > 240 ? String(trimmed.prefix(239)) + "…" : trimmed
+        var pushExtra: [String: String] = [
+            "drop_id": dropId,
+            "drop_type": dropType
+        ]
+        if isUrl {
+            pushExtra["url"] = trimmed
+        } else {
+            pushExtra["text"] = String(trimmed.prefix(400))
+        }
+
         async let broadcastOk = sendBroadcast(cmd)
-        async let dropTask: Void = insertDurableDrop(targetKey: targetKey, dropType: dropType, title: payload["title"], url: isUrl ? trimmed : nil, text: trimmed)
-        let (ok, _) = await (broadcastOk, dropTask)
-        WKInterfaceDevice.current().play(ok ? .success : .failure)
-        if ok {
+        async let dropTask: Void = insertDurableDrop(id: dropId, targetKey: targetKey, dropType: dropType, title: nil, url: isUrl ? trimmed : nil, text: isUrl ? nil : trimmed)
+        async let pushTask = invokeRemoteDispatch(
+            action: "wake_drop",
+            targetKey: target,
+            title: notifTitle,
+            body: notifBody,
+            cmdId: dropId,
+            extra: pushExtra
+        )
+        let (ok, _, pushRes) = await (broadcastOk, dropTask, pushTask)
+        let pushSent = pushRes?.sent ?? 0
+        WKInterfaceDevice.current().play((ok || pushSent > 0) ? .success : .failure)
+        if pushSent > 0 {
+            statusBanner = "Drop sent (Push ✓)"
+        } else if ok {
             statusBanner = "Drop sent ✓"
         }
+    }
+
+    public func consumeDrop(_ drop: WatchOrbitDrop) async {
+        incomingDrops.removeAll { $0.id == drop.id }
+        guard let userId = resolvedUserId(),
+              let token = resolvedAccessToken() else { return }
+        var comps = URLComponents(
+            url: WatchSessionManager.shared.supabaseUrl.appendingPathComponent("rest/v1/orbit_drops"),
+            resolvingAgainstBaseURL: false
+        )
+        comps?.queryItems = [
+            URLQueryItem(name: "id", value: "eq.\(drop.id)"),
+            URLQueryItem(name: "user_id", value: "eq.\(userId)")
+        ]
+        guard let url = comps?.url else { return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "PATCH"
+        req.timeoutInterval = 8
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue(WatchSessionManager.shared.supabaseAnonKey, forHTTPHeaderField: "apikey")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = "{\"is_consumed\":true}".data(using: .utf8)
+        _ = try? await httpSession.data(for: req)
+    }
+
+    public func handleIncomingPushDrop(
+        dropId: String,
+        sourceDeviceKey: String,
+        sourceDeviceName: String,
+        dropType: String,
+        title: String?,
+        body: String?,
+        url: String?
+    ) {
+        guard sourceDeviceKey != localDeviceKey else { return }
+        guard dropType != "file" else { return }
+        if !incomingDrops.contains(where: { $0.id == dropId }) {
+            let item = WatchOrbitDrop(
+                id: dropId,
+                sourceDeviceKey: sourceDeviceKey,
+                sourceDeviceName: sourceDeviceName,
+                targetDeviceKey: nil,
+                dropType: dropType,
+                title: title,
+                url: url,
+                contentText: body
+            )
+            incomingDrops.insert(item, at: 0)
+            if incomingDrops.count > 12 {
+                incomingDrops = Array(incomingDrops.prefix(12))
+            }
+            statusBanner = "\(sourceDeviceName): \(String(item.displayPreview.prefix(40)))"
+        }
+        Task { await fetchDurableDrops() }
     }
 
     public func sendFindPing(targetKey: String) async {
@@ -1639,12 +1760,57 @@ public final class WatchConstellationStore: ObservableObject {
         }
     }
 
-    private func insertDurableDrop(targetKey: String?, dropType: String, title: String?, url: String?, text: String?) async {
+    private func fetchDurableDrops(userIdOverride: String? = nil) async {
+        guard let userId = userIdOverride ?? resolvedUserId(),
+              let token = resolvedAccessToken() else {
+            return
+        }
+        var comps = URLComponents(
+            url: WatchSessionManager.shared.supabaseUrl.appendingPathComponent("rest/v1/orbit_drops"),
+            resolvingAgainstBaseURL: false
+        )
+        comps?.queryItems = [
+            URLQueryItem(name: "select", value: "id,source_device_key,source_device_name,target_device_key,drop_type,title,url,content_text"),
+            URLQueryItem(name: "user_id", value: "eq.\(userId)"),
+            URLQueryItem(name: "is_consumed", value: "eq.false"),
+            URLQueryItem(name: "drop_type", value: "neq.file"),
+            URLQueryItem(name: "order", value: "created_at.desc"),
+            URLQueryItem(name: "limit", value: "10")
+        ]
+        guard let url = comps?.url else { return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        req.timeoutInterval = 8
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue(WatchSessionManager.shared.supabaseAnonKey, forHTTPHeaderField: "apikey")
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        guard let (data, resp) = try? await httpSession.data(for: req),
+              let http = resp as? HTTPURLResponse,
+              (200...299).contains(http.statusCode),
+              let rows = try? JSONDecoder().decode([WatchOrbitDrop].self, from: data) else {
+            return
+        }
+        let filtered = rows.filter { drop in
+            drop.sourceDeviceKey != localDeviceKey
+                && (drop.targetDeviceKey == nil || drop.targetDeviceKey == "all" || drop.targetDeviceKey == localDeviceKey)
+                && !drop.displayPreview.isEmpty
+        }
+        for drop in filtered.reversed() where !incomingDrops.contains(where: { $0.id == drop.id }) {
+            incomingDrops.insert(drop, at: 0)
+        }
+        if incomingDrops.count > 12 {
+            incomingDrops = Array(incomingDrops.prefix(12))
+        }
+    }
+
+    private func insertDurableDrop(id: String, targetKey: String?, dropType: String, title: String?, url: String?, text: String?) async {
         guard let userId = resolvedUserId(),
               let token = resolvedAccessToken() else {
             return
         }
         struct InsertRow: Encodable {
+            let id: String
             let user_id: String
             let source_device_key: String
             let source_device_name: String
@@ -1655,6 +1821,7 @@ public final class WatchConstellationStore: ObservableObject {
             let content_text: String?
         }
         let row = InsertRow(
+            id: id,
             user_id: userId,
             source_device_key: localDeviceKey,
             source_device_name: localDisplayName,
@@ -1794,6 +1961,29 @@ public final class WatchConstellationStore: ObservableObject {
         } else if cmd.action == "haptic_nudge" {
             handleIncomingPushNudge(sourceDeviceName: cmd.sourceDeviceName, label: cmd.payload["label"] ?? "Ping", cmdId: cmd.cmdId)
             await sendBroadcastAck(for: cmd, ok: true, message: "Nudged")
+        } else if cmd.action == "orbit_drop" {
+            let dropType = cmd.payload["drop_type"] ?? "quick_note"
+            guard dropType != "file" else { return }
+            let dropId = cmd.payload["drop_id"] ?? UUID().uuidString.lowercased()
+            let item = WatchOrbitDrop(
+                id: dropId,
+                sourceDeviceKey: cmd.sourceDeviceKey,
+                sourceDeviceName: cmd.sourceDeviceName,
+                targetDeviceKey: cmd.targetDeviceKey == "all" ? nil : cmd.targetDeviceKey,
+                dropType: dropType,
+                title: cmd.payload["title"],
+                url: cmd.payload["url"],
+                contentText: cmd.payload["text"]
+            )
+            if !incomingDrops.contains(where: { $0.id == item.id }) && !item.displayPreview.isEmpty {
+                incomingDrops.insert(item, at: 0)
+                if incomingDrops.count > 12 {
+                    incomingDrops = Array(incomingDrops.prefix(12))
+                }
+            }
+            WKInterfaceDevice.current().play(.notification)
+            statusBanner = "\(cmd.sourceDeviceName): \(String(item.displayPreview.prefix(40)))"
+            await sendBroadcastAck(for: cmd, ok: true, message: "Drop received")
         }
     }
 

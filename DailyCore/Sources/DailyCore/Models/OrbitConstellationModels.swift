@@ -482,6 +482,7 @@ public enum OrbitDropType: String, Codable, Sendable {
     case clipboardText = "clipboard_text"
     case link = "link"
     case quickNote = "quick_note"
+    case file = "file"
 
     public var displayLabel: String {
         switch self {
@@ -489,6 +490,7 @@ public enum OrbitDropType: String, Codable, Sendable {
         case .clipboardText: return "Clipboard Drop"
         case .link: return "Link Drop"
         case .quickNote: return "Quick Note"
+        case .file: return "File Drop"
         }
     }
 }
@@ -503,6 +505,12 @@ public struct OrbitDropItem: Codable, Hashable, Sendable, Identifiable {
     public var title: String?
     public var url: String?
     public var contentText: String?
+    public var fileName: String?
+    public var fileSize: Int64?
+    public var mimeType: String?
+    public var storagePath: String?
+    public var lanToken: String?
+    public var transport: String?
     public var isConsumed: Bool
     public var createdAt: Date
     public var expiresAt: Date
@@ -517,6 +525,12 @@ public struct OrbitDropItem: Codable, Hashable, Sendable, Identifiable {
         case title
         case url
         case contentText = "content_text"
+        case fileName = "file_name"
+        case fileSize = "file_size"
+        case mimeType = "mime_type"
+        case storagePath = "storage_path"
+        case lanToken = "lan_token"
+        case transport
         case isConsumed = "is_consumed"
         case createdAt = "created_at"
         case expiresAt = "expires_at"
@@ -532,6 +546,12 @@ public struct OrbitDropItem: Codable, Hashable, Sendable, Identifiable {
         title: String? = nil,
         url: String? = nil,
         contentText: String? = nil,
+        fileName: String? = nil,
+        fileSize: Int64? = nil,
+        mimeType: String? = nil,
+        storagePath: String? = nil,
+        lanToken: String? = nil,
+        transport: String? = nil,
         isConsumed: Bool = false,
         createdAt: Date = Date(),
         expiresAt: Date = Date().addingTimeInterval(86400)
@@ -545,9 +565,69 @@ public struct OrbitDropItem: Codable, Hashable, Sendable, Identifiable {
         self.title = title
         self.url = url
         self.contentText = contentText
+        self.fileName = fileName
+        self.fileSize = fileSize
+        self.mimeType = mimeType
+        self.storagePath = storagePath
+        self.lanToken = lanToken
+        self.transport = transport
         self.isConsumed = isConsumed
         self.createdAt = createdAt
         self.expiresAt = expiresAt
+    }
+
+    public var formattedFileSize: String {
+        guard let bytes = fileSize, bytes > 0 else { return "0 B" }
+        let bcf = ByteCountFormatter()
+        bcf.allowedUnits = [.useBytes, .useKB, .useMB, .useGB]
+        bcf.countStyle = .file
+        return bcf.string(fromByteCount: bytes)
+    }
+
+    public var displayPreview: String {
+        let genericTitles: Set<String> = ["Quick Drop", "Shared Link", "Watch Link", "Watch Drop", "Clipboard Drop", "Clipboard"]
+        switch dropType {
+        case .file:
+            let name = fileName?.trimmingCharacters(in: .whitespacesAndNewlines)
+                .nilIfEmpty ?? title?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "File"
+            let sizeStr = (fileSize ?? 0) > 0 ? " · \(formattedFileSize)" : ""
+            let viaStr = transport == "lan" ? " · LAN" : (transport == "cloud" ? " · Cloud" : "")
+            return "\(name)\(sizeStr)\(viaStr)"
+        case .quickNote, .clipboardText:
+            if let txt = contentText?.trimmingCharacters(in: .whitespacesAndNewlines), !txt.isEmpty {
+                return txt
+            }
+            if let u = url?.trimmingCharacters(in: .whitespacesAndNewlines), !u.isEmpty {
+                return u
+            }
+            return title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        case .link, .prismBeam:
+            let t = title?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let u = url?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let t, !t.isEmpty, !genericTitles.contains(t), let u, !u.isEmpty, t != u {
+                return "\(t) · \(u)"
+            }
+            if let u, !u.isEmpty { return u }
+            if let txt = contentText?.trimmingCharacters(in: .whitespacesAndNewlines), !txt.isEmpty { return txt }
+            return t ?? ""
+        }
+    }
+
+    public var notificationTitle: String {
+        let label = dropType == .file ? "File" : dropType.displayLabel
+        return "\(label) · \(sourceDeviceName)"
+    }
+
+    public var notificationBody: String {
+        let body = displayPreview.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !body.isEmpty else { return "New item from \(sourceDeviceName)" }
+        return body.count > 240 ? String(body.prefix(239)) + "…" : body
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? {
+        isEmpty ? nil : self
     }
 }
 

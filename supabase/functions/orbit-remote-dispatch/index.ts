@@ -172,14 +172,14 @@ async function sendApnsPush(
   const url = `https://${host}/3/device/${token}`;
 
   const isFind = action === 'find_ping';
-  const isUrgent = isFind || action === 'haptic_nudge' || action === 'screen_director';
-  const expiration = Math.floor(Date.now() / 1000) + (isUrgent ? 30 : 300);
+  const isUrgent = isFind || action === 'haptic_nudge' || action === 'screen_director' || action === 'wake_drop';
+  const expiration = Math.floor(Date.now() / 1000) + (isFind ? 30 : 300);
 
   const apsPayload: Record<string, unknown> = {
     alert: { title, body },
     'interruption-level': isFind ? 'time-sensitive' : 'active'
   };
-  if (isFind || (action === 'haptic_nudge' && device.platform === 'watchos')) {
+  if (isFind || action === 'wake_drop' || (action === 'haptic_nudge' && device.platform === 'watchos')) {
     apsPayload['sound'] = 'default';
   }
   if (isFind) {
@@ -232,7 +232,7 @@ async function sendFcmPush(
   const token = device.push_token?.trim();
   if (!token) return { ok: false, status: 0, shouldPrune: false, error: 'missing_token' };
 
-  const isUrgent = action === 'find_ping' || action === 'haptic_nudge' || action === 'screen_director';
+  const isUrgent = action === 'find_ping' || action === 'haptic_nudge' || action === 'screen_director' || action === 'wake_drop';
   const dataPayload: Record<string, string> = {
     orbit_action: action,
     source_device_key: sourceDeviceKey,
@@ -252,7 +252,7 @@ async function sendFcmPush(
       data: dataPayload,
       android: {
         priority: isUrgent ? 'HIGH' : 'NORMAL',
-        ttl: isUrgent ? '30s' : '300s'
+        ttl: action === 'find_ping' ? '30s' : '300s'
       }
     }
   };
@@ -350,8 +350,38 @@ Deno.serve(async (req: Request) => {
     }
 
     const allRemoteWithPush = ((rows || []) as OrbitDeviceRow[]).filter(
-      (d) => d.device_key !== sourceDeviceKey && !!d.push_token && d.push_provider !== 'none'
+      (d) =>
+        d.device_key !== sourceDeviceKey &&
+        !!d.push_token &&
+        d.push_provider !== 'none' &&
+        !(extra.exclude_watches === 'true' && (d.platform === 'watchos' || d.platform === 'wearos'))
     );
+
+    // Lazy best-effort cleanup for expired file drop blobs when a file drop dispatch runs
+    if (action === 'wake_drop' && extra.drop_type === 'file') {
+      try {
+        const nowIso = new Date().toISOString();
+        const { data: expired } = await supabase
+          .from('orbit_drops')
+          .select('id,storage_path')
+          .eq('user_id', userId)
+          .lt('expires_at', nowIso)
+          .not('storage_path', 'is', null)
+          .limit(10);
+        if (expired && expired.length > 0) {
+          const paths = expired
+            .map((r: { storage_path: string | null }) => r.storage_path)
+            .filter((p): p is string => typeof p === 'string' && p.length > 0);
+          if (paths.length > 0) {
+            await supabase.storage.from('orbit-drops').remove(paths);
+          }
+          const ids = expired.map((r: { id: string }) => r.id);
+          await supabase.from('orbit_drops').delete().in('id', ids).eq('user_id', userId);
+        }
+      } catch {
+        // Non-fatal lazy cleanup
+      }
+    }
 
     let targets: OrbitDeviceRow[] = [];
     if (action === 'battery_guardian') {

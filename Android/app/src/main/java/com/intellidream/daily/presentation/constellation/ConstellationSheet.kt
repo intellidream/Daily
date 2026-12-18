@@ -2,7 +2,13 @@ package com.intellidream.daily.presentation.constellation
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Context
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
@@ -102,6 +109,8 @@ fun ConstellationSheet(
     val isAiOffloadPending by constellationService.isAiOffloadPending.collectAsStateWithLifecycle()
     val lanEnabled by constellationService.lanFastLaneEnabled.collectAsStateWithLifecycle()
     val lanPeerCount by constellationService.lanPeerCount.collectAsStateWithLifecycle()
+    val downloadingDropIds by constellationService.downloadingDropIds.collectAsStateWithLifecycle()
+    val isUploadingFile by constellationService.isUploadingFile.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -113,6 +122,15 @@ fun ConstellationSheet(
     var showLocalCamera by remember { mutableStateOf(false) }
     val selectedTarget = remember(devices, selectedTargetKey) {
         devices.firstOrNull { it.deviceKey == selectedTargetKey && !it.isLocalDevice }
+    }
+    val isSelectedTargetWatch = selectedTarget?.platform == OrbitDevicePlatform.WATCHOS ||
+        selectedTarget?.platform == OrbitDevicePlatform.WEAROS
+    val filePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                constellationService.sendFileDrop(uri, selectedTargetKey)
+            }
+        }
     }
     val activeTab = remember(prismRepository) { prismRepository.activeTab() }
 
@@ -263,9 +281,9 @@ fun ConstellationSheet(
                         val isUrl = clip.startsWith("http://", true) || clip.startsWith("https://", true)
                         scope.launch {
                             constellationService.sendDrop(
-                                text = clip,
+                                text = if (isUrl) null else clip,
                                 url = if (isUrl) clip else null,
-                                title = if (isUrl) "Clipboard Link" else "Clipboard Text",
+                                title = null,
                                 type = if (isUrl) OrbitDropType.LINK else OrbitDropType.CLIPBOARD_TEXT,
                                 targetDeviceKey = selectedTargetKey
                             )
@@ -437,7 +455,7 @@ fun ConstellationSheet(
                             }
                         )
                         if (drops.isNotEmpty()) {
-                            DropsSection(drops, constellationService, prismRepository, onSelectTab, onDismiss)
+                            DropsSection(drops, downloadingDropIds, constellationService, prismRepository, onSelectTab, onDismiss)
                         }
                     }
                 }
@@ -510,7 +528,18 @@ fun ConstellationSheet(
                     )
                 }
                 if (drops.isNotEmpty()) {
-                    DropsSection(drops, constellationService, prismRepository, onSelectTab, onDismiss)
+                    DropsSection(drops, downloadingDropIds, constellationService, prismRepository, onSelectTab, onDismiss)
+                }
+            }
+
+            if (isUploadingFile) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(bottom = 6.dp)
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = ThemeColors.accentCyan)
+                    Text("Sending file...", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.78f))
                 }
             }
 
@@ -518,8 +547,21 @@ fun ConstellationSheet(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                IconButton(
+                    enabled = !isSelectedTargetWatch && !isUploadingFile,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        filePickerLauncher.launch(arrayOf("*/*"))
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AttachFile,
+                        contentDescription = "Send File",
+                        tint = if (isSelectedTargetWatch || isUploadingFile) Color.White.copy(alpha = 0.25f) else ThemeColors.accentCyan
+                    )
+                }
                 OutlinedTextField(
                     value = quickDropText,
                     onValueChange = { quickDropText = it },
@@ -543,9 +585,9 @@ fun ConstellationSheet(
                             val isUrl = trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)
                             scope.launch {
                                 constellationService.sendDrop(
-                                    text = trimmed,
+                                    text = if (isUrl) null else trimmed,
                                     url = if (isUrl) trimmed else null,
-                                    title = if (isUrl) "Shared Link" else "Quick Drop",
+                                    title = null,
                                     type = if (isUrl) OrbitDropType.LINK else OrbitDropType.QUICK_NOTE,
                                     targetDeviceKey = selectedTargetKey
                                 )
@@ -1076,6 +1118,7 @@ private fun RemoteDeckChip(label: String, onClick: () -> Unit) {
 @Composable
 private fun DropsSection(
     drops: List<com.intellidream.daily.model.OrbitDropItem>,
+    downloadingDropIds: Set<String>,
     constellationService: OrbitConstellationService,
     prismRepository: PrismRepository,
     onSelectTab: (NavigationTab) -> Unit,
@@ -1086,7 +1129,8 @@ private fun DropsSection(
 
     Text("INCOMING DROPS", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.55f))
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        drops.take(4).forEach { drop ->
+        drops.take(5).forEach { drop ->
+            val isBusy = downloadingDropIds.contains(drop.id)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1096,21 +1140,64 @@ private fun DropsSection(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(
+                            text = "${drop.dropType.displayLabel} · ${drop.sourceDeviceName}",
+                            color = ThemeColors.accentCyan,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (drop.dropType == OrbitDropType.FILE && !drop.transport.isNullOrBlank()) {
+                            Text(
+                                text = drop.transport!!.uppercase(),
+                                color = if (drop.transport == "lan") Color(0xFF00E676) else Color.White.copy(alpha = 0.78f),
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background((if (drop.transport == "lan") Color(0xFF00E676) else Color.White).copy(alpha = 0.14f))
+                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
                     Text(
-                        text = "${drop.dropType.displayLabel} · ${drop.sourceDeviceName}",
-                        color = ThemeColors.accentCyan,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = drop.title ?: drop.contentText ?: drop.url ?: "",
+                        text = drop.displayPreview,
                         color = Color.White,
                         fontSize = 12.sp,
-                        maxLines = 2,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (!drop.url.isNullOrBlank()) {
+                if (drop.dropType == OrbitDropType.FILE) {
+                    if (isBusy) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp).padding(end = 6.dp), strokeWidth = 2.dp, color = ThemeColors.accentCyan)
+                    } else {
+                        Text(
+                            text = "Save",
+                            color = ThemeColors.accentCyan,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clickable {
+                                    scope.launch {
+                                        val downloaded = constellationService.downloadFileDrop(drop)
+                                        if (downloaded == null) {
+                                            constellationService.reportLocalNotice("File download failed", isError = true)
+                                            return@launch
+                                        }
+                                        val savedOk = saveFileToDownloads(context, downloaded, drop.fileName ?: downloaded.name, drop.mimeType)
+                                        if (savedOk) {
+                                            constellationService.reportLocalNotice("Saved ${drop.fileName ?: downloaded.name} to Downloads/Orbit")
+                                            constellationService.consumeDrop(drop)
+                                        } else {
+                                            constellationService.reportLocalNotice("Failed to save file to Downloads", isError = true)
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                } else if (!drop.url.isNullOrBlank()) {
                     Text(
                         text = "Open",
                         color = ThemeColors.accentBlue,
@@ -1140,6 +1227,28 @@ private fun DropsSection(
             }
         }
     }
+}
+
+private fun saveFileToDownloads(context: Context, source: java.io.File, fileName: String, mimeType: String?): Boolean {
+    return runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                put(MediaStore.Downloads.MIME_TYPE, mimeType ?: "application/octet-stream")
+                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Orbit")
+            }
+            val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                source.inputStream().use { input -> input.copyTo(out) }
+            } ?: return false
+            true
+        } else {
+            val dir = java.io.File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Orbit")
+            dir.mkdirs()
+            source.copyTo(java.io.File(dir, fileName), overwrite = true)
+            true
+        }
+    }.getOrDefault(false)
 }
 
 private fun platformIcon(platform: OrbitDevicePlatform): ImageVector = when (platform) {

@@ -332,6 +332,24 @@ public class OrbitDropRecord : BaseModel
     [Column("content_text")]
     public string? ContentText { get; set; }
 
+    [Column("file_name")]
+    public string? FileName { get; set; }
+
+    [Column("file_size")]
+    public long? FileSize { get; set; }
+
+    [Column("mime_type")]
+    public string? MimeType { get; set; }
+
+    [Column("storage_path")]
+    public string? StoragePath { get; set; }
+
+    [Column("lan_token")]
+    public string? LanToken { get; set; }
+
+    [Column("transport")]
+    public string Transport { get; set; } = "cloud";
+
     [Column("is_consumed")]
     public bool IsConsumed { get; set; }
 
@@ -352,6 +370,12 @@ public sealed class OrbitDropItem
     public string? Title { get; set; }
     public string? Url { get; set; }
     public string? ContentText { get; set; }
+    public string? FileName { get; set; }
+    public long? FileSize { get; set; }
+    public string? MimeType { get; set; }
+    public string? StoragePath { get; set; }
+    public string? LanToken { get; set; }
+    public string? Transport { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public string DisplayTypeLabel => DropType switch
@@ -359,8 +383,71 @@ public sealed class OrbitDropItem
         "prism_beam" => "Prism Beam",
         "link" => "Link Drop",
         "quick_note" => "Quick Note",
+        "file" => "File Drop",
         _ => "Clipboard Drop"
     };
+
+    public string FormattedFileSize
+    {
+        get
+        {
+            if (FileSize is not long bytes || bytes <= 0) return "0 B";
+            if (bytes >= 1024L * 1024L * 1024L) return $"{bytes / (1024.0 * 1024.0 * 1024.0):F1} GB";
+            if (bytes >= 1024L * 1024L) return $"{bytes / (1024.0 * 1024.0):F1} MB";
+            if (bytes >= 1024L) return $"{bytes / 1024L} KB";
+            return $"{bytes} B";
+        }
+    }
+
+    public string DisplayPreview
+    {
+        get
+        {
+            var generic = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "Quick Drop", "Shared Link", "Watch Link", "Watch Drop",
+                "Clipboard Drop", "Clipboard", "Clipboard Link", "Clipboard Text"
+            };
+            if (string.Equals(DropType, "file", StringComparison.OrdinalIgnoreCase))
+            {
+                string name = !string.IsNullOrWhiteSpace(FileName) ? FileName.Trim() : (!string.IsNullOrWhiteSpace(Title) ? Title.Trim() : "File");
+                string sizePart = (FileSize ?? 0) > 0 ? $" · {FormattedFileSize}" : string.Empty;
+                string viaPart = Transport switch
+                {
+                    "lan" => " · LAN",
+                    "cloud" => " · Cloud",
+                    _ => string.Empty
+                };
+                return $"{name}{sizePart}{viaPart}";
+            }
+            if (string.Equals(DropType, "link", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(DropType, "prism_beam", StringComparison.OrdinalIgnoreCase))
+            {
+                string? t = Title?.Trim();
+                string? u = Url?.Trim();
+                if (!string.IsNullOrWhiteSpace(t) && !generic.Contains(t) && !string.IsNullOrWhiteSpace(u) && !string.Equals(t, u, StringComparison.Ordinal))
+                    return $"{t} · {u}";
+                if (!string.IsNullOrWhiteSpace(u)) return u;
+                if (!string.IsNullOrWhiteSpace(ContentText)) return ContentText.Trim();
+                return t ?? string.Empty;
+            }
+            if (!string.IsNullOrWhiteSpace(ContentText)) return ContentText.Trim();
+            if (!string.IsNullOrWhiteSpace(Url)) return Url.Trim();
+            return Title?.Trim() ?? string.Empty;
+        }
+    }
+
+    public string NotificationTitle => $"{(string.Equals(DropType, "file", StringComparison.OrdinalIgnoreCase) ? "File" : DisplayTypeLabel)} · {SourceDeviceName}";
+
+    public string NotificationBody
+    {
+        get
+        {
+            string body = DisplayPreview.Trim();
+            if (string.IsNullOrEmpty(body)) return $"New item from {SourceDeviceName}";
+            return body.Length > 240 ? body[..239] + "…" : body;
+        }
+    }
 }
 
 public sealed class OrbitConstellationDevice

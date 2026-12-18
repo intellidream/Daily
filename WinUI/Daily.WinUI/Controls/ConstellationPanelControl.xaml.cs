@@ -1,4 +1,6 @@
 using System;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using Daily.Models;
 using Daily_WinUI.Services;
@@ -9,6 +11,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage.Pickers;
 using Windows.System;
 using Windows.UI;
 
@@ -248,11 +251,16 @@ public sealed partial class ConstellationPanelControl : UserControl
         }
 
         // Drops
+        FileUploadProgressRow.Visibility = _constellation.IsUploadingFile ? Visibility.Visible : Visibility.Collapsed;
+        bool watchTarget = target?.Platform is OrbitDevicePlatform.Watchos or OrbitDevicePlatform.Wearos;
+        AttachFileDropBtn.IsEnabled = !watchTarget && !_constellation.IsUploadingFile;
+        AttachFileDropBtn.Opacity = AttachFileDropBtn.IsEnabled ? 1.0 : 0.35;
+
         DropsListPanel.Children.Clear();
         if (_constellation.IncomingDrops.Count > 0)
         {
             IncomingDropsSection.Visibility = Visibility.Visible;
-            foreach (var drop in _constellation.IncomingDrops.Take(3))
+            foreach (var drop in _constellation.IncomingDrops.Take(4))
             {
                 var dropGrid = new Grid { ColumnSpacing = 6 };
                 dropGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -260,24 +268,62 @@ public sealed partial class ConstellationPanelControl : UserControl
                 dropGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
                 var textStack = new StackPanel();
+                string viaLabel = string.Equals(drop.DropType, "file", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(drop.Transport)
+                    ? $" · {drop.Transport!.ToUpperInvariant()}"
+                    : string.Empty;
                 textStack.Children.Add(new TextBlock
                 {
-                    Text = $"{drop.DisplayTypeLabel} · {drop.SourceDeviceName}",
+                    Text = $"{drop.DisplayTypeLabel} · {drop.SourceDeviceName}{viaLabel}",
                     FontSize = 10,
                     FontWeight = Microsoft.UI.Text.FontWeights.Bold,
                     Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0x00, 0xE5, 0xFF))
                 });
                 textStack.Children.Add(new TextBlock
                 {
-                    Text = drop.Title ?? drop.ContentText ?? drop.Url ?? string.Empty,
+                    Text = drop.DisplayPreview,
                     FontSize = 11.5,
                     Foreground = new SolidColorBrush(Colors.White),
+                    TextWrapping = TextWrapping.Wrap,
+                    MaxLines = 2,
                     TextTrimming = TextTrimming.CharacterEllipsis
                 });
                 Grid.SetColumn(textStack, 0);
                 dropGrid.Children.Add(textStack);
 
-                if (!string.IsNullOrWhiteSpace(drop.Url))
+                if (string.Equals(drop.DropType, "file", StringComparison.OrdinalIgnoreCase))
+                {
+                    bool busy = _constellation.IsDropDownloading(drop.Id);
+                    var saveBtn = new Button
+                    {
+                        Content = busy ? "..." : "Save",
+                        IsEnabled = !busy,
+                        FontSize = 10.5,
+                        Padding = new Thickness(8, 3, 8, 3),
+                        CornerRadius = new CornerRadius(10)
+                    };
+                    saveBtn.Click += async (_, _) =>
+                    {
+                        if (_constellation == null) return;
+                        string? saved = await _constellation.DownloadFileDropAsync(drop);
+                        if (!string.IsNullOrWhiteSpace(saved))
+                        {
+                            _constellation.ReportLocalNotice($"Saved {Path.GetFileName(saved)}");
+                            try
+                            {
+                                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{saved}\"") { UseShellExecute = true });
+                            }
+                            catch { }
+                            await _constellation.ConsumeDropAsync(drop);
+                        }
+                        else
+                        {
+                            _constellation.ReportLocalNotice("File download failed");
+                        }
+                    };
+                    Grid.SetColumn(saveBtn, 1);
+                    dropGrid.Children.Add(saveBtn);
+                }
+                else if (!string.IsNullOrWhiteSpace(drop.Url))
                 {
                     var openBtn = new Button { Content = "Open", FontSize = 10.5, Padding = new Thickness(8, 3, 8, 3), CornerRadius = new CornerRadius(10) };
                     openBtn.Click += async (_, _) =>
@@ -352,9 +398,9 @@ public sealed partial class ConstellationPanelControl : UserControl
                     bool isUrl = clip.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
                                  || clip.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
                     await _constellation.SendDropAsync(
-                        text: clip,
+                        text: isUrl ? null : clip,
                         url: isUrl ? clip : null,
-                        title: isUrl ? "Clipboard Link" : "Clipboard Text",
+                        title: null,
                         dropType: isUrl ? "link" : "clipboard_text",
                         targetDeviceKey: _selectedTargetKey);
                     return;
@@ -501,6 +547,32 @@ public sealed partial class ConstellationPanelControl : UserControl
         }
     }
 
+    private async void AttachFileDropBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_constellation == null) return;
+        try
+        {
+            var picker = new FileOpenPicker
+            {
+                SuggestedStartLocation = PickerLocationId.Downloads
+            };
+            picker.FileTypeFilter.Add("*");
+            if (MainWindow.ActiveHwnd != IntPtr.Zero)
+            {
+                WinRT.Interop.InitializeWithWindow.Initialize(picker, MainWindow.ActiveHwnd);
+            }
+            var file = await picker.PickSingleFileAsync();
+            if (file != null && !string.IsNullOrWhiteSpace(file.Path))
+            {
+                await _constellation.SendFileDropAsync(file.Path, _selectedTargetKey);
+            }
+        }
+        catch (Exception ex)
+        {
+            _constellation?.ReportLocalNotice($"File picker error: {ex.Message}");
+        }
+    }
+
     private void QuickDropInput_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == VirtualKey.Enter)
@@ -520,9 +592,9 @@ public sealed partial class ConstellationPanelControl : UserControl
         bool isUrl = text.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
                      || text.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
         _ = _constellation.SendDropAsync(
-            text: text,
+            text: isUrl ? null : text,
             url: isUrl ? text : null,
-            title: isUrl ? "Shared Link" : "Quick Drop",
+            title: null,
             dropType: isUrl ? "link" : "quick_note",
             targetDeviceKey: _selectedTargetKey);
     }

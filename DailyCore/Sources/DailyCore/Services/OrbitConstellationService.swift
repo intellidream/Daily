@@ -27,6 +27,8 @@ public final class OrbitConstellationService: ObservableObject {
     @Published public private(set) var lanPeerCount: Int = 0
     @Published public private(set) var lanPeerKeys: Set<String> = []
     @Published public private(set) var dismissedHandoffKey: String?
+    @Published public private(set) var downloadingDropIds: Set<UUID> = []
+    @Published public private(set) var uploadingFileProgress: Double? = nil
 
     public var onVolumeCommand: ((_ level: Int?, _ delta: Int?, _ muted: String?) -> (ok: Bool, message: String))?
     public var onReadVolumeState: (@MainActor () -> (pct: Int?, muted: Bool?))?
@@ -79,6 +81,10 @@ public final class OrbitConstellationService: ObservableObject {
     private var processedCmdOrder: [String] = []
     private var processedCmdSet: Set<String> = []
     private let maxProcessedCmdHistory = 100
+    private var notifiedDropOrder: [String] = []
+    private var notifiedDropSet: Set<String> = []
+    private let maxNotifiedDropHistory = 200
+    private var localHostedFileTokensByDropId: [UUID: String] = [:]
 
     private static let isoFormatter = ISO8601DateFormatter()
 
@@ -494,13 +500,19 @@ public final class OrbitConstellationService: ObservableObject {
     ) async {
         let target = targetDeviceKey ?? "all"
         let dropId = UUID()
+        let dropIdStr = dropId.uuidString.lowercased()
+        let normalizedTitle: String? = {
+            guard let t = title?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
+            let generic: Set<String> = ["Quick Drop", "Shared Link", "Watch Link", "Watch Drop", "Clipboard Drop", "Clipboard"]
+            return generic.contains(t) ? nil : t
+        }()
         var payload: [String: String] = [
             "drop_type": type.rawValue,
-            "drop_id": dropId.uuidString.lowercased()
+            "drop_id": dropIdStr
         ]
         if let text, !text.isEmpty { payload["text"] = text }
         if let url, !url.isEmpty { payload["url"] = url }
-        if let title, !title.isEmpty { payload["title"] = title }
+        if let normalizedTitle { payload["title"] = normalizedTitle }
 
         let cmd = OrbitRemoteCommand(
             sourceDeviceKey: localDeviceKey,
@@ -511,28 +523,271 @@ public final class OrbitConstellationService: ObservableObject {
             ttlMs: 30_000
         )
 
+        let previewItem = OrbitDropItem(
+            id: dropId,
+            userId: activeUserId ?? "",
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: targetDeviceKey,
+            dropType: type,
+            title: normalizedTitle,
+            url: url,
+            contentText: text
+        )
+
         let destLabel = destinationLabel(for: target)
         let onlineRemotes = onlineRemoteCount(for: targetDeviceKey)
         reportLocalNotice(
             onlineRemotes > 0
                 ? "Dropped \(type.displayLabel) → \(destLabel)"
-                : "Saved \(type.displayLabel) to 24h Inbox · \(destLabel) offline (delivers on wake)"
+                : "Sent \(type.displayLabel) → \(destLabel) (Push + 24h Inbox)"
         )
         localDropPushGuardUntil = Date().addingTimeInterval(2.5)
 
         if !isConnected {
             await start()
         }
+        var pushExtra: [String: String] = [
+            "drop_id": dropIdStr,
+            "drop_type": type.rawValue
+        ]
+        if let text, !text.isEmpty { pushExtra["text"] = String(text.prefix(400)) }
+        if let url, !url.isEmpty { pushExtra["url"] = url }
+        if let normalizedTitle { pushExtra["title"] = normalizedTitle }
+
         async let broadcastTask: Void = sendBroadcastCommand(cmd)
         async let persistTask: Void = insertDurableDrop(
             id: dropId,
             targetDeviceKey: targetDeviceKey,
             dropType: type,
-            title: title,
+            title: normalizedTitle,
             url: url,
             contentText: text
         )
-        _ = await (broadcastTask, persistTask)
+        async let pushTask: Int = invokeRemoteDispatch(
+            action: "wake_drop",
+            targetDeviceKey: target,
+            title: previewItem.notificationTitle,
+            body: previewItem.notificationBody,
+            cmdId: dropIdStr,
+            extra: pushExtra
+        )
+        _ = await (broadcastTask, persistTask, pushTask)
+    }
+
+    public func sendFileDrop(fileURL: URL, targetDeviceKey: String? = nil) async {
+        let maxLanBytes: Int64 = 250 * 1024 * 1024
+        let maxCloudBytes: Int64 = 25 * 1024 * 1024
+
+        if let targetKey = targetDeviceKey,
+           let dev = devices.first(where: { $0.deviceKey == targetKey }),
+           dev.platform == .watchos || dev.platform == .wearos {
+            reportLocalNotice("Watches only support Quick Note & URL drops", isError: true)
+            return
+        }
+
+        let accessing = fileURL.startAccessingSecurityScopedResource()
+        defer {
+            if accessing { fileURL.stopAccessingSecurityScopedResource() }
+        }
+
+        let attrs = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)) ?? [:]
+        let fileSize = (attrs[.size] as? NSNumber)?.int64Value ?? 0
+        guard fileSize > 0 else {
+            reportLocalNotice("Cannot send empty file", isError: true)
+            return
+        }
+
+        let fileName = fileURL.lastPathComponent
+        let mimeType = Self.mimeType(forExtension: fileURL.pathExtension)
+        let target = targetDeviceKey ?? "all"
+        let useLan = (targetDeviceKey != nil) && lanFastLane.hasPeer(target)
+
+        if useLan && fileSize > maxLanBytes {
+            reportLocalNotice("File exceeds 250 MB LAN limit", isError: true)
+            return
+        }
+        if !useLan && fileSize > maxCloudBytes {
+            reportLocalNotice("File exceeds 25 MB Cloud limit (enable LAN for up to 250 MB)", isError: true)
+            return
+        }
+
+        let dropId = UUID()
+        let dropIdStr = dropId.uuidString.lowercased()
+        let formattedSize = Self.formatByteCount(fileSize)
+
+        var transport = "cloud"
+        var storagePath: String? = nil
+        var lanToken: String? = nil
+
+        if useLan {
+            transport = "lan"
+            let tok = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+            lanToken = tok
+            localHostedFileTokensByDropId[dropId] = tok
+            lanFastLane.registerHostedFile(token: tok, url: fileURL, fileName: fileName, fileSize: fileSize)
+        } else {
+            guard let userId = await effectiveUserIdAsync() else {
+                reportLocalNotice("Sign in required for Cloud File Drop", isError: true)
+                return
+            }
+            let safeName = fileName.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: " ", with: "_")
+            let remotePath = "\(userId.lowercased())/\(dropIdStr)/\(safeName)"
+            uploadingFileProgress = 0.25
+            defer { uploadingFileProgress = nil }
+            guard let session = try? await SupabaseService.shared.client.auth.session else {
+                reportLocalNotice("Session unavailable for upload", isError: true)
+                return
+            }
+            let uploadURL = SupabaseService.shared.supabaseUrl
+                .appendingPathComponent("storage")
+                .appendingPathComponent("v1")
+                .appendingPathComponent("object")
+                .appendingPathComponent("orbit-drops")
+                .appendingPathComponent(remotePath)
+
+            var req = URLRequest(url: uploadURL)
+            req.httpMethod = "POST"
+            req.timeoutInterval = 180
+            req.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
+            req.setValue(SupabaseService.shared.supabaseAnonKey, forHTTPHeaderField: "apikey")
+            req.setValue("true", forHTTPHeaderField: "x-upsert")
+            req.setValue(mimeType, forHTTPHeaderField: "Content-Type")
+
+            do {
+                let (_, response) = try await URLSession.shared.upload(for: req, fromFile: fileURL)
+                guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                    reportLocalNotice("File upload failed (bucket/size check)", isError: true)
+                    return
+                }
+                storagePath = remotePath
+                uploadingFileProgress = 1.0
+            } catch {
+                reportLocalNotice("Upload failed: \(error.localizedDescription)", isError: true)
+                return
+            }
+        }
+
+        var payload: [String: String] = [
+            "drop_type": OrbitDropType.file.rawValue,
+            "drop_id": dropIdStr,
+            "file_name": fileName,
+            "file_size": "\(fileSize)",
+            "mime_type": mimeType,
+            "transport": transport
+        ]
+        if let storagePath { payload["storage_path"] = storagePath }
+        if let lanToken { payload["lan_token"] = lanToken }
+
+        let cmd = OrbitRemoteCommand(
+            sourceDeviceKey: localDeviceKey,
+            sourceDeviceName: localDisplayName,
+            targetDeviceKey: target,
+            action: .orbitDrop,
+            payload: payload,
+            ttlMs: 45_000
+        )
+
+        let previewBody = "\(fileName) · \(formattedSize)\(transport == "lan" ? " (LAN)" : "")"
+        let pushExtra: [String: String] = [
+            "drop_id": dropIdStr,
+            "drop_type": OrbitDropType.file.rawValue,
+            "file_name": fileName,
+            "file_size": "\(fileSize)",
+            "transport": transport,
+            "exclude_watches": "true"
+        ]
+
+        localDropPushGuardUntil = Date().addingTimeInterval(2.5)
+        if !isConnected { await start() }
+
+        async let broadcastTask: Void = sendBroadcastCommand(cmd)
+        async let persistTask: Void = insertDurableDrop(
+            id: dropId,
+            targetDeviceKey: targetDeviceKey,
+            dropType: .file,
+            title: fileName,
+            url: nil,
+            contentText: nil,
+            fileName: fileName,
+            fileSize: fileSize,
+            mimeType: mimeType,
+            storagePath: storagePath,
+            lanToken: lanToken,
+            transport: transport
+        )
+        async let pushTask: Int = invokeRemoteDispatch(
+            action: "wake_drop",
+            targetDeviceKey: target,
+            title: "File · \(localDisplayName)",
+            body: previewBody,
+            cmdId: dropIdStr,
+            extra: pushExtra
+        )
+        _ = await (broadcastTask, persistTask, pushTask)
+        reportLocalNotice("Sent \(fileName) → \(destinationLabel(for: target)) (\(transport.uppercased()))")
+    }
+
+    public func downloadFileDrop(_ drop: OrbitDropItem) async throws -> URL {
+        downloadingDropIds.insert(drop.id)
+        defer { downloadingDropIds.remove(drop.id) }
+
+        let safeName = (drop.fileName ?? drop.title ?? "OrbitDrop.bin")
+            .replacingOccurrences(of: "/", with: "_")
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("OrbitDrops", isDirectory: true)
+            .appendingPathComponent(drop.id.uuidString.lowercased(), isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let destURL = dir.appendingPathComponent(safeName)
+
+        if FileManager.default.fileExists(atPath: destURL.path) {
+            return destURL
+        }
+
+        if let lanToken = drop.lanToken, !lanToken.isEmpty, lanFastLane.hasPeer(drop.sourceDeviceKey) {
+            let ok = await lanFastLane.downloadFile(
+                lanToken: lanToken,
+                fromDeviceKey: drop.sourceDeviceKey,
+                destinationURL: destURL
+            )
+            if ok && FileManager.default.fileExists(atPath: destURL.path) {
+                return destURL
+            }
+        }
+
+        guard let storagePath = drop.storagePath, !storagePath.isEmpty else {
+            throw NSError(
+                domain: "OrbitConstellation",
+                code: 404,
+                userInfo: [NSLocalizedDescriptionKey: drop.transport == "lan" ? "Sender offline on LAN for direct transfer" : "File unavailable"]
+            )
+        }
+        guard let session = try? await SupabaseService.shared.client.auth.session else {
+            throw NSError(domain: "OrbitConstellation", code: 401, userInfo: [NSLocalizedDescriptionKey: "Auth session missing"])
+        }
+
+        let downloadURL = SupabaseService.shared.supabaseUrl
+            .appendingPathComponent("storage")
+            .appendingPathComponent("v1")
+            .appendingPathComponent("object")
+            .appendingPathComponent("authenticated")
+            .appendingPathComponent("orbit-drops")
+            .appendingPathComponent(storagePath)
+
+        var req = URLRequest(url: downloadURL)
+        req.timeoutInterval = 180
+        req.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
+        req.setValue(SupabaseService.shared.supabaseAnonKey, forHTTPHeaderField: "apikey")
+
+        let (tempDownloadedURL, response) = try await URLSession.shared.download(for: req)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw NSError(domain: "OrbitConstellation", code: 500, userInfo: [NSLocalizedDescriptionKey: "Cloud download failed"])
+        }
+        if FileManager.default.fileExists(atPath: destURL.path) {
+            try? FileManager.default.removeItem(at: destURL)
+        }
+        try FileManager.default.moveItem(at: tempDownloadedURL, to: destURL)
+        return destURL
     }
 
     public func sendScreenDirector(module: String, targetDeviceKey: String) async {
@@ -830,6 +1085,56 @@ public final class OrbitConstellationService: ObservableObject {
         reportLocalNotice("Nudge from \(sourceDeviceName)")
     }
 
+    public func markDropNotified(_ dropId: String) -> Bool {
+        let key = dropId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !key.isEmpty else { return false }
+        if notifiedDropSet.contains(key) { return false }
+        notifiedDropSet.insert(key)
+        notifiedDropOrder.append(key)
+        if notifiedDropOrder.count > maxNotifiedDropHistory {
+            let removed = notifiedDropOrder.removeFirst()
+            notifiedDropSet.remove(removed)
+        }
+        return true
+    }
+
+    public func handleIncomingPushDrop(
+        dropId: String,
+        sourceDeviceKey: String,
+        sourceDeviceName: String,
+        dropTypeRaw: String,
+        title: String?,
+        body: String?,
+        url: String?,
+        fileName: String?,
+        fileSize: Int64?,
+        transport: String?
+    ) {
+        _ = markDropNotified(dropId)
+        guard sourceDeviceKey != localDeviceKey else { return }
+        let dropUUID = UUID(uuidString: dropId) ?? UUID()
+        let dropType = OrbitDropType(rawValue: dropTypeRaw) ?? .quickNote
+        if !(localPlatform == .watchos && dropType == .file) && !incomingDrops.contains(where: { $0.id == dropUUID }) {
+            let item = OrbitDropItem(
+                id: dropUUID,
+                userId: activeUserId ?? "",
+                sourceDeviceKey: sourceDeviceKey,
+                sourceDeviceName: sourceDeviceName,
+                targetDeviceKey: nil,
+                dropType: dropType,
+                title: title,
+                url: url,
+                contentText: dropType == .file ? nil : body,
+                fileName: fileName,
+                fileSize: fileSize,
+                transport: transport
+            )
+            prependUniqueDrop(item)
+            reportLocalNotice("\(sourceDeviceName): \(Self.truncatedLabel(item.displayPreview, limit: 48))")
+        }
+        Task { await refreshFleetAndDrops() }
+    }
+
     public func dismissActiveHandoff() {
         if let candidate = activeHandoffCandidate, let url = candidate.handoff?.url, !url.isEmpty {
             dismissedHandoffKey = "\(candidate.deviceKey)|\(url)"
@@ -876,8 +1181,16 @@ public final class OrbitConstellationService: ObservableObject {
 
     public func consumeDrop(_ drop: OrbitDropItem) async {
         incomingDrops.removeAll { $0.id == drop.id }
+        if let hostedToken = localHostedFileTokensByDropId.removeValue(forKey: drop.id) {
+            lanFastLane.unregisterHostedFile(token: hostedToken)
+        }
         guard let userId = await effectiveUserIdAsync() else { return }
         do {
+            if let storagePath = drop.storagePath, !storagePath.isEmpty {
+                _ = try? await SupabaseService.shared.client.storage
+                    .from("orbit-drops")
+                    .remove(paths: [storagePath])
+            }
             struct UpdatePayload: Encodable {
                 let is_consumed: Bool
             }
@@ -973,11 +1286,17 @@ public final class OrbitConstellationService: ObservableObject {
                 dropType: dropType,
                 title: cmd.payload["title"],
                 url: cmd.payload["url"],
-                contentText: cmd.payload["text"]
+                contentText: cmd.payload["text"],
+                fileName: cmd.payload["file_name"],
+                fileSize: cmd.payload["file_size"].flatMap(Int64.init),
+                mimeType: cmd.payload["mime_type"],
+                storagePath: cmd.payload["storage_path"],
+                lanToken: cmd.payload["lan_token"],
+                transport: cmd.payload["transport"]
             )
             prependUniqueDrop(item)
             NotificationCenter.default.post(name: .orbitConstellationDropReceived, object: item)
-            reportLocalNotice("Drop from \(cmd.sourceDeviceName)")
+            reportLocalNotice("\(cmd.sourceDeviceName): \(Self.truncatedLabel(item.displayPreview, limit: 48))")
             await sendAck(for: cmd, ok: true, message: "Drop received")
 
         case .screenDirector:
@@ -1294,7 +1613,13 @@ public final class OrbitConstellationService: ObservableObject {
         dropType: OrbitDropType,
         title: String?,
         url: String?,
-        contentText: String?
+        contentText: String?,
+        fileName: String? = nil,
+        fileSize: Int64? = nil,
+        mimeType: String? = nil,
+        storagePath: String? = nil,
+        lanToken: String? = nil,
+        transport: String = "cloud"
     ) async {
         guard let userId = await effectiveUserIdAsync() else { return }
         struct InsertDrop: Encodable {
@@ -1307,6 +1632,12 @@ public final class OrbitConstellationService: ObservableObject {
             let title: String?
             let url: String?
             let content_text: String?
+            let file_name: String?
+            let file_size: Int64?
+            let mime_type: String?
+            let storage_path: String?
+            let lan_token: String?
+            let transport: String
         }
 
         let row = InsertDrop(
@@ -1318,7 +1649,13 @@ public final class OrbitConstellationService: ObservableObject {
             drop_type: dropType.rawValue,
             title: title,
             url: url,
-            content_text: contentText
+            content_text: contentText,
+            file_name: fileName,
+            file_size: fileSize,
+            mime_type: mimeType,
+            storage_path: storagePath,
+            lan_token: lanToken,
+            transport: transport
         )
 
         do {
@@ -1425,6 +1762,33 @@ public final class OrbitConstellationService: ObservableObject {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard clean.count > limit else { return clean }
         return String(clean.prefix(limit - 1)) + "…"
+    }
+
+    private static func formatByteCount(_ bytes: Int64) -> String {
+        let bcf = ByteCountFormatter()
+        bcf.allowedUnits = [.useBytes, .useKB, .useMB, .useGB]
+        bcf.countStyle = .file
+        return bcf.string(fromByteCount: bytes)
+    }
+
+    private static func mimeType(forExtension ext: String) -> String {
+        switch ext.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "pdf": return "application/pdf"
+        case "png": return "image/png"
+        case "jpg", "jpeg": return "image/jpeg"
+        case "webp": return "image/webp"
+        case "heic": return "image/heic"
+        case "gif": return "image/gif"
+        case "txt", "md", "log", "csv": return "text/plain"
+        case "json": return "application/json"
+        case "zip": return "application/zip"
+        case "mp4", "m4v": return "video/mp4"
+        case "mov": return "video/quicktime"
+        case "mp3": return "audio/mpeg"
+        case "m4a": return "audio/mp4"
+        case "wav": return "audio/wav"
+        default: return "application/octet-stream"
+        }
     }
 
     @discardableResult

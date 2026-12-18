@@ -413,10 +413,10 @@ public final class OrbitPresenceMonitor {
     }
 
     private func postDropNotificationIfInactive(_ drop: OrbitDropItem) {
-        guard !NSApp.isActive else { return }
+        guard OrbitConstellationService.shared.markDropNotified(drop.id.uuidString.lowercased()) else { return }
         let content = UNMutableNotificationContent()
-        content.title = "\(drop.dropType.displayLabel) · \(drop.sourceDeviceName)"
-        content.body = drop.title ?? drop.contentText ?? drop.url ?? "New Orbit Drop"
+        content.title = drop.notificationTitle
+        content.body = drop.notificationBody
         content.sound = .default
         if let url = drop.url, !url.isEmpty,
            let encoded = url.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {

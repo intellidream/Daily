@@ -207,9 +207,9 @@ public struct ConstellationPopoverView: View {
                 let isUrl = rawClip.lowercased().hasPrefix("http://") || rawClip.lowercased().hasPrefix("https://")
                 Task {
                     await constellation.sendDrop(
-                        text: rawClip,
+                        text: isUrl ? nil : rawClip,
                         url: isUrl ? rawClip : nil,
-                        title: isUrl ? "Clipboard Link" : "Clipboard Text",
+                        title: nil,
                         type: isUrl ? .link : .clipboardText,
                         targetDeviceKey: selectedTargetKey
                     )
@@ -806,21 +806,51 @@ public struct ConstellationPopoverView: View {
                 .font(.system(size: 10, weight: .bold))
                 .foregroundColor(.white.opacity(0.5))
 
-            ForEach(constellation.incomingDrops.prefix(3)) { drop in
-                HStack(spacing: 8) {
+            ForEach(constellation.incomingDrops.prefix(4)) { drop in
+                let isBusy = constellation.downloadingDropIds.contains(drop.id)
+                HStack(alignment: .center, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("\(drop.dropType.displayLabel) · \(drop.sourceDeviceName)")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(ThemeColors.accentCyan)
-                        Text(drop.title ?? drop.contentText ?? drop.url ?? "")
+                        HStack(spacing: 4) {
+                            Text("\(drop.dropType.displayLabel) · \(drop.sourceDeviceName)")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(ThemeColors.accentCyan)
+                            if drop.dropType == .file, let tr = drop.transport {
+                                Text(tr.uppercased())
+                                    .font(.system(size: 8.5, weight: .bold))
+                                    .foregroundColor(tr == "lan" ? .green : .white.opacity(0.75))
+                                    .padding(.horizontal, 4)
+                                    .padding(.vertical, 1)
+                                    .background((tr == "lan" ? Color.green : Color.white).opacity(0.14), in: Capsule())
+                            }
+                        }
+                        Text(drop.displayPreview)
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundColor(.white)
-                            .lineLimit(1)
+                            .lineLimit(3)
+                            .textSelection(.enabled)
                     }
 
-                    Spacer()
+                    Spacer(minLength: 4)
 
-                    if let url = drop.url, !url.isEmpty {
+                    if drop.dropType == .file {
+                        if isBusy {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Button("Save") {
+                                Task { await saveDownloadedFile(drop, openAfter: false) }
+                            }
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .buttonStyle(.plain)
+                            .foregroundColor(ThemeColors.accentCyan)
+
+                            Button("Open") {
+                                Task { await saveDownloadedFile(drop, openAfter: true) }
+                            }
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .buttonStyle(.plain)
+                            .foregroundColor(ThemeColors.accentBlue)
+                        }
+                    } else if let url = drop.url, !url.isEmpty {
                         Button("Open") {
                             PrismStore.shared.requestOpenInPrism(url: url, title: drop.title, openInNewTab: true)
                             onSelectModule?(.prism)
@@ -855,25 +885,88 @@ public struct ConstellationPopoverView: View {
         }
     }
 
-    private var quickDropComposer: some View {
-        HStack(spacing: 6) {
-            TextField("Send quick drop or URL...", text: $quickDropText)
-                .textFieldStyle(.plain)
-                .font(.system(size: 11.5))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Color.white.opacity(0.07), in: Capsule())
-                .onSubmit { sendComposerDrop() }
+    private var isSelectedTargetWatch: Bool {
+        guard let key = selectedTargetKey,
+              let dev = constellation.devices.first(where: { $0.deviceKey == key }) else { return false }
+        return dev.platform == .watchos || dev.platform == .wearos
+    }
 
-            Button {
-                sendComposerDrop()
-            } label: {
-                Image(systemName: "arrow.up.circle.fill")
-                    .font(.system(size: 18))
-                    .foregroundColor(quickDropText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .white.opacity(0.3) : ThemeColors.accentCyan)
+    private var quickDropComposer: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let pct = constellation.uploadingFileProgress {
+                HStack(spacing: 6) {
+                    ProgressView(value: pct).tint(ThemeColors.accentCyan)
+                    Text("Sending file...")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundColor(.white.opacity(0.7))
+                }
             }
-            .buttonStyle(.plain)
-            .disabled(quickDropText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            HStack(spacing: 6) {
+                Button {
+                    pickAndSendFile()
+                } label: {
+                    Image(systemName: "paperclip.circle.fill")
+                        .font(.system(size: 18))
+                        .foregroundColor(isSelectedTargetWatch ? .white.opacity(0.25) : ThemeColors.accentCyan)
+                }
+                .buttonStyle(.plain)
+                .disabled(isSelectedTargetWatch || constellation.uploadingFileProgress != nil)
+                .help(isSelectedTargetWatch ? "Watches accept text/URL drops only" : "Send file (LAN 0-egress up to 250 MB / Cloud 25 MB)")
+
+                TextField("Send quick drop or URL...", text: $quickDropText)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 11.5))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.white.opacity(0.07), in: Capsule())
+                    .onSubmit { sendComposerDrop() }
+
+                Button {
+                    sendComposerDrop()
+                } label: {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.system(size: 18))
+                        .foregroundColor(quickDropText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .white.opacity(0.3) : ThemeColors.accentCyan)
+                }
+                .buttonStyle(.plain)
+                .disabled(quickDropText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+    }
+
+    private func pickAndSendFile() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Send via Orbit"
+        if panel.runModal() == .OK, let url = panel.url {
+            Task {
+                await constellation.sendFileDrop(fileURL: url, targetDeviceKey: selectedTargetKey)
+            }
+        }
+    }
+
+    private func saveDownloadedFile(_ drop: OrbitDropItem, openAfter: Bool) async {
+        do {
+            let localTemp = try await constellation.downloadFileDrop(drop)
+            if openAfter {
+                NSWorkspace.shared.open(localTemp)
+                await constellation.consumeDrop(drop)
+            } else {
+                let save = NSSavePanel()
+                save.nameFieldStringValue = drop.fileName ?? localTemp.lastPathComponent
+                if save.runModal() == .OK, let dest = save.url {
+                    if FileManager.default.fileExists(atPath: dest.path) {
+                        try? FileManager.default.removeItem(at: dest)
+                    }
+                    try FileManager.default.copyItem(at: localTemp, to: dest)
+                    constellation.reportLocalNotice("Saved \(dest.lastPathComponent)")
+                    await constellation.consumeDrop(drop)
+                }
+            }
+        } catch {
+            constellation.reportLocalNotice(error.localizedDescription, isError: true)
         }
     }
 
@@ -884,9 +977,9 @@ public struct ConstellationPopoverView: View {
         let isUrl = trimmed.lowercased().hasPrefix("http://") || trimmed.lowercased().hasPrefix("https://")
         Task {
             await constellation.sendDrop(
-                text: trimmed,
+                text: isUrl ? nil : trimmed,
                 url: isUrl ? trimmed : nil,
-                title: isUrl ? "Shared Link" : "Quick Drop",
+                title: nil,
                 type: isUrl ? .link : .quickNote,
                 targetDeviceKey: selectedTargetKey
             )

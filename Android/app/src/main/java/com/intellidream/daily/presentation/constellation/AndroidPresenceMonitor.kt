@@ -85,6 +85,9 @@ class AndroidPresenceMonitor(
         constellationService.onHapticNudgeCommand = { _, _ ->
             OrbitSystemRemoteController.handleHapticNudge(context)
         }
+        constellationService.onDropNotification = { drop ->
+            OrbitFindRinger.postGuardianAlert(context, drop.notificationTitle, drop.notificationBody)
+        }
 
         scope.launch {
             constellationService.activeBreathingSession.collect { session ->

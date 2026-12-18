@@ -30,8 +30,10 @@ public sealed class OrbitLanFastLaneService : IDisposable
         "AND System.Devices.Dnssd.Domain:=\"local\"";
 
     private sealed record LanPeer(string Host, int Port);
+    private sealed record HostedFileEntry(string FilePath, string FileName, long FileSize, DateTime ExpiresUtc);
 
     private readonly ConcurrentDictionary<string, LanPeer> _peers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, HostedFileEntry> _hostedFiles = new(StringComparer.OrdinalIgnoreCase);
     private StreamSocketListener? _listener;
     private DnssdServiceInstance? _dnssdInstance;
     private DeviceWatcher? _watcher;
@@ -92,6 +94,7 @@ public sealed class OrbitLanFastLaneService : IDisposable
     {
         _isEnabled = false;
         _peers.Clear();
+        _hostedFiles.Clear();
 
         try
         {
@@ -121,6 +124,86 @@ public sealed class OrbitLanFastLaneService : IDisposable
         catch { }
         _listener = null;
         PeersChanged?.Invoke();
+    }
+
+    public bool HasPeer(string deviceKey) => _isEnabled && _peers.ContainsKey(deviceKey);
+
+    public void RegisterHostedFile(string token, string filePath, string fileName, long fileSize)
+    {
+        var now = DateTime.UtcNow;
+        foreach (var kv in _hostedFiles)
+        {
+            if (kv.Value.ExpiresUtc <= now) _hostedFiles.TryRemove(kv.Key, out _);
+        }
+        _hostedFiles[token] = new HostedFileEntry(filePath, fileName, fileSize, now.AddMinutes(15));
+    }
+
+    public void UnregisterHostedFile(string token)
+    {
+        _hostedFiles.TryRemove(token, out _);
+    }
+
+    public async Task<bool> DownloadFileAsync(string lanToken, string sourceDeviceKey, string destPath, CancellationToken ct = default)
+    {
+        if (!_isEnabled || string.IsNullOrEmpty(_authToken)) return false;
+        if (!_peers.TryGetValue(sourceDeviceKey, out var peer)) return false;
+
+        try
+        {
+            var envelope = new JObject
+            {
+                ["auth"] = _authToken,
+                ["event"] = "file_fetch",
+                ["payload"] = new JObject { ["lan_token"] = lanToken }
+            };
+            byte[] reqBytes = Encoding.UTF8.GetBytes(envelope.ToString(Newtonsoft.Json.Formatting.None) + "\n");
+
+            using var client = new TcpClient();
+            using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            connectCts.CancelAfter(2000);
+            await client.ConnectAsync(peer.Host, peer.Port, connectCts.Token).ConfigureAwait(false);
+            client.ReceiveTimeout = 30_000;
+
+            using var net = client.GetStream();
+            await net.WriteAsync(reqBytes, ct).ConfigureAwait(false);
+            await net.FlushAsync(ct).ConfigureAwait(false);
+
+            var headerBytes = new List<byte>(256);
+            byte[] one = new byte[1];
+            while (true)
+            {
+                int r = await net.ReadAsync(one, ct).ConfigureAwait(false);
+                if (r <= 0) return false;
+                if (one[0] == (byte)'\n') break;
+                headerBytes.Add(one[0]);
+                if (headerBytes.Count > 16_384) return false;
+            }
+
+            var hdr = JObject.Parse(Encoding.UTF8.GetString(headerBytes.ToArray()));
+            if (hdr["ok"]?.Value<bool>() != true) return false;
+            long expected = hdr["file_size"]?.Value<long>() ?? -1;
+            if (expected < 0) return false;
+
+            string? dir = Path.GetDirectoryName(destPath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+            long written = 0;
+            byte[] buf = new byte[65_536];
+            await using var fs = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None, 65_536, useAsync: true);
+            while (true)
+            {
+                int r = await net.ReadAsync(buf, ct).ConfigureAwait(false);
+                if (r <= 0) break;
+                await fs.WriteAsync(buf.AsMemory(0, r), ct).ConfigureAwait(false);
+                written += r;
+            }
+            await fs.FlushAsync(ct).ConfigureAwait(false);
+            return written >= expected;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public async Task<bool> SendAsync(string eventName, JObject payload, string targetDeviceKey)
@@ -227,15 +310,56 @@ public sealed class OrbitLanFastLaneService : IDisposable
         {
             using var socket = args.Socket;
             using var input = socket.InputStream.AsStreamForRead();
-            using var reader = new StreamReader(input, Encoding.UTF8);
-            string? line = await reader.ReadLineAsync().ConfigureAwait(false);
-            if (string.IsNullOrWhiteSpace(line)) return;
+            var lineBytes = new List<byte>(1024);
+            byte[] one = new byte[1];
+            while (true)
+            {
+                int r = await input.ReadAsync(one).ConfigureAwait(false);
+                if (r <= 0 || one[0] == (byte)'\n') break;
+                lineBytes.Add(one[0]);
+                if (lineBytes.Count > 65_536) return;
+            }
+            if (lineBytes.Count == 0) return;
+            string line = Encoding.UTF8.GetString(lineBytes.ToArray());
 
             var obj = JObject.Parse(line);
             string? auth = obj["auth"]?.ToString();
             if (!string.Equals(auth, _authToken, StringComparison.Ordinal)) return;
             string? eventName = obj["event"]?.ToString();
             if (string.IsNullOrWhiteSpace(eventName) || obj["payload"] is not JObject payload) return;
+
+            if (string.Equals(eventName, "file_fetch", StringComparison.Ordinal))
+            {
+                using var outStream = socket.OutputStream.AsStreamForWrite();
+                string token = payload["lan_token"]?.ToString() ?? string.Empty;
+                if (!_hostedFiles.TryGetValue(token, out var entry) || entry.ExpiresUtc <= DateTime.UtcNow || !File.Exists(entry.FilePath))
+                {
+                    byte[] err = Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":\"not_found\"}\n");
+                    await outStream.WriteAsync(err).ConfigureAwait(false);
+                    await outStream.FlushAsync().ConfigureAwait(false);
+                    return;
+                }
+
+                var hdr = new JObject
+                {
+                    ["ok"] = true,
+                    ["file_size"] = entry.FileSize,
+                    ["file_name"] = entry.FileName
+                };
+                byte[] hdrBytes = Encoding.UTF8.GetBytes(hdr.ToString(Newtonsoft.Json.Formatting.None) + "\n");
+                await outStream.WriteAsync(hdrBytes).ConfigureAwait(false);
+
+                byte[] buf = new byte[65_536];
+                await using var fs = new FileStream(entry.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read, 65_536, useAsync: true);
+                while (true)
+                {
+                    int read = await fs.ReadAsync(buf).ConfigureAwait(false);
+                    if (read <= 0) break;
+                    await outStream.WriteAsync(buf.AsMemory(0, read)).ConfigureAwait(false);
+                }
+                await outStream.FlushAsync().ConfigureAwait(false);
+                return;
+            }
 
             IncomingMessageReceived?.Invoke(eventName, payload);
         }

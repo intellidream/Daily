@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -84,6 +85,10 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
     private List<OrbitDeviceRecord> _dbRecords = new();
     private readonly Queue<string> _processedCmdOrder = new();
     private readonly HashSet<string> _processedCmdSet = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Queue<string> _notifiedDropOrder = new();
+    private readonly HashSet<string> _notifiedDropSet = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _hostedFileTokensByDropId = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _downloadingDropIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<OrbitDropItem> _incomingDrops = new();
 
     private readonly OrbitDeviceCapabilities _localCapabilities = new()
@@ -127,10 +132,12 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
     public string? ActiveBreathingPhase { get; private set; }
     public bool LanFastLaneEnabled { get; private set; }
     public int LanPeerCount => _lanFastLane.PeerCount;
+    public bool IsUploadingFile { get; private set; }
 
     public event Action? StateChanged;
     public event Action<string>? ScreenDirectorRequested;
     public event Action<string, string?>? PrismBeamRequested;
+    public event Action<OrbitDropItem>? DropReceived;
 
     public OrbitConstellationService(
         Supabase.Client supabaseClient,
@@ -384,6 +391,12 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                     Title = r.Title,
                     Url = r.Url,
                     ContentText = r.ContentText,
+                    FileName = r.FileName,
+                    FileSize = r.FileSize,
+                    MimeType = r.MimeType,
+                    StoragePath = r.StoragePath,
+                    LanToken = r.LanToken,
+                    Transport = r.Transport,
                     CreatedAt = r.CreatedAt
                 });
             }
@@ -451,6 +464,17 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         NotifyStateChanged();
     }
 
+    public void ReportLocalNotice(string message)
+    {
+        LastAckToast = message;
+        NotifyStateChanged();
+    }
+
+    public bool IsDropDownloading(string dropId)
+    {
+        lock (_downloadingDropIds) { return _downloadingDropIds.Contains(dropId); }
+    }
+
     public async Task SendDropAsync(
         string? text,
         string? url = null,
@@ -459,10 +483,24 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         string? targetDeviceKey = null)
     {
         string target = string.IsNullOrWhiteSpace(targetDeviceKey) ? "all" : targetDeviceKey;
-        var payload = new Dictionary<string, string> { ["drop_type"] = dropType };
+        string dropId = Guid.NewGuid().ToString("D").ToLowerInvariant();
+        var generic = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Quick Drop", "Shared Link", "Watch Link", "Watch Drop",
+            "Clipboard Drop", "Clipboard", "Clipboard Link", "Clipboard Text"
+        };
+        string? normalizedTitle = !string.IsNullOrWhiteSpace(title) && !generic.Contains(title.Trim())
+            ? title.Trim()
+            : null;
+
+        var payload = new Dictionary<string, string>
+        {
+            ["drop_type"] = dropType,
+            ["drop_id"] = dropId
+        };
         if (!string.IsNullOrWhiteSpace(text)) payload["text"] = text;
         if (!string.IsNullOrWhiteSpace(url)) payload["url"] = url;
-        if (!string.IsNullOrWhiteSpace(title)) payload["title"] = title;
+        if (normalizedTitle != null) payload["title"] = normalizedTitle;
 
         var cmd = new OrbitRemoteCommand
         {
@@ -473,11 +511,253 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
             Payload = payload,
             TtlMs = 30_000
         };
-        await SendBroadcastAsync("cmd", cmd).ConfigureAwait(false);
-        await InsertDurableDropAsync(targetDeviceKey, dropType, title, url, text).ConfigureAwait(false);
-        LastAckToast = $"Drop sent to {(target == "all" ? "Constellation" : TargetName(target))}";
+        var previewItem = new OrbitDropItem
+        {
+            Id = dropId,
+            SourceDeviceKey = LocalDeviceKey,
+            SourceDeviceName = LocalDisplayName,
+            DropType = dropType,
+            Title = normalizedTitle,
+            Url = url,
+            ContentText = text
+        };
+        var pushExtra = new Dictionary<string, string>
+        {
+            ["drop_id"] = dropId,
+            ["drop_type"] = dropType
+        };
+        if (!string.IsNullOrWhiteSpace(text)) pushExtra["text"] = text.Length > 400 ? text[..400] : text;
+        if (!string.IsNullOrWhiteSpace(url)) pushExtra["url"] = url;
+        if (normalizedTitle != null) pushExtra["title"] = normalizedTitle;
+
+        var b = SendBroadcastAsync("cmd", cmd);
+        var d = InsertDurableDropAsync(dropId, targetDeviceKey, dropType, normalizedTitle, url, text);
+        var p = InvokeRemoteDispatchAsync("wake_drop", target, previewItem.NotificationTitle, previewItem.NotificationBody, dropId, pushExtra);
+        await Task.WhenAll(b, d, p).ConfigureAwait(false);
+        LastAckToast = $"Drop sent → {(target == "all" ? "Fleet" : TargetName(target))}";
         NotifyStateChanged();
     }
+
+    public async Task SendFileDropAsync(string filePath, string? targetDeviceKey = null)
+    {
+        const long MaxLanBytes = 250L * 1024L * 1024L;
+        const long MaxCloudBytes = 25L * 1024L * 1024L;
+
+        if (!string.IsNullOrWhiteSpace(targetDeviceKey))
+        {
+            var dev = Devices.FirstOrDefault(d => string.Equals(d.DeviceKey, targetDeviceKey, StringComparison.OrdinalIgnoreCase));
+            if (dev?.Platform is OrbitDevicePlatform.Watchos or OrbitDevicePlatform.Wearos)
+            {
+                ReportLocalNotice("Watches only support Quick Note & URL drops");
+                return;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        {
+            ReportLocalNotice("Selected file does not exist");
+            return;
+        }
+        var fi = new FileInfo(filePath);
+        long fileSize = fi.Length;
+        if (fileSize <= 0)
+        {
+            ReportLocalNotice("Cannot send empty file");
+            return;
+        }
+
+        string fileName = fi.Name;
+        string mimeType = MimeTypeForExtension(fi.Extension);
+        string target = string.IsNullOrWhiteSpace(targetDeviceKey) ? "all" : targetDeviceKey;
+        bool useLan = !string.IsNullOrWhiteSpace(targetDeviceKey) && _lanFastLane.HasPeer(target);
+
+        if (useLan && fileSize > MaxLanBytes)
+        {
+            ReportLocalNotice("File exceeds 250 MB LAN limit");
+            return;
+        }
+        if (!useLan && fileSize > MaxCloudBytes)
+        {
+            ReportLocalNotice("File exceeds 25 MB Cloud limit (enable LAN for up to 250 MB)");
+            return;
+        }
+
+        string dropId = Guid.NewGuid().ToString("D").ToLowerInvariant();
+        string transport = "cloud";
+        string? storagePath = null;
+        string? lanToken = null;
+
+        if (useLan)
+        {
+            transport = "lan";
+            lanToken = Guid.NewGuid().ToString("N").ToLowerInvariant();
+            _hostedFileTokensByDropId[dropId] = lanToken;
+            _lanFastLane.RegisterHostedFile(lanToken, filePath, fileName, fileSize);
+        }
+        else
+        {
+            string? uid = _activeUserId ?? _supabaseClient.Auth.CurrentUser?.Id?.ToLowerInvariant();
+            string? token = _supabaseClient.Auth.CurrentSession?.AccessToken;
+            if (string.IsNullOrWhiteSpace(uid) || string.IsNullOrWhiteSpace(token))
+            {
+                ReportLocalNotice("Sign in required for Cloud File Drop");
+                return;
+            }
+            string safeName = fileName.Replace("/", "_").Replace(" ", "_");
+            string remotePath = $"{uid}/{dropId}/{safeName}";
+            string uploadUrl = $"{Secrets.SupabaseUrl.TrimEnd('/')}/storage/v1/object/orbit-drops/{remotePath}";
+            IsUploadingFile = true;
+            NotifyStateChanged();
+            try
+            {
+                await using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 65_536, useAsync: true);
+                using var content = new StreamContent(fs, 65_536);
+                content.Headers.ContentType = new MediaTypeHeaderValue(mimeType);
+                using var req = new HttpRequestMessage(HttpMethod.Post, uploadUrl);
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                req.Headers.Add("apikey", Secrets.SupabaseKey);
+                req.Headers.Add("x-upsert", "true");
+                req.Content = content;
+                using var resp = await _httpClient.SendAsync(req).ConfigureAwait(false);
+                if (!resp.IsSuccessStatusCode)
+                {
+                    ReportLocalNotice("File upload failed (check 25 MB limit / bucket)");
+                    return;
+                }
+                storagePath = remotePath;
+            }
+            catch (Exception ex)
+            {
+                ReportLocalNotice($"Upload failed: {ex.Message}");
+                return;
+            }
+            finally
+            {
+                IsUploadingFile = false;
+                NotifyStateChanged();
+            }
+        }
+
+        var payload = new Dictionary<string, string>
+        {
+            ["drop_type"] = "file",
+            ["drop_id"] = dropId,
+            ["file_name"] = fileName,
+            ["file_size"] = fileSize.ToString(),
+            ["mime_type"] = mimeType,
+            ["transport"] = transport
+        };
+        if (storagePath != null) payload["storage_path"] = storagePath;
+        if (lanToken != null) payload["lan_token"] = lanToken;
+
+        var cmd = new OrbitRemoteCommand
+        {
+            SourceDeviceKey = LocalDeviceKey,
+            SourceDeviceName = LocalDisplayName,
+            TargetDeviceKey = target,
+            Action = "orbit_drop",
+            Payload = payload,
+            TtlMs = 45_000
+        };
+        var previewItem = new OrbitDropItem
+        {
+            Id = dropId,
+            SourceDeviceKey = LocalDeviceKey,
+            SourceDeviceName = LocalDisplayName,
+            DropType = "file",
+            FileName = fileName,
+            FileSize = fileSize,
+            MimeType = mimeType,
+            StoragePath = storagePath,
+            LanToken = lanToken,
+            Transport = transport
+        };
+        var pushExtra = new Dictionary<string, string>
+        {
+            ["drop_id"] = dropId,
+            ["drop_type"] = "file",
+            ["file_name"] = fileName,
+            ["file_size"] = fileSize.ToString(),
+            ["transport"] = transport,
+            ["exclude_watches"] = "true"
+        };
+
+        await Task.WhenAll(
+            SendBroadcastAsync("cmd", cmd),
+            InsertDurableDropAsync(dropId, targetDeviceKey, "file", fileName, null, null, fileName, fileSize, mimeType, storagePath, lanToken, transport),
+            InvokeRemoteDispatchAsync("wake_drop", target, previewItem.NotificationTitle, previewItem.NotificationBody, dropId, pushExtra)
+        ).ConfigureAwait(false);
+        ReportLocalNotice($"Sent {fileName} → {(target == "all" ? "Fleet" : TargetName(target))} ({transport.ToUpperInvariant()})");
+    }
+
+    public async Task<string?> DownloadFileDropAsync(OrbitDropItem drop)
+    {
+        lock (_downloadingDropIds) { _downloadingDropIds.Add(drop.Id); }
+        NotifyStateChanged();
+        try
+        {
+            string safeName = string.Join("_", (drop.FileName ?? drop.Title ?? "OrbitDrop.bin").Split(Path.GetInvalidFileNameChars()));
+            string downloadsDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                "Downloads",
+                "Orbit");
+            Directory.CreateDirectory(downloadsDir);
+            string destPath = Path.Combine(downloadsDir, safeName);
+            if (File.Exists(destPath))
+            {
+                string stem = Path.GetFileNameWithoutExtension(safeName);
+                string ext = Path.GetExtension(safeName);
+                destPath = Path.Combine(downloadsDir, $"{stem}_{drop.Id[..Math.Min(6, drop.Id.Length)]}{ext}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(drop.LanToken) && _lanFastLane.HasPeer(drop.SourceDeviceKey))
+            {
+                bool lanOk = await _lanFastLane.DownloadFileAsync(drop.LanToken, drop.SourceDeviceKey, destPath).ConfigureAwait(false);
+                if (lanOk && File.Exists(destPath)) return destPath;
+            }
+
+            if (string.IsNullOrWhiteSpace(drop.StoragePath)) return null;
+            string? token = _supabaseClient.Auth.CurrentSession?.AccessToken;
+            if (string.IsNullOrWhiteSpace(token)) return null;
+
+            string url = $"{Secrets.SupabaseUrl.TrimEnd('/')}/storage/v1/object/authenticated/orbit-drops/{drop.StoragePath.TrimStart('/')}";
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            req.Headers.Add("apikey", Secrets.SupabaseKey);
+
+            using var resp = await _httpClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) return null;
+
+            await using var src = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false);
+            await using var fs = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None, 65_536, useAsync: true);
+            await src.CopyToAsync(fs, 65_536).ConfigureAwait(false);
+            await fs.FlushAsync().ConfigureAwait(false);
+            return destPath;
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            lock (_downloadingDropIds) { _downloadingDropIds.Remove(drop.Id); }
+            NotifyStateChanged();
+        }
+    }
+
+    private static string MimeTypeForExtension(string ext) => ext.Trim().ToLowerInvariant() switch
+    {
+        ".pdf" => "application/pdf",
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".webp" => "image/webp",
+        ".txt" or ".md" or ".log" or ".csv" => "text/plain",
+        ".json" => "application/json",
+        ".zip" => "application/zip",
+        ".mp4" or ".m4v" => "video/mp4",
+        ".mp3" => "audio/mpeg",
+        _ => "application/octet-stream"
+    };
 
     public async Task SendScreenDirectorAsync(string module, string targetDeviceKey)
     {
@@ -906,12 +1186,29 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
     public async Task ConsumeDropAsync(OrbitDropItem drop)
     {
         _incomingDrops.RemoveAll(d => d.Id == drop.Id);
+        if (_hostedFileTokensByDropId.Remove(drop.Id, out var hostedTok))
+        {
+            _lanFastLane.UnregisterHostedFile(hostedTok);
+        }
         NotifyStateChanged();
 
         string? uid = _activeUserId;
         if (string.IsNullOrWhiteSpace(uid)) return;
         try
         {
+            if (!string.IsNullOrWhiteSpace(drop.StoragePath))
+            {
+                string? token = _supabaseClient.Auth.CurrentSession?.AccessToken;
+                if (!string.IsNullOrWhiteSpace(token))
+                {
+                    using var req = new HttpRequestMessage(
+                        HttpMethod.Delete,
+                        $"{Secrets.SupabaseUrl.TrimEnd('/')}/storage/v1/object/orbit-drops/{drop.StoragePath.TrimStart('/')}");
+                    req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                    req.Headers.Add("apikey", Secrets.SupabaseKey);
+                    using var _ = await _httpClient.SendAsync(req).ConfigureAwait(false);
+                }
+            }
             await _supabaseClient.From<OrbitDropRecord>()
                 .Where(x => x.Id == drop.Id && x.UserId == uid)
                 .Set(x => x.IsConsumed, true)
@@ -1129,21 +1426,41 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                 case "orbit_drop":
                 {
                     cmd.Payload.TryGetValue("drop_type", out var dType);
+                    cmd.Payload.TryGetValue("drop_id", out var dId);
                     cmd.Payload.TryGetValue("title", out var title);
                     cmd.Payload.TryGetValue("url", out var url);
                     cmd.Payload.TryGetValue("text", out var text);
-                    PrependUniqueDrop(new OrbitDropItem
+                    cmd.Payload.TryGetValue("file_name", out var fName);
+                    cmd.Payload.TryGetValue("file_size", out var fSizeStr);
+                    cmd.Payload.TryGetValue("mime_type", out var fMime);
+                    cmd.Payload.TryGetValue("storage_path", out var sPath);
+                    cmd.Payload.TryGetValue("lan_token", out var lTok);
+                    cmd.Payload.TryGetValue("transport", out var trans);
+                    long? fSize = long.TryParse(fSizeStr, out var parsedSize) ? parsedSize : null;
+                    var item = new OrbitDropItem
                     {
+                        Id = !string.IsNullOrWhiteSpace(dId) ? dId : Guid.NewGuid().ToString("D").ToLowerInvariant(),
                         SourceDeviceKey = cmd.SourceDeviceKey,
                         SourceDeviceName = cmd.SourceDeviceName,
                         TargetDeviceKey = cmd.TargetDeviceKey == "all" ? null : cmd.TargetDeviceKey,
                         DropType = string.IsNullOrWhiteSpace(dType) ? "clipboard_text" : dType,
                         Title = title,
                         Url = url,
-                        ContentText = text
-                    });
-                    LastAckToast = $"Drop from {cmd.SourceDeviceName}";
+                        ContentText = text,
+                        FileName = fName,
+                        FileSize = fSize,
+                        MimeType = fMime,
+                        StoragePath = sPath,
+                        LanToken = lTok,
+                        Transport = trans
+                    };
+                    PrependUniqueDrop(item);
+                    LastAckToast = $"{cmd.SourceDeviceName}: {item.NotificationBody}";
                     NotifyStateChanged();
+                    if (MarkDropNotified(item.Id))
+                    {
+                        try { DropReceived?.Invoke(item); } catch { }
+                    }
                     await SendAckAsync(cmd, true, "Drop received").ConfigureAwait(false);
                     break;
                 }
@@ -1389,7 +1706,34 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         catch { }
     }
 
-    private async Task InsertDurableDropAsync(string? targetDeviceKey, string dropType, string? title, string? url, string? contentText)
+    private bool MarkDropNotified(string dropId)
+    {
+        if (string.IsNullOrWhiteSpace(dropId)) return false;
+        lock (_notifiedDropSet)
+        {
+            if (!_notifiedDropSet.Add(dropId)) return false;
+            _notifiedDropOrder.Enqueue(dropId);
+            while (_notifiedDropOrder.Count > 200)
+            {
+                _notifiedDropSet.Remove(_notifiedDropOrder.Dequeue());
+            }
+            return true;
+        }
+    }
+
+    private async Task InsertDurableDropAsync(
+        string id,
+        string? targetDeviceKey,
+        string dropType,
+        string? title,
+        string? url,
+        string? contentText,
+        string? fileName = null,
+        long? fileSize = null,
+        string? mimeType = null,
+        string? storagePath = null,
+        string? lanToken = null,
+        string transport = "cloud")
     {
         string? uid = _activeUserId;
         if (string.IsNullOrWhiteSpace(uid)) return;
@@ -1397,6 +1741,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         {
             var row = new OrbitDropRecord
             {
+                Id = id,
                 UserId = uid,
                 SourceDeviceKey = LocalDeviceKey,
                 SourceDeviceName = LocalDisplayName,
@@ -1405,6 +1750,12 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                 Title = title,
                 Url = url,
                 ContentText = contentText,
+                FileName = fileName,
+                FileSize = fileSize,
+                MimeType = mimeType,
+                StoragePath = storagePath,
+                LanToken = lanToken,
+                Transport = transport,
                 IsConsumed = false,
                 CreatedAt = DateTime.UtcNow,
                 ExpiresAt = DateTime.UtcNow.AddHours(24)

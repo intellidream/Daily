@@ -115,7 +115,8 @@ enum class OrbitDropType(val wireValue: String, val displayLabel: String) {
     @SerialName("prism_beam") PRISM_BEAM("prism_beam", "Prism Beam"),
     @SerialName("clipboard_text") CLIPBOARD_TEXT("clipboard_text", "Clipboard Drop"),
     @SerialName("link") LINK("link", "Link Drop"),
-    @SerialName("quick_note") QUICK_NOTE("quick_note", "Quick Note")
+    @SerialName("quick_note") QUICK_NOTE("quick_note", "Quick Note"),
+    @SerialName("file") FILE("file", "File Drop")
 }
 
 @Serializable
@@ -129,10 +130,70 @@ data class OrbitDropItem(
     val title: String? = null,
     val url: String? = null,
     @SerialName("content_text") val contentText: String? = null,
+    @SerialName("file_name") val fileName: String? = null,
+    @SerialName("file_size") val fileSize: Long? = null,
+    @SerialName("mime_type") val mimeType: String? = null,
+    @SerialName("storage_path") val storagePath: String? = null,
+    @SerialName("lan_token") val lanToken: String? = null,
+    val transport: String? = null,
     @SerialName("is_consumed") val isConsumed: Boolean = false,
     @SerialName("created_at") val createdAt: String = "",
     @SerialName("expires_at") val expiresAt: String = ""
-)
+) {
+    val formattedFileSize: String
+        get() {
+            val bytes = fileSize ?: return "0 B"
+            return when {
+                bytes >= 1024L * 1024L * 1024L -> String.format("%.1f GB", bytes / (1024.0 * 1024.0 * 1024.0))
+                bytes >= 1024L * 1024L -> String.format("%.1f MB", bytes / (1024.0 * 1024.0))
+                bytes >= 1024L -> "${bytes / 1024L} KB"
+                else -> "$bytes B"
+            }
+        }
+
+    val displayPreview: String
+        get() {
+            val generic = setOf("Quick Drop", "Shared Link", "Watch Link", "Watch Drop", "Clipboard Drop", "Clipboard", "Clipboard Link", "Clipboard Text")
+            return when (dropType) {
+                OrbitDropType.FILE -> {
+                    val name = fileName?.trim()?.takeIf { it.isNotEmpty() } ?: title?.trim()?.takeIf { it.isNotEmpty() } ?: "File"
+                    val sizePart = if ((fileSize ?: 0L) > 0L) " · $formattedFileSize" else ""
+                    val viaPart = when (transport) {
+                        "lan" -> " · LAN"
+                        "cloud" -> " · Cloud"
+                        else -> ""
+                    }
+                    "$name$sizePart$viaPart"
+                }
+                OrbitDropType.QUICK_NOTE, OrbitDropType.CLIPBOARD_TEXT -> {
+                    contentText?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: url?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: title?.trim().orEmpty()
+                }
+                OrbitDropType.LINK, OrbitDropType.PRISM_BEAM -> {
+                    val t = title?.trim()
+                    val u = url?.trim()
+                    if (!t.isNullOrEmpty() && !generic.contains(t) && !u.isNullOrEmpty() && t != u) {
+                        "$t · $u"
+                    } else {
+                        u?.takeIf { it.isNotEmpty() }
+                            ?: contentText?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: t.orEmpty()
+                    }
+                }
+            }
+        }
+
+    val notificationTitle: String
+        get() = "${if (dropType == OrbitDropType.FILE) "File" else dropType.displayLabel} · $sourceDeviceName"
+
+    val notificationBody: String
+        get() {
+            val body = displayPreview.trim()
+            if (body.isEmpty()) return "New item from $sourceDeviceName"
+            return if (body.length > 240) body.take(239) + "…" else body
+        }
+}
 
 data class OrbitConstellationDevice(
     val deviceKey: String,

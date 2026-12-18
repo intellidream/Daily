@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import AVFoundation
+import UniformTypeIdentifiers
 import DailyCore
 
 public struct ConstellationSheetView: View {
@@ -14,6 +15,8 @@ public struct ConstellationSheetView: View {
     @State private var aiPromptText: String = ""
     @State private var shortcutInput: String = ""
     @State private var showLocalCamera: Bool = false
+    @State private var showFileImporter: Bool = false
+    @State private var shareFileURL: URL? = nil
     @State private var beamableTab: (url: String, title: String)? = nil
     @State private var recentActionBadge: String? = nil
 
@@ -134,16 +137,51 @@ public struct ConstellationSheetView: View {
                     showLocalCamera = false
                 }
             }
+            .fileImporter(
+                isPresented: $showFileImporter,
+                allowedContentTypes: [.item],
+                allowsMultipleSelection: false
+            ) { result in
+                if case .success(let urls) = result, let picked = urls.first {
+                    Task {
+                        await constellation.sendFileDrop(fileURL: picked, targetDeviceKey: selectedTargetKey)
+                    }
+                }
+            }
+            .sheet(isPresented: Binding(
+                get: { shareFileURL != nil },
+                set: { if !$0 { shareFileURL = nil } }
+            )) {
+                if let url = shareFileURL {
+                    OrbitShareActivitySheet(activityItems: [url])
+                }
+            }
             .navigationTitle("Orbit Constellation")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        triggerHaptic()
-                        Task { await constellation.refreshFleetAndDrops() }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .foregroundColor(ThemeColors.accentCyan)
+                    HStack(spacing: 10) {
+                        Button {
+                            triggerHaptic()
+                            Task { await constellation.refreshFleetAndDrops() }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                                .foregroundColor(ThemeColors.accentCyan)
+                        }
+                        Button {
+                            triggerHaptic()
+                            let next = !constellation.lanFastLaneEnabled
+                            Task { await constellation.setLanFastLaneEnabled(next) }
+                        } label: {
+                            let lanOn = constellation.lanFastLaneEnabled
+                            HStack(spacing: 4) {
+                                Image(systemName: lanOn ? "bolt.horizontal.fill" : "bolt.horizontal")
+                                    .font(.system(size: 11, weight: .bold))
+                                Text(lanOn ? "LAN \(constellation.lanPeerCount)" : "LAN")
+                                    .font(.system(size: 11, weight: .bold))
+                            }
+                            .foregroundColor(lanOn ? .green : .white.opacity(0.65))
+                        }
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -248,9 +286,9 @@ public struct ConstellationSheetView: View {
                     let isUrl = clip.lowercased().hasPrefix("http://") || clip.lowercased().hasPrefix("https://")
                     Task {
                         await constellation.sendDrop(
-                            text: clip,
+                            text: isUrl ? nil : clip,
                             url: isUrl ? clip : nil,
-                            title: isUrl ? "Clipboard Link" : "Clipboard Text",
+                            title: nil,
                             type: isUrl ? .link : .clipboardText,
                             targetDeviceKey: selectedTargetKey
                         )
@@ -826,18 +864,48 @@ public struct ConstellationSheetView: View {
                     .foregroundColor(.white.opacity(0.5))
             } else {
                 ForEach(constellation.incomingDrops.prefix(5)) { drop in
+                    let isBusy = constellation.downloadingDropIds.contains(drop.id)
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("\(drop.dropType.displayLabel) · \(drop.sourceDeviceName)")
-                                .font(.system(size: 10.5, weight: .bold))
-                                .foregroundColor(ThemeColors.accentCyan)
-                            Text(drop.title ?? drop.contentText ?? drop.url ?? "")
+                            HStack(spacing: 5) {
+                                Text("\(drop.dropType.displayLabel) · \(drop.sourceDeviceName)")
+                                    .font(.system(size: 10.5, weight: .bold))
+                                    .foregroundColor(ThemeColors.accentCyan)
+                                if drop.dropType == .file, let tr = drop.transport {
+                                    Text(tr.uppercased())
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundColor(tr == "lan" ? .green : .white.opacity(0.75))
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background((tr == "lan" ? Color.green : Color.white).opacity(0.14), in: Capsule())
+                                }
+                            }
+                            Text(drop.displayPreview)
                                 .font(.system(size: 12.5, weight: .medium))
                                 .foregroundColor(.white)
-                                .lineLimit(2)
+                                .lineLimit(3)
                         }
                         Spacer()
-                        if let url = drop.url, !url.isEmpty {
+                        if drop.dropType == .file {
+                            if isBusy {
+                                ProgressView().tint(ThemeColors.accentCyan)
+                            } else {
+                                Button("Save / Open") {
+                                    triggerHaptic()
+                                    Task {
+                                        do {
+                                            let url = try await constellation.downloadFileDrop(drop)
+                                            shareFileURL = url
+                                            await constellation.consumeDrop(drop)
+                                        } catch {
+                                            constellation.reportLocalNotice(error.localizedDescription, isError: true)
+                                        }
+                                    }
+                                }
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(ThemeColors.accentBlue)
+                            }
+                        } else if let url = drop.url, !url.isEmpty {
                             Button("Open") {
                                 triggerHaptic()
                                 PrismStore.shared.requestOpenInPrism(url: url, title: drop.title, openInNewTab: true)
@@ -870,36 +938,61 @@ public struct ConstellationSheetView: View {
         }
     }
 
-    private var quickDropComposer: some View {
-        HStack(spacing: 8) {
-            TextField("Send quick note or URL to fleet...", text: $quickDropText)
-                .font(.system(size: 13))
-                .foregroundColor(.white)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .background(Color.white.opacity(0.08), in: Capsule())
+    private var isSelectedTargetWatch: Bool {
+        guard let dev = selectedTargetDevice else { return false }
+        return dev.platform == .watchos || dev.platform == .wearos
+    }
 
-            Button {
-                let trimmed = quickDropText.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { return }
-                triggerHaptic()
-                quickDropText = ""
-                let isUrl = trimmed.lowercased().hasPrefix("http://") || trimmed.lowercased().hasPrefix("https://")
-                Task {
-                    await constellation.sendDrop(
-                        text: trimmed,
-                        url: isUrl ? trimmed : nil,
-                        title: isUrl ? "Shared Link" : "Quick Drop",
-                        type: isUrl ? .link : .quickNote,
-                        targetDeviceKey: selectedTargetKey
-                    )
+    private var quickDropComposer: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let pct = constellation.uploadingFileProgress {
+                HStack(spacing: 8) {
+                    ProgressView(value: pct).tint(ThemeColors.accentCyan)
+                    Text("Sending file...")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(.white.opacity(0.75))
                 }
-            } label: {
-                Image(systemName: "arrow.up.circle.fill")
-                    .font(.system(size: 28))
-                    .foregroundColor(quickDropText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .white.opacity(0.3) : ThemeColors.accentCyan)
             }
-            .disabled(quickDropText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            HStack(spacing: 8) {
+                Button {
+                    triggerHaptic()
+                    showFileImporter = true
+                } label: {
+                    Image(systemName: "paperclip.circle.fill")
+                        .font(.system(size: 28))
+                        .foregroundColor(isSelectedTargetWatch ? .white.opacity(0.25) : ThemeColors.accentCyan)
+                }
+                .disabled(isSelectedTargetWatch || constellation.uploadingFileProgress != nil)
+
+                TextField("Send quick note or URL to fleet...", text: $quickDropText)
+                    .font(.system(size: 13))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(Color.white.opacity(0.08), in: Capsule())
+
+                Button {
+                    let trimmed = quickDropText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty else { return }
+                    triggerHaptic()
+                    quickDropText = ""
+                    let isUrl = trimmed.lowercased().hasPrefix("http://") || trimmed.lowercased().hasPrefix("https://")
+                    Task {
+                        await constellation.sendDrop(
+                            text: isUrl ? nil : trimmed,
+                            url: isUrl ? trimmed : nil,
+                            title: nil,
+                            type: isUrl ? .link : .quickNote,
+                            targetDeviceKey: selectedTargetKey
+                        )
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.system(size: 28))
+                        .foregroundColor(quickDropText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .white.opacity(0.3) : ThemeColors.accentCyan)
+                }
+                .disabled(quickDropText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
         }
     }
 
@@ -1202,4 +1295,14 @@ public struct OrbitRemoteCameraView: View {
             }
         }
     }
+}
+
+private struct OrbitShareActivitySheet: UIViewControllerRepresentable {
+    let activityItems: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }

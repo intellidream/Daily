@@ -1,7 +1,9 @@
 package com.intellidream.daily.network
 
 import android.content.Context
+import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import com.intellidream.daily.model.OrbitActivityState
 import com.intellidream.daily.model.OrbitAiOffloadResult
 import com.intellidream.daily.model.OrbitBatteryGuardianEvent
@@ -45,10 +47,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -57,6 +62,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.time.Instant
 import java.util.UUID
 
@@ -155,6 +163,12 @@ class OrbitConstellationService(
     private val _dismissedHandoffKey = MutableStateFlow<String?>(null)
     val dismissedHandoffKey: StateFlow<String?> = _dismissedHandoffKey.asStateFlow()
 
+    private val _downloadingDropIds = MutableStateFlow<Set<String>>(emptySet())
+    val downloadingDropIds: StateFlow<Set<String>> = _downloadingDropIds.asStateFlow()
+
+    private val _isUploadingFile = MutableStateFlow(false)
+    val isUploadingFile: StateFlow<Boolean> = _isUploadingFile.asStateFlow()
+
     private val lanFastLane = OrbitLanFastLaneManager(context).apply {
         onIncomingMessage = { event, payloadJson ->
             val obj = runCatching { json.parseToJsonElement(payloadJson).jsonObject }.getOrNull()
@@ -182,6 +196,7 @@ class OrbitConstellationService(
     var onTorchCommand: ((mode: String) -> Triple<Boolean, Boolean, String>)? = null
     var onReadTorchState: (() -> Boolean?)? = null
     var onHapticNudgeCommand: ((sourceName: String, label: String) -> Unit)? = null
+    var onDropNotification: ((OrbitDropItem) -> Unit)? = null
 
     private var realtimeChannel: RealtimeChannel? = null
     private var dropsChannel: RealtimeChannel? = null
@@ -193,6 +208,9 @@ class OrbitConstellationService(
     private var dbRecords: List<OrbitDeviceRecord> = emptyList()
     private val processedCmdOrder = ArrayDeque<String>()
     private val processedCmdSet = mutableSetOf<String>()
+    private val notifiedDropOrder = ArrayDeque<String>()
+    private val notifiedDropSet = mutableSetOf<String>()
+    private val hostedFileTokensByDropId = mutableMapOf<String, String>()
 
     private var lastDbUpsertMs: Long = 0L
     private var lastDbSig: String = ""
@@ -462,12 +480,14 @@ class OrbitConstellationService(
     ) {
         val target = targetDeviceKey ?: "all"
         val dropId = UUID.randomUUID().toString().lowercase()
+        val genericTitles = setOf("Quick Drop", "Shared Link", "Watch Link", "Watch Drop", "Clipboard Drop", "Clipboard", "Clipboard Link", "Clipboard Text")
+        val normalizedTitle = title?.trim()?.takeIf { it.isNotEmpty() && !genericTitles.contains(it) }
         val payload = buildMap {
             put("drop_type", type.wireValue)
             put("drop_id", dropId)
             if (!text.isNullOrBlank()) put("text", text)
             if (!url.isNullOrBlank()) put("url", url)
-            if (!title.isNullOrBlank()) put("title", title)
+            if (normalizedTitle != null) put("title", normalizedTitle)
         }
         val cmd = OrbitRemoteCommand(
             cmdId = UUID.randomUUID().toString().lowercase(),
@@ -479,20 +499,330 @@ class OrbitConstellationService(
             issuedAtMs = System.currentTimeMillis(),
             ttlMs = 30_000L
         )
+        val previewItem = OrbitDropItem(
+            id = dropId,
+            userId = activeUserId ?: "",
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = if (target == "all") null else target,
+            dropType = type,
+            title = normalizedTitle,
+            url = url,
+            contentText = text
+        )
         val destLabel = destinationLabel(target)
         val onlineRemotes = onlineRemoteCount(targetDeviceKey)
         reportLocalNotice(
             if (onlineRemotes > 0) "Dropped ${type.displayLabel} → $destLabel"
-            else "Saved ${type.displayLabel} to 24h Inbox · $destLabel offline (delivers on wake)"
+            else "Sent ${type.displayLabel} → $destLabel (Push + 24h Inbox)"
         )
         localDropPushGuardUntilMs = System.currentTimeMillis() + 2500L
         if (!_isConnected.value) start()
+        val pushExtra = buildMap {
+            put("drop_id", dropId)
+            put("drop_type", type.wireValue)
+            if (!text.isNullOrBlank()) put("text", text.take(400))
+            if (!url.isNullOrBlank()) put("url", url)
+            if (normalizedTitle != null) put("title", normalizedTitle)
+        }
         coroutineScope {
             val b = async { sendBroadcastCommand(cmd) }
-            val d = async { insertDurableDrop(dropId, targetDeviceKey, type, title, url, text) }
+            val d = async { insertDurableDrop(dropId, targetDeviceKey, type, normalizedTitle, url, text) }
+            val p = async {
+                invokeRemoteDispatch(
+                    action = "wake_drop",
+                    targetDeviceKey = target,
+                    title = previewItem.notificationTitle,
+                    body = previewItem.notificationBody,
+                    cmdId = dropId,
+                    extra = pushExtra
+                )
+            }
             b.await()
             d.await()
+            p.await()
         }
+    }
+
+    suspend fun sendFileDrop(uri: Uri, targetDeviceKey: String? = null) {
+        val maxLanBytes = 250L * 1024L * 1024L
+        val maxCloudBytes = 25L * 1024L * 1024L
+
+        if (!targetDeviceKey.isNullOrBlank()) {
+            val dev = _devices.value.firstOrNull { it.deviceKey == targetDeviceKey }
+            if (dev?.platform == OrbitDevicePlatform.WATCHOS || dev?.platform == OrbitDevicePlatform.WEAROS) {
+                reportLocalNotice("Watches only support Quick Note & URL drops", isError = true)
+                return
+            }
+        }
+
+        val resolver = context.contentResolver
+        var fileName = "OrbitFile.bin"
+        var fileSize = -1L
+        runCatching {
+            resolver.query(uri, null, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (nameIdx >= 0) fileName = cursor.getString(nameIdx) ?: fileName
+                    if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) fileSize = cursor.getLong(sizeIdx)
+                }
+            }
+        }
+        if (fileSize <= 0L) {
+            fileSize = runCatching {
+                resolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+            }.getOrDefault(-1L)
+        }
+        if (fileSize <= 0L) {
+            reportLocalNotice("Cannot determine file size or file empty", isError = true)
+            return
+        }
+        val mimeType = resolver.getType(uri) ?: "application/octet-stream"
+        val target = targetDeviceKey ?: "all"
+        val useLan = !targetDeviceKey.isNullOrBlank() && lanFastLane.hasPeer(target)
+
+        if (useLan && fileSize > maxLanBytes) {
+            reportLocalNotice("File exceeds 250 MB LAN limit", isError = true)
+            return
+        }
+        if (!useLan && fileSize > maxCloudBytes) {
+            reportLocalNotice("File exceeds 25 MB Cloud limit (enable LAN for up to 250 MB)", isError = true)
+            return
+        }
+
+        val dropId = UUID.randomUUID().toString().lowercase()
+        var transport = "cloud"
+        var storagePath: String? = null
+        var lanToken: String? = null
+
+        if (useLan) {
+            transport = "lan"
+            val tok = UUID.randomUUID().toString().replace("-", "").lowercase()
+            lanToken = tok
+            hostedFileTokensByDropId[dropId] = tok
+            lanFastLane.registerHostedFile(tok, fileName, fileSize) {
+                runCatching { resolver.openInputStream(uri) }.getOrNull()
+            }
+        } else {
+            val uid = activeUserId ?: clientManager.client.auth.currentUserOrNull()?.id?.lowercase()
+            val token = clientManager.client.auth.currentAccessTokenOrNull()
+            if (uid.isNullOrBlank() || token.isNullOrBlank()) {
+                reportLocalNotice("Sign in required for Cloud File Drop", isError = true)
+                return
+            }
+            val safeName = fileName.replace("/", "_").replace(" ", "_")
+            val remotePath = "$uid/$dropId/$safeName"
+            val uploadUrl = "${SupabaseClientManager.SUPABASE_URL}/storage/v1/object/orbit-drops/$remotePath"
+            _isUploadingFile.value = true
+            val ok = try {
+                withContext(Dispatchers.IO) {
+                    val streamingBody = object : RequestBody() {
+                        override fun contentType(): MediaType = mimeType.toMediaType()
+                        override fun contentLength(): Long = fileSize
+                        override fun writeTo(sink: BufferedSink) {
+                            resolver.openInputStream(uri)?.use { input ->
+                                val buf = ByteArray(65_536)
+                                while (true) {
+                                    val r = input.read(buf)
+                                    if (r <= 0) break
+                                    sink.write(buf, 0, r)
+                                }
+                            }
+                        }
+                    }
+                    val req = Request.Builder()
+                        .url(uploadUrl)
+                        .addHeader("Authorization", "Bearer $token")
+                        .addHeader("apikey", SupabaseClientManager.SUPABASE_ANON_KEY)
+                        .addHeader("x-upsert", "true")
+                        .post(streamingBody)
+                        .build()
+                    httpClient.newCall(req).execute().use { it.isSuccessful }
+                }
+            } finally {
+                _isUploadingFile.value = false
+            }
+            if (!ok) {
+                reportLocalNotice("File upload failed (check 25 MB limit / bucket)", isError = true)
+                return
+            }
+            storagePath = remotePath
+        }
+
+        val payload = buildMap {
+            put("drop_type", OrbitDropType.FILE.wireValue)
+            put("drop_id", dropId)
+            put("file_name", fileName)
+            put("file_size", fileSize.toString())
+            put("mime_type", mimeType)
+            put("transport", transport)
+            if (storagePath != null) put("storage_path", storagePath)
+            if (lanToken != null) put("lan_token", lanToken)
+        }
+        val cmd = OrbitRemoteCommand(
+            cmdId = UUID.randomUUID().toString().lowercase(),
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            targetDeviceKey = target,
+            action = OrbitRemoteAction.ORBIT_DROP,
+            payload = payload,
+            issuedAtMs = System.currentTimeMillis(),
+            ttlMs = 45_000L
+        )
+        val previewItem = OrbitDropItem(
+            id = dropId,
+            sourceDeviceKey = localDeviceKey,
+            sourceDeviceName = localDisplayName,
+            dropType = OrbitDropType.FILE,
+            fileName = fileName,
+            fileSize = fileSize,
+            mimeType = mimeType,
+            storagePath = storagePath,
+            lanToken = lanToken,
+            transport = transport
+        )
+        localDropPushGuardUntilMs = System.currentTimeMillis() + 2500L
+        if (!_isConnected.value) start()
+
+        val pushExtra = mapOf(
+            "drop_id" to dropId,
+            "drop_type" to OrbitDropType.FILE.wireValue,
+            "file_name" to fileName,
+            "file_size" to fileSize.toString(),
+            "transport" to transport,
+            "exclude_watches" to "true"
+        )
+        coroutineScope {
+            val b = async { sendBroadcastCommand(cmd) }
+            val d = async {
+                insertDurableDrop(
+                    id = dropId,
+                    targetDeviceKey = targetDeviceKey,
+                    dropType = OrbitDropType.FILE,
+                    title = fileName,
+                    url = null,
+                    contentText = null,
+                    fileName = fileName,
+                    fileSize = fileSize,
+                    mimeType = mimeType,
+                    storagePath = storagePath,
+                    lanToken = lanToken,
+                    transport = transport
+                )
+            }
+            val p = async {
+                invokeRemoteDispatch(
+                    action = "wake_drop",
+                    targetDeviceKey = target,
+                    title = previewItem.notificationTitle,
+                    body = previewItem.notificationBody,
+                    cmdId = dropId,
+                    extra = pushExtra
+                )
+            }
+            b.await()
+            d.await()
+            p.await()
+        }
+        reportLocalNotice("Sent $fileName → ${destinationLabel(target)} (${transport.uppercase()})")
+    }
+
+    suspend fun downloadFileDrop(drop: OrbitDropItem): File? = withContext(Dispatchers.IO) {
+        _downloadingDropIds.value = _downloadingDropIds.value + drop.id
+        try {
+            val safeName = (drop.fileName ?: drop.title ?: "OrbitDrop.bin").replace("/", "_")
+            val dir = File(context.cacheDir, "orbit_drops/${drop.id}")
+            dir.mkdirs()
+            val destFile = File(dir, safeName)
+            if (destFile.exists() && destFile.length() > 0L) return@withContext destFile
+
+            val tok = drop.lanToken
+            if (!tok.isNullOrBlank() && lanFastLane.hasPeer(drop.sourceDeviceKey)) {
+                val lanOk = lanFastLane.downloadFile(tok, drop.sourceDeviceKey, destFile)
+                if (lanOk && destFile.exists() && destFile.length() > 0L) {
+                    return@withContext destFile
+                }
+            }
+
+            val path = drop.storagePath?.takeIf { it.isNotBlank() } ?: return@withContext null
+            val token = clientManager.client.auth.currentAccessTokenOrNull() ?: return@withContext null
+            val url = "${SupabaseClientManager.SUPABASE_URL}/storage/v1/object/authenticated/orbit-drops/$path"
+            val req = Request.Builder()
+                .url(url)
+                .addHeader("Authorization", "Bearer $token")
+                .addHeader("apikey", SupabaseClientManager.SUPABASE_ANON_KEY)
+                .build()
+            val ok = runCatching {
+                httpClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use false
+                    val bodyStream = resp.body?.byteStream() ?: return@use false
+                    bodyStream.use { src ->
+                        BufferedOutputStream(FileOutputStream(destFile), 65_536).use { out ->
+                            val buf = ByteArray(65_536)
+                            while (true) {
+                                val r = src.read(buf)
+                                if (r <= 0) break
+                                out.write(buf, 0, r)
+                            }
+                            out.flush()
+                        }
+                    }
+                    true
+                }
+            }.getOrDefault(false)
+            if (ok && destFile.exists()) destFile else null
+        } finally {
+            _downloadingDropIds.value = _downloadingDropIds.value - drop.id
+        }
+    }
+
+    fun markDropNotified(dropId: String): Boolean {
+        val key = dropId.trim().lowercase()
+        if (key.isEmpty()) return false
+        synchronized(notifiedDropSet) {
+            if (!notifiedDropSet.add(key)) return false
+            notifiedDropOrder.addLast(key)
+            if (notifiedDropOrder.size > 200) {
+                notifiedDropSet.remove(notifiedDropOrder.removeFirst())
+            }
+            return true
+        }
+    }
+
+    fun handleIncomingPushDrop(
+        dropId: String,
+        sourceDeviceKey: String,
+        sourceDeviceName: String,
+        dropTypeRaw: String,
+        title: String?,
+        body: String?,
+        url: String?,
+        fileName: String?,
+        fileSize: Long?,
+        transport: String?
+    ) {
+        markDropNotified(dropId)
+        if (sourceDeviceKey == localDeviceKey) return
+        val dropType = OrbitDropType.entries.firstOrNull { it.wireValue == dropTypeRaw } ?: OrbitDropType.QUICK_NOTE
+        if (_incomingDrops.value.none { it.id == dropId }) {
+            val item = OrbitDropItem(
+                id = dropId,
+                userId = activeUserId ?: "",
+                sourceDeviceKey = sourceDeviceKey,
+                sourceDeviceName = sourceDeviceName,
+                dropType = dropType,
+                title = title,
+                url = url,
+                contentText = if (dropType == OrbitDropType.FILE) null else body,
+                fileName = fileName,
+                fileSize = fileSize,
+                transport = transport
+            )
+            prependUniqueDrop(item)
+            reportLocalNotice("$sourceDeviceName: ${truncatedLabel(item.displayPreview, 44)}")
+        }
+        scope.launch { refreshFleetAndDrops() }
     }
 
     suspend fun sendScreenDirector(module: String, targetDeviceKey: String) {
@@ -851,8 +1181,24 @@ class OrbitConstellationService(
 
     suspend fun consumeDrop(drop: OrbitDropItem) {
         _incomingDrops.value = _incomingDrops.value.filterNot { it.id == drop.id }
+        hostedFileTokensByDropId.remove(drop.id)?.let { lanFastLane.unregisterHostedFile(it) }
         val uid = activeUserId ?: return
         runCatching {
+            val storagePath = drop.storagePath
+            if (!storagePath.isNullOrBlank()) {
+                val token = clientManager.client.auth.currentAccessTokenOrNull()
+                if (!token.isNullOrBlank()) {
+                    withContext(Dispatchers.IO) {
+                        val req = Request.Builder()
+                            .url("${SupabaseClientManager.SUPABASE_URL}/storage/v1/object/orbit-drops/$storagePath")
+                            .addHeader("Authorization", "Bearer $token")
+                            .addHeader("apikey", SupabaseClientManager.SUPABASE_ANON_KEY)
+                            .delete()
+                            .build()
+                        httpClient.newCall(req).execute().close()
+                    }
+                }
+            }
             clientManager.client.postgrest["orbit_drops"].update(
                 { set("is_consumed", true) }
             ) {
@@ -957,10 +1303,19 @@ class OrbitConstellationService(
                     dropType = dropType,
                     title = cmd.payload["title"],
                     url = cmd.payload["url"],
-                    contentText = cmd.payload["text"]
+                    contentText = cmd.payload["text"],
+                    fileName = cmd.payload["file_name"],
+                    fileSize = cmd.payload["file_size"]?.toLongOrNull(),
+                    mimeType = cmd.payload["mime_type"],
+                    storagePath = cmd.payload["storage_path"],
+                    lanToken = cmd.payload["lan_token"],
+                    transport = cmd.payload["transport"]
                 )
                 prependUniqueDrop(item)
-                reportLocalNotice("Drop from ${cmd.sourceDeviceName}")
+                reportLocalNotice("${cmd.sourceDeviceName}: ${truncatedLabel(item.displayPreview, 44)}")
+                if (markDropNotified(item.id)) {
+                    onDropNotification?.invoke(item)
+                }
                 sendAck(cmd, true, "Drop received")
             }
 
@@ -1137,7 +1492,13 @@ class OrbitConstellationService(
         @SerialName("drop_type") val dropType: String,
         val title: String?,
         val url: String?,
-        @SerialName("content_text") val contentText: String?
+        @SerialName("content_text") val contentText: String?,
+        @SerialName("file_name") val fileName: String? = null,
+        @SerialName("file_size") val fileSize: Long? = null,
+        @SerialName("mime_type") val mimeType: String? = null,
+        @SerialName("storage_path") val storagePath: String? = null,
+        @SerialName("lan_token") val lanToken: String? = null,
+        val transport: String = "cloud"
     )
 
     private suspend fun upsertLocalDeviceRecord(userId: String, force: Boolean) {
@@ -1222,7 +1583,13 @@ class OrbitConstellationService(
         dropType: OrbitDropType,
         title: String?,
         url: String?,
-        contentText: String?
+        contentText: String?,
+        fileName: String? = null,
+        fileSize: Long? = null,
+        mimeType: String? = null,
+        storagePath: String? = null,
+        lanToken: String? = null,
+        transport: String = "cloud"
     ) {
         val uid = activeUserId ?: return
         val row = DropInsertRow(
@@ -1234,7 +1601,13 @@ class OrbitConstellationService(
             dropType = dropType.wireValue,
             title = title,
             url = url,
-            contentText = contentText
+            contentText = contentText,
+            fileName = fileName,
+            fileSize = fileSize,
+            mimeType = mimeType,
+            storagePath = storagePath,
+            lanToken = lanToken,
+            transport = transport
         )
         runCatching {
             clientManager.client.postgrest["orbit_drops"].insert(row)

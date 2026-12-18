@@ -72,6 +72,27 @@ class ExtensionDelegate: NSObject, WKApplicationDelegate, UNUserNotificationCent
                     WatchConstellationStore.shared.applyRemoteScreenDirector(module: mod, sourceDeviceName: sourceName, cmdId: cmdId)
                 }
                 return []
+            } else if action == "wake_drop" {
+                let sourceKey = (userInfo["source_device_key"] as? String) ?? "remote"
+                let dropId = (userInfo["drop_id"] as? String) ?? cmdId
+                let dropType = (userInfo["drop_type"] as? String) ?? "quick_note"
+                let aps = userInfo["aps"] as? [String: Any]
+                let alert = aps?["alert"] as? [String: Any]
+                let title = (userInfo["title"] as? String) ?? (alert?["title"] as? String)
+                let body = (userInfo["text"] as? String) ?? (alert?["body"] as? String)
+                let url = userInfo["url"] as? String
+                await MainActor.run {
+                    WatchConstellationStore.shared.handleIncomingPushDrop(
+                        dropId: dropId,
+                        sourceDeviceKey: sourceKey,
+                        sourceDeviceName: sourceName,
+                        dropType: dropType,
+                        title: title,
+                        body: body,
+                        url: url
+                    )
+                }
+                return [.banner, .sound, .list]
             }
         }
         return [.banner, .sound, .list]
@@ -114,6 +135,27 @@ class ExtensionDelegate: NSObject, WKApplicationDelegate, UNUserNotificationCent
             } else if action == "screen_director", let mod = userInfo["module"] as? String {
                 await MainActor.run {
                     WatchConstellationStore.shared.applyRemoteScreenDirector(module: mod, sourceDeviceName: sourceName, cmdId: cmdId)
+                }
+                return .newData
+            } else if action == "wake_drop" {
+                let sourceKey = (userInfo["source_device_key"] as? String) ?? "remote"
+                let dropId = (userInfo["drop_id"] as? String) ?? cmdId
+                let dropType = (userInfo["drop_type"] as? String) ?? "quick_note"
+                let aps = userInfo["aps"] as? [String: Any]
+                let alert = aps?["alert"] as? [String: Any]
+                let title = (userInfo["title"] as? String) ?? (alert?["title"] as? String)
+                let body = (userInfo["text"] as? String) ?? (alert?["body"] as? String)
+                let url = userInfo["url"] as? String
+                await MainActor.run {
+                    WatchConstellationStore.shared.handleIncomingPushDrop(
+                        dropId: dropId,
+                        sourceDeviceKey: sourceKey,
+                        sourceDeviceName: sourceName,
+                        dropType: dropType,
+                        title: title,
+                        body: body,
+                        url: url
+                    )
                 }
                 return .newData
             }

@@ -217,7 +217,28 @@ class OrbitFirebaseMessagingService : FirebaseMessagingService() {
                 val body = data["body"] ?: "Ping"
                 OrbitFindRinger.postGuardianAlert(applicationContext, title, body)
             }
-            "battery_guardian", "wake_drop" -> {
+            "wake_drop" -> {
+                val dropId = data["drop_id"] ?: cmdId
+                val dropType = data["drop_type"] ?: "quick_note"
+                val title = data["title"] ?: "Orbit Constellation"
+                val body = data["text"] ?: data["body"] ?: "Activity from $sourceName"
+                runCatching {
+                    DailyApp.instance.orbitConstellationService.handleIncomingPushDrop(
+                        dropId = dropId,
+                        sourceDeviceKey = sourceKey,
+                        sourceDeviceName = sourceName,
+                        dropTypeRaw = dropType,
+                        title = data["title"],
+                        body = body,
+                        url = data["url"],
+                        fileName = data["file_name"],
+                        fileSize = data["file_size"]?.toLongOrNull(),
+                        transport = data["transport"]
+                    )
+                }
+                OrbitFindRinger.postGuardianAlert(applicationContext, title, body)
+            }
+            "battery_guardian" -> {
                 val title = data["title"] ?: "Orbit Constellation"
                 val body = data["body"] ?: "Activity from $sourceName"
                 OrbitFindRinger.postGuardianAlert(applicationContext, title, body)
