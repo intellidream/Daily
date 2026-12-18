@@ -322,4 +322,60 @@ final class PrismTests: XCTestCase {
             Task { await store.permanentlyDeleteTrashItems(clipIds: [cid]) }
         }
     }
+
+    @MainActor
+    func testBulkDeleteClipsAndRecursiveFolderDelete() {
+        let store = PrismStore.shared
+        let rootFolder = store.createFolder(name: "Bulk Delete Root")
+        let childFolder = store.createFolder(name: "Bulk Delete Child", parentId: rootFolder.id)
+        let outsideClip = store.saveLinkClip(
+            url: "https://outside-\(UUID().uuidString.lowercased()).example.com",
+            title: "Outside Clip"
+        )
+        let bulkClipA = store.saveLinkClip(
+            url: "https://bulka-\(UUID().uuidString.lowercased()).example.com",
+            title: "Bulk Clip A"
+        )
+        let bulkClipB = store.saveLinkClip(
+            url: "https://bulkb-\(UUID().uuidString.lowercased()).example.com",
+            title: "Bulk Clip B"
+        )
+        let nestedRootClip = store.saveLinkClip(
+            url: "https://nestedroot-\(UUID().uuidString.lowercased()).example.com",
+            title: "Nested Root Clip",
+            folderId: rootFolder.id
+        )
+        let nestedChildClip = store.saveLinkClip(
+            url: "https://nestedchild-\(UUID().uuidString.lowercased()).example.com",
+            title: "Nested Child Clip",
+            folderId: childFolder.id
+        )
+
+        store.deleteClips([bulkClipA.id, bulkClipB.id])
+        XCTAssertNil(store.clips.first(where: { $0.id == bulkClipA.id }))
+        XCTAssertNil(store.clips.first(where: { $0.id == bulkClipB.id }))
+        XCTAssertNotNil(store.trashedClips.first(where: { $0.id == bulkClipA.id }))
+        XCTAssertNotNil(store.trashedClips.first(where: { $0.id == bulkClipB.id }))
+        XCTAssertNotNil(store.clips.first(where: { $0.id == outsideClip.id }))
+
+        store.deleteFolder(rootFolder.id, deleteContents: true)
+        XCTAssertNil(store.folder(by: rootFolder.id))
+        XCTAssertNil(store.folder(by: childFolder.id))
+        XCTAssertNil(store.clips.first(where: { $0.id == nestedRootClip.id }))
+        XCTAssertNil(store.clips.first(where: { $0.id == nestedChildClip.id }))
+        XCTAssertNotNil(store.trashedFolders.first(where: { $0.id == rootFolder.id }))
+        XCTAssertNotNil(store.trashedFolders.first(where: { $0.id == childFolder.id }))
+        XCTAssertNotNil(store.trashedClips.first(where: { $0.id == nestedRootClip.id }))
+        XCTAssertNotNil(store.trashedClips.first(where: { $0.id == nestedChildClip.id }))
+        XCTAssertNotNil(store.clips.first(where: { $0.id == outsideClip.id }))
+
+        let createdClipIds = [outsideClip.id, bulkClipA.id, bulkClipB.id, nestedRootClip.id, nestedChildClip.id]
+        store.deleteClips([outsideClip.id])
+        Task {
+            await store.permanentlyDeleteTrashItems(
+                clipIds: createdClipIds,
+                folderIds: [rootFolder.id, childFolder.id]
+            )
+        }
+    }
 }

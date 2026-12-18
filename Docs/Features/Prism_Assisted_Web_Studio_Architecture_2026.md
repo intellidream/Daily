@@ -315,3 +315,7 @@
   - Tapping **Save to Vault** on an already-saved URL soft-deletes it (`Removed`).
   - Pressing **Save** again on that same URL checks Vault Trash first (`is_deleted = true`) and **recycles/restores the existing row in place** with fresh `created_at`/`updated_at` timestamps (`RestoredAsNew`), preventing orphaned soft-deleted duplicates in Trash.
 
+### G. Bulk Vault Clip Deletion & Optional Recursive Folder Deletion
+- **Bulk Multi-Select Clip Deletion**: Expanded Vault Multi-Select (`Select` -> `Select All` / individual checkboxes -> `Delete (N)`) across macOS, iOS, Android, and WinUI 3 with confirmation dialogs backed by batch `deleteClips` / `DeleteClipsAsync`. All deleted clips move softly into **Vault Trash** with image assets preserved intact for 30 days.
+- **Recursive vs Safe Folder Deletion**: Updated folder deletion (`deleteFolder(..., deleteContents: Bool = false)` / `DeleteFolderAsync(..., deleteContents = false)`) and its confirmation dialogs so users can choose **Delete Folder Only (Keep Clips)** (re-parenting direct children safely upward) or **Delete Folder & Contents** (soft-deleting the folder, all nested subfolders, and every contained clip into **Vault Trash**).
+

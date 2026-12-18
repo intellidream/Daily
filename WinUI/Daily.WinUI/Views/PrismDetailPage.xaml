@@ -861,7 +861,10 @@
                                 </Grid.ColumnDefinitions>
                                 <Button x:Name="VaultBulkSelectAllBtn" Grid.Column="0" Content="Select All" Click="VaultBulkSelectAll_Click" Padding="8,3" CornerRadius="8" FontSize="10.5" />
                                 <TextBlock x:Name="VaultBulkCountText" Grid.Column="1" Text="0 selected" FontSize="11" Foreground="{ThemeResource AppFgMutedColorBrush}" VerticalAlignment="Center" />
-                                <Button x:Name="VaultBulkMoveBtn" Grid.Column="2" Content="Move (0)" Click="VaultBulkMove_Click" Padding="10,3" CornerRadius="10" FontSize="10.5" FontWeight="SemiBold" Background="#FF00E5FF" Foreground="Black" />
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                                    <Button x:Name="VaultBulkMoveBtn" Content="Move (0)" Click="VaultBulkMove_Click" Padding="10,3" CornerRadius="10" FontSize="10.5" FontWeight="SemiBold" Background="#FF00E5FF" Foreground="Black" />
+                                    <Button x:Name="VaultBulkDeleteBtn" Content="Delete (0)" Click="VaultBulkDelete_Click" Padding="10,3" CornerRadius="10" FontSize="10.5" FontWeight="SemiBold" Background="#33EF4444" Foreground="#FFEF4444" />
+                                </StackPanel>
                             </Grid>
                         </Border>
                     </StackPanel>

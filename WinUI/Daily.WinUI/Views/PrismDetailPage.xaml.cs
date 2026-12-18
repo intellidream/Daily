@@ -3017,6 +3017,34 @@ public sealed partial class PrismDetailPage : Page
         ShowMoveClipsFlyout(anchor, _selectedVaultClipIds.ToList());
     }
 
+    private async void VaultBulkDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedVaultClipIds.Count == 0 || XamlRoot == null)
+        {
+            return;
+        }
+
+        var ids = _selectedVaultClipIds.ToList();
+        var dialog = new ContentDialog
+        {
+            Title = $"Delete {ids.Count} Selected Clip(s)?",
+            Content = "Selected clips will be moved to Vault Trash and can be restored within 30 days.",
+            PrimaryButtonText = "Delete",
+            CloseButtonText = "Cancel",
+            XamlRoot = XamlRoot
+        };
+
+        var result = await dialog.ShowAsync();
+        if (result == ContentDialogResult.Primary)
+        {
+            await _prismService.DeleteClipsAsync(ids);
+            _selectedVaultClipIds.Clear();
+            _isVaultMultiSelect = false;
+            ApplyVaultFilter();
+            ShowToast($"Moved {ids.Count} clip(s) to Vault Trash");
+        }
+    }
+
     private void ShowMoveClipsFlyout(FrameworkElement anchor, List<string> clipIds)
     {
         var flyout = new MenuFlyout();
@@ -3158,6 +3186,11 @@ public sealed partial class PrismDetailPage : Page
                     VaultBulkMoveBtn.Content = $"Move ({_selectedVaultClipIds.Count})";
                     VaultBulkMoveBtn.IsEnabled = _selectedVaultClipIds.Count > 0;
                 }
+                if (VaultBulkDeleteBtn != null)
+                {
+                    VaultBulkDeleteBtn.Content = $"Delete ({_selectedVaultClipIds.Count})";
+                    VaultBulkDeleteBtn.IsEnabled = _selectedVaultClipIds.Count > 0;
+                }
             }
         }
 
@@ -3249,7 +3282,7 @@ public sealed partial class PrismDetailPage : Page
             newSub.Click += async (_, _) => await ShowFolderEditorDialogAsync(null, folder.Id);
             var renameItem = new MenuFlyoutItem { Text = "Rename / Color" };
             renameItem.Click += async (_, _) => await ShowFolderEditorDialogAsync(folder, folder.ParentId);
-            var deleteItem = new MenuFlyoutItem { Text = "Delete Folder (Keep Clips)" };
+            var deleteItem = new MenuFlyoutItem { Text = "Delete Folder…" };
             deleteItem.Click += async (_, _) => await ConfirmDeleteFolderAsync(folder);
 
             menu.Items.Add(newSub);
@@ -3681,11 +3714,18 @@ public sealed partial class PrismDetailPage : Page
             return;
         }
 
+        int nestedClips = _prismService.GetClipCount(folder.Id, includeSubfolders: true);
+        var subtree = _prismService.GetDescendantFolderIds(folder.Id);
+        bool hasContents = nestedClips > 0 || subtree.Count > 1;
+
         var dialog = new ContentDialog
         {
             Title = $"Delete Folder \"{folder.Name}\"?",
-            Content = "No clips will be lost — all clips and subfolders inside will move cleanly to the parent level.",
-            PrimaryButtonText = "Delete Folder",
+            Content = hasContents
+                ? $"Choose whether to keep the {nestedClips} clip(s) inside (moving them up to the parent level) or move the folder and its contents to Vault Trash."
+                : "This moves the empty folder to Vault Trash.",
+            PrimaryButtonText = "Keep Clips",
+            SecondaryButtonText = hasContents ? $"Delete Folder & {nestedClips} Clip(s)" : string.Empty,
             CloseButtonText = "Cancel",
             XamlRoot = XamlRoot
         };
@@ -3697,8 +3737,19 @@ public sealed partial class PrismDetailPage : Page
             {
                 _vaultScope = folder.ParentId ?? "all";
             }
-            await _prismService.DeleteFolderAsync(folder.Id);
+            await _prismService.DeleteFolderAsync(folder.Id, deleteContents: false);
             ApplyVaultFilter();
+            ShowToast("Deleted folder (clips kept)");
+        }
+        else if (result == ContentDialogResult.Secondary && hasContents)
+        {
+            if (subtree.Contains(_vaultScope))
+            {
+                _vaultScope = folder.ParentId ?? "all";
+            }
+            await _prismService.DeleteFolderAsync(folder.Id, deleteContents: true);
+            ApplyVaultFilter();
+            ShowToast($"Moved folder & {nestedClips} clip(s) to Vault Trash");
         }
     }
 

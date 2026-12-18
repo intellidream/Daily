@@ -929,11 +929,39 @@ public final class PrismStore: ObservableObject {
         guard let idx = allClips.firstIndex(where: { $0.id == clipId }) else { return }
         allClips[idx].isDeleted = true
         allClips[idx].updatedAt = Date()
+        if focusedVaultClipId == clipId {
+            focusedVaultClipId = nil
+        }
         let removed = allClips[idx]
         saveClipsLocally()
         // Keep image bytes intact during soft-delete so Trash Restore recovers full images.
         Task {
             await pushClipToSupabase(removed)
+        }
+    }
+
+    public func deleteClips(_ clipIds: [UUID]) {
+        guard !clipIds.isEmpty else { return }
+        let idSet = Set(clipIds)
+        let now = Date()
+        var removedClips: [PrismClip] = []
+
+        for idx in allClips.indices where idSet.contains(allClips[idx].id) && !allClips[idx].isDeleted {
+            allClips[idx].isDeleted = true
+            allClips[idx].updatedAt = now
+            removedClips.append(allClips[idx])
+        }
+        guard !removedClips.isEmpty else { return }
+
+        if let focused = focusedVaultClipId, idSet.contains(focused) {
+            focusedVaultClipId = nil
+        }
+        saveClipsLocally()
+        // Keep image bytes intact during soft-delete so Trash Restore recovers full images.
+        Task {
+            for removed in removedClips {
+                await pushClipToSupabase(removed)
+            }
         }
     }
 
@@ -1312,12 +1340,51 @@ public final class PrismStore: ObservableObject {
 
     /// Safely deletes a folder WITHOUT losing any clips:
     /// direct clips and direct child folders are re-parented to the deleted folder's `parentId`.
-    public func deleteFolder(_ folderId: UUID) {
+    /// Deletes a folder either safely (`deleteContents: false`, re-parenting direct clips and child folders)
+    /// or recursively (`deleteContents: true`, soft-deleting the folder, nested subfolders, and all clips inside to Vault Trash).
+    public func deleteFolder(_ folderId: UUID, deleteContents: Bool = false) {
         guard let fIdx = allFolders.firstIndex(where: { $0.id == folderId && !$0.isDeleted }) else { return }
         let fallbackParentId = allFolders[fIdx].parentId
         let now = Date()
         var modifiedClips: [PrismClip] = []
         var modifiedFolders: [PrismFolder] = []
+
+        if deleteContents {
+            let subtreeIds = descendantFolderIds(of: folderId)
+            var deletedClipIds: Set<UUID> = []
+
+            for idx in allClips.indices where !allClips[idx].isDeleted {
+                if let clipFolderId = allClips[idx].folderId, subtreeIds.contains(clipFolderId) {
+                    allClips[idx].isDeleted = true
+                    allClips[idx].updatedAt = now
+                    modifiedClips.append(allClips[idx])
+                    deletedClipIds.insert(allClips[idx].id)
+                }
+            }
+
+            if let focused = focusedVaultClipId, deletedClipIds.contains(focused) {
+                focusedVaultClipId = nil
+            }
+
+            for idx in allFolders.indices where !allFolders[idx].isDeleted && subtreeIds.contains(allFolders[idx].id) {
+                allFolders[idx].isDeleted = true
+                allFolders[idx].updatedAt = now
+                modifiedFolders.append(allFolders[idx])
+            }
+
+            saveClipsLocally()
+            saveFoldersLocally()
+
+            Task {
+                for clip in modifiedClips {
+                    await pushClipToSupabase(clip)
+                }
+                for folder in modifiedFolders {
+                    await pushFolderToSupabase(folder)
+                }
+            }
+            return
+        }
 
         for idx in allClips.indices where !allClips[idx].isDeleted && allClips[idx].folderId == folderId {
             allClips[idx].folderId = fallbackParentId

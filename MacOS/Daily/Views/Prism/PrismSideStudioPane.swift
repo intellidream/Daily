@@ -55,6 +55,7 @@ public struct PrismSideStudioPane: View {
     @State private var folderDraftName: String = PrismFolder.defaultName
     @State private var folderDraftColorHex: String = PrismFolder.defaultColorHex
     @State private var folderPendingDelete: PrismFolder? = nil
+    @State private var showConfirmBulkDelete: Bool = false
     @State private var inspectedImageInput: PrismEphemeralImageInput? = nil
 
     public init(
@@ -161,18 +162,60 @@ public struct PrismSideStudioPane: View {
         .sheet(item: $inspectedImageInput) { input in
             PrismEphemeralImageInspectorSheet(input: input)
         }
-        .alert(item: $folderPendingDelete) { folder in
-            Alert(
-                title: Text("Delete Folder \"\(folder.name)\"?"),
-                message: Text("No clips will be lost — all clips and subfolders inside will move cleanly to the parent level."),
-                primaryButton: .destructive(Text("Delete Folder")) {
-                    if case .folder(let currentId) = vaultScope, currentId == folder.id {
+        .alert(
+            "Delete Folder \"\(folderPendingDelete?.name ?? "")\"?",
+            isPresented: Binding(
+                get: { folderPendingDelete != nil },
+                set: { if !$0 { folderPendingDelete = nil } }
+            ),
+            presenting: folderPendingDelete
+        ) { folder in
+            let nestedClips = prismStore.clipCount(inFolder: folder.id, includeSubfolders: true)
+            let hasSubfolders = prismStore.descendantFolderIds(of: folder.id).count > 1
+
+            Button("Delete Folder Only (Keep Clips)") {
+                if case .folder(let currentId) = vaultScope, currentId == folder.id {
+                    vaultScope = folder.parentId.map { .folder($0) } ?? .all
+                }
+                prismStore.deleteFolder(folder.id, deleteContents: false)
+                engine.showToast("Deleted folder (clips kept)")
+                folderPendingDelete = nil
+            }
+
+            if nestedClips > 0 || hasSubfolders {
+                Button("Delete Folder & \(nestedClips) Clip(s)", role: .destructive) {
+                    let subtree = prismStore.descendantFolderIds(of: folder.id)
+                    if case .folder(let currentId) = vaultScope, subtree.contains(currentId) {
                         vaultScope = folder.parentId.map { .folder($0) } ?? .all
                     }
-                    prismStore.deleteFolder(folder.id)
-                },
-                secondaryButton: .cancel()
-            )
+                    prismStore.deleteFolder(folder.id, deleteContents: true)
+                    engine.showToast("Moved folder & \(nestedClips) clip(s) to Vault Trash")
+                    folderPendingDelete = nil
+                }
+            }
+
+            Button("Cancel", role: .cancel) {
+                folderPendingDelete = nil
+            }
+        } message: { folder in
+            let nestedClips = prismStore.clipCount(inFolder: folder.id, includeSubfolders: true)
+            if nestedClips > 0 {
+                Text("Choose whether to keep the \(nestedClips) clip(s) inside (moving them up to the parent level) or move the folder and its contents to Vault Trash.")
+            } else {
+                Text("This moves the empty folder to Vault Trash.")
+            }
+        }
+        .alert("Delete \(selectedClipIds.count) Selected Clip(s)?", isPresented: $showConfirmBulkDelete) {
+            Button("Delete", role: .destructive) {
+                let ids = Array(selectedClipIds)
+                prismStore.deleteClips(ids)
+                engine.showToast("Moved \(ids.count) clip(s) to Vault Trash")
+                selectedClipIds.removeAll()
+                isMultiSelectMode = false
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("Selected clips will be moved to Vault Trash and can be restored within 30 days.")
         }
     }
 
@@ -1200,6 +1243,24 @@ public struct PrismSideStudioPane: View {
             }
             .menuStyle(.borderlessButton)
             .disabled(selectedClipIds.isEmpty)
+
+            Button {
+                showConfirmBulkDelete = true
+            } label: {
+                Label("Delete (\(selectedClipIds.count))", systemImage: "trash")
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .foregroundColor(selectedClipIds.isEmpty ? .white.opacity(0.45) : Color(hex: "#FF6B6B"))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(
+                        selectedClipIds.isEmpty ? Color.white.opacity(0.12) : Color(hex: "#EF4444").opacity(0.22),
+                        in: Capsule()
+                    )
+            }
+            .buttonStyle(.plain)
+            .disabled(selectedClipIds.isEmpty)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -1268,7 +1329,7 @@ public struct PrismSideStudioPane: View {
                 Button(role: .destructive) {
                     folderPendingDelete = folder
                 } label: {
-                    Label("Delete Folder (Keep Clips)", systemImage: "trash")
+                    Label("Delete Folder…", systemImage: "trash")
                 }
             } label: {
                 Image(systemName: "ellipsis.circle")

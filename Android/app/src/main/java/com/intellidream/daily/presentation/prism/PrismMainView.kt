@@ -3698,6 +3698,7 @@ private fun PrismStudioContent(
             var draftFolderName by remember { mutableStateOf(PrismFolder.DEFAULT_NAME) }
             var draftFolderColorHex by remember { mutableStateOf(PrismFolder.DEFAULT_COLOR_HEX) }
             var folderPendingDelete by remember { mutableStateOf<PrismFolder?>(null) }
+            var showConfirmBulkDelete by remember { mutableStateOf(false) }
             var moveClipsTargets by remember { mutableStateOf<List<String>?>(null) }
 
             val currentFolderId = vaultScope.takeIf { it != "all" && it != "unfiled" }
@@ -3870,8 +3871,9 @@ private fun PrismStudioContent(
                         .padding(horizontal = 14.dp, vertical = 4.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(Color.White.copy(alpha = 0.06f))
+                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 10.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val visibleIds = filtered.map { it.id }.toSet()
@@ -3881,11 +3883,13 @@ private fun PrismStudioContent(
                         color = Color.White,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.clickable {
                             selectedClipIds = if (allSelected) selectedClipIds - visibleIds else selectedClipIds + visibleIds
                         }
                     )
-                    Text("${selectedClipIds.size} selected", color = ThemeColors.textSecondary, fontSize = 11.sp)
+                    Text("${selectedClipIds.size} selected", color = ThemeColors.textSecondary, fontSize = 11.sp, maxLines = 1, softWrap = false)
                     PrismPillChip(
                         "Move (${selectedClipIds.size})",
                         if (selectedClipIds.isEmpty()) Color.White.copy(alpha = 0.18f) else ThemeColors.accentCyan,
@@ -3893,6 +3897,15 @@ private fun PrismStudioContent(
                     ) {
                         if (selectedClipIds.isNotEmpty()) {
                             moveClipsTargets = selectedClipIds.toList()
+                        }
+                    }
+                    PrismPillChip(
+                        "Delete (${selectedClipIds.size})",
+                        if (selectedClipIds.isEmpty()) Color.White.copy(alpha = 0.12f) else Color(0xFFEF4444).copy(alpha = 0.24f),
+                        if (selectedClipIds.isEmpty()) Color.White.copy(alpha = 0.45f) else Color(0xFFFF6B6B)
+                    ) {
+                        if (selectedClipIds.isNotEmpty()) {
+                            showConfirmBulkDelete = true
                         }
                     }
                 }
@@ -3979,7 +3992,7 @@ private fun PrismStudioContent(
                                         }
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Delete Folder (Keep Clips)") },
+                                        text = { Text("Delete Folder…") },
                                         onClick = {
                                             showFolderMenu = false
                                             folderPendingDelete = folder
@@ -4196,21 +4209,81 @@ private fun PrismStudioContent(
             }
 
             folderPendingDelete?.let { delFolder ->
+                val nestedClips = prismRepository.clipCount(delFolder.id, includeSubfolders = true)
+                val subtreeIds = prismRepository.descendantFolderIds(delFolder.id)
+                val hasContents = nestedClips > 0 || subtreeIds.size > 1
                 AlertDialog(
                     onDismissRequest = { folderPendingDelete = null },
                     title = { Text("Delete Folder \"${delFolder.name}\"?") },
-                    text = { Text("No clips will be lost — all clips and subfolders inside will move cleanly to the parent level.") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                if (hasContents) {
+                                    "Choose whether to keep the $nestedClips clip(s) inside (moving them up to the parent level) or move the folder and its contents to Vault Trash."
+                                } else {
+                                    "This moves the empty folder to Vault Trash."
+                                }
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .clickable {
+                                        if (vaultScope == delFolder.id) {
+                                            vaultScope = delFolder.parentId ?: "all"
+                                        }
+                                        prismRepository.deleteFolder(delFolder.id, deleteContents = false)
+                                        folderPendingDelete = null
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Delete Folder Only (Keep Clips)", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            }
+                            if (hasContents) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0xFFEF4444).copy(alpha = 0.22f))
+                                        .clickable {
+                                            if (subtreeIds.contains(vaultScope)) {
+                                                vaultScope = delFolder.parentId ?: "all"
+                                            }
+                                            prismRepository.deleteFolder(delFolder.id, deleteContents = true)
+                                            folderPendingDelete = null
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Delete Folder & $nestedClips Clip(s)", color = Color(0xFFFF6B6B), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {},
+                    dismissButton = {
+                        TextButton(onClick = { folderPendingDelete = null }) { Text("Cancel") }
+                    }
+                )
+            }
+
+            if (showConfirmBulkDelete) {
+                AlertDialog(
+                    onDismissRequest = { showConfirmBulkDelete = false },
+                    title = { Text("Delete ${selectedClipIds.size} Selected Clip(s)?") },
+                    text = { Text("Selected clips will be moved to Vault Trash and can be restored within 30 days.") },
                     confirmButton = {
                         TextButton(onClick = {
-                            if (vaultScope == delFolder.id) {
-                                vaultScope = delFolder.parentId ?: "all"
-                            }
-                            prismRepository.deleteFolder(delFolder.id)
-                            folderPendingDelete = null
+                            prismRepository.deleteClips(selectedClipIds)
+                            selectedClipIds = emptySet()
+                            isMultiSelectMode = false
+                            showConfirmBulkDelete = false
                         }) { Text("Delete", color = Color(0xFFEF4444)) }
                     },
                     dismissButton = {
-                        TextButton(onClick = { folderPendingDelete = null }) { Text("Cancel") }
+                        TextButton(onClick = { showConfirmBulkDelete = false }) { Text("Cancel") }
                     }
                 )
             }

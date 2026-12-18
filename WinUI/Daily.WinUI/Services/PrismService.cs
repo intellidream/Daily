@@ -1021,6 +1021,50 @@ public sealed class PrismService : IPrismService
         });
     }
 
+    public async Task DeleteClipsAsync(IEnumerable<string> clipIds)
+    {
+        await EnsureLoadedAsync().ConfigureAwait(false);
+        var idSet = new HashSet<string>(clipIds.Where(id => !string.IsNullOrWhiteSpace(id)), StringComparer.OrdinalIgnoreCase);
+        if (idSet.Count == 0)
+        {
+            return;
+        }
+
+        var conn = _databaseService.Connection;
+        long nowTicks = DateTime.UtcNow.Ticks;
+        var deleted = new List<LocalPrismClip>();
+
+        foreach (string id in idSet)
+        {
+            var existing = await conn.FindAsync<LocalPrismClip>(id).ConfigureAwait(false);
+            if (existing != null && !existing.IsDeleted)
+            {
+                existing.IsDeleted = true;
+                existing.UpdatedAtTicks = nowTicks;
+                existing.SyncedAtTicks = null;
+                await conn.InsertOrReplaceAsync(existing).ConfigureAwait(false);
+                deleted.Add(existing);
+            }
+        }
+
+        if (deleted.Count == 0)
+        {
+            return;
+        }
+
+        // Soft-delete preserves local .jpg and Supabase Storage assets so Vault Trash recovery works intact.
+        await ReloadLocalStateCoreAsync().ConfigureAwait(false);
+        NotifyDataChanged();
+
+        _ = Task.Run(async () =>
+        {
+            foreach (var item in deleted)
+            {
+                await PushSingleClipIfAuthenticatedAsync(FromLocalClip(item)).ConfigureAwait(false);
+            }
+        });
+    }
+
     public async Task<string?> ResolveClipImageLocalPathAsync(PrismClip clip, CancellationToken ct = default)
     {
         string localFile = Path.Combine(_clipsImageFolder, $"{clip.Id}.jpg");
@@ -1305,7 +1349,7 @@ public sealed class PrismService : IPrismService
         }
     }
 
-    public async Task DeleteFolderAsync(string folderId)
+    public async Task DeleteFolderAsync(string folderId, bool deleteContents = false)
     {
         await EnsureLoadedAsync().ConfigureAwait(false);
         var conn = _databaseService.Connection;
@@ -1315,8 +1359,51 @@ public sealed class PrismService : IPrismService
             return;
         }
 
-        string? fallbackParent = target.ParentId;
         long nowTicks = DateTime.UtcNow.Ticks;
+
+        if (deleteContents)
+        {
+            var subtree = GetDescendantFolderIds(folderId);
+            var deletedClips = (await conn.Table<LocalPrismClip>().Where(c => !c.IsDeleted).ToListAsync().ConfigureAwait(false))
+                .Where(c => !string.IsNullOrWhiteSpace(c.FolderId) && subtree.Contains(c.FolderId))
+                .ToList();
+            foreach (var clip in deletedClips)
+            {
+                clip.IsDeleted = true;
+                clip.UpdatedAtTicks = nowTicks;
+                clip.SyncedAtTicks = null;
+                await conn.InsertOrReplaceAsync(clip).ConfigureAwait(false);
+            }
+
+            var deletedFolders = (await conn.Table<LocalPrismFolder>().Where(f => !f.IsDeleted).ToListAsync().ConfigureAwait(false))
+                .Where(f => subtree.Contains(f.Id))
+                .ToList();
+            foreach (var f in deletedFolders)
+            {
+                f.IsDeleted = true;
+                f.UpdatedAtTicks = nowTicks;
+                f.SyncedAtTicks = null;
+                await conn.InsertOrReplaceAsync(f).ConfigureAwait(false);
+            }
+
+            await ReloadLocalStateCoreAsync().ConfigureAwait(false);
+            NotifyDataChanged();
+
+            _ = Task.Run(async () =>
+            {
+                foreach (var c in deletedClips)
+                {
+                    await PushSingleClipIfAuthenticatedAsync(FromLocalClip(c)).ConfigureAwait(false);
+                }
+                foreach (var f in deletedFolders)
+                {
+                    await PushSingleFolderIfAuthenticatedAsync(FromLocalFolder(f)).ConfigureAwait(false);
+                }
+            });
+            return;
+        }
+
+        string? fallbackParent = target.ParentId;
 
         var affectedClips = (await conn.Table<LocalPrismClip>().Where(c => !c.IsDeleted).ToListAsync().ConfigureAwait(false))
             .Where(c => string.Equals(c.FolderId, folderId, StringComparison.OrdinalIgnoreCase))

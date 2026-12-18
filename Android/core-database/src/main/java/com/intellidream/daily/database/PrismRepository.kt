@@ -806,8 +806,35 @@ class PrismRepository(
             val now = System.currentTimeMillis()
             val deleted = existing.copy(isDeleted = true, updatedAtMs = now, isDirty = true)
             prismDao.upsertClip(deleted)
+            if (_focusedVaultClipId.value == clip.id) {
+                _focusedVaultClipId.value = null
+            }
             // Keep local image file and Supabase Storage asset intact until permanent Trash purge.
             pushClipIfAuthenticated(deleted.toDomain())
+        }
+    }
+
+    fun deleteClips(clipIds: Collection<String>) {
+        val idSet = clipIds.toSet()
+        if (idSet.isEmpty()) return
+        if (_focusedVaultClipId.value in idSet) {
+            _focusedVaultClipId.value = null
+        }
+        scope.launch(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            val deleted = idSet.mapNotNull { id ->
+                val existing = prismDao.getClipById(id)
+                if (existing != null && !existing.isDeleted) {
+                    existing.copy(isDeleted = true, updatedAtMs = now, isDirty = true)
+                } else {
+                    null
+                }
+            }
+            if (deleted.isNotEmpty()) {
+                prismDao.upsertClips(deleted)
+                // Keep local image files and Supabase Storage assets intact until permanent Trash purge.
+                deleted.forEach { pushClipIfAuthenticated(it.toDomain()) }
+            }
         }
     }
 
@@ -1079,15 +1106,43 @@ class PrismRepository(
     }
 
     /**
-     * Safely deletes a folder WITHOUT losing any clips:
-     * direct clips and child folders re-parent cleanly to [deletedFolder.parentId].
+     * Deletes a folder either safely ([deleteContents] = false, re-parenting direct clips and child folders)
+     * or recursively ([deleteContents] = true, soft-deleting the folder, subfolders, and contained clips to Trash).
      */
-    fun deleteFolder(folderId: String) {
+    fun deleteFolder(folderId: String, deleteContents: Boolean = false) {
         scope.launch(Dispatchers.IO) {
             val target = prismDao.getFolderById(folderId) ?: return@launch
             if (target.isDeleted) return@launch
-            val fallbackParent = target.parentId
             val now = System.currentTimeMillis()
+
+            if (deleteContents) {
+                val subtreeIds = descendantFolderIds(folderId)
+                val deletedClips = _clips.value
+                    .filter { it.folderId != null && subtreeIds.contains(it.folderId) }
+                    .mapNotNull { c ->
+                        prismDao.getClipById(c.id)?.takeIf { !it.isDeleted }?.copy(
+                            isDeleted = true,
+                            updatedAtMs = now,
+                            isDirty = true
+                        )
+                    }
+                val deletedFolders = prismDao.getActiveFolders()
+                    .filter { subtreeIds.contains(it.id) }
+                    .map { it.copy(isDeleted = true, updatedAtMs = now, isDirty = true) }
+
+                if (_focusedVaultClipId.value != null && deletedClips.any { it.id == _focusedVaultClipId.value }) {
+                    _focusedVaultClipId.value = null
+                }
+
+                if (deletedClips.isNotEmpty()) prismDao.upsertClips(deletedClips)
+                if (deletedFolders.isNotEmpty()) prismDao.upsertFolders(deletedFolders)
+
+                deletedClips.forEach { pushClipIfAuthenticated(it.toDomain()) }
+                deletedFolders.forEach { pushFolderIfAuthenticated(it.toDomain()) }
+                return@launch
+            }
+
+            val fallbackParent = target.parentId
 
             val affectedClips = _clips.value.filter { it.folderId == folderId }.mapNotNull { c ->
                 prismDao.getClipById(c.id)?.copy(folderId = fallbackParent, updatedAtMs = now, isDirty = true)

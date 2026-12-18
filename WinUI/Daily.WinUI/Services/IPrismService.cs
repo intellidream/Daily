@@ -58,6 +58,7 @@ public interface IPrismService
 
     Task ToggleFavoriteClipAsync(string clipId);
     Task DeleteClipAsync(string clipId);
+    Task DeleteClipsAsync(IEnumerable<string> clipIds);
     Task<string?> ResolveClipImageLocalPathAsync(PrismClip clip, CancellationToken ct = default);
 
     IReadOnlyList<PrismFolder> ChildFolders(string? parentId);
@@ -69,7 +70,7 @@ public interface IPrismService
     Task<PrismFolder> CreateFolderAsync(string name = PrismFolder.DefaultName, string? parentId = null, string colorHex = PrismFolder.DefaultColorHex);
     Task UpdateFolderAsync(string folderId, string? name = null, string? colorHex = null, bool updateParent = false, string? newParentId = null);
     Task MoveClipsAsync(IEnumerable<string> clipIds, string? targetFolderId);
-    Task DeleteFolderAsync(string folderId);
+    Task DeleteFolderAsync(string folderId, bool deleteContents = false);
 
     Task TogglePinSiteAsync(string title, string url);
     Task DeletePinnedSiteAsync(string pinId);
