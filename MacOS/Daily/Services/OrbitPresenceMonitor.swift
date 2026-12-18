@@ -338,6 +338,47 @@ public final class OrbitPresenceMonitor {
         }
 
         NotificationCenter.default.addObserver(
+            forName: .orbitConstellationCameraInviteReceived,
+            object: nil,
+            queue: .main
+        ) { notification in
+            guard let invite = notification.object as? OrbitCameraShareInvite else { return }
+            Task { @MainActor in
+                let content = UNMutableNotificationContent()
+                content.title = "Camera Share · \(invite.sourceDeviceName)"
+                content.body = "\(invite.sourceDeviceName) wants to share camera"
+                content.sound = .default
+                content.interruptionLevel = .timeSensitive
+                content.categoryIdentifier = "ORBIT_CAMERA_INVITE"
+                content.userInfo = [
+                    "orbit_action": "camera_share",
+                    "session_id": invite.sessionId,
+                    "camera_token": invite.cameraToken,
+                    "source_device_key": invite.sourceDeviceKey,
+                    "source_device_name": invite.sourceDeviceName,
+                    "facing": invite.facing,
+                    "platform": invite.sourcePlatform.rawValue,
+                    "zoom_options": invite.availableZooms.map { String(format: "%.2f", $0) }.joined(separator: ",")
+                ]
+                let req = UNNotificationRequest(
+                    identifier: "orbit-cam-inv-\(invite.sessionId)",
+                    content: content,
+                    trigger: nil
+                )
+                try? await UNUserNotificationCenter.current().add(req)
+            }
+        }
+
+        NotificationCenter.default.addObserver(
+            forName: .orbitConstellationCameraInviteCleared,
+            object: nil,
+            queue: .main
+        ) { notification in
+            guard let sid = notification.object as? String, !sid.isEmpty else { return }
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["orbit-cam-inv-\(sid)"])
+        }
+
+        NotificationCenter.default.addObserver(
             forName: .orbitConstellationFindPingReceived,
             object: nil,
             queue: .main

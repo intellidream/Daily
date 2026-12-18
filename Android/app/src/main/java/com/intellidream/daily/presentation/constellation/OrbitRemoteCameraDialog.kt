@@ -850,10 +850,21 @@ private class Camera2StudioController(
             }
             currentZoomRatio = 1.0f.coerceIn(minZoomRatio, maxZoomRatio)
             val computedZooms: List<Double> = if (front) {
-                listOf(1.0)
+                buildList {
+                    if (minZoomRatio <= 0.85f) {
+                        add(kotlin.math.round(minZoomRatio * 10.0) / 10.0)
+                    }
+                    add(1.0)
+                    if (maxZoomRatio >= 1.5f) add(1.5)
+                    if (maxZoomRatio >= 1.95f) add(2.0)
+                }
             } else {
                 buildList {
-                    if (minZoomRatio <= 0.65f) add(0.5)
+                    if (minZoomRatio <= 0.55f) {
+                        add(0.5)
+                    } else if (minZoomRatio <= 0.8f) {
+                        add(kotlin.math.round(minZoomRatio * 10.0) / 10.0)
+                    }
                     add(1.0)
                     if (maxZoomRatio >= 1.95f) add(2.0)
                 }

@@ -248,7 +248,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
             return;
         }
 
-        await StopAsync().ConfigureAwait(false);
+        await StopAsync(clearCameraAndLan: false).ConfigureAwait(false);
         _activeUserId = userId;
 
         try
@@ -304,7 +304,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
             await PublishPresenceNowAsync().ConfigureAwait(false);
             await UpsertLocalDeviceRecordAsync(force: true).ConfigureAwait(false);
             await RefreshFleetAndDropsAsync().ConfigureAwait(false);
-            if (LanFastLaneEnabled)
+            if (LanFastLaneEnabled && !_lanFastLane.IsEnabled)
             {
                 await _lanFastLane.StartAsync(userId, LocalDeviceKey, "windows").ConfigureAwait(false);
             }
@@ -318,7 +318,9 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         }
     }
 
-    public async Task StopAsync()
+    public Task StopAsync() => StopAsync(clearCameraAndLan: true);
+
+    private async Task StopAsync(bool clearCameraAndLan)
     {
         _heartbeatTimer?.Dispose();
         _heartbeatTimer = null;
@@ -337,8 +339,11 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         _channel = null;
         _broadcast = null;
         _presence = null;
-        CleanupAllCameraShareStateOnStop();
-        _lanFastLane.Stop();
+        if (clearCameraAndLan)
+        {
+            CleanupAllCameraShareStateOnStop();
+            _lanFastLane.Stop();
+        }
         StopBreathingVisual();
         IsConnected = false;
         NotifyStateChanged();
@@ -955,7 +960,11 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
     {
         try { _autoLanReleaseCts?.Cancel(); _autoLanReleaseCts?.Dispose(); } catch { }
         _autoLanReleaseCts = null;
-        if (LanFastLaneEnabled) return;
+        if (_lanFastLane.IsEnabled)
+        {
+            LanFastLaneEnabled = true;
+            return;
+        }
         string? uid = _activeUserId ?? _supabaseClient.Auth.CurrentUser?.Id?.ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(uid)) return;
         _lanAutoEnabledForCameraShare = true;
@@ -1299,6 +1308,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         {
             try
             {
+                await EnsureLanFastLaneForCameraShareAsync().ConfigureAwait(false);
                 var deadline = DateTime.UtcNow.AddSeconds(15);
                 while (!ct.IsCancellationRequested && DateTime.UtcNow < deadline)
                 {
@@ -2057,6 +2067,11 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                 PendingCameraInvite = invite;
                 LastAckToast = $"{cmd.SourceDeviceName} wants to share camera";
                 CameraInviteReceived?.Invoke(invite);
+                _ = Task.Run(async () =>
+                {
+                    await EnsureLanFastLaneForCameraShareAsync().ConfigureAwait(false);
+                    ReleaseLanFastLaneIfAutoEnabled();
+                });
                 NotifyStateChanged();
                 break;
             }

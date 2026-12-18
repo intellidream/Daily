@@ -11,6 +11,14 @@ private final class DailyAppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        let camAccept = UNNotificationAction(identifier: "ORBIT_CAM_ACCEPT", title: "Accept", options: [.foreground])
+        let camDecline = UNNotificationAction(identifier: "ORBIT_CAM_DECLINE", title: "Decline", options: [.destructive])
+        let camCategory = UNNotificationCategory(
+            identifier: "ORBIT_CAMERA_INVITE",
+            actions: [camAccept, camDecline],
+            intentIdentifiers: []
+        )
+        UNUserNotificationCenter.current().setNotificationCategories([camCategory])
         Task {
             _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
             await MainActor.run {
@@ -80,6 +88,7 @@ private final class DailyAppDelegate: NSObject, UIApplicationDelegate {
                 let token = (userInfo["camera_token"] as? String) ?? ""
                 let facing = (userInfo["facing"] as? String) ?? "back"
                 let plat = userInfo["platform"] as? String
+                let zoomOpts = userInfo["zoom_options"] as? String
                 Task { @MainActor in
                     OrbitConstellationService.shared.handleIncomingPushCameraInvite(
                         sessionId: sid,
@@ -87,7 +96,9 @@ private final class DailyAppDelegate: NSObject, UIApplicationDelegate {
                         sourceDeviceKey: sourceKey,
                         sourceDeviceName: sourceName,
                         facing: facing,
-                        platformRaw: plat
+                        platformRaw: plat,
+                        zoomOptionsRaw: zoomOpts,
+                        fromPush: true
                     )
                 }
                 completionHandler(.newData)
@@ -145,6 +156,53 @@ private final class DailyNotificationDelegate: NSObject, UNUserNotificationCente
         if let action = userInfo["orbit_action"] as? String, action == "find_ping" {
             Task { @MainActor in
                 OrbitConstellationService.shared.stopFindRing()
+            }
+            completionHandler()
+            return
+        }
+        if let action = userInfo["orbit_action"] as? String, action == "camera_share" {
+            let sid = (userInfo["session_id"] as? String) ?? ""
+            let token = (userInfo["camera_token"] as? String) ?? ""
+            let sourceKey = (userInfo["source_device_key"] as? String) ?? "remote"
+            let sourceName = (userInfo["source_device_name"] as? String) ?? "Orbit Device"
+            let facing = (userInfo["facing"] as? String) ?? "back"
+            let platRaw = userInfo["platform"] as? String
+            let zoomRaw = userInfo["zoom_options"] as? String
+            let actionId = response.actionIdentifier
+            Task { @MainActor in
+                let service = OrbitConstellationService.shared
+                let invite: OrbitCameraShareInvite? = {
+                    if let existing = service.pendingCameraInvite, existing.sessionId == sid {
+                        return existing
+                    }
+                    guard !sid.isEmpty, !token.isEmpty else { return service.pendingCameraInvite }
+                    let platform = platRaw.flatMap(OrbitDevicePlatform.init(rawValue:)) ?? .ios
+                    return OrbitCameraShareInvite(
+                        sessionId: sid,
+                        cameraToken: token,
+                        sourceDeviceKey: sourceKey,
+                        sourceDeviceName: sourceName,
+                        sourcePlatform: platform,
+                        facing: facing,
+                        availableZooms: OrbitConstellationEngine.parseZoomOptions(zoomRaw)
+                    )
+                }()
+                if actionId == "ORBIT_CAM_DECLINE", let invite {
+                    await service.declineCameraShare(invite)
+                } else if actionId == "ORBIT_CAM_ACCEPT", let invite {
+                    await service.acceptCameraShare(invite)
+                } else {
+                    service.handleIncomingPushCameraInvite(
+                        sessionId: sid,
+                        cameraToken: token,
+                        sourceDeviceKey: sourceKey,
+                        sourceDeviceName: sourceName,
+                        facing: facing,
+                        platformRaw: platRaw,
+                        zoomOptionsRaw: zoomRaw,
+                        fromPush: true
+                    )
+                }
             }
             completionHandler()
             return

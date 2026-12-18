@@ -64,6 +64,13 @@ public final class OrbitLanFastLaneService: ObservableObject {
         #endif
     }
 
+    public func refreshDiscovery() {
+        guard isEnabled else { return }
+        #if canImport(Network)
+        transport.refreshBrowser()
+        #endif
+    }
+
     public func registerHostedFile(token: String, url: URL, fileName: String, fileSize: Int64) {
         #if canImport(Network)
         transport.registerHostedFile(token: token, url: url, fileName: fileName, fileSize: fileSize)
@@ -240,6 +247,15 @@ private final class LanMeshTransport: @unchecked Sendable {
     func stop() {
         queue.async { [weak self] in
             self?.stopOnQueue()
+        }
+    }
+
+    func refreshBrowser() {
+        queue.async { [weak self] in
+            guard let self, self.listener != nil else { return }
+            self.browser?.cancel()
+            self.browser = nil
+            self.startBrowserOnQueue()
         }
     }
 

@@ -66,6 +66,8 @@ class OrbitLanFastLaneManager(private val context: Context) {
 
     @Volatile
     private var isEnabled = false
+    val isRunning: Boolean
+        get() = isEnabled
     @Volatile
     private var authToken: String = ""
     @Volatile

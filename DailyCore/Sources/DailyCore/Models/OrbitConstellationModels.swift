@@ -11,6 +11,8 @@ public extension Notification.Name {
     static let orbitConstellationLoreenChanged = Notification.Name("com.intellidream.daily.orbitConstellationLoreenChanged")
     static let orbitConstellationFindPingReceived = Notification.Name("com.intellidream.daily.orbitConstellationFindPingReceived")
     static let orbitConstellationFindRingStopped = Notification.Name("com.intellidream.daily.orbitConstellationFindRingStopped")
+    static let orbitConstellationCameraInviteReceived = Notification.Name("com.intellidream.daily.orbitConstellationCameraInviteReceived")
+    static let orbitConstellationCameraInviteCleared = Notification.Name("com.intellidream.daily.orbitConstellationCameraInviteCleared")
 }
 
 public struct OrbitFindRingAlert: Identifiable, Hashable, Sendable {

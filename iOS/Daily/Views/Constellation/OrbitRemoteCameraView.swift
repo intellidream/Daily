@@ -405,7 +405,11 @@ private final class OrbitCameraController: NSObject, ObservableObject, @unchecke
                 ultraWideCap = !front && !device.virtualDeviceSwitchOverVideoZoomFactors.isEmpty && (device.virtualDeviceSwitchOverVideoZoomFactors[0].doubleValue >= 1.9)
                 self.hasUltraWideVirtualDevice = ultraWideCap
                 if front {
-                    computedZooms = [1.0]
+                    var fZooms: [Double] = [1.0]
+                    let maxFront = min(Double(device.maxAvailableVideoZoomFactor), 4.0)
+                    if maxFront >= 1.5 { fZooms.append(1.5) }
+                    if maxFront >= 1.95 { fZooms.append(2.0) }
+                    computedZooms = fZooms
                 } else {
                     var zooms: [Double] = ultraWideCap ? [0.5, 1.0] : [1.0]
                     let scale = ultraWideCap ? 2.0 : 1.0

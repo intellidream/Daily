@@ -276,7 +276,7 @@ public final class OrbitConstellationService: ObservableObject {
             await upsertLocalDeviceRecord(force: true)
             _ = await initialFleetTask
             await setupDropsRealtime(userId: userId)
-            if lanFastLaneEnabled {
+            if lanFastLaneEnabled && !lanFastLane.isEnabled {
                 lanFastLane.start(userId: userId, localDeviceKey: localDeviceKey, platform: localPlatform.rawValue)
             }
         } catch {
@@ -319,8 +319,10 @@ public final class OrbitConstellationService: ObservableObject {
             await SupabaseService.shared.client.removeChannel(dropsCh)
             dropsRealtimeChannel = nil
         }
-        cleanupAllCameraShareStateOnStop()
-        lanFastLane.stop()
+        if markOffline {
+            cleanupAllCameraShareStateOnStop()
+            lanFastLane.stop()
+        }
         isConnected = false
     }
 
@@ -1065,11 +1067,30 @@ public final class OrbitConstellationService: ObservableObject {
 
     // MARK: - Live Camera Share / Multi-Cam Director
 
+    private func ensureRealtimeConnectedForCameraShare() async {
+        for _ in 0..<30 {
+            if !isStarting { break }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        if !isConnected {
+            await start()
+        }
+    }
+
     private func ensureLanFastLaneForCameraShare() async {
         autoLanReleaseTask?.cancel()
         autoLanReleaseTask = nil
-        if lanFastLane.isEnabled { return }
-        guard let userId = await effectiveUserIdAsync() else { return }
+        if lanFastLane.isEnabled {
+            lanFastLaneEnabled = true
+            return
+        }
+        let resolvedUserId: String?
+        if let activeUserId {
+            resolvedUserId = activeUserId
+        } else {
+            resolvedUserId = await effectiveUserIdAsync()
+        }
+        guard let userId = resolvedUserId else { return }
         lanAutoEnabledForCameraShare = true
         lanFastLaneEnabled = true
         lanFastLane.start(userId: userId, localDeviceKey: localDeviceKey, platform: localPlatform.rawValue)
@@ -1140,6 +1161,7 @@ public final class OrbitConstellationService: ObservableObject {
         availableZooms: [Double] = [1.0, 2.0]
     ) async -> (sessionId: String, cameraToken: String)? {
         guard localPlatform == .ios || localPlatform == .android else { return nil }
+        await ensureRealtimeConnectedForCameraShare()
         await ensureLanFastLaneForCameraShare()
         if let oldTok = outgoingCameraToken {
             lanFastLane.unregisterCameraStream(token: oldTok)
@@ -1176,7 +1198,6 @@ public final class OrbitConstellationService: ObservableObject {
             ttlMs: 45_000
         )
         reportLocalNotice("Camera Share invite → \(targetLabel)")
-        if !isConnected { await start() }
         await sendSignalingCommand(cmd)
         let senderName = localDisplayName
         let senderPlat = localPlatform.rawValue
@@ -1244,6 +1265,8 @@ public final class OrbitConstellationService: ObservableObject {
         if pendingCameraInvite?.sessionId == invite.sessionId {
             pendingCameraInvite = nil
         }
+        NotificationCenter.default.post(name: .orbitConstellationCameraInviteCleared, object: invite.sessionId)
+        await ensureRealtimeConnectedForCameraShare()
         await ensureLanFastLaneForCameraShare()
 
         // Replace existing session from same device or enforce platform slot cap
@@ -1280,7 +1303,6 @@ public final class OrbitConstellationService: ObservableObject {
             ],
             ttlMs: 20_000
         )
-        if !isConnected { await start() }
         await sendSignalingCommand(acceptCmd)
         startIncomingCameraConnectionLoop(session: session)
     }
@@ -1289,6 +1311,7 @@ public final class OrbitConstellationService: ObservableObject {
         if pendingCameraInvite?.sessionId == invite.sessionId {
             pendingCameraInvite = nil
         }
+        NotificationCenter.default.post(name: .orbitConstellationCameraInviteCleared, object: invite.sessionId)
         let cmd = OrbitRemoteCommand(
             sourceDeviceKey: localDeviceKey,
             sourceDeviceName: localDisplayName,
@@ -1297,7 +1320,7 @@ public final class OrbitConstellationService: ObservableObject {
             payload: ["op": "decline", "session_id": invite.sessionId],
             ttlMs: 15_000
         )
-        if !isConnected { await start() }
+        await ensureRealtimeConnectedForCameraShare()
         await sendSignalingCommand(cmd)
     }
 
@@ -1347,7 +1370,11 @@ public final class OrbitConstellationService: ObservableObject {
         activeIncomingCameras[idx].fps = 0
         activeIncomingCameras[idx].statusText = "Reconnecting LAN..."
         let session = activeIncomingCameras[idx]
-        startIncomingCameraConnectionLoop(session: session)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.ensureLanFastLaneForCameraShare()
+            self.startIncomingCameraConnectionLoop(session: session)
+        }
     }
 
     public func sendCameraControl(
@@ -1434,7 +1461,8 @@ public final class OrbitConstellationService: ObservableObject {
         sourceDeviceName: String,
         facing: String,
         platformRaw: String? = nil,
-        zoomOptionsRaw: String? = nil
+        zoomOptionsRaw: String? = nil,
+        fromPush: Bool = false
     ) {
         guard maxIncomingCameraSlots > 0 else { return }
         guard sourceDeviceKey != localDeviceKey, !sessionId.isEmpty, !cameraToken.isEmpty else { return }
@@ -1444,7 +1472,7 @@ public final class OrbitConstellationService: ObservableObject {
             ?? devices.first(where: { $0.deviceKey == sourceDeviceKey })?.platform
             ?? .ios
         lastAckToast = nil
-        pendingCameraInvite = OrbitCameraShareInvite(
+        let invite = OrbitCameraShareInvite(
             sessionId: sessionId,
             cameraToken: cameraToken,
             sourceDeviceKey: sourceDeviceKey,
@@ -1453,6 +1481,16 @@ public final class OrbitConstellationService: ObservableObject {
             facing: facing,
             availableZooms: OrbitConstellationEngine.parseZoomOptions(zoomOptionsRaw)
         )
+        pendingCameraInvite = invite
+        if !fromPush {
+            NotificationCenter.default.post(name: .orbitConstellationCameraInviteReceived, object: invite)
+        }
+        // Pre-warm Auto-LAN immediately upon invite so mDNS resolves before/during user tap on Accept.
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.ensureLanFastLaneForCameraShare()
+            self.releaseLanFastLaneIfAutoEnabled()
+        }
         reportLocalNotice("\(sourceDeviceName) wants to share camera")
     }
 
@@ -1500,9 +1538,15 @@ public final class OrbitConstellationService: ObservableObject {
         let counters = cameraFrameCounters
         incomingCameraTasks[sid] = Task { @MainActor [weak self] in
             guard let self else { return }
+            await self.ensureLanFastLaneForCameraShare()
             let deadline = Date().addingTimeInterval(15.0)
+            var tick = 0
             while !Task.isCancelled && Date() < deadline {
                 if self.lanFastLane.hasPeer(session.deviceKey) { break }
+                tick += 1
+                if tick == 13 || tick == 30 {
+                    self.lanFastLane.refreshDiscovery()
+                }
                 try? await Task.sleep(nanoseconds: 300_000_000)
             }
             guard !Task.isCancelled else { return }
@@ -2038,6 +2082,7 @@ public final class OrbitConstellationService: ObservableObject {
         case "stop":
             if pendingCameraInvite?.sessionId == sid {
                 pendingCameraInvite = nil
+                NotificationCenter.default.post(name: .orbitConstellationCameraInviteCleared, object: sid)
             }
             if activeIncomingCameras.contains(where: { $0.sessionId == sid }) {
                 removeIncomingCameraLocalState(sessionId: sid)
