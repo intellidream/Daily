@@ -51,6 +51,10 @@ class DailyApp : Application() {
         private set
     lateinit var prismRepository: com.intellidream.daily.database.PrismRepository
         private set
+    lateinit var positronRemoteService: com.intellidream.daily.network.PositronRemoteService
+        private set
+    lateinit var positronRepository: com.intellidream.daily.database.PositronRepository
+        private set
     lateinit var orbitConstellationService: com.intellidream.daily.network.OrbitConstellationService
         private set
     lateinit var androidPresenceMonitor: com.intellidream.daily.presentation.constellation.AndroidPresenceMonitor
@@ -212,6 +216,12 @@ class DailyApp : Application() {
         }
         prismRemoteService = com.intellidream.daily.network.PrismRemoteService()
         prismRepository = com.intellidream.daily.database.PrismRepository(this, dailyDatabase.prismDao())
+        positronRemoteService = com.intellidream.daily.network.PositronRemoteService()
+        positronRepository = com.intellidream.daily.database.PositronRepository(
+            context = this,
+            remoteService = positronRemoteService,
+            settingsRepository = settingsRepository
+        )
         orbitConstellationService = com.intellidream.daily.network.OrbitConstellationService(this)
         androidPresenceMonitor = com.intellidream.daily.presentation.constellation.AndroidPresenceMonitor(
             context = this,

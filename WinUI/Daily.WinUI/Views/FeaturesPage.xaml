@@ -937,6 +937,23 @@
                     </Grid>
                 </StackPanel>
             </Border>
+
+            <!-- SECTION: Positron Agentic Coding Studio -->
+            <TextBlock Text="Positron Coding Studio" FontSize="16" FontWeight="SemiBold" Foreground="#FF818CF8" Margin="0,8,0,0"/>
+            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1" CornerRadius="8" Padding="16">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Connect directly to a local or LAN positron-daemon (0 egress), or leave token empty to operate via Orbit Cloud." FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+                    <TextBox x:Name="PositronDaemonUrlBox" Header="Daemon URL" PlaceholderText="http://127.0.0.1:19850" />
+                    <TextBox x:Name="PositronDaemonTokenBox" Header="Bearer Token" PlaceholderText="Optional daemon token" />
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button Content="Save &amp; Test" Click="PositronSaveTestButton_Click" CornerRadius="8" Background="#FF818CF8" Foreground="White" />
+                        <Button Content="Open Positron Studio" Click="PositronOpenStudioButton_Click" CornerRadius="8" />
+                        <TextBlock x:Name="PositronStatusText" Text="" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
             
         </StackPanel>
     </ScrollViewer>

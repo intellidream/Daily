@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SelfImprovement
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.HorizontalDivider
@@ -273,6 +274,7 @@ private fun WidgetConfigItemCard(
         DashboardWidgetType.Finances.id -> DashboardWidgetType.Finances
         DashboardWidgetType.TagdosNotes.id -> DashboardWidgetType.TagdosNotes
         DashboardWidgetType.Prism.id -> DashboardWidgetType.Prism
+        DashboardWidgetType.Positron.id -> DashboardWidgetType.Positron
         else -> null
     }
 
@@ -426,6 +428,7 @@ private fun getWidgetIcon(id: String): ImageVector {
         DashboardWidgetType.TagdosNotes.id -> Icons.Rounded.CheckCircle
         DashboardWidgetType.Cosmos.id -> Icons.Rounded.NightsStay
         DashboardWidgetType.Prism.id -> Icons.Rounded.Language
+        DashboardWidgetType.Positron.id -> Icons.Rounded.Terminal
         else -> Icons.Rounded.WbSunny
     }
 }

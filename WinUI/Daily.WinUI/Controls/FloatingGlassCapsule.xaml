@@ -145,6 +145,19 @@
                     <TextBlock x:Name="TabText10" Text="Prism" FontSize="12" FontWeight="SemiBold" Foreground="#B3FFFFFF" VerticalAlignment="Center" Visibility="Collapsed" />
                 </StackPanel>
             </Button>
+
+            <!-- Tab 11: Positron Coding Studio -->
+            <Button x:Name="TabButton11" Click="TabButton_Click" Tag="11"
+                    AutomationProperties.Name="Positron Agentic Coding Studio"
+                    Style="{ThemeResource DefaultButtonStyle}"
+                    Background="Transparent" BorderThickness="1" BorderBrush="Transparent"
+                    CornerRadius="20" Height="38" Padding="10,0"
+                    ToolTipService.ToolTip="Positron Studio (Ctrl+Shift+P)">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <FontIcon x:Name="TabIcon11" Glyph="&#xE756;" FontFamily="Segoe Fluent Icons" FontSize="14" Foreground="#B3FFFFFF" />
+                    <TextBlock x:Name="TabText11" Text="Positron" FontSize="12" FontWeight="SemiBold" Foreground="#B3FFFFFF" VerticalAlignment="Center" Visibility="Collapsed" />
+                </StackPanel>
+            </Button>
         </StackPanel>
     </Border>
 </UserControl>

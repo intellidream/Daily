@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -215,6 +216,14 @@ fun SettingsScreen(
                 // 7. Cosmos & Night Sky Observatory Section
                 item {
                     CosmosSettingsCard(
+                        settings = settings,
+                        onUpdateSettings = onUpdateSettings
+                    )
+                }
+
+                // 7.2. Positron Agentic Coding Studio Section
+                item {
+                    PositronSettingsCard(
                         settings = settings,
                         onUpdateSettings = onUpdateSettings
                     )
@@ -2172,6 +2181,88 @@ private fun CosmosSettingsCard(
                             fontWeight = FontWeight.Bold
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PositronSettingsCard(
+    settings: AppSettings,
+    onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit
+) {
+    val context = LocalContext.current
+    var daemonUrl by remember(settings.positronDaemonUrl) { mutableStateOf(settings.positronDaemonUrl) }
+    var daemonToken by remember(settings.positronDaemonToken) { mutableStateOf(settings.positronDaemonToken) }
+
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 20.dp,
+        padding = 18.dp
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionHeader(icon = Icons.Filled.Terminal, title = "Positron Coding Studio")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Enable Positron", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Connect directly over LAN for 0-egress streaming, or use Orbit Cloud.",
+                        color = ThemeColors.textSecondary,
+                        fontSize = 11.5.sp
+                    )
+                }
+                Switch(
+                    checked = settings.positronEnabled,
+                    onCheckedChange = { enabled ->
+                        onUpdateSettings { it.copy(positronEnabled = enabled) }
+                    },
+                    colors = SwitchDefaults.colors(checkedTrackColor = ThemeColors.accentCyan)
+                )
+            }
+            OutlinedTextField(
+                value = daemonUrl,
+                onValueChange = { daemonUrl = it },
+                label = { Text("LAN Daemon URL (optional)") },
+                placeholder = { Text("http://192.168.1.42:19850") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = daemonToken,
+                onValueChange = { daemonToken = it },
+                label = { Text("Bearer Token (optional)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GlassButton(
+                    onClick = {
+                        DailyApp.instance.positronRepository.testAndSaveDaemon(daemonUrl, daemonToken)
+                    },
+                    cornerRadius = 12.dp,
+                    paddingHorizontal = 14.dp,
+                    paddingVertical = 8.dp
+                ) {
+                    Text("Save & Test", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+                GlassButton(
+                    onClick = {
+                        val intent = android.content.Intent(
+                            android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse("daily://positron")
+                        ).apply { setPackage(context.packageName) }
+                        runCatching { context.startActivity(intent) }
+                    },
+                    cornerRadius = 12.dp,
+                    paddingHorizontal = 14.dp,
+                    paddingVertical = 8.dp
+                ) {
+                    Text("Open Studio", color = ThemeColors.accentCyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

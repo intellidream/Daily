@@ -240,6 +240,15 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name=".presentation.constellation.OrbitPositronApprovalReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.intellidream.daily.ACTION_POSITRON_APPROVE" />
+                <action android:name="com.intellidream.daily.ACTION_POSITRON_DENY" />
+            </intent-filter>
+        </receiver>
+
         <service
             android:name=".presentation.constellation.OrbitMediaListenerService"
             android:exported="true"

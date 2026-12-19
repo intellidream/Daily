@@ -103,6 +103,7 @@ class MainActivity : ComponentActivity() {
     private val newsRepository by lazy { DailyApp.instance.newsRepository }
     private val prismRepository by lazy { DailyApp.instance.prismRepository }
     private val prismRemoteService by lazy { DailyApp.instance.prismRemoteService }
+    private val positronRepository by lazy { DailyApp.instance.positronRepository }
     private val smartBriefingRepository by lazy { DailyApp.instance.smartBriefingRepository }
 
     private var selectedTab by mutableStateOf(NavigationTab.Dashboard)
@@ -536,6 +537,14 @@ class MainActivity : ComponentActivity() {
                         }
                         selectedTab = NavigationTab.Prism
                     }
+                    host.contains("positron") || path.contains("positron") -> {
+                        if (path.contains("pair")) {
+                            positronRepository.applyPairingUri(uri)
+                        } else if (uri.getQueryParameter("voice") == "1") {
+                            positronRepository.requestAutoDictate()
+                        }
+                        selectedTab = NavigationTab.Positron
+                    }
                     else -> {
                         selectedTab = NavigationTab.Dashboard
                     }
@@ -555,6 +564,7 @@ class MainActivity : ComponentActivity() {
                 TAB_NEWS -> NavigationTab.News
                 TAB_COSMOS -> NavigationTab.Cosmos
                 TAB_PRISM -> NavigationTab.Prism
+                TAB_POSITRON -> NavigationTab.Positron
                 else -> NavigationTab.Dashboard
             }
             selectedTab = target
@@ -609,6 +619,7 @@ class MainActivity : ComponentActivity() {
         const val TAB_NEWS = "news"
         const val TAB_COSMOS = "cosmos"
         const val TAB_PRISM = "prism"
+        const val TAB_POSITRON = "positron"
     }
 }
 
@@ -674,6 +685,7 @@ fun DailyRootScreen(
                 "cosmos" -> NavigationTab.Cosmos
                 "news" -> NavigationTab.News
                 "prism" -> NavigationTab.Prism
+                "positron", "code", "coding" -> NavigationTab.Positron
                 else -> null
             }
             if (target != null) onSelectTab(target)
@@ -757,6 +769,7 @@ fun DailyRootScreen(
         NavigationTab.Cosmos -> FeedbackModule.COSMOS
         NavigationTab.News -> FeedbackModule.NEWS
         NavigationTab.Prism -> FeedbackModule.PRISM
+        NavigationTab.Positron -> FeedbackModule.OTHER
         NavigationTab.Settings -> FeedbackModule.SETTINGS
     }
 
@@ -919,6 +932,13 @@ fun DailyRootScreen(
                             onSetShowSettings?.invoke(false)
                             onSetShowCustomize?.invoke(false)
                             onSelectTab(NavigationTab.Prism)
+                        },
+                        onNavigateToPositron = { autoVoice ->
+                            showFoldableBriefing = false
+                            onSetShowSettings?.invoke(false)
+                            onSetShowCustomize?.invoke(false)
+                            if (autoVoice) DailyApp.instance.positronRepository.requestAutoDictate()
+                            onSelectTab(NavigationTab.Positron)
                         },
                         forceSingleColumn = true,
                         onBriefingClick = {
@@ -1146,6 +1166,17 @@ fun DailyRootScreen(
                                 )
                             }
                         }
+                        selectedTab == NavigationTab.Positron -> {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                FoldableDragHandle(onDismiss = { onSelectTab(NavigationTab.Dashboard) })
+                                com.intellidream.daily.presentation.positron.PositronMainView(
+                                    repository = DailyApp.instance.positronRepository,
+                                    settings = settings,
+                                    onNavigateBack = { onSelectTab(NavigationTab.Dashboard) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1182,6 +1213,15 @@ fun DailyRootScreen(
                 newsRepository = newsRepository,
                 settings = settings,
                 onUpdateSettings = onUpdateSettings,
+                onNavigateBack = { onSelectTab(NavigationTab.Dashboard) },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+            )
+        } else if (selectedTab == NavigationTab.Positron) {
+            com.intellidream.daily.presentation.positron.PositronMainView(
+                repository = DailyApp.instance.positronRepository,
+                settings = settings,
                 onNavigateBack = { onSelectTab(NavigationTab.Dashboard) },
                 modifier = Modifier
                     .fillMaxSize()
@@ -1233,6 +1273,10 @@ fun DailyRootScreen(
                                 onNavigateToWeather = { onSelectTab(NavigationTab.Weather) },
                                 onNavigateToCosmos = { onSelectTab(NavigationTab.Cosmos) },
                                 onNavigateToPrism = { onSelectTab(NavigationTab.Prism) },
+                                onNavigateToPositron = { autoVoice ->
+                                    if (autoVoice) DailyApp.instance.positronRepository.requestAutoDictate()
+                                    onSelectTab(NavigationTab.Positron)
+                                },
                                 onOpenConstellation = { showConstellationSheet = true },
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                             )

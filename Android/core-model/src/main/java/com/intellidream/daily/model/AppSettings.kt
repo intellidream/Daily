@@ -40,7 +40,8 @@ enum class DashboardWidgetType(val id: String, val title: String) {
     Finances("finances", "Finances & Markets"),
     TagdosNotes("tagdos_notes", "Tagdos & Notes"),
     Cosmos("cosmos", "Cosmos & Observatory"),
-    Prism("prism", "Prism & Web Studio")
+    Prism("prism", "Prism & Web Studio"),
+    Positron("positron", "Positron Studio")
 }
 
 @Serializable
@@ -58,7 +59,8 @@ data class DashboardWidgetConfig(
             DashboardWidgetConfig(DashboardWidgetType.Habits.id, DashboardWidgetSize.Wide, true),
             DashboardWidgetConfig(DashboardWidgetType.Finances.id, DashboardWidgetSize.Wide, true),
             DashboardWidgetConfig(DashboardWidgetType.TagdosNotes.id, DashboardWidgetSize.Wide, true),
-            DashboardWidgetConfig(DashboardWidgetType.Prism.id, DashboardWidgetSize.Wide, true)
+            DashboardWidgetConfig(DashboardWidgetType.Prism.id, DashboardWidgetSize.Wide, true),
+            DashboardWidgetConfig(DashboardWidgetType.Positron.id, DashboardWidgetSize.Wide, true)
         )
     }
 }
@@ -121,6 +123,14 @@ data class AppSettings(
     val prismVerticalTabsEnabled: Boolean = false,
     val prismVerticalTabsPinned: Boolean = true,
     val prismOpenNewTabsInBackground: Boolean = false,
+
+    // Positron Agentic Coding Studio
+    val positronEnabled: Boolean = true,
+    val positronDaemonUrl: String = "",
+    val positronDaemonToken: String = "",
+    val positronDefaultModel: String = "gemini-3-pro",
+    val positronDefaultMode: String = "safe-worktree",
+    val positronDefaultNodeKey: String = "",
 
     // Loreen Veil (Visual Privacy Shield for Tagdos & Notes)
     val loreenVeilUnlocked: Boolean = false,

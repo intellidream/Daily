@@ -677,6 +677,9 @@ public sealed partial class MainPage : Page
                     case "PrismWidget":
                         mw.NavigateToTab(10);
                         break;
+                    case "PositronWidget":
+                        mw.NavigateToTab(11);
+                        break;
                     case "RssFeedWidget":
                         mw.NavigateToTab(7);
                         break;
@@ -710,6 +713,9 @@ public sealed partial class MainPage : Page
                         break;
                     case "PrismWidget":
                         OpenDetailWindow(typeof(PrismDetailPage));
+                        break;
+                    case "PositronWidget":
+                        OpenDetailWindow(typeof(PositronDetailPage));
                         break;
                     case "RssFeedWidget":
                         OpenDetailWindow(typeof(RssFeedDetailPage));

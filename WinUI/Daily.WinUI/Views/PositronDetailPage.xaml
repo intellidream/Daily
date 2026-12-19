@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="Daily_WinUI.Views.PositronDetailPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:models="using:Daily.Models"
+    mc:Ignorable="d"
+    Background="Transparent">
+
+    <Grid Padding="20,14,20,76" ColumnSpacing="14">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="260" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition x:Name="DiffColumn" Width="0" />
+        </Grid.ColumnDefinitions>
+
+        <!-- LEFT RAIL: Node, Project & Mission History -->
+        <Border Grid.Column="0" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="14">
+            <Grid RowSpacing="10">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0">
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <FontIcon Glyph="&#xE756;" FontFamily="Segoe Fluent Icons" FontSize="16" Foreground="#FF818CF8" />
+                        <TextBlock Text="Positron" FontSize="17" FontWeight="Bold" Foreground="{ThemeResource AppFgColorBrush}" />
+                    </StackPanel>
+                    <Button Click="RefreshButton_Click" HorizontalAlignment="Right" Padding="6" CornerRadius="8" Background="Transparent" ToolTipService.ToolTip="Refresh">
+                        <FontIcon Glyph="&#xE72C;" FontFamily="Segoe Fluent Icons" FontSize="13" />
+                    </Button>
+                </Grid>
+
+                <StackPanel Grid.Row="1" Spacing="4">
+                    <TextBlock Text="TARGET NODE" FontSize="10" FontWeight="Bold" Foreground="{ThemeResource AppFgMutedColorBrush}" />
+                    <ComboBox x:Name="NodeComboBox" HorizontalAlignment="Stretch" SelectionChanged="NodeComboBox_SelectionChanged" />
+                </StackPanel>
+
+                <StackPanel Grid.Row="2" Spacing="4">
+                    <Grid>
+                        <TextBlock Text="PROJECT" FontSize="10" FontWeight="Bold" Foreground="{ThemeResource AppFgMutedColorBrush}" VerticalAlignment="Center" />
+                        <Button Content="+ Project" Click="AddProjectButton_Click" HorizontalAlignment="Right" FontSize="10.5" Padding="8,2" CornerRadius="8" />
+                    </Grid>
+                    <ComboBox x:Name="ProjectComboBox" HorizontalAlignment="Stretch" SelectionChanged="ProjectComboBox_SelectionChanged" />
+                </StackPanel>
+
+                <ListView x:Name="MissionsListView" Grid.Row="3" SelectionChanged="MissionsListView_SelectionChanged" SelectionMode="Single">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="models:PositronMissionRecord">
+                            <StackPanel Padding="4,6" Spacing="2">
+                                <TextBlock Text="{x:Bind DisplayTitle}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="{x:Bind ProjectSlug}" FontSize="10.5" Opacity="0.65" />
+                                    <TextBlock Text="·" FontSize="10.5" Opacity="0.4" />
+                                    <TextBlock Text="{x:Bind Status}" FontSize="10.5" Foreground="#FF818CF8" />
+                                </StackPanel>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+
+                <StackPanel Grid.Row="4" Spacing="6">
+                    <Button x:Name="StartLocalDaemonButton" Content="Start Local Daemon" Click="StartLocalDaemonButton_Click" HorizontalAlignment="Stretch" Visibility="Collapsed" CornerRadius="10" />
+                    <Button Content="Pair / Settings" Click="PairButton_Click" HorizontalAlignment="Stretch" CornerRadius="10" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- CENTER WORKSPACE: Quotas + Approval + Transcript + Composer -->
+        <Grid Grid.Column="1" RowSpacing="12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Quota Cockpit Strip -->
+            <Border Grid.Row="0" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="14,10">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Spacing="4">
+                        <Grid>
+                            <TextBlock Text="Gemini 5h" FontSize="11" Opacity="0.7" />
+                            <TextBlock x:Name="QuotaG5Text" Text="—" FontSize="11" FontWeight="Bold" HorizontalAlignment="Right" />
+                        </Grid>
+                        <ProgressBar x:Name="QuotaG5Bar" Maximum="100" Value="0" Height="6" Foreground="#FF818CF8" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="4">
+                        <Grid>
+                            <TextBlock Text="Gemini Weekly" FontSize="11" Opacity="0.7" />
+                            <TextBlock x:Name="QuotaGwText" Text="—" FontSize="11" FontWeight="Bold" HorizontalAlignment="Right" />
+                        </Grid>
+                        <ProgressBar x:Name="QuotaGwBar" Maximum="100" Value="0" Height="6" Foreground="#FF34D399" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="4">
+                        <Grid>
+                            <TextBlock Text="3P 5h" FontSize="11" Opacity="0.7" />
+                            <TextBlock x:Name="Quota3pText" Text="—" FontSize="11" FontWeight="Bold" HorizontalAlignment="Right" />
+                        </Grid>
+                        <ProgressBar x:Name="Quota3pBar" Maximum="100" Value="0" Height="6" Foreground="#FFFBBF24" />
+                    </StackPanel>
+                    <Button Grid.Column="3" Click="RefreshQuotaButton_Click" Padding="8,6" CornerRadius="10" ToolTipService.ToolTip="Force refresh quota">
+                        <TextBlock x:Name="TransportBadgeText" Text="Cloud" FontSize="11" FontWeight="SemiBold" Foreground="#FF34D399" />
+                    </Button>
+                </Grid>
+            </Border>
+
+            <!-- Status / Error InfoBar -->
+            <InfoBar x:Name="BannerInfoBar" Grid.Row="1" IsOpen="False" IsClosable="True" Closed="BannerInfoBar_Closed" />
+
+            <!-- Pending Approval Banner -->
+            <Border x:Name="ApprovalBanner" Grid.Row="2" Visibility="Collapsed" Background="#28FBBF24" BorderBrush="#88FBBF24" BorderThickness="1" CornerRadius="14" Padding="14,10">
+                <StackPanel Spacing="8">
+                    <TextBlock x:Name="ApprovalTitleText" Text="Approval required" FontSize="13.5" FontWeight="Bold" Foreground="#FFFBBF24" />
+                    <TextBlock x:Name="ApprovalCommandText" Text="" FontFamily="Consolas" FontSize="11.5" TextWrapping="Wrap" MaxLines="4" />
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button Content="Approve" Click="ApproveButton_Click" Background="#FF34D399" Foreground="Black" FontWeight="Bold" CornerRadius="10" Padding="14,6" />
+                        <Button Content="Deny" Click="DenyButton_Click" Background="#33F87171" Foreground="#FFF87171" FontWeight="Bold" CornerRadius="10" Padding="14,6" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Active Mission Transcript -->
+            <Border Grid.Row="3" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="16">
+                <Grid RowSpacing="10">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0">
+                        <StackPanel Spacing="2">
+                            <TextBlock x:Name="ActiveTitleText" Text="Select or start a mission" FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="ActiveMetaText" Text="Minimalist Agentic Coding Studio" FontSize="11.5" Opacity="0.65" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button x:Name="ToggleDiffButton" Content="Diff" Click="ToggleDiffButton_Click" CornerRadius="10" />
+                            <Button x:Name="CancelMissionButton" Content="Cancel" Click="CancelMissionButton_Click" Visibility="Collapsed" Foreground="#FFF87171" CornerRadius="10" />
+                        </StackPanel>
+                    </Grid>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="10">
+                            <TextBlock x:Name="ActiveSummaryText" Text="" TextWrapping="Wrap" FontSize="13" LineHeight="20" IsTextSelectionEnabled="True" />
+                            <Border x:Name="StreamLogBorder" Visibility="Collapsed" Background="#40000000" CornerRadius="10" Padding="12">
+                                <TextBlock x:Name="StreamLogText" FontFamily="Consolas" FontSize="11.5" Foreground="#FF34D399" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+
+            <!-- Prompt Composer -->
+            <Border Grid.Row="4" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="12">
+                <Grid RowSpacing="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8">
+                        <ComboBox x:Name="ModelComboBox" Width="170" SelectionChanged="ModelComboBox_SelectionChanged" />
+                        <ComboBox x:Name="ModeComboBox" Width="140" SelectionChanged="ModeComboBox_SelectionChanged" />
+                        <TextBlock Text="Tip: Win+H for voice dictation · Ctrl+Enter to send" FontSize="11" Opacity="0.55" VerticalAlignment="Center" Margin="6,0,0,0" />
+                    </StackPanel>
+                    <Grid Grid.Row="1" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="PromptTextBox" PlaceholderText="Describe your coding task…" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" MaxHeight="130" KeyDown="PromptTextBox_KeyDown" />
+                        <Button x:Name="SendButton" Grid.Column="1" Click="SendButton_Click" VerticalAlignment="Bottom" Height="44" Padding="18,0" CornerRadius="12" Background="#FF818CF8" Foreground="White" FontWeight="SemiBold" Content="Send" />
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- RIGHT DRAWER: Collapsible Worktree Diff -->
+        <Border x:Name="DiffDrawer" Grid.Column="2" Visibility="Collapsed" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="14">
+            <Grid RowSpacing="8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid Grid.Row="0">
+                    <TextBlock Text="WORKTREE DIFF" FontSize="11" FontWeight="Bold" Foreground="#FF818CF8" VerticalAlignment="Center" />
+                    <Button Content="Close" Click="CloseDiffButton_Click" HorizontalAlignment="Right" Padding="8,2" FontSize="11" />
+                </Grid>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                    <TextBlock x:Name="DiffTextBlock" FontFamily="Consolas" FontSize="11" Text="No diff loaded." IsTextSelectionEnabled="True" />
+                </ScrollViewer>
+                <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+                    <Button Content="Merge" Click="MergeButton_Click" Background="#FF34D399" Foreground="Black" FontWeight="Bold" CornerRadius="10" />
+                    <Button Content="Discard" Click="DiscardButton_Click" Background="#33F87171" Foreground="#FFF87171" FontWeight="Bold" CornerRadius="10" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Page>

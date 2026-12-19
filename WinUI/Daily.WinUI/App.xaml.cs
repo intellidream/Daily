@@ -705,6 +705,8 @@ public partial class App : Application
 
         // Prism Assisted Web Studio Service
         services.AddSingleton<Daily_WinUI.Services.IPrismService, Daily_WinUI.Services.PrismService>();
+        // Positron Agentic Coding Studio Service
+        services.AddSingleton<Daily_WinUI.Services.IPositronService, Daily_WinUI.Services.PositronService>();
         services.AddSingleton<Daily_WinUI.Services.OrbitConstellationService>();
         services.AddSingleton<Daily_WinUI.Services.IOrbitConstellationService>(sp => sp.GetRequiredService<Daily_WinUI.Services.OrbitConstellationService>());
         services.AddSingleton<Daily_WinUI.Services.NewsPerspectiveService>();
@@ -1020,6 +1022,24 @@ public partial class App : Application
                     }
                     prismMw.ShowAndActivate();
                     prismMw.NavigateToTab(10);
+                });
+                return;
+            }
+        }
+
+        if (uri.Host.Equals("positron", StringComparison.OrdinalIgnoreCase) || uri.AbsolutePath.Contains("positron", StringComparison.OrdinalIgnoreCase))
+        {
+            if (App.Current?.MainWindow is MainWindow posMw)
+            {
+                posMw.DispatcherQueue.TryEnqueue(() =>
+                {
+                    var posSvc = App.Current?.Services?.GetService<Daily_WinUI.Services.IPositronService>();
+                    if (uri.AbsolutePath.Contains("pair", StringComparison.OrdinalIgnoreCase))
+                    {
+                        posSvc?.ApplyPairingUri(uri);
+                    }
+                    posMw.ShowAndActivate();
+                    posMw.NavigateToTab(11);
                 });
                 return;
             }

@@ -102,6 +102,14 @@ public sealed class AppSettings
     public bool PrismVerticalTabsPinned { get; set; } = true;
     public bool PrismOpenNewTabsInBackground { get; set; } = false;
 
+    // ── Positron Agentic Coding Studio Configurations ──
+    public bool PositronEnabled { get; set; } = true;
+    public string PositronDaemonUrl { get; set; } = "http://127.0.0.1:19850";
+    public string PositronDaemonToken { get; set; } = string.Empty;
+    public string PositronDefaultModel { get; set; } = "gemini-3-pro";
+    public string PositronDefaultMode { get; set; } = "safe-worktree";
+    public string PositronDefaultNodeKey { get; set; } = string.Empty;
+
     // ── Loreen Veil (Visual Privacy Shield for Tagdos & Notes) ──
     public bool LoreenVeilUnlocked { get; set; } = false;
     public bool LoreenVeilEnabled { get; set; } = false;

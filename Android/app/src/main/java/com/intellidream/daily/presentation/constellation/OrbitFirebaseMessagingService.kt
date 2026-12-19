@@ -262,6 +262,137 @@ class OrbitFirebaseMessagingService : FirebaseMessagingService() {
                 val body = data["body"] ?: "Activity from $sourceName"
                 OrbitFindRinger.postGuardianAlert(applicationContext, title, body)
             }
+            "positron_approval_needed" -> {
+                val missionId = data["mission_id"].orEmpty()
+                val requestId = data["request_id"].orEmpty()
+                val project = data["project_slug"] ?: "Positron"
+                val title = data["title"] ?: "Approval Needed · $project"
+                val body = data["command_preview"]?.takeIf { it.isNotBlank() }
+                    ?: data["body"] ?: "Tap to approve or deny action"
+                postPositronApprovalNotification(applicationContext, missionId, requestId, title, body)
+            }
+            "positron_mission_done" -> {
+                val title = data["title"] ?: "Positron Mission Complete"
+                val body = data["body"] ?: "Tap to review changes"
+                postPositronDoneNotification(applicationContext, title, body)
+            }
+        }
+    }
+
+    private fun postPositronApprovalNotification(
+        appCtx: Context,
+        missionId: String,
+        requestId: String,
+        title: String,
+        body: String
+    ) {
+        val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(CHANNEL_POSITRON) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL_POSITRON, "Positron Approvals", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Human-in-the-loop coding approvals from Positron"
+                }
+            )
+        }
+        val notifId = (missionId.hashCode() and 0x7FFF) + 9100
+        val openIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("daily://positron")).apply {
+            setPackage(appCtx.packageName)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val openPi = PendingIntent.getActivity(
+            appCtx, notifId, openIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val approveIntent = Intent(appCtx, OrbitPositronApprovalReceiver::class.java).apply {
+            action = ACTION_POSITRON_APPROVE
+            putExtra("mission_id", missionId)
+            putExtra("request_id", requestId)
+            putExtra("notif_id", notifId)
+            putExtra("approved", true)
+        }
+        val denyIntent = Intent(appCtx, OrbitPositronApprovalReceiver::class.java).apply {
+            action = ACTION_POSITRON_DENY
+            putExtra("mission_id", missionId)
+            putExtra("request_id", requestId)
+            putExtra("notif_id", notifId)
+            putExtra("approved", false)
+        }
+        val approvePi = PendingIntent.getBroadcast(
+            appCtx, notifId + 1, approveIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val denyPi = PendingIntent.getBroadcast(
+            appCtx, notifId + 2, denyIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notif = NotificationCompat.Builder(appCtx, CHANNEL_POSITRON)
+            .setSmallIcon(android.R.drawable.ic_dialog_alert)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openPi)
+            .addAction(android.R.drawable.checkbox_on_background, "Approve", approvePi)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Deny", denyPi)
+            .build()
+        nm.notify(notifId, notif)
+    }
+
+    private fun postPositronDoneNotification(appCtx: Context, title: String, body: String) {
+        val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(CHANNEL_POSITRON) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL_POSITRON, "Positron Approvals", NotificationManager.IMPORTANCE_HIGH)
+            )
+        }
+        val openIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("daily://positron")).apply {
+            setPackage(appCtx.packageName)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val openPi = PendingIntent.getActivity(
+            appCtx, 9200, openIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notif = NotificationCompat.Builder(appCtx, CHANNEL_POSITRON)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setAutoCancel(true)
+            .setContentIntent(openPi)
+            .build()
+        nm.notify((System.currentTimeMillis() % 100_000).toInt(), notif)
+    }
+
+    companion object {
+        const val CHANNEL_POSITRON = "orbit_positron_alerts"
+        const val ACTION_POSITRON_APPROVE = "com.intellidream.daily.ACTION_POSITRON_APPROVE"
+        const val ACTION_POSITRON_DENY = "com.intellidream.daily.ACTION_POSITRON_DENY"
+    }
+}
+
+class OrbitPositronApprovalReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        val missionId = intent?.getStringExtra("mission_id").orEmpty()
+        val requestId = intent?.getStringExtra("request_id").orEmpty()
+        val approved = intent?.getBooleanExtra("approved", false) ?: false
+        val notifId = intent?.getIntExtra("notif_id", -1) ?: -1
+        if (missionId.isBlank() || requestId.isBlank()) return
+
+        val pending = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                DailyApp.instance.positronRemoteService.submitCloudApprovalDecision(
+                    missionId = missionId,
+                    requestId = requestId,
+                    approved = approved
+                )
+                if (notifId >= 0) {
+                    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                    nm?.cancel(notifId)
+                }
+            } catch (_: Exception) {
+            } finally {
+                pending.finish()
+            }
         }
     }
 }

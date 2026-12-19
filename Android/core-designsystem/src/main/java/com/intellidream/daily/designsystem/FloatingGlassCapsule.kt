@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -59,6 +60,7 @@ enum class NavigationTab(val displayName: String, val icon: ImageVector) {
     News("News", Icons.Filled.Newspaper),
     Cosmos("Cosmos", Icons.Filled.NightsStay),
     Prism("Prism", Icons.Filled.Language),
+    Positron("Positron", Icons.Filled.Terminal),
     Settings("Settings", Icons.Filled.Settings);
 
     companion object {

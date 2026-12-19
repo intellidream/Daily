@@ -225,7 +225,8 @@ class WatchConstellationRepository private constructor(private val context: Cont
             "pulse", "health" -> 4
             "orbit", "hub" -> 5
             "constellation", "mesh" -> 6
-            "about" -> 7
+            "positron", "code", "coding" -> 7
+            "about" -> 8
             else -> null
         }
 

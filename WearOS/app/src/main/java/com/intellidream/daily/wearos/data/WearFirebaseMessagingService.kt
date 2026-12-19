@@ -195,7 +195,7 @@ object WearFindRinger {
         }
         val intent = Intent(appCtx, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            if (targetPage in 0..7) {
+            if (targetPage in 0..8) {
                 putExtra("page", targetPage)
             }
         }
@@ -301,6 +301,114 @@ class WearFirebaseMessagingService : FirebaseMessagingService() {
                     title = title,
                     body = body
                 )
+            }
+            "positron_approval_needed" -> {
+                val missionId = data["mission_id"].orEmpty()
+                val requestId = data["request_id"].orEmpty()
+                val project = data["project_slug"] ?: "Positron"
+                val title = data["title"] ?: "Approve · $project"
+                val body = data["command_preview"]?.takeIf { it.isNotBlank() }
+                    ?: data["body"] ?: "Tap to review action"
+                postPositronApprovalNotification(applicationContext, missionId, requestId, title, body)
+            }
+            "positron_mission_done" -> {
+                val title = data["title"] ?: "Positron Done"
+                val body = data["body"] ?: "Mission finished"
+                WearFindRinger.postAlertNotification(
+                    appCtx = applicationContext,
+                    id = (System.currentTimeMillis() % 100_000).toInt(),
+                    title = title,
+                    body = body,
+                    targetPage = 7
+                )
+            }
+        }
+    }
+
+    private fun postPositronApprovalNotification(
+        appCtx: Context,
+        missionId: String,
+        requestId: String,
+        title: String,
+        body: String
+    ) {
+        val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(CHANNEL_POSITRON) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL_POSITRON, "Positron Approvals", NotificationManager.IMPORTANCE_HIGH)
+            )
+        }
+        val notifId = (missionId.hashCode() and 0x7FFF) + 9300
+        val openIntent = Intent(appCtx, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("page", 7)
+        }
+        val openPi = PendingIntent.getActivity(
+            appCtx, notifId, openIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val approvePi = PendingIntent.getBroadcast(
+            appCtx,
+            notifId + 1,
+            Intent(appCtx, WearPositronApprovalReceiver::class.java).apply {
+                action = ACTION_WEAR_POSITRON_APPROVE
+                putExtra("mission_id", missionId)
+                putExtra("request_id", requestId)
+                putExtra("notif_id", notifId)
+                putExtra("approved", true)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val denyPi = PendingIntent.getBroadcast(
+            appCtx,
+            notifId + 2,
+            Intent(appCtx, WearPositronApprovalReceiver::class.java).apply {
+                action = ACTION_WEAR_POSITRON_DENY
+                putExtra("mission_id", missionId)
+                putExtra("request_id", requestId)
+                putExtra("notif_id", notifId)
+                putExtra("approved", false)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notif = NotificationCompat.Builder(appCtx, CHANNEL_POSITRON)
+            .setSmallIcon(android.R.drawable.ic_dialog_alert)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openPi)
+            .addAction(android.R.drawable.checkbox_on_background, "Approve", approvePi)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Deny", denyPi)
+            .build()
+        nm.notify(notifId, notif)
+    }
+
+    companion object {
+        const val CHANNEL_POSITRON = "wear_positron_alerts"
+        const val ACTION_WEAR_POSITRON_APPROVE = "com.intellidream.daily.wearos.ACTION_POSITRON_APPROVE"
+        const val ACTION_WEAR_POSITRON_DENY = "com.intellidream.daily.wearos.ACTION_POSITRON_DENY"
+    }
+}
+
+class WearPositronApprovalReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        val missionId = intent?.getStringExtra("mission_id").orEmpty()
+        val requestId = intent?.getStringExtra("request_id").orEmpty()
+        val approved = intent?.getBooleanExtra("approved", false) ?: false
+        val notifId = intent?.getIntExtra("notif_id", -1) ?: -1
+        if (missionId.isBlank() || requestId.isBlank()) return
+
+        val pending = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                WatchPositronRepository.getInstance(context).respondToApproval(missionId, requestId, approved)
+                if (notifId >= 0) {
+                    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                    nm?.cancel(notifId)
+                }
+            } catch (_: Exception) {
+            } finally {
+                pending.finish()
             }
         }
     }

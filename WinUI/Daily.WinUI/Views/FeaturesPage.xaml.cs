@@ -44,6 +44,8 @@ public sealed partial class FeaturesPage : Page
         try
         {
             var downloadManager = App.Current.Services.GetRequiredService<ModelDownloadManager>();
+            if (PositronDaemonUrlBox != null) PositronDaemonUrlBox.Text = _settings.PositronDaemonUrl ?? "http://127.0.0.1:19850";
+            if (PositronDaemonTokenBox != null) PositronDaemonTokenBox.Text = _settings.PositronDaemonToken ?? string.Empty;
             downloadManager.ProgressChanged += DownloadManager_ProgressChanged;
             downloadManager.StatusChanged += DownloadManager_StatusChanged;
             downloadManager.DownloadCompleted += DownloadManager_DownloadCompleted;
@@ -1480,6 +1482,24 @@ public sealed partial class FeaturesPage : Page
         _settings.WidgetAgingGrainIntensity = value;
         WidgetGrainIntensityLabel.Text = $"{value:F0}%";
         SettingsService.Save(_settings);
+    }
+
+    // ── POSITRON AGENTIC CODING STUDIO ──
+
+    private async void PositronSaveTestButton_Click(object sender, RoutedEventArgs e)
+    {
+        var svc = App.Current?.Services?.GetService<IPositronService>();
+        if (svc == null) return;
+        PositronStatusText.Text = "Testing…";
+        await svc.TestAndSaveDaemonAsync(PositronDaemonUrlBox.Text, PositronDaemonTokenBox.Text);
+        PositronStatusText.Text = svc.LanConnected
+            ? "LAN Fast Lane Connected"
+            : (string.IsNullOrWhiteSpace(svc.LastError) ? "Using Orbit Cloud" : svc.LastError);
+    }
+
+    private void PositronOpenStudioButton_Click(object sender, RoutedEventArgs e)
+    {
+        App.Current?.MainWindow?.NavigateToTab(11);
     }
 
     // ── NEWS FEEDS MANAGEMENT & DISCOVERY ──

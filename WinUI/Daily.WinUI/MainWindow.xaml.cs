@@ -43,7 +43,7 @@ public sealed partial class MainWindow : Window
 
         StartDateClock();
 
-        RootFrame.CacheSize = 10;
+        RootFrame.CacheSize = 11;
         RootFrame.Navigated += RootFrame_Navigated;
 
         LoadingOverlay.Visibility = Visibility.Visible;
@@ -478,6 +478,7 @@ public sealed partial class MainWindow : Window
                 var t when t == typeof(Views.CalendarDetailPage) => 8,
                 var t when t == typeof(Views.CosmosDetailPage) => 9,
                 var t when t == typeof(Views.PrismDetailPage) => 10,
+                var t when t == typeof(Views.PositronDetailPage) => 11,
                 _ => 1
             };
 
@@ -496,7 +497,7 @@ public sealed partial class MainWindow : Window
 
     public void NavigateToTab(int tabIndex, object? parameter = null)
     {
-        if (tabIndex < 1 || tabIndex > 10) return;
+        if (tabIndex < 1 || tabIndex > 11) return;
         _currentTabIndex = tabIndex;
         NavCapsule.SetSelectedTab(tabIndex);
         AppSidebar.SetSelectedTab(tabIndex);
@@ -512,6 +513,7 @@ public sealed partial class MainWindow : Window
             8 => "calendar",
             9 => "cosmos",
             10 => "prism",
+            11 => "positron",
             _ => "dashboard"
         };
         App.Current?.Services?.GetService<Services.IOrbitConstellationService>()?.UpdateLocalContext(activeModule: moduleKey, interactionOccurred: true);
@@ -528,6 +530,7 @@ public sealed partial class MainWindow : Window
             8 => typeof(Views.CalendarDetailPage),
             9 => typeof(Views.CosmosDetailPage),
             10 => typeof(Views.PrismDetailPage),
+            11 => typeof(Views.PositronDetailPage),
             _ => typeof(MainPage)
         };
 
@@ -745,6 +748,7 @@ public sealed partial class MainWindow : Window
             8 => "other",
             9 => "cosmos",
             10 => "prism",
+            11 => "other",
             _ => "dashboard"
         };
 
@@ -774,6 +778,7 @@ public sealed partial class MainWindow : Window
     private void OnAcceleratorCtrl8(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args) { args.Handled = true; NavigateToTab(8); }
     private void OnAcceleratorCtrl9(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args) { args.Handled = true; NavigateToTab(9); }
     private void OnAcceleratorCtrl0(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args) { args.Handled = true; NavigateToTab(10); }
+    private void OnAcceleratorCtrlShiftP(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args) { args.Handled = true; NavigateToTab(11); }
     private void OnAcceleratorCtrlS(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args) { args.Handled = true; ToggleSidebar(); }
     private void OnAcceleratorCtrlR(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args) { args.Handled = true; TriggerGlobalSync(); }
     private void OnAcceleratorCtrlN(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args) { args.Handled = true; NavigateToTab(3); }

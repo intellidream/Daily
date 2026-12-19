@@ -111,6 +111,15 @@
                 <action android:name="com.intellidream.daily.wearos.ACTION_STOP_FIND_RING" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".data.WearPositronApprovalReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.intellidream.daily.wearos.ACTION_POSITRON_APPROVE" />
+                <action android:name="com.intellidream.daily.wearos.ACTION_POSITRON_DENY" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

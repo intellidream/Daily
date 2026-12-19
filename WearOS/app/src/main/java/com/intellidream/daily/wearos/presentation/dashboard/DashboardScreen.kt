@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -54,6 +55,7 @@ import com.google.android.horologist.compose.layout.ScalingLazyColumnState
 import com.google.android.horologist.compose.layout.ScreenScaffold
 import com.google.android.horologist.compose.layout.rememberResponsiveColumnState
 import com.intellidream.daily.wearos.data.WatchConstellationRepository
+import com.intellidream.daily.wearos.data.WatchPositronRepository
 import com.intellidream.daily.wearos.data.WatchPulseRepository
 import com.intellidream.daily.wearos.data.WatchSessionManager
 import com.intellidream.daily.wearos.data.WatchSmartLedgerRepository
@@ -1086,6 +1088,84 @@ fun DashboardScreen(
                             softWrap = false
                         )
                     }
+                }
+            }
+
+            // 7. Positron Studio Cockpit Card (zero network requests; reads local cache only)
+            item(key = "positron") {
+                val positronRepo = remember(context) { WatchPositronRepository.getInstance(context) }
+                val positronState by positronRepo.state.collectAsState()
+                val positronBadgeText = remember(positronState.pendingApproval, positronState.gemini5hPct) {
+                    when {
+                        positronState.pendingApproval != null -> "APPROVE"
+                        positronState.gemini5hPct != null -> "${positronState.gemini5hPct}% 5h"
+                        else -> "READY"
+                    }
+                }
+                val positronBadgeColor = remember(positronState.pendingApproval) {
+                    if (positronState.pendingApproval != null) Color(0xFFFBBF24) else Color(0xFF818CF8)
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth(0.94f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF141830))
+                        .border(1.dp, positronBadgeColor.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                        .clickable {
+                            SoundAndHapticFeedback.playClick(context, view)
+                            onNavigateToPage(7)
+                        }
+                        .padding(horizontal = 9.dp, vertical = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.Terminal,
+                                contentDescription = null,
+                                tint = Color(0xFF818CF8),
+                                modifier = Modifier.size(11.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "POSITRON",
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF818CF8),
+                                letterSpacing = 0.5.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = positronBadgeText,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = positronBadgeColor,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Spacer(Modifier.width(2.dp))
+                            Icon(
+                                imageVector = Icons.Filled.ChevronRight,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.35f),
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = positronState.nodeName,
+                        fontSize = 10.sp,
+                        color = Color.White.copy(alpha = 0.72f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 

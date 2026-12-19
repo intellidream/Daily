@@ -91,6 +91,7 @@ fun DashboardView(
     tagdosRepository: com.intellidream.daily.database.TagdosRepository = com.intellidream.daily.DailyApp.instance.tagdosRepository,
     newsRepository: com.intellidream.daily.database.NewsRepository = com.intellidream.daily.DailyApp.instance.newsRepository,
     prismRepository: com.intellidream.daily.database.PrismRepository = com.intellidream.daily.DailyApp.instance.prismRepository,
+    positronRepository: com.intellidream.daily.database.PositronRepository = com.intellidream.daily.DailyApp.instance.positronRepository,
     smartBriefingRepository: com.intellidream.daily.briefing.SmartBriefingRepository,
     onRefreshWeather: () -> Unit,
     onOpenCustomize: () -> Unit,
@@ -104,6 +105,7 @@ fun DashboardView(
     onNavigateToWeather: () -> Unit = {},
     onNavigateToCosmos: () -> Unit = {},
     onNavigateToPrism: () -> Unit = {},
+    onNavigateToPositron: (autoVoice: Boolean) -> Unit = {},
     onOpenConstellation: (() -> Unit)? = null,
     forceSingleColumn: Boolean = false,
     onBriefingClick: (() -> Unit)? = null,
@@ -190,6 +192,7 @@ fun DashboardView(
             tagdosRepository = tagdosRepository,
             newsRepository = newsRepository,
             prismRepository = prismRepository,
+            positronRepository = positronRepository,
             onRefreshWeather = onRefreshWeather,
             onNavigateToHabits = onNavigateToHabits,
             onNavigateToHealth = onNavigateToHealth,
@@ -199,6 +202,7 @@ fun DashboardView(
             onNavigateToWeather = onNavigateToWeather,
             onNavigateToCosmos = onNavigateToCosmos,
             onNavigateToPrism = onNavigateToPrism,
+            onNavigateToPositron = onNavigateToPositron,
             cosmosConditions = cosmosData.first,
             cosmosMoon = cosmosData.second,
             cosmosVisiblePlanets = cosmosData.third,
@@ -626,6 +630,7 @@ private fun DashboardWidgetRenderer(
     tagdosRepository: com.intellidream.daily.database.TagdosRepository,
     newsRepository: com.intellidream.daily.database.NewsRepository,
     prismRepository: com.intellidream.daily.database.PrismRepository,
+    positronRepository: com.intellidream.daily.database.PositronRepository,
     onRefreshWeather: () -> Unit,
     onNavigateToHabits: () -> Unit,
     onNavigateToHealth: () -> Unit,
@@ -635,6 +640,7 @@ private fun DashboardWidgetRenderer(
     onNavigateToWeather: () -> Unit,
     onNavigateToCosmos: () -> Unit = {},
     onNavigateToPrism: () -> Unit = {},
+    onNavigateToPositron: (autoVoice: Boolean) -> Unit = {},
     cosmosConditions: com.intellidream.daily.model.StargazingConditions? = null,
     cosmosMoon: com.intellidream.daily.model.MoonPhaseInfo? = null,
     cosmosVisiblePlanets: List<com.intellidream.daily.model.CelestialBody> = emptyList(),
@@ -725,6 +731,14 @@ private fun DashboardWidgetRenderer(
                 size = config.size,
                 repository = prismRepository,
                 onOpenHub = onNavigateToPrism,
+                onLongClick = onLongClick
+            )
+        }
+        DashboardWidgetType.Positron.id -> {
+            PositronDashboardCard(
+                size = config.size,
+                repository = positronRepository,
+                onOpenStudio = onNavigateToPositron,
                 onLongClick = onLongClick
             )
         }
