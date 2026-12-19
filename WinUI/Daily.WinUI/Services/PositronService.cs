@@ -33,9 +33,11 @@ public sealed class PositronService : IPositronService
 
     private string _selectedNodeKey = string.Empty;
     private string _selectedProjectSlug = string.Empty;
+    private string _selectedProvider = "antigravity";
     private string _selectedModel = "gemini-3-pro";
     private string _selectedMode = "safe-worktree";
     private string? _selectedMissionId;
+    private string? _stagedPrompt;
 
     private bool _loaded;
     private bool _isRefreshing;
@@ -118,6 +120,100 @@ public sealed class PositronService : IPositronService
     {
         get => _selectedProjectSlug;
         set { _selectedProjectSlug = value ?? string.Empty; RaiseStateChanged(); }
+    }
+
+    public string SelectedProvider
+    {
+        get => _selectedProvider;
+        set
+        {
+            _selectedProvider = string.IsNullOrWhiteSpace(value) ? "antigravity" : value;
+            var list = GetModelsForSelectedProvider();
+            _selectedModel = list.FirstOrDefault() ?? string.Empty;
+            RaiseStateChanged();
+        }
+    }
+
+    public string? StagedPrompt => _stagedPrompt;
+
+    public IReadOnlyList<string> GetModelsForSelectedProvider()
+    {
+        if (_selectedProvider == "auto") return new[] { "" };
+        var found = Providers.FirstOrDefault(p => p.Id == _selectedProvider)?.Models;
+        if (found != null && found.Count > 0) return found.Select(m => m.Id).ToList();
+        return _selectedProvider switch
+        {
+            "ollama" => new[] { "gemma4:31b", "qwen3-coder-next:latest" },
+            "claude" => new[] { "claude-sonnet-4-5", "claude-opus-4-1", "claude-haiku-4-5" },
+            "codex" => new[] { "gpt-5-codex", "o4-mini" },
+            "copilot" => new[] { "gpt-5", "claude-sonnet-4.5", "o4-mini" },
+            _ => new[] { "gemini-4-neon-high", "gemini-4-carbon-high", "gemini-4-hydrogen-low", "gemini-3-pro" }
+        };
+    }
+
+    public void StageDraft(string prompt)
+    {
+        _stagedPrompt = prompt;
+        RaiseStateChanged();
+    }
+
+    public string? ConsumeStagedDraft()
+    {
+        var v = _stagedPrompt;
+        _stagedPrompt = null;
+        return v;
+    }
+
+    public async Task<PositronRouteRecommendation?> RecommendRouteAsync(string prompt)
+    {
+        var s = SettingsService.Load();
+        if (!_lanConnected || string.IsNullOrWhiteSpace(s.PositronDaemonUrl) || string.IsNullOrWhiteSpace(s.PositronDaemonToken))
+            return null;
+        try
+        {
+            return await PostDaemonJsonAsync<PositronRouteRecommendation>(
+                s.PositronDaemonUrl.TrimEnd('/'), "/v1/router/recommend", s.PositronDaemonToken.Trim(),
+                new { prompt, mode = _selectedMode });
+        }
+        catch { return null; }
+    }
+
+    public async Task<bool> HandoffMissionAsync(string missionId, string targetProvider, string? targetModel = null)
+    {
+        var s = SettingsService.Load();
+        if (!_lanConnected || string.IsNullOrWhiteSpace(s.PositronDaemonUrl) || string.IsNullOrWhiteSpace(s.PositronDaemonToken))
+        {
+            _lastError = "Handoff requires LAN daemon connection.";
+            RaiseStateChanged();
+            return false;
+        }
+        try
+        {
+            var created = await PostDaemonJsonAsync<PositronMissionRecord>(
+                s.PositronDaemonUrl.TrimEnd('/'), $"/v1/missions/{missionId}/handoff", s.PositronDaemonToken.Trim(),
+                new PositronHandoffRequest { TargetProvider = targetProvider, TargetModel = targetModel });
+            if (created != null)
+            {
+                lock (_lock)
+                {
+                    _missions.RemoveAll(m => m.Id == created.Id);
+                    _missions.Insert(0, created);
+                    _selectedMissionId = created.Id;
+                }
+                StartStream(created.Id);
+                _lastNotice = $"Handed off to {targetProvider}";
+                PersistCache();
+                RaiseStateChanged();
+                return true;
+            }
+            return false;
+        }
+        catch (Exception ex)
+        {
+            _lastError = ex.Message;
+            RaiseStateChanged();
+            return false;
+        }
     }
 
     public string SelectedModel
@@ -370,7 +466,7 @@ public sealed class PositronService : IPositronService
                 var body = new
                 {
                     project_slug = project,
-                    provider = "antigravity",
+                    provider = _selectedProvider,
                     model = string.IsNullOrWhiteSpace(_selectedModel) ? null : _selectedModel,
                     mode = _selectedMode,
                     use_worktree = _selectedMode != "plan",
@@ -405,7 +501,7 @@ public sealed class PositronService : IPositronService
                 {
                     Id = missionId,
                     ProjectSlug = project,
-                    Provider = "antigravity",
+                    Provider = _selectedProvider,
                     Model = _selectedModel,
                     Mode = _selectedMode,
                     PromptText = trimmed,
@@ -851,7 +947,7 @@ public sealed class PositronService : IPositronService
             source_device_key = _deviceKey,
             source_device_name = _deviceName,
             project_slug = projectSlug,
-            provider = "antigravity",
+            provider = _selectedProvider,
             model = _selectedModel,
             execution_mode = _selectedMode,
             title = shortTitle,

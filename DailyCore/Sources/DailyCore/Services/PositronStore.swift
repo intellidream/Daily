@@ -35,6 +35,10 @@ public final class PositronStore: ObservableObject {
     @Published public private(set) var isRefreshing: Bool = false
     @Published public private(set) var isSending: Bool = false
     @Published public private(set) var lastError: String? = nil
+    @Published public var selectedProviderId: String = "antigravity"
+    @Published public var stagedDraftPrompt: String? = nil
+    @Published public var stagedDraftContextLabel: String? = nil
+    @Published public private(set) var lastRouteRecommendation: PositronRouteRecommendation? = nil
 
     private let client = PositronClient()
     private var streamTask: URLSessionWebSocketTask? = nil
@@ -60,16 +64,105 @@ public final class PositronStore: ObservableObject {
     }
 
     public var activeModels: [PositronModelInfo] {
-        if let agy = providers.first(where: { $0.id == "antigravity" }), let m = agy.models, !m.isEmpty {
+        models(for: selectedProviderId)
+    }
+
+    public func models(for providerId: String) -> [PositronModelInfo] {
+        if providerId == "auto" {
+            return [PositronModelInfo(id: "", name: "Smart Router (Auto)", group: "Auto")]
+        }
+        if let prov = providers.first(where: { $0.id == providerId }), let m = prov.models, !m.isEmpty {
             return m
         }
-        return [
-            PositronModelInfo(id: "gemini-4-neon-high", name: "Gemini Neon (High)", group: "Gemini"),
-            PositronModelInfo(id: "gemini-4-carbon-high", name: "Gemini Carbon (High)", group: "Gemini"),
-            PositronModelInfo(id: "gemini-4-hydrogen-low", name: "Gemini Hydrogen (Low)", group: "Gemini"),
-            PositronModelInfo(id: "gemini-pro-orchestrator-neon", name: "Orchestrator (Neon)", group: "Gemini"),
-            PositronModelInfo(id: "claude-sonnet-5-5-medium", name: "Claude Sonnet 5.5", group: "Claude")
-        ]
+        switch providerId {
+        case "ollama":
+            return [PositronModelInfo(id: "gemma4:31b", name: "gemma4:31b", group: "Local")]
+        case "claude":
+            return [
+                PositronModelInfo(id: "claude-sonnet-4-5", name: "Claude Sonnet 4.5", group: "Claude"),
+                PositronModelInfo(id: "claude-opus-4-1", name: "Claude Opus 4.1", group: "Claude")
+            ]
+        case "codex":
+            return [
+                PositronModelInfo(id: "gpt-5-codex", name: "GPT-5 Codex", group: "OpenAI"),
+                PositronModelInfo(id: "o4-mini", name: "o4-mini", group: "OpenAI")
+            ]
+        case "copilot":
+            return [
+                PositronModelInfo(id: "gpt-5", name: "GPT-5 (Copilot)", group: "Copilot"),
+                PositronModelInfo(id: "claude-sonnet-4.5", name: "Claude Sonnet 4.5", group: "Copilot")
+            ]
+        default:
+            return [
+                PositronModelInfo(id: "gemini-4-neon-high", name: "Gemini Neon (High)", group: "Gemini"),
+                PositronModelInfo(id: "gemini-4-carbon-high", name: "Gemini Carbon (High)", group: "Gemini"),
+                PositronModelInfo(id: "gemini-4-hydrogen-low", name: "Gemini Hydrogen (Low)", group: "Gemini"),
+                PositronModelInfo(id: "gemini-pro-orchestrator-neon", name: "Orchestrator (Neon)", group: "Gemini"),
+                PositronModelInfo(id: "claude-sonnet-5-5-medium", name: "Claude Sonnet 5.5", group: "Claude")
+            ]
+        }
+    }
+
+    public func stageDraft(prompt: String, contextLabel: String? = nil, preferredProvider: String? = nil) {
+        stagedDraftPrompt = prompt
+        stagedDraftContextLabel = contextLabel
+        if let p = preferredProvider, !p.isEmpty {
+            selectedProviderId = p
+        }
+    }
+
+    public func consumeStagedDraft() -> (prompt: String, contextLabel: String?)? {
+        guard let prompt = stagedDraftPrompt, !prompt.isEmpty else { return nil }
+        let label = stagedDraftContextLabel
+        stagedDraftPrompt = nil
+        stagedDraftContextLabel = nil
+        return (prompt, label)
+    }
+
+    public func recommendRoute(prompt: String, mode: PositronExecutionMode) async -> PositronRouteRecommendation? {
+        guard connectionMode == .localDaemon, !daemonToken.isEmpty else { return nil }
+        let rec = try? await client.recommendRoute(baseURL: daemonURL, token: daemonToken, prompt: prompt, mode: mode)
+        lastRouteRecommendation = rec
+        return rec
+    }
+
+    public func handoffMission(missionId: String, toProvider: String, model: String? = nil, note: String? = nil) async -> PositronMission? {
+        guard connectionMode == .localDaemon, !daemonToken.isEmpty else {
+            lastError = "Handoff requires direct connection to the Positron daemon."
+            return nil
+        }
+        do {
+            let created = try await client.handoffMission(
+                baseURL: daemonURL,
+                token: daemonToken,
+                id: missionId,
+                request: PositronHandoffRequest(targetProvider: toProvider, targetModel: model, note: note)
+            )
+            missions.insert(created, at: 0)
+            selectedMissionId = created.id
+            resetStreamingState()
+            connectStream(missionId: created.id)
+            persistCache()
+            return created
+        } catch {
+            lastError = error.localizedDescription
+            return nil
+        }
+    }
+
+    /// Zero-network Morning Dev Briefing snippet reading cached Positron state only.
+    public func devBriefingSummary() -> String? {
+        let awaiting = missions.filter { $0.status == .awaitingApproval }.count
+        let completed = missions.filter { $0.status == .completed }.count
+        let g5 = quotas?.geminiFiveHourPct
+        let gw = quotas?.geminiWeeklyPct
+        var parts: [String] = []
+        if awaiting > 0 { parts.append("\(awaiting) awaiting approval") }
+        if completed > 0 { parts.append("\(completed) completed") }
+        if let g5 { parts.append("Gemini 5h \(g5)%") }
+        if let gw { parts.append("Weekly \(gw)%") }
+        guard !parts.isEmpty else { return nil }
+        return "Positron: " + parts.joined(separator: " · ")
     }
 
     // MARK: - Refresh & Cloud Bridge

@@ -538,6 +538,9 @@ class MainActivity : ComponentActivity() {
                         selectedTab = NavigationTab.Prism
                     }
                     host.contains("positron") || path.contains("positron") -> {
+                        uri.getQueryParameter("prompt")?.takeIf { it.isNotBlank() }?.let { draft ->
+                            positronRepository.stageDraft(draft)
+                        }
                         if (path.contains("pair")) {
                             positronRepository.applyPairingUri(uri)
                         } else if (uri.getQueryParameter("voice") == "1") {

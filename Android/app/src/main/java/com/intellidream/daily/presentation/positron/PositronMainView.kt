@@ -122,6 +122,7 @@ fun PositronMainView(
     val selectedProjectSlug by repository.selectedProjectSlug.collectAsStateWithLifecycle()
     val selectedMissionId by repository.selectedMissionId.collectAsStateWithLifecycle()
     val selectedModel by repository.selectedModel.collectAsStateWithLifecycle()
+    val selectedProvider by repository.selectedProvider.collectAsStateWithLifecycle()
     val selectedMode by repository.selectedMode.collectAsStateWithLifecycle()
     val isRefreshing by repository.isRefreshing.collectAsStateWithLifecycle()
     val isDispatching by repository.isDispatching.collectAsStateWithLifecycle()
@@ -136,8 +137,15 @@ fun PositronMainView(
     var showProjectDialog by remember { mutableStateOf(false) }
     var showNodeMenu by remember { mutableStateOf(false) }
     var showProjectMenu by remember { mutableStateOf(false) }
+    var showProviderMenu by remember { mutableStateOf(false) }
     var showModelMenu by remember { mutableStateOf(false) }
     var showModeMenu by remember { mutableStateOf(false) }
+    var isVeilPeeking by remember { mutableStateOf(false) }
+    val isVeiled = settings.isLoreenVeilActiveForNotes && !isVeilPeeking
+    val providersList = listOf("auto", "antigravity", "ollama", "claude", "codex", "copilot")
+    val availableModels = remember(selectedProvider, settings.positronDefaultModel) {
+        repository.modelsForProvider(selectedProvider)
+    }
 
     // Custom RO/EN on-device microphone reusing FeedbackVoiceController (0 bytes audio by default)
     val voiceController = remember(context) { FeedbackVoiceController(context) }
@@ -178,6 +186,7 @@ fun PositronMainView(
 
     LaunchedEffect(Unit) {
         repository.refresh(force = false)
+        repository.consumeStagedDraft()?.let { promptText = it }
         if (repository.consumeAutoDictate()) {
             toggleVoiceDictation()
         }
@@ -414,7 +423,34 @@ fun PositronMainView(
 
             Box {
                 SelectorPill(
-                    label = selectedModel,
+                    label = if (selectedProvider == "auto") "Auto · Smart" else selectedProvider.replaceFirstChar { it.uppercase() },
+                    onClick = { showProviderMenu = true }
+                )
+                DropdownMenu(
+                    expanded = showProviderMenu,
+                    onDismissRequest = { showProviderMenu = false },
+                    modifier = Modifier.background(Color(0xFF0D182E))
+                ) {
+                    providersList.forEach { p ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (p == "auto") "Auto · Smart Router" else p.replaceFirstChar { it.uppercase() },
+                                    color = Color.White
+                                )
+                            },
+                            onClick = {
+                                showProviderMenu = false
+                                repository.selectProvider(p)
+                            }
+                        )
+                    }
+                }
+            }
+
+            Box {
+                SelectorPill(
+                    label = if (selectedProvider == "auto") "Smart Model" else selectedModel.ifBlank { "default" },
                     onClick = { showModelMenu = true }
                 )
                 DropdownMenu(
@@ -422,9 +458,9 @@ fun PositronMainView(
                     onDismissRequest = { showModelMenu = false },
                     modifier = Modifier.background(Color(0xFF0D182E))
                 ) {
-                    DefaultModels.forEach { m ->
+                    availableModels.forEach { m ->
                         DropdownMenuItem(
-                            text = { Text(m, color = Color.White) },
+                            text = { Text(m.ifBlank { "Smart Router (Auto)" }, color = Color.White) },
                             onClick = {
                                 showModelMenu = false
                                 repository.selectModel(m)
@@ -481,6 +517,7 @@ fun PositronMainView(
                     MissionListPane(
                         missions = missions,
                         selectedId = activeMission?.id,
+                        isVeiled = isVeiled,
                         onSelect = { repository.selectMission(it) },
                         modifier = Modifier.weight(0.38f).fillMaxHeight()
                     )
@@ -489,10 +526,12 @@ fun PositronMainView(
                         liveLines = liveLines,
                         diffText = activeDiff?.unifiedDiff,
                         lanConnected = lanConnected,
+                        isVeiled = isVeiled,
                         onLoadDiff = { id -> scope.launch { repository.loadDiff(id) } },
                         onMerge = { id -> scope.launch { repository.mergeMissionWorktree(id) } },
                         onDiscard = { id -> scope.launch { repository.discardMissionWorktree(id) } },
                         onCancel = { m -> scope.launch { repository.cancelMission(m) } },
+                        onHandoff = { id, target -> scope.launch { repository.handoffMission(id, target) } },
                         modifier = Modifier.weight(0.62f).fillMaxHeight()
                     )
                 }
@@ -509,10 +548,12 @@ fun PositronMainView(
                                 liveLines = liveLines,
                                 diffText = activeDiff?.unifiedDiff,
                                 lanConnected = lanConnected,
+                                isVeiled = isVeiled,
                                 onLoadDiff = { id -> scope.launch { repository.loadDiff(id) } },
                                 onMerge = { id -> scope.launch { repository.mergeMissionWorktree(id) } },
                                 onDiscard = { id -> scope.launch { repository.discardMissionWorktree(id) } },
                                 onCancel = { m -> scope.launch { repository.cancelMission(m) } },
+                                onHandoff = { id, target -> scope.launch { repository.handoffMission(id, target) } },
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
@@ -530,6 +571,7 @@ fun PositronMainView(
                         MissionRowItem(
                             mission = m,
                             isSelected = m.id == activeMission?.id,
+                            isVeiled = isVeiled,
                             onClick = { repository.selectMission(m.id) }
                         )
                     }
@@ -785,6 +827,7 @@ private fun ApprovalCard(
 private fun MissionListPane(
     missions: List<PositronMission>,
     selectedId: String?,
+    isVeiled: Boolean,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -793,7 +836,7 @@ private fun MissionListPane(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(missions, key = { it.id }) { m ->
-            MissionRowItem(mission = m, isSelected = m.id == selectedId, onClick = { onSelect(m.id) })
+            MissionRowItem(mission = m, isSelected = m.id == selectedId, isVeiled = isVeiled, onClick = { onSelect(m.id) })
         }
     }
 }
@@ -802,6 +845,7 @@ private fun MissionListPane(
 private fun MissionRowItem(
     mission: PositronMission,
     isSelected: Boolean,
+    isVeiled: Boolean,
     onClick: () -> Unit
 ) {
     val statusColor = when (mission.status) {
@@ -834,7 +878,7 @@ private fun MissionRowItem(
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = mission.displayTitle,
+                text = if (isVeiled) "Mission ••••" else mission.displayTitle,
                 color = Color.White,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -842,7 +886,7 @@ private fun MissionRowItem(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${mission.projectSlug} · ${mission.status.displayName}",
+                text = "${if (isVeiled) "repo" else mission.projectSlug} · ${mission.provider} · ${mission.status.displayName}",
                 color = ThemeColors.textSecondary,
                 fontSize = 11.sp,
                 maxLines = 1
@@ -857,12 +901,15 @@ private fun MissionDetailPane(
     liveLines: List<String>,
     diffText: String?,
     lanConnected: Boolean,
+    isVeiled: Boolean,
     onLoadDiff: (String) -> Unit,
     onMerge: (String) -> Unit,
     onDiscard: (String) -> Unit,
     onCancel: (PositronMission) -> Unit,
+    onHandoff: (String, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showHandoffMenu by remember { mutableStateOf(false) }
     GlassCard(cornerRadius = 18.dp, padding = 14.dp, modifier = modifier) {
         if (mission == null) {
             Text(
@@ -887,16 +934,40 @@ private fun MissionDetailPane(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = mission.displayTitle,
+                        text = if (isVeiled) "Hidden Mission" else mission.displayTitle,
                         color = Color.White,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "${mission.projectSlug} · ${mission.model ?: "default"} · ${mission.mode.shortName}",
+                        text = "${if (isVeiled) "repo" else mission.projectSlug} · ${mission.provider} · ${mission.model ?: "default"} · ${mission.mode.shortName}",
                         color = ThemeColors.textSecondary,
                         fontSize = 11.sp
                     )
+                }
+                if (lanConnected) {
+                    Box {
+                        TextButton(onClick = { showHandoffMenu = true }) {
+                            Text("Handoff", color = PositronAccent, fontSize = 12.sp)
+                        }
+                        DropdownMenu(
+                            expanded = showHandoffMenu,
+                            onDismissRequest = { showHandoffMenu = false },
+                            modifier = Modifier.background(Color(0xFF0D182E))
+                        ) {
+                            listOf("antigravity", "ollama", "claude", "copilot", "codex")
+                                .filter { it != mission.provider }
+                                .forEach { target ->
+                                    DropdownMenuItem(
+                                        text = { Text("Continue on ${target.replaceFirstChar { it.uppercase() }}", color = Color.White) },
+                                        onClick = {
+                                            showHandoffMenu = false
+                                            onHandoff(mission.id, target)
+                                        }
+                                    )
+                                }
+                        }
+                    }
                 }
                 if (mission.status.isActive) {
                     TextButton(onClick = { onCancel(mission) }) {

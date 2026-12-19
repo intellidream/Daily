@@ -258,4 +258,20 @@ namespace Daily.Models
         public List<PositronMissionRecord> Missions { get; set; } = new();
         public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
     }
+
+    public sealed class PositronRouteRecommendation
+    {
+        [JsonProperty("provider")] public string Provider { get; set; } = "antigravity";
+        [JsonProperty("model")] public string? Model { get; set; }
+        [JsonProperty("tier")] public string Tier { get; set; } = "warp";
+        [JsonProperty("reason")] public string Reason { get; set; } = string.Empty;
+        [JsonProperty("fallback_providers")] public List<string>? FallbackProviders { get; set; }
+    }
+
+    public sealed class PositronHandoffRequest
+    {
+        [JsonProperty("target_provider")] public string TargetProvider { get; set; } = "antigravity";
+        [JsonProperty("target_model")] public string? TargetModel { get; set; }
+        [JsonProperty("note")] public string? Note { get; set; }
+    }
 }

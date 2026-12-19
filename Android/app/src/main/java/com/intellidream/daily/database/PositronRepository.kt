@@ -10,6 +10,7 @@ import com.intellidream.daily.model.PositronCloudNodeRow
 import com.intellidream.daily.model.PositronCreateMissionRequest
 import com.intellidream.daily.model.PositronDiffResponse
 import com.intellidream.daily.model.PositronExecutionMode
+import com.intellidream.daily.model.PositronHandoffRequest
 import com.intellidream.daily.model.PositronMission
 import com.intellidream.daily.model.PositronMissionStatus
 import com.intellidream.daily.model.PositronProjectInfo
@@ -89,6 +90,12 @@ class PositronRepository(
 
     private val _selectedModel = MutableStateFlow("gemini-3-pro")
     val selectedModel: StateFlow<String> = _selectedModel.asStateFlow()
+
+    private val _selectedProvider = MutableStateFlow("antigravity")
+    val selectedProvider: StateFlow<String> = _selectedProvider.asStateFlow()
+
+    private val _stagedPrompt = MutableStateFlow<String?>(null)
+    val stagedPrompt: StateFlow<String?> = _stagedPrompt.asStateFlow()
 
     private val _selectedMode = MutableStateFlow(PositronExecutionMode.SAFE_WORKTREE)
     val selectedMode: StateFlow<PositronExecutionMode> = _selectedMode.asStateFlow()
@@ -178,6 +185,60 @@ class PositronRepository(
     fun selectModel(model: String) {
         _selectedModel.value = model
         scope.launch { settingsRepository.updateSettings { it.copy(positronDefaultModel = model) } }
+    }
+
+    fun selectProvider(provider: String) {
+        _selectedProvider.value = provider
+        val list = modelsForProvider(provider)
+        if (list.isNotEmpty()) _selectedModel.value = list.first()
+    }
+
+    fun modelsForProvider(provider: String): List<String> {
+        if (provider == "auto") return listOf("")
+        val found = _providers.value.firstOrNull { it.id == provider }?.models
+        if (!found.isNullOrEmpty()) return found.map { it.id }
+        return when (provider) {
+            "ollama" -> listOf("gemma4:31b", "qwen3-coder-next:latest")
+            "claude" -> listOf("claude-sonnet-4-5", "claude-opus-4-1", "claude-haiku-4-5")
+            "codex" -> listOf("gpt-5-codex", "o4-mini")
+            "copilot" -> listOf("gpt-5", "claude-sonnet-4.5", "o4-mini")
+            else -> listOf("gemini-4-neon-high", "gemini-4-carbon-high", "gemini-4-hydrogen-low", "gemini-3-pro")
+        }
+    }
+
+    fun stageDraft(prompt: String) {
+        _stagedPrompt.value = prompt
+    }
+
+    fun consumeStagedDraft(): String? {
+        val v = _stagedPrompt.value
+        _stagedPrompt.value = null
+        return v
+    }
+
+    suspend fun handoffMission(missionId: String, targetProvider: String, targetModel: String? = null) {
+        val s = settingsRepository.settings.value
+        val url = s.positronDaemonUrl.trim()
+        val token = s.positronDaemonToken.trim()
+        if (!_lanConnected.value || url.isEmpty() || token.isEmpty()) {
+            _lastError.value = "Handoff requires LAN daemon connection."
+            return
+        }
+        runCatching {
+            val created = remoteService.handoffMission(
+                baseUrl = url,
+                token = token,
+                missionId = missionId,
+                request = PositronHandoffRequest(targetProvider = targetProvider, targetModel = targetModel)
+            )
+            _missions.value = listOf(created) + _missions.value.filterNot { it.id == created.id }
+            _selectedMissionId.value = created.id
+            openStream(created.id)
+            _lastNotice.value = "Handed off to $targetProvider"
+            persistCache()
+        }.onFailure { err ->
+            _lastError.value = err.message ?: "Handoff failed."
+        }
     }
 
     fun selectMode(mode: PositronExecutionMode) {
@@ -306,7 +367,7 @@ class PositronRepository(
                     token = token,
                     payload = PositronCreateMissionRequest(
                         projectSlug = projectSlug,
-                        provider = "antigravity",
+                        provider = _selectedProvider.value,
                         model = _selectedModel.value.ifBlank { null },
                         mode = _selectedMode.value,
                         useWorktree = _selectedMode.value != PositronExecutionMode.PLAN,
@@ -330,7 +391,7 @@ class PositronRepository(
                     sourceDeviceKey = localDeviceKey,
                     sourceDeviceName = localDeviceName,
                     projectSlug = projectSlug,
-                    provider = "antigravity",
+                    provider = _selectedProvider.value,
                     model = _selectedModel.value.ifBlank { null },
                     mode = _selectedMode.value,
                     prompt = trimmed
@@ -338,7 +399,7 @@ class PositronRepository(
                 val optimistic = PositronMission(
                     id = missionId,
                     projectSlug = projectSlug,
-                    provider = "antigravity",
+                    provider = _selectedProvider.value,
                     model = _selectedModel.value.ifBlank { null },
                     mode = _selectedMode.value,
                     promptText = trimmed,

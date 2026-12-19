@@ -21,6 +21,7 @@ import (
 	"github.com/intellidream/daily/positron-daemon/internal/mission"
 	"github.com/intellidream/daily/positron-daemon/internal/protocol"
 	"github.com/intellidream/daily/positron-daemon/internal/quota"
+	"github.com/intellidream/daily/positron-daemon/internal/router"
 	"github.com/intellidream/daily/positron-daemon/internal/worktree"
 )
 
@@ -77,6 +78,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /v1/health", s.handleHealth)
 	s.mux.HandleFunc("GET /v1/providers", s.requireAuth(s.handleProviders))
 	s.mux.HandleFunc("GET /v1/quotas", s.requireAuth(s.handleQuotas))
+	s.mux.HandleFunc("POST /v1/router/recommend", s.requireAuth(s.handleRouterRecommend))
 	s.mux.HandleFunc("GET /v1/projects", s.requireAuth(s.handleProjects))
 	s.mux.HandleFunc("POST /v1/projects", s.requireAuth(s.handleAddProject))
 	s.mux.HandleFunc("POST /v1/projects/create", s.requireAuth(s.handleCreateProject))
@@ -86,6 +88,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /v1/missions/{id}", s.requireAuth(s.handleGetMission))
 	s.mux.HandleFunc("GET /v1/missions/{id}/diff", s.requireAuth(s.handleGetDiff))
 	s.mux.HandleFunc("POST /v1/missions/{id}/prompt", s.requireAuth(s.handleFollowUpPrompt))
+	s.mux.HandleFunc("POST /v1/missions/{id}/handoff", s.requireAuth(s.handleHandoff))
 	s.mux.HandleFunc("POST /v1/missions/{id}/approve", s.requireAuth(s.handleApprove))
 	s.mux.HandleFunc("POST /v1/missions/{id}/cancel", s.requireAuth(s.handleCancel))
 	s.mux.HandleFunc("POST /v1/missions/{id}/worktree/merge", s.requireAuth(s.handleWorktreeMerge))
@@ -178,6 +181,36 @@ func (s *Server) handleQuotas(w http.ResponseWriter, r *http.Request) {
 	force := r.URL.Query().Get("refresh") == "true" || r.URL.Query().Get("refresh") == "1"
 	snap := s.quotas.Snapshot(r.Context(), force)
 	writeJSON(w, http.StatusOK, snap)
+}
+
+func (s *Server) handleRouterRecommend(w http.ResponseWriter, r *http.Request) {
+	var req protocol.RouteRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+	provs := make([]protocol.ProviderInfo, 0, len(s.adapters))
+	for _, ad := range s.adapters {
+		provs = append(provs, ad.Detect(r.Context()))
+	}
+	snap := s.quotas.Snapshot(r.Context(), false)
+	rec := router.Recommend(req.Prompt, req.Mode, provs, snap)
+	writeJSON(w, http.StatusOK, rec)
+}
+
+func (s *Server) handleHandoff(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req protocol.HandoffRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+	ms, err := s.missions.Handoff(r.Context(), id, req)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "handoff_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, ms)
 }
 
 func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {

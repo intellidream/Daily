@@ -38,6 +38,10 @@ type Config struct {
 	ProjectsRoot    string          `yaml:"projects_root,omitempty"`
 	QuotaTTLSeconds int             `yaml:"quota_ttl_seconds"`
 	AgyBinary       string          `yaml:"agy_binary,omitempty"`
+	CopilotBinary   string          `yaml:"copilot_binary,omitempty"`
+	ClaudeBinary    string          `yaml:"claude_binary,omitempty"`
+	CodexBinary     string          `yaml:"codex_binary,omitempty"`
+	OllamaURL       string          `yaml:"ollama_url,omitempty"`
 	Projects        []ProjectConfig `yaml:"projects"`
 
 	mu       sync.RWMutex `yaml:"-"`
@@ -301,6 +305,9 @@ func (c *Config) ApplyDefaultsAndValidate() error {
 	}
 	if c.QuotaTTLSeconds <= 0 {
 		c.QuotaTTLSeconds = DefaultQuotaTTLSeconds
+	}
+	if strings.TrimSpace(c.OllamaURL) == "" {
+		c.OllamaURL = "http://127.0.0.1:11434"
 	}
 	seen := make(map[string]struct{}, len(c.Projects))
 	for i := range c.Projects {

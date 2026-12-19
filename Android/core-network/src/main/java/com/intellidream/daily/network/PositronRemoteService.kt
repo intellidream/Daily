@@ -9,11 +9,14 @@ import com.intellidream.daily.model.PositronCreateMissionRequest
 import com.intellidream.daily.model.PositronCreateProjectRequest
 import com.intellidream.daily.model.PositronDiffResponse
 import com.intellidream.daily.model.PositronExecutionMode
+import com.intellidream.daily.model.PositronHandoffRequest
 import com.intellidream.daily.model.PositronHealthResponse
 import com.intellidream.daily.model.PositronMission
 import com.intellidream.daily.model.PositronProjectInfo
 import com.intellidream.daily.model.PositronProviderInfo
 import com.intellidream.daily.model.PositronQuotaSnapshot
+import com.intellidream.daily.model.PositronRouteRecommendation
+import com.intellidream.daily.model.PositronRouteRequest
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
@@ -165,6 +168,28 @@ class PositronRemoteService {
             val req = buildRequest(baseUrl, "/v1/missions/$missionId/worktree/discard", "POST", token)
             executeVoid(req)
         }
+
+    suspend fun recommendRoute(
+        baseUrl: String,
+        token: String,
+        prompt: String,
+        mode: PositronExecutionMode
+    ): PositronRouteRecommendation = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(PositronRouteRequest(prompt, mode))
+        val req = buildRequest(baseUrl, "/v1/router/recommend", "POST", token, body)
+        executeJson(req)
+    }
+
+    suspend fun handoffMission(
+        baseUrl: String,
+        token: String,
+        missionId: String,
+        request: PositronHandoffRequest
+    ): PositronMission = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(request)
+        val req = buildRequest(baseUrl, "/v1/missions/$missionId/handoff", "POST", token, body)
+        executeJson(req)
+    }
 
     fun openMissionStream(
         baseUrl: String,

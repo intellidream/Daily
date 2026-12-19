@@ -1034,6 +1034,14 @@ public partial class App : Application
                 posMw.DispatcherQueue.TryEnqueue(() =>
                 {
                     var posSvc = App.Current?.Services?.GetService<Daily_WinUI.Services.IPositronService>();
+                    foreach (var part in queryToParse.Split('&'))
+                    {
+                        var kv = part.Split('=', 2);
+                        if (kv.Length == 2 && kv[0].Equals("prompt", StringComparison.OrdinalIgnoreCase))
+                        {
+                            posSvc?.StageDraft(System.Net.WebUtility.UrlDecode(kv[1]));
+                        }
+                    }
                     if (uri.AbsolutePath.Contains("pair", StringComparison.OrdinalIgnoreCase))
                     {
                         posSvc?.ApplyPairingUri(uri);

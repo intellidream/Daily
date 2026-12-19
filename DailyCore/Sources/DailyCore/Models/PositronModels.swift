@@ -595,3 +595,34 @@ public struct PositronCachedSnapshot: Codable, Equatable, Sendable {
 
     public init() {}
 }
+
+public struct PositronRouteRecommendation: Codable, Equatable, Sendable {
+    public let provider: String
+    public let model: String?
+    public let tier: String // impulse | warp
+    public let reason: String
+    public let fallbackProviders: [String]?
+
+    enum CodingKeys: String, CodingKey {
+        case provider, model, tier, reason
+        case fallbackProviders = "fallback_providers"
+    }
+}
+
+public struct PositronHandoffRequest: Encodable, Sendable {
+    public let targetProvider: String
+    public let targetModel: String?
+    public let note: String?
+
+    enum CodingKeys: String, CodingKey {
+        case targetProvider = "target_provider"
+        case targetModel = "target_model"
+        case note
+    }
+
+    public init(targetProvider: String, targetModel: String? = nil, note: String? = nil) {
+        self.targetProvider = targetProvider
+        self.targetModel = targetModel
+        self.note = note
+    }
+}

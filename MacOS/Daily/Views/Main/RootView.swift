@@ -267,6 +267,11 @@ public struct RootView: View {
                        let qItems = comps.queryItems {
                         let qToken = qItems.first(where: { $0.name == "token" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                         let qURL = qItems.first(where: { $0.name == "url" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                        let qPrompt = qItems.first(where: { $0.name == "prompt" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                        let qContext = qItems.first(where: { $0.name == "context" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !qPrompt.isEmpty {
+                            PositronStore.shared.stageDraft(prompt: qPrompt, contextLabel: qContext)
+                        }
                         if !qToken.isEmpty {
                             SettingsService.shared.update {
                                 $0.positronEnabled = true

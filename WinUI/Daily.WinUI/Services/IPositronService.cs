@@ -19,9 +19,16 @@ public interface IPositronService
 
     string SelectedNodeKey { get; set; }
     string SelectedProjectSlug { get; set; }
+    string SelectedProvider { get; set; }
     string SelectedModel { get; set; }
     string SelectedMode { get; set; }
     string? SelectedMissionId { get; set; }
+    string? StagedPrompt { get; }
+    IReadOnlyList<string> GetModelsForSelectedProvider();
+    void StageDraft(string prompt);
+    string? ConsumeStagedDraft();
+    Task<PositronRouteRecommendation?> RecommendRouteAsync(string prompt);
+    Task<bool> HandoffMissionAsync(string missionId, string targetProvider, string? targetModel = null);
 
     bool IsRefreshing { get; }
     bool IsDispatching { get; }

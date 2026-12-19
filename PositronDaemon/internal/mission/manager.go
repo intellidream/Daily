@@ -39,6 +39,9 @@ type activeRun struct {
 // (running, awaiting_approval, completed, failed, cancelled).
 type StateChangeFunc func(ms *protocol.Mission)
 
+// RouteFunc resolves provider=="auto" requests using the Smart Quota Router.
+type RouteFunc func(ctx context.Context, prompt string, mode protocol.ExecutionMode) protocol.RouteRecommendation
+
 // Manager orchestrates coding missions, git worktrees, event streaming, and persistence.
 type Manager struct {
 	cfg      *config.Config
@@ -50,6 +53,14 @@ type Manager struct {
 	active        map[string]*activeRun
 	dbPath        string
 	onStateChange StateChangeFunc
+	recommender   RouteFunc
+}
+
+// SetRecommender injects the Smart Quota Router callback for provider=="auto".
+func (m *Manager) SetRecommender(fn RouteFunc) {
+	m.mu.Lock()
+	m.recommender = fn
+	m.mu.Unlock()
 }
 
 // SetOnStateChange registers a callback invoked on mission lifecycle transitions.
@@ -120,6 +131,22 @@ func (m *Manager) CreateWithID(ctx context.Context, explicitID string, req proto
 	providerID := strings.TrimSpace(req.Provider)
 	if providerID == "" {
 		providerID = "antigravity"
+	}
+	if strings.EqualFold(providerID, "auto") {
+		m.mu.RLock()
+		recFn := m.recommender
+		m.mu.RUnlock()
+		if recFn != nil {
+			rec := recFn(ctx, req.Prompt, req.Mode)
+			if rec.Provider != "" {
+				providerID = rec.Provider
+			}
+			if strings.TrimSpace(req.Model) == "" && rec.Model != "" {
+				req.Model = rec.Model
+			}
+		} else {
+			providerID = "antigravity"
+		}
 	}
 	adapter, ok := m.adapters[providerID]
 	if !ok {
@@ -688,6 +715,69 @@ func (m *Manager) finalizeTurn(id string, turnErr error) {
 	m.saveLocked()
 	snap := m.cloneMission(ms)
 	go func() { m.notifyStateChange(snap) }()
+}
+
+// Handoff builds a compact, redacted continuation prompt from an existing mission
+// and launches a new mission on the requested target provider/model.
+func (m *Manager) Handoff(ctx context.Context, missionID string, req protocol.HandoffRequest) (*protocol.Mission, error) {
+	target := strings.TrimSpace(req.TargetProvider)
+	if target == "" {
+		return nil, errors.New("target_provider is required")
+	}
+	m.mu.RLock()
+	orig, ok := m.store[missionID]
+	if !ok {
+		m.mu.RUnlock()
+		return nil, fmt.Errorf("mission %q not found", missionID)
+	}
+	snap := m.cloneMission(orig)
+	m.mu.RUnlock()
+
+	var sb strings.Builder
+	sb.WriteString(fmt.Sprintf("Continuing Positron mission %s (previous provider: %s).\n", snap.ID, snap.Provider))
+	if snap.PromptText != "" {
+		sb.WriteString("Original task: ")
+		sb.WriteString(redact.TruncateUTF8(snap.PromptText, 400, "…"))
+		sb.WriteString("\n")
+	}
+	if snap.SummaryMarkdown != "" {
+		sb.WriteString("Progress summary:\n")
+		sb.WriteString(redact.TruncateUTF8(snap.SummaryMarkdown, 900, "…"))
+		sb.WriteString("\n")
+	}
+	if len(snap.FilesChanged) > 0 {
+		sb.WriteString("Files touched so far: ")
+		limit := len(snap.FilesChanged)
+		if limit > 8 {
+			limit = 8
+		}
+		parts := make([]string, 0, limit)
+		for i := 0; i < limit; i++ {
+			parts = append(parts, snap.FilesChanged[i].Path)
+		}
+		sb.WriteString(strings.Join(parts, ", "))
+		sb.WriteString("\n")
+	}
+	if note := strings.TrimSpace(req.Note); note != "" {
+		sb.WriteString("Additional instruction: ")
+		sb.WriteString(note)
+		sb.WriteString("\n")
+	}
+	sb.WriteString("Please pick up where the previous agent left off.")
+
+	prompt := redact.TruncateUTF8(redact.Text(sb.String()), 2048, "…")
+	useWT := snap.UseWorktree
+	return m.Create(ctx, protocol.CreateMissionRequest{
+		ProjectSlug:      snap.ProjectSlug,
+		Provider:         target,
+		Model:            strings.TrimSpace(req.TargetModel),
+		Mode:             snap.Mode,
+		UseWorktree:      &useWT,
+		Title:            "↪ " + redact.TruncateUTF8(snap.Title, 52, "…"),
+		Prompt:           prompt,
+		SourceDeviceKey:  snap.SourceDeviceKey,
+		SourceDeviceName: snap.SourceDeviceName,
+	})
 }
 
 func (m *Manager) cloneMission(src *protocol.Mission) *protocol.Mission {

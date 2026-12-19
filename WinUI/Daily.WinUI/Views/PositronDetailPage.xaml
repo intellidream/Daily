@@ -146,6 +146,17 @@
                             <TextBlock x:Name="ActiveMetaText" Text="Minimalist Agentic Coding Studio" FontSize="11.5" Opacity="0.65" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button x:Name="HandoffButton" Content="Handoff" CornerRadius="10" Visibility="Collapsed">
+                                <Button.Flyout>
+                                    <MenuFlyout>
+                                        <MenuFlyoutItem Text="Continue on Antigravity" Tag="antigravity" Click="HandoffMenuItem_Click" />
+                                        <MenuFlyoutItem Text="Continue on Ollama (Local)" Tag="ollama" Click="HandoffMenuItem_Click" />
+                                        <MenuFlyoutItem Text="Continue on Claude Code" Tag="claude" Click="HandoffMenuItem_Click" />
+                                        <MenuFlyoutItem Text="Continue on Copilot" Tag="copilot" Click="HandoffMenuItem_Click" />
+                                        <MenuFlyoutItem Text="Continue on Codex" Tag="codex" Click="HandoffMenuItem_Click" />
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                            </Button>
                             <Button x:Name="ToggleDiffButton" Content="Diff" Click="ToggleDiffButton_Click" CornerRadius="10" />
                             <Button x:Name="CancelMissionButton" Content="Cancel" Click="CancelMissionButton_Click" Visibility="Collapsed" Foreground="#FFF87171" CornerRadius="10" />
                         </StackPanel>
@@ -169,9 +180,10 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8">
+                        <ComboBox x:Name="ProviderComboBox" Width="140" SelectionChanged="ProviderComboBox_SelectionChanged" />
                         <ComboBox x:Name="ModelComboBox" Width="170" SelectionChanged="ModelComboBox_SelectionChanged" />
-                        <ComboBox x:Name="ModeComboBox" Width="140" SelectionChanged="ModeComboBox_SelectionChanged" />
-                        <TextBlock Text="Tip: Win+H for voice dictation · Ctrl+Enter to send" FontSize="11" Opacity="0.55" VerticalAlignment="Center" Margin="6,0,0,0" />
+                        <ComboBox x:Name="ModeComboBox" Width="130" SelectionChanged="ModeComboBox_SelectionChanged" />
+                        <TextBlock Text="Win+H Voice · Ctrl+Enter Send" FontSize="11" Opacity="0.55" VerticalAlignment="Center" Margin="4,0,0,0" />
                     </StackPanel>
                     <Grid Grid.Row="1" ColumnSpacing="8">
                         <Grid.ColumnDefinitions>

@@ -381,3 +381,25 @@ data class PositronCachedSnapshot(
     val missions: List<PositronMission> = emptyList(),
     val updatedAtMs: Long = 0L
 )
+
+@Serializable
+data class PositronRouteRequest(
+    val prompt: String,
+    val mode: PositronExecutionMode = PositronExecutionMode.SAFE_WORKTREE
+)
+
+@Serializable
+data class PositronRouteRecommendation(
+    val provider: String,
+    val model: String? = null,
+    val tier: String = "warp",
+    val reason: String = "",
+    @SerialName("fallback_providers") val fallbackProviders: List<String> = emptyList()
+)
+
+@Serializable
+data class PositronHandoffRequest(
+    @SerialName("target_provider") val targetProvider: String,
+    @SerialName("target_model") val targetModel: String? = null,
+    val note: String? = null
+)

@@ -3,7 +3,7 @@ package protocol
 import "time"
 
 // DaemonVersion is the current semantic version of positron-daemon.
-const DaemonVersion = "0.1.0-phase0"
+const DaemonVersion = "0.3.0-phase3"
 
 // ExecutionMode maps directly to Antigravity ACP modes and worktree safety policy.
 type ExecutionMode string
@@ -250,4 +250,26 @@ type StreamEvent struct {
 type APIError struct {
 	Error string `json:"error"`
 	Code  string `json:"code"`
+}
+
+// RouteRequest is the body of POST /v1/router/recommend.
+type RouteRequest struct {
+	Prompt string        `json:"prompt"`
+	Mode   ExecutionMode `json:"mode,omitempty"`
+}
+
+// RouteRecommendation is returned by the Smart Quota Router ("Impulse vs. Warp").
+type RouteRecommendation struct {
+	Provider          string   `json:"provider"`
+	Model             string   `json:"model,omitempty"`
+	Tier              string   `json:"tier"` // impulse | warp
+	Reason            string   `json:"reason"`
+	FallbackProviders []string `json:"fallback_providers,omitempty"`
+}
+
+// HandoffRequest is the body of POST /v1/missions/{id}/handoff.
+type HandoffRequest struct {
+	TargetProvider string `json:"target_provider"`
+	TargetModel    string `json:"target_model,omitempty"`
+	Note           string `json:"note,omitempty"`
 }

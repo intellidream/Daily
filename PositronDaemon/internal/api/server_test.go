@@ -159,3 +159,45 @@ func TestServerAuthAndEndpoints(t *testing.T) {
 		t.Fatalf("expected 200 on DELETE /v1/projects/orbit-lab, got %d", resDel.StatusCode)
 	}
 }
+
+func TestRouterRecommendEndpoint(t *testing.T) {
+	dir := t.TempDir()
+	cfg := &config.Config{
+		ListenAddr:      "127.0.0.1:0",
+		NodeKey:         "darwin-test",
+		DisplayName:     "TestMac",
+		AuthToken:       strings.Repeat("k", 32),
+		DataDir:         dir,
+		QuotaTTLSeconds: 60,
+		Projects:        []config.ProjectConfig{{Slug: "demo", DisplayName: "Demo", Path: dir}},
+	}
+	adList := []adapters.ProviderAdapter{stubAdapter{}}
+	wt := worktree.NewManager()
+	ms, err := mission.NewManager(cfg, wt, adList)
+	if err != nil {
+		t.Fatal(err)
+	}
+	qa := quota.NewAggregator(adList, time.Minute)
+	srv := NewServer(cfg, adList, qa, wt, ms, nil)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/v1/router/recommend", strings.NewReader(`{"prompt":"Explain main.go","mode":"plan"}`))
+	req.Header.Set("Authorization", "Bearer "+cfg.AuthToken)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on /v1/router/recommend, got %d", res.StatusCode)
+	}
+	var rec protocol.RouteRecommendation
+	if err := json.NewDecoder(res.Body).Decode(&rec); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Provider != "antigravity" || rec.Tier != "impulse" {
+		t.Fatalf("unexpected recommendation: %+v", rec)
+	}
+}

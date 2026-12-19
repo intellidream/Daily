@@ -113,4 +113,33 @@ struct PositronTests {
         #expect(settings.positronDefaultProvider == "antigravity")
         #expect(settings.positronDefaultMode == "safe-worktree")
     }
+
+    @Test func testRouteRecommendationDecoding() throws {
+        let json = """
+        {
+          "provider": "ollama",
+          "model": "gemma4:31b",
+          "tier": "impulse",
+          "reason": "Local inference ($0)",
+          "fallback_providers": ["antigravity"]
+        }
+        """.data(using: .utf8)!
+        let rec = try JSONDecoder().decode(PositronRouteRecommendation.self, from: json)
+        #expect(rec.provider == "ollama")
+        #expect(rec.tier == "impulse")
+        #expect(rec.fallbackProviders == ["antigravity"])
+    }
+
+    @Test @MainActor func testStageDraftAndMultiProviderModels() {
+        let store = PositronStore.shared
+        store.stageDraft(prompt: "Fix #dev layout", contextLabel: "TagDoS", preferredProvider: "ollama")
+        let consumed = store.consumeStagedDraft()
+        #expect(consumed?.prompt == "Fix #dev layout")
+        #expect(consumed?.contextLabel == "TagDoS")
+        #expect(store.consumeStagedDraft() == nil)
+        #expect(store.models(for: "auto").first?.id == "")
+        #expect(!store.models(for: "claude").isEmpty)
+        #expect(!store.models(for: "codex").isEmpty)
+        store.selectedProviderId = "antigravity"
+    }
 }

@@ -96,4 +96,22 @@ class PositronModelsTest {
         assertEquals(100, over.remainingPercent)
         assertEquals(0, under.remainingPercent)
     }
+
+    @Test
+    fun decodesRouteRecommendation() {
+        val raw = """
+            {
+              "provider": "ollama",
+              "model": "gemma4:31b",
+              "tier": "impulse",
+              "reason": "Local inference ($0)",
+              "fallback_providers": ["antigravity"]
+            }
+        """.trimIndent()
+        val rec = json.decodeFromString<PositronRouteRecommendation>(raw)
+        assertEquals("ollama", rec.provider)
+        assertEquals("gemma4:31b", rec.model)
+        assertEquals("impulse", rec.tier)
+        assertEquals(listOf("antigravity"), rec.fallbackProviders)
+    }
 }

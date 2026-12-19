@@ -5,6 +5,15 @@ import DailyCore
 /// Supports Small (1x1), Wide (2x1), Tall (1x2), and Large (2x2) modular layouts.
 public struct PositronDashboardCard: View, Equatable {
     @ObservedObject private var store = PositronStore.shared
+    @ObservedObject private var settingsService = SettingsService.shared
+
+    private var isVeiled: Bool {
+        settingsService.settings.isLoreenVeilActiveForTagdos || settingsService.settings.isLoreenVeilActiveForNotes
+    }
+
+    private var availableEngineCount: Int {
+        store.providers.filter { $0.available }.count
+    }
 
     public let size: DashboardWidgetSize
     private let onTap: () -> Void
@@ -135,12 +144,12 @@ public struct PositronDashboardCard: View, Equatable {
                     Image(systemName: latest.status.iconName)
                         .font(.system(size: 10, weight: .bold))
                         .foregroundColor(statusColor(latest.status))
-                    Text(latest.displayTitle)
+                    Text(isVeiled ? "Mission ••••" : latest.displayTitle)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(.white.opacity(0.88))
                         .lineLimit(1)
                     Spacer()
-                    Text(latest.projectSlug)
+                    Text(isVeiled ? "repo" : latest.projectSlug)
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundColor(accentColor.opacity(0.9))
                 }
@@ -188,6 +197,15 @@ public struct PositronDashboardCard: View, Equatable {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 5))
+
+            if availableEngineCount > 1 {
+                Text("\(availableEngineCount) Engines")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundColor(.green)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.green.opacity(0.14), in: Capsule())
+            }
 
             Spacer()
 
@@ -311,7 +329,7 @@ public struct PositronDashboardCard: View, Equatable {
                             .font(.system(size: 10, weight: .bold))
                             .foregroundColor(statusColor(ms.status))
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(ms.displayTitle)
+                            Text(isVeiled ? "Mission ••••" : ms.displayTitle)
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(.white)
                                 .lineLimit(1)

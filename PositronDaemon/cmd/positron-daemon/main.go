@@ -15,12 +15,17 @@ import (
 
 	"github.com/intellidream/daily/positron-daemon/internal/adapters"
 	"github.com/intellidream/daily/positron-daemon/internal/adapters/antigravity"
+	"github.com/intellidream/daily/positron-daemon/internal/adapters/claude"
+	"github.com/intellidream/daily/positron-daemon/internal/adapters/codex"
+	"github.com/intellidream/daily/positron-daemon/internal/adapters/copilot"
+	"github.com/intellidream/daily/positron-daemon/internal/adapters/ollama"
 	"github.com/intellidream/daily/positron-daemon/internal/api"
 	"github.com/intellidream/daily/positron-daemon/internal/cloud"
 	"github.com/intellidream/daily/positron-daemon/internal/config"
 	"github.com/intellidream/daily/positron-daemon/internal/mission"
 	"github.com/intellidream/daily/positron-daemon/internal/protocol"
 	"github.com/intellidream/daily/positron-daemon/internal/quota"
+	"github.com/intellidream/daily/positron-daemon/internal/router"
 	"github.com/intellidream/daily/positron-daemon/internal/worktree"
 )
 
@@ -78,10 +83,10 @@ func main() {
 
 	adapterList := []adapters.ProviderAdapter{
 		antigravity.NewAdapter(cfg.AgyBinary),
-		adapters.NewDetectorAdapter("copilot", "GitHub Copilot", []string{"copilot", "gh"}, false, false, true, "Phase 3 adapter (CLI + Cloud PR Agent)"),
-		adapters.NewDetectorAdapter("claude", "Claude Code", []string{"claude"}, false, false, true, "Phase 3 adapter (claude -p stream-json)"),
-		adapters.NewDetectorAdapter("codex", "OpenAI Codex", []string{"codex"}, false, false, true, "Phase 3 adapter (codex exec --json)"),
-		adapters.NewDetectorAdapter("ollama", "Ollama (Local AI)", []string{"ollama"}, true, false, true, "Phase 3 local inference adapter ($0 cost)"),
+		copilot.NewAdapter(cfg.CopilotBinary),
+		claude.NewAdapter(cfg.ClaudeBinary),
+		codex.NewAdapter(cfg.CodexBinary),
+		ollama.NewAdapter(cfg.OllamaURL),
 	}
 
 	wt := worktree.NewManager()
@@ -90,6 +95,13 @@ func main() {
 		log.Fatalf("init mission manager: %v", err)
 	}
 	quotas := quota.NewAggregator(adapterList, time.Duration(cfg.QuotaTTLSeconds)*time.Second)
+	missions.SetRecommender(func(ctx context.Context, prompt string, mode protocol.ExecutionMode) protocol.RouteRecommendation {
+		provs := make([]protocol.ProviderInfo, 0, len(adapterList))
+		for _, ad := range adapterList {
+			provs = append(provs, ad.Detect(ctx))
+		}
+		return router.Recommend(prompt, mode, provs, quotas.Snapshot(ctx, false))
+	})
 	cloudBridge := cloud.NewBridge(cfg, adapterList, quotas, wt, missions)
 	missions.SetOnStateChange(cloudBridge.OnMissionStateChange)
 	apiSrv := api.NewServer(cfg, adapterList, quotas, wt, missions, cloudBridge)

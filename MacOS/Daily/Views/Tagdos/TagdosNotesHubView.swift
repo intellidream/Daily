@@ -8,6 +8,7 @@ import UIKit
 /// Comprehensive interactive hub for TagDoS mental tag pipelines and quick notes.
 public struct TagdosNotesHubView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @ObservedObject private var store = TagdosStore.shared
     @ObservedObject private var settingsService = SettingsService.shared
 
@@ -92,6 +93,22 @@ public struct TagdosNotesHubView: View {
 
     private var isNotesTab: Bool {
         selectedStreamIndex >= store.streams.count
+    }
+
+    private func isDevPill(_ pill: TagDoPill) -> Bool {
+        let lower = pill.rawText.lowercased()
+        return lower.contains("#dev") || lower.contains("#bug") || lower.contains("#code") || lower.contains("#fix") || lower.contains("#positron")
+    }
+
+    private func dispatchPillToPositron(_ pill: TagDoPill, streamTitle: String) {
+        triggerHaptic()
+        PositronStore.shared.stageDraft(
+            prompt: pill.rawText,
+            contextLabel: "TagDoS · \(streamTitle)"
+        )
+        if let u = URL(string: "daily://positron") {
+            openURL(u)
+        }
     }
 
     private func triggerHaptic() {
@@ -808,6 +825,24 @@ public struct TagdosNotesHubView: View {
                                                 )
                                         }
                                         .buttonStyle(.plain)
+
+                                        if isDevPill(driving) {
+                                            Button {
+                                                dispatchPillToPositron(driving, streamTitle: stream.displayTitle)
+                                            } label: {
+                                                Image(systemName: "cpu.fill")
+                                                    .font(.system(size: 8.5, weight: .bold))
+                                                    .foregroundColor(Color(hex: "#38BDF8"))
+                                                    .frame(width: 20, height: 20)
+                                                    .background(
+                                                        Circle()
+                                                            .fill(Color(hex: "#38BDF8").opacity(0.18))
+                                                            .overlay(Circle().strokeBorder(Color(hex: "#38BDF8").opacity(0.5), lineWidth: 0.8))
+                                                    )
+                                            }
+                                            .buttonStyle(.plain)
+                                            .help("Dispatch #dev task to Positron Studio")
+                                        }
                                     }
                                 }
                             }

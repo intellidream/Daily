@@ -782,6 +782,15 @@ public struct PrismSideStudioPane: View {
         .buttonStyle(.plain)
     }
 
+    private func sendClipToPositron(_ clip: PrismClip) {
+        let snippet = clip.contentText.isEmpty ? "" : "\n\nContext:\n\(clip.contentText.prefix(1200))"
+        let draft = "From Prism (\(clip.title) — \(clip.sourceUrl)):\(snippet)"
+        PositronStore.shared.stageDraft(prompt: draft, contextLabel: "Prism")
+        if let u = URL(string: "daily://positron") {
+            NSWorkspace.shared.open(u)
+        }
+    }
+
     private func openClipInCurrentTab(_ clip: PrismClip) {
         guard !clip.sourceUrl.isEmpty else { return }
         lastOpenedClipId = clip.id
@@ -896,6 +905,16 @@ public struct PrismSideStudioPane: View {
                         .foregroundColor(clip.isFavorite ? Color(hex: "#FFD166") : .white.opacity(0.45))
                 }
                 .buttonStyle(.plain)
+
+                Button {
+                    sendClipToPositron(clip)
+                } label: {
+                    Image(systemName: "cpu.fill")
+                        .font(.system(size: 11))
+                        .foregroundColor(Color(hex: "#38BDF8"))
+                }
+                .buttonStyle(.plain)
+                .help("Send clip to Positron Studio")
 
                 Button {
                     editingClip = clip

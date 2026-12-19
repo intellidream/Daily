@@ -23,6 +23,16 @@ public struct PositronMainView: View {
     @State private var showProjectSheet: Bool = false
     @State private var showThoughts: Bool = false
     @State private var actionFeedback: String? = nil
+    @State private var stagedContextLabel: String? = nil
+    @State private var isVeilPeeking: Bool = false
+
+    private var isVeilActive: Bool {
+        (settingsService.settings.isLoreenVeilActiveForTagdos || settingsService.settings.isLoreenVeilActiveForNotes) && !isVeilPeeking
+    }
+
+    private func masked(_ text: String, label: String = "••••••") -> String {
+        isVeilActive ? label : text
+    }
 
     public init(onNavigateBack: (() -> Void)? = nil) {
         self.onNavigateBack = onNavigateBack
@@ -66,8 +76,20 @@ public struct PositronMainView: View {
             if selectedProjectSlug.isEmpty {
                 selectedProjectSlug = store.projects.first?.slug ?? ""
             }
+            if let staged = store.consumeStagedDraft() {
+                promptDraft = staged.prompt
+                stagedContextLabel = staged.contextLabel
+                isCreatingNew = true
+            }
             if let sel = store.selectedMissionId, store.connectionMode == .localDaemon {
                 await store.loadDiff(missionId: sel)
+            }
+        }
+        .onChange(of: store.stagedDraftPrompt) { _, _ in
+            if let staged = store.consumeStagedDraft() {
+                promptDraft = staged.prompt
+                stagedContextLabel = staged.contextLabel
+                isCreatingNew = true
             }
         }
         .onDisappear {
@@ -206,13 +228,13 @@ public struct PositronMainView: View {
                     Image(systemName: ms.status.iconName)
                         .font(.system(size: 10, weight: .bold))
                         .foregroundColor(statusColor(ms.status))
-                    Text(ms.displayTitle)
+                    Text(masked(ms.displayTitle, label: "Mission ••••"))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(.white)
                         .lineLimit(1)
                 }
                 HStack(spacing: 6) {
-                    Text(ms.projectSlug)
+                    Text(masked(ms.projectSlug, label: "repo"))
                         .font(.system(size: 10, weight: .medium, design: .monospaced))
                         .foregroundColor(ThemeColors.accentCyan.opacity(0.9))
                     if let branch = ms.worktreeBranch, !branch.isEmpty {
@@ -310,6 +332,17 @@ public struct PositronMainView: View {
                     .foregroundColor(.white.opacity(0.5))
             }
             Spacer()
+            if settingsService.settings.isLoreenVeilActiveForTagdos || settingsService.settings.isLoreenVeilActiveForNotes {
+                Button {
+                    isVeilPeeking.toggle()
+                } label: {
+                    Image(systemName: isVeilPeeking ? "eye.fill" : "eye.slash.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(isVeilPeeking ? ThemeColors.accentCyan : .orange)
+                }
+                .buttonStyle(.plain)
+                .help("Temporarily peek behind Loreen Veil")
+            }
             Button {
                 withAnimation(.easeInOut(duration: 0.2)) { showInspector.toggle() }
             } label: {
@@ -392,7 +425,7 @@ public struct PositronMainView: View {
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
-                        Text(ms.displayTitle)
+                        Text(masked(ms.displayTitle, label: "Hidden Mission"))
                             .font(.system(size: 17, weight: .bold))
                             .foregroundColor(.white)
                         Text(ms.status.displayName)
@@ -403,7 +436,8 @@ public struct PositronMainView: View {
                             .background(statusColor(ms.status).opacity(0.16), in: Capsule())
                     }
                     HStack(spacing: 10) {
-                        Label(ms.projectSlug, systemImage: "folder.fill")
+                        Label(masked(ms.projectSlug, label: "repo"), systemImage: "folder.fill")
+                        Label(ms.provider.capitalized, systemImage: "cpu")
                         if let m = ms.model { Label(m, systemImage: "sparkles") }
                         Label(ms.mode.shortName, systemImage: ms.mode.iconName)
                         if let tok = ms.usage?.totalTokens, tok > 0 {
@@ -415,6 +449,30 @@ public struct PositronMainView: View {
                     .foregroundColor(.white.opacity(0.6))
                 }
                 Spacer()
+                if store.connectionMode == .localDaemon {
+                    Menu {
+                        ForEach(["antigravity", "ollama", "claude", "copilot", "codex"], id: \.self) { target in
+                            if target != ms.provider {
+                                Button("Continue on \(target.capitalized)") {
+                                    Task {
+                                        if await store.handoffMission(missionId: ms.id, toProvider: target) != nil {
+                                            actionFeedback = "Handed off mission to \(target.capitalized)."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } label: {
+                        Label("Handoff", systemImage: "arrow.triangle.swap")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(ThemeColors.accentCyan)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(ThemeColors.accentCyan.opacity(0.14), in: Capsule())
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                }
                 if !ms.status.isTerminal && store.connectionMode == .localDaemon {
                     Button {
                         Task { await store.cancel(missionId: ms.id) }
@@ -627,6 +685,41 @@ public struct PositronMainView: View {
                     }
                     .buttonStyle(.plain)
                     .help("Add existing repo or create a new Git project")
+                }
+
+                if let ctx = stagedContextLabel {
+                    HStack(spacing: 6) {
+                        Image(systemName: "link")
+                            .font(.system(size: 10))
+                        Text("From \(ctx)")
+                            .font(.system(size: 10.5, weight: .semibold))
+                        Button {
+                            stagedContextLabel = nil
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 9, weight: .bold))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .foregroundColor(ThemeColors.accentCyan)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(ThemeColors.accentCyan.opacity(0.14), in: Capsule())
+                }
+
+                Picker("", selection: $store.selectedProviderId) {
+                    Text("Auto · Smart").tag("auto")
+                    Text("Antigravity").tag("antigravity")
+                    Text("Ollama (Local)").tag("ollama")
+                    Text("Claude Code").tag("claude")
+                    Text("Codex").tag("codex")
+                    Text("Copilot").tag("copilot")
+                }
+                .labelsHidden()
+                .frame(maxWidth: 130)
+                .onChange(of: store.selectedProviderId) { _, newProv in
+                    let list = store.models(for: newProv)
+                    selectedModelId = list.first?.id ?? ""
                 }
 
                 Picker("", selection: $selectedModelId) {
@@ -949,7 +1042,7 @@ public struct PositronMainView: View {
                         .font(.system(size: 11))
                         .foregroundColor(.white.opacity(0.85))
                     Spacer()
-                    Text(p.available ? (p.version ?? "Ready") : "Phase 3")
+                    Text(p.available ? (p.version ?? "Ready") : "Not installed")
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundColor(.white.opacity(0.45))
                 }
@@ -974,8 +1067,9 @@ public struct PositronMainView: View {
             Task { await store.sendFollowUp(missionId: ms.id, prompt: text) }
         } else {
             Task {
-                if await store.createMission(projectSlug: slug, model: model, mode: selectedMode, useWorktree: useWorktree, prompt: text) != nil {
+                if await store.createMission(projectSlug: slug, provider: store.selectedProviderId, model: model, mode: selectedMode, useWorktree: useWorktree, prompt: text) != nil {
                     isCreatingNew = false
+                    stagedContextLabel = nil
                 }
             }
         }

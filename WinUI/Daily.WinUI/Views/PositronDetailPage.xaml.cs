@@ -24,6 +24,16 @@ public sealed partial class PositronDetailPage : Page
         "gemini-3-pro", "gemini-2.5-pro", "gemini-2.5-flash", "claude-sonnet-4.5", "gpt-5-codex"
     };
 
+    private static readonly (string Wire, string Label)[] DefaultProviders =
+    {
+        ("auto", "Auto · Smart"),
+        ("antigravity", "Antigravity"),
+        ("ollama", "Ollama (Local)"),
+        ("claude", "Claude Code"),
+        ("codex", "Codex"),
+        ("copilot", "Copilot")
+    };
+
     private static readonly (string Wire, string Label)[] DefaultModes =
     {
         ("plan", "Plan Only"),
@@ -34,6 +44,7 @@ public sealed partial class PositronDetailPage : Page
     public PositronDetailPage()
     {
         InitializeComponent();
+        ProviderComboBox.ItemsSource = DefaultProviders.Select(p => p.Label).ToList();
         ModelComboBox.ItemsSource = DefaultModels;
         ModeComboBox.ItemsSource = DefaultModes.Select(m => m.Label).ToList();
         Loaded += PositronDetailPage_Loaded;
@@ -49,6 +60,9 @@ public sealed partial class PositronDetailPage : Page
         _service.StreamLineReceived += OnStreamLineReceived;
 
         await _service.EnsureLoadedAsync();
+        var staged = _service.ConsumeStagedDraft();
+        if (!string.IsNullOrWhiteSpace(staged))
+            PromptTextBox.Text = staged;
         ApplyState();
         await _service.RefreshAsync(force: false);
     }
@@ -98,8 +112,12 @@ public sealed partial class PositronDetailPage : Page
             var projIdx = projects.ToList().FindIndex(p => p.Slug == _service.SelectedProjectSlug);
             if (projIdx >= 0) ProjectComboBox.SelectedIndex = projIdx;
 
-            // Model / Mode
-            var mIdx = Array.IndexOf(DefaultModels, _service.SelectedModel);
+            // Provider / Model / Mode
+            var pIdx = Array.FindIndex(DefaultProviders, p => p.Wire == _service.SelectedProvider);
+            ProviderComboBox.SelectedIndex = pIdx >= 0 ? pIdx : 1;
+            var dynModels = _service.GetModelsForSelectedProvider().ToList();
+            ModelComboBox.ItemsSource = dynModels.Select(m => string.IsNullOrEmpty(m) ? "Smart Router (Auto)" : m).ToList();
+            var mIdx = dynModels.IndexOf(_service.SelectedModel);
             ModelComboBox.SelectedIndex = mIdx >= 0 ? mIdx : 0;
             var modeIdx = Array.FindIndex(DefaultModes, m => m.Wire == _service.SelectedMode);
             ModeComboBox.SelectedIndex = modeIdx >= 0 ? modeIdx : 1;
@@ -157,13 +175,15 @@ public sealed partial class PositronDetailPage : Page
             }
 
             // Active Mission
+            var veiled = SettingsService.Load().IsLoreenVeilActiveForNotes;
             if (active != null)
             {
-                ActiveTitleText.Text = active.DisplayTitle;
-                ActiveMetaText.Text = $"{active.ProjectSlug} · {active.Model ?? "default"} · {active.Mode} · {active.Status}";
+                ActiveTitleText.Text = veiled ? "Hidden Mission" : active.DisplayTitle;
+                ActiveMetaText.Text = $"{(veiled ? "repo" : active.ProjectSlug)} · {active.Provider} · {active.Model ?? "default"} · {active.Mode} · {active.Status}";
                 ActiveSummaryText.Text = !string.IsNullOrWhiteSpace(active.SummaryMarkdown)
                     ? active.SummaryMarkdown
                     : active.ErrorMessage ?? active.PromptText;
+                HandoffButton.Visibility = _service.LanConnected ? Visibility.Visible : Visibility.Collapsed;
                 CancelMissionButton.Visibility = active.IsActive ? Visibility.Visible : Visibility.Collapsed;
             }
             else
@@ -171,6 +191,7 @@ public sealed partial class PositronDetailPage : Page
                 ActiveTitleText.Text = "Select or start a mission";
                 ActiveMetaText.Text = "Minimalist Agentic Coding Studio";
                 ActiveSummaryText.Text = string.Empty;
+                HandoffButton.Visibility = Visibility.Collapsed;
                 CancelMissionButton.Visibility = Visibility.Collapsed;
             }
 
@@ -205,10 +226,25 @@ public sealed partial class PositronDetailPage : Page
             _service.SelectedProjectSlug = projects[ProjectComboBox.SelectedIndex].Slug;
     }
 
+    private void ProviderComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingUi || _service == null || ProviderComboBox.SelectedIndex < 0) return;
+        _service.SelectedProvider = DefaultProviders[ProviderComboBox.SelectedIndex].Wire;
+    }
+
     private void ModelComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_syncingUi || _service == null || ModelComboBox.SelectedIndex < 0) return;
-        _service.SelectedModel = DefaultModels[ModelComboBox.SelectedIndex];
+        var dynModels = _service.GetModelsForSelectedProvider();
+        if (ModelComboBox.SelectedIndex < dynModels.Count)
+            _service.SelectedModel = dynModels[ModelComboBox.SelectedIndex];
+    }
+
+    private async void HandoffMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (_service?.SelectedMissionId == null) return;
+        if (sender is MenuFlyoutItem item && item.Tag is string target && !string.IsNullOrWhiteSpace(target))
+            await _service.HandoffMissionAsync(_service.SelectedMissionId, target);
     }
 
     private void ModeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

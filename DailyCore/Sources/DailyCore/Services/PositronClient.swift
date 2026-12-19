@@ -158,6 +158,20 @@ public struct PositronClient: Sendable {
         try await executeVoid(req)
     }
 
+    public func recommendRoute(baseURL: String, token: String, prompt: String, mode: PositronExecutionMode) async throws -> PositronRouteRecommendation {
+        struct Body: Encodable {
+            let prompt: String
+            let mode: PositronExecutionMode
+        }
+        let req = try buildRequest(baseURL: baseURL, path: "/v1/router/recommend", method: "POST", token: token, body: Body(prompt: prompt, mode: mode))
+        return try await execute(req, as: PositronRouteRecommendation.self)
+    }
+
+    public func handoffMission(baseURL: String, token: String, id: String, request: PositronHandoffRequest) async throws -> PositronMission {
+        let req = try buildRequest(baseURL: baseURL, path: "/v1/missions/\(id)/handoff", method: "POST", token: token, body: request)
+        return try await execute(req, as: PositronMission.self)
+    }
+
     public func makeStreamWebSocketTask(baseURL: String, token: String, missionId: String) throws -> URLSessionWebSocketTask {
         let trimmed = baseURL.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let wsBase: String
