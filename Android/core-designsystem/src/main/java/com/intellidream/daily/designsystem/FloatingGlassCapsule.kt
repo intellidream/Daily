@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Checklist
@@ -68,6 +69,10 @@ enum class NavigationTab(val displayName: String, val icon: ImageVector) {
     }
 }
 
+private val LcarsLeftEndCapShape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp, topEnd = 2.dp, bottomEnd = 2.dp)
+private val LcarsRightEndCapShape = RoundedCornerShape(topStart = 2.dp, bottomStart = 2.dp, topEnd = 16.dp, bottomEnd = 16.dp)
+private val LcarsTabSegmentShape = RoundedCornerShape(4.dp)
+
 @Composable
 fun FloatingGlassCapsule(
     selectedTab: NavigationTab,
@@ -76,39 +81,75 @@ fun FloatingGlassCapsule(
     isDark: Boolean = true
 ) {
     val haptic = LocalHapticFeedback.current
+    val skin = LocalDailySkin.current
+    val isLcars = skin.isLcars
+    val palette = LocalLcarsPalette.current
 
     Box(
         modifier = modifier
             .wrapContentWidth()
-            .height(58.dp)
-            .shadow(
-                elevation = 16.dp,
-                shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = 0.5f),
-                spotColor = Color.Black.copy(alpha = 0.5f)
-            )
-            .clip(CircleShape)
-            .background(
-                color = if (isDark) Color(0xFF060D1A).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.90f)
-            )
-            .border(
-                width = 1.dp,
-                brush = if (isDark) ThemeColors.glassDarkBorder else ThemeColors.glassLightBorder,
-                shape = CircleShape
-            )
-            .padding(horizontal = 6.dp, vertical = 6.dp),
+            .height(if (isLcars) 54.dp else 58.dp)
+            .then(
+                if (isLcars) {
+                    Modifier
+                        .clip(CircleShape)
+                        .background(Color.Black, CircleShape)
+                        .border(1.5.dp, palette.primary.copy(alpha = 0.55f), CircleShape)
+                        .padding(horizontal = 6.dp, vertical = 5.dp)
+                } else {
+                    Modifier
+                        .shadow(
+                            elevation = 16.dp,
+                            shape = CircleShape,
+                            ambientColor = Color.Black.copy(alpha = 0.5f),
+                            spotColor = Color.Black.copy(alpha = 0.5f)
+                        )
+                        .clip(CircleShape)
+                        .background(
+                            color = if (isDark) Color(0xFF060D1A).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.90f)
+                        )
+                        .border(
+                            width = 1.dp,
+                            brush = if (isDark) ThemeColors.glassDarkBorder else ThemeColors.glassLightBorder,
+                            shape = CircleShape
+                        )
+                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                }
+            ),
         contentAlignment = Alignment.Center
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (isLcars) 4.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            NavigationTab.primaryTabs.forEach { tab ->
-                val isSelected = selectedTab == tab
-                val interactionSource = remember { MutableInteractionSource() }
-
+            if (isLcars) {
                 Box(
                     modifier = Modifier
+                        .width(10.dp)
+                        .height(32.dp)
+                        .background(palette.secondary, LcarsLeftEndCapShape)
+                )
+            }
+
+            NavigationTab.primaryTabs.forEachIndexed { idx, tab ->
+                val isSelected = selectedTab == tab
+                val tabColor = palette.pillColor(idx)
+                val interactionSource = remember { MutableInteractionSource() }
+
+                val itemModifier = if (isLcars) {
+                    Modifier
+                        .clip(LcarsTabSegmentShape)
+                        .background(
+                            color = if (isSelected) tabColor else palette.surfaceElevated,
+                            shape = LcarsTabSegmentShape
+                        )
+                        .then(
+                            if (!isSelected) {
+                                Modifier.border(1.dp, tabColor.copy(alpha = 0.42f), LcarsTabSegmentShape)
+                            } else Modifier
+                        )
+                } else {
+                    Modifier
                         .clip(CircleShape)
                         .background(
                             brush = if (isSelected) ThemeColors.activeTabIndicatorBrush else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)),
@@ -123,27 +164,39 @@ fun FloatingGlassCapsule(
                                 )
                             } else Modifier
                         )
+                }
+
+                Box(
+                    modifier = itemModifier
                         .clickable(
                             interactionSource = interactionSource,
                             indication = null
                         ) {
                             if (!isSelected) {
+                                if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onTabSelected(tab)
                             }
                         }
-                        .padding(horizontal = if (isSelected) 14.dp else 10.dp, vertical = 8.dp),
+                        .padding(
+                            horizontal = if (isSelected) (if (isLcars) 12.dp else 14.dp) else (if (isLcars) 9.dp else 10.dp),
+                            vertical = if (isLcars) 7.dp else 8.dp
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(if (isLcars) 5.dp else 6.dp)
                     ) {
                         Icon(
                             imageVector = tab.icon,
                             contentDescription = tab.displayName,
-                            tint = if (isSelected) Color.White else Color.White.copy(alpha = 0.60f),
-                            modifier = Modifier.height(18.dp).width(18.dp)
+                            tint = if (isLcars) {
+                                if (isSelected) palette.textOnPill else tabColor
+                            } else {
+                                if (isSelected) Color.White else Color.White.copy(alpha = 0.60f)
+                            },
+                            modifier = Modifier.height(if (isLcars) 17.dp else 18.dp).width(if (isLcars) 17.dp else 18.dp)
                         )
                         AnimatedVisibility(
                             visible = isSelected,
@@ -151,15 +204,26 @@ fun FloatingGlassCapsule(
                             exit = fadeOut(animationSpec = spring(dampingRatio = 0.75f))
                         ) {
                             Text(
-                                text = tab.displayName,
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
+                                text = if (isLcars) tab.displayName.uppercase() else tab.displayName,
+                                color = if (isLcars) palette.textOnPill else Color.White,
+                                fontFamily = if (isLcars) LcarsFontFamily else null,
+                                fontSize = if (isLcars) 13.5.sp else 13.sp,
+                                fontWeight = if (isLcars) FontWeight.Bold else FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
                 }
+            }
+
+            if (isLcars) {
+                Box(
+                    modifier = Modifier
+                        .width(10.dp)
+                        .height(32.dp)
+                        .background(palette.tertiary, LcarsRightEndCapShape)
+                )
             }
         }
     }

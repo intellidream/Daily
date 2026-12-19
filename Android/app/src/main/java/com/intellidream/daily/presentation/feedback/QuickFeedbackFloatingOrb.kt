@@ -31,6 +31,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.ThemeColors
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -44,31 +47,43 @@ fun QuickFeedbackFloatingOrb(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val isLcars = LocalDailySkin.current.isLcars
+    val palette = LocalLcarsPalette.current
     var showMenu by remember { mutableStateOf(false) }
 
     Box(modifier = modifier) {
         Box(
             modifier = Modifier
-                .size(46.dp)
-                .shadow(12.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
-                .clip(CircleShape)
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            Color(0xFF0E1B30).copy(alpha = 0.88f),
-                            Color(0xFF0A1424).copy(alpha = 0.92f)
-                        )
-                    )
-                )
-                .border(
-                    width = 1.dp,
-                    brush = Brush.linearGradient(
-                        listOf(ThemeColors.accentCyan.copy(alpha = 0.65f), Color.White.copy(alpha = 0.18f))
-                    ),
-                    shape = CircleShape
+                .size(if (isLcars) 44.dp else 46.dp)
+                .then(
+                    if (isLcars) {
+                        Modifier
+                            .clip(CircleShape)
+                            .background(palette.tertiary, CircleShape)
+                    } else {
+                        Modifier
+                            .shadow(12.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
+                            .clip(CircleShape)
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        Color(0xFF0E1B30).copy(alpha = 0.88f),
+                                        Color(0xFF0A1424).copy(alpha = 0.92f)
+                                    )
+                                )
+                            )
+                            .border(
+                                width = 1.dp,
+                                brush = Brush.linearGradient(
+                                    listOf(ThemeColors.accentCyan.copy(alpha = 0.65f), Color.White.copy(alpha = 0.18f))
+                                ),
+                                shape = CircleShape
+                            )
+                    }
                 )
                 .combinedClickable(
                     onClick = {
+                        if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onQuickCapture()
                     },
@@ -82,7 +97,7 @@ fun QuickFeedbackFloatingOrb(
             Icon(
                 imageVector = Icons.Rounded.Feedback,
                 contentDescription = "Send Feedback",
-                tint = ThemeColors.accentCyan,
+                tint = if (isLcars) palette.textOnPill else ThemeColors.accentCyan,
                 modifier = Modifier.size(20.dp)
             )
         }

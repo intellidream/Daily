@@ -56,7 +56,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
+import com.intellidream.daily.designsystem.DailyTheme
 import com.intellidream.daily.designsystem.FloatingGlassCapsule
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.GlassButton
 import com.intellidream.daily.designsystem.GlassCard
 import com.intellidream.daily.designsystem.GlassIntensity
@@ -194,6 +198,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            DailyTheme(
+                skin = settings.uiSkin,
+                soundEffectsEnabled = settings.lcarsSoundEffectsEnabled
+            ) {
             Crossfade(targetState = authState.isAuthenticatedOrGuest, label = "AuthCrossfade") { isAuthenticated ->
                 if (!isAuthenticated) {
                     LoginScreen(
@@ -368,6 +376,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -807,10 +816,12 @@ fun DailyRootScreen(
         }
     }
 
+    val activeSkin = LocalDailySkin.current
+    val lcarsPalette = LocalLcarsPalette.current
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(brush = ThemeColors.backgroundGradient)
+            .background(brush = if (activeSkin.isLcars) lcarsPalette.blackCanvasBrush else ThemeColors.backgroundGradient)
     ) {
         if (isFoldable && selectedTab == NavigationTab.Cosmos && !showCustomize && !showSettings) {
             // =========================================================================
@@ -988,13 +999,27 @@ fun DailyRootScreen(
                     }
                 }
 
-                // --- 2. Subtle Crease / Hinge Divider ---
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(1.dp)
-                        .background(Color.White.copy(alpha = 0.08f))
-                )
+                // --- 2. Subtle Crease / Hinge Divider (or LCARS Vertical Conduit) ---
+                if (activeSkin.isLcars) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .width(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth().height(60.dp).background(lcarsPalette.primary))
+                        Box(modifier = Modifier.fillMaxWidth().weight(1f).background(lcarsPalette.secondary))
+                        Box(modifier = Modifier.fillMaxWidth().height(80.dp).background(lcarsPalette.tertiary))
+                        Box(modifier = Modifier.fillMaxWidth().height(36.dp).background(lcarsPalette.quaternary))
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .width(1.dp)
+                            .background(Color.White.copy(alpha = 0.08f))
+                    )
+                }
 
                 // --- 3. Detail Pane (Right): Companion or Hub or Settings ---
                 Box(

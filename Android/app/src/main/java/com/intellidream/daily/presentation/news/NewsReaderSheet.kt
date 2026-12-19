@@ -1026,10 +1026,26 @@ private fun FloatingRecommendationsBar(
 }
 
 private fun generateReaderHtml(article: NewsArticle, isDark: Boolean, fontSizeMultiplier: Double): String {
-    val textColor = if (isDark) "#E0E0E0" else "#1A1A1A"
-    val linkColor = if (isDark) "#66B2FF" else "#0066CC"
-    val metaColor = if (isDark) "#A0A0A0" else "#666666"
-    val bodyBackground = if (isDark) "#1A1423" else "#EDE5D9"
+    val skin = com.intellidream.daily.model.ActiveUiSkinCache.current
+    val textColor: String
+    val linkColor: String
+    val metaColor: String
+    val bodyBackground: String
+    val headingAccent: String
+    if (skin.isLcars) {
+        val p = com.intellidream.daily.designsystem.LcarsPalette.forSkin(skin)
+        textColor = if (skin == com.intellidream.daily.model.AppUiSkin.LcarsPicard) "#E6F2FF" else "#EFE6D8"
+        linkColor = "#${p.accentInfoHex}"
+        metaColor = "#${p.textMutedHex}"
+        bodyBackground = "#000000"
+        headingAccent = "#${p.primaryHex}"
+    } else {
+        textColor = if (isDark) "#E0E0E0" else "#1A1A1A"
+        linkColor = if (isDark) "#66B2FF" else "#0066CC"
+        metaColor = if (isDark) "#A0A0A0" else "#666666"
+        bodyBackground = if (isDark) "#1A1423" else "#EDE5D9"
+        headingAccent = textColor
+    }
     val baseFontSize = (18.0 * fontSizeMultiplier).toInt()
 
     val featuredImageHtml = if (!article.imageUrl.isNullOrBlank()) {
@@ -1093,6 +1109,7 @@ private fun generateReaderHtml(article: NewsArticle, isDark: Boolean, fontSizeMu
                 line-height: 1.25;
                 margin: 0 0 12px 0;
                 letter-spacing: -0.5px;
+                color: $headingAccent;
             }
             h2, h3, h4 {
                 margin-top: 32px;

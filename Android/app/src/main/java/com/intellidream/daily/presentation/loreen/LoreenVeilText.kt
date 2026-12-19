@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -84,7 +85,7 @@ fun LoreenVeilText(
             color = color,
             fontSize = fontSize,
             fontWeight = if (isVeiled) FontWeight.Normal else fontWeight,
-            fontFamily = if (isVeiled) activeLoreenFont else FontFamily.Default,
+            fontFamily = if (isVeiled) activeLoreenFont else LocalTextStyle.current.fontFamily,
             maxLines = maxLines,
             overflow = overflow,
             textDecoration = textDecoration,
@@ -101,7 +102,7 @@ fun LoreenVeilText(
             color = color,
             fontSize = fontSize,
             fontWeight = if (isVeiled) FontWeight.Normal else fontWeight,
-            fontFamily = if (isVeiled) activeLoreenFont else FontFamily.Default,
+            fontFamily = if (isVeiled) activeLoreenFont else LocalTextStyle.current.fontFamily,
             maxLines = maxLines,
             overflow = overflow,
             textDecoration = textDecoration,

@@ -7,8 +7,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -40,6 +42,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.intellidream.daily.designsystem.DailyAsyncImage
+import com.intellidream.daily.designsystem.LcarsElbow
+import com.intellidream.daily.designsystem.LcarsElbowCorner
+import com.intellidream.daily.designsystem.LcarsFontFamily
+import com.intellidream.daily.designsystem.LcarsSegmentedRule
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LcarsStardate
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.ThemeColors
 import com.intellidream.daily.model.UserProfile
 import java.text.SimpleDateFormat
@@ -61,6 +71,287 @@ fun HeaderGreetingView(
     val firstName = userProfile?.firstName ?: "Friend"
     val formattedDate = remember {
         SimpleDateFormat("EEE, MMM d", Locale.US).format(Date()).uppercase()
+    }
+    val skin = LocalDailySkin.current
+    if (skin.isLcars) {
+        val p = LocalLcarsPalette.current
+        val stardate = remember { LcarsStardate.currentString() }
+        val avatarUrl = userProfile?.avatarUrl
+        val initial = (userProfile?.firstName?.take(1) ?: "G").uppercase()
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .background(Color.Black),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            // Top sweeping LCARS elbow + flush stardate segmented rule
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                LcarsElbow(
+                    corner = LcarsElbowCorner.TopLeft,
+                    color = p.primary,
+                    armWidth = 16.dp,
+                    barHeight = 20.dp,
+                    outerRadius = 18.dp,
+                    innerRadius = 10.dp,
+                    modifier = Modifier
+                        .width(44.dp)
+                        .height(30.dp)
+                )
+                LcarsSegmentedRule(
+                    palette = p,
+                    height = 20.dp,
+                    label = "$stardate · ${skin.shortTag}",
+                    rightEndCap = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Middle content row with seamless 16dp vertical left rail
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(16.dp)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth().weight(1f).background(p.tertiary))
+                    Box(modifier = Modifier.fillMaxWidth().height(14.dp).background(p.quaternary))
+                }
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onAvatarTapped()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(CircleShape)
+                                .border(2.dp, p.primary, CircleShape)
+                                .background(p.surfaceElevated),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (!avatarUrl.isNullOrBlank()) {
+                                DailyAsyncImage(
+                                    url = avatarUrl,
+                                    contentDescription = "Profile Avatar",
+                                    targetWidth = 144,
+                                    targetHeight = 144,
+                                    modifier = Modifier.size(40.dp).clip(CircleShape),
+                                    placeholder = {
+                                        Text(
+                                            text = initial,
+                                            color = p.textBright,
+                                            fontFamily = LcarsFontFamily,
+                                            fontSize = 19.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                )
+                            } else {
+                                Text(
+                                    text = initial,
+                                    color = p.textBright,
+                                    fontFamily = LcarsFontFamily,
+                                    fontSize = 19.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .offset(x = 1.dp, y = 1.dp)
+                                .size(11.dp)
+                                .clip(CircleShape)
+                                .background(p.success)
+                                .border(2.dp, Color.Black, CircleShape)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(10.dp))
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onBriefingTapped()
+                            },
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = formattedDate,
+                                color = p.primary,
+                                fontFamily = LcarsFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                maxLines = 1
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(p.accentInfo)
+                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = p.textOnPill,
+                                        modifier = Modifier.size(9.dp)
+                                    )
+                                    Text(
+                                        text = "BRIEF",
+                                        color = p.textOnPill,
+                                        fontFamily = LcarsFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = "HI, ${firstName.uppercase()}",
+                            color = p.textPrimary,
+                            fontFamily = LcarsFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 25.sp,
+                            maxLines = 1
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        if (onConstellationTapped != null) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 36.dp, height = 34.dp)
+                                    .clip(CircleShape)
+                                    .background(if (constellationConnected) p.accentInfo else p.quaternary)
+                                    .clickable {
+                                        LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onConstellationTapped()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Devices,
+                                    contentDescription = "Orbit Constellation",
+                                    tint = p.textOnPill,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(width = 36.dp, height = 34.dp)
+                                .clip(CircleShape)
+                                .background(p.tertiary)
+                                .clickable {
+                                    LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onCustomizeTapped()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = "Customize Dashboard",
+                                tint = p.textOnPill,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(width = 36.dp, height = 34.dp)
+                                .clip(CircleShape)
+                                .background(p.secondary)
+                                .clickable {
+                                    LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onAvatarTapped()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = "Settings",
+                                tint = p.textOnPill,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Bottom LCARS corner elbow & flush 4dp rule
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                LcarsElbow(
+                    corner = LcarsElbowCorner.BottomLeft,
+                    color = p.primary,
+                    armWidth = 16.dp,
+                    barHeight = 4.dp,
+                    outerRadius = 10.dp,
+                    innerRadius = 5.dp,
+                    modifier = Modifier
+                        .width(30.dp)
+                        .height(10.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(4.dp)
+                        .background(p.quaternary.copy(alpha = 0.65f))
+                )
+                Box(
+                    modifier = Modifier
+                        .width(32.dp)
+                        .height(4.dp)
+                        .background(p.secondary)
+                )
+            }
+        }
+        return
     }
 
     Row(

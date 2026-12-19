@@ -32,6 +32,8 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Newspaper
@@ -398,108 +400,333 @@ private fun AppearanceSettingsCard(
     settings: AppSettings,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit
 ) {
+    val activeSkin = settings.uiSkin
+    val isLcars = activeSkin.isLcars
+    val lcarsPalette = com.intellidream.daily.designsystem.LcarsPalette.forSkin(activeSkin)
+
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 20.dp,
         padding = 18.dp
     ) {
         Column {
-            SectionHeader(icon = Icons.Filled.Palette, title = "Appearance")
-
-            // Theme Picker
-            Text(
-                text = "Application Theme",
-                color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                AppTheme.entries.forEach { theme ->
-                    val isSelected = settings.theme == theme
+                SectionHeader(
+                    icon = Icons.Filled.Palette,
+                    title = if (isLcars) "APPEARANCE & LCARS ENGINE" else "Appearance"
+                )
+                if (isLcars) {
                     Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isSelected) ThemeColors.accentBlue.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.08f))
-                            .border(
-                                width = 1.dp,
-                                color = if (isSelected) ThemeColors.accentCyan else Color.White.copy(alpha = 0.15f),
-                                shape = RoundedCornerShape(10.dp)
-                            )
-                            .clickable { onUpdateSettings { it.copy(theme = theme) } }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(lcarsPalette.primary)
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = theme.displayName,
-                            color = if (isSelected) Color.White else ThemeColors.textSecondary,
-                            fontSize = 13.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                            text = activeSkin.shortTag,
+                            color = lcarsPalette.textOnPill,
+                            fontFamily = com.intellidream.daily.designsystem.LcarsFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp
                         )
                     }
                 }
             }
 
+            // 0. Interface Skin Selector (3-preset visual swatches)
+            Text(
+                text = if (isLcars) "INTERFACE ENGINE" else "Interface Skin",
+                color = if (isLcars) lcarsPalette.primary else Color.White,
+                fontFamily = if (isLcars) com.intellidream.daily.designsystem.LcarsFontFamily else null,
+                fontSize = 14.sp,
+                fontWeight = if (isLcars) FontWeight.Bold else FontWeight.Medium
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.intellidream.daily.model.AppUiSkin.entries.forEach { skin ->
+                    val isSelected = activeSkin == skin
+                    val rowColors = if (skin.isLcars) {
+                        com.intellidream.daily.designsystem.LcarsPalette.forSkin(skin).swatchColors
+                    } else {
+                        listOf(Color(0xFF00E5FF), Color(0xFF4A9EFF), Color(0xFFAF52DE))
+                    }
+                    val borderColor = if (isSelected) {
+                        if (skin.isLcars) com.intellidream.daily.designsystem.LcarsPalette.forSkin(skin).primary else ThemeColors.accentCyan
+                    } else {
+                        Color.White.copy(alpha = 0.14f)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(if (skin.isLcars) 8.dp else 12.dp))
+                            .background(if (isSelected) borderColor.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.04f))
+                            .border(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = borderColor,
+                                shape = RoundedCornerShape(if (skin.isLcars) 8.dp else 12.dp)
+                            )
+                            .clickable {
+                                onUpdateSettings { it.copy(uiSkin = skin) }
+                                if (skin.isLcars && settings.lcarsSoundEffectsEnabled) {
+                                    com.intellidream.daily.designsystem.LcarsSoundEngine.play(
+                                        com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.ENGAGE,
+                                        forcePreview = true
+                                    )
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            rowColors.forEach { c ->
+                                Box(
+                                    modifier = Modifier
+                                        .width(6.dp)
+                                        .height(24.dp)
+                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                        .background(c)
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = skin.displayName,
+                                color = Color.White,
+                                fontFamily = if (skin.isLcars) com.intellidream.daily.designsystem.LcarsFontFamily else null,
+                                fontSize = if (skin.isLcars) 15.sp else 14.sp,
+                                fontWeight = if (skin.isLcars) FontWeight.Bold else FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = skin.subtitle,
+                                color = if (isLcars) lcarsPalette.textMuted else ThemeColors.textMuted,
+                                fontSize = 11.sp,
+                                maxLines = 1
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(if (isSelected) borderColor else Color.Transparent)
+                                .border(
+                                    width = 1.5.dp,
+                                    color = if (isSelected) borderColor else Color.White.copy(alpha = 0.25f),
+                                    shape = androidx.compose.foundation.shape.CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = Color.Black,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(14.dp))
-            HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+            HorizontalDivider(color = if (isLcars) lcarsPalette.primary.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.12f))
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Glass Intensity Picker
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            if (isLcars) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(modifier = Modifier.width(4.dp).height(28.dp).background(lcarsPalette.primary))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "LCARS OLED BLACK MODE ACTIVE",
+                            color = lcarsPalette.primary,
+                            fontFamily = com.intellidream.daily.designsystem.LcarsFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                        Text(
+                            text = "Zero blur · Zero shadow · Pure #000000 canvas · Local-only (0 Egress)",
+                            color = lcarsPalette.textMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = lcarsPalette.primary.copy(alpha = 0.28f))
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "LCARS SOUND EFFECTS (CHIRP)",
+                            color = lcarsPalette.textPrimary,
+                            fontFamily = com.intellidream.daily.designsystem.LcarsFontFamily,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Subtle synthesized console chirps on taps & navigation (opt-in, mixes with music)",
+                            color = lcarsPalette.textMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Switch(
+                        checked = settings.lcarsSoundEffectsEnabled,
+                        onCheckedChange = { enabled ->
+                            onUpdateSettings { s -> s.copy(lcarsSoundEffectsEnabled = enabled) }
+                            if (enabled) {
+                                com.intellidream.daily.designsystem.LcarsSoundEngine.play(
+                                    com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.ENGAGE,
+                                    forcePreview = true
+                                )
+                            }
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.Black,
+                            checkedTrackColor = lcarsPalette.primary
+                        )
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(lcarsPalette.secondary)
+                        .clickable {
+                            com.intellidream.daily.designsystem.LcarsSoundEngine.play(
+                                com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.ENGAGE,
+                                forcePreview = true
+                            )
+                        }
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.GraphicEq,
+                        contentDescription = null,
+                        tint = lcarsPalette.textOnPill,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "TEST CHIRP",
+                        color = lcarsPalette.textOnPill,
+                        fontFamily = com.intellidream.daily.designsystem.LcarsFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                }
+            } else {
+                // Theme Picker
                 Text(
-                    text = "Liquid Glass Intensity",
+                    text = "Application Theme",
                     color = Color.White,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium
                 )
-                Text(
-                    text = settings.glassIntensity.displayName,
-                    color = ThemeColors.accentCyan,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                com.intellidream.daily.model.GlassIntensity.entries.forEach { intensity ->
-                    val isSelected = settings.glassIntensity == intensity
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isSelected) ThemeColors.accentBlue.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.08f))
-                            .border(
-                                width = 1.dp,
-                                color = if (isSelected) ThemeColors.accentCyan else Color.White.copy(alpha = 0.15f),
-                                shape = RoundedCornerShape(10.dp)
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AppTheme.entries.forEach { theme ->
+                        val isSelected = settings.theme == theme
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isSelected) ThemeColors.accentBlue.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.08f))
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isSelected) ThemeColors.accentCyan else Color.White.copy(alpha = 0.15f),
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .clickable { onUpdateSettings { it.copy(theme = theme) } }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = theme.displayName,
+                                color = if (isSelected) Color.White else ThemeColors.textSecondary,
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                             )
-                            .clickable { onUpdateSettings { it.copy(glassIntensity = intensity) } }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = intensity.displayName,
-                            color = if (isSelected) Color.White else ThemeColors.textSecondary,
-                            fontSize = 13.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                        )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Glass Intensity Picker
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Liquid Glass Intensity",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = settings.glassIntensity.displayName,
+                        color = ThemeColors.accentCyan,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    com.intellidream.daily.model.GlassIntensity.entries.forEach { intensity ->
+                        val isSelected = settings.glassIntensity == intensity
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isSelected) ThemeColors.accentBlue.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.08f))
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isSelected) ThemeColors.accentCyan else Color.White.copy(alpha = 0.15f),
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .clickable { onUpdateSettings { it.copy(glassIntensity = intensity) } }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = intensity.displayName,
+                                color = if (isSelected) Color.White else ThemeColors.textSecondary,
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                            )
+                        }
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
-            HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+            HorizontalDivider(color = if (isLcars) lcarsPalette.primary.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.12f))
             Spacer(modifier = Modifier.height(14.dp))
 
             // Haptics Toggle
@@ -510,10 +737,11 @@ private fun AppearanceSettingsCard(
             ) {
                 Column {
                     Text(
-                        text = "Haptic Feedback",
-                        color = Color.White,
+                        text = if (isLcars) "HAPTIC FEEDBACK" else "Haptic Feedback",
+                        color = if (isLcars) lcarsPalette.textPrimary else Color.White,
+                        fontFamily = if (isLcars) com.intellidream.daily.designsystem.LcarsFontFamily else null,
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = if (isLcars) FontWeight.Bold else FontWeight.Medium
                     )
                     Text(
                         text = "Subtle tactile responses for buttons and switches",
@@ -525,7 +753,7 @@ private fun AppearanceSettingsCard(
                     checked = settings.hapticsEnabled,
                     onCheckedChange = { onUpdateSettings { s -> s.copy(hapticsEnabled = it) } },
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
+                        checkedThumbColor = if (isLcars) Color.Black else Color.White,
                         checkedTrackColor = ThemeColors.accentBlue
                     )
                 )

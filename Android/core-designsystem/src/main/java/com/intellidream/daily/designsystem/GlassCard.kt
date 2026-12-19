@@ -12,7 +12,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -88,26 +91,56 @@ private fun glassGradientBrush(isDark: Boolean, intensity: GlassIntensity): Brus
     }
 }
 
+private val LcarsCardShape16 = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp, topEnd = 4.dp, bottomEnd = 4.dp)
+
+private fun Modifier.lcarsSpineDraw(palette: LcarsPalette): Modifier = this.drawWithCache {
+    val barWidth = 5.dp.toPx()
+    val gap = 2.dp.toPx()
+    val bottomStub = 10.dp.toPx().coerceAtMost(size.height * 0.35f)
+    val topHeight = (size.height - bottomStub - gap).coerceAtLeast(0f)
+    onDrawBehind {
+        if (topHeight > 0f) {
+            drawRect(color = palette.primary, topLeft = Offset.Zero, size = Size(barWidth, topHeight))
+        }
+        drawRect(
+            color = palette.tertiary,
+            topLeft = Offset(0f, topHeight + gap),
+            size = Size(barWidth, bottomStub)
+        )
+    }
+}
+
 private fun Modifier.liquidGlassSurface(
     padding: Dp,
     isDark: Boolean,
     intensity: GlassIntensity,
     shape: Shape
-): Modifier = this
-    .background(
-        color = if (isDark) DarkGlassBaseColor else LightGlassBaseColor,
-        shape = shape
-    )
-    .background(
-        brush = glassGradientBrush(isDark, intensity),
-        shape = shape
-    )
-    .border(
-        width = 1.dp,
-        brush = if (isDark) ThemeColors.glassDarkBorder else ThemeColors.glassLightBorder,
-        shape = shape
-    )
-    .padding(padding)
+): Modifier {
+    val skin = com.intellidream.daily.model.ActiveUiSkinCache.current
+    if (skin.isLcars) {
+        val p = LcarsPalette.forSkin(skin)
+        return this
+            .background(color = p.surface, shape = shape)
+            .lcarsSpineDraw(p)
+            .border(width = 1.dp, color = p.borderSubtle, shape = shape)
+            .padding(start = padding + 6.dp, end = padding, top = padding, bottom = padding)
+    }
+    return this
+        .background(
+            color = if (isDark) DarkGlassBaseColor else LightGlassBaseColor,
+            shape = shape
+        )
+        .background(
+            brush = glassGradientBrush(isDark, intensity),
+            shape = shape
+        )
+        .border(
+            width = 1.dp,
+            brush = if (isDark) ThemeColors.glassDarkBorder else ThemeColors.glassLightBorder,
+            shape = shape
+        )
+        .padding(padding)
+}
 
 fun Modifier.liquidGlass(
     cornerRadius: Dp = 16.dp,
@@ -115,21 +148,28 @@ fun Modifier.liquidGlass(
     isDark: Boolean = true,
     intensity: GlassIntensity = GlassIntensity.Medium,
     shape: Shape = RoundedCornerShape(cornerRadius)
-): Modifier = this
-    .then(
-        if (!isDark) {
-            Modifier.shadow(
-                elevation = 4.dp,
-                shape = shape,
-                ambientColor = LightGlassShadowColor,
-                spotColor = LightGlassShadowColor
-            )
-        } else {
-            Modifier
-        }
-    )
-    .clip(shape)
-    .liquidGlassSurface(padding = padding, isDark = isDark, intensity = intensity, shape = shape)
+): Modifier {
+    val isLcars = com.intellidream.daily.model.ActiveUiSkinCache.current.isLcars
+    val effectiveShape = if (isLcars) {
+        val leftR = cornerRadius.coerceAtMost(18.dp)
+        RoundedCornerShape(topStart = leftR, bottomStart = leftR, topEnd = 4.dp, bottomEnd = 4.dp)
+    } else shape
+    return this
+        .then(
+            if (!isDark && !isLcars) {
+                Modifier.shadow(
+                    elevation = 4.dp,
+                    shape = effectiveShape,
+                    ambientColor = LightGlassShadowColor,
+                    spotColor = LightGlassShadowColor
+                )
+            } else {
+                Modifier
+            }
+        )
+        .clip(effectiveShape)
+        .liquidGlassSurface(padding = padding, isDark = isDark, intensity = intensity, shape = effectiveShape)
+}
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -144,9 +184,21 @@ fun GlassCard(
     onLongClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val skin = LocalDailySkin.current
+    val isLcars = skin.isLcars
+    val effectiveShape = if (isLcars) {
+        if (cornerRadius == 16.dp) LcarsCardShape16 else {
+            val leftR = cornerRadius.coerceAtMost(18.dp)
+            RoundedCornerShape(topStart = leftR, bottomStart = leftR, topEnd = 4.dp, bottomEnd = 4.dp)
+        }
+    } else shape
+
     val clickModifier = if (onClick != null || onLongClick != null) {
         Modifier.combinedClickable(
-            onClick = onClick ?: {},
+            onClick = {
+                if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                onClick?.invoke()
+            },
             onLongClick = onLongClick
         )
     } else Modifier
@@ -154,10 +206,10 @@ fun GlassCard(
     Box(
         modifier = modifier
             .then(
-                if (!isDark) {
+                if (!isDark && !isLcars) {
                     Modifier.shadow(
                         elevation = 4.dp,
-                        shape = shape,
+                        shape = effectiveShape,
                         ambientColor = LightGlassShadowColor,
                         spotColor = LightGlassShadowColor
                     )
@@ -165,13 +217,13 @@ fun GlassCard(
                     Modifier
                 }
             )
-            .clip(shape)
+            .clip(effectiveShape)
             .then(clickModifier)
             .liquidGlassSurface(
                 padding = padding,
                 isDark = isDark,
                 intensity = intensity,
-                shape = shape
+                shape = effectiveShape
             ),
         content = content
     )

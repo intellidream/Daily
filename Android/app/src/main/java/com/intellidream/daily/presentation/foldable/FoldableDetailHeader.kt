@@ -41,6 +41,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.ThemeColors
 import kotlin.math.roundToInt
 
@@ -55,6 +58,8 @@ fun FoldableDragHandle(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val isLcars = LocalDailySkin.current.isLcars
+    val palette = LocalLcarsPalette.current
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     val animatedOffset by animateFloatAsState(dragOffsetY, label = "DragHandleOffset")
 
@@ -66,6 +71,7 @@ fun FoldableDragHandle(
                 detectVerticalDragGestures(
                     onDragEnd = {
                         if (dragOffsetY > 60f) {
+                            if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.BACK)
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onDismiss()
                         }
@@ -83,13 +89,20 @@ fun FoldableDragHandle(
             .padding(top = 8.dp, bottom = 6.dp),
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .width(48.dp)
-                .height(5.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.35f))
-        )
+        if (isLcars) {
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Box(modifier = Modifier.width(34.dp).height(6.dp).clip(CircleShape).background(palette.primary))
+                Box(modifier = Modifier.width(18.dp).height(6.dp).clip(CircleShape).background(palette.secondary))
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .width(48.dp)
+                    .height(5.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.35f))
+            )
+        }
     }
 }
 

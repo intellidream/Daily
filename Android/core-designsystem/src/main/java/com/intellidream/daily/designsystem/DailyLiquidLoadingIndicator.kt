@@ -44,6 +44,8 @@ fun DailyLiquidLoadingIndicator(
     size: Dp = 44.dp,
     label: String? = null
 ) {
+    val isLcars = LocalDailySkin.current.isLcars
+    val palette = LocalLcarsPalette.current
     val infiniteTransition = rememberInfiniteTransition(label = "LiquidLoadingTransition")
 
     // Rotation angle
@@ -77,13 +79,15 @@ fun DailyLiquidLoadingIndicator(
             modifier = Modifier.size(size),
             contentAlignment = Alignment.Center
         ) {
-            // Ambient neon halo
-            Box(
-                modifier = Modifier
-                    .size(size * 0.85f)
-                    .blur(10.dp)
-                    .background(color.copy(alpha = pulseAlpha * 0.45f), shape = RoundedCornerShape(percent = 50))
-            )
+            // Ambient neon halo (omitted in LCARS mode for zero blur overhead)
+            if (!isLcars) {
+                Box(
+                    modifier = Modifier
+                        .size(size * 0.85f)
+                        .blur(10.dp)
+                        .background(color.copy(alpha = pulseAlpha * 0.45f), shape = RoundedCornerShape(percent = 50))
+                )
+            }
 
             Canvas(modifier = Modifier.size(size)) {
                 val strokeWidth = (size * 0.08f).toPx().coerceAtLeast(3f)
@@ -91,42 +95,82 @@ fun DailyLiquidLoadingIndicator(
                 val canvasSize = this.size.minDimension - strokeWidth
                 val topLeft = Offset(halfStroke, halfStroke)
 
-                // Track ring
-                drawArc(
-                    color = color.copy(alpha = 0.12f),
-                    startAngle = 0f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = androidx.compose.ui.geometry.Size(canvasSize, canvasSize),
-                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-                )
+                if (isLcars) {
+                    val arcSize = androidx.compose.ui.geometry.Size(canvasSize, canvasSize)
+                    drawArc(
+                        color = palette.primary.copy(alpha = 0.20f),
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+                    )
+                    drawArc(
+                        color = palette.primary,
+                        startAngle = rotation,
+                        sweepAngle = 95f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokeWidth * 1.15f, cap = StrokeCap.Butt)
+                    )
+                    drawArc(
+                        color = palette.secondary,
+                        startAngle = (rotation + 120f) % 360f,
+                        sweepAngle = 45f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+                    )
+                    drawArc(
+                        color = palette.tertiary,
+                        startAngle = (rotation + 210f) % 360f,
+                        sweepAngle = 35f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+                    )
+                } else {
+                    // Track ring
+                    drawArc(
+                        color = color.copy(alpha = 0.12f),
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = androidx.compose.ui.geometry.Size(canvasSize, canvasSize),
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                    )
 
-                // Primary glowing orbital arc
-                drawArc(
-                    brush = Brush.sweepGradient(
-                        0.0f to color.copy(alpha = 0.1f),
-                        0.5f to color,
-                        1.0f to Color.White
-                    ),
-                    startAngle = rotation,
-                    sweepAngle = 135f,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = androidx.compose.ui.geometry.Size(canvasSize, canvasSize),
-                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-                )
+                    // Primary glowing orbital arc
+                    drawArc(
+                        brush = Brush.sweepGradient(
+                            0.0f to color.copy(alpha = 0.1f),
+                            0.5f to color,
+                            1.0f to Color.White
+                        ),
+                        startAngle = rotation,
+                        sweepAngle = 135f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = androidx.compose.ui.geometry.Size(canvasSize, canvasSize),
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                    )
 
-                // Counter-balance micro spark
-                drawArc(
-                    color = Color.White.copy(alpha = pulseAlpha),
-                    startAngle = (rotation + 190f) % 360f,
-                    sweepAngle = 35f,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = androidx.compose.ui.geometry.Size(canvasSize, canvasSize),
-                    style = Stroke(width = strokeWidth * 0.9f, cap = StrokeCap.Round)
-                )
+                    // Counter-balance micro spark
+                    drawArc(
+                        color = Color.White.copy(alpha = pulseAlpha),
+                        startAngle = (rotation + 190f) % 360f,
+                        sweepAngle = 35f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = androidx.compose.ui.geometry.Size(canvasSize, canvasSize),
+                        style = Stroke(width = strokeWidth * 0.9f, cap = StrokeCap.Round)
+                    )
+                }
             }
         }
 

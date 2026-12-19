@@ -41,6 +41,7 @@
 # WorkManager & Notification Receivers
 -keep class com.intellidream.daily.health.HealthSyncWorker { *; }
 -keep class * extends androidx.work.CoroutineWorker { *; }
+-keep class * extends androidx.work.InputMerger { public <init>(); }
 -keep class * extends android.content.BroadcastReceiver { *; }
 -keep class com.intellidream.daily.tagdos.** { *; }
 

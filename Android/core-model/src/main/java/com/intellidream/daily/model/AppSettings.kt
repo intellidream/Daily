@@ -10,6 +10,33 @@ enum class AppTheme(val value: String, val displayName: String) {
 }
 
 @Serializable
+enum class AppUiSkin(
+    val value: String,
+    val displayName: String,
+    val subtitle: String,
+    val shortTag: String
+) {
+    LiquidGlass("liquidGlass", "Liquid Glass", "Translucent acrylic & ambient glass", "GLASS"),
+    LcarsClassic("lcarsClassic", "LCARS Classic", "TNG amber, peach & lavender on OLED black", "TNG"),
+    LcarsPicard("lcarsPicard", "LCARS Modern", "Picard cyan, gold & cobalt on OLED black", "PICARD");
+
+    val isLcars: Boolean
+        get() = this != LiquidGlass
+}
+
+/**
+ * Thread-safe volatile mirror of the active local-only LCARS UI skin and sound preference
+ * so non-Composable helpers and ThemeColors getters resolve instantaneously (zero Supabase Egress).
+ */
+object ActiveUiSkinCache {
+    @Volatile
+    var current: AppUiSkin = AppUiSkin.LiquidGlass
+
+    @Volatile
+    var soundEffectsEnabled: Boolean = false
+}
+
+@Serializable
 enum class GlassIntensity(val value: String, val displayName: String, val blurOpacity: Float) {
     Subtle("subtle", "Subtle", 0.12f),
     Medium("medium", "Medium", 0.20f),
@@ -67,11 +94,13 @@ data class DashboardWidgetConfig(
 
 @Serializable
 data class AppSettings(
-    // Appearance & Glass
+    // Appearance & Glass (strictly local DataStore, zero Supabase Egress)
     val isGuestMode: Boolean = false,
     val theme: AppTheme = AppTheme.Dark,
     val glassIntensity: GlassIntensity = GlassIntensity.Medium,
     val hapticsEnabled: Boolean = true,
+    val uiSkin: AppUiSkin = AppUiSkin.LiquidGlass,
+    val lcarsSoundEffectsEnabled: Boolean = false,
 
     // Weather Preferences
     val weatherAlwaysAutoLocation: Boolean = false,
