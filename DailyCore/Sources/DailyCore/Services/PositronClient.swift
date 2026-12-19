@@ -63,6 +63,25 @@ public struct PositronClient: Sendable {
         return try await execute(req, as: Wrapper.self).projects
     }
 
+    public func addProject(baseURL: String, token: String, path: String, displayName: String? = nil, slug: String? = nil) async throws -> PositronProjectInfo {
+        struct Body: Encodable {
+            let path: String
+            let display_name: String?
+            let slug: String?
+        }
+        let req = try buildRequest(baseURL: baseURL, path: "/v1/projects", method: "POST", token: token, body: Body(path: path, display_name: displayName, slug: slug))
+        return try await execute(req, as: PositronProjectInfo.self)
+    }
+
+    public func createProject(baseURL: String, token: String, name: String, slug: String? = nil) async throws -> PositronProjectInfo {
+        struct Body: Encodable {
+            let name: String
+            let slug: String?
+        }
+        let req = try buildRequest(baseURL: baseURL, path: "/v1/projects/create", method: "POST", token: token, body: Body(name: name, slug: slug))
+        return try await execute(req, as: PositronProjectInfo.self)
+    }
+
     public func listMissions(baseURL: String, token: String, limit: Int = 50) async throws -> [PositronMission] {
         struct Wrapper: Decodable { let missions: [PositronMission] }
         let req = try buildRequest(baseURL: baseURL, path: "/v1/missions?limit=\(limit)", method: "GET", token: token)

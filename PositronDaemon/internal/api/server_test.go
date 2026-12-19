@@ -112,4 +112,50 @@ func TestServerAuthAndEndpoints(t *testing.T) {
 	if res2.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 on /v1/providers, got %d", res2.StatusCode)
 	}
+
+	// 5. Create new project inside temp ProjectsRoot, reject traversal, then remove from allowlist.
+	cfg.ProjectsRoot = t.TempDir()
+	req3, _ := http.NewRequest(http.MethodPost, ts.URL+"/v1/projects/create", strings.NewReader(`{"name":"Orbit Lab"}`))
+	req3.Header.Set("Authorization", "Bearer "+cfg.AuthToken)
+	req3.Header.Set("Content-Type", "application/json")
+	res3, err := http.DefaultClient.Do(req3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res3.Body.Close()
+	if res3.StatusCode != http.StatusCreated {
+		t.Fatalf("expected 201 on /v1/projects/create, got %d", res3.StatusCode)
+	}
+	var created protocol.ProjectInfo
+	if err := json.NewDecoder(res3.Body).Decode(&created); err != nil {
+		t.Fatal(err)
+	}
+	if created.Slug != "orbit-lab" || created.CurrentBranch != "main" {
+		t.Fatalf("unexpected created project: %+v", created)
+	}
+
+	// Reject traversal slug
+	reqBad, _ := http.NewRequest(http.MethodPost, ts.URL+"/v1/projects/create", strings.NewReader(`{"name":"Bad","slug":"../escape"}`))
+	reqBad.Header.Set("Authorization", "Bearer "+cfg.AuthToken)
+	reqBad.Header.Set("Content-Type", "application/json")
+	resBad, err := http.DefaultClient.Do(reqBad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resBad.Body.Close()
+	if resBad.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 for traversal slug, got %d", resBad.StatusCode)
+	}
+
+	// Delete removes from allowlist only
+	reqDel, _ := http.NewRequest(http.MethodDelete, ts.URL+"/v1/projects/orbit-lab", nil)
+	reqDel.Header.Set("Authorization", "Bearer "+cfg.AuthToken)
+	resDel, err := http.DefaultClient.Do(reqDel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resDel.Body.Close()
+	if resDel.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on DELETE /v1/projects/orbit-lab, got %d", resDel.StatusCode)
+	}
 }

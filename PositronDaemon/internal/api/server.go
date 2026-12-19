@@ -1,10 +1,14 @@
 package api
 
 import (
+	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -74,6 +78,9 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /v1/providers", s.requireAuth(s.handleProviders))
 	s.mux.HandleFunc("GET /v1/quotas", s.requireAuth(s.handleQuotas))
 	s.mux.HandleFunc("GET /v1/projects", s.requireAuth(s.handleProjects))
+	s.mux.HandleFunc("POST /v1/projects", s.requireAuth(s.handleAddProject))
+	s.mux.HandleFunc("POST /v1/projects/create", s.requireAuth(s.handleCreateProject))
+	s.mux.HandleFunc("DELETE /v1/projects/{slug}", s.requireAuth(s.handleDeleteProject))
 	s.mux.HandleFunc("GET /v1/missions", s.requireAuth(s.handleListMissions))
 	s.mux.HandleFunc("POST /v1/missions", s.requireAuth(s.handleCreateMission))
 	s.mux.HandleFunc("GET /v1/missions/{id}", s.requireAuth(s.handleGetMission))
@@ -174,8 +181,9 @@ func (s *Server) handleQuotas(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
-	out := make([]protocol.ProjectInfo, 0, len(s.cfg.Projects))
-	for _, p := range s.cfg.Projects {
+	projects := s.cfg.ListProjects()
+	out := make([]protocol.ProjectInfo, 0, len(projects))
+	for _, p := range projects {
 		info := protocol.ProjectInfo{
 			Slug:        p.Slug,
 			DisplayName: p.DisplayName,
@@ -193,6 +201,139 @@ func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
 		out = append(out, info)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"projects": out})
+}
+
+func (s *Server) handleAddProject(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Path        string `json:"path"`
+		Slug        string `json:"slug"`
+		DisplayName string `json:"display_name"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+	added, err := s.cfg.AddProject(config.ProjectConfig{
+		Slug:        body.Slug,
+		DisplayName: body.DisplayName,
+		Path:        body.Path,
+	})
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "project_add_failed", err.Error())
+		return
+	}
+	info := protocol.ProjectInfo{
+		Slug:        added.Slug,
+		DisplayName: added.DisplayName,
+		Path:        added.Path,
+	}
+	if st, stErr := s.wt.InspectRepo(r.Context(), added.Path); stErr == nil {
+		info.DefaultBranch = st.DefaultBranch
+		info.CurrentBranch = st.CurrentBranch
+		info.IsDirty = st.IsDirty
+		info.ActiveWorktrees = st.ActiveWorktrees
+	}
+	if s.cloud != nil {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			_ = s.cloud.UpsertNode(ctx, false)
+		}()
+	}
+	writeJSON(w, http.StatusCreated, info)
+}
+
+func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+	name := strings.TrimSpace(body.Name)
+	if name == "" {
+		writeError(w, http.StatusBadRequest, "bad_request", "project name is required")
+		return
+	}
+	slug := strings.TrimSpace(body.Slug)
+	if slug == "" {
+		slug = config.SanitizeSlug(name)
+	}
+	if slug == "" || strings.ContainsAny(slug, "/\\") || strings.Contains(slug, "..") {
+		writeError(w, http.StatusBadRequest, "invalid_slug", "project slug contains invalid characters")
+		return
+	}
+
+	root := s.cfg.EffectiveProjectsRoot()
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		writeError(w, http.StatusInternalServerError, "mkdir_failed", err.Error())
+		return
+	}
+	dirName := slug
+	targetDir := filepath.Join(root, dirName)
+	if _, err := os.Stat(targetDir); err == nil {
+		writeError(w, http.StatusConflict, "already_exists", "directory already exists: "+targetDir)
+		return
+	}
+	if err := os.MkdirAll(targetDir, 0o755); err != nil {
+		writeError(w, http.StatusInternalServerError, "mkdir_failed", err.Error())
+		return
+	}
+
+	runGit := func(args ...string) error {
+		cmd := exec.CommandContext(r.Context(), "git", args...)
+		cmd.Dir = targetDir
+		cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+		return cmd.Run()
+	}
+	_ = runGit("init", "-b", "main")
+	readme := "# " + name + "\n\nCreated with Orbit Positron.\n"
+	_ = os.WriteFile(filepath.Join(targetDir, "README.md"), []byte(readme), 0o644)
+	_ = runGit("add", "README.md")
+	_ = runGit("-c", "user.name=Orbit Positron", "-c", "user.email=positron@orbit.local", "commit", "-m", "Initial commit")
+
+	added, err := s.cfg.AddProject(config.ProjectConfig{
+		Slug:        slug,
+		DisplayName: name,
+		Path:        targetDir,
+	})
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "project_register_failed", err.Error())
+		return
+	}
+	info := protocol.ProjectInfo{
+		Slug:          added.Slug,
+		DisplayName:   added.DisplayName,
+		Path:          added.Path,
+		DefaultBranch: "main",
+		CurrentBranch: "main",
+	}
+	if s.cloud != nil {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			_ = s.cloud.UpsertNode(ctx, false)
+		}()
+	}
+	writeJSON(w, http.StatusCreated, info)
+}
+
+func (s *Server) handleDeleteProject(w http.ResponseWriter, r *http.Request) {
+	slug := r.PathValue("slug")
+	if err := s.cfg.RemoveProject(slug); err != nil {
+		writeError(w, http.StatusNotFound, "not_found", err.Error())
+		return
+	}
+	if s.cloud != nil {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			_ = s.cloud.UpsertNode(ctx, false)
+		}()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (s *Server) handleListMissions(w http.ResponseWriter, r *http.Request) {

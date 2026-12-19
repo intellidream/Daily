@@ -9,12 +9,14 @@ public struct PositronMainView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @ObservedObject private var store = PositronStore.shared
     @ObservedObject private var settingsService = SettingsService.shared
+    @StateObject private var voice = FeedbackVoiceController()
 
     @State private var promptDraft: String = ""
     @State private var selectedProjectSlug: String = ""
     @State private var selectedModelId: String = ""
     @State private var selectedMode: PositronExecutionMode = .safeWorktree
     @State private var showComposerSheet: Bool = false
+    @State private var autoStartVoiceOnSheet: Bool = false
 
     public init(onNavigateBack: (() -> Void)? = nil) {
         self.onNavigateBack = onNavigateBack
@@ -42,6 +44,7 @@ public struct PositronMainView: View {
             }
         }
         .onDisappear {
+            voice.stopRecording()
             store.disconnectStream()
         }
     }
@@ -154,6 +157,7 @@ public struct PositronMainView: View {
             }
             Spacer()
             Button {
+                autoStartVoiceOnSheet = true
                 showComposerSheet = true
             } label: {
                 HStack(spacing: 4) {
@@ -367,19 +371,107 @@ public struct PositronMainView: View {
                         }
                     }
                 }
-                Section("Coding Prompt (use keyboard mic for voice)") {
-                    TextField("Describe the fix, feature, or check…", text: $promptDraft, axis: .vertical)
+                Section("Voice Dictation (On-Device RO / EN)") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 10) {
+                            // RO / EN capsule selector
+                            HStack(spacing: 4) {
+                                ForEach(FeedbackSpeechLocale.allCases) { loc in
+                                    Button {
+                                        voice.speechLocale = loc
+                                    } label: {
+                                        Text(loc.shortLabel)
+                                            .font(.system(size: 11, weight: .bold))
+                                            .foregroundColor(voice.speechLocale == loc ? .black : .primary)
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 6)
+                                            .background(voice.speechLocale == loc ? ThemeColors.accentCyan : Color.secondary.opacity(0.18), in: Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+
+                            Spacer()
+
+                            Button {
+                                Task {
+                                    await voice.toggleRecording(currentText: promptDraft, attachOriginalAudio: false) { text in
+                                        promptDraft = text
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: voice.isRecording ? "stop.fill" : "mic.fill")
+                                        .font(.system(size: 13, weight: .bold))
+                                    Text(voice.isRecording ? "Stop \(formatElapsed(voice.elapsedSeconds))" : "Dictate")
+                                        .font(.system(size: 13, weight: .bold))
+                                }
+                                .foregroundColor(voice.isRecording ? .white : .black)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(voice.isRecording ? Color.red : ThemeColors.accentCyan, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        if voice.isRecording {
+                            HStack(spacing: 8) {
+                                Circle().fill(Color.red).frame(width: 8, height: 8)
+                                Text(voice.isUsingOnDeviceStt ? "On-Device · Listening…" : "Listening…")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundColor(.secondary)
+                                Spacer()
+                                HStack(spacing: 3) {
+                                    ForEach(0..<6, id: \.self) { idx in
+                                        let h = max(4, CGFloat(voice.audioLevel) * 18 * (idx % 2 == 0 ? 1.0 : 0.65))
+                                        Capsule()
+                                            .fill(ThemeColors.accentCyan)
+                                            .frame(width: 3, height: h)
+                                            .animation(.easeOut(duration: 0.12), value: voice.audioLevel)
+                                    }
+                                }
+                            }
+                        } else if let vErr = voice.statusError {
+                            Text(vErr)
+                                .font(.system(size: 12))
+                                .foregroundColor(.orange)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                Section("Coding Prompt") {
+                    TextField("Speak above or type your fix, feature, or check…", text: $promptDraft, axis: .vertical)
                         .lineLimit(3...8)
                 }
+            }
+            .onAppear {
+                if autoStartVoiceOnSheet {
+                    autoStartVoiceOnSheet = false
+                    Task {
+                        try? await Task.sleep(nanoseconds: 250_000_000)
+                        if !voice.isRecording {
+                            await voice.toggleRecording(currentText: promptDraft, attachOriginalAudio: false) { text in
+                                promptDraft = text
+                            }
+                        }
+                    }
+                }
+            }
+            .onDisappear {
+                voice.stopRecording()
             }
             .navigationTitle("New Positron Mission")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { showComposerSheet = false }
+                    Button("Cancel") {
+                        voice.stopRecording()
+                        showComposerSheet = false
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Dispatch") {
+                        voice.stopRecording()
                         let prompt = promptDraft.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !prompt.isEmpty else { return }
                         promptDraft = ""
@@ -433,6 +525,11 @@ public struct PositronMainView: View {
         case .cloudControlPlane: return "Lean Supabase Control Plane"
         case .offline: return "Sign in or start Mac daemon"
         }
+    }
+
+    private func formatElapsed(_ sec: Double) -> String {
+        let total = max(0, Int(sec))
+        return String(format: "%d:%02d", total / 60, total % 60)
     }
 
     private func missionStatusColor(_ s: PositronMissionStatus) -> Color {

@@ -355,6 +355,44 @@ public final class PositronStore: ObservableObject {
         }
     }
 
+    public func addLocalProject(path: String, displayName: String? = nil) async -> PositronProjectInfo? {
+        guard connectionMode == .localDaemon, !daemonToken.isEmpty else {
+            lastError = "Connect to your local Positron daemon first."
+            return nil
+        }
+        lastError = nil
+        do {
+            let proj = try await client.addProject(baseURL: daemonURL, token: daemonToken, path: path, displayName: displayName)
+            if !projects.contains(where: { $0.slug == proj.slug }) {
+                projects.append(proj)
+            }
+            persistCache()
+            return proj
+        } catch {
+            lastError = error.localizedDescription
+            return nil
+        }
+    }
+
+    public func createLocalProject(name: String) async -> PositronProjectInfo? {
+        guard connectionMode == .localDaemon, !daemonToken.isEmpty else {
+            lastError = "Connect to your local Positron daemon first."
+            return nil
+        }
+        lastError = nil
+        do {
+            let proj = try await client.createProject(baseURL: daemonURL, token: daemonToken, name: name)
+            if !projects.contains(where: { $0.slug == proj.slug }) {
+                projects.append(proj)
+            }
+            persistCache()
+            return proj
+        } catch {
+            lastError = error.localizedDescription
+            return nil
+        }
+    }
+
     // MARK: - Live WebSocket Streaming (Active Only While View Visible)
 
     public func connectStream(missionId: String) {

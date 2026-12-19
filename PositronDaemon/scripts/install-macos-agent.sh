@@ -67,8 +67,16 @@ PY
 chmod 644 "$PLIST_PATH"
 echo "[Positron] Wrote LaunchAgent -> $PLIST_PATH"
 
-# Reload & start cleanly under launchd
-launchctl bootout "gui/$UID_NUM/$LABEL" >/dev/null 2>&1 || true
+# Reload & start cleanly under launchd (handles async bootout gracefully)
+if launchctl print "gui/$UID_NUM/$LABEL" >/dev/null 2>&1; then
+  launchctl bootout "gui/$UID_NUM/$LABEL" >/dev/null 2>&1 || true
+  for _ in $(seq 1 20); do
+    if ! launchctl print "gui/$UID_NUM/$LABEL" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 0.1
+  done
+fi
 launchctl bootstrap "gui/$UID_NUM" "$PLIST_PATH"
 launchctl kickstart -k "gui/$UID_NUM/$LABEL"
 

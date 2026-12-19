@@ -9,6 +9,7 @@ public struct PositronMainView: View {
 
     @ObservedObject private var store = PositronStore.shared
     @ObservedObject private var settingsService = SettingsService.shared
+    @StateObject private var voice = FeedbackVoiceController()
 
     @State private var promptDraft: String = ""
     @State private var selectedProjectSlug: String = ""
@@ -19,6 +20,7 @@ public struct PositronMainView: View {
     @State private var showInspector: Bool = true
     @State private var inspectorTab: Int = 0 // 0 = Diff & Worktree, 1 = Quotas & Providers
     @State private var showSetupSheet: Bool = false
+    @State private var showProjectSheet: Bool = false
     @State private var showThoughts: Bool = false
     @State private var actionFeedback: String? = nil
 
@@ -49,6 +51,12 @@ public struct PositronMainView: View {
         .sheet(isPresented: $showSetupSheet) {
             PositronSetupSheet()
         }
+        .sheet(isPresented: $showProjectSheet) {
+            PositronProjectSheet { added in
+                selectedProjectSlug = added.slug
+                actionFeedback = "Project '\(added.displayName)' ready & synced."
+            }
+        }
         .task {
             selectedModelId = settingsService.settings.positronDefaultModel
             if let m = PositronExecutionMode(rawValue: settingsService.settings.positronDefaultMode) {
@@ -63,6 +71,7 @@ public struct PositronMainView: View {
             }
         }
         .onDisappear {
+            voice.stopRecording()
             store.disconnectStream()
         }
         .onChange(of: store.selectedMissionId) { _, newId in
@@ -608,6 +617,18 @@ public struct PositronMainView: View {
                 .labelsHidden()
                 .frame(maxWidth: 140)
 
+                if store.connectionMode == .localDaemon {
+                    Button {
+                        showProjectSheet = true
+                    } label: {
+                        Image(systemName: "plus.circle.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(ThemeColors.accentCyan)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Add existing repo or create a new Git project")
+                }
+
                 Picker("", selection: $selectedModelId) {
                     ForEach(store.activeModels) { m in
                         Text(m.name).tag(m.id)
@@ -628,7 +649,72 @@ public struct PositronMainView: View {
                     .toggleStyle(.checkbox)
                     .font(.system(size: 11))
                     .foregroundColor(.white.opacity(0.8))
+                // Custom RO/EN On-Device Voice Dictation Bar (Feedback Hub parity)
+                HStack(spacing: 4) {
+                    ForEach(FeedbackSpeechLocale.allCases) { loc in
+                        Button {
+                            voice.speechLocale = loc
+                        } label: {
+                            Text(loc.shortLabel)
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(voice.speechLocale == loc ? .black : .white.opacity(0.65))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .background(voice.speechLocale == loc ? ThemeColors.accentCyan : Color.white.opacity(0.08), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                Button {
+                    Task {
+                        await voice.toggleRecording(currentText: promptDraft, attachOriginalAudio: false) { text in
+                            promptDraft = text
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: voice.isRecording ? "stop.fill" : "mic.fill")
+                            .font(.system(size: 11, weight: .bold))
+                        if voice.isRecording {
+                            Text(formatElapsed(voice.elapsedSeconds))
+                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        }
+                    }
+                    .foregroundColor(voice.isRecording ? .white : ThemeColors.accentCyan)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(voice.isRecording ? Color.red : Color.white.opacity(0.08), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .help(voice.isRecording ? "Stop dictation" : "Dictate prompt on-device (\(voice.speechLocale.shortLabel))")
+
                 Spacer()
+            }
+
+            if voice.isRecording {
+                HStack(spacing: 8) {
+                    Circle().fill(Color.red).frame(width: 7, height: 7)
+                    Text("Listening (\(voice.speechLocale.shortLabel)) · \(voice.isUsingOnDeviceStt ? "On-Device" : "Cloud STT")")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.85))
+                    HStack(spacing: 2) {
+                        ForEach(0..<6, id: \.self) { idx in
+                            let h = max(3, CGFloat(voice.audioLevel) * 14 * (idx % 2 == 0 ? 1.0 : 0.7))
+                            Capsule()
+                                .fill(ThemeColors.accentCyan)
+                                .frame(width: 3, height: h)
+                                .animation(.easeOut(duration: 0.12), value: voice.audioLevel)
+                        }
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 4)
+            } else if let vErr = voice.statusError {
+                Text(vErr)
+                    .font(.system(size: 10.5))
+                    .foregroundColor(.orange)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             HStack(alignment: .bottom, spacing: 10) {
@@ -874,6 +960,9 @@ public struct PositronMainView: View {
     // MARK: - Helpers
 
     private func submitPrompt() {
+        if voice.isRecording {
+            voice.stopRecording()
+        }
         let text = promptDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         let slug = selectedProjectSlug.isEmpty ? (store.projects.first?.slug ?? "daily") : selectedProjectSlug
@@ -906,6 +995,11 @@ public struct PositronMainView: View {
         case .cloudControlPlane: return Color(hex: "#38BDF8")
         case .offline: return .orange
         }
+    }
+
+    private func formatElapsed(_ sec: Double) -> String {
+        let total = max(0, Int(sec))
+        return String(format: "%d:%02d", total / 60, total % 60)
     }
 
     private func statusColor(_ status: PositronMissionStatus) -> Color {

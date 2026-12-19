@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 
 	"gopkg.in/yaml.v3"
 )
@@ -34,9 +35,13 @@ type Config struct {
 	DisplayName     string          `yaml:"display_name"`
 	AuthToken       string          `yaml:"auth_token"`
 	DataDir         string          `yaml:"data_dir"`
+	ProjectsRoot    string          `yaml:"projects_root,omitempty"`
 	QuotaTTLSeconds int             `yaml:"quota_ttl_seconds"`
 	AgyBinary       string          `yaml:"agy_binary,omitempty"`
 	Projects        []ProjectConfig `yaml:"projects"`
+
+	mu       sync.RWMutex `yaml:"-"`
+	filePath string       `yaml:"-"`
 }
 
 // DefaultConfigPath returns ~/.config/orbit-positron/config.yaml.
@@ -131,7 +136,141 @@ func Load(path string) (*Config, error) {
 	if err := cfg.ApplyDefaultsAndValidate(); err != nil {
 		return nil, fmt.Errorf("invalid config %s: %w", path, err)
 	}
+	cfg.filePath = path
 	return &cfg, nil
+}
+
+// EffectiveProjectsRoot returns ProjectsRoot if configured, otherwise the parent
+// directory of the first allowlisted project (or ~/Source).
+func (c *Config) EffectiveProjectsRoot() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if strings.TrimSpace(c.ProjectsRoot) != "" {
+		return filepath.Clean(c.ProjectsRoot)
+	}
+	if len(c.Projects) > 0 && strings.TrimSpace(c.Projects[0].Path) != "" {
+		return filepath.Dir(filepath.Clean(c.Projects[0].Path))
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		return filepath.Join(home, "Source")
+	}
+	return "."
+}
+
+// Save writes the current config atomically with 0600 permissions.
+func (c *Config) Save(path string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.saveLocked(path)
+}
+
+func (c *Config) saveLocked(path string) error {
+	target := path
+	if target == "" {
+		target = c.filePath
+	}
+	if target == "" {
+		return nil // in-memory test config
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+		return fmt.Errorf("create config directory: %w", err)
+	}
+	raw, err := yaml.Marshal(c)
+	if err != nil {
+		return fmt.Errorf("marshal config: %w", err)
+	}
+	tmp := target + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return fmt.Errorf("write temp config: %w", err)
+	}
+	if err := os.Rename(tmp, target); err != nil {
+		return fmt.Errorf("replace config file: %w", err)
+	}
+	return nil
+}
+
+// ListProjects returns a thread-safe snapshot of allowlisted projects.
+func (c *Config) ListProjects() []ProjectConfig {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return append([]ProjectConfig(nil), c.Projects...)
+}
+
+// AddProject validates and persists a new allowlisted project directory.
+func (c *Config) AddProject(p ProjectConfig) (ProjectConfig, error) {
+	p.DisplayName = strings.TrimSpace(p.DisplayName)
+	p.Path = strings.TrimSpace(p.Path)
+	p.Slug = strings.TrimSpace(p.Slug)
+	if p.Path == "" {
+		return ProjectConfig{}, errors.New("project path is required")
+	}
+	absPath, err := filepath.Abs(filepath.Clean(p.Path))
+	if err != nil {
+		return ProjectConfig{}, fmt.Errorf("resolve path: %w", err)
+	}
+	evalPath, err := filepath.EvalSymlinks(absPath)
+	if err != nil {
+		return ProjectConfig{}, fmt.Errorf("project path does not exist: %w", err)
+	}
+	info, err := os.Stat(evalPath)
+	if err != nil || !info.IsDir() {
+		return ProjectConfig{}, errors.New("project path must be an existing directory")
+	}
+	if p.DisplayName == "" {
+		p.DisplayName = filepath.Base(evalPath)
+	}
+	if p.Slug == "" {
+		p.Slug = SanitizeSlug(p.DisplayName)
+	}
+	if p.Slug == "" || strings.ContainsAny(p.Slug, "/\\") || strings.Contains(p.Slug, "..") {
+		return ProjectConfig{}, fmt.Errorf("invalid project slug %q", p.Slug)
+	}
+	p.Path = evalPath
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, existing := range c.Projects {
+		if existing.Slug == p.Slug {
+			return ProjectConfig{}, fmt.Errorf("project slug %q already exists", p.Slug)
+		}
+		if filepath.Clean(existing.Path) == filepath.Clean(p.Path) {
+			return ProjectConfig{}, fmt.Errorf("project path %q is already allowlisted as %q", p.Path, existing.Slug)
+		}
+	}
+	c.Projects = append(c.Projects, p)
+	if err := c.saveLocked(""); err != nil {
+		c.Projects = c.Projects[:len(c.Projects)-1]
+		return ProjectConfig{}, err
+	}
+	return p, nil
+}
+
+// RemoveProject removes a project from the allowlist without deleting files on disk.
+func (c *Config) RemoveProject(slug string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	idx := -1
+	for i, existing := range c.Projects {
+		if existing.Slug == slug {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return fmt.Errorf("project %q not found", slug)
+	}
+	prev := append([]ProjectConfig(nil), c.Projects...)
+	c.Projects = append(c.Projects[:idx], c.Projects[idx+1:]...)
+	if err := c.saveLocked(""); err != nil {
+		c.Projects = prev
+		return err
+	}
+	return nil
+}
+
+// SanitizeSlug converts an arbitrary name into a safe lowercase alphanumeric-dash slug.
+func SanitizeSlug(s string) string {
+	return sanitizeSlug(s)
 }
 
 // ApplyDefaultsAndValidate fills missing defaults and validates security invariants.
@@ -209,7 +348,10 @@ func (c *Config) ResolveProject(slug string) (ProjectConfig, string, error) {
 	if strings.TrimSpace(slug) == "" || strings.ContainsAny(slug, "/\\") || strings.Contains(slug, "..") {
 		return ProjectConfig{}, "", fmt.Errorf("invalid project slug %q", slug)
 	}
-	for _, p := range c.Projects {
+	c.mu.RLock()
+	projects := append([]ProjectConfig(nil), c.Projects...)
+	c.mu.RUnlock()
+	for _, p := range projects {
 		if p.Slug != slug {
 			continue
 		}
