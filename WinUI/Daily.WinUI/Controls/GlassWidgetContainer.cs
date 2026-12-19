@@ -151,8 +151,11 @@ public sealed class GlassWidgetContainer : ContentControl
         this.Loaded += (s, e) =>
         {
             RegisterContainer(this);
+            SkinManager.SkinChanged -= OnSkinChanged;
+            SkinManager.SkinChanged += OnSkinChanged;
+            ApplySkinVisuals();
             var settings = SettingsService.Load();
-            if (settings.WidgetAgingEnabled)
+            if (!SkinManager.IsLcars && settings.WidgetAgingEnabled)
             {
                 var elapsed = DateTime.Now - _lastRefreshedTime;
                 int durationSeconds = settings.WidgetAgingDurationSeconds > 0 ? settings.WidgetAgingDurationSeconds : 30;
@@ -169,6 +172,7 @@ public sealed class GlassWidgetContainer : ContentControl
 
         this.Unloaded += (s, e) =>
         {
+            SkinManager.SkinChanged -= OnSkinChanged;
             UnregisterContainer(this);
             if (_agingTimer.IsEnabled)
             {
@@ -204,6 +208,57 @@ public sealed class GlassWidgetContainer : ContentControl
         if (_wipeTransform != null)
         {
             _wipeTransform.TranslateX = -250;
+        }
+        ApplySkinVisuals();
+    }
+
+    private void OnSkinChanged(AppUiSkin _)
+    {
+        DispatcherQueue?.TryEnqueue(ApplySkinVisuals);
+    }
+
+    private void ApplySkinVisuals()
+    {
+        bool isLcars = SkinManager.IsLcars;
+        if (isLcars)
+        {
+            if (_agingTimer.IsEnabled) _agingTimer.Stop();
+            if (_dirtOverlay != null)
+            {
+                _dirtOverlay.Opacity = 0.0;
+                _dirtOverlay.Visibility = Visibility.Collapsed;
+            }
+            if (_noiseOverlay != null)
+            {
+                _noiseOverlay.Opacity = 0.0;
+                _noiseOverlay.Visibility = Visibility.Collapsed;
+            }
+            if (_wipeElement != null)
+            {
+                _wipeElement.Opacity = 0.0;
+                _wipeElement.Visibility = Visibility.Collapsed;
+            }
+            var p = SkinManager.CurrentPalette;
+            BorderBrush = new SolidColorBrush(p.Primary);
+            BorderThickness = new Thickness(4, 1, 1, 1);
+            CornerRadius = new CornerRadius(2, 14, 14, 2);
+        }
+        else
+        {
+            if (_dirtOverlay != null) _dirtOverlay.Visibility = Visibility.Visible;
+            if (_noiseOverlay != null) _noiseOverlay.Visibility = Visibility.Visible;
+            if (_wipeElement != null) _wipeElement.Visibility = Visibility.Visible;
+            BorderThickness = new Thickness(0);
+            var settings = SettingsService.Load();
+            if (settings.WidgetAgingEnabled)
+            {
+                var elapsed = DateTime.Now - _lastRefreshedTime;
+                int durationSeconds = settings.WidgetAgingDurationSeconds > 0 ? settings.WidgetAgingDurationSeconds : 30;
+                if (elapsed.TotalSeconds < durationSeconds && !_agingTimer.IsEnabled)
+                    _agingTimer.Start();
+                else
+                    ApplyStaticAging(settings);
+            }
         }
     }
 
@@ -264,6 +319,11 @@ public sealed class GlassWidgetContainer : ContentControl
 
     private void AgingTimer_Tick(object? sender, object e)
     {
+        if (SkinManager.IsLcars)
+        {
+            _agingTimer.Stop();
+            return;
+        }
         if (this.Visibility != Visibility.Visible || _dirtOverlay == null)
         {
             return;

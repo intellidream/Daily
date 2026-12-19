@@ -16,6 +16,91 @@
             <!-- Divider -->
             <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
+            <!-- Interface Skin & LCARS Sound Engine card -->
+            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="16">
+                <StackPanel Spacing="14">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Interface Skin" FontWeight="SemiBold" FontSize="15" />
+                        <TextBlock Text="Switch between Liquid Glass and LCARS OLED chrome shells. Stored strictly locally — zero cloud sync or egress." FontSize="12" Opacity="0.65" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Liquid Glass -->
+                        <Button x:Name="SkinLiquidGlassBtn" Grid.Column="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                HorizontalContentAlignment="Left" Padding="10" CornerRadius="8"
+                                Tag="LiquidGlass" Click="SelectSkin_Click">
+                            <StackPanel Spacing="6">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <Ellipse Width="10" Height="10" Fill="#FF00E5FF" />
+                                    <Ellipse Width="10" Height="10" Fill="#FF4A9EFF" />
+                                    <Ellipse Width="10" Height="10" Fill="#FF132B4A" />
+                                </StackPanel>
+                                <TextBlock Text="Liquid Glass" FontWeight="SemiBold" FontSize="13" />
+                                <TextBlock Text="Default Mica" FontSize="10" Opacity="0.65" />
+                            </StackPanel>
+                        </Button>
+
+                        <!-- LCARS Classic (TNG) -->
+                        <Button x:Name="SkinLcarsClassicBtn" Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                HorizontalContentAlignment="Left" Padding="10" CornerRadius="8"
+                                Tag="LcarsClassic" Click="SelectSkin_Click">
+                            <StackPanel Spacing="6">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <Ellipse Width="10" Height="10" Fill="#FFFF9900" />
+                                    <Ellipse Width="10" Height="10" Fill="#FFFFCC99" />
+                                    <Ellipse Width="10" Height="10" Fill="#FFCC99CC" />
+                                    <Ellipse Width="10" Height="10" Fill="#FF99CCFF" />
+                                </StackPanel>
+                                <TextBlock Text="LCARS Classic" FontWeight="SemiBold" FontSize="13" />
+                                <TextBlock Text="TNG • OLED" FontSize="10" Opacity="0.65" />
+                            </StackPanel>
+                        </Button>
+
+                        <!-- LCARS Modern (Picard) -->
+                        <Button x:Name="SkinLcarsPicardBtn" Grid.Column="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                HorizontalContentAlignment="Left" Padding="10" CornerRadius="8"
+                                Tag="LcarsPicard" Click="SelectSkin_Click">
+                            <StackPanel Spacing="6">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <Ellipse Width="10" Height="10" Fill="#FF55CCFF" />
+                                    <Ellipse Width="10" Height="10" Fill="#FFF5A623" />
+                                    <Ellipse Width="10" Height="10" Fill="#FF4F8BFF" />
+                                    <Ellipse Width="10" Height="10" Fill="#FF88E0FF" />
+                                </StackPanel>
+                                <TextBlock Text="LCARS Modern" FontWeight="SemiBold" FontSize="13" />
+                                <TextBlock Text="Picard • OLED" FontSize="10" Opacity="0.65" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+
+                    <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Opacity="0.5" />
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="LCARS Sound Effects (Chirp)" FontWeight="SemiBold" FontSize="14" />
+                            <TextBlock Text="Synthesized local PCM console chirps (no external audio files)." FontSize="12" Opacity="0.65" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="Test Chirp" Click="TestChirpButton_Click" VerticalAlignment="Center" Margin="10,0,10,0" />
+                        <ToggleSwitch Grid.Column="2" x:Name="LcarsSoundSwitch" IsOn="False" Toggled="LcarsSoundSwitch_Toggled" VerticalAlignment="Center" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
             <!-- Close to Tray card -->
             <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"

@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+            <Color x:Key="AppBgColor">#FF000000</Color>
+            <Color x:Key="AppTopBgColor">#FF000000</Color>
+            <Color x:Key="AppBriefingIconGlowColor">#FFFF9900</Color>
+            <Color x:Key="LoginGlowColor">#FFFF9900</Color>
+            <SolidColorBrush x:Key="AppFgColorBrush" Color="#FFFFEECC"/>
+            <SolidColorBrush x:Key="AppFgMutedColorBrush" Color="#FFCC9966"/>
+            <SolidColorBrush x:Key="AppGlassColorBrush" Color="#FF0D0D12"/>
+            <SolidColorBrush x:Key="AppGlassBorderColorBrush" Color="#FFFF9900"/>
+            <SolidColorBrush x:Key="AppGlassSubColorBrush" Color="#FF16161F"/>
+            <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#FF000000"/>
+            <SolidColorBrush x:Key="SidebarBorderBrush" Color="#FFFF9900"/>
+            <SolidColorBrush x:Key="CapsuleBackgroundBrush" Color="#FF000000"/>
+            <SolidColorBrush x:Key="CapsuleBorderBrush" Color="#FFFF9900"/>
+            <SolidColorBrush x:Key="CapsuleFgBrush" Color="#FFFFEECC"/>
+            <SolidColorBrush x:Key="CapsuleFgMutedBrush" Color="#FFCC9966"/>
+            <SolidColorBrush x:Key="AppBriefingOverlayBackgroundBrush" Color="#E6000000"/>
+            <SolidColorBrush x:Key="AppBriefingBackdropBrush" Color="#FF000000"/>
+            <SolidColorBrush x:Key="AppBriefingGlassColorBrush" Color="#FF0D0D12"/>
+            <SolidColorBrush x:Key="AppBriefingGlassBorderColorBrush" Color="#FFFF9900"/>
+            <SolidColorBrush x:Key="AppBriefingShadowBrush" Color="Transparent"/>
+            <SolidColorBrush x:Key="AppBriefingGlowAccentBrush" Color="#33FF9900"/>
+            <SolidColorBrush x:Key="AppBriefingGlowAmbientBrush" Color="Transparent"/>
+            <SolidColorBrush x:Key="AppReaderRibbonBrush" Color="#FFFF9900"/>
+            <SolidColorBrush x:Key="AppBgBrush" Color="#FF000000"/>
+            <SolidColorBrush x:Key="LoadingOverlayBgBrush" Color="#FF000000"/>
+            <SolidColorBrush x:Key="LoadingGlowBrush" Color="#33FF9900"/>
+            <SolidColorBrush x:Key="LoginBackgroundBrush" Color="#FF000000"/>
+            <SolidColorBrush x:Key="AppErrorBrush" Color="#FFCC4444"/>
+            <SolidColorBrush x:Key="AppWarningBrush" Color="#FFFF9900"/>
+            <SolidColorBrush x:Key="AppWarningForegroundBrush" Color="#FF000000"/>
+            <SolidColorBrush x:Key="LeftFadeOverlayBrush" Color="#00000000"/>
+            <SolidColorBrush x:Key="RightFadeOverlayBrush" Color="#00000000"/>
+            <SolidColorBrush x:Key="WipeElementBrush" Color="#00000000"/>
+            <SolidColorBrush x:Key="LcarsPrimaryBrush" Color="#FFFF9900"/>
+            <SolidColorBrush x:Key="LcarsSecondaryBrush" Color="#FFFFCC99"/>
+            <SolidColorBrush x:Key="LcarsAccentBrush" Color="#FFCC99CC"/>
+            <SolidColorBrush x:Key="LcarsInfoBrush" Color="#FF9999FF"/>
+            <SolidColorBrush x:Key="LcarsHighlightBrush" Color="#FF99CCFF"/>
+            <SolidColorBrush x:Key="LcarsAlertBrush" Color="#FFCC4444"/>
+            <SolidColorBrush x:Key="LcarsSurfaceBrush" Color="#FF0D0D12"/>
+            <SolidColorBrush x:Key="LcarsTextOnBarBrush" Color="#FF000000"/>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+            <Color x:Key="AppBgColor">#FF000000</Color>
+            <Color x:Key="AppTopBgColor">#FF000000</Color>
+            <Color x:Key="AppBriefingIconGlowColor">#FFFF9900</Color>
+            <Color x:Key="LoginGlowColor">#FFFF9900</Color>
+            <SolidColorBrush x:Key="AppFgColorBrush" Color="#FFFFEECC"/>
+            <SolidColorBrush x:Key="AppFgMutedColorBrush" Color="#FFCC9966"/>
+            <SolidColorBrush x:Key="AppGlassColorBrush" Color="#FF0D0D12"/>
+            <SolidColorBrush x:Key="AppGlassBorderColorBrush" Color="#FFFF9900"/>
+            <SolidColorBrush x:Key="AppGlassSubColorBrush" Color="#FF16161F"/>
+            <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#FF000000"/>
+            <SolidColorBrush x:Key="SidebarBorderBrush" Color="#FFFF9900"/>
+            <SolidColorBrush x:Key="CapsuleBackgroundBrush" Color="#FF000000"/>
+            <SolidColorBrush x:Key="CapsuleBorderBrush" Color="#FFFF9900"/>
+            <SolidColorBrush x:Key="CapsuleFgBrush" Color="#FFFFEECC"/>
+            <SolidColorBrush x:Key="CapsuleFgMutedBrush" Color="#FFCC9966"/>
+            <SolidColorBrush x:Key="AppBriefingOverlayBackgroundBrush" Color="#E6000000"/>
+            <SolidColorBrush x:Key="AppBriefingBackdropBrush" Color="#FF000000"/>
+            <SolidColorBrush x:Key="AppBriefingGlassColorBrush" Color="#FF0D0D12"/>
+            <SolidColorBrush x:Key="AppBriefingGlassBorderColorBrush" Color="#FFFF9900"/>
+            <SolidColorBrush x:Key="AppBriefingShadowBrush" Color="Transparent"/>
+            <SolidColorBrush x:Key="AppBriefingGlowAccentBrush" Color="#33FF9900"/>
+            <SolidColorBrush x:Key="AppBriefingGlowAmbientBrush" Color="Transparent"/>
+            <SolidColorBrush x:Key="AppReaderRibbonBrush" Color="#FFFF9900"/>
+            <SolidColorBrush x:Key="AppBgBrush" Color="#FF000000"/>
+            <SolidColorBrush x:Key="LoadingOverlayBgBrush" Color="#FF000000"/>
+            <SolidColorBrush x:Key="LoadingGlowBrush" Color="#33FF9900"/>
+            <SolidColorBrush x:Key="LoginBackgroundBrush" Color="#FF000000"/>
+            <SolidColorBrush x:Key="AppErrorBrush" Color="#FFCC4444"/>
+            <SolidColorBrush x:Key="AppWarningBrush" Color="#FFFF9900"/>
+            <SolidColorBrush x:Key="AppWarningForegroundBrush" Color="#FF000000"/>
+            <SolidColorBrush x:Key="LeftFadeOverlayBrush" Color="#00000000"/>
+            <SolidColorBrush x:Key="RightFadeOverlayBrush" Color="#00000000"/>
+            <SolidColorBrush x:Key="WipeElementBrush" Color="#00000000"/>
+            <SolidColorBrush x:Key="LcarsPrimaryBrush" Color="#FFFF9900"/>
+            <SolidColorBrush x:Key="LcarsSecondaryBrush" Color="#FFFFCC99"/>
+            <SolidColorBrush x:Key="LcarsAccentBrush" Color="#FFCC99CC"/>
+            <SolidColorBrush x:Key="LcarsInfoBrush" Color="#FF9999FF"/>
+            <SolidColorBrush x:Key="LcarsHighlightBrush" Color="#FF99CCFF"/>
+            <SolidColorBrush x:Key="LcarsAlertBrush" Color="#FFCC4444"/>
+            <SolidColorBrush x:Key="LcarsSurfaceBrush" Color="#FF0D0D12"/>
+            <SolidColorBrush x:Key="LcarsTextOnBarBrush" Color="#FF000000"/>
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

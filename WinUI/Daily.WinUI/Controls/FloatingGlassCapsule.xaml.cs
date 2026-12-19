@@ -1,4 +1,5 @@
 using System;
+using Daily_WinUI.Services;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -19,13 +20,21 @@ namespace Daily_WinUI.Controls
         {
             this.InitializeComponent();
             this.ActualThemeChanged += (_, _) => UpdateVisualState();
+            SkinManager.SkinChanged += OnSkinChanged;
+            this.Unloaded += (_, _) => SkinManager.SkinChanged -= OnSkinChanged;
             UpdateVisualState();
+        }
+
+        private void OnSkinChanged(AppUiSkin _)
+        {
+            DispatcherQueue?.TryEnqueue(UpdateVisualState);
         }
 
         private void TabButton_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button btn && btn.Tag is string tagStr && int.TryParse(tagStr, out int index))
             {
+                LcarsSoundEngine.Play(LcarsSoundEffect.Tab);
                 SetSelectedTab(index);
                 TabSelected?.Invoke(this, index);
             }
@@ -40,15 +49,50 @@ namespace Daily_WinUI.Controls
 
         private void UpdateVisualState()
         {
-            var isLight = (this.ActualTheme == ElementTheme.Light);
-            var activeGradient = Resources["ActiveTabGradientBrush"] as Brush ?? new SolidColorBrush(Color.FromArgb(0xCC, 0x00, 0x78, 0xD4));
-            var activeBorder = new SolidColorBrush(Color.FromArgb(0x99, 0x00, 0xE5, 0xFF));
-            var transparentBrush = new SolidColorBrush(Colors.Transparent);
-            var activeTextBrush = new SolidColorBrush(Colors.White);
+            var isLcars = SkinManager.IsLcars;
+            var palette = SkinManager.CurrentPalette;
+            var lcarsFont = Application.Current.Resources.TryGetValue("LcarsFont", out var lf) ? lf as FontFamily : null;
+            var defaultFont = new FontFamily("Segoe UI Variable Text");
 
-            var inactiveBrush = isLight
-                ? new SolidColorBrush(Color.FromArgb(0x99, 0x1A, 0x1A, 0x1A))
-                : new SolidColorBrush(Color.FromArgb(0xB3, 0xFF, 0xFF, 0xFF));
+            if (CapsuleBorder != null)
+            {
+                if (isLcars)
+                {
+                    CapsuleBorder.Background = new SolidColorBrush(Colors.Black);
+                    CapsuleBorder.BorderBrush = new SolidColorBrush(palette.Primary);
+                    CapsuleBorder.BorderThickness = new Thickness(2);
+                    CapsuleBorder.CornerRadius = new CornerRadius(22);
+                    CapsuleBorder.Translation = new System.Numerics.Vector3(0, 0, 0);
+                }
+                else
+                {
+                    if (Application.Current.Resources.TryGetValue("CapsuleBackgroundBrush", out var cbg) && cbg is Brush bg)
+                        CapsuleBorder.Background = bg;
+                    if (Application.Current.Resources.TryGetValue("CapsuleBorderBrush", out var cbr) && cbr is Brush br)
+                        CapsuleBorder.BorderBrush = br;
+                    CapsuleBorder.BorderThickness = new Thickness(1);
+                    CapsuleBorder.CornerRadius = new CornerRadius(25);
+                    CapsuleBorder.Translation = new System.Numerics.Vector3(0, 0, 64);
+                }
+            }
+
+            var isLight = (this.ActualTheme == ElementTheme.Light);
+            var activeGradient = isLcars
+                ? (Brush)new SolidColorBrush(palette.Primary)
+                : (Resources["ActiveTabGradientBrush"] as Brush ?? new SolidColorBrush(Color.FromArgb(0xCC, 0x00, 0x78, 0xD4)));
+            var activeBorder = isLcars
+                ? new SolidColorBrush(palette.Primary)
+                : new SolidColorBrush(Color.FromArgb(0x99, 0x00, 0xE5, 0xFF));
+            var transparentBrush = new SolidColorBrush(Colors.Transparent);
+            var activeTextBrush = isLcars
+                ? new SolidColorBrush(palette.TextOnBar)
+                : new SolidColorBrush(Colors.White);
+
+            var inactiveBrush = isLcars
+                ? new SolidColorBrush(palette.Secondary)
+                : (isLight
+                    ? new SolidColorBrush(Color.FromArgb(0x99, 0x1A, 0x1A, 0x1A))
+                    : new SolidColorBrush(Color.FromArgb(0xB3, 0xFF, 0xFF, 0xFF)));
 
             for (int i = 1; i <= 11; i++)
             {
@@ -59,6 +103,9 @@ namespace Daily_WinUI.Controls
                 if (button == null || icon == null || text == null) continue;
 
                 bool isActive = (i == _selectedTabIndex);
+                button.CornerRadius = new CornerRadius(isLcars ? 16 : 20);
+                text.FontFamily = isLcars && lcarsFont != null ? lcarsFont : defaultFont;
+                text.CharacterSpacing = isLcars ? 60 : 0;
 
                 if (isActive)
                 {
@@ -70,8 +117,8 @@ namespace Daily_WinUI.Controls
                 }
                 else
                 {
-                    button.Background = transparentBrush;
-                    button.BorderBrush = transparentBrush;
+                    button.Background = isLcars ? new SolidColorBrush(palette.Surface) : transparentBrush;
+                    button.BorderBrush = isLcars ? new SolidColorBrush(palette.Accent) : transparentBrush;
                     text.Visibility = Visibility.Collapsed;
                     text.Foreground = inactiveBrush;
                     icon.Foreground = inactiveBrush;

@@ -399,9 +399,9 @@
 
                             <!-- Override Syncfusion Scheduler Theme Brushes for Glassy Look -->
                             <SolidColorBrush x:Key="SyncfusionSchedulerBackground" Color="Transparent" />
-                            <StaticResource x:Key="SyncfusionViewHeaderControlBackground" ResourceKey="AppGlassSubColorBrush" />
-                            <StaticResource x:Key="SyncfusionViewHeaderBaseBackground" ResourceKey="AppGlassSubColorBrush" />
-                            <StaticResource x:Key="SyncfusionTimeRulerCellBackground" ResourceKey="AppGlassSubColorBrush" />
+                            <SolidColorBrush x:Key="SyncfusionViewHeaderControlBackground" Color="Transparent" />
+                            <SolidColorBrush x:Key="SyncfusionViewHeaderBaseBackground" Color="Transparent" />
+                            <SolidColorBrush x:Key="SyncfusionTimeRulerCellBackground" Color="Transparent" />
                             <SolidColorBrush x:Key="SyncfusionTimeSlotCellBackground" Color="Transparent" />
                             <SolidColorBrush x:Key="SyncfusionAllDayAppointmentViewControlBackground" Color="Transparent" />
                             <SolidColorBrush x:Key="SyncfusionResourceHeaderControlBackground" Color="Transparent" />

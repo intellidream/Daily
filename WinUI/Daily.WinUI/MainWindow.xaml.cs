@@ -55,10 +55,14 @@ public sealed partial class MainWindow : Window
         AppWindow.Changed += AppWindow_Changed;
         Activated += MainWindow_Activated;
         Closed += MainWindow_Closed;
+        Closed += (_, _) => SkinManager.SkinChanged -= OnAppSkinChanged;
         AppWindow.Closing += AppWindow_Closing;
 
         InitializeTaskbarIcon();
         SetupThemeWatcher();
+        SkinManager.InitializeFromSettings();
+        SkinManager.SkinChanged += OnAppSkinChanged;
+        ApplyLcarsChromeVisuals();
         WireOrbitConstellation();
         FeedbackService.Shared.StateChanged += () => DispatcherQueue.TryEnqueue(UpdateQuickFeedbackOrbVisibility);
         UpdateQuickFeedbackOrbVisibility();
@@ -1541,6 +1545,11 @@ public sealed partial class MainWindow : Window
     {
         try
         {
+            if (SkinManager.IsLcars)
+            {
+                ApplyLcarsChromeVisuals();
+                return;
+            }
             bool isLightTheme = IsAppsUseLightTheme();
             var targetTheme = isLightTheme ? ElementTheme.Light : ElementTheme.Dark;
             LogTray($"[TrayIcon] Updating App Theme from System: {targetTheme}");
@@ -1567,6 +1576,12 @@ public sealed partial class MainWindow : Window
     {
         try
         {
+            if (SkinManager.IsLcars)
+            {
+                // LCARS mode is locked to true OLED black; switch back to Liquid Glass to toggle Light/Dark.
+                LcarsSoundEngine.Play(LcarsSoundEffect.Alert);
+                return;
+            }
             if (this.Content is FrameworkElement root)
             {
                 var currentTheme = root.RequestedTheme;
@@ -1794,6 +1809,38 @@ public sealed partial class MainWindow : Window
                 System.Diagnostics.Debug.WriteLine($"[MainWindow] Restore background sync failed: {ex.Message}");
             }
         });
+    }
+
+    private void OnAppSkinChanged(AppUiSkin _)
+    {
+        DispatcherQueue?.TryEnqueue(ApplyLcarsChromeVisuals);
+    }
+
+    private void ApplyLcarsChromeVisuals()
+    {
+        bool isLcars = SkinManager.IsLcars;
+        if (LcarsTelemetryStrip != null)
+        {
+            LcarsTelemetryStrip.Visibility = isLcars ? Visibility.Visible : Visibility.Collapsed;
+            if (isLcars)
+            {
+                var p = SkinManager.CurrentPalette;
+                LcarsStripElbowCap.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(p.Primary);
+                LcarsStripAccentBlock.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(p.Accent);
+                LcarsStripRule.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(p.Highlight);
+                LcarsStripRightCap.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(p.Info);
+                LcarsStripSkinLabel.Text = SkinManager.CurrentSkin.ShortLabel();
+                LcarsStardateText.Text = $"STARDATE {LcarsStardate.NowString()}";
+                LcarsStardateText.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(p.Secondary);
+                UpdateThemeIcon(isDark: true);
+            }
+        }
+        if (AppTitleBar != null)
+        {
+            AppTitleBar.Background = isLcars
+                ? new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Black)
+                : new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        }
     }
 
     public void ExitApp()

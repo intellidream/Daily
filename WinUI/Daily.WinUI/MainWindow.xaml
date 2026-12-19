@@ -146,6 +146,7 @@
 
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -307,10 +308,88 @@
             </StackPanel>
         </Grid>
 
+        <!-- LCARS Telemetry Strip (only visible when LCARS skin is active) -->
+        <Grid x:Name="LcarsTelemetryStrip"
+              Grid.Row="1"
+              Height="28"
+              Background="#FF000000"
+              Visibility="Collapsed"
+              Padding="12,2,16,2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Border x:Name="LcarsStripElbowCap"
+                    Grid.Column="0"
+                    Width="76"
+                    Height="20"
+                    CornerRadius="10,0,0,10"
+                    Background="#FFFF9900"
+                    VerticalAlignment="Center"
+                    Margin="0,0,6,0">
+                <TextBlock x:Name="LcarsStripSkinLabel"
+                           Text="LCARS TNG"
+                           FontFamily="{StaticResource LcarsFont}"
+                           FontSize="12"
+                           FontWeight="Bold"
+                           CharacterSpacing="80"
+                           Foreground="#FF000000"
+                           HorizontalAlignment="Right"
+                           VerticalAlignment="Center"
+                           Margin="0,0,8,0"/>
+            </Border>
+
+            <Border x:Name="LcarsStripAccentBlock"
+                    Grid.Column="1"
+                    Width="26"
+                    Height="20"
+                    Background="#FFCC99CC"
+                    VerticalAlignment="Center"
+                    Margin="0,0,6,0"/>
+
+            <Border x:Name="LcarsStripRule"
+                    Grid.Column="2"
+                    Height="10"
+                    Background="#FF99CCFF"
+                    VerticalAlignment="Center"
+                    Margin="0,0,8,0"/>
+
+            <TextBlock x:Name="LcarsStardateText"
+                       Grid.Column="3"
+                       Text="STARDATE 60000.0"
+                       FontFamily="{StaticResource LcarsFont}"
+                       FontSize="14"
+                       FontWeight="Bold"
+                       CharacterSpacing="80"
+                       Foreground="#FFFFCC99"
+                       VerticalAlignment="Center"
+                       Margin="0,0,10,0"/>
+
+            <Border x:Name="LcarsStripRightCap"
+                    Grid.Column="4"
+                    Height="20"
+                    Padding="10,0"
+                    CornerRadius="0,10,10,0"
+                    Background="#FF9999FF"
+                    VerticalAlignment="Center">
+                <TextBlock Text="ONLINE"
+                           FontFamily="{StaticResource LcarsFont}"
+                           FontSize="12"
+                           FontWeight="Bold"
+                           CharacterSpacing="80"
+                           Foreground="#FF000000"
+                           VerticalAlignment="Center"/>
+            </Border>
+        </Grid>
+
         <!--
             Main Application Layout: Collapsible Desktop Sidebar + Navigation Frame + Floating Glass Capsule
         -->
-        <Grid Grid.Row="1" x:Name="MainContentGrid">
+        <Grid Grid.Row="2" x:Name="MainContentGrid">
             <Grid.KeyboardAccelerators>
                 <KeyboardAccelerator Modifiers="Control" Key="Number1" Invoked="OnAcceleratorCtrl1" />
                 <KeyboardAccelerator Modifiers="Control" Key="Number2" Invoked="OnAcceleratorCtrl2" />
@@ -449,7 +528,7 @@
         </Grid>
 
         <!-- Full-screen Loading Overlay -->
-        <Grid x:Name="LoadingOverlay" Background="{ThemeResource LoadingOverlayBgBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Grid.RowSpan="2" Canvas.ZIndex="9999" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5">
+        <Grid x:Name="LoadingOverlay" Background="{ThemeResource LoadingOverlayBgBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Grid.RowSpan="3" Canvas.ZIndex="9999" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5">
             <Grid.RenderTransform>
                 <ScaleTransform x:Name="OverlayScale" ScaleX="1.0" ScaleY="1.0" />
             </Grid.RenderTransform>

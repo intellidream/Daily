@@ -28,6 +28,7 @@ public partial class App : Application
     public void RegisterSecondaryWindow(Window window)
     {
         _activeSecondaryWindows.Add(window);
+        Services.SkinManager.ApplyToWindow(window, window is TaskbarCompanionWindow);
         window.Closed += (s, e) =>
         {
             _activeSecondaryWindows.Remove(window);

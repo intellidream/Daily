@@ -1008,16 +1008,22 @@ public sealed partial class RssFeedDetailPage : Page
 
     private string GenerateReaderHtml(RssItem article)
     {
-        bool isDark = this.ActualTheme == ElementTheme.Dark;
+        bool isLcars = Daily_WinUI.Services.SkinManager.IsLcars;
+        bool isDark = isLcars || this.ActualTheme == ElementTheme.Dark;
+        var lcars = Daily_WinUI.Services.SkinManager.CurrentPalette;
 
-        string textColor = isDark ? "#E0E0E0" : "#1A1A1A";
-        string linkColor = isDark ? "#66B2FF" : "#0066CC";
-        string metaColor = isDark ? "#A0A0A0" : "#666666";
+        string textColor = isLcars ? "#FFEECC" : (isDark ? "#E0E0E0" : "#1A1A1A");
+        if (isLcars && Daily_WinUI.Services.SkinManager.CurrentSkin == Daily_WinUI.Services.AppUiSkin.LcarsPicard)
+        {
+            textColor = "#E8F4FF";
+        }
+        string linkColor = isLcars ? lcars.PrimaryHex : (isDark ? "#66B2FF" : "#0066CC");
+        string metaColor = isLcars ? lcars.SecondaryHex : (isDark ? "#A0A0A0" : "#666666");
 
         // Extract gradient colors from SVG top area - these match the backgrounds
         // Dark theme: purple tone sampled from the dark gradient's top region
         // Light theme: warm tan gradient starting with #D9B08D
-        string bodyBackground = isDark ? "#1A1423" : "#EDE5D9";
+        string bodyBackground = isLcars ? "#000000" : (isDark ? "#1A1423" : "#EDE5D9");
 
         string featuredImageHtml = string.IsNullOrEmpty(article.ImageUrl) 
             ? "" 

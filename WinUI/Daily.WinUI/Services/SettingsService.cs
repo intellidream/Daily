@@ -31,6 +31,8 @@ public sealed class AppSettings
     /// <summary>When true, always attempt GPS/IP auto-detection at startup and on manual refresh, ignoring any saved location.</summary>
     public bool AlwaysAutoLocation { get; set; } = false;
     public string GlassIntensity { get; set; } = "Medium";
+    public string UiSkin { get; set; } = "LiquidGlass";
+    public bool LcarsSoundEffectsEnabled { get; set; } = false;
     public string UnitSystem { get; set; } = "metric";
     public string WindUnit { get; set; } = "m/s";
     public string PressureUnit { get; set; } = "hpa";

@@ -24,7 +24,9 @@ namespace Daily_WinUI
 
         public TaskbarCompanionWindow()
         {
-            this.SystemBackdrop = new DesktopAcrylicBackdrop();
+            this.SystemBackdrop = Daily_WinUI.Services.SkinManager.IsLcars
+                ? null
+                : new DesktopAcrylicBackdrop();
 
             _glanceControl = new Controls.TaskbarGlanceFlyoutControl();
             _glanceControl.RequestCloseFlyout += (s, e) => Hide();
@@ -32,10 +34,15 @@ namespace Daily_WinUI
             var rootGrid = new Grid
             {
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch
+                VerticalAlignment = VerticalAlignment.Stretch,
+                Background = Daily_WinUI.Services.SkinManager.IsLcars
+                    ? new SolidColorBrush(Microsoft.UI.Colors.Black)
+                    : new SolidColorBrush(Microsoft.UI.Colors.Transparent)
             };
             rootGrid.Children.Add(_glanceControl);
             this.Content = rootGrid;
+            Daily_WinUI.Services.SkinManager.SkinChanged += OnSkinChanged;
+            this.Closed += (_, _) => Daily_WinUI.Services.SkinManager.SkinChanged -= OnSkinChanged;
 
             // Configure borderless floating window
             AppWindow.TitleBar.ExtendsContentIntoTitleBar = true;
@@ -100,5 +107,11 @@ namespace Daily_WinUI
         }
 
         public bool IsVisible => AppWindow.IsVisible;
+
+        private void OnSkinChanged(Daily_WinUI.Services.AppUiSkin _)
+        {
+            DispatcherQueue?.TryEnqueue(() =>
+                Daily_WinUI.Services.SkinManager.ApplyToWindow(this, isCompanionAcrylic: true));
+        }
     }
 }
