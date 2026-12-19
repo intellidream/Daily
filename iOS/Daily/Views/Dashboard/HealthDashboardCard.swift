@@ -7,6 +7,7 @@ public struct HealthDashboardCard: View {
     @ObservedObject private var healthService = HealthDataService.shared
     
     public let size: DashboardWidgetSize
+    private let uiSkin: AppUISkin = ActiveUISkinCache.current
     private let onTap: () -> Void
 
     public init(size: DashboardWidgetSize = .wide, onTap: @escaping () -> Void = {}) {
@@ -677,6 +678,7 @@ public struct HealthDashboardCard: View {
 extension HealthDashboardCard: Equatable {
     public static func == (lhs: HealthDashboardCard, rhs: HealthDashboardCard) -> Bool {
         lhs.size == rhs.size &&
+        lhs.uiSkin == rhs.uiSkin &&
         lhs.healthService.totalStepsToday == rhs.healthService.totalStepsToday &&
         lhs.healthService.totalActiveCalories == rhs.healthService.totalActiveCalories &&
         lhs.healthService.latestBpm == rhs.healthService.latestBpm &&

@@ -8,6 +8,7 @@ import UIKit
 /// Adaptively renders across Small (1x1), Wide (2x1), Tall (1x2), and Large (2x2) modular sizes.
 public struct HabitsDashboardCard: View {
     public let size: DashboardWidgetSize
+    private let uiSkin: AppUISkin = ActiveUISkinCache.current
     public let onTap: () -> Void
     
     @ObservedObject private var habitsService = HabitsService.shared
@@ -648,6 +649,7 @@ public struct HabitsDashboardCard: View {
 extension HabitsDashboardCard: Equatable {
     public static func == (lhs: HabitsDashboardCard, rhs: HabitsDashboardCard) -> Bool {
         lhs.size == rhs.size &&
+        lhs.uiSkin == rhs.uiSkin &&
         lhs.habitsService.totalWaterMlToday == rhs.habitsService.totalWaterMlToday &&
         lhs.habitsService.smokesTotalToday == rhs.habitsService.smokesTotalToday &&
         lhs.habitsService.waterGoalMl == rhs.habitsService.waterGoalMl

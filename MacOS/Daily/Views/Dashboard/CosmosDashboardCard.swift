@@ -135,6 +135,7 @@ public struct CosmosDashboardCard: View, Equatable {
     @ObservedObject private var cosmosLive = CosmosLiveService.shared
 
     public let size: DashboardWidgetSize
+    private let uiSkin: AppUISkin = ActiveUISkinCache.current
     private let onTap: () -> Void
 
     public init(size: DashboardWidgetSize = .wide, onTap: @escaping () -> Void = {}) {
@@ -143,7 +144,8 @@ public struct CosmosDashboardCard: View, Equatable {
     }
 
     public static func == (lhs: CosmosDashboardCard, rhs: CosmosDashboardCard) -> Bool {
-        lhs.size == rhs.size
+        lhs.size == rhs.size &&
+        lhs.uiSkin == rhs.uiSkin
     }
 
     private var effectiveScore: Int {

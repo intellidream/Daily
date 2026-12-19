@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import DailyCore
 
 public struct MacOSWindowAccessor: NSViewRepresentable {
     public var configure: (NSWindow) -> Void
@@ -36,6 +37,7 @@ public extension View {
                 window.styleMask.insert(.fullSizeContentView)
                 window.isMovableByWindowBackground = true
                 window.minSize = NSSize(width: minWidth, height: minHeight)
+                window.backgroundColor = ActiveUISkinCache.current.isLcars ? .black : nil
             }
         )
     }

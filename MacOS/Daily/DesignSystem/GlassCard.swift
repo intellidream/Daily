@@ -29,20 +29,87 @@ public struct LiquidGlassModifier: ViewModifier {
     }
     
     public func body(content: Content) -> some View {
-        content
-            .padding(padding)
-            .background {
-                if useLiveMaterial {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(
-                            isDark
-                            ? Color.white.opacity(fillOpacity)
-                            : Color.black.opacity(fillOpacity)
-                        )
-                        .background(
-                            .ultraThinMaterial,
-                            in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        )
+        let skin = settingsService.settings.uiSkin
+        if skin.isLcars {
+            let p = LCARSPalette.forSkin(skin)
+            let leftRadius = min(cornerRadius, 18)
+            let shape = UnevenRoundedRectangle(
+                topLeadingRadius: leftRadius,
+                bottomLeadingRadius: leftRadius,
+                bottomTrailingRadius: 4,
+                topTrailingRadius: 4,
+                style: .continuous
+            )
+            content
+                .padding(.leading, padding + 6)
+                .padding(.trailing, padding)
+                .padding(.vertical, padding)
+                .background {
+                    shape
+                        .fill(p.surface)
+                        .overlay(alignment: .leading) {
+                            VStack(spacing: 2) {
+                                Rectangle().fill(p.primary)
+                                Rectangle().fill(p.tertiary).frame(height: 10)
+                            }
+                            .frame(width: 5)
+                        }
+                        .clipShape(shape)
+                        .overlay {
+                            shape.strokeBorder(p.borderSubtle, lineWidth: 1)
+                        }
+                }
+        } else {
+            content
+                .padding(padding)
+                .background {
+                    if useLiveMaterial {
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .fill(
+                                isDark
+                                ? Color.white.opacity(fillOpacity)
+                                : Color.black.opacity(fillOpacity)
+                            )
+                            .background(
+                                .ultraThinMaterial,
+                                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            )
+                            .overlay {
+                                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                                    .strokeBorder(
+                                        isDark ? ThemeColors.glassDarkBorder : ThemeColors.glassLightBorder,
+                                        lineWidth: 1
+                                    )
+                            }
+                            .shadow(
+                                color: isDark ? Color.black.opacity(0.35) : Color.black.opacity(0.08),
+                                radius: 12,
+                                x: 0,
+                                y: 6
+                            )
+                    } else {
+                        // High-performance Acrylic Glass Surface (Zero offscreen blurs, 120 FPS hardware-composited)
+                        ZStack {
+                            // Base dark/light tinted acrylic foundation
+                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                                .fill(
+                                    isDark
+                                    ? Color(hex: "080F1E").opacity(0.75)
+                                    : Color.white.opacity(0.85)
+                                )
+                            
+                            // Specular translucent surface wash matching user's glass intensity setting
+                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                                .fill(
+                                    LinearGradient(
+                                        colors: isDark
+                                        ? [Color.white.opacity(fillOpacity * 0.75), Color.white.opacity(fillOpacity * 0.35)]
+                                        : [Color.black.opacity(fillOpacity * 0.08), Color.black.opacity(fillOpacity * 0.02)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                        }
                         .overlay {
                             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                                 .strokeBorder(
@@ -50,51 +117,16 @@ public struct LiquidGlassModifier: ViewModifier {
                                     lineWidth: 1
                                 )
                         }
+                        // Direct vector shape shadow
                         .shadow(
-                            color: isDark ? Color.black.opacity(0.35) : Color.black.opacity(0.08),
-                            radius: 12,
+                            color: isDark ? Color.black.opacity(0.28) : Color.black.opacity(0.06),
+                            radius: 8,
                             x: 0,
-                            y: 6
+                            y: 4
                         )
-                } else {
-                    // High-performance Acrylic Glass Surface (Zero offscreen blurs, 120 FPS hardware-composited)
-                    ZStack {
-                        // Base dark/light tinted acrylic foundation
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .fill(
-                                isDark
-                                ? Color(hex: "080F1E").opacity(0.75)
-                                : Color.white.opacity(0.85)
-                            )
-                        
-                        // Specular translucent surface wash matching user's glass intensity setting
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: isDark
-                                    ? [Color.white.opacity(fillOpacity * 0.75), Color.white.opacity(fillOpacity * 0.35)]
-                                    : [Color.black.opacity(fillOpacity * 0.08), Color.black.opacity(fillOpacity * 0.02)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
                     }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .strokeBorder(
-                                isDark ? ThemeColors.glassDarkBorder : ThemeColors.glassLightBorder,
-                                lineWidth: 1
-                            )
-                    }
-                    // Direct vector shape shadow
-                    .shadow(
-                        color: isDark ? Color.black.opacity(0.28) : Color.black.opacity(0.06),
-                        radius: 8,
-                        x: 0,
-                        y: 4
-                    )
                 }
-            }
+        }
     }
 }
 

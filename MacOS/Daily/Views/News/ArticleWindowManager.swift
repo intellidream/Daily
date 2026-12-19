@@ -36,14 +36,18 @@ public final class ArticleWindowManager: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.delegate = self
         
-        let readerView = NewsReaderView(
-            article: article,
-            candidatePool: candidatePool,
-            isInSeparateWindow: true,
-            onDismiss: { [weak window] in
-                window?.close()
-            }
-        )
+        window.backgroundColor = ActiveUISkinCache.current.isLcars ? .black : nil
+        
+        let readerView = DailyThemedWindowHost {
+            NewsReaderView(
+                article: article,
+                candidatePool: candidatePool,
+                isInSeparateWindow: true,
+                onDismiss: { [weak window] in
+                    window?.close()
+                }
+            )
+        }
         window.contentView = NSHostingView(rootView: readerView)
         
         let controller = NSWindowController(window: window)

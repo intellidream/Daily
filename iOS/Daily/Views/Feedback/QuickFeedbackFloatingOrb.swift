@@ -25,37 +25,49 @@ public struct QuickFeedbackFloatingOrb: View {
     }
 
     private func triggerHaptic() {
+        LCARSSoundEngine.shared.play(.tap)
         if settingsService.settings.hapticsEnabled {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         }
     }
 
     public var body: some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        
         Button {
             triggerHaptic()
             onQuickCapture()
         } label: {
             Image(systemName: "bubble.left.and.exclamationmark.bubble.right.fill")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(ThemeColors.accentCyan)
-                .frame(width: 44, height: 44)
+                .foregroundColor(isLcars ? p.textOnPill : ThemeColors.accentCyan)
+                .frame(width: 44, height: isLcars ? 42 : 44)
                 .background {
-                    Circle()
-                        .fill(Color.white.opacity(0.12))
-                        .background(.ultraThinMaterial, in: Circle())
+                    if isLcars {
+                        Capsule(style: .continuous)
+                            .fill(p.tertiary)
+                    } else {
+                        Circle()
+                            .fill(Color.white.opacity(0.12))
+                            .background(.ultraThinMaterial, in: Circle())
+                    }
                 }
                 .overlay {
-                    Circle()
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [ThemeColors.accentCyan.opacity(0.65), Color.white.opacity(0.18)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1
-                        )
+                    if !isLcars {
+                        Circle()
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [ThemeColors.accentCyan.opacity(0.65), Color.white.opacity(0.18)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 1
+                            )
+                    }
                 }
-                .shadow(color: Color.black.opacity(0.4), radius: 14, x: 0, y: 6)
+                .shadow(color: isLcars ? .clear : Color.black.opacity(0.4), radius: isLcars ? 0 : 14, x: 0, y: isLcars ? 0 : 6)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Send Feedback")

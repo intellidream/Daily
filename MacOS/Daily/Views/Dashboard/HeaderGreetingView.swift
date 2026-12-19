@@ -33,6 +33,206 @@ public struct HeaderGreetingView: View {
     }
     
     public var body: some View {
+        let skin = settingsService.settings.uiSkin
+        if skin.isLcars {
+            lcarsHeaderBody(skin: skin, palette: LCARSPalette.forSkin(skin))
+        } else {
+            glassHeaderBody
+        }
+    }
+    
+    @ViewBuilder
+    private func lcarsHeaderBody(skin: AppUISkin, palette p: LCARSPalette) -> some View {
+        let firstName = authService.currentUser?.firstName ?? "Friend"
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 3) {
+                LCARSElbowShape(corner: .topLeft, armWidth: 16, barHeight: 20, outerRadius: 18, innerRadius: 10)
+                    .fill(p.primary)
+                    .frame(width: 44, height: 34)
+                
+                LCARSSegmentedRule(
+                    palette: p,
+                    height: 20,
+                    label: "\(LCARSStardate.string()) · \(skin.shortTag)",
+                    rightEndCap: true
+                )
+            }
+            
+            HStack(alignment: .center, spacing: 12) {
+                Button {
+                    triggerHaptic()
+                    onAvatarTapped()
+                } label: {
+                    ZStack(alignment: .bottomTrailing) {
+                        ZStack {
+                            Circle()
+                                .strokeBorder(p.primary, lineWidth: 2)
+                                .frame(width: 46, height: 46)
+                            
+                            if let avatarUrl = authService.currentUser?.avatarUrl, let url = URL(string: avatarUrl) {
+                                CachedAsyncImage(url: url) { image in
+                                    image.resizable()
+                                        .scaledToFill()
+                                        .frame(width: 40, height: 40)
+                                        .clipShape(Circle())
+                                } placeholder: {
+                                    defaultAvatarGlyph
+                                }
+                            } else {
+                                defaultAvatarGlyph
+                            }
+                        }
+                        
+                        Circle()
+                            .fill(p.success)
+                            .frame(width: 10, height: 10)
+                            .overlay(Circle().stroke(Color.black, lineWidth: 2))
+                            .offset(x: 1, y: 1)
+                    }
+                }
+                .buttonStyle(.plain)
+                
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(formattedDate.uppercased())
+                            .font(.lcarsNumeric(size: 11, weight: .bold))
+                            .foregroundColor(p.primary)
+                            .lineLimit(1)
+                            .fixedSize()
+                        
+                        if onBriefingTapped != nil && briefingService.hasBriefingAvailable {
+                            Button {
+                                triggerHaptic()
+                                briefingService.markBriefingAsRead()
+                                onBriefingTapped?()
+                            } label: {
+                                HStack(spacing: 3) {
+                                    Image(systemName: "sparkles")
+                                        .font(.system(size: 9, weight: .bold))
+                                    Text("BRIEF")
+                                        .font(.lcars(size: 10, weight: .bold))
+                                }
+                                .foregroundColor(p.textOnPill)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(p.accentInfo, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    
+                    Text("HI, \(firstName.uppercased())")
+                        .font(.lcars(size: 26, weight: .bold))
+                        .foregroundColor(p.textPrimary)
+                        .lineLimit(1)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if let onBriefing = onBriefingTapped {
+                        triggerHaptic()
+                        briefingService.markBriefingAsRead()
+                        onBriefing()
+                    }
+                }
+                
+                Spacer(minLength: 4)
+                
+                HStack(spacing: 5) {
+                    // Quick Sync Action Pill (matches glassHeaderBody)
+                    Button {
+                        guard !isSyncing else { return }
+                        triggerHaptic()
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            isSyncing = true
+                        }
+                        Task { @MainActor in
+                            HabitsService.shared.reloadFromLocalStorage()
+                            Task { @MainActor in
+                                await NewsService.shared.loadFeed(NewsService.shared.selectedFeed, forceRefresh: true)
+                            }
+                            async let w: () = WeatherService.shared.refreshWeather(force: true)
+                            async let h: () = HealthDataService.shared.loadDataForSelectedDate(forceRefresh: true)
+                            async let hab: () = HabitsService.shared.loadDataForSelectedDate(forceRefresh: true)
+                            async let f: () = FinanceService.shared.loadFinanceData(forceRefresh: true)
+                            async let s: () = SavedArticlesService.shared.syncWithSupabase()
+                            _ = await (w, h, hab, f, s)
+                            TagdosStore.shared.syncWithWidgets()
+                            SmartBriefingService.shared.refreshLocalWidgetBriefingIfNeeded()
+                            
+                            try? await Task.sleep(nanoseconds: 350_000_000)
+                            withAnimation(.easeInOut(duration: 0.25)) {
+                                isSyncing = false
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(p.textOnPill)
+                            .rotationEffect(.degrees(isSyncing ? 360 : 0))
+                            .animation(isSyncing ? .linear(duration: 0.9).repeatForever(autoreverses: false) : .default, value: isSyncing)
+                            .frame(width: 36, height: 34)
+                            .background(isSyncing ? p.primary : p.accentInfo, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Sync All Data with Supabase (⌘R)")
+                    
+                    if let onCustomize = onCustomizeTapped {
+                        Button {
+                            triggerHaptic()
+                            onCustomize()
+                        } label: {
+                            Image(systemName: "slider.horizontal.2.square")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(p.textOnPill)
+                                .frame(width: 36, height: 34)
+                                .background(p.tertiary, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    
+                    Button {
+                        triggerHaptic()
+                        onAvatarTapped()
+                    } label: {
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(p.textOnPill)
+                            .frame(width: 36, height: 34)
+                            .background(p.secondary, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.leading, 22)
+            .padding(.trailing, 8)
+            .padding(.top, 2)
+            .padding(.bottom, 10)
+            
+            HStack(spacing: 3) {
+                UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 8, bottomTrailingRadius: 0, topTrailingRadius: 0, style: .continuous)
+                    .fill(p.primary)
+                    .frame(width: 16, height: 6)
+                Rectangle()
+                    .fill(p.quaternary.opacity(0.65))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 3)
+                Rectangle()
+                    .fill(p.secondary)
+                    .frame(width: 32, height: 3)
+            }
+        }
+        .background(Color.black)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if let onBriefing = onBriefingTapped {
+                triggerHaptic()
+                briefingService.markBriefingAsRead()
+                onBriefing()
+            }
+        }
+    }
+    
+    private var glassHeaderBody: some View {
         HStack(alignment: .center, spacing: 12) {
             // Interactive Glass Avatar Button with glow and live status dot
             Button {
@@ -342,6 +542,7 @@ public struct HeaderGreetingView: View {
     }
     
     private func triggerHaptic() {
+        LCARSSoundEngine.shared.play(.tap)
         if settingsService.settings.hapticsEnabled {
             #if canImport(UIKit)
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()

@@ -56,6 +56,7 @@ public struct FloatingGlassCapsule: View {
     }
     
     private func triggerHaptic() {
+        LCARSSoundEngine.shared.play(.tap)
         if settingsService.settings.hapticsEnabled {
             #if canImport(UIKit)
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -64,32 +65,66 @@ public struct FloatingGlassCapsule: View {
     }
     
     public var body: some View {
-        HStack(spacing: 8) {
-            ForEach(NavigationTab.primaryTabs) { tab in
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        
+        HStack(spacing: isLcars ? 4 : 8) {
+            if isLcars {
+                UnevenRoundedRectangle(
+                    topLeadingRadius: 16,
+                    bottomLeadingRadius: 16,
+                    bottomTrailingRadius: 2,
+                    topTrailingRadius: 2,
+                    style: .continuous
+                )
+                .fill(p.secondary)
+                .frame(width: 10, height: 32)
+            }
+            
+            ForEach(Array(NavigationTab.primaryTabs.enumerated()), id: \.element.id) { idx, tab in
+                let tabColor = p.pillColor(forIndex: idx)
+                let isSelected = selectedTab == tab
                 Button {
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
                         selectedTab = tab
                     }
                     triggerHaptic()
                 } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         Image(systemName: tab.iconName)
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: isLcars ? 13 : 14, weight: .semibold))
                         
-                        if selectedTab == tab {
-                            Text(tab.rawValue)
-                                .font(.system(size: 13, weight: .semibold))
+                        if isSelected {
+                            Text(isLcars ? tab.rawValue.uppercased() : tab.rawValue)
+                                .font(isLcars ? .lcars(size: 13.5, weight: .bold) : .system(size: 13, weight: .semibold))
                                 .fixedSize(horizontal: true, vertical: false)
                                 .lineLimit(1)
                                 .transition(.opacity.combined(with: .scale(scale: 0.9)))
                         }
                     }
-                    .foregroundColor(selectedTab == tab ? .white : .white.opacity(0.6))
-                    .padding(.vertical, 9)
-                    .padding(.horizontal, selectedTab == tab ? 14 : 10)
-
+                    .foregroundColor(
+                        isLcars
+                        ? (isSelected ? p.textOnPill : tabColor)
+                        : (isSelected ? .white : .white.opacity(0.6))
+                    )
+                    .padding(.vertical, isLcars ? 8 : 9)
+                    .padding(.horizontal, isSelected ? (isLcars ? 12 : 14) : (isLcars ? 9 : 10))
                     .background {
-                        if selectedTab == tab {
+                        if isLcars {
+                            if isSelected {
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .fill(tabColor)
+                                    .matchedGeometryEffect(id: "ActiveTabIndicator", in: capsuleNamespace)
+                            } else {
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .fill(p.surfaceElevated)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                            .strokeBorder(tabColor.opacity(0.42), lineWidth: 1)
+                                    )
+                            }
+                        } else if isSelected {
                             Capsule(style: .continuous)
                                 .fill(
                                     LinearGradient(
@@ -112,19 +147,41 @@ public struct FloatingGlassCapsule: View {
                 }
                 .buttonStyle(.plain)
             }
+            
+            if isLcars {
+                UnevenRoundedRectangle(
+                    topLeadingRadius: 2,
+                    bottomLeadingRadius: 2,
+                    bottomTrailingRadius: 16,
+                    topTrailingRadius: 16,
+                    style: .continuous
+                )
+                .fill(p.tertiary)
+                .frame(width: 10, height: 32)
+            }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
+        .padding(.horizontal, isLcars ? 6 : 8)
+        .padding(.vertical, isLcars ? 5 : 6)
         .background {
-            Capsule(style: .continuous)
-                .fill(Color.white.opacity(0.12))
-                .background(.ultraThinMaterial, in: Capsule(style: .continuous))
+            if isLcars {
+                Capsule(style: .continuous)
+                    .fill(Color.black)
+            } else {
+                Capsule(style: .continuous)
+                    .fill(Color.white.opacity(0.12))
+                    .background(.ultraThinMaterial, in: Capsule(style: .continuous))
+            }
         }
         .overlay {
-            Capsule(style: .continuous)
-                .strokeBorder(ThemeColors.glassDarkBorder, lineWidth: 1)
+            if isLcars {
+                Capsule(style: .continuous)
+                    .strokeBorder(p.primary.opacity(0.55), lineWidth: 1.5)
+            } else {
+                Capsule(style: .continuous)
+                    .strokeBorder(ThemeColors.glassDarkBorder, lineWidth: 1)
+            }
         }
-        .shadow(color: Color.black.opacity(0.4), radius: 18, x: 0, y: 8)
+        .shadow(color: isLcars ? .clear : Color.black.opacity(0.4), radius: isLcars ? 0 : 18, x: 0, y: isLcars ? 0 : 8)
         .background(
             GeometryReader { geo in
                 Color.clear.preference(key: CapsuleWidthKey.self, value: geo.size.width)

@@ -413,6 +413,7 @@ struct DailyMacOSApp: App {
         }
 
         LoreenFontRegistry.registerIfNeeded()
+        LCARSFontRegistry.registerIfNeeded()
         // macOS operates in 100% remote consumer mode for health vitals
         // (no local HealthKit daemon on macOS; telemetry arrives via Supabase sync)
         HealthDataService.shared.localDataProvider = nil
@@ -434,6 +435,7 @@ struct DailyMacOSApp: App {
         Window("DayOne", id: "main") {
             RootView()
                 .preferredColorScheme(colorScheme)
+                .environment(\.dailyUISkin, settingsService.settings.uiSkin)
                 .frame(minWidth: 440, minHeight: 650)
                 .onOpenURL { url in
                     handleIncomingURL(url)
@@ -555,6 +557,7 @@ struct DailyMacOSApp: App {
                 }
             )
             .preferredColorScheme(colorScheme)
+            .environment(\.dailyUISkin, settingsService.settings.uiSkin)
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
@@ -563,6 +566,7 @@ struct DailyMacOSApp: App {
         Window("Cosmos Observatory", id: "cosmos") {
             CosmosDetailView()
                 .preferredColorScheme(.dark)
+                .environment(\.dailyUISkin, settingsService.settings.uiSkin)
                 .frame(minWidth: 800, minHeight: 600)
         }
         .windowStyle(.hiddenTitleBar)
@@ -582,6 +586,7 @@ struct DailyMacOSApp: App {
                 }
             )
             .preferredColorScheme(colorScheme)
+            .environment(\.dailyUISkin, settingsService.settings.uiSkin)
         } label: {
             menuBarLabel
         }
@@ -642,6 +647,9 @@ struct DailyMacOSApp: App {
     }
     
     private var colorScheme: ColorScheme? {
+        if settingsService.settings.uiSkin.isLcars {
+            return .dark
+        }
         switch settingsService.settings.theme {
         case .system: return nil
         case .dark: return .dark

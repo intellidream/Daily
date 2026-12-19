@@ -38,10 +38,26 @@ public struct ArticleWebView: UIViewRepresentable {
     }
     
     private func generateReaderHtml(article: NewsArticle, isDark: Bool, fontSizeMultiplier: Double) -> String {
-        let textColor = isDark ? "#E0E0E0" : "#1A1A1A"
-        let linkColor = isDark ? "#66B2FF" : "#0066CC"
-        let metaColor = isDark ? "#A0A0A0" : "#666666"
-        let bodyBackground = isDark ? "#1A1423" : "#EDE5D9"
+        let skin = ActiveUISkinCache.current
+        let textColor: String
+        let linkColor: String
+        let metaColor: String
+        let bodyBackground: String
+        let headingAccent: String
+        if skin.isLcars {
+            let p = LCARSPalette.forSkin(skin)
+            textColor = skin == .lcarsPicard ? "#E6F2FF" : "#EFE6D8"
+            linkColor = "#\(p.accentInfoHex)"
+            metaColor = "#\(p.textMutedHex)"
+            bodyBackground = "#000000"
+            headingAccent = "#\(p.primaryHex)"
+        } else {
+            textColor = isDark ? "#E0E0E0" : "#1A1A1A"
+            linkColor = isDark ? "#66B2FF" : "#0066CC"
+            metaColor = isDark ? "#A0A0A0" : "#666666"
+            bodyBackground = isDark ? "#1A1423" : "#EDE5D9"
+            headingAccent = textColor
+        }
         let baseFontSize = Int(18.0 * fontSizeMultiplier)
         
         let featuredImageHtml: String
@@ -120,6 +136,7 @@ public struct ArticleWebView: UIViewRepresentable {
                     line-height: 1.25;
                     margin: 0 0 12px 0;
                     letter-spacing: -0.5px;
+                    color: \(headingAccent);
                 }
                 h2, h3, h4 {
                     margin-top: 32px;

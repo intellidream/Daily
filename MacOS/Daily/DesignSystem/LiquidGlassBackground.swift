@@ -23,7 +23,10 @@ public struct LiquidGlassBackground<Content: View>: View {
     
     public var body: some View {
         ZStack {
-            if isDark {
+            if settingsService.settings.uiSkin.isLcars {
+                // Pure OLED black canvas for LCARS (zero gradients, zero screen-blend overhead)
+                Color.black.ignoresSafeArea()
+            } else if isDark {
                 // Multi-stop deep vertical gradient
                 LinearGradient(
                     stops: [

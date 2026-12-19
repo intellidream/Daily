@@ -5,6 +5,7 @@ import DailyCore
 /// Compact Liquid Glass orb positioned beside FloatingGlassCapsule for 1-tap Feedback Hub access.
 public struct QuickFeedbackFloatingOrb: View {
     @ObservedObject private var feedbackService = FeedbackService.shared
+    @ObservedObject private var settingsService = SettingsService.shared
     @State private var isHovered: Bool = false
 
     public let onQuickCapture: () -> Void
@@ -25,31 +26,43 @@ public struct QuickFeedbackFloatingOrb: View {
     }
 
     public var body: some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        
         Button {
+            LCARSSoundEngine.shared.play(.tap)
             NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
             onQuickCapture()
         } label: {
             Image(systemName: "bubble.left.and.exclamationmark.bubble.right.fill")
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(isHovered ? .white : ThemeColors.accentCyan)
+                .foregroundColor(isLcars ? p.textOnPill : (isHovered ? .white : ThemeColors.accentCyan))
                 .frame(width: 40, height: 40)
                 .background {
-                    Circle()
-                        .fill(Color.white.opacity(isHovered ? 0.18 : 0.12))
-                        .background(.ultraThinMaterial, in: Circle())
+                    if isLcars {
+                        Capsule(style: .continuous)
+                            .fill(p.tertiary.opacity(isHovered ? 0.85 : 1.0))
+                    } else {
+                        Circle()
+                            .fill(Color.white.opacity(isHovered ? 0.18 : 0.12))
+                            .background(.ultraThinMaterial, in: Circle())
+                    }
                 }
                 .overlay {
-                    Circle()
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [ThemeColors.accentCyan.opacity(0.65), Color.white.opacity(0.18)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1
-                        )
+                    if !isLcars {
+                        Circle()
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [ThemeColors.accentCyan.opacity(0.65), Color.white.opacity(0.18)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 1
+                            )
+                    }
                 }
-                .shadow(color: ThemeColors.accentCyan.opacity(isHovered ? 0.38 : 0.2), radius: 10, x: 0, y: 4)
+                .shadow(color: isLcars ? .clear : ThemeColors.accentCyan.opacity(isHovered ? 0.38 : 0.2), radius: isLcars ? 0 : 10, x: 0, y: isLcars ? 0 : 4)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)

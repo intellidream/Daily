@@ -11,6 +11,7 @@ public struct TagdosNotesDashboardCard: View {
     @ObservedObject private var settingsService = SettingsService.shared
 
     public let size: DashboardWidgetSize
+    private let uiSkin: AppUISkin = ActiveUISkinCache.current
     public let onTap: () -> Void
 
     public init(size: DashboardWidgetSize = .wide, onTap: @escaping () -> Void = {}) {
@@ -550,6 +551,7 @@ public struct TagdosNotesDashboardCard: View {
 
 extension TagdosNotesDashboardCard: Equatable {
     public static func == (lhs: TagdosNotesDashboardCard, rhs: TagdosNotesDashboardCard) -> Bool {
-        lhs.size == rhs.size
+        lhs.size == rhs.size &&
+        lhs.uiSkin == rhs.uiSkin
     }
 }

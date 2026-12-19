@@ -8,6 +8,7 @@ public struct FinancesDashboardCard: View {
     @ObservedObject private var financeService = FinanceService.shared
     
     public let size: DashboardWidgetSize
+    private let uiSkin: AppUISkin = ActiveUISkinCache.current
     private let onTap: () -> Void
 
     public init(size: DashboardWidgetSize = .wide, onTap: @escaping () -> Void = {}) {
@@ -555,6 +556,7 @@ public struct FinancesDashboardCard: View {
 extension FinancesDashboardCard: Equatable {
     public static func == (lhs: FinancesDashboardCard, rhs: FinancesDashboardCard) -> Bool {
         lhs.size == rhs.size &&
+        lhs.uiSkin == rhs.uiSkin &&
         lhs.ledgerStore.rawText == rhs.ledgerStore.rawText &&
         lhs.financeService.watchlistQuotes == rhs.financeService.watchlistQuotes &&
         lhs.financeService.macroIndicators == rhs.financeService.macroIndicators

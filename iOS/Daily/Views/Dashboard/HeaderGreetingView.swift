@@ -35,6 +35,199 @@ public struct HeaderGreetingView: View {
     }
     
     public var body: some View {
+        let skin = settingsService.settings.uiSkin
+        if skin.isLcars {
+            lcarsHeaderBody(skin: skin, palette: LCARSPalette.forSkin(skin))
+        } else {
+            glassHeaderBody
+        }
+    }
+    
+    @ViewBuilder
+    private func lcarsHeaderBody(skin: AppUISkin, palette p: LCARSPalette) -> some View {
+        let firstName = authService.currentUser?.firstName ?? "Friend"
+        VStack(spacing: 0) {
+            // Top Sweeping LCARS Elbow Bar + Stardate Telemetry
+            HStack(alignment: .top, spacing: 3) {
+                LCARSElbowShape(corner: .topLeft, armWidth: 16, barHeight: 20, outerRadius: 18, innerRadius: 10)
+                    .fill(p.primary)
+                    .frame(width: 44, height: 34)
+                
+                LCARSSegmentedRule(
+                    palette: p,
+                    height: 20,
+                    label: "\(LCARSStardate.string()) · \(skin.shortTag)",
+                    rightEndCap: true
+                )
+            }
+            
+            // Main LCARS Header Content Row
+            HStack(alignment: .center, spacing: 12) {
+                Button {
+                    triggerHaptic()
+                    onAvatarTapped()
+                } label: {
+                    ZStack(alignment: .bottomTrailing) {
+                        ZStack {
+                            Circle()
+                                .strokeBorder(p.primary, lineWidth: 2)
+                                .frame(width: 46, height: 46)
+                            
+                            if let avatarUrl = authService.currentUser?.avatarUrl, let url = URL(string: avatarUrl) {
+                                CachedAsyncImage(url: url) { image in
+                                    image.resizable()
+                                        .scaledToFill()
+                                        .frame(width: 40, height: 40)
+                                        .clipShape(Circle())
+                                } placeholder: {
+                                    defaultAvatarGlyph
+                                }
+                            } else {
+                                defaultAvatarGlyph
+                            }
+                        }
+                        
+                        Circle()
+                            .fill(p.success)
+                            .frame(width: 10, height: 10)
+                            .overlay(Circle().stroke(Color.black, lineWidth: 2))
+                            .offset(x: 1, y: 1)
+                    }
+                }
+                .buttonStyle(.plain)
+                
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(formattedDate.uppercased())
+                            .font(.lcarsNumeric(size: 11, weight: .bold))
+                            .foregroundColor(p.primary)
+                            .lineLimit(1)
+                            .fixedSize()
+                        
+                        if onBriefingTapped != nil && briefingService.hasBriefingAvailable {
+                            Button {
+                                triggerHaptic()
+                                briefingService.markBriefingAsRead()
+                                onBriefingTapped?()
+                            } label: {
+                                HStack(spacing: 3) {
+                                    Image(systemName: "sparkles")
+                                        .font(.system(size: 9, weight: .bold))
+                                    Text("BRIEF")
+                                        .font(.lcars(size: 10, weight: .bold))
+                                }
+                                .foregroundColor(p.textOnPill)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(p.accentInfo, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    
+                    Text("HI, \(firstName.uppercased())")
+                        .font(.lcars(size: 26, weight: .bold))
+                        .foregroundColor(p.textPrimary)
+                        .lineLimit(1)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if let onBriefing = onBriefingTapped {
+                        triggerHaptic()
+                        briefingService.markBriefingAsRead()
+                        onBriefing()
+                    }
+                }
+                
+                Spacer(minLength: 4)
+                
+                HStack(spacing: 5) {
+                    if let onConstellation = onConstellationTapped {
+                        Button {
+                            triggerHaptic()
+                            onConstellation()
+                        } label: {
+                            ZStack(alignment: .topTrailing) {
+                                Image(systemName: "dot.radiowaves.left.and.right")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundColor(p.textOnPill)
+                                    .frame(width: 36, height: 34)
+                                    .background(constellation.isConnected ? p.accentInfo : p.quaternary, in: Capsule())
+                                
+                                let dropCount = constellation.incomingDrops.count
+                                let onlineCount = constellation.devices.filter(\.isOnline).count
+                                if dropCount > 0 || onlineCount > 0 {
+                                    Text("\(dropCount > 0 ? dropCount : onlineCount)")
+                                        .font(.lcarsNumeric(size: 9, weight: .bold))
+                                        .foregroundColor(p.textBright)
+                                        .frame(width: 14, height: 14)
+                                        .background(Color.black, in: Circle())
+                                        .overlay(Circle().stroke(p.primary, lineWidth: 1))
+                                        .offset(x: 2, y: -3)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    
+                    if let onCustomize = onCustomizeTapped {
+                        Button {
+                            triggerHaptic()
+                            onCustomize()
+                        } label: {
+                            Image(systemName: "slider.horizontal.2.square")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(p.textOnPill)
+                                .frame(width: 36, height: 34)
+                                .background(p.tertiary, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    
+                    Button {
+                        triggerHaptic()
+                        onAvatarTapped()
+                    } label: {
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(p.textOnPill)
+                            .frame(width: 36, height: 34)
+                            .background(p.secondary, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.leading, 22)
+            .padding(.trailing, 8)
+            .padding(.top, 2)
+            .padding(.bottom, 10)
+            
+            // Bottom LCARS hairline rule
+            HStack(spacing: 3) {
+                UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 8, bottomTrailingRadius: 0, topTrailingRadius: 0, style: .continuous)
+                    .fill(p.primary)
+                    .frame(width: 16, height: 6)
+                Rectangle()
+                    .fill(p.quaternary.opacity(0.65))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 3)
+                Rectangle()
+                    .fill(p.secondary)
+                    .frame(width: 32, height: 3)
+            }
+        }
+        .background(Color.black)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if let onBriefing = onBriefingTapped {
+                triggerHaptic()
+                briefingService.markBriefingAsRead()
+                onBriefing()
+            }
+        }
+    }
+    
+    private var glassHeaderBody: some View {
         HStack(alignment: .center, spacing: 12) {
             // Interactive Glass Avatar Button with glow and live status dot
             Button {
@@ -339,6 +532,7 @@ public struct HeaderGreetingView: View {
     }
     
     private func triggerHaptic() {
+        LCARSSoundEngine.shared.play(.tap)
         if settingsService.settings.hapticsEnabled {
             #if canImport(UIKit)
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()

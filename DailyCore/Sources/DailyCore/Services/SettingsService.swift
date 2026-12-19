@@ -13,18 +13,23 @@ public final class SettingsService: ObservableObject {
     
     public init(storage: GroupDefaults = .shared) {
         self.storage = storage
-        self.settings = storage.loadSettings()
+        let loaded = storage.loadSettings()
+        self.settings = loaded
+        ActiveUISkinCache.current = loaded.uiSkin
     }
     
     /// Update settings in place and persist changes to AppGroup storage.
     public func update(_ mutator: (inout AppSettings) -> Void) {
         mutator(&settings)
+        ActiveUISkinCache.current = settings.uiSkin
         storage.saveSettings(settings)
     }
     
     /// Reset settings to their factory defaults.
     public func resetToDefaults() {
-        settings = AppSettings()
+        let defaults = AppSettings()
+        ActiveUISkinCache.current = defaults.uiSkin
+        settings = defaults
         storage.saveSettings(settings)
     }
 }

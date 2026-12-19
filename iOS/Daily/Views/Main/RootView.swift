@@ -5,6 +5,7 @@ public struct RootView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var authService = AuthService.shared
+    @ObservedObject private var settingsService = SettingsService.shared
     @ObservedObject private var feedbackService = FeedbackService.shared
     @ObservedObject private var constellation = OrbitConstellationService.shared
     @State private var selectedTab: NavigationTab = .dashboard
@@ -633,22 +634,26 @@ public struct RootView: View {
     
     @ViewBuilder
     private var cosmosNavigationOverlay: some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
         if isCosmosNavExpanded {
             HStack(spacing: 8) {
                 FloatingGlassCapsule(selectedTab: $selectedTab)
                 quickFeedbackOrb
                 
                 Button {
+                    LCARSSoundEngine.shared.play(.back)
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                         isCosmosNavExpanded = false
                     }
                 } label: {
                     Image(systemName: "chevron.right.circle.fill")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.85))
+                        .foregroundColor(isLcars ? p.textOnPill : .white.opacity(0.85))
                         .frame(width: 36, height: 36)
-                        .background(Circle().fill(Color.black.opacity(0.65)))
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+                        .background(Circle().fill(isLcars ? p.secondary : Color.black.opacity(0.65)))
+                        .overlay(Circle().strokeBorder(isLcars ? Color.clear : Color.white.opacity(0.18), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
             }
@@ -656,6 +661,7 @@ public struct RootView: View {
             .transition(.move(edge: .bottom).combined(with: .opacity))
         } else {
             Button {
+                LCARSSoundEngine.shared.play(.tap)
                 #if canImport(UIKit)
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 #endif
@@ -665,12 +671,12 @@ public struct RootView: View {
             } label: {
                 Image(systemName: "square.grid.2x2.fill")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(ThemeColors.accentCyan)
+                    .foregroundColor(isLcars ? p.textOnPill : ThemeColors.accentCyan)
                     .frame(width: 42, height: 40)
                     .background(
                         Capsule()
-                            .fill(Color.black.opacity(0.72))
-                            .overlay(Capsule().strokeBorder(ThemeColors.accentCyan.opacity(0.38), lineWidth: 1))
+                            .fill(isLcars ? p.primary : Color.black.opacity(0.72))
+                            .overlay(Capsule().strokeBorder(isLcars ? Color.clear : ThemeColors.accentCyan.opacity(0.38), lineWidth: 1))
                     )
             }
             .buttonStyle(.plain)
@@ -753,11 +759,23 @@ public struct RootView: View {
             .padding(.leading, 16)
             .padding(.trailing, 12)
             
-            // --- 2. Subtle Crease / Hinge Divider ---
-            Rectangle()
-                .fill(Color.white.opacity(0.08))
-                .frame(width: 1)
+            // --- 2. Subtle Crease / Hinge Divider (or LCARS Vertical Conduit) ---
+            if settingsService.settings.uiSkin.isLcars {
+                let p = LCARSPalette.forSkin(settingsService.settings.uiSkin)
+                VStack(spacing: 3) {
+                    Rectangle().fill(p.primary).frame(height: 60)
+                    Rectangle().fill(p.secondary)
+                    Rectangle().fill(p.tertiary).frame(height: 80)
+                    Rectangle().fill(p.quaternary).frame(height: 36)
+                }
+                .frame(width: 4)
                 .edgesIgnoringSafeArea(.vertical)
+            } else {
+                Rectangle()
+                    .fill(Color.white.opacity(0.08))
+                    .frame(width: 1)
+                    .edgesIgnoringSafeArea(.vertical)
+            }
             
             // --- 3. Detail Pane (Right): Companion or Embedded Hub ---
             VStack(spacing: 0) {

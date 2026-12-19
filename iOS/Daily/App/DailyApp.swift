@@ -255,6 +255,7 @@ struct DailyApp: App {
     
     public init() {
         LoreenFontRegistry.registerIfNeeded()
+        LCARSFontRegistry.registerIfNeeded()
         UNUserNotificationCenter.current().delegate = DailyNotificationDelegate.shared
 
         // Wire native Apple HealthKit provider into HealthDataService
@@ -278,6 +279,7 @@ struct DailyApp: App {
         WindowGroup {
             RootView()
                 .preferredColorScheme(colorScheme)
+                .environment(\.dailyUISkin, settingsService.settings.uiSkin)
         }
         .onChange(of: scenePhase) { _, newPhase in
             IOSPresenceMonitor.shared.handleScenePhase(newPhase)
@@ -308,6 +310,9 @@ struct DailyApp: App {
     }
     
     private var colorScheme: ColorScheme? {
+        if settingsService.settings.uiSkin.isLcars {
+            return .dark
+        }
         switch settingsService.settings.theme {
         case .system: return nil
         case .dark: return .dark

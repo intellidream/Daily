@@ -16,6 +16,7 @@ public struct PositronDashboardCard: View, Equatable {
     }
 
     public let size: DashboardWidgetSize
+    private let uiSkin: AppUISkin = ActiveUISkinCache.current
     private let onTap: () -> Void
 
     public init(size: DashboardWidgetSize = .wide, onTap: @escaping () -> Void = {}) {
@@ -25,6 +26,7 @@ public struct PositronDashboardCard: View, Equatable {
 
     public static func == (lhs: PositronDashboardCard, rhs: PositronDashboardCard) -> Bool {
         lhs.size == rhs.size &&
+        lhs.uiSkin == rhs.uiSkin &&
         lhs.store.connectionMode == rhs.store.connectionMode &&
         lhs.store.quotas == rhs.store.quotas &&
         lhs.store.missions.count == rhs.store.missions.count &&

@@ -7,6 +7,7 @@ public struct StressDashboardCard: View, Equatable {
     @ObservedObject private var healthService = HealthDataService.shared
     
     public let size: DashboardWidgetSize
+    private let uiSkin: AppUISkin = ActiveUISkinCache.current
     private let onTap: () -> Void
     
     public init(size: DashboardWidgetSize = .wide, onTap: @escaping () -> Void = {}) {
@@ -15,7 +16,8 @@ public struct StressDashboardCard: View, Equatable {
     }
     
     public static func == (lhs: StressDashboardCard, rhs: StressDashboardCard) -> Bool {
-        lhs.size == rhs.size
+        lhs.size == rhs.size &&
+        lhs.uiSkin == rhs.uiSkin
     }
     
     public var body: some View {

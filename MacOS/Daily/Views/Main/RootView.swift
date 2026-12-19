@@ -4,6 +4,7 @@ import AppKit
 
 public struct RootView: View {
     @ObservedObject private var authService = AuthService.shared
+    @ObservedObject private var settingsService = SettingsService.shared
     @ObservedObject private var constellation = OrbitConstellationService.shared
     @ObservedObject private var feedbackService = FeedbackService.shared
     @State private var selectedTab: NavigationTab = .dashboard
@@ -81,18 +82,24 @@ public struct RootView: View {
                         }
                         
                         // Main Workspace Area (Full-surface Observatory when Cosmos is active or Prism Full Research Split is toggled, otherwise Dual-Pane or Single-Column)
-                        ZStack(alignment: .top) {
-                            if isDualPaneEnabled && selectedTab != .cosmos && selectedTab != .positron && !(selectedTab == .prism && isPrismFullResearchMode) {
-                                dualPaneWorkspaceView
-                            } else {
-                                singleColumnView
+                        VStack(spacing: 0) {
+                            if settingsService.settings.uiSkin.isLcars && selectedTab != .cosmos {
+                                lcarsTopTelemetryBar
                             }
+                            
+                            ZStack(alignment: .top) {
+                                if isDualPaneEnabled && selectedTab != .cosmos && selectedTab != .positron && !(selectedTab == .prism && isPrismFullResearchMode) {
+                                    dualPaneWorkspaceView
+                                } else {
+                                    singleColumnView
+                                }
 
-                            ConstellationHandoffBanner { url, title in
-                                PrismStore.shared.requestOpenInPrism(url: url, title: title, openInNewTab: true)
-                                switchTab(.prism)
+                                ConstellationHandoffBanner { url, title in
+                                    PrismStore.shared.requestOpenInPrism(url: url, title: title, openInNewTab: true)
+                                    switchTab(.prism)
+                                }
+                                .padding(.top, 10)
                             }
-                            .padding(.top, 10)
                         }
                     }
                 }
@@ -485,16 +492,25 @@ public struct RootView: View {
             }
             .padding(.horizontal, isHoveringNavBubble ? 14 : 11)
             .padding(.vertical, 8)
-            .background(
-                Capsule()
-                    .fill(Color.black.opacity(0.60))
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(ThemeColors.accentBlue.opacity(0.4), lineWidth: 1)
-                    )
-                    .shadow(color: Color.black.opacity(0.45), radius: 10, x: 0, y: 4)
-            )
+            .background {
+                if settingsService.settings.uiSkin.isLcars {
+                    Capsule()
+                        .fill(Color.black)
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(LCARSPalette.forSkin(settingsService.settings.uiSkin).primary, lineWidth: 1.5)
+                        )
+                } else {
+                    Capsule()
+                        .fill(Color.black.opacity(0.60))
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(ThemeColors.accentBlue.opacity(0.4), lineWidth: 1)
+                        )
+                        .shadow(color: Color.black.opacity(0.45), radius: 10, x: 0, y: 4)
+                }
+            }
         }
         .buttonStyle(.plain)
         .onHover { isHovering in
@@ -508,19 +524,49 @@ public struct RootView: View {
         .padding(.bottom, 24)
     }
     
+    private var lcarsTopTelemetryBar: some View {
+        let skin = settingsService.settings.uiSkin
+        let p = LCARSPalette.forSkin(skin)
+        return HStack(spacing: 4) {
+            if !isSidebarVisible {
+                Color.clear.frame(width: 248, height: 1) // Safe zone for macOS traffic lights + .toolbar buttons
+            }
+            Text(selectedTab.rawValue.uppercased())
+                .font(.lcars(size: 12, weight: .bold))
+                .foregroundColor(p.textOnPill)
+                .padding(.horizontal, 10)
+                .frame(height: 16)
+                .background(p.primary, in: Capsule())
+            
+            LCARSSegmentedRule(
+                palette: p,
+                height: 12,
+                label: "\(LCARSStardate.string()) · \(skin.shortTag)",
+                rightEndCap: true
+            )
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .padding(.bottom, 4)
+        .background(Color.black)
+    }
+    
     private func switchTab(_ tab: NavigationTab) {
+        LCARSSoundEngine.shared.play(.tap)
         withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
             selectedTab = tab
         }
     }
     
     private func navigateToDashboard() {
+        LCARSSoundEngine.shared.play(.back)
         withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
             selectedTab = .dashboard
         }
     }
     
     private func toggleDualPane() {
+        LCARSSoundEngine.shared.play(.confirm)
         withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) {
             isDualPaneEnabled.toggle()
         }
@@ -563,11 +609,23 @@ public struct RootView: View {
             }
             .frame(minWidth: 420, maxWidth: 500)
             
-            // 2. Subtle Glass Crease / Vertical Divider
-            Rectangle()
-                .fill(Color.white.opacity(0.08))
-                .frame(width: 1)
+            // 2. Subtle Glass Crease / Vertical Divider (or LCARS Vertical Conduit)
+            if settingsService.settings.uiSkin.isLcars {
+                let p = LCARSPalette.forSkin(settingsService.settings.uiSkin)
+                VStack(spacing: 3) {
+                    Rectangle().fill(p.primary).frame(height: 60)
+                    Rectangle().fill(p.secondary)
+                    Rectangle().fill(p.tertiary).frame(height: 80)
+                    Rectangle().fill(p.quaternary).frame(height: 36)
+                }
+                .frame(width: 3)
                 .edgesIgnoringSafeArea(.vertical)
+            } else {
+                Rectangle()
+                    .fill(Color.white.opacity(0.08))
+                    .frame(width: 1)
+                    .edgesIgnoringSafeArea(.vertical)
+            }
             
             // 3. Detail Pane (Right Column: The Hybrid Co-Pilot or Selected Hub)
             Group {

@@ -6,6 +6,7 @@ public struct PrismDashboardCard: View {
     @ObservedObject private var prismStore = PrismStore.shared
 
     public let size: DashboardWidgetSize
+    private let uiSkin: AppUISkin = ActiveUISkinCache.current
     private let onTap: () -> Void
 
     public init(size: DashboardWidgetSize = .wide, onTap: @escaping () -> Void = {}) {
@@ -232,6 +233,7 @@ public struct PrismDashboardCard: View {
 extension PrismDashboardCard: Equatable {
     public static func == (lhs: PrismDashboardCard, rhs: PrismDashboardCard) -> Bool {
         lhs.size == rhs.size &&
+        lhs.uiSkin == rhs.uiSkin &&
         lhs.prismStore.clips.count == rhs.prismStore.clips.count &&
         lhs.prismStore.clips.first?.id == rhs.prismStore.clips.first?.id &&
         lhs.prismStore.pinnedSites.count == rhs.prismStore.pinnedSites.count

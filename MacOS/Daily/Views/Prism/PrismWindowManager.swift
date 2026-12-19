@@ -42,14 +42,18 @@ public final class PrismWindowManager: NSObject, ObservableObject, NSWindowDeleg
         window.isReleasedWhenClosed = false
         window.delegate = self
 
-        let root = LiquidGlassBackground {
-            PrismMainView(
-                isInPopOutWindow: true,
-                defaultResearchSplit: true,
-                onNavigateBack: { [weak window] in
-                    window?.close()
-                }
-            )
+        window.backgroundColor = ActiveUISkinCache.current.isLcars ? .black : nil
+
+        let root = DailyThemedWindowHost {
+            LiquidGlassBackground {
+                PrismMainView(
+                    isInPopOutWindow: true,
+                    defaultResearchSplit: true,
+                    onNavigateBack: { [weak window] in
+                        window?.close()
+                    }
+                )
+            }
         }
         .ignoresSafeArea(.all)
 

@@ -98,8 +98,12 @@ public final class OrbitLensWindowManager: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.delegate = self
 
-        let rootView = OrbitLensHostedRootView(state: state) { [weak window] in
-            window?.close()
+        window.backgroundColor = ActiveUISkinCache.current.isLcars ? .black : nil
+
+        let rootView = DailyThemedWindowHost {
+            OrbitLensHostedRootView(state: state) { [weak window] in
+                window?.close()
+            }
         }
         window.contentView = NSHostingView(rootView: rootView)
 

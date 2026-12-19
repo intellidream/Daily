@@ -7,6 +7,7 @@ public struct NewsDashboardCard: View {
     @ObservedObject private var newsService = NewsService.shared
     
     public let size: DashboardWidgetSize
+    private let uiSkin: AppUISkin = ActiveUISkinCache.current
     private let onTap: () -> Void
 
     public init(size: DashboardWidgetSize = .wide, onTap: @escaping () -> Void = {}) {
@@ -342,6 +343,7 @@ public struct NewsDashboardCard: View {
 extension NewsDashboardCard: Equatable {
     public static func == (lhs: NewsDashboardCard, rhs: NewsDashboardCard) -> Bool {
         lhs.size == rhs.size &&
+        lhs.uiSkin == rhs.uiSkin &&
         lhs.newsService.topHeadline?.id == rhs.newsService.topHeadline?.id &&
         lhs.newsService.topHeadline?.title == rhs.newsService.topHeadline?.title &&
         lhs.newsService.isLoading == rhs.newsService.isLoading

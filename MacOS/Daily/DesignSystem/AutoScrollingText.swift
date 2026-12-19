@@ -12,6 +12,7 @@ public struct AutoScrollingText: View {
     public let color: Color
     public let alignment: Alignment
     public let fixedContainerWidth: CGFloat?
+    public let fontName: String?
     
     @State private var offset: CGFloat = 0
     @State private var dragOffset: CGFloat = 0
@@ -26,7 +27,8 @@ public struct AutoScrollingText: View {
         design: Font.Design = .default,
         color: Color = .white,
         alignment: Alignment = .leading,
-        fixedContainerWidth: CGFloat? = nil
+        fixedContainerWidth: CGFloat? = nil,
+        fontName: String? = nil
     ) {
         self.text = text
         self.fontSize = fontSize
@@ -35,6 +37,7 @@ public struct AutoScrollingText: View {
         self.color = color
         self.alignment = alignment
         self.fixedContainerWidth = fixedContainerWidth
+        self.fontName = fontName
     }
     
     private var intrinsicWidth: CGFloat {
@@ -49,13 +52,25 @@ public struct AutoScrollingText: View {
         default: nsWeight = .bold
         }
         
-        var nsFont = NSFont.systemFont(ofSize: fontSize, weight: nsWeight)
-        if design == .rounded, let descriptor = nsFont.fontDescriptor.withDesign(.rounded) {
-            nsFont = NSFont(descriptor: descriptor, size: fontSize) ?? nsFont
+        var nsFont: NSFont
+        if let fontName, let custom = NSFont(name: fontName, size: fontSize) {
+            nsFont = custom
+        } else {
+            nsFont = NSFont.systemFont(ofSize: fontSize, weight: nsWeight)
+            if design == .rounded, let descriptor = nsFont.fontDescriptor.withDesign(.rounded) {
+                nsFont = NSFont(descriptor: descriptor, size: fontSize) ?? nsFont
+            }
         }
         
         let size = (text as NSString).size(withAttributes: [.font: nsFont])
         return ceil(size.width)
+    }
+    
+    private var activeFont: Font {
+        if let fontName {
+            return .custom(fontName, size: fontSize)
+        }
+        return .system(size: fontSize, weight: weight, design: design)
     }
     
     public var body: some View {
@@ -89,14 +104,14 @@ public struct AutoScrollingText: View {
     private func contentView(isTooLong: Bool, maxScroll: CGFloat, containerWidth: CGFloat) -> some View {
         if !isTooLong {
             Text(text)
-                .font(.system(size: fontSize, weight: weight, design: design))
+                .font(activeFont)
                 .foregroundColor(color)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: alignment)
         } else {
             HStack(spacing: 0) {
                 Text(text)
-                    .font(.system(size: fontSize, weight: weight, design: design))
+                    .font(activeFont)
                     .foregroundColor(color)
                     .fixedSize(horizontal: true, vertical: false)
                     .offset(x: offset + dragOffset)

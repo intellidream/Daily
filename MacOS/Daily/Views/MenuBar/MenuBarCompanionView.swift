@@ -57,6 +57,7 @@ public struct MenuBarCompanionView: View {
     }
     
     private func triggerHaptic() {
+        LCARSSoundEngine.shared.play(.tap)
         NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
     }
     
@@ -72,6 +73,52 @@ public struct MenuBarCompanionView: View {
         LiquidGlassBackground {
             VStack(spacing: 10) {
                 // Top Header Bar
+                let skin = settingsService.settings.uiSkin
+                let isLcars = skin.isLcars
+                let p = LCARSPalette.forSkin(skin)
+                if isLcars {
+                    VStack(spacing: 4) {
+                        LCARSSegmentedRule(
+                            palette: p,
+                            height: 10,
+                            label: "\(LCARSStardate.string()) · \(skin.shortTag)",
+                            rightEndCap: true
+                        )
+                        HStack(spacing: 8) {
+                            Text("DAYONE GLANCE")
+                                .font(.lcars(size: 16, weight: .bold))
+                                .foregroundColor(p.primary)
+                            Spacer()
+                            if settingsService.settings.loreenVeilUnlocked {
+                                let isVeiled = settingsService.settings.loreenVeilEnabled
+                                Button {
+                                    triggerHaptic()
+                                    settingsService.update { $0.loreenVeilEnabled.toggle() }
+                                } label: {
+                                    Image(systemName: isVeiled ? "eye.slash.fill" : "eye.fill")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundColor(p.textOnPill)
+                                        .frame(width: 24, height: 22)
+                                        .background(isVeiled ? p.primary : p.tertiary, in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            Button {
+                                openFullApp(nil)
+                            } label: {
+                                Text("FULL APP")
+                                    .font(.lcars(size: 11, weight: .bold))
+                                    .foregroundColor(p.textOnPill)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(p.primary, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 12)
+                } else {
                 HStack(spacing: 8) {
                     Image(systemName: "sparkles")
                         .font(.system(size: 15, weight: .bold))
@@ -151,6 +198,7 @@ public struct MenuBarCompanionView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 14)
+                }
                 
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 10) {

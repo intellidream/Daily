@@ -1,4 +1,5 @@
 import SwiftUI
+import DailyCore
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -16,17 +17,30 @@ public struct FoldableDragHandle: View {
     }
     
     private func triggerHaptic() {
+        LCARSSoundEngine.shared.play(.back)
         #if canImport(UIKit)
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         #endif
     }
     
     public var body: some View {
+        let skin = SettingsService.shared.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
         VStack(spacing: 0) {
-            Capsule()
-                .fill(Color.white.opacity(0.35))
-                .frame(width: 48, height: 5)
-                .offset(y: dragOffsetY)
+            Group {
+                if isLcars {
+                    HStack(spacing: 3) {
+                        Capsule().fill(p.primary).frame(width: 34, height: 6)
+                        Capsule().fill(p.secondary).frame(width: 18, height: 6)
+                    }
+                } else {
+                    Capsule()
+                        .fill(Color.white.opacity(0.35))
+                        .frame(width: 48, height: 5)
+                }
+            }
+            .offset(y: dragOffsetY)
                 .gesture(
                     DragGesture(minimumDistance: 5, coordinateSpace: .local)
                         .onChanged { value in

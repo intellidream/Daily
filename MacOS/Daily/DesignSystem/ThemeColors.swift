@@ -1,4 +1,5 @@
 import SwiftUI
+import DailyCore
 
 public extension Color {
     init(hex: String) {
@@ -27,48 +28,61 @@ public extension Color {
 }
 
 public struct ThemeColors {
-    // WinUI Background stops
-    public static let bgStop0 = Color(hex: "030609")
-    public static let bgStop1 = Color(hex: "050F1A")
-    public static let bgStop2 = Color(hex: "0D1A35")
-    public static let bgStop3 = Color(hex: "132B4A")
+    public static var isLcars: Bool { ActiveUISkinCache.current.isLcars }
+    public static var lcarsPalette: LCARSPalette { LCARSPalette.forSkin(ActiveUISkinCache.current) }
+    
+    // Background stops (Liquid Glass navy gradient OR LCARS pure OLED black)
+    public static var bgStop0: Color { isLcars ? Color.black : Color(hex: "030609") }
+    public static var bgStop1: Color { isLcars ? Color.black : Color(hex: "050F1A") }
+    public static var bgStop2: Color { isLcars ? Color.black : Color(hex: "0D1A35") }
+    public static var bgStop3: Color { isLcars ? Color.black : Color(hex: "132B4A") }
     
     // Light theme background
     public static let lightBgColor = Color(hex: "D4C9B0")
     
-    // Accent Glow & Highlights
-    public static let accentCyan = Color(hex: "00E5FF")
-    public static let accentBlue = Color(hex: "4A9EFF")
-    public static let accentPink = Color(hex: "FF2D55")
-    public static let accentPurple = Color(hex: "AF52DE")
-    public static let accentGreen = Color(hex: "00E676")
-    public static let accentOrange = Color(hex: "FF9500")
-    public static let glowPurple = Color(hex: "8A2BE2")
+    // Accent Glow & Highlights (byte-for-byte Liquid Glass preserved when !isLcars)
+    public static var accentCyan: Color { isLcars ? lcarsPalette.primary : Color(hex: "00E5FF") }
+    public static var accentBlue: Color { isLcars ? lcarsPalette.quaternary : Color(hex: "4A9EFF") }
+    public static var accentPink: Color { isLcars ? lcarsPalette.alert : Color(hex: "FF2D55") }
+    public static var accentPurple: Color { isLcars ? lcarsPalette.tertiary : Color(hex: "AF52DE") }
+    public static var accentGreen: Color { isLcars ? lcarsPalette.success : Color(hex: "00E676") }
+    public static var accentOrange: Color { isLcars ? lcarsPalette.secondary : Color(hex: "FF9500") }
+    public static var glowPurple: Color { isLcars ? lcarsPalette.tertiary : Color(hex: "8A2BE2") }
     
     // Status colors
-    public static let error = Color(hex: "FF6B6B")
-    public static let warning = Color(hex: "FFD166")
-    public static let success = Color(hex: "00E676")
+    public static var error: Color { isLcars ? lcarsPalette.alert : Color(hex: "FF6B6B") }
+    public static var warning: Color { isLcars ? lcarsPalette.secondary : Color(hex: "FFD166") }
+    public static var success: Color { isLcars ? lcarsPalette.success : Color(hex: "00E676") }
     
     // Foreground
-    public static let fgPrimaryDark = Color.white
-    public static let fgMutedDark = Color.white.opacity(0.7)
-    public static let textSecondary = Color.white.opacity(0.7)
-    public static let textMuted = Color.white.opacity(0.45)
+    public static var fgPrimaryDark: Color { isLcars ? lcarsPalette.textBright : Color.white }
+    public static var fgMutedDark: Color { isLcars ? lcarsPalette.textMuted : Color.white.opacity(0.7) }
+    public static var textSecondary: Color { isLcars ? lcarsPalette.textMuted : Color.white.opacity(0.7) }
+    public static var textMuted: Color { isLcars ? lcarsPalette.textMuted.opacity(0.68) : Color.white.opacity(0.45) }
     public static let fgPrimaryLight = Color(hex: "1A1A1A")
     public static let fgMutedLight = Color(hex: "1A1A1A").opacity(0.65)
     
-    // Glass styling
-    public static let glassDarkBorder = LinearGradient(
-        colors: [
-            Color.white.opacity(0.35),
-            Color.white.opacity(0.10),
-            Color.clear,
-            Color.white.opacity(0.18)
-        ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
+    // Glass / LCARS styling
+    public static var glassDarkBorder: LinearGradient {
+        if isLcars {
+            let p = lcarsPalette
+            return LinearGradient(
+                colors: [p.primary.opacity(0.45), p.tertiary.opacity(0.28)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        }
+        return LinearGradient(
+            colors: [
+                Color.white.opacity(0.35),
+                Color.white.opacity(0.10),
+                Color.clear,
+                Color.white.opacity(0.18)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
     
     public static let glassLightBorder = LinearGradient(
         colors: [

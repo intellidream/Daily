@@ -7,6 +7,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var theme: AppTheme = .dark
     public var glassIntensity: GlassIntensity = .medium
     public var hapticsEnabled: Bool = true
+    public var uiSkin: AppUISkin = .liquidGlass
+    public var lcarsSoundEffectsEnabled: Bool = false
     
     // MARK: - Weather Preferences
     public var weatherAlwaysAutoLocation: Bool = false
@@ -94,7 +96,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public init() {}
     
     enum CodingKeys: String, CodingKey {
-        case theme, glassIntensity, hapticsEnabled
+        case theme, glassIntensity, hapticsEnabled, uiSkin, lcarsSoundEffectsEnabled
         case weatherAlwaysAutoLocation, weatherUnitSystem, weatherWindUnit, weatherPressureUnit, weatherShowSunrise, weatherShowHumidity
         case healthMockDataEnabled, healthSleepTargetHours
         case habitsWaterTargetLiters, habitsRemindersEnabled
@@ -114,6 +116,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.theme = try c.decodeIfPresent(AppTheme.self, forKey: .theme) ?? .dark
         self.glassIntensity = try c.decodeIfPresent(GlassIntensity.self, forKey: .glassIntensity) ?? .medium
         self.hapticsEnabled = try c.decodeIfPresent(Bool.self, forKey: .hapticsEnabled) ?? true
+        self.uiSkin = try c.decodeIfPresent(AppUISkin.self, forKey: .uiSkin) ?? .liquidGlass
+        self.lcarsSoundEffectsEnabled = try c.decodeIfPresent(Bool.self, forKey: .lcarsSoundEffectsEnabled) ?? false
         self.weatherAlwaysAutoLocation = try c.decodeIfPresent(Bool.self, forKey: .weatherAlwaysAutoLocation) ?? false
         self.weatherUnitSystem = try c.decodeIfPresent(WeatherUnitSystem.self, forKey: .weatherUnitSystem) ?? .metric
         self.weatherWindUnit = try c.decodeIfPresent(String.self, forKey: .weatherWindUnit) ?? "m/s"
@@ -182,6 +186,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         try c.encode(theme, forKey: .theme)
         try c.encode(glassIntensity, forKey: .glassIntensity)
         try c.encode(hapticsEnabled, forKey: .hapticsEnabled)
+        try c.encode(uiSkin, forKey: .uiSkin)
+        try c.encode(lcarsSoundEffectsEnabled, forKey: .lcarsSoundEffectsEnabled)
         try c.encode(weatherAlwaysAutoLocation, forKey: .weatherAlwaysAutoLocation)
         try c.encode(weatherUnitSystem, forKey: .weatherUnitSystem)
         try c.encode(weatherWindUnit, forKey: .weatherWindUnit)
@@ -244,6 +250,63 @@ public enum AppTheme: String, Codable, CaseIterable, Sendable {
         case .system: return "System"
         case .dark: return "Dark"
         case .light: return "Light"
+        }
+    }
+}
+
+/// Selectable visual interface engine & chrome shell preset (strictly local, zero Supabase Egress).
+public enum AppUISkin: String, Codable, CaseIterable, Identifiable, Sendable {
+    case liquidGlass = "liquidGlass"
+    case lcarsClassic = "lcarsClassic"
+    case lcarsPicard = "lcarsPicard"
+    
+    public var id: String { rawValue }
+    
+    public var isLcars: Bool {
+        self != .liquidGlass
+    }
+    
+    public var displayName: String {
+        switch self {
+        case .liquidGlass: return "Liquid Glass"
+        case .lcarsClassic: return "LCARS Classic"
+        case .lcarsPicard: return "LCARS Modern"
+        }
+    }
+    
+    public var subtitle: String {
+        switch self {
+        case .liquidGlass: return "Translucent acrylic & ambient glass"
+        case .lcarsClassic: return "TNG amber, peach & lavender on OLED black"
+        case .lcarsPicard: return "Picard cyan, gold & cobalt on OLED black"
+        }
+    }
+    
+    public var shortTag: String {
+        switch self {
+        case .liquidGlass: return "GLASS"
+        case .lcarsClassic: return "TNG"
+        case .lcarsPicard: return "PICARD"
+        }
+    }
+}
+
+/// Thread-safe lock-protected mirror of the active `AppUISkin` so static design-token
+/// accessors (`ThemeColors`) can resolve skin-aware values safely across isolation domains.
+public enum ActiveUISkinCache {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var _current: AppUISkin = .liquidGlass
+    
+    public static var current: AppUISkin {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return _current
+        }
+        set {
+            lock.lock()
+            _current = newValue
+            lock.unlock()
         }
     }
 }
