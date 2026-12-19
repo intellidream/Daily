@@ -2,6 +2,7 @@ import SwiftUI
 import WatchKit
 struct AboutView: View {
     @StateObject private var sessionManager = WatchSessionManager.shared
+    @ObservedObject private var theme = WatchThemeManager.shared
     @State private var showUnpairConfirmation: Bool = false
     @State private var lastHealthSyncTime: Double = UserDefaults.standard.double(forKey: "last_health_sync_time")
     @State private var lastHealthSyncStatus: String = UserDefaults.standard.string(forKey: "last_health_sync_status") ?? ""
@@ -71,6 +72,58 @@ struct AboutView: View {
                 }
                 .padding(.horizontal, 10)
                 
+                Divider()
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 2)
+
+                // Interface Skin Selector (strictly local App Group — zero egress)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(theme.isLCARS ? "INTERFACE SKIN" : "Interface Skin")
+                        .font(theme.isLCARS ? WatchLCARSFontRegistry.condensed(size: 12, weight: .bold) : .system(size: 11, weight: .semibold))
+                        .foregroundColor(theme.isLCARS ? theme.palette.primary : .secondary)
+                        .padding(.horizontal, 4)
+
+                    HStack(spacing: 4) {
+                        ForEach(WatchUISkin.allCases) { option in
+                            let selected = (theme.skin == option)
+                            let accent: Color = {
+                                switch option {
+                                case .orbit: return .cyan
+                                case .lcarsClassic: return WatchLCARSPalette.classic.primary
+                                case .lcarsPicard: return WatchLCARSPalette.picard.primary
+                                }
+                            }()
+                            Button {
+                                theme.skin = option
+                                theme.playFeedback(.click, force: true)
+                            } label: {
+                                Text(option.shortName)
+                                    .font(option.isLCARS ? WatchLCARSFontRegistry.condensed(size: 12, weight: .bold) : .system(size: 10, weight: .semibold))
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .foregroundColor(selected ? .black : accent)
+                                    .frame(maxWidth: .infinity, minHeight: 34)
+                                    .background(selected ? accent : accent.opacity(0.16))
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    if theme.isLCARS {
+                        Toggle(isOn: $theme.soundEnabled) {
+                            Text("LCARS Haptics")
+                                .font(WatchLCARSFontRegistry.condensed(size: 12, weight: .semibold))
+                                .foregroundColor(theme.palette.secondary)
+                        }
+                        .tint(theme.palette.primary)
+                        .padding(.horizontal, 4)
+                    }
+                }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .watchLcarsCard(accent: theme.palette.accent)
+
                 Divider()
                     .padding(.horizontal, 10)
                     .padding(.vertical, 2)

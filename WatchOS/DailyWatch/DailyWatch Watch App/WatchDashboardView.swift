@@ -11,6 +11,7 @@ struct WatchDashboardView: View {
     @ObservedObject private var ledgerStore = WatchSmartLedgerStore.shared
     @ObservedObject private var constellationStore = WatchConstellationStore.shared
     @ObservedObject private var positronStore = WatchPositronStore.shared
+    @ObservedObject private var theme = WatchThemeManager.shared
 
     // MARK: - Derived Snapshot Computations (Zero Network, Pure Local Cache)
 
@@ -129,21 +130,25 @@ struct WatchDashboardView: View {
         ScrollView {
             VStack(spacing: 7) {
                 // Header
-                HStack(spacing: 5) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(Color(hex: "#00E5FF"))
-                    Text("DayOne")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundColor(.white)
-                    Spacer()
-                    Text(timeOfDayLabel)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(.white.opacity(0.55))
-                        .lineLimit(1)
+                if theme.isLCARS {
+                    WatchLcarsHeaderBar(title: "DayOne", accent: theme.palette.primary)
+                } else {
+                    HStack(spacing: 5) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(Color(hex: "#00E5FF"))
+                        Text("DayOne")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(.white)
+                        Spacer()
+                        Text(timeOfDayLabel)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundColor(.white.opacity(0.55))
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 4)
+                    .padding(.top, 2)
                 }
-                .padding(.horizontal, 4)
-                .padding(.top, 2)
 
                 // 1. Bubbles At-a-Glance + Quick Add (+150 ml Water)
                 HStack(spacing: 6) {

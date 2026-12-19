@@ -38,6 +38,8 @@ import com.intellidream.daily.wearos.presentation.smokes.Smokes7DaysScreen
 import com.intellidream.daily.wearos.presentation.smokes.SmokesScreen
 import com.intellidream.daily.wearos.presentation.tagdos.TagdosScreen
 import com.intellidream.daily.wearos.presentation.theme.DailyWearTheme
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
+import com.intellidream.daily.wearos.presentation.theme.RadialLcarsBezelOverlay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalWearFoundationApi::class)
@@ -47,6 +49,7 @@ fun DailyWearApp(targetPage: Int = -1) {
     val sessionManager = remember { WatchSessionManager.getInstance(context) }
     val isAuthenticated by sessionManager.isAuthenticated.collectAsState()
     val isPairing by sessionManager.isPairing.collectAsState()
+    val uiSkin by sessionManager.uiSkin.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val constellationRepo = remember { WatchConstellationRepository.getInstance(context) }
@@ -72,12 +75,13 @@ fun DailyWearApp(targetPage: Int = -1) {
         }
     }
 
-    DailyWearTheme {
+    DailyWearTheme(skin = uiSkin) {
+        val tokens = LocalWearSkin.current
         com.google.android.horologist.compose.layout.AppScaffold {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colors.background)
+                    .background(if (tokens.isLcars) tokens.canvas else MaterialTheme.colors.background)
             ) {
             if (isAuthenticated) {
                 // Core Pager: Dashboard (0), Bubbles (1), Smokes (2), TagDoS (3), Pulse (4), Orbit (5), Constellation (6), Positron (7), About (8)
@@ -142,6 +146,8 @@ fun DailyWearApp(targetPage: Int = -1) {
             } else {
                 PairingScreen(sessionManager)
             }
+            // Non-scrolling static Radial LCARS bezel overlay (zero redraws during ScalingLazyColumn scroll)
+            RadialLcarsBezelOverlay(tokens = tokens)
         }
     }
 }

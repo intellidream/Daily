@@ -73,6 +73,8 @@ class WatchSessionManager private constructor(private val context: Context) {
         const val KEY_SMOKES_WEEK_CACHE = "smokes_week_cache"
         const val KEY_LAST_HABITS_SYNC = "last_habits_sync_time"
         const val KEY_LAST_SMOKE_TIMESTAMP = "last_smoke_timestamp"
+        const val KEY_UI_SKIN = "wear_ui_skin"
+        const val KEY_LCARS_SOUND = "wear_lcars_sound"
 
         @Volatile
         private var instance: WatchSessionManager? = null
@@ -146,6 +148,29 @@ class WatchSessionManager private constructor(private val context: Context) {
         prefs.getString(KEY_SMOKES_GOAL, null)?.toIntOrNull() ?: 40
     )
     val smokesGoal: StateFlow<Int> = _smokesGoal
+
+    // Strictly local UI skin & LCARS chirp settings (zero Supabase egress)
+    private val _uiSkin = MutableStateFlow(
+        com.intellidream.daily.wearos.presentation.theme.WearUiSkin.fromKey(prefs.getString(KEY_UI_SKIN, null))
+    )
+    val uiSkin: StateFlow<com.intellidream.daily.wearos.presentation.theme.WearUiSkin> = _uiSkin
+
+    private val _lcarsSoundEnabled = MutableStateFlow(prefs.getBoolean(KEY_LCARS_SOUND, false))
+    val lcarsSoundEnabled: StateFlow<Boolean> = _lcarsSoundEnabled
+
+    fun setUiSkin(skin: com.intellidream.daily.wearos.presentation.theme.WearUiSkin) {
+        if (_uiSkin.value != skin) {
+            _uiSkin.value = skin
+            prefs.edit().putString(KEY_UI_SKIN, skin.storageKey).apply()
+        }
+    }
+
+    fun setLcarsSoundEnabled(enabled: Boolean) {
+        if (_lcarsSoundEnabled.value != enabled) {
+            _lcarsSoundEnabled.value = enabled
+            prefs.edit().putBoolean(KEY_LCARS_SOUND, enabled).apply()
+        }
+    }
 
     fun setBubblesGoal(goal: Int) {
         if (goal > 0 && _bubblesGoal.value != goal) {

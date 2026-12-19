@@ -23,7 +23,7 @@ struct Provider: TimelineProvider {
         let currentDate = Date()
         var entries: [SimpleEntry] = []
         
-        // Generate entries for the next 30 minutes in 5-minute ticks to refresh craving timer
+                // Generate entries for the next 30 minutes in 5-minute ticks to refresh craving timer
         for minuteOffset in stride(from: 0, to: 35, by: 5) {
             let entryDate = Calendar.current.date(byAdding: .minute, value: minuteOffset, to: currentDate)!
             entries.append(SimpleEntry(
@@ -33,7 +33,8 @@ struct Provider: TimelineProvider {
                 waterGoal: baseEntry.waterGoal,
                 smokesBaseline: baseEntry.smokesBaseline,
                 lastSmokeDate: baseEntry.lastSmokeDate,
-                isLoggedIn: baseEntry.isLoggedIn
+                isLoggedIn: baseEntry.isLoggedIn,
+                uiSkin: baseEntry.uiSkin
             ))
         }
         
@@ -65,6 +66,8 @@ struct Provider: TimelineProvider {
             }
             return nil
         }()
+
+        let skinRaw = groupPrefs.string(forKey: "watch_ui_skin") ?? "orbit"
         
         return SimpleEntry(
             date: date,
@@ -73,7 +76,8 @@ struct Provider: TimelineProvider {
             waterGoal: waterGoal,
             smokesBaseline: smokesBaseline,
             lastSmokeDate: lastSmokeDate,
-            isLoggedIn: isLoggedIn
+            isLoggedIn: isLoggedIn,
+            uiSkin: skinRaw
         )
     }
 }
@@ -86,6 +90,14 @@ struct SimpleEntry: TimelineEntry {
     let smokesBaseline: Int
     let lastSmokeDate: Date?
     let isLoggedIn: Bool
+    var uiSkin: String = "orbit"
+
+    var isLCARS: Bool { uiSkin != "orbit" }
+    var lcarsAccent: Color {
+        uiSkin == "lcarsPicard"
+            ? Color(red: 0.33, green: 0.80, blue: 1.0)
+            : Color(red: 1.0, green: 0.60, blue: 0.0)
+    }
     
     var timeSinceLastSmoke: TimeInterval? {
         guard let lsd = lastSmokeDate else { return nil }
@@ -146,7 +158,7 @@ struct DailyWatchWidgetExtensionEntryView : View {
                         HStack(spacing: 3) {
                             Image(systemName: "drop.fill")
                                 .font(.system(size: 10))
-                                .foregroundColor(.cyan)
+                                .foregroundColor(entry.isLCARS ? entry.lcarsAccent : .cyan)
                             Text("\(entry.waterTotal)")
                                 .font(.system(size: 12, weight: .bold, design: .rounded))
                             Text("/\(entry.waterGoal)")
@@ -170,12 +182,13 @@ struct DailyWatchWidgetExtensionEntryView : View {
                     
                     // Middle Row: Dual Progress Bars
                     GeometryReader { geo in
+                        let wColor: Color = entry.isLCARS ? entry.lcarsAccent : .cyan
                         HStack(spacing: 4) {
                             // Water Bar
                             let wRatio = min(1.0, CGFloat(entry.waterTotal) / CGFloat(max(entry.waterGoal, 1)))
                             ZStack(alignment: .leading) {
-                                Capsule().fill(Color.cyan.opacity(0.25))
-                                Capsule().fill(Color.cyan).frame(width: max(4, geo.size.width * 0.48 * wRatio))
+                                Capsule().fill(wColor.opacity(0.25))
+                                Capsule().fill(wColor).frame(width: max(4, geo.size.width * 0.48 * wRatio))
                             }
                             .frame(height: 5)
                             

@@ -61,6 +61,23 @@ object SoundAndHapticFeedback {
     }
 
     /**
+     * Optional LCARS console chirp + subtle haptic tick (strictly local preference, default off).
+     */
+    fun playLcarsChirp(context: Context, view: View? = null, force: Boolean = false) {
+        val prefs = context.getSharedPreferences(
+            com.intellidream.daily.wearos.data.WatchSessionManager.PREFS_NAME,
+            Context.MODE_PRIVATE
+        )
+        val enabled = prefs.getBoolean(
+            com.intellidream.daily.wearos.data.WatchSessionManager.KEY_LCARS_SOUND,
+            false
+        )
+        if (!force && !enabled) return
+        playClick(context, view)
+        playTone(context, ToneGenerator.TONE_PROP_BEEP, durationMs = 45)
+    }
+
+    /**
      * Feedback for button taps, temporal navigation, and log clicks:
      * - Single subtle tick / click haptic
      */

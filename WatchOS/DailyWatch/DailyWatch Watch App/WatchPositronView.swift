@@ -7,6 +7,7 @@ import WatchKit
 /// - Single-line `.fixedSize()` action chips to prevent circular clipping
 struct WatchPositronView: View {
     @ObservedObject private var store = WatchPositronStore.shared
+    @ObservedObject private var theme = WatchThemeManager.shared
     @State private var draftPrompt: String = ""
     @State private var showConfirm: Bool = false
 
@@ -14,25 +15,29 @@ struct WatchPositronView: View {
         ScrollView {
             VStack(spacing: 8) {
                 // Header
-                HStack(spacing: 5) {
-                    Image(systemName: "cpu.fill")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(.cyan)
-                    Text("Positron")
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
-                    Spacer()
-                    Button {
-                        Task { await store.fetchSnapshot(force: true) }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 11, weight: .semibold))
+                if theme.isLCARS {
+                    WatchLcarsHeaderBar(title: "Positron", accent: theme.palette.primary)
+                } else {
+                    HStack(spacing: 5) {
+                        Image(systemName: "cpu.fill")
+                            .font(.system(size: 12, weight: .bold))
                             .foregroundColor(.cyan)
+                        Text("Positron")
+                            .font(.system(size: 14, weight: .bold, design: .rounded))
+                            .foregroundColor(.white)
+                        Spacer()
+                        Button {
+                            Task { await store.fetchSnapshot(force: true) }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(.cyan)
+                        }
+                        .buttonStyle(.plain)
+                        .fixedSize()
                     }
-                    .buttonStyle(.plain)
-                    .fixedSize()
+                    .padding(.horizontal, 4)
                 }
-                .padding(.horizontal, 4)
 
                 // Pending approval banner (Human-in-the-Loop)
                 if let ms = store.pendingApprovalMission, let appr = ms.pendingApproval {

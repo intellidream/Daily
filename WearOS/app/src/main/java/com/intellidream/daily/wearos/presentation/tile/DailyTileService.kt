@@ -31,6 +31,8 @@ class DailyTileService : GlanceTileService() {
         var smokesStr = "0"
         var waterGoal = 2500
         var smokesGoal = 15
+        var isLcars = false
+        var primaryColor = Color(0xFF38BDF8)
 
         try {
             val prefs = context.getSharedPreferences(WatchSessionManager.PREFS_NAME, Context.MODE_PRIVATE)
@@ -38,6 +40,14 @@ class DailyTileService : GlanceTileService() {
             smokesStr = prefs.getString(WatchSessionManager.KEY_SMOKES_TOTAL, "0") ?: "0"
             waterGoal = prefs.getString(WatchSessionManager.KEY_WATER_GOAL, null)?.toIntOrNull() ?: 2000
             smokesGoal = prefs.getString(WatchSessionManager.KEY_SMOKES_GOAL, null)?.toIntOrNull() ?: 40
+            val skinKey = prefs.getString(WatchSessionManager.KEY_UI_SKIN, null)
+            if (skinKey == "lcars_classic") {
+                isLcars = true
+                primaryColor = Color(0xFFFF9900)
+            } else if (skinKey == "lcars_picard") {
+                isLcars = true
+                primaryColor = Color(0xFF55CCFF)
+            }
         } catch (ignored: Exception) {}
 
         Column(
@@ -48,9 +58,9 @@ class DailyTileService : GlanceTileService() {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "DAYONE ORBIT",
+                text = if (isLcars) "LCARS // DAYONE" else "DAYONE ORBIT",
                 style = TextStyle(
-                    color = ColorProvider(Color(0xFF9E9E9E)),
+                    color = ColorProvider(if (isLcars) primaryColor else Color(0xFF9E9E9E)),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -66,7 +76,7 @@ class DailyTileService : GlanceTileService() {
                 Text(
                     text = "💧 $waterStr",
                     style = TextStyle(
-                        color = ColorProvider(Color(0xFF38BDF8)),
+                        color = ColorProvider(primaryColor),
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
                     )

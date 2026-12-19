@@ -28,6 +28,13 @@ class ConstellationTileService : GlanceTileService() {
         val context = LocalContext.current
         val prefs = context.getSharedPreferences(WatchSessionManager.PREFS_NAME, Context.MODE_PRIVATE)
         val onlineCount = runCatching { prefs.getInt("constellation_online_count", 0) }.getOrDefault(0)
+        val skinKey = runCatching { prefs.getString(WatchSessionManager.KEY_UI_SKIN, null) }.getOrNull()
+        val isLcars = skinKey == "lcars_classic" || skinKey == "lcars_picard"
+        val primaryColor = when (skinKey) {
+            "lcars_classic" -> Color(0xFFFF9900)
+            "lcars_picard" -> Color(0xFF55CCFF)
+            else -> Color(0xFF00E5FF)
+        }
 
         Column(
             modifier = GlanceModifier
@@ -37,9 +44,9 @@ class ConstellationTileService : GlanceTileService() {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "ORBIT MESH",
+                text = if (isLcars) "LCARS // MESH" else "ORBIT MESH",
                 style = TextStyle(
-                    color = ColorProvider(Color(0xFF00E5FF)),
+                    color = ColorProvider(primaryColor),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -64,7 +71,7 @@ class ConstellationTileService : GlanceTileService() {
             Text(
                 text = "Tap to open Deck",
                 style = TextStyle(
-                    color = ColorProvider(Color(0xFF38BDF8)),
+                    color = ColorProvider(primaryColor),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )

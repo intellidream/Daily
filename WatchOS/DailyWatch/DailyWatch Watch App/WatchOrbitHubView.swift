@@ -6,6 +6,7 @@ struct WatchOrbitHubView: View {
     @ObservedObject private var habitStore = WatchHabitStore.shared
     @ObservedObject private var ledgerStore = WatchSmartLedgerStore.shared
     @ObservedObject private var pulseStore = WatchPulseStore.shared
+    @ObservedObject private var theme = WatchThemeManager.shared
 
     // Current time-based greeting & diurnal state
     private var greeting: String {
@@ -187,16 +188,20 @@ struct WatchOrbitHubView: View {
         ScrollView {
             VStack(spacing: 8) {
                 // Header
-                HStack(spacing: 5) {
-                    Image(systemName: "globe.europe.africa.fill")
-                        .foregroundColor(Color(hex: "#00E5FF"))
-                        .font(.system(size: 14, weight: .bold))
-                    Text("Orbit Context")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundColor(.white)
-                    Spacer()
+                if theme.isLCARS {
+                    WatchLcarsHeaderBar(title: "Orbit", accent: theme.palette.info)
+                } else {
+                    HStack(spacing: 5) {
+                        Image(systemName: "globe.europe.africa.fill")
+                            .foregroundColor(Color(hex: "#00E5FF"))
+                            .font(.system(size: 14, weight: .bold))
+                        Text("Orbit Context")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(.white)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 4)
                 }
-                .padding(.horizontal, 4)
 
                 // 1. Smart Briefing Card
                 VStack(alignment: .leading, spacing: 5) {

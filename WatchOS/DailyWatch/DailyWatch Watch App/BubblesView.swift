@@ -5,6 +5,7 @@ import Supabase
 
 struct BubblesView: View {
     @ObservedObject private var store = WatchHabitStore.shared
+    @ObservedObject private var theme = WatchThemeManager.shared
     @State private var dayOffset: Int = 0
     @State private var crownAccumulator: Double = 0.0
     
@@ -56,14 +57,18 @@ struct BubblesView: View {
         ScrollView {
             VStack(spacing: 10) {
                 // 1. Category Header
-                HStack(spacing: 6) {
-                    Image(systemName: "drop.fill")
-                        .foregroundColor(.cyan)
-                        .font(.system(size: 15))
-                    Text("Bubbles")
-                        .font(.system(size: 16, weight: .bold))
+                if theme.isLCARS {
+                    WatchLcarsHeaderBar(title: "Bubbles", code: "\(displayTotal)ml", accent: theme.palette.highlight)
+                } else {
+                    HStack(spacing: 6) {
+                        Image(systemName: "drop.fill")
+                            .foregroundColor(.cyan)
+                            .font(.system(size: 15))
+                        Text("Bubbles")
+                            .font(.system(size: 16, weight: .bold))
+                    }
+                    .padding(.top, 2)
                 }
-                .padding(.top, 2)
                 
                 // 2. Temporal Navigation Header
                 TemporalNavHeader(

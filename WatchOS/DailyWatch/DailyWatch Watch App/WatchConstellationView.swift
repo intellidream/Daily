@@ -4,24 +4,29 @@ import WatchKit
 struct WatchConstellationView: View {
     var isActive: Bool = true
     @ObservedObject private var store = WatchConstellationStore.shared
+    @ObservedObject private var theme = WatchThemeManager.shared
     @State private var selectedTarget: WatchOrbitDevice? = nil
 
     var body: some View {
         ScrollView {
             VStack(spacing: 8) {
                 // Header (matches WatchTagdosView / Wear OS ConstellationScreen)
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(store.isConnected ? Color(hex: "#00E676") : Color(hex: "#FF9F0A"))
-                        .frame(width: 6, height: 6)
-                    Text(store.isRealtimeLive ? "CONSTELLATION · LIVE" : "CONSTELLATION")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(Color(hex: "#00E5FF"))
-                        .tracking(0.6)
-                        .lineLimit(1)
+                if theme.isLCARS {
+                    WatchLcarsHeaderBar(title: "Mesh", code: store.isRealtimeLive ? "LIVE" : "MESH", accent: theme.palette.highlight)
+                } else {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(store.isConnected ? Color(hex: "#00E676") : Color(hex: "#FF9F0A"))
+                            .frame(width: 6, height: 6)
+                        Text(store.isRealtimeLive ? "CONSTELLATION · LIVE" : "CONSTELLATION")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(Color(hex: "#00E5FF"))
+                            .tracking(0.6)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.top, 4)
                 }
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.top, 4)
 
                 // Top Action Bar
                 HStack(spacing: 6) {
@@ -287,6 +292,7 @@ struct WatchConstellationView: View {
 private struct WatchTargetControlSheet: View {
     let initialTarget: WatchOrbitDevice
     @ObservedObject private var store = WatchConstellationStore.shared
+    @ObservedObject private var theme = WatchThemeManager.shared
     @State private var quickDropText: String = ""
     @State private var showQuickDropField: Bool = false
     @State private var crownVolume: Double
@@ -586,6 +592,7 @@ private struct WatchCrownVolumeSheet: View {
     let target: WatchOrbitDevice
     @Binding var crownVolume: Double
     @ObservedObject private var store = WatchConstellationStore.shared
+    @ObservedObject private var theme = WatchThemeManager.shared
     @Environment(\.dismiss) private var dismiss
     @FocusState private var crownFocus: CrownFocus?
     @State private var crownDebounceTask: Task<Void, Never>? = nil

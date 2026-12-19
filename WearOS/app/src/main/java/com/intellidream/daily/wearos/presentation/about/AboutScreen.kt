@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,10 +50,43 @@ import com.google.android.horologist.compose.layout.rememberResponsiveColumnStat
 import com.intellidream.daily.wearos.R
 import com.intellidream.daily.wearos.data.WatchSessionManager
 import com.intellidream.daily.wearos.presentation.theme.DailyWearColors
+import com.intellidream.daily.wearos.presentation.theme.LcarsClassicWearTokens
+import com.intellidream.daily.wearos.presentation.theme.LcarsPicardWearTokens
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
+import com.intellidream.daily.wearos.presentation.theme.WearUiSkin
 import com.intellidream.daily.wearos.util.SoundAndHapticFeedback
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+@Composable
+private fun SkinOptionChip(
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val tokens = LocalWearSkin.current
+    Box(
+        modifier = modifier
+            .height(34.dp)
+            .clip(tokens.chipShape)
+            .background(if (selected) accent else accent.copy(alpha = 0.16f))
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontFamily = tokens.titleFont,
+            fontWeight = FontWeight.Bold,
+            color = if (selected) Color.Black else accent,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
 
 @OptIn(ExperimentalHorologistApi::class)
 @Composable
@@ -62,6 +96,9 @@ fun AboutScreen(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    val tokens = LocalWearSkin.current
+    val activeSkin by sessionManager.uiSkin.collectAsState()
+    val lcarsSound by sessionManager.lcarsSoundEnabled.collectAsState()
     val columnState = rememberResponsiveColumnState(
         rotaryMode = ScalingLazyColumnState.RotaryMode.Scroll
     )
@@ -195,6 +232,77 @@ fun AboutScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 color = syncColor
                             )
+                        }
+                    }
+                }
+            }
+
+            // Interface Skin Selector (strictly local SharedPreferences — zero egress)
+            item {
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.92f)
+                        .clip(tokens.cardShape)
+                        .background(tokens.surface)
+                        .border(if (tokens.isLcars) 1.5.dp else 1.dp, tokens.border, tokens.cardShape)
+                        .padding(horizontal = 10.dp, vertical = 10.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (tokens.isLcars) "INTERFACE SKIN" else "Interface Skin",
+                            fontSize = 11.sp,
+                            fontFamily = tokens.titleFont,
+                            fontWeight = FontWeight.Bold,
+                            color = tokens.primary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            SkinOptionChip("Orbit", activeSkin == WearUiSkin.DEFAULT, DailyWearColors.WaterCyan, Modifier.weight(1f)) {
+                                SoundAndHapticFeedback.playClick(context, view)
+                                sessionManager.setUiSkin(WearUiSkin.DEFAULT)
+                            }
+                            SkinOptionChip("TNG", activeSkin == WearUiSkin.LCARS_CLASSIC, LcarsClassicWearTokens.primary, Modifier.weight(1f)) {
+                                sessionManager.setUiSkin(WearUiSkin.LCARS_CLASSIC)
+                                SoundAndHapticFeedback.playLcarsChirp(context, view, force = true)
+                            }
+                            SkinOptionChip("Picard", activeSkin == WearUiSkin.LCARS_PICARD, LcarsPicardWearTokens.primary, Modifier.weight(1f)) {
+                                sessionManager.setUiSkin(WearUiSkin.LCARS_PICARD)
+                                SoundAndHapticFeedback.playLcarsChirp(context, view, force = true)
+                            }
+                        }
+                        if (activeSkin.isLcars) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(34.dp)
+                                    .clip(tokens.chipShape)
+                                    .background(if (lcarsSound) tokens.primary else Color.White.copy(alpha = 0.08f))
+                                    .clickable {
+                                        val next = !lcarsSound
+                                        sessionManager.setLcarsSoundEnabled(next)
+                                        if (next) SoundAndHapticFeedback.playLcarsChirp(context, view, force = true)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (lcarsSound) "Chirp: ON" else "Chirp: OFF",
+                                    fontSize = 11.sp,
+                                    fontFamily = tokens.titleFont,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (lcarsSound) Color.Black else tokens.secondary,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }

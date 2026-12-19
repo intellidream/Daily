@@ -217,17 +217,21 @@ struct DailyWatchApp: App {
     // Initialize our WCSessionManager and WatchHabitStore on app start
     @StateObject private var sessionManager = WatchSessionManager.shared
     @StateObject private var habitStore = WatchHabitStore.shared
+    @StateObject private var themeManager = WatchThemeManager.shared
     @Environment(\.scenePhase) private var scenePhase
     
     init() {
+        WatchLCARSFontRegistry.registerIfNeeded()
         // Force evaluation of singletons immediately on launch
         _ = WatchSessionManager.shared
         _ = WatchHabitStore.shared
+        _ = WatchThemeManager.shared
     }
     
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .environmentObject(themeManager)
         }
         .onChange(of: scenePhase) { oldPhase, newPhase in
             if newPhase == .active {

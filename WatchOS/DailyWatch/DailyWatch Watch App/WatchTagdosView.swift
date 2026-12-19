@@ -3,6 +3,7 @@ import WatchKit
 
 struct WatchTagdosView: View {
     @ObservedObject var tagdosStore = WatchTagdosStore.shared
+    @ObservedObject private var theme = WatchThemeManager.shared
     @State private var showAddTaskSheet = false
     @State private var showAddNoteSheet = false
     @State private var newTaskText = ""
@@ -21,20 +22,24 @@ struct WatchTagdosView: View {
         ScrollView {
             VStack(spacing: 8) {
                 // Header
-                HStack(spacing: 4) {
-                    Image(systemName: "list.bullet.rectangle.portrait")
-                        .foregroundColor(Color(hex: "#00E5FF"))
-                        .font(.system(size: 14, weight: .bold))
-                    Text("TagDoS")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundColor(.white)
-                    Spacer()
-                    if tagdosStore.isSyncing {
-                        ProgressView()
-                            .scaleEffect(0.6)
+                if theme.isLCARS {
+                    WatchLcarsHeaderBar(title: "TagDoS", accent: theme.palette.accent)
+                } else {
+                    HStack(spacing: 4) {
+                        Image(systemName: "list.bullet.rectangle.portrait")
+                            .foregroundColor(Color(hex: "#00E5FF"))
+                            .font(.system(size: 14, weight: .bold))
+                        Text("TagDoS")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(.white)
+                        Spacer()
+                        if tagdosStore.isSyncing {
+                            ProgressView()
+                                .scaleEffect(0.6)
+                        }
                     }
+                    .padding(.horizontal, 4)
                 }
-                .padding(.horizontal, 4)
 
                 // 5-Stream Driving Radar (Horizontal Scroll)
                 ScrollView(.horizontal, showsIndicators: false) {

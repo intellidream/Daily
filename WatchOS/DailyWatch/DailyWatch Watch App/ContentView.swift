@@ -4,6 +4,7 @@ import Supabase
 
 struct ContentView: View {
     @StateObject private var sessionManager = WatchSessionManager.shared
+    @ObservedObject private var theme = WatchThemeManager.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab: Int = UserDefaults.standard.object(forKey: "initialWatchTab") as? Int ?? 0
     
@@ -55,6 +56,7 @@ struct ContentView: View {
                         .tag(8)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .automatic))
+                .background(theme.isLCARS ? Color.black : Color.clear)
                 .onChange(of: WatchConstellationStore.shared.pendingNavigateTab) { _, tab in
                     if let tab {
                         selectedTab = tab
@@ -65,6 +67,7 @@ struct ContentView: View {
                     WatchConstellationStore.shared.onAppActive(isConstellationTab: selectedTab == 6)
                 }
                 .onChange(of: selectedTab) { _, newTab in
+                    theme.playFeedback(.click)
                     WatchConstellationStore.shared.onAppActive(isConstellationTab: newTab == 6)
                     if newTab == 3 {
                         Task {

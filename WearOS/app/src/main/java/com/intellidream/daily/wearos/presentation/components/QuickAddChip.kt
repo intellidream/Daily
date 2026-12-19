@@ -23,10 +23,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.Text
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
 
 /**
  * Modern Wear Material 3 styled quick-add action chip with native vector icons.
@@ -41,13 +43,19 @@ fun QuickAddChip(
     modifier: Modifier = Modifier,
     iconTint: Color = accentColor
 ) {
+    val tokens = LocalWearSkin.current
+    val effectiveAccent = if (tokens.isLcars) tokens.primary else accentColor
+    val effectiveTint = if (tokens.isLcars) tokens.primary else iconTint
+    val borderColor = if (tokens.isLcars) tokens.primary else tokens.border
+    val borderWidth = if (tokens.isLcars) 1.5.dp else 1.dp
+
     Box(
         modifier = modifier
             .fillMaxWidth(0.92f)
             .height(48.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(Color(0xFF161A22))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
+            .clip(tokens.chipShape)
+            .background(tokens.surface)
+            .border(borderWidth, borderColor, tokens.chipShape)
             .clickable { onClick() }
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.CenterStart
@@ -66,13 +74,13 @@ fun QuickAddChip(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .background(accentColor.copy(alpha = 0.16f)),
+                        .background(effectiveAccent.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = iconTint,
+                        tint = effectiveTint,
                         modifier = Modifier.size(17.dp)
                     )
                 }
@@ -82,8 +90,12 @@ fun QuickAddChip(
                 Text(
                     text = title,
                     fontSize = 13.sp,
+                    fontFamily = tokens.titleFont,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White
+                    color = tokens.textPrimary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -98,7 +110,7 @@ fun QuickAddChip(
                 Icon(
                     imageVector = Icons.Filled.Add,
                     contentDescription = null,
-                    tint = accentColor,
+                    tint = effectiveAccent,
                     modifier = Modifier.size(14.dp)
                 )
             }

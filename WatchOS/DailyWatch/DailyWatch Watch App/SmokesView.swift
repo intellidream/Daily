@@ -5,6 +5,7 @@ import Supabase
 
 struct SmokesView: View {
     @ObservedObject private var store = WatchHabitStore.shared
+    @ObservedObject private var theme = WatchThemeManager.shared
     @State private var dayOffset: Int = 0
     @State private var crownAccumulator: Double = 0.0
     
@@ -64,14 +65,18 @@ struct SmokesView: View {
         ScrollView {
             VStack(spacing: 10) {
                 // 1. Category Header
-                HStack(spacing: 6) {
-                    Image(systemName: "flame.fill")
-                        .foregroundColor(.red)
-                        .font(.system(size: 15))
-                    Text("Smokes")
-                        .font(.system(size: 16, weight: .bold))
+                if theme.isLCARS {
+                    WatchLcarsHeaderBar(title: "Smokes", code: "\(displayTotal)/\(store.smokesBaseline)", accent: theme.palette.alert)
+                } else {
+                    HStack(spacing: 6) {
+                        Image(systemName: "flame.fill")
+                            .foregroundColor(.red)
+                            .font(.system(size: 15))
+                        Text("Smokes")
+                            .font(.system(size: 16, weight: .bold))
+                    }
+                    .padding(.top, 2)
                 }
-                .padding(.top, 2)
                 
                 // 2. Temporal Navigation Header
                 TemporalNavHeader(

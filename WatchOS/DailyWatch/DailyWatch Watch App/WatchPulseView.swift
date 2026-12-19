@@ -3,6 +3,7 @@ import WatchKit
 
 struct WatchPulseView: View {
     @ObservedObject private var pulseStore = WatchPulseStore.shared
+    @ObservedObject private var theme = WatchThemeManager.shared
     @State private var activeBreathingProtocol: BreathingProtocol? = nil
 
     private var snap: WatchPulseSnapshot {
@@ -64,22 +65,28 @@ struct WatchPulseView: View {
         ScrollView {
             VStack(spacing: 8) {
                 // Header (TagDoS-style title + compact refresh indicator next to title)
-                HStack(spacing: 5) {
-                    Image(systemName: "heart.fill")
-                        .foregroundColor(Color(hex: "#FF2D55"))
-                        .font(.system(size: 14, weight: .bold))
-                    Text("Pulse Studio")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundColor(.white)
-                    if pulseStore.isSyncing {
-                        ProgressView()
-                            .tint(Color(hex: "#FF2D55"))
-                            .scaleEffect(0.55)
-                            .frame(width: 12, height: 12)
+                Group {
+                    if theme.isLCARS {
+                        WatchLcarsHeaderBar(title: "Pulse", code: snap.readinessScore.map { "\($0)" }, accent: theme.palette.secondary)
+                    } else {
+                        HStack(spacing: 5) {
+                            Image(systemName: "heart.fill")
+                                .foregroundColor(Color(hex: "#FF2D55"))
+                                .font(.system(size: 14, weight: .bold))
+                            Text("Pulse Studio")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundColor(.white)
+                            if pulseStore.isSyncing {
+                                ProgressView()
+                                    .tint(Color(hex: "#FF2D55"))
+                                    .scaleEffect(0.55)
+                                    .frame(width: 12, height: 12)
+                            }
+                            Spacer()
+                        }
+                        .padding(.horizontal, 4)
                     }
-                    Spacer()
                 }
-                .padding(.horizontal, 4)
                 .contentShape(Rectangle())
                 .onTapGesture {
                     WKInterfaceDevice.current().play(.click)
