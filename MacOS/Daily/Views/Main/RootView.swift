@@ -538,7 +538,8 @@ public struct RootView: View {
                     onNavigateToFinances: { switchTab(.finances) },
                     onNavigateToSettings: { switchTab(.settings) },
                     onNavigateToTagdos: { switchTab(.tagdos) },
-                    onNavigateToPrism: { switchTab(.prism) }
+                    onNavigateToPrism: { switchTab(.prism) },
+                    onNavigateToPositron: { switchTab(.positron) }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 
@@ -636,7 +637,8 @@ public struct RootView: View {
                         onNavigateToFinances: { switchTab(.finances) },
                         onNavigateToSettings: { switchTab(.settings) },
                         onNavigateToTagdos: { switchTab(.tagdos) },
-                        onNavigateToPrism: { switchTab(.prism) }
+                        onNavigateToPrism: { switchTab(.prism) },
+                    onNavigateToPositron: { switchTab(.positron) }
                     )
                 case .weather:
                     WeatherDetailView(

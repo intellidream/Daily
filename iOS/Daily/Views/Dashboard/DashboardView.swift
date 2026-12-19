@@ -22,6 +22,7 @@ public struct DashboardView: View {
     private let onNavigateToSettings: () -> Void
     private let onNavigateToTagdos: () -> Void
     private let onNavigateToPrism: () -> Void
+    private let onNavigateToPositron: () -> Void
     
     public init(
         forceSingleColumn: Bool = false,
@@ -33,7 +34,8 @@ public struct DashboardView: View {
         onNavigateToFinances: @escaping () -> Void = {},
         onNavigateToSettings: @escaping () -> Void = {},
         onNavigateToTagdos: @escaping () -> Void = {},
-        onNavigateToPrism: @escaping () -> Void = {}
+        onNavigateToPrism: @escaping () -> Void = {},
+        onNavigateToPositron: @escaping () -> Void = {}
     ) {
         self.forceSingleColumn = forceSingleColumn
         self.onNavigateToWeather = onNavigateToWeather
@@ -45,6 +47,7 @@ public struct DashboardView: View {
         self.onNavigateToSettings = onNavigateToSettings
         self.onNavigateToTagdos = onNavigateToTagdos
         self.onNavigateToPrism = onNavigateToPrism
+        self.onNavigateToPositron = onNavigateToPositron
     }
 
     private func triggerHaptic() {
@@ -67,7 +70,9 @@ public struct DashboardView: View {
                 )
                 
                 // Native Coalesced Row-Grid Architecture (100% 120 FPS ProMotion stability)
-                let visibleWidgets = settingsService.settings.dashboardWidgets.filter(\.isVisible)
+                let visibleWidgets = settingsService.settings.dashboardWidgets.filter {
+                    $0.isVisible && ($0.id != DashboardWidgetType.positron.rawValue || settingsService.settings.positronEnabled)
+                }
                 
                 if forceSingleColumn {
                     VStack(spacing: 14) {
@@ -82,42 +87,6 @@ public struct DashboardView: View {
                             dashboardRowView(row: row, allWidgets: visibleWidgets)
                         }
                     }
-                }
-
-                if settingsService.settings.positronEnabled {
-                    Button {
-                        NotificationCenter.default.post(name: .dailySelectTab, object: NavigationTab.positron)
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "cpu.fill")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundColor(Color(hex: "#38BDF8"))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Positron Studio")
-                                    .font(.system(size: 14, weight: .bold))
-                                    .foregroundColor(.white)
-                                Text("Voice coding, approvals & model quotas")
-                                    .font(.system(size: 11))
-                                    .foregroundColor(.white.opacity(0.65))
-                            }
-                            Spacer()
-                            if let pct = PositronStore.shared.quotas?.geminiFiveHourPct {
-                                Text("\(pct)%")
-                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                    .foregroundColor(ThemeColors.accentCyan)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .background(ThemeColors.accentCyan.opacity(0.15), in: Capsule())
-                            }
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(.white.opacity(0.4))
-                        }
-                        .padding(14)
-                        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
-                        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color(hex: "#38BDF8").opacity(0.28), lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
                 }
             }
             .padding(.top, 10) // Clean top alignment across master & foldable companion
@@ -165,6 +134,7 @@ public struct DashboardView: View {
             ConstellationSheetView { tab in
                 switch tab {
                 case .prism: onNavigateToPrism()
+                case .positron: onNavigateToPositron()
                 case .cosmos: onNavigateToCosmos()
                 case .tagdos: onNavigateToTagdos()
                 case .health: onNavigateToHealth()
@@ -276,6 +246,9 @@ public struct DashboardView: View {
                 .equatable()
         case DashboardWidgetType.prism.rawValue:
             PrismDashboardCard(size: config.size, onTap: onNavigateToPrism)
+                .equatable()
+        case DashboardWidgetType.positron.rawValue:
+            PositronDashboardCard(size: config.size, onTap: onNavigateToPositron)
                 .equatable()
         default:
             EmptyView()

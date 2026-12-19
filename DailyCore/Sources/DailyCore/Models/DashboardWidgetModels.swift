@@ -55,6 +55,7 @@ public enum DashboardWidgetType: String, Codable, CaseIterable, Sendable {
     case tagdosNotes = "tagdos_notes"
     case cosmos = "cosmos"
     case prism = "prism"
+    case positron = "positron"
     
     public var title: String {
         switch self {
@@ -67,6 +68,7 @@ public enum DashboardWidgetType: String, Codable, CaseIterable, Sendable {
         case .tagdosNotes: return "Tagdos & Notes"
         case .cosmos: return "Cosmos & Night Sky"
         case .prism:  return "Prism & Web Studio"
+        case .positron: return "Positron & Agentic Studio"
         }
     }
     
@@ -81,6 +83,7 @@ public enum DashboardWidgetType: String, Codable, CaseIterable, Sendable {
         case .tagdosNotes: return "checklist"
         case .cosmos: return "moon.stars.fill"
         case .prism:  return "safari.fill"
+        case .positron: return "cpu.fill"
         }
     }
 }
@@ -111,7 +114,8 @@ public struct DashboardWidgetConfig: Codable, Identifiable, Equatable, Sendable 
             DashboardWidgetConfig(id: DashboardWidgetType.habits.rawValue, size: .wide, isVisible: true),
             DashboardWidgetConfig(id: DashboardWidgetType.finances.rawValue, size: .wide, isVisible: true),
             DashboardWidgetConfig(id: DashboardWidgetType.tagdosNotes.rawValue, size: .wide, isVisible: true),
-            DashboardWidgetConfig(id: DashboardWidgetType.prism.rawValue, size: .wide, isVisible: true)
+            DashboardWidgetConfig(id: DashboardWidgetType.prism.rawValue, size: .wide, isVisible: true),
+            DashboardWidgetConfig(id: DashboardWidgetType.positron.rawValue, size: .wide, isVisible: true)
         ]
     }
 }

@@ -21,6 +21,7 @@ public struct DashboardView: View {
     private let onNavigateToSettings: () -> Void
     private let onNavigateToTagdos: () -> Void
     private let onNavigateToPrism: () -> Void
+    private let onNavigateToPositron: () -> Void
     
     public init(
         forceSingleColumn: Bool = false,
@@ -32,7 +33,8 @@ public struct DashboardView: View {
         onNavigateToFinances: @escaping () -> Void = {},
         onNavigateToSettings: @escaping () -> Void = {},
         onNavigateToTagdos: @escaping () -> Void = {},
-        onNavigateToPrism: @escaping () -> Void = {}
+        onNavigateToPrism: @escaping () -> Void = {},
+        onNavigateToPositron: @escaping () -> Void = {}
     ) {
         self.forceSingleColumn = forceSingleColumn
         self.onNavigateToWeather = onNavigateToWeather
@@ -44,6 +46,7 @@ public struct DashboardView: View {
         self.onNavigateToSettings = onNavigateToSettings
         self.onNavigateToTagdos = onNavigateToTagdos
         self.onNavigateToPrism = onNavigateToPrism
+        self.onNavigateToPositron = onNavigateToPositron
     }
 
     private func triggerHaptic() {
@@ -65,7 +68,9 @@ public struct DashboardView: View {
                 )
                 
                 // Native Coalesced Row-Grid Architecture (100% 120 FPS ProMotion stability)
-                let visibleWidgets = settingsService.settings.dashboardWidgets.filter(\.isVisible)
+                let visibleWidgets = settingsService.settings.dashboardWidgets.filter {
+                    $0.isVisible && ($0.id != DashboardWidgetType.positron.rawValue || settingsService.settings.positronEnabled)
+                }
                 
                 if forceSingleColumn {
                     VStack(spacing: 14) {
@@ -99,10 +104,18 @@ public struct DashboardView: View {
             _ = await (w, h, hab, f)
             TagdosStore.shared.syncWithWidgets()
             SmartBriefingService.shared.refreshLocalWidgetBriefingIfNeeded()
+            if settingsService.settings.positronEnabled {
+                await PositronStore.shared.refresh()
+            }
         }
         .task {
             Task { @MainActor in
                 await NewsService.shared.refreshIfStale()
+            }
+            if settingsService.settings.positronEnabled {
+                Task { @MainActor in
+                    await PositronStore.shared.refresh()
+                }
             }
             async let w: () = WeatherService.shared.currentWeather == nil ? WeatherService.shared.refreshWeather() : ()
             async let h: () = HealthDataService.shared.loadDataForSelectedDate()
@@ -227,6 +240,9 @@ public struct DashboardView: View {
                 .equatable()
         case DashboardWidgetType.prism.rawValue:
             PrismDashboardCard(size: config.size, onTap: onNavigateToPrism)
+                .equatable()
+        case DashboardWidgetType.positron.rawValue:
+            PositronDashboardCard(size: config.size, onTap: onNavigateToPositron)
                 .equatable()
         default:
             EmptyView()

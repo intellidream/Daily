@@ -105,6 +105,10 @@ public struct CustomizeDashboardSheet: View {
                     current.append(DashboardWidgetConfig(id: DashboardWidgetType.prism.rawValue, size: .wide, isVisible: true))
                     settingsService.update { $0.dashboardWidgets = current }
                 }
+                if !current.contains(where: { $0.id == DashboardWidgetType.positron.rawValue }) {
+                    current.append(DashboardWidgetConfig(id: DashboardWidgetType.positron.rawValue, size: .wide, isVisible: true))
+                    settingsService.update { $0.dashboardWidgets = current }
+                }
                 widgets = current
             }
         }
