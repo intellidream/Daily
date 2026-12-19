@@ -488,6 +488,19 @@ Pentru utilizatorii care rulează deja **Tailscale** sau **WireGuard** pe `HAWKE
 
 ---
 
+## 7.1 Distribuția în Producție (Zero-Manual-Start pentru Utilizatori Viitori)
+
+Deoarece `MacOS/Daily.app` rămâne 100% în `App Sandbox` pentru Mac App Store, **utilizatorii finali NU trebuie să pornească niciodată un daemon manual din Terminal**:
+
+| Platformă / Scenariu | Mecanism de Pornire & Pairing | Experiența Utilizatorului |
+| :--- | :--- | :--- |
+| **macOS (App Store / Producție)** | Companion separat semnat Developer ID + Apple Notarized (**`Positron Engine.app`**, descărcabil de pe `orbit.intellidream.com/positron` sau `brew install --cask orbit-positron`), folosind **`SMAppService.mainApp.register()`** (*Start at Login* nativ macOS) + iconiță Menu Bar. | Deschide o singură dată → alege repo-urile din Finder → click **„Pair with Orbit”** (`daily://positron/pair?url=...&token=...` + QR pentru telefon). Zero Terminal, zero YAML, zero pornire manuală la reboot. |
+| **Windows 11 (`WinUI 3` `runFullTrust`)** | `positron-daemon-win-arm64.exe` / `x64.exe` inclus direct în pachetul MSIX. | `Daily.WinUI` îl pornește, monitorizează și împerechează automat și silențios la activarea Positron. |
+| **Beta / Dev (`HAWKEYE` azi)** | Script 1-command [`PositronDaemon/scripts/install-macos-agent.sh`](file:///Users/mihai/Source/Daily/PositronDaemon/scripts/install-macos-agent.sh) (`launchd` `RunAtLoad = true`, `KeepAlive = true`). | Rulează permanent după login și face auto-pairing prin `daily://positron/pair` (`--pair`). |
+| **Utilizatori fără daemon local** | Modul **opt-in**; în Faza 3 pot utiliza direct **Cloud-Direct** (GitHub Copilot Cloud PR Agent / BYOK API). | Zero instalare locală necesară pentru cei care nu vor execuție pe mașina proprie. |
+
+---
+
 ## 8. Roadmap de Implementare în 5 Faze & Gate-uri de Verificare
 
 | Fază | Livrabile Concrete | Fișiere / Module Noi & Afectate | Gate-uri Obligatorii de Verificare |

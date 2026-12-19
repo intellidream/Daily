@@ -422,6 +422,21 @@ public struct RootView: View {
                     PrismStore.shared.consumePendingSharedItems()
                     selectedTab = .prism
                 } else if fullPath.contains("positron") {
+                    if let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                       let qItems = comps.queryItems {
+                        let qToken = qItems.first(where: { $0.name == "token" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                        let qURL = qItems.first(where: { $0.name == "url" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                        if !qToken.isEmpty {
+                            SettingsService.shared.update {
+                                $0.positronEnabled = true
+                                $0.positronDaemonURL = qURL.isEmpty ? "http://127.0.0.1:19850" : qURL
+                                $0.positronDaemonToken = qToken
+                            }
+                            Task { @MainActor in
+                                await PositronStore.shared.refresh(forceQuotaRefresh: true)
+                            }
+                        }
+                    }
                     selectedTab = .positron
                 } else if fullPath.contains("summary") || fullPath.contains("briefing") {
                     selectedTab = .dashboard
