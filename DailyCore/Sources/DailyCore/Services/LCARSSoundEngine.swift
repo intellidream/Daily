@@ -5,7 +5,8 @@ import AVFoundation
 
 /// Pure-Swift synthesized LCARS tactile chirp engine.
 /// Generates polite, click-free 16-bit PCM WAV cues in memory with zero external assets,
-/// zero copyright risk, and zero network calls. Respects iOS silent mode & mixes with music.
+/// zero copyright risk, and zero network calls. Uses `.playback` + `.mixWithOthers` on iOS
+/// so opt-in chirps play reliably even with Silent Mode enabled without interrupting music/podcasts.
 @MainActor
 public final class LCARSSoundEngine {
     public static let shared = LCARSSoundEngine()
@@ -22,8 +23,7 @@ public final class LCARSSoundEngine {
     private var wavCache: [SoundEffect: Data] = [:]
     
     #if canImport(AVFoundation)
-    private var playerPool: [AVAudioPlayer] = []
-    private var poolCursor: Int = 0
+    private var playersByEffect: [SoundEffect: AVAudioPlayer] = [:]
     private var didConfigureAudioSession: Bool = false
     #endif
     
@@ -35,40 +35,42 @@ public final class LCARSSoundEngine {
         switch effect {
         case .tap:
             segments = [
-                (1260, 1520, 42, 0.22)
+                (1318, 1568, 65, 0.55)
             ]
         case .confirm:
             segments = [
-                (880, 880, 34, 0.22),
-                (0, 0, 6, 0.0),
-                (1320, 1320, 36, 0.24)
+                (987, 987, 50, 0.58),
+                (0, 0, 12, 0.0),
+                (1480, 1480, 58, 0.58)
             ]
         case .back:
             segments = [
-                (1180, 800, 48, 0.20)
+                (1318, 880, 75, 0.52)
             ]
         case .engage:
             segments = [
-                (660, 660, 42, 0.20),
-                (0, 0, 7, 0.0),
-                (990, 990, 42, 0.22),
-                (0, 0, 7, 0.0),
-                (1320, 1320, 42, 0.24)
+                (784, 784, 55, 0.62),
+                (0, 0, 12, 0.0),
+                (1175, 1175, 55, 0.62),
+                (0, 0, 12, 0.0),
+                (1568, 1568, 76, 0.62)
             ]
         case .alert:
             segments = [
-                (920, 920, 42, 0.25),
-                (0, 0, 21, 0.0),
-                (920, 920, 42, 0.25)
+                (1046, 1046, 60, 0.62),
+                (0, 0, 25, 0.0),
+                (1046, 1046, 60, 0.62)
             ]
         }
         
-        var samples: [Int16] = []
+        let leadInSamples = Int(0.015 * sampleRate) // 15ms silence pad so cold DAC wake-up never clips attack
         let totalMs = segments.reduce(0.0) { $0 + $1.durationMs }
-        samples.reserveCapacity(Int((totalMs / 1000.0) * sampleRate) + 16)
+        var samples: [Int16] = []
+        samples.reserveCapacity(leadInSamples + Int((totalMs / 1000.0) * sampleRate) + 16)
+        samples.append(contentsOf: repeatElement(0, count: leadInSamples))
         
         var phase: Double = 0.0
-        let fadeSamples = Int(0.005 * sampleRate) // 5ms raised-cosine fade to prevent clicks/pops
+        let fadeSamples = Int(0.006 * sampleRate) // 6ms raised-cosine fade to prevent clicks/pops
         
         for seg in segments {
             let count = max(1, Int((seg.durationMs / 1000.0) * sampleRate))
@@ -92,8 +94,8 @@ public final class LCARSSoundEngine {
                     env = 0.5 * (1.0 - cos(.pi * x))
                 }
                 
-                // Subtle second harmonic for warm glass-computer timbre
-                let sampleVal = (sin(phase) * 0.88 + sin(phase * 2.0) * 0.12) * seg.amplitude * env
+                // Warm computer-console timbre with subtle 2nd harmonic
+                let sampleVal = (sin(phase) * 0.86 + sin(phase * 2.0) * 0.14) * seg.amplitude * env
                 let clamped = max(-1.0, min(1.0, sampleVal))
                 samples.append(Int16(clamped * Double(Int16.max)))
                 
@@ -147,6 +149,16 @@ public final class LCARSSoundEngine {
         return data
     }
     
+    /// Pre-warms cached WAV buffers & `AVAudioPlayer` instances for zero-latency first tap.
+    public func warmUpIfNeeded() {
+        #if canImport(AVFoundation)
+        configureAudioSessionIfNeeded()
+        for effect in SoundEffect.allCases {
+            _ = preparedPlayer(for: effect)
+        }
+        #endif
+    }
+    
     /// Plays an LCARS tactile chirp if enabled (and an LCARS skin is active), or unconditionally when `forcePreview` is `true`.
     public func play(_ effect: SoundEffect, forcePreview: Bool = false) {
         if !forcePreview {
@@ -156,6 +168,22 @@ public final class LCARSSoundEngine {
         
         #if canImport(AVFoundation)
         configureAudioSessionIfNeeded()
+        ensureAudioSessionActive()
+        
+        guard let player = preparedPlayer(for: effect) else { return }
+        player.stop()
+        player.currentTime = 0
+        player.volume = 0.85
+        player.prepareToPlay()
+        player.play()
+        #endif
+    }
+    
+    #if canImport(AVFoundation)
+    private func preparedPlayer(for effect: SoundEffect) -> AVAudioPlayer? {
+        if let existing = playersByEffect[effect] {
+            return existing
+        }
         
         let wavData: Data
         if let cached = wavCache[effect] {
@@ -168,36 +196,32 @@ public final class LCARSSoundEngine {
         
         do {
             let player = try AVAudioPlayer(data: wavData, fileTypeHint: AVFileType.wav.rawValue)
-            player.volume = 0.65
+            player.volume = 0.85
             player.prepareToPlay()
-            
-            if playerPool.count < 3 {
-                playerPool.append(player)
-            } else {
-                let slot = poolCursor % 3
-                playerPool[slot].stop()
-                playerPool[slot] = player
-                poolCursor = (poolCursor + 1) % 3
-            }
-            
-            player.play()
+            playersByEffect[effect] = player
+            return player
         } catch {
-            // Silently ignore audio hardware errors (e.g., headless test environments)
+            return nil
         }
-        #endif
     }
     
-    #if canImport(AVFoundation)
     private func configureAudioSessionIfNeeded() {
         guard !didConfigureAudioSession else { return }
         didConfigureAudioSession = true
         #if os(iOS)
         do {
-            try AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
-            try AVAudioSession.sharedInstance().setActive(true)
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try session.setActive(true)
         } catch {
-            // Never interrupt app UX if audio session activation fails
+            didConfigureAudioSession = false
         }
+        #endif
+    }
+    
+    private func ensureAudioSessionActive() {
+        #if os(iOS)
+        try? AVAudioSession.sharedInstance().setActive(true)
         #endif
     }
     #endif

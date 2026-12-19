@@ -82,7 +82,7 @@ public struct AppearanceSettingsSection: View {
                                 Text("LCARS SOUND EFFECTS (CHIRP)")
                                     .font(.lcars(size: 14, weight: .bold))
                                     .foregroundColor(lcarsPalette.textPrimary)
-                                Text("Subtle synthesized console chirps on taps & navigation (respects silent mode)")
+                                Text("Subtle synthesized console chirps on taps & navigation (opt-in, mixes with music & podcasts)")
                                     .font(.system(size: 11, weight: .regular))
                                     .foregroundColor(lcarsPalette.textMuted)
                             }

@@ -124,7 +124,7 @@ public struct LCARSSegmentedRule: View {
     }
     
     public var body: some View {
-        HStack(spacing: 3) {
+        HStack(alignment: .center, spacing: 3) {
             Rectangle()
                 .fill(palette.secondary)
                 .frame(maxWidth: .infinity)
@@ -136,11 +136,13 @@ public struct LCARSSegmentedRule: View {
             
             if let label, !label.isEmpty {
                 Text(label)
-                    .font(.lcarsNumeric(size: max(10, height + 2), weight: .bold))
+                    .font(.lcarsNumeric(size: max(10, height * 0.85), weight: .bold))
                     .foregroundColor(palette.primary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .fixedSize(horizontal: true, vertical: false)
                     .padding(.horizontal, 4)
+                    .frame(height: height, alignment: .center)
             }
             
             Rectangle()
@@ -159,6 +161,7 @@ public struct LCARSSegmentedRule: View {
                 .frame(width: 14, height: height)
             }
         }
+        .frame(height: height)
         .accessibilityHidden(label == nil)
     }
 }

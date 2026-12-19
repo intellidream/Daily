@@ -46,12 +46,12 @@ public struct HeaderGreetingView: View {
     @ViewBuilder
     private func lcarsHeaderBody(skin: AppUISkin, palette p: LCARSPalette) -> some View {
         let firstName = authService.currentUser?.firstName ?? "Friend"
-        VStack(spacing: 0) {
+        VStack(spacing: 3) {
             // Top Sweeping LCARS Elbow Bar + Stardate Telemetry
             HStack(alignment: .top, spacing: 3) {
                 LCARSElbowShape(corner: .topLeft, armWidth: 16, barHeight: 20, outerRadius: 18, innerRadius: 10)
                     .fill(p.primary)
-                    .frame(width: 44, height: 34)
+                    .frame(width: 44, height: 30)
                 
                 LCARSSegmentedRule(
                     palette: p,
@@ -61,8 +61,15 @@ public struct HeaderGreetingView: View {
                 )
             }
             
-            // Main LCARS Header Content Row
-            HStack(alignment: .center, spacing: 12) {
+            // Main LCARS Header Content Row with Seamless Left Vertical Rail
+            HStack(alignment: .center, spacing: 0) {
+                VStack(spacing: 3) {
+                    Rectangle().fill(p.tertiary)
+                    Rectangle().fill(p.quaternary).frame(height: 14)
+                }
+                .frame(width: 16)
+                
+                HStack(alignment: .center, spacing: 12) {
                 Button {
                     triggerHaptic()
                     onAvatarTapped()
@@ -196,24 +203,25 @@ public struct HeaderGreetingView: View {
                     }
                     .buttonStyle(.plain)
                 }
+                }
+                .padding(.leading, 10)
+                .padding(.trailing, 8)
+                .padding(.vertical, 6)
             }
-            .padding(.leading, 22)
-            .padding(.trailing, 8)
-            .padding(.top, 2)
-            .padding(.bottom, 10)
+            .fixedSize(horizontal: false, vertical: true)
             
-            // Bottom LCARS hairline rule
-            HStack(spacing: 3) {
-                UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 8, bottomTrailingRadius: 0, topTrailingRadius: 0, style: .continuous)
+            // Bottom LCARS corner elbow & flush hairline rule
+            HStack(alignment: .bottom, spacing: 3) {
+                LCARSElbowShape(corner: .bottomLeft, armWidth: 16, barHeight: 4, outerRadius: 10, innerRadius: 5)
                     .fill(p.primary)
-                    .frame(width: 16, height: 6)
+                    .frame(width: 30, height: 10)
                 Rectangle()
                     .fill(p.quaternary.opacity(0.65))
                     .frame(maxWidth: .infinity)
-                    .frame(height: 3)
+                    .frame(height: 4)
                 Rectangle()
                     .fill(p.secondary)
-                    .frame(width: 32, height: 3)
+                    .frame(width: 32, height: 4)
             }
         }
         .background(Color.black)
