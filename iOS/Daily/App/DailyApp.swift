@@ -18,7 +18,14 @@ private final class DailyAppDelegate: NSObject, UIApplicationDelegate {
             actions: [camAccept, camDecline],
             intentIdentifiers: []
         )
-        UNUserNotificationCenter.current().setNotificationCategories([camCategory])
+        let posAllow = UNNotificationAction(identifier: "POSITRON_ALLOW", title: "Approve", options: [])
+        let posDeny = UNNotificationAction(identifier: "POSITRON_DENY", title: "Deny", options: [.destructive])
+        let posCategory = UNNotificationCategory(
+            identifier: "POSITRON_APPROVAL",
+            actions: [posAllow, posDeny],
+            intentIdentifiers: []
+        )
+        UNUserNotificationCenter.current().setNotificationCategories([camCategory, posCategory])
         Task {
             _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
             await MainActor.run {
@@ -204,6 +211,26 @@ private final class DailyNotificationDelegate: NSObject, UNUserNotificationCente
                     )
                 }
             }
+            completionHandler()
+            return
+        }
+        if let action = userInfo["orbit_action"] as? String, action == "positron_approval_needed" {
+            let missionId = (userInfo["mission_id"] as? String) ?? ""
+            let requestId = (userInfo["request_id"] as? String) ?? ""
+            let actionId = response.actionIdentifier
+            if !missionId.isEmpty && (actionId == "POSITRON_ALLOW" || actionId == "POSITRON_DENY") {
+                let decision = actionId == "POSITRON_ALLOW" ? "allow" : "deny"
+                Task { @MainActor in
+                    await PositronStore.shared.submitCloudApproval(missionId: missionId, requestId: requestId, decision: decision)
+                }
+            } else {
+                NotificationCenter.default.post(name: .dailySelectTab, object: NavigationTab.positron)
+            }
+            completionHandler()
+            return
+        }
+        if let action = userInfo["orbit_action"] as? String, action == "positron_mission_done" {
+            NotificationCenter.default.post(name: .dailySelectTab, object: NavigationTab.positron)
             completionHandler()
             return
         }

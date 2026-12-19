@@ -43,6 +43,25 @@ public struct FeaturesSettingsSection: View {
                 mediumSection
                 Divider().background(Color.white.opacity(0.15))
                 substackSection
+                Divider().background(Color.white.opacity(0.15))
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Image(systemName: "cpu.fill")
+                            .foregroundColor(Color(hex: "#38BDF8"))
+                        Text("Positron Agentic Studio")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(.white)
+                        Spacer()
+                        Toggle("", isOn: Binding(
+                            get: { settingsService.settings.positronEnabled },
+                            set: { val in settingsService.update { $0.positronEnabled = val } }
+                        ))
+                        .labelsHidden()
+                    }
+                    Text("Remote voice coding & model quota cockpit connected via Lean Supabase Control Plane or LAN.")
+                        .font(.system(size: 11))
+                        .foregroundColor(ThemeColors.fgMutedDark)
+                }
             }
         }
         .task {

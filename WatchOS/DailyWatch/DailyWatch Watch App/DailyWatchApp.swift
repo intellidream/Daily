@@ -5,6 +5,10 @@ import UserNotifications
 class ExtensionDelegate: NSObject, WKApplicationDelegate, UNUserNotificationCenterDelegate {
     func applicationDidFinishLaunching() {
         UNUserNotificationCenter.current().delegate = self
+        let approveAction = UNNotificationAction(identifier: "POSITRON_ALLOW", title: "Approve", options: [])
+        let denyAction = UNNotificationAction(identifier: "POSITRON_DENY", title: "Deny", options: [.destructive])
+        let posCategory = UNNotificationCategory(identifier: "POSITRON_APPROVAL", actions: [approveAction, denyAction], intentIdentifiers: [])
+        UNUserNotificationCenter.current().setNotificationCategories([posCategory])
         Task {
             _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
             await MainActor.run {
@@ -113,6 +117,21 @@ class ExtensionDelegate: NSObject, WKApplicationDelegate, UNUserNotificationCent
             } else if action == "screen_director", let mod = userInfo["module"] as? String {
                 await MainActor.run {
                     WatchConstellationStore.shared.applyRemoteScreenDirector(module: mod, sourceDeviceName: sourceName, cmdId: cmdId)
+                }
+            } else if action == "positron_approval_needed" {
+                let missionId = (userInfo["mission_id"] as? String) ?? ""
+                let requestId = (userInfo["request_id"] as? String) ?? ""
+                if !missionId.isEmpty && (response.actionIdentifier == "POSITRON_ALLOW" || response.actionIdentifier == "POSITRON_DENY") {
+                    let decision = response.actionIdentifier == "POSITRON_ALLOW" ? "allow" : "deny"
+                    await WatchPositronStore.shared.submitApproval(missionId: missionId, requestId: requestId, decision: decision)
+                } else {
+                    await MainActor.run {
+                        WatchConstellationStore.shared.pendingNavigateTab = 7
+                    }
+                }
+            } else if action == "positron_mission_done" {
+                await MainActor.run {
+                    WatchConstellationStore.shared.pendingNavigateTab = 7
                 }
             }
         }

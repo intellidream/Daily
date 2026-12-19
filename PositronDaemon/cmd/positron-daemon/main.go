@@ -16,6 +16,7 @@ import (
 	"github.com/intellidream/daily/positron-daemon/internal/adapters"
 	"github.com/intellidream/daily/positron-daemon/internal/adapters/antigravity"
 	"github.com/intellidream/daily/positron-daemon/internal/api"
+	"github.com/intellidream/daily/positron-daemon/internal/cloud"
 	"github.com/intellidream/daily/positron-daemon/internal/config"
 	"github.com/intellidream/daily/positron-daemon/internal/mission"
 	"github.com/intellidream/daily/positron-daemon/internal/protocol"
@@ -89,7 +90,9 @@ func main() {
 		log.Fatalf("init mission manager: %v", err)
 	}
 	quotas := quota.NewAggregator(adapterList, time.Duration(cfg.QuotaTTLSeconds)*time.Second)
-	apiSrv := api.NewServer(cfg, adapterList, quotas, wt, missions)
+	cloudBridge := cloud.NewBridge(cfg, adapterList, quotas, wt, missions)
+	missions.SetOnStateChange(cloudBridge.OnMissionStateChange)
+	apiSrv := api.NewServer(cfg, adapterList, quotas, wt, missions, cloudBridge)
 
 	httpSrv := &http.Server{
 		Addr:              cfg.ListenAddr,
@@ -123,6 +126,7 @@ func main() {
 		log.Printf("Received %s, shutting down gracefully...", sig)
 		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
+		cloudBridge.Stop()
 		missions.Shutdown(shutCtx)
 		_ = httpSrv.Shutdown(shutCtx)
 	}()

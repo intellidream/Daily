@@ -127,7 +127,7 @@ public struct MacOSSidebarView: View {
     private var navigationListView: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: 4) {
-                ForEach(NavigationTab.allNavTabs) { tab in
+                ForEach(NavigationTab.allNavTabs.filter { $0 != .positron || settingsService.settings.positronEnabled }) { tab in
                     sidebarItem(for: tab)
                 }
             }

@@ -58,7 +58,7 @@ func TestServerAuthAndEndpoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	qa := quota.NewAggregator(adList, time.Minute)
-	srv := NewServer(cfg, adList, qa, wt, ms)
+	srv := NewServer(cfg, adList, qa, wt, ms, nil)
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()
 

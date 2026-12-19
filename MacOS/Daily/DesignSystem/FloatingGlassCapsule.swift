@@ -12,6 +12,7 @@ public enum NavigationTab: String, CaseIterable, Identifiable, Sendable {
     case cosmos = "Cosmos"
     case news = "News"
     case prism = "Prism"
+    case positron = "Positron"
     case settings = "Settings"
     
     public var id: String { rawValue }
@@ -27,6 +28,7 @@ public enum NavigationTab: String, CaseIterable, Identifiable, Sendable {
         case .cosmos: return "moon.stars.fill"
         case .news: return "newspaper.fill"
         case .prism: return "safari.fill"
+        case .positron: return "cpu.fill"
         case .settings: return "gearshape.fill"
         }
     }
@@ -42,12 +44,13 @@ public enum NavigationTab: String, CaseIterable, Identifiable, Sendable {
         case .news: return "7"
         case .cosmos: return "8"
         case .prism: return "9"
+        case .positron: return "⇧P"
         case .settings: return ","
         }
     }
     
     public static let primaryTabs: [NavigationTab] = [.dashboard, .finances, .tagdos, .health, .habits]
-    public static let allNavTabs: [NavigationTab] = [.dashboard, .finances, .tagdos, .health, .habits, .weather, .cosmos, .news, .prism, .settings]
+    public static let allNavTabs: [NavigationTab] = [.dashboard, .finances, .tagdos, .health, .habits, .weather, .cosmos, .news, .prism, .positron, .settings]
 }
 
 /// Floating Liquid Glass navigation capsule anchored at the bottom of the viewport on macOS.

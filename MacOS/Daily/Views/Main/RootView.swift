@@ -29,6 +29,8 @@ public struct RootView: View {
             self._selectedTab = State(initialValue: .cosmos)
         } else if args.contains("-startTabPrism") {
             self._selectedTab = State(initialValue: .prism)
+        } else if args.contains("-startTabPositron") {
+            self._selectedTab = State(initialValue: .positron)
         } else if args.contains("-startTabNews") {
             self._selectedTab = State(initialValue: .news)
         } else if args.contains("-startTabSettings") {
@@ -80,7 +82,7 @@ public struct RootView: View {
                         
                         // Main Workspace Area (Full-surface Observatory when Cosmos is active or Prism Full Research Split is toggled, otherwise Dual-Pane or Single-Column)
                         ZStack(alignment: .top) {
-                            if isDualPaneEnabled && selectedTab != .cosmos && !(selectedTab == .prism && isPrismFullResearchMode) {
+                            if isDualPaneEnabled && selectedTab != .cosmos && selectedTab != .positron && !(selectedTab == .prism && isPrismFullResearchMode) {
                                 dualPaneWorkspaceView
                             } else {
                                 singleColumnView
@@ -180,6 +182,11 @@ public struct RootView: View {
                 Button("") { switchTab(.news) }.keyboardShortcut("7", modifiers: .command)
                 Button("") { switchTab(.cosmos) }.keyboardShortcut("8", modifiers: .command)
                 Button("") { switchTab(.prism) }.keyboardShortcut("9", modifiers: .command)
+                Button("") {
+                    if SettingsService.shared.settings.positronEnabled {
+                        switchTab(.positron)
+                    }
+                }.keyboardShortcut("p", modifiers: [.command, .shift])
                 Button("") { MacOSWindowManager.shared.activateGlanceWindow() }.keyboardShortcut("0", modifiers: .command)
                 Button("") { switchTab(.settings) }.keyboardShortcut(",", modifiers: .command)
                 Button("") {
@@ -255,6 +262,8 @@ public struct RootView: View {
                         PrismStore.shared.requestOpenInPrism(url: targetUrl)
                     }
                     selectedTab = .prism
+                } else if fullPath.contains("positron") {
+                    selectedTab = .positron
                 } else if fullPath.contains("summary") || fullPath.contains("briefing") {
                     selectedTab = .dashboard
                     Task { @MainActor in
@@ -268,6 +277,7 @@ public struct RootView: View {
                     case "cosmos": selectedTab = .cosmos
                     case "news": selectedTab = .news
                     case "prism": selectedTab = .prism
+                    case "positron": selectedTab = .positron
                     case "health": selectedTab = .health
                     case "habits": selectedTab = .habits
                     case "finances": selectedTab = .finances
@@ -334,6 +344,7 @@ public struct RootView: View {
                 case "cosmos": .cosmos
                 case "news": .news
                 case "prism": .prism
+                case "positron": .positron
                 case "settings": .settings
                 default: nil
                 }
@@ -426,6 +437,7 @@ public struct RootView: View {
         case .cosmos: return .cosmos
         case .news: return .news
         case .prism: return .prism
+        case .positron: return .other
         case .settings: return .settings
         }
     }
@@ -573,6 +585,8 @@ public struct RootView: View {
                         },
                         onNavigateBack: navigateToDashboard
                     )
+                case .positron:
+                    PositronMainView(onNavigateBack: navigateToDashboard)
                 case .health:
                     HealthMainView(onNavigateBack: navigateToDashboard)
                 case .habits:
@@ -634,6 +648,8 @@ public struct RootView: View {
                         },
                         onNavigateBack: navigateToDashboard
                     )
+                case .positron:
+                    PositronMainView(onNavigateBack: navigateToDashboard)
                 case .health:
                     HealthMainView(onNavigateBack: navigateToDashboard)
                 case .habits:
@@ -650,7 +666,7 @@ public struct RootView: View {
             
             // Floating Liquid Glass Navigation Capsule (Shown when sidebar is collapsed or preferred)
             if !isSidebarVisible {
-                if (selectedTab == .news && isReadingArticleInNews) || selectedTab == .cosmos || selectedTab == .prism {
+                if (selectedTab == .news && isReadingArticleInNews) || selectedTab == .cosmos || selectedTab == .prism || selectedTab == .positron {
                     if isNavCapsuleExpandedWhileReading {
                         HStack(spacing: 8) {
                             FloatingGlassCapsule(selectedTab: $selectedTab)

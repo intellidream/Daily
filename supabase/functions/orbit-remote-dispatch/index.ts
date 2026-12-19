@@ -172,14 +172,29 @@ async function sendApnsPush(
   const url = `https://${host}/3/device/${token}`;
 
   const isFind = action === 'find_ping';
-  const isUrgent = isFind || action === 'haptic_nudge' || action === 'screen_director' || action === 'wake_drop' || action === 'camera_share';
-  const expiration = Math.floor(Date.now() / 1000) + (isFind ? 30 : action === 'camera_share' ? 60 : 300);
+  const isPositronApproval = action === 'positron_approval_needed';
+  const isPositronDone = action === 'positron_mission_done';
+  const isPositronWake = action === 'positron_wake_node';
+  const isUrgent =
+    isFind ||
+    isPositronApproval ||
+    isPositronWake ||
+    action === 'haptic_nudge' ||
+    action === 'screen_director' ||
+    action === 'wake_drop' ||
+    action === 'camera_share';
+  const expiration = Math.floor(Date.now() / 1000) + (isFind ? 30 : action === 'camera_share' ? 60 : isPositronApproval ? 900 : 300);
 
   const apsPayload: Record<string, unknown> = {
     alert: { title, body },
-    'interruption-level': isFind || action === 'camera_share' ? 'time-sensitive' : 'active'
+    'interruption-level': isFind || action === 'camera_share' || isPositronApproval ? 'time-sensitive' : 'active'
   };
-  if (isFind || action === 'wake_drop' || action === 'camera_share' || (action === 'haptic_nudge' && device.platform === 'watchos')) {
+  if (isPositronApproval) {
+    apsPayload['category'] = 'POSITRON_APPROVAL';
+  } else if (isPositronDone) {
+    apsPayload['category'] = 'POSITRON_DONE';
+  }
+  if (isFind || isPositronApproval || isPositronDone || action === 'wake_drop' || action === 'camera_share' || (action === 'haptic_nudge' && device.platform === 'watchos')) {
     apsPayload['sound'] = 'default';
   }
   if (isFind) {
@@ -232,7 +247,14 @@ async function sendFcmPush(
   const token = device.push_token?.trim();
   if (!token) return { ok: false, status: 0, shouldPrune: false, error: 'missing_token' };
 
-  const isUrgent = action === 'find_ping' || action === 'haptic_nudge' || action === 'screen_director' || action === 'wake_drop' || action === 'camera_share';
+  const isUrgent =
+    action === 'find_ping' ||
+    action === 'positron_approval_needed' ||
+    action === 'positron_wake_node' ||
+    action === 'haptic_nudge' ||
+    action === 'screen_director' ||
+    action === 'wake_drop' ||
+    action === 'camera_share';
   const dataPayload: Record<string, string> = {
     orbit_action: action,
     source_device_key: sourceDeviceKey,
@@ -318,7 +340,19 @@ Deno.serve(async (req: Request) => {
 
     const body: DispatchRequest = await req.json().catch(() => ({}));
     const action = (body.action || '').trim();
-    if (!['find_ping', 'battery_guardian', 'wake_drop', 'haptic_nudge', 'screen_director', 'camera_share'].includes(action)) {
+    if (
+      ![
+        'find_ping',
+        'battery_guardian',
+        'wake_drop',
+        'haptic_nudge',
+        'screen_director',
+        'camera_share',
+        'positron_approval_needed',
+        'positron_mission_done',
+        'positron_wake_node'
+      ].includes(action)
+    ) {
       return new Response(JSON.stringify({ error: `Unsupported action: ${action}` }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' }

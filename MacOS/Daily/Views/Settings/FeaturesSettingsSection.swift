@@ -43,6 +43,8 @@ public struct FeaturesSettingsSection: View {
                 mediumSection
                 Divider().background(Color.white.opacity(0.15))
                 substackSection
+                Divider().background(Color.white.opacity(0.15))
+                positronSection
             }
         }
         .task {
@@ -118,6 +120,11 @@ public struct FeaturesSettingsSection: View {
     }
     
     // MARK: - Subviews
+    
+    @ViewBuilder
+    private var positronSection: some View {
+        PositronSettingsCard()
+    }
     
     @ViewBuilder
     private var weatherSection: some View {

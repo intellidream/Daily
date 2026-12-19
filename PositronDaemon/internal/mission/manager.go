@@ -35,16 +35,37 @@ type activeRun struct {
 	mu         sync.Mutex
 }
 
+// StateChangeFunc is invoked whenever a mission transitions to a notable state
+// (running, awaiting_approval, completed, failed, cancelled).
+type StateChangeFunc func(ms *protocol.Mission)
+
 // Manager orchestrates coding missions, git worktrees, event streaming, and persistence.
 type Manager struct {
 	cfg      *config.Config
 	wt       *worktree.Manager
 	adapters map[string]adapters.ProviderAdapter
 
-	mu     sync.RWMutex
-	store  map[string]*protocol.Mission
-	active map[string]*activeRun
-	dbPath string
+	mu            sync.RWMutex
+	store         map[string]*protocol.Mission
+	active        map[string]*activeRun
+	dbPath        string
+	onStateChange StateChangeFunc
+}
+
+// SetOnStateChange registers a callback invoked on mission lifecycle transitions.
+func (m *Manager) SetOnStateChange(fn StateChangeFunc) {
+	m.mu.Lock()
+	m.onStateChange = fn
+	m.mu.Unlock()
+}
+
+func (m *Manager) notifyStateChange(snap *protocol.Mission) {
+	m.mu.RLock()
+	fn := m.onStateChange
+	m.mu.RUnlock()
+	if fn != nil && snap != nil {
+		go fn(snap)
+	}
 }
 
 // NewManager creates a mission manager and restores persisted mission metadata.
@@ -84,6 +105,11 @@ func (m *Manager) ActiveCount() int {
 // Create validates the allowlisted project, creates an isolated worktree if enabled,
 // starts the provider session, and dispatches the initial prompt asynchronously.
 func (m *Manager) Create(ctx context.Context, req protocol.CreateMissionRequest) (*protocol.Mission, error) {
+	return m.CreateWithID(ctx, "", req)
+}
+
+// CreateWithID behaves like Create, using explicitID when provided (for 1:1 cloud UUID sync).
+func (m *Manager) CreateWithID(ctx context.Context, explicitID string, req protocol.CreateMissionRequest) (*protocol.Mission, error) {
 	if strings.TrimSpace(req.Prompt) == "" {
 		return nil, errors.New("prompt is required")
 	}
@@ -115,7 +141,17 @@ func (m *Manager) Create(ctx context.Context, req protocol.CreateMissionRequest)
 		useWT = *req.UseWorktree
 	}
 
-	id := newMissionID()
+	id := strings.TrimSpace(explicitID)
+	if id == "" {
+		id = newMissionID()
+	}
+	m.mu.RLock()
+	if existing, exists := m.store[id]; exists {
+		cp := m.cloneMission(existing)
+		m.mu.RUnlock()
+		return cp, nil
+	}
+	m.mu.RUnlock()
 	now := time.Now().UTC()
 	title := strings.TrimSpace(req.Title)
 	if title == "" {
@@ -548,6 +584,8 @@ func (m *Manager) applyEventToMission(id string, ev protocol.StreamEvent) {
 			ms.Status = protocol.StatusAwaitingApproval
 			ms.UpdatedAt = time.Now().UTC()
 			m.saveLocked()
+			snap := m.cloneMission(ms)
+			go func() { m.notifyStateChange(snap) }()
 		}
 	case protocol.EventUsageUpdate:
 		if u, ok := ev.Data.(protocol.UsageMetrics); ok {
@@ -648,6 +686,8 @@ func (m *Manager) finalizeTurn(id string, turnErr error) {
 	}
 	ms.UpdatedAt = now
 	m.saveLocked()
+	snap := m.cloneMission(ms)
+	go func() { m.notifyStateChange(snap) }()
 }
 
 func (m *Manager) cloneMission(src *protocol.Mission) *protocol.Mission {

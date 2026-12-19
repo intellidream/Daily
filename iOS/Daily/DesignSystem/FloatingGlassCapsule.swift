@@ -14,6 +14,7 @@ public enum NavigationTab: String, CaseIterable, Identifiable, Sendable {
     case cosmos = "Cosmos"
     case news = "News"
     case prism = "Prism"
+    case positron = "Positron"
     case settings = "Settings"
     
     public var id: String { rawValue }
@@ -29,6 +30,7 @@ public enum NavigationTab: String, CaseIterable, Identifiable, Sendable {
         case .cosmos: return "moon.stars.fill"
         case .news: return "newspaper.fill"
         case .prism: return "safari.fill"
+        case .positron: return "cpu.fill"
         case .settings: return "gearshape.fill"
         }
     }

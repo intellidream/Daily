@@ -10,6 +10,7 @@ struct WatchDashboardView: View {
     @ObservedObject private var pulseStore = WatchPulseStore.shared
     @ObservedObject private var ledgerStore = WatchSmartLedgerStore.shared
     @ObservedObject private var constellationStore = WatchConstellationStore.shared
+    @ObservedObject private var positronStore = WatchPositronStore.shared
 
     // MARK: - Derived Snapshot Computations (Zero Network, Pure Local Cache)
 
@@ -589,6 +590,46 @@ struct WatchDashboardView: View {
                     .overlay(
                         RoundedRectangle(cornerRadius: 14)
                             .stroke(Color(hex: "#10B981").opacity(0.18), lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
+
+                // 7. Positron Coding Shortcut Card (Zero Egress Local Cache)
+                Button {
+                    WKInterfaceDevice.current().play(.click)
+                    onNavigate(7)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "cpu.fill")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(Color(hex: "#38BDF8"))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("POSITRON")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .foregroundColor(Color(hex: "#38BDF8"))
+                                .tracking(0.5)
+                            Text(positronStore.activeMissionCount > 0 ? "\(positronStore.activeMissionCount) active mission(s)" : "Voice prompt · Code")
+                                .font(.system(size: 9.5, weight: .medium))
+                                .foregroundColor(.white.opacity(0.75))
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        if let g5 = positronStore.primaryNode?.geminiFiveHourPct {
+                            Text("\(g5)%")
+                                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                .foregroundColor(.cyan)
+                        }
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.35))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 8)
+                    .background(Color(hex: "#0D1A2B").opacity(0.95), in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14)
+                            .stroke(Color(hex: "#38BDF8").opacity(0.24), lineWidth: 1)
                     )
                 }
                 .buttonStyle(.plain)

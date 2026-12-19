@@ -25,6 +25,8 @@ public struct RootView: View {
             self._selectedTab = State(initialValue: .cosmos)
         } else if args.contains("-startTabPrism") {
             self._selectedTab = State(initialValue: .prism)
+        } else if args.contains("-startTabPositron") {
+            self._selectedTab = State(initialValue: .positron)
         } else if args.contains("-startTabNews") {
             self._selectedTab = State(initialValue: .news)
         } else if args.contains("-startTabSettings") {
@@ -321,6 +323,7 @@ public struct RootView: View {
                         case "cosmos": .cosmos
                         case "news": .news
                         case "prism": .prism
+                        case "positron": .positron
                         case "settings": .settings
                         default: nil
                         }
@@ -418,6 +421,8 @@ public struct RootView: View {
                     }
                     PrismStore.shared.consumePendingSharedItems()
                     selectedTab = .prism
+                } else if fullPath.contains("positron") {
+                    selectedTab = .positron
                 } else if fullPath.contains("summary") || fullPath.contains("briefing") {
                     selectedTab = .dashboard
                     Task { @MainActor in
@@ -431,6 +436,7 @@ public struct RootView: View {
                     case "cosmos": selectedTab = .cosmos
                     case "news": selectedTab = .news
                     case "prism": selectedTab = .prism
+                    case "positron": selectedTab = .positron
                     case "health": selectedTab = .health
                     case "habits": selectedTab = .habits
                     case "finances": selectedTab = .finances
@@ -520,6 +526,8 @@ public struct RootView: View {
                     NewsFeedView(onNavigateBack: navigateToDashboard)
                 case .prism:
                     PrismMainView(onNavigateBack: navigateToDashboard)
+                case .positron:
+                    PositronMainView(onNavigateBack: navigateToDashboard)
                 case .health:
                     HealthMainView(onNavigateBack: navigateToDashboard)
                 case .habits:
@@ -779,6 +787,8 @@ public struct RootView: View {
                             },
                             onNavigateBack: navigateToDashboard
                         )
+                    case .positron:
+                        PositronMainView(onNavigateBack: navigateToDashboard)
                     case .health:
                         HealthMainView(onNavigateBack: navigateToDashboard)
                     case .habits:
@@ -862,6 +872,7 @@ public struct RootView: View {
         case .cosmos: return .cosmos
         case .news: return .news
         case .prism: return .prism
+        case .positron: return .other
         case .settings: return .settings
         }
     }

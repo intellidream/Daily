@@ -12,6 +12,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/intellidream/daily/positron-daemon/internal/adapters"
+	"github.com/intellidream/daily/positron-daemon/internal/cloud"
 	"github.com/intellidream/daily/positron-daemon/internal/config"
 	"github.com/intellidream/daily/positron-daemon/internal/mission"
 	"github.com/intellidream/daily/positron-daemon/internal/protocol"
@@ -27,6 +28,7 @@ type Server struct {
 	quotas    *quota.Aggregator
 	wt        *worktree.Manager
 	missions  *mission.Manager
+	cloud     *cloud.Bridge
 	mux       *http.ServeMux
 	upgrader  websocket.Upgrader
 }
@@ -38,6 +40,7 @@ func NewServer(
 	quotas *quota.Aggregator,
 	wt *worktree.Manager,
 	missions *mission.Manager,
+	cloudBridge *cloud.Bridge,
 ) *Server {
 	s := &Server{
 		cfg:       cfg,
@@ -46,6 +49,7 @@ func NewServer(
 		quotas:    quotas,
 		wt:        wt,
 		missions:  missions,
+		cloud:     cloudBridge,
 		mux:       http.NewServeMux(),
 		upgrader: websocket.Upgrader{
 			CheckOrigin: func(r *http.Request) bool {
@@ -80,6 +84,37 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /v1/missions/{id}/worktree/merge", s.requireAuth(s.handleWorktreeMerge))
 	s.mux.HandleFunc("POST /v1/missions/{id}/worktree/discard", s.requireAuth(s.handleWorktreeDiscard))
 	s.mux.HandleFunc("GET /v1/missions/{id}/stream", s.requireAuth(s.handleStream))
+	s.mux.HandleFunc("POST /v1/cloud/session", s.requireAuth(s.handleCloudSession))
+	s.mux.HandleFunc("POST /v1/cloud/sync", s.requireAuth(s.handleCloudSync))
+}
+
+func (s *Server) handleCloudSession(w http.ResponseWriter, r *http.Request) {
+	if s.cloud == nil {
+		writeError(w, http.StatusNotImplemented, "cloud_disabled", "cloud bridge is not configured")
+		return
+	}
+	var creds cloud.SessionCredentials
+	if err := decodeJSON(r, &creds); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+	if err := s.cloud.SetSession(r.Context(), creds); err != nil {
+		writeError(w, http.StatusBadRequest, "cloud_session_invalid", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "node_key": s.cfg.NodeKey})
+}
+
+func (s *Server) handleCloudSync(w http.ResponseWriter, r *http.Request) {
+	if s.cloud == nil {
+		writeError(w, http.StatusNotImplemented, "cloud_disabled", "cloud bridge is not configured")
+		return
+	}
+	if err := s.cloud.SyncOnce(r.Context()); err != nil {
+		writeError(w, http.StatusBadGateway, "cloud_sync_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {

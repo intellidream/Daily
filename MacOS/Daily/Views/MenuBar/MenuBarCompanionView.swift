@@ -764,6 +764,9 @@ public struct MenuBarCompanionView: View {
             quickNavButton(title: "News", icon: "newspaper.fill", color: ThemeColors.accentBlue, tab: .news)
             quickNavButton(title: "Cosmos", icon: "moon.stars.fill", color: Color(hex: "#B388FF"), tab: .cosmos)
             quickNavButton(title: "Prism", icon: "safari.fill", color: ThemeColors.accentCyan, tab: .prism)
+            if SettingsService.shared.settings.positronEnabled {
+                quickNavButton(title: "Positron", icon: "cpu.fill", color: Color(hex: "#38BDF8"), tab: .positron)
+            }
         }
         .padding(.top, 4)
     }

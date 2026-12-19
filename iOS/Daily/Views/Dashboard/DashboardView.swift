@@ -83,6 +83,42 @@ public struct DashboardView: View {
                         }
                     }
                 }
+
+                if settingsService.settings.positronEnabled {
+                    Button {
+                        NotificationCenter.default.post(name: .dailySelectTab, object: NavigationTab.positron)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "cpu.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(Color(hex: "#38BDF8"))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Positron Studio")
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundColor(.white)
+                                Text("Voice coding, approvals & model quotas")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(.white.opacity(0.65))
+                            }
+                            Spacer()
+                            if let pct = PositronStore.shared.quotas?.geminiFiveHourPct {
+                                Text("\(pct)%")
+                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                    .foregroundColor(ThemeColors.accentCyan)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(ThemeColors.accentCyan.opacity(0.15), in: Capsule())
+                            }
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.white.opacity(0.4))
+                        }
+                        .padding(14)
+                        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+                        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color(hex: "#38BDF8").opacity(0.28), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
             }
             .padding(.top, 10) // Clean top alignment across master & foldable companion
             .padding(.horizontal, 20)

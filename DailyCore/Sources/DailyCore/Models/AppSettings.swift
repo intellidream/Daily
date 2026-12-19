@@ -67,6 +67,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var loreenVeilApplyToNotes: Bool = true
     public var loreenVeilApplyToWidgets: Bool = false
     public var loreenVeilRequireBiometricsForPeek: Bool = false
+
+    // MARK: - Positron (Integrated Agentic Coding Studio)
+    public var positronEnabled: Bool = true
+    public var positronDaemonURL: String = "http://127.0.0.1:19850"
+    public var positronDaemonToken: String = ""
+    public var positronDefaultProvider: String = "antigravity"
+    public var positronDefaultModel: String = "gemini-4-neon-high"
+    public var positronDefaultMode: String = "safe-worktree"
     
     // MARK: - Dashboard Layout
     public var dashboardWidgets: [DashboardWidgetConfig] = DashboardWidgetConfig.defaultLayout
@@ -97,6 +105,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         case cosmosNotifyIssPasses, cosmosNotifyAurora, cosmosNotifyPristineSky, macMenuBarShowNightSky
         case prismSearchEngine, prismShieldEnabled, prismShieldAllowlist, prismClipboardDetectEnabled, prismTabSleepMinutes, prismVerticalTabsEnabled, prismVerticalTabsPinned, prismOpenNewTabsInBackground
         case loreenVeilUnlocked, loreenVeilEnabled, loreenVeilApplyToTagdos, loreenVeilApplyToNotes, loreenVeilApplyToWidgets, loreenVeilRequireBiometricsForPeek
+        case positronEnabled, positronDaemonURL, positronDaemonToken, positronDefaultProvider, positronDefaultModel, positronDefaultMode
         case dashboardWidgets
     }
     
@@ -147,6 +156,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.loreenVeilApplyToNotes = try c.decodeIfPresent(Bool.self, forKey: .loreenVeilApplyToNotes) ?? true
         self.loreenVeilApplyToWidgets = try c.decodeIfPresent(Bool.self, forKey: .loreenVeilApplyToWidgets) ?? false
         self.loreenVeilRequireBiometricsForPeek = try c.decodeIfPresent(Bool.self, forKey: .loreenVeilRequireBiometricsForPeek) ?? false
+        self.positronEnabled = try c.decodeIfPresent(Bool.self, forKey: .positronEnabled) ?? true
+        self.positronDaemonURL = try c.decodeIfPresent(String.self, forKey: .positronDaemonURL) ?? "http://127.0.0.1:19850"
+        self.positronDaemonToken = try c.decodeIfPresent(String.self, forKey: .positronDaemonToken) ?? ""
+        self.positronDefaultProvider = try c.decodeIfPresent(String.self, forKey: .positronDefaultProvider) ?? "antigravity"
+        self.positronDefaultModel = try c.decodeIfPresent(String.self, forKey: .positronDefaultModel) ?? "gemini-4-neon-high"
+        self.positronDefaultMode = try c.decodeIfPresent(String.self, forKey: .positronDefaultMode) ?? "safe-worktree"
         
         let loadedWidgets = try c.decodeIfPresent([DashboardWidgetConfig].self, forKey: .dashboardWidgets)
         if let loadedWidgets = loadedWidgets, !loadedWidgets.isEmpty {
@@ -209,6 +224,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
         try c.encode(loreenVeilApplyToNotes, forKey: .loreenVeilApplyToNotes)
         try c.encode(loreenVeilApplyToWidgets, forKey: .loreenVeilApplyToWidgets)
         try c.encode(loreenVeilRequireBiometricsForPeek, forKey: .loreenVeilRequireBiometricsForPeek)
+        try c.encode(positronEnabled, forKey: .positronEnabled)
+        try c.encode(positronDaemonURL, forKey: .positronDaemonURL)
+        try c.encode(positronDaemonToken, forKey: .positronDaemonToken)
+        try c.encode(positronDefaultProvider, forKey: .positronDefaultProvider)
+        try c.encode(positronDefaultModel, forKey: .positronDefaultModel)
+        try c.encode(positronDefaultMode, forKey: .positronDefaultMode)
         try c.encode(dashboardWidgets, forKey: .dashboardWidgets)
     }
 }

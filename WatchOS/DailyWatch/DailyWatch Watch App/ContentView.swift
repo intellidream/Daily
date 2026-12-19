@@ -47,9 +47,12 @@ struct ContentView: View {
 
                     WatchConstellationView(isActive: selectedTab == 6)
                         .tag(6)
+
+                    WatchPositronView()
+                        .tag(7)
                     
                     AboutView()
-                        .tag(7)
+                        .tag(8)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .automatic))
                 .onChange(of: WatchConstellationStore.shared.pendingNavigateTab) { _, tab in
@@ -75,6 +78,10 @@ struct ContentView: View {
                         Task {
                             await WatchSmartLedgerStore.shared.fetchLedgerData()
                         }
+                    } else if newTab == 7 {
+                        Task {
+                            await WatchPositronStore.shared.fetchSnapshot()
+                        }
                     }
                 }
                 .onChange(of: scenePhase) { _, newPhase in
@@ -88,6 +95,8 @@ struct ContentView: View {
                             Task { await WatchPulseStore.shared.fetchPulseData() }
                         } else if selectedTab == 5 {
                             Task { await WatchSmartLedgerStore.shared.fetchLedgerData() }
+                        } else if selectedTab == 7 {
+                            Task { await WatchPositronStore.shared.fetchSnapshot() }
                         }
                     }
                 }
