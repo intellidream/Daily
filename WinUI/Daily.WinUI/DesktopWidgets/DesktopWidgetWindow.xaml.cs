@@ -1,12 +1,15 @@
 using System;
 using System.Runtime.InteropServices;
+using Daily_WinUI.Services;
 using Microsoft.UI.Composition.SystemBackdrops;
+using Microsoft.UI.Text;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
+using Windows.UI;
 using WinRT;
 using WinRT.Interop;
 
@@ -22,6 +25,10 @@ namespace Daily_WinUI.DesktopWidgets
         private readonly SubclassProc _subclassProc;
         private readonly IntPtr _hwnd;
         private FrameworkElement? _currentView;
+        private AppUiSkin _appliedSkin = AppUiSkin.LiquidGlass;
+        private string? _lcarsTitleOverride;
+        private string? _lcarsBadge;
+        private Color? _lcarsBadgeColor;
 
         // ── Win32 P/Invoke ──────────────────────────────────────────────────────────
         [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hwnd);
@@ -169,8 +176,10 @@ namespace Daily_WinUI.DesktopWidgets
                 RootLayout.ActualThemeChanged += (s, e) => ApplyTransparency();
             }
 
+            _appliedSkin = DesktopWidgetLcarsStyler.ActiveSkin;
             ApplyBackdrop();
             UpdateWindowSizeAndPosition();
+            BuildLcarsChrome();
             LoadWidgetView();
 
             // Display window on desktop layer without stealing keyboard focus or activating foreground
@@ -333,7 +342,11 @@ namespace Daily_WinUI.DesktopWidgets
         {
             try
             {
-                if (RootCard?.Child is IDesktopWidgetView view)
+                if (_currentView is IDesktopWidgetView activeView)
+                {
+                    activeView.Detach();
+                }
+                if (RootCard?.Child is IDesktopWidgetView view && !ReferenceEquals(view, _currentView))
                 {
                     view.Detach();
                 }
@@ -373,6 +386,15 @@ namespace Daily_WinUI.DesktopWidgets
 
             if (RootCard != null)
             {
+                var skin = DesktopWidgetLcarsStyler.ActiveSkin;
+                if (skin.IsLcars())
+                {
+                    var p = LcarsPalette.ForSkin(skin);
+                    RootCard.Background = new SolidColorBrush(Color.FromArgb(0xFF, 0x00, 0x00, 0x00));
+                    RootCard.BorderBrush = new SolidColorBrush(Color.FromArgb(0x47, p.Primary.R, p.Primary.G, p.Primary.B));
+                    return;
+                }
+
                 // Smoothly map user Opacity (0.30 = Clear Glass -> 1.00 = Solid Glass) to per-pixel Liquid Glass alpha
                 double op = Math.Clamp(Model.Opacity, 0.25, 1.0);
                 double t = Math.Clamp((op - 0.30) / 0.70, 0.0, 1.0);
@@ -476,10 +498,299 @@ namespace Daily_WinUI.DesktopWidgets
             ClearGdiSurfaceToTransparentBlack();
         }
 
+        public void UpdateLcarsHeader(string? title = null, string? badge = null, Color? badgeColor = null)
+        {
+            if (title != null) _lcarsTitleOverride = title;
+            _lcarsBadge = badge;
+            _lcarsBadgeColor = badgeColor;
+
+            if (DesktopWidgetLcarsStyler.IsLcars)
+            {
+                BuildLcarsChrome();
+            }
+        }
+
+        public void ApplySkin()
+        {
+            var newSkin = DesktopWidgetLcarsStyler.ActiveSkin;
+            bool skinChanged = newSkin != _appliedSkin;
+            _appliedSkin = newSkin;
+
+            ApplyTransparency();
+            UpdateLockVisuals();
+            BuildLcarsChrome();
+
+            if (skinChanged)
+            {
+                LoadWidgetView();
+            }
+        }
+
+        private void BuildLcarsChrome()
+        {
+            if (LcarsChromeHost == null || WidgetContentHost == null) return;
+
+            var skin = DesktopWidgetLcarsStyler.ActiveSkin;
+            if (!skin.IsLcars())
+            {
+                LcarsChromeHost.Children.Clear();
+                LcarsChromeHost.Visibility = Visibility.Collapsed;
+                WidgetContentHost.Margin = new Thickness(0);
+                return;
+            }
+
+            var p = LcarsPalette.ForSkin(skin);
+            var lcarsFont = DesktopWidgetLcarsStyler.LcarsFont;
+            string title = (_lcarsTitleOverride ?? DesktopWidgetLcarsStyler.GetDefaultTitle(Model.Type)).ToUpperInvariant();
+            string? badge = string.IsNullOrWhiteSpace(_lcarsBadge) ? null : _lcarsBadge.ToUpperInvariant();
+            Color badgeFill = _lcarsBadgeColor ?? p.Secondary;
+
+            LcarsChromeHost.Children.Clear();
+            LcarsChromeHost.Visibility = Visibility.Visible;
+
+            bool isSmall = Model.Size == DesktopWidgetSize.Small;
+            if (isSmall)
+            {
+                const double barH = 15;
+                var header = new Grid { Height = barH, VerticalAlignment = VerticalAlignment.Top };
+                header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                var leftCap = new Border
+                {
+                    Width = 12,
+                    Height = barH,
+                    Background = new SolidColorBrush(p.Primary),
+                    CornerRadius = new CornerRadius(barH / 2.0, 2, 2, barH / 2.0),
+                    Margin = new Thickness(0, 0, 4, 0)
+                };
+                Grid.SetColumn(leftCap, 0);
+                header.Children.Add(leftCap);
+
+                var titleBlock = new TextBlock
+                {
+                    Text = title,
+                    FontFamily = lcarsFont,
+                    FontSize = 11,
+                    FontWeight = FontWeights.Bold,
+                    CharacterSpacing = 40,
+                    Foreground = new SolidColorBrush(p.Primary),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 4, 0)
+                };
+                Grid.SetColumn(titleBlock, 1);
+                header.Children.Add(titleBlock);
+
+                var rule = new Border
+                {
+                    Height = 5,
+                    Background = new SolidColorBrush(p.Info),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 4, 0)
+                };
+                Grid.SetColumn(rule, 2);
+                header.Children.Add(rule);
+
+                var rightCap = CreateHeaderTrailingCap(badge, badgeFill, barH, lcarsFont, isSmall: true);
+                Grid.SetColumn(rightCap, 3);
+                header.Children.Add(rightCap);
+
+                LcarsChromeHost.Children.Add(header);
+                WidgetContentHost.Margin = new Thickness(0, 26, 0, 0);
+            }
+            else
+            {
+                bool isMedium = Model.Size == DesktopWidgetSize.Medium;
+                double armW = isMedium ? 6.0 : 7.5;
+                const double barH = 16.0;
+                const double bottomBarH = 4.0;
+                const double elbowStubW = 28.0;
+                const double topElbowH = barH + 14.0;
+                const double bottomElbowH = bottomBarH + 13.0;
+
+                // 1. Slim vertical left connector rail spanning strictly between top & bottom elbows
+                var railContainer = new Grid
+                {
+                    Width = armW,
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Stretch,
+                    Margin = new Thickness(0, topElbowH + 2.5, 0, bottomElbowH + 2.5)
+                };
+                if (isMedium)
+                {
+                    railContainer.Children.Add(new Border
+                    {
+                        Background = new SolidColorBrush(p.Secondary),
+                        CornerRadius = new CornerRadius(1.5)
+                    });
+                }
+                else
+                {
+                    railContainer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+                    railContainer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(36) });
+                    var seg1 = new Border
+                    {
+                        Background = new SolidColorBrush(p.Secondary),
+                        CornerRadius = new CornerRadius(1.5),
+                        Margin = new Thickness(0, 0, 0, 2.5)
+                    };
+                    var seg2 = new Border
+                    {
+                        Background = new SolidColorBrush(p.Accent),
+                        CornerRadius = new CornerRadius(1.5)
+                    };
+                    Grid.SetRow(seg1, 0);
+                    Grid.SetRow(seg2, 1);
+                    railContainer.Children.Add(seg1);
+                    railContainer.Children.Add(seg2);
+                }
+                LcarsChromeHost.Children.Add(railContainer);
+
+                // 2. Top-left curved LCARS elbow
+                var topElbow = DesktopWidgetLcarsStyler.CreateElbowPath(
+                    isTopLeft: true,
+                    width: elbowStubW,
+                    height: topElbowH,
+                    armW: armW,
+                    barH: barH,
+                    outerR: 13.0,
+                    innerR: 5.5,
+                    fill: p.Primary);
+                topElbow.HorizontalAlignment = HorizontalAlignment.Left;
+                topElbow.VerticalAlignment = VerticalAlignment.Top;
+                LcarsChromeHost.Children.Add(topElbow);
+
+                // 3. Bottom-left curved LCARS elbow
+                var bottomElbow = DesktopWidgetLcarsStyler.CreateElbowPath(
+                    isTopLeft: false,
+                    width: elbowStubW,
+                    height: bottomElbowH,
+                    armW: armW,
+                    barH: bottomBarH,
+                    outerR: 13.0,
+                    innerR: 4.5,
+                    fill: p.Info);
+                bottomElbow.HorizontalAlignment = HorizontalAlignment.Left;
+                bottomElbow.VerticalAlignment = VerticalAlignment.Bottom;
+                LcarsChromeHost.Children.Add(bottomElbow);
+
+                // 4. Bottom segmented footer rule
+                var footer = new Grid
+                {
+                    Height = bottomBarH,
+                    VerticalAlignment = VerticalAlignment.Bottom,
+                    Margin = new Thickness(elbowStubW + 2.5, 0, 0, 0)
+                };
+                footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
+                footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
+
+                var fSeg1 = new Border { Background = new SolidColorBrush(p.Accent), Margin = new Thickness(0, 0, 3, 0) };
+                var fSeg2 = new Border { Background = new SolidColorBrush(p.Secondary), Margin = new Thickness(0, 0, 3, 0) };
+                var fCap = new Border
+                {
+                    Background = new SolidColorBrush(p.Primary),
+                    CornerRadius = new CornerRadius(1.5, bottomBarH / 2.0, bottomBarH / 2.0, 1.5)
+                };
+                Grid.SetColumn(fSeg1, 0);
+                Grid.SetColumn(fSeg2, 1);
+                Grid.SetColumn(fCap, 2);
+                footer.Children.Add(fSeg1);
+                footer.Children.Add(fSeg2);
+                footer.Children.Add(fCap);
+                LcarsChromeHost.Children.Add(footer);
+
+                // 5. Top header cutout (original title + connecting rule + optional trailing status pill)
+                var header = new Grid
+                {
+                    Height = barH,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Margin = new Thickness(elbowStubW + 4.0, 0, 0, 0)
+                };
+                header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                var titleBlock = new TextBlock
+                {
+                    Text = title,
+                    FontFamily = lcarsFont,
+                    FontSize = 11.5,
+                    FontWeight = FontWeights.Bold,
+                    CharacterSpacing = 45,
+                    Foreground = new SolidColorBrush(p.Primary),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 4, 0)
+                };
+                Grid.SetColumn(titleBlock, 0);
+                header.Children.Add(titleBlock);
+
+                var rule = new Border
+                {
+                    Height = 5.5,
+                    Background = new SolidColorBrush(p.Info),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 4, 0)
+                };
+                Grid.SetColumn(rule, 1);
+                header.Children.Add(rule);
+
+                var rightCap = CreateHeaderTrailingCap(badge, badgeFill, barH, lcarsFont, isSmall: false);
+                Grid.SetColumn(rightCap, 2);
+                header.Children.Add(rightCap);
+
+                LcarsChromeHost.Children.Add(header);
+
+                WidgetContentHost.Margin = new Thickness(
+                    isMedium ? 19 : 21,
+                    26,
+                    0,
+                    14);
+            }
+        }
+
+        private static FrameworkElement CreateHeaderTrailingCap(string? badge, Color fill, double barH, FontFamily lcarsFont, bool isSmall)
+        {
+            if (string.IsNullOrEmpty(badge))
+            {
+                return new Border
+                {
+                    Width = isSmall ? 12 : 16,
+                    Height = barH,
+                    Background = new SolidColorBrush(fill),
+                    CornerRadius = new CornerRadius(2, barH / 2.0, barH / 2.0, 2)
+                };
+            }
+
+            return new Border
+            {
+                Height = barH,
+                Padding = new Thickness(isSmall ? 6 : 8, 0, isSmall ? 6 : 8, 0),
+                Background = new SolidColorBrush(fill),
+                CornerRadius = new CornerRadius(2, barH / 2.0, barH / 2.0, 2),
+                Child = new TextBlock
+                {
+                    Text = badge,
+                    FontFamily = lcarsFont,
+                    FontSize = isSmall ? 9.0 : 9.5,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0x00, 0x00, 0x00)),
+                    VerticalAlignment = VerticalAlignment.Center
+                }
+            };
+        }
+
         public void LoadWidgetView()
         {
+            if (_currentView is IDesktopWidgetView oldView)
+            {
+                oldView.Detach();
+            }
             _currentView = DesktopWidgetViewFactory.CreateView(Model, this);
             WidgetContentHost.Content = _currentView;
+            BuildLcarsChrome();
         }
 
         public void RefreshViewData()
@@ -494,7 +805,9 @@ namespace Daily_WinUI.DesktopWidgets
         {
             if (DragHandle != null)
             {
-                DragHandle.Visibility = Model.IsLocked ? Visibility.Collapsed : Visibility.Visible;
+                DragHandle.Visibility = (Model.IsLocked || DesktopWidgetLcarsStyler.IsLcars)
+                    ? Visibility.Collapsed
+                    : Visibility.Visible;
             }
         }
 

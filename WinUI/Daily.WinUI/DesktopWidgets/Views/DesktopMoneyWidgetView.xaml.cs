@@ -62,6 +62,7 @@ namespace Daily_WinUI.DesktopWidgets.Views
             }
             catch { }
 
+            DesktopWidgetLcarsStyler.ApplyLcarsInterior(this, _model.Size, Windows.UI.Color.FromArgb(0xFF, 0x10, 0xB9, 0x81));
             RefreshData();
         }
 
@@ -179,6 +180,9 @@ namespace Daily_WinUI.DesktopWidgets.Views
 
                 LargeBottomLeftText.Text = $"Total Cashflow: {totalNet:N0} Lei";
                 LargeBottomRightText.Text = "Daily Budget Control";
+
+                string moneyBadge = DesktopWidgetLcarsStyler.FormatCompactMoneyBadge((double)eurEst, "€");
+                _hostWindow.UpdateLcarsHeader("MONEY", moneyBadge, Windows.UI.Color.FromArgb(0xFF, 0x10, 0xB9, 0x81));
             }
             catch (Exception ex)
             {

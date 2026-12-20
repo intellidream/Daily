@@ -56,6 +56,7 @@ namespace Daily_WinUI.DesktopWidgets.Views
             }
             catch { }
 
+            DesktopWidgetLcarsStyler.ApplyLcarsInterior(this, _model.Size, Windows.UI.Color.FromArgb(0xFF, 0x38, 0xBD, 0xF8));
             RefreshData();
         }
 
@@ -132,6 +133,8 @@ namespace Daily_WinUI.DesktopWidgets.Views
                 LargePacingStatusText.Text = percent >= 100 
                     ? "Hydration target completed for today. Superb cellular vitality!" 
                     : $"{(int)remaining:N0} ml remaining today. Drink evenly throughout the day.";
+
+                _hostWindow.UpdateLcarsHeader("BUBBLES", $"{(int)percent}%", Windows.UI.Color.FromArgb(0xFF, 0x38, 0xBD, 0xF8));
             }
             catch (Exception ex)
             {

@@ -57,6 +57,7 @@ namespace Daily_WinUI.DesktopWidgets.Views
             }
             catch { }
 
+            DesktopWidgetLcarsStyler.ApplyLcarsInterior(this, _model.Size, Windows.UI.Color.FromArgb(0xFF, 0xFB, 0x71, 0x85));
             RefreshData();
         }
 
@@ -160,6 +161,12 @@ namespace Daily_WinUI.DesktopWidgets.Views
                     LargeRecoveryDetail.Text = $"Last smoke logged {lastLog.LoggedAt.ToLocalTime():HH:mm} · Detoxification in progress.";
                     LargeBottomStreakText.Text = $"Craving-Free Interval: {timeStr}";
                 }
+
+                string smokesBadge = totalSmokes == 0 ? "FREE" : $"{totalSmokes}/{maxSmokes}";
+                var smokesBadgeColor = totalSmokes == 0
+                    ? Windows.UI.Color.FromArgb(0xFF, 0x34, 0xD3, 0x99)
+                    : Windows.UI.Color.FromArgb(0xFF, 0xFB, 0x71, 0x85);
+                _hostWindow.UpdateLcarsHeader("SMOKES", smokesBadge, smokesBadgeColor);
             }
             catch (Exception ex)
             {

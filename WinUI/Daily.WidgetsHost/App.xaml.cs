@@ -181,7 +181,12 @@ public partial class App : Application
 
         if (cmd.Equals("refresh", StringComparison.OrdinalIgnoreCase))
         {
+            DesktopWidgetManager.Instance.ApplySkinToAllWidgets();
             DesktopWidgetManager.Instance.RefreshAllWidgets();
+        }
+        else if (cmd.Equals("skin", StringComparison.OrdinalIgnoreCase))
+        {
+            DesktopWidgetManager.Instance.ApplySkinToAllWidgets();
         }
         else if (cmd.Equals("show_all", StringComparison.OrdinalIgnoreCase))
         {

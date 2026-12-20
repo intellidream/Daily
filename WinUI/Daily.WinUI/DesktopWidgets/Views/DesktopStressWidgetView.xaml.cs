@@ -54,6 +54,7 @@ namespace Daily_WinUI.DesktopWidgets.Views
             }
             catch { }
 
+            DesktopWidgetLcarsStyler.ApplyLcarsInterior(this, _model.Size, Windows.UI.Color.FromArgb(0xFF, 0x34, 0xD3, 0x99));
             RefreshData();
         }
 
@@ -146,6 +147,14 @@ namespace Daily_WinUI.DesktopWidgets.Views
                 LargeHrvText.Text = $"{hrv:F0} ms ({(hrv >= 55 ? "High" : "Normal")})";
                 LargePulseText.Text = $"{pulse} bpm (RHR)";
                 LargeBottomSyncText.Text = $"Pulse: {pulse} bpm · HRV: {hrv:F0} ms";
+
+                string stressBadge = stressScore < 30 ? "LOW" : (stressScore < 60 ? "BALANCED" : "ELEVATED");
+                var stressColor = stressScore < 30
+                    ? Windows.UI.Color.FromArgb(0xFF, 0x34, 0xD3, 0x99)
+                    : (stressScore < 60
+                        ? Windows.UI.Color.FromArgb(0xFF, 0xFB, 0xBF, 0x24)
+                        : Windows.UI.Color.FromArgb(0xFF, 0xEF, 0x44, 0x44));
+                _hostWindow.UpdateLcarsHeader("STRESS", stressBadge, stressColor);
             }
             catch (Exception ex)
             {

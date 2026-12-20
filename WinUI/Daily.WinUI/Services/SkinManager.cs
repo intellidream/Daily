@@ -85,8 +85,18 @@ public static class SkinManager
 
         foreach (var secWindow in app.ActiveSecondaryWindows)
         {
+            if (secWindow is DesktopWidgets.DesktopWidgetWindow desktopWidget)
+            {
+                desktopWidget.ApplySkin();
+                continue;
+            }
             bool isCompanion = secWindow is TaskbarCompanionWindow;
             ApplyToWindow(secWindow, isCompanionAcrylic: isCompanion);
+        }
+
+        if (!DesktopWidgets.WidgetsHostIpc.IsRunningInHostProcess && DesktopWidgets.WidgetsHostIpc.IsHostRunning())
+        {
+            _ = DesktopWidgets.WidgetsHostIpc.SendCommandAsync("skin");
         }
 
         SkinChanged?.Invoke(skin);

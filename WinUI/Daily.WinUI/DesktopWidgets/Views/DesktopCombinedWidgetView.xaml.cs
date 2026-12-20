@@ -79,6 +79,7 @@ namespace Daily_WinUI.DesktopWidgets.Views
             }
             catch { }
 
+            DesktopWidgetLcarsStyler.ApplyLcarsInterior(this, _model.Size, DesktopWidgetLcarsStyler.ActivePalette.Primary);
             RefreshData();
         }
 
@@ -126,6 +127,7 @@ namespace Daily_WinUI.DesktopWidgets.Views
                         string weatherStr = $"{temp}°C · {weather.Description ?? "Partly Cloudy"}";
                         WeatherHeaderBadge.Text = weatherStr;
                         LargeWeatherHeaderBadge.Text = weatherStr;
+                        _hostWindow.UpdateLcarsHeader("DAYONE", $"{temp}°C", DesktopWidgetLcarsStyler.ActivePalette.Secondary);
                     }
                 }
                 catch { }
@@ -282,6 +284,7 @@ namespace Daily_WinUI.DesktopWidgets.Views
                             LargeReadinessText.Foreground = fgBrush;
                             LargeReadinessPill.Background = bgBrush;
                             LargeReadinessPill.Visibility = Visibility.Visible;
+                            _hostWindow.UpdateLcarsHeader("DAYONE", $"R {readinessScore}", col);
                         }
                         else
                         {

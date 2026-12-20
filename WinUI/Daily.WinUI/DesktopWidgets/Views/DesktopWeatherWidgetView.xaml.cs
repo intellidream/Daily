@@ -45,6 +45,7 @@ namespace Daily_WinUI.DesktopWidgets.Views
 
         private void UserControl_Loaded(object sender, RoutedEventArgs e)
         {
+            DesktopWidgetLcarsStyler.ApplyLcarsInterior(this, _model.Size, Windows.UI.Color.FromArgb(0xFF, 0x38, 0xBD, 0xF8));
             RefreshData();
         }
 
@@ -125,6 +126,9 @@ namespace Daily_WinUI.DesktopWidgets.Views
                     DateTime sunset = weather.Sunset > 0 ? DateTimeOffset.FromUnixTimeSeconds(weather.Sunset).ToLocalTime().DateTime : DateTime.Today.AddHours(19).AddMinutes(30);
                     LargeSunTimesText.Text = $"Sunrise: {sunrise:HH:mm} · Sunset: {sunset:HH:mm}";
                     LargeHighLowText.Text = $"H: {highTemp}° · L: {lowTemp}°";
+
+                    string cityHeader = string.IsNullOrWhiteSpace(locName) ? "WEATHER" : locName.Split(',')[0].Trim().ToUpperInvariant();
+                    _hostWindow.UpdateLcarsHeader(cityHeader, $"{currentTemp}°C", Windows.UI.Color.FromArgb(0xFF, 0x38, 0xBD, 0xF8));
                 }
             }
             catch (Exception ex)

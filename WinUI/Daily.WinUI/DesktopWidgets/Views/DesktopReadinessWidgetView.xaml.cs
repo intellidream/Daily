@@ -57,6 +57,7 @@ namespace Daily_WinUI.DesktopWidgets.Views
             }
             catch { }
 
+            DesktopWidgetLcarsStyler.ApplyLcarsInterior(this, _model.Size, Color.FromArgb(0xFF, 0x34, 0xC7, 0x59));
             RefreshData();
         }
 
@@ -183,6 +184,8 @@ namespace Daily_WinUI.DesktopWidgets.Views
                 LargeRhrText.Text = rhrText;
                 LargeSleepTileText.Text = sleepText;
                 LargeTempText.Text = tempText;
+
+                _hostWindow.UpdateLcarsHeader("READINESS", status.ToUpperInvariant(), Color.FromArgb(0xFF, statusCol.R, statusCol.G, statusCol.B));
             }
             catch (Exception ex)
             {

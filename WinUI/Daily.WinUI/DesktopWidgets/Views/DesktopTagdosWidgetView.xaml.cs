@@ -67,6 +67,7 @@ namespace Daily_WinUI.DesktopWidgets.Views
             }
             catch { }
 
+            DesktopWidgetLcarsStyler.ApplyLcarsInterior(this, _model.Size, Color.FromArgb(0xFF, 0xEC, 0x48, 0x99));
             RefreshData();
         }
 
@@ -174,6 +175,8 @@ namespace Daily_WinUI.DesktopWidgets.Views
                 string allStreams = string.Join(" · ", streams.Select(s => s.DisplayTitle));
                 LargeStreamsSummary.Text = string.IsNullOrWhiteSpace(allStreams) ? "Streams: Work · Health · Finances · Personal" : $"Streams: {allStreams}";
                 Daily_WinUI.Controls.LoreenVeilHelper.ApplyVeil(LargeStreamsSummary, isVeiled && !string.IsNullOrWhiteSpace(allStreams));
+
+                _hostWindow.UpdateLcarsHeader("TAGDOS", $"{totalActive} ACTIVE", Color.FromArgb(0xFF, 0xEC, 0x48, 0x99));
             }
             catch (Exception ex)
             {
@@ -191,6 +194,11 @@ namespace Daily_WinUI.DesktopWidgets.Views
                 CornerRadius = new CornerRadius(9),
                 Padding = new Thickness(9, 5, 9, 5)
             };
+            bool isLcars = DesktopWidgetLcarsStyler.IsLcars;
+            if (isLcars)
+            {
+                DesktopWidgetLcarsStyler.StyleTagdosStreamCard(card, Color.FromArgb(0xFF, 0xEC, 0x48, 0x99));
+            }
 
             var stack = new StackPanel { Spacing = 4 };
 
@@ -301,7 +309,7 @@ namespace Daily_WinUI.DesktopWidgets.Views
                     Background = new SolidColorBrush(bg),
                     BorderBrush = new SolidColorBrush(border),
                     BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(8),
+                    CornerRadius = new CornerRadius(isLcars ? 3 : 8),
                     Padding = new Thickness(6, 2, 6, 2),
                     Child = pillText
                 };
@@ -364,14 +372,15 @@ namespace Daily_WinUI.DesktopWidgets.Views
                     }
                 }
             };
+            bool isLcars = DesktopWidgetLcarsStyler.IsLcars;
             var btn = new Border
             {
                 Width = 19,
                 Height = 19,
-                CornerRadius = new CornerRadius(9.5),
-                Background = new SolidColorBrush(coreColor),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(0x94, accentColor.R, accentColor.G, accentColor.B)),
-                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(isLcars ? 4 : 9.5),
+                Background = new SolidColorBrush(isLcars ? accentColor : coreColor),
+                BorderBrush = isLcars ? null : new SolidColorBrush(Color.FromArgb(0x94, accentColor.R, accentColor.G, accentColor.B)),
+                BorderThickness = new Thickness(isLcars ? 0 : 1),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock
@@ -379,7 +388,7 @@ namespace Daily_WinUI.DesktopWidgets.Views
                     Text = glyph,
                     FontSize = 9,
                     FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                    Foreground = new SolidColorBrush(accentColor),
+                    Foreground = new SolidColorBrush(isLcars ? Color.FromArgb(0xFF, 0x00, 0x00, 0x00) : accentColor),
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center
                 }
@@ -391,7 +400,10 @@ namespace Daily_WinUI.DesktopWidgets.Views
             };
 
             var slot = new Grid { Width = 24, Height = 24 };
-            slot.Children.Add(glow);
+            if (!isLcars)
+            {
+                slot.Children.Add(glow);
+            }
             slot.Children.Add(btn);
             return slot;
         }

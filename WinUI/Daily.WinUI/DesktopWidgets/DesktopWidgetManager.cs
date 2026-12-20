@@ -505,6 +505,28 @@ namespace Daily_WinUI.DesktopWidgets
             }
         }
 
+        public void ApplySkinToAllWidgets()
+        {
+            if (!WidgetsHostIpc.IsRunningInHostProcess && WidgetsHostIpc.IsHostAvailable())
+            {
+                _ = WidgetsHostIpc.SendCommandAsync("skin");
+                return;
+            }
+
+            var dq = App.Current?.DispatcherQueue;
+            if (dq != null && !dq.HasThreadAccess)
+            {
+                dq.TryEnqueue(ApplySkinToAllWidgets);
+                return;
+            }
+
+            SettingsService.Reload();
+            foreach (var w in _activeWidgets)
+            {
+                w.ApplySkin();
+            }
+        }
+
         public void ResetToDefaults()
         {
             if (!WidgetsHostIpc.IsRunningInHostProcess && WidgetsHostIpc.IsHostAvailable())

@@ -58,6 +58,7 @@ namespace Daily_WinUI.DesktopWidgets.Views
             }
             catch { }
 
+            DesktopWidgetLcarsStyler.ApplyLcarsInterior(this, _model.Size, Windows.UI.Color.FromArgb(0xFF, 0x81, 0x8C, 0xF8));
             RefreshData();
         }
 
@@ -201,6 +202,8 @@ namespace Daily_WinUI.DesktopWidgets.Views
 
                     string devSource = primarySession?.SourceDevice ?? "Daily Multi-Device Hub";
                     LargeDeviceSourceText.Text = $"Source: {devSource}";
+
+                    _hostWindow.UpdateLcarsHeader("SLEEP", durStr, Windows.UI.Color.FromArgb(0xFF, 0x81, 0x8C, 0xF8));
                 }
             }
             catch (Exception ex)

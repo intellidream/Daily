@@ -15,6 +15,12 @@
               Background="Transparent"
               Tapped="RootLayout_Tapped">
             
+            <!-- LCARS Vector Frame Overlay (active only in LCARS Classic / Picard) -->
+            <Grid x:Name="LcarsChromeHost"
+                  IsHitTestVisible="False"
+                  Visibility="Collapsed"
+                  Margin="10" />
+
             <!-- Widget Content Host -->
             <ContentControl x:Name="WidgetContentHost"
                             HorizontalContentAlignment="Stretch"

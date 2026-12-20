@@ -51,6 +51,7 @@ namespace Daily_WinUI.DesktopWidgets.Views
 
         private void UserControl_Loaded(object sender, RoutedEventArgs e)
         {
+            DesktopWidgetLcarsStyler.ApplyLcarsInterior(this, _model.Size, Windows.UI.Color.FromArgb(0xFF, 0xA7, 0x8B, 0xFA));
             RefreshData();
         }
 
@@ -242,6 +243,8 @@ namespace Daily_WinUI.DesktopWidgets.Views
 
                 LargeBottomStargazingText.Text = $"Stargazing Index: {skyScore}/100";
                 LargeBottomQualityText.Text = $"{conditions.Quality} Observing" + (w?.SeeingArcseconds.HasValue == true ? $" · Seeing {w.SeeingArcseconds.Value:F1}\"" : "");
+
+                _hostWindow.UpdateLcarsHeader("COSMOS", $"{skyScore} SKY", Windows.UI.Color.FromArgb(0xFF, 0xA7, 0x8B, 0xFA));
             }
             catch (Exception ex)
             {
