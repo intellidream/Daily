@@ -96,6 +96,7 @@ fun LcarsGlanceWidgetRoot(
     }
 
     val context = LocalContext.current
+    val isSmall = size.width < 200.dp
     val widthPx = (size.width.value * 2.2f).toInt().coerceIn(240, 720)
     val heightPx = (size.height.value * 2.2f).toInt().coerceIn(200, 720)
     val isPicard = (skin == AppUiSkin.LcarsPicard)
@@ -106,7 +107,8 @@ fun LcarsGlanceWidgetRoot(
         isPicard = isPicard,
         title = title,
         trailingBadge = trailingBadge,
-        trailingBadgeColorInt = trailingBadgeColorInt
+        trailingBadgeColorInt = trailingBadgeColorInt,
+        isSmall = isSmall
     )
 
     Box(
@@ -115,13 +117,18 @@ fun LcarsGlanceWidgetRoot(
             .appWidgetBackground()
             .background(Color.Black)
             .background(ImageProvider(frameBitmap))
-            .cornerRadius(18.dp)
+            .cornerRadius(22.dp)
             .clickable(actionStartActivity(launchIntent))
     ) {
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .padding(start = 11.dp, top = 19.dp, end = 3.dp, bottom = 3.dp)
+                .padding(
+                    start = if (isSmall) 5.dp else 11.dp,
+                    top = 21.dp,
+                    end = 5.dp,
+                    bottom = if (isSmall) 5.dp else 9.dp
+                )
         ) {
             content()
         }

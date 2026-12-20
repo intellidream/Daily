@@ -918,13 +918,14 @@ object WidgetVisualGraphics {
         isPicard: Boolean,
         title: String,
         trailingBadge: String? = null,
-        trailingBadgeColorInt: Int? = null
+        trailingBadgeColorInt: Int? = null,
+        isSmall: Boolean = false
     ): Bitmap {
         val w = widthPx.coerceIn(180, 760)
         val h = heightPx.coerceIn(160, 760)
         val upperTitle = title.uppercase(java.util.Locale.ROOT)
         val upperBadge = trailingBadge?.takeIf { it.isNotBlank() }?.uppercase(java.util.Locale.ROOT)
-        val cacheKey = "lcars_v2_${w}_${h}_${isPicard}_${upperTitle}_${upperBadge}_$trailingBadgeColorInt"
+        val cacheKey = "lcars_v3_${w}_${h}_${isPicard}_${isSmall}_${upperTitle}_${upperBadge}_$trailingBadgeColorInt"
         synchronized(iconBitmapCache) {
             iconBitmapCache.get(cacheKey)?.let { if (!it.isRecycled) return it }
         }
@@ -939,104 +940,240 @@ object WidgetVisualGraphics {
         val infoColor = if (isPicard) Color.parseColor("#88E0FF") else Color.parseColor("#9999FF")
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        val railW = max(12f, min(18f, w * 0.032f))
-        val barH = max(26f, min(36f, h * 0.095f))
-        val cornerR = max(20f, min(30f, barH * 0.85f))
-        val elbowStubW = railW + max(26f, min(42f, w * 0.085f))
-        val elbowBot = barH + max(24f, min(42f, h * 0.14f))
+        val lcarsTypeface = getLcarsTypeface(context)
+        val pad = 10f
         val gap = 5f
 
-        // 1. Curved top-left LCARS elbow block
-        paint.color = primaryColor
-        val elbowPath = Path().apply {
-            moveTo(0f, cornerR)
-            arcTo(RectF(0f, 0f, cornerR * 2f, cornerR * 2f), 180f, 90f, false)
-            lineTo(elbowStubW, 0f)
-            lineTo(elbowStubW, barH)
-            val innerR = min(14f, barH * 0.45f)
-            lineTo(railW + innerR, barH)
-            arcTo(RectF(railW, barH, railW + innerR * 2f, barH + innerR * 2f), 270f, -90f, false)
-            lineTo(railW, elbowBot)
-            lineTo(0f, elbowBot)
-            close()
-        }
-        canvas.drawPath(elbowPath, paint)
+        if (isSmall) {
+            val barH = max(24f, min(32f, h * 0.11f))
 
-        // 2. Original Title cutout in primary color on pure black (never overlaps elbow or rail)
-        val lcarsTypeface = getLcarsTypeface(context)
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = primaryColor
-            textSize = barH * 0.72f
-            typeface = android.graphics.Typeface.create(lcarsTypeface, android.graphics.Typeface.BOLD)
-            letterSpacing = 0.04f
-        }
-        val titleX = elbowStubW + 10f
-        val fm = textPaint.fontMetrics
-        val titleBaseline = (barH - fm.ascent - fm.descent) / 2f
-        val titleW = textPaint.measureText(upperTitle)
-        canvas.drawText(upperTitle, titleX, titleBaseline, textPaint)
-
-        // 3. Optional trailing status pill (or compact secondary cap)
-        val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.BLACK
-            textSize = barH * 0.56f
-            typeface = android.graphics.Typeface.create(lcarsTypeface, android.graphics.Typeface.BOLD)
-            letterSpacing = 0.03f
-        }
-        val rightCapW = if (upperBadge != null) {
-            max(barH * 1.4f, min(w * 0.34f, badgePaint.measureText(upperBadge) + 28f))
-        } else {
-            max(22f, min(32f, w * 0.07f))
-        }
-        val rightCapLeft = w - rightCapW
-        paint.color = trailingBadgeColorInt ?: secondaryColor
-        val capPath = Path().apply {
-            addRoundRect(
-                RectF(rightCapLeft, 0f, w.toFloat(), barH),
-                floatArrayOf(4f, 4f, barH / 2f, barH / 2f, barH / 2f, barH / 2f, 4f, 4f),
-                Path.Direction.CW
-            )
-        }
-        canvas.drawPath(capPath, paint)
-
-        if (upperBadge != null) {
-            val bfm = badgePaint.fontMetrics
-            val bBaseline = (barH - bfm.ascent - bfm.descent) / 2f
-            val bw = badgePaint.measureText(upperBadge)
-            val bx = rightCapLeft + max(6f, (rightCapW - bw) / 2f)
-            canvas.drawText(upperBadge, bx, bBaseline, badgePaint)
-        }
-
-        // 4. Connecting horizontal LCARS rule between title and trailing cap
-        val ruleStart = titleX + titleW + 10f
-        val ruleEnd = rightCapLeft - gap
-        if (ruleEnd > ruleStart + 6f) {
-            paint.color = infoColor
-            canvas.drawRect(ruleStart, barH * 0.30f, ruleEnd, barH * 0.70f, paint)
-        }
-
-        // 5. Segmented left vertical rail
-        val seg1Top = elbowBot + gap
-        val seg1Bot = max(seg1Top + 12f, h * 0.72f)
-        if (seg1Bot < h - 22f) {
-            paint.color = secondaryColor
-            canvas.drawRoundRect(RectF(0f, seg1Top, railW, seg1Bot), 3f, 3f, paint)
-
-            val seg2Top = seg1Bot + gap
-            val seg2Bot = min(h - 20f, seg2Top + max(24f, h * 0.14f))
-            if (seg2Bot > seg2Top + 4f) {
-                paint.color = accentColor
-                canvas.drawRoundRect(RectF(0f, seg2Top, railW, seg2Bot), 3f, 3f, paint)
+            // 1. Left rounded pill cap
+            paint.color = primaryColor
+            val leftCapPath = Path().apply {
+                addRoundRect(
+                    RectF(pad, pad, pad + 26f, pad + barH),
+                    floatArrayOf(barH / 2f, barH / 2f, 4f, 4f, 4f, 4f, barH / 2f, barH / 2f),
+                    Path.Direction.CW
+                )
             }
-            val seg3Top = seg2Bot + gap
-            val seg3Bot = h - 4f
-            if (seg3Bot > seg3Top + 4f) {
+            canvas.drawPath(leftCapPath, paint)
+
+            // 2. Original Title cutout in primary color on pure black
+            val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = primaryColor
+                textSize = barH * 0.72f
+                typeface = android.graphics.Typeface.create(lcarsTypeface, android.graphics.Typeface.BOLD)
+                letterSpacing = 0.04f
+            }
+            val titleX = pad + 34f
+            val fm = textPaint.fontMetrics
+            val titleBaseline = pad + (barH - fm.ascent - fm.descent) / 2f
+            val titleW = textPaint.measureText(upperTitle)
+            canvas.drawText(upperTitle, titleX, titleBaseline, textPaint)
+
+            // 3. Optional trailing status pill (or compact secondary cap)
+            val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                textSize = barH * 0.56f
+                typeface = android.graphics.Typeface.create(lcarsTypeface, android.graphics.Typeface.BOLD)
+                letterSpacing = 0.03f
+            }
+            val rightEdge = w - pad
+            val rightCapW = if (upperBadge != null) {
+                max(barH * 1.3f, min(w * 0.34f, badgePaint.measureText(upperBadge) + 24f))
+            } else {
+                max(20f, min(28f, w * 0.075f))
+            }
+            val rightCapLeft = rightEdge - rightCapW
+            paint.color = trailingBadgeColorInt ?: secondaryColor
+            val capPath = Path().apply {
+                addRoundRect(
+                    RectF(rightCapLeft, pad, rightEdge, pad + barH),
+                    floatArrayOf(4f, 4f, barH / 2f, barH / 2f, barH / 2f, barH / 2f, 4f, 4f),
+                    Path.Direction.CW
+                )
+            }
+            canvas.drawPath(capPath, paint)
+
+            if (upperBadge != null) {
+                val bfm = badgePaint.fontMetrics
+                val bBaseline = pad + (barH - bfm.ascent - bfm.descent) / 2f
+                val bw = badgePaint.measureText(upperBadge)
+                val bx = rightCapLeft + max(6f, (rightCapW - bw) / 2f)
+                canvas.drawText(upperBadge, bx, bBaseline, badgePaint)
+            }
+
+            // 4. Connecting horizontal LCARS rule between title and trailing cap
+            val ruleStart = titleX + titleW + 8f
+            val ruleEnd = rightCapLeft - gap
+            if (ruleEnd > ruleStart + 6f) {
                 paint.color = infoColor
-                canvas.drawRoundRect(RectF(0f, seg3Top, railW, seg3Bot), 3f, 3f, paint)
+                canvas.drawRect(ruleStart, pad + barH * 0.30f, ruleEnd, pad + barH * 0.70f, paint)
             }
-        } else if (h - 4f > seg1Top) {
-            paint.color = accentColor
-            canvas.drawRoundRect(RectF(0f, seg1Top, railW, h - 4f), 3f, 3f, paint)
+        } else {
+            val railW = max(10f, min(14f, w * 0.024f))
+            val barH = max(24f, min(32f, h * 0.09f))
+            val bottomBarH = max(8f, min(11f, h * 0.032f))
+            val cornerR = max(22f, min(30f, barH * 0.9f))
+            val elbowStubW = railW + max(28f, min(42f, w * 0.085f))
+            val topElbowBot = pad + barH + max(20f, min(36f, h * 0.12f))
+            val bottomElbowTop = h - pad - bottomBarH - max(20f, min(34f, h * 0.11f))
+
+            // 1. Curved top-left LCARS elbow anchored at (pad, pad)
+            paint.color = primaryColor
+            val topElbowPath = Path().apply {
+                val innerR = min(12f, barH * 0.42f)
+                moveTo(pad, pad + cornerR)
+                arcTo(RectF(pad, pad, pad + cornerR * 2f, pad + cornerR * 2f), 180f, 90f, false)
+                lineTo(pad + elbowStubW, pad)
+                lineTo(pad + elbowStubW, pad + barH)
+                lineTo(pad + railW + innerR, pad + barH)
+                arcTo(
+                    RectF(pad + railW, pad + barH, pad + railW + innerR * 2f, pad + barH + innerR * 2f),
+                    270f,
+                    -90f,
+                    false
+                )
+                lineTo(pad + railW, topElbowBot)
+                lineTo(pad, topElbowBot)
+                close()
+            }
+            canvas.drawPath(topElbowPath, paint)
+
+            // 2. Original Title cutout in primary color on pure black
+            val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = primaryColor
+                textSize = barH * 0.72f
+                typeface = android.graphics.Typeface.create(lcarsTypeface, android.graphics.Typeface.BOLD)
+                letterSpacing = 0.04f
+            }
+            val titleX = pad + elbowStubW + 10f
+            val fm = textPaint.fontMetrics
+            val titleBaseline = pad + (barH - fm.ascent - fm.descent) / 2f
+            val titleW = textPaint.measureText(upperTitle)
+            canvas.drawText(upperTitle, titleX, titleBaseline, textPaint)
+
+            // 3. Optional trailing status pill (or compact secondary cap)
+            val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                textSize = barH * 0.56f
+                typeface = android.graphics.Typeface.create(lcarsTypeface, android.graphics.Typeface.BOLD)
+                letterSpacing = 0.03f
+            }
+            val rightEdge = w - pad
+            val rightCapW = if (upperBadge != null) {
+                max(barH * 1.4f, min(w * 0.34f, badgePaint.measureText(upperBadge) + 28f))
+            } else {
+                max(22f, min(32f, w * 0.07f))
+            }
+            val rightCapLeft = rightEdge - rightCapW
+            paint.color = trailingBadgeColorInt ?: secondaryColor
+            val capPath = Path().apply {
+                addRoundRect(
+                    RectF(rightCapLeft, pad, rightEdge, pad + barH),
+                    floatArrayOf(4f, 4f, barH / 2f, barH / 2f, barH / 2f, barH / 2f, 4f, 4f),
+                    Path.Direction.CW
+                )
+            }
+            canvas.drawPath(capPath, paint)
+
+            if (upperBadge != null) {
+                val bfm = badgePaint.fontMetrics
+                val bBaseline = pad + (barH - bfm.ascent - bfm.descent) / 2f
+                val bw = badgePaint.measureText(upperBadge)
+                val bx = rightCapLeft + max(6f, (rightCapW - bw) / 2f)
+                canvas.drawText(upperBadge, bx, bBaseline, badgePaint)
+            }
+
+            // 4. Connecting horizontal LCARS rule between title and trailing cap
+            val ruleStart = titleX + titleW + 10f
+            val ruleEnd = rightCapLeft - gap
+            if (ruleEnd > ruleStart + 6f) {
+                paint.color = infoColor
+                canvas.drawRect(ruleStart, pad + barH * 0.30f, ruleEnd, pad + barH * 0.70f, paint)
+            }
+
+            // 5. Slim vertical left connector strictly between top and bottom elbows
+            val segTop = topElbowBot + gap
+            val segBot = bottomElbowTop - gap
+            if (segBot > segTop + 4f) {
+                if ((bottomElbowTop - topElbowBot) > 90f) {
+                    val seg1Bot = segTop + (segBot - segTop) * 0.62f
+                    paint.color = secondaryColor
+                    canvas.drawRoundRect(RectF(pad, segTop, pad + railW, seg1Bot), 3f, 3f, paint)
+                    val seg2Top = seg1Bot + gap
+                    if (segBot > seg2Top + 4f) {
+                        paint.color = accentColor
+                        canvas.drawRoundRect(RectF(pad, seg2Top, pad + railW, segBot), 3f, 3f, paint)
+                    }
+                } else {
+                    paint.color = secondaryColor
+                    canvas.drawRoundRect(RectF(pad, segTop, pad + railW, segBot), 3f, 3f, paint)
+                }
+            }
+
+            // 6. Bottom-left curved LCARS elbow anchored at (pad, h - pad)
+            val botEdge = h - pad
+            val innerBotR = min(10f, bottomBarH * 0.9f)
+            paint.color = infoColor
+            val bottomElbowPath = Path().apply {
+                moveTo(pad, bottomElbowTop)
+                lineTo(pad + railW, bottomElbowTop)
+                lineTo(pad + railW, botEdge - bottomBarH - innerBotR)
+                arcTo(
+                    RectF(
+                        pad + railW,
+                        botEdge - bottomBarH - innerBotR * 2f,
+                        pad + railW + innerBotR * 2f,
+                        botEdge - bottomBarH
+                    ),
+                    180f,
+                    -90f,
+                    false
+                )
+                lineTo(pad + elbowStubW, botEdge - bottomBarH)
+                lineTo(pad + elbowStubW, botEdge)
+                lineTo(pad + cornerR, botEdge)
+                arcTo(
+                    RectF(pad, botEdge - cornerR * 2f, pad + cornerR * 2f, botEdge),
+                    90f,
+                    90f,
+                    false
+                )
+                close()
+            }
+            canvas.drawPath(bottomElbowPath, paint)
+
+            // 7. Bottom segmented footer rule
+            val footTop = botEdge - bottomBarH
+            val footStart = pad + elbowStubW + gap
+            val footEndCapW = 24f
+            val footEndCapLeft = rightEdge - footEndCapW
+            val footAccentW = min(48f, w * 0.10f)
+            if (footStart + footAccentW + gap < footEndCapLeft) {
+                paint.color = accentColor
+                canvas.drawRect(footStart, footTop, footStart + footAccentW, botEdge, paint)
+
+                val flexStart = footStart + footAccentW + gap
+                val flexEnd = footEndCapLeft - gap
+                if (flexEnd > flexStart + 4f) {
+                    paint.color = secondaryColor
+                    canvas.drawRect(flexStart, footTop, flexEnd, botEdge, paint)
+                }
+            } else if (footEndCapLeft - gap > footStart + 4f) {
+                paint.color = secondaryColor
+                canvas.drawRect(footStart, footTop, footEndCapLeft - gap, botEdge, paint)
+            }
+
+            paint.color = primaryColor
+            val footCapPath = Path().apply {
+                addRoundRect(
+                    RectF(footEndCapLeft, footTop, rightEdge, botEdge),
+                    floatArrayOf(2f, 2f, bottomBarH / 2f, bottomBarH / 2f, bottomBarH / 2f, bottomBarH / 2f, 2f, 2f),
+                    Path.Direction.CW
+                )
+            }
+            canvas.drawPath(footCapPath, paint)
         }
 
         synchronized(iconBitmapCache) {

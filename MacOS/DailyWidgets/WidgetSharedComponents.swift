@@ -494,71 +494,56 @@ public struct WidgetLcarsFrameModifier: ViewModifier {
         if isLcars && isSystemFamily {
             let p = LCARSPalette.forSkin(skin)
             let isSmall = (family == .systemSmall)
-            let armW: CGFloat = isSmall ? 7 : 9
-            let barH: CGFloat = isSmall ? 15 : 17
-            let elbowStubW: CGFloat = isSmall ? 18 : 24
-            let elbowTotalH: CGFloat = barH + (isSmall ? 14 : 18)
 
-            ZStack(alignment: .topLeading) {
-                // Full-height left rail anchored cleanly beneath the elbow
-                VStack(spacing: 0) {
-                    Spacer().frame(height: elbowTotalH + 2.5)
-                    VStack(spacing: 2.5) {
-                        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                            .fill(p.secondary)
-                        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                            .fill(p.tertiary)
-                            .frame(height: isSmall ? 22 : 28)
-                        UnevenRoundedRectangle(
-                            topLeadingRadius: 1.5,
-                            bottomLeadingRadius: armW * 0.65,
-                            bottomTrailingRadius: 1.5,
-                            topTrailingRadius: 1.5,
-                            style: .continuous
-                        )
-                        .fill(p.accentInfo)
-                        .frame(height: isSmall ? 12 : 16)
-                    }
-                    .frame(width: armW)
-                }
+            Group {
+                if isSmall {
+                    let barH: CGFloat = 15
 
-                // Sweeping curved LCARS top-left elbow
-                LCARSElbowShape(
-                    corner: .topLeft,
-                    armWidth: armW,
-                    barHeight: barH,
-                    outerRadius: isSmall ? 11 : 13,
-                    innerRadius: 5.5
-                )
-                .fill(p.primary)
-                .frame(width: elbowStubW, height: elbowTotalH)
+                    ZStack(alignment: .topLeading) {
+                        // Top LCARS header strip only — zero left vertical rail on Small for full width & clean rounded corners
+                        HStack(alignment: .center, spacing: 4) {
+                            UnevenRoundedRectangle(
+                                topLeadingRadius: barH / 2,
+                                bottomLeadingRadius: barH / 2,
+                                bottomTrailingRadius: 2,
+                                topTrailingRadius: 2,
+                                style: .continuous
+                            )
+                            .fill(p.primary)
+                            .frame(width: 12, height: barH)
 
-                // Top header bar cutout (original title + connecting rule + optional trailing status pill)
-                HStack(alignment: .center, spacing: 4) {
-                    Spacer().frame(width: elbowStubW + 1)
+                            Text(title.uppercased())
+                                .font(.lcars(size: 10.5, weight: .bold))
+                                .foregroundColor(p.primary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                                .fixedSize(horizontal: true, vertical: false)
 
-                    Text(title.uppercased())
-                        .font(.lcars(size: isSmall ? 10.5 : 11.5, weight: .bold))
-                        .foregroundColor(p.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .fixedSize(horizontal: true, vertical: false)
+                            Rectangle()
+                                .fill(p.accentInfo)
+                                .frame(height: 5)
+                                .frame(maxWidth: .infinity)
 
-                    Rectangle()
-                        .fill(p.accentInfo)
-                        .frame(height: isSmall ? 5 : 6)
-                        .frame(maxWidth: .infinity)
-
-                    if let badge, !badge.isEmpty {
-                        Text(badge.uppercased())
-                            .font(.lcars(size: isSmall ? 8.5 : 9.5, weight: .bold))
-                            .foregroundColor(.black)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .padding(.horizontal, isSmall ? 6 : 8)
-                            .frame(height: barH)
-                            .background(
+                            if let badge, !badge.isEmpty {
+                                Text(badge.uppercased())
+                                    .font(.lcars(size: 8.5, weight: .bold))
+                                    .foregroundColor(.black)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .padding(.horizontal, 6)
+                                    .frame(height: barH)
+                                    .background(
+                                        UnevenRoundedRectangle(
+                                            topLeadingRadius: 2,
+                                            bottomLeadingRadius: 2,
+                                            bottomTrailingRadius: barH / 2,
+                                            topTrailingRadius: barH / 2,
+                                            style: .continuous
+                                        )
+                                        .fill(badgeColor ?? p.secondary)
+                                    )
+                            } else {
                                 UnevenRoundedRectangle(
                                     topLeadingRadius: 2,
                                     bottomLeadingRadius: 2,
@@ -566,28 +551,151 @@ public struct WidgetLcarsFrameModifier: ViewModifier {
                                     topTrailingRadius: barH / 2,
                                     style: .continuous
                                 )
-                                .fill(badgeColor ?? p.secondary)
-                            )
-                    } else {
-                        UnevenRoundedRectangle(
-                            topLeadingRadius: 2,
-                            bottomLeadingRadius: 2,
-                            bottomTrailingRadius: barH / 2,
-                            topTrailingRadius: barH / 2,
-                            style: .continuous
+                                .fill(p.secondary)
+                                .frame(width: 12, height: barH)
+                            }
+                        }
+                        .frame(height: barH)
+
+                        // Full-width content inset clear of top header
+                        content
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .padding(.top, barH + 5)
+                    }
+                } else {
+                    let isMedium = (family == .systemMedium)
+                    let armW: CGFloat = isMedium ? 6 : 7.5
+                    let barH: CGFloat = 16
+                    let bottomBarH: CGFloat = 4
+                    let elbowStubW: CGFloat = 28
+                    let topElbowH: CGFloat = barH + 14
+                    let bottomElbowH: CGFloat = bottomBarH + 13
+
+                    ZStack(alignment: .topLeading) {
+                        // Slim vertical left connector rail spanning strictly between top and bottom elbows
+                        VStack(spacing: 0) {
+                            Spacer().frame(height: topElbowH + 2.5)
+                            VStack(spacing: 2.5) {
+                                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                                    .fill(p.secondary)
+                                if !isMedium {
+                                    RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                                        .fill(p.tertiary)
+                                        .frame(height: 36)
+                                }
+                            }
+                            .frame(width: armW)
+                            Spacer().frame(height: bottomElbowH + 2.5)
+                        }
+
+                        // Top-left curved LCARS elbow
+                        LCARSElbowShape(
+                            corner: .topLeft,
+                            armWidth: armW,
+                            barHeight: barH,
+                            outerRadius: 13,
+                            innerRadius: 5.5
                         )
-                        .fill(p.secondary)
-                        .frame(width: isSmall ? 12 : 16, height: barH)
+                        .fill(p.primary)
+                        .frame(width: elbowStubW, height: topElbowH)
+
+                        // Bottom-left curved LCARS elbow + segmented footer rule
+                        VStack(spacing: 0) {
+                            Spacer(minLength: 0)
+                            ZStack(alignment: .bottomLeading) {
+                                LCARSElbowShape(
+                                    corner: .bottomLeft,
+                                    armWidth: armW,
+                                    barHeight: bottomBarH,
+                                    outerRadius: 13,
+                                    innerRadius: 4.5
+                                )
+                                .fill(p.accentInfo)
+                                .frame(width: elbowStubW, height: bottomElbowH)
+
+                                HStack(alignment: .center, spacing: 3) {
+                                    Spacer().frame(width: elbowStubW + 1)
+
+                                    Rectangle()
+                                        .fill(p.tertiary)
+                                        .frame(width: 24, height: bottomBarH)
+
+                                    Rectangle()
+                                        .fill(p.secondary)
+                                        .frame(height: bottomBarH)
+                                        .frame(maxWidth: .infinity)
+
+                                    UnevenRoundedRectangle(
+                                        topLeadingRadius: 1.5,
+                                        bottomLeadingRadius: 1.5,
+                                        bottomTrailingRadius: bottomBarH / 2,
+                                        topTrailingRadius: bottomBarH / 2,
+                                        style: .continuous
+                                    )
+                                    .fill(p.primary)
+                                    .frame(width: 14, height: bottomBarH)
+                                }
+                                .frame(height: bottomBarH)
+                            }
+                        }
+
+                        // Top header bar cutout (original title + connecting rule + optional trailing status pill)
+                        HStack(alignment: .center, spacing: 4) {
+                            Spacer().frame(width: elbowStubW + 1)
+
+                            Text(title.uppercased())
+                                .font(.lcars(size: 11.5, weight: .bold))
+                                .foregroundColor(p.primary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                                .fixedSize(horizontal: true, vertical: false)
+
+                            Rectangle()
+                                .fill(p.accentInfo)
+                                .frame(height: 5.5)
+                                .frame(maxWidth: .infinity)
+
+                            if let badge, !badge.isEmpty {
+                                Text(badge.uppercased())
+                                    .font(.lcars(size: 9.5, weight: .bold))
+                                    .foregroundColor(.black)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .padding(.horizontal, 8)
+                                    .frame(height: barH)
+                                    .background(
+                                        UnevenRoundedRectangle(
+                                            topLeadingRadius: 2,
+                                            bottomLeadingRadius: 2,
+                                            bottomTrailingRadius: barH / 2,
+                                            topTrailingRadius: barH / 2,
+                                            style: .continuous
+                                        )
+                                        .fill(badgeColor ?? p.secondary)
+                                    )
+                            } else {
+                                UnevenRoundedRectangle(
+                                    topLeadingRadius: 2,
+                                    bottomLeadingRadius: 2,
+                                    bottomTrailingRadius: barH / 2,
+                                    topTrailingRadius: barH / 2,
+                                    style: .continuous
+                                )
+                                .fill(p.secondary)
+                                .frame(width: 16, height: barH)
+                            }
+                        }
+                        .frame(height: barH)
+
+                        // Content inset clear of slim left rail, top bar, and bottom footer rule
+                        content
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .padding(.leading, armW + 6)
+                            .padding(.top, barH + 5)
+                            .padding(.bottom, bottomBarH + 3)
                     }
                 }
-                .frame(height: barH)
-
-                // Content inset strictly clear of top header and left rail
-                content
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.leading, armW + 7)
-                    .padding(.top, barH + 5)
-                    .padding(.bottom, 1)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .containerBackground(Color.black, for: .widget)

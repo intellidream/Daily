@@ -53,3 +53,28 @@ Replaced all invented `// ...` codes (`ORBIT // CMD`, `HYDRATION // BIO`, `AIR Q
 - **iOS (`Schmitz`)**: `** BUILD SUCCEEDED **` (`1m 14s`), installed via `xcrun devicectl`.
 - **Android (`Trapper` & `RADAR`)**: `assembleDebugOptimized` (R8) `BUILD SUCCESSFUL` (`1m 44s`), installed and launched via `adb`.
 - **Wear OS (`PW5`)**: `assembleRelease` (R8) `BUILD SUCCESSFUL` (`1m 19s`), installed and launched via `adb` (`Status: ok`, `COLD`, `1349 ms`).
+
+---
+
+## Phase 4C — Widget Corner Harmonization & Small Full-Width Layout
+
+### Problem Solved
+On rounded OS widget containers (iOS, macOS, and Android Glance), the previous full-height straight left vertical rail clashed against the bottom-left rounded widget corner and reduced horizontal width on Small widgets.
+
+### Updated Per-Size Frame Architecture
+Only the 4 shared frame files were changed (`iOS/DailyWidgets/WidgetSharedComponents.swift`, `MacOS/DailyWidgets/WidgetSharedComponents.swift`, `Android/.../WidgetVisualGraphics.kt`, `Android/.../GlanceLcarsHelper.kt`):
+- **Small widgets (`.systemSmall` on Apple, `size.width < 200.dp` on Android)**:
+  - Removed the left elbow and vertical left rail completely.
+  - Replaced with a full-width rounded-cap LCARS top header strip (`p.primary` rounded left cap + uppercase original title + `p.accentInfo` connecting rule + trailing rounded status pill/cap).
+  - Reclaimed full horizontal content width (`.padding(.leading, 0)` on Apple, `start = 5.dp` on Android).
+- **Medium & Large / ExtraLarge widgets**:
+  - Replaced the straight-ended left rail with a **slimmer, symmetrically curved LCARS C-bracket** (`topLeft` + `bottomLeft` elbows) concentrating curves harmoniously with both top-left and bottom-left rounded widget corners.
+  - Added a subtle segmented footer rule (`4pt` on Apple, `8–11px` on Android) with right-rounded primary end-cap.
+  - Slimmed vertical connector rail (`6pt` Medium / `7.5pt` Large on Apple, `10–14px` on Android) spanning strictly between top and bottom elbows.
+  - Android `createLcarsWidgetFrameBitmap` cache key bumped to `lcars_v3_...` (including `isSmall`), added `pad = 10f` concentric inset, and updated Glance root `.cornerRadius(22.dp)` to match OS rounded masks.
+- **Zero Egress & Orbit Preserved**: Liquid Glass / Orbit branches and Loreen Veil remain untouched byte-for-byte. Note: WinUI 3 has no OS Home widgets (only Windows Taskbar Flyout).
+
+### Phase 4C Verification
+- **macOS canonical**: `** BUILD SUCCEEDED **` (`17s`), relaunched single `Daily.app` process.
+- **iOS (`Schmitz`)**: `** BUILD SUCCEEDED **` (`17s`), installed via `xcrun devicectl`.
+- **Android (`Trapper` & `RADAR`)**: `assembleDebugOptimized` `BUILD SUCCESSFUL` (`1m 10s`), deployed and launched via `adb`.
