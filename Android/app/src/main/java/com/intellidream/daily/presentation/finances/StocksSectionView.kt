@@ -38,6 +38,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.intellidream.daily.designsystem.GlassCard
+import com.intellidream.daily.designsystem.LcarsFontFamily
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.ThemeColors
 import com.intellidream.daily.model.MarketType
 import com.intellidream.daily.model.StockQuote
@@ -117,26 +121,37 @@ private fun FilterChip(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
+    val isLcars = LocalDailySkin.current.isLcars
+    val p = LocalLcarsPalette.current
+    val chipShape = if (isLcars) RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp, topEnd = 3.dp, bottomEnd = 3.dp) else CircleShape
     Box(
         modifier = Modifier
-            .clip(CircleShape)
+            .clip(chipShape)
             .background(
-                if (isSelected) ThemeColors.accentGreen.copy(alpha = 0.28f)
-                else Color.White.copy(alpha = 0.06f)
+                if (isLcars) {
+                    if (isSelected) p.primary else p.surfaceElevated
+                } else {
+                    if (isSelected) ThemeColors.accentGreen.copy(alpha = 0.28f)
+                    else Color.White.copy(alpha = 0.06f)
+                }
             )
             .then(
-                if (isSelected) {
-                    Modifier.border(1.dp, ThemeColors.accentGreen.copy(alpha = 0.55f), CircleShape)
+                if (!isLcars && isSelected) {
+                    Modifier.border(1.dp, ThemeColors.accentGreen.copy(alpha = 0.55f), chipShape)
                 } else Modifier
             )
-            .clickable(onClick = onClick)
+            .clickable {
+                if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                onClick()
+            }
             .padding(horizontal = 14.dp, vertical = 7.dp)
     ) {
         Text(
-            text = label,
-            color = if (isSelected) Color.White else ThemeColors.fgMutedDark,
+            text = if (isLcars) label.uppercase(Locale.getDefault()) else label,
+            fontFamily = if (isLcars) LcarsFontFamily else null,
+            color = if (isLcars) (if (isSelected) p.textOnPill else p.textPrimary) else (if (isSelected) Color.White else ThemeColors.fgMutedDark),
             fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = if (isLcars) FontWeight.Bold else FontWeight.SemiBold
         )
     }
 }

@@ -58,6 +58,11 @@ import com.intellidream.daily.model.MonkeyMood
 import com.intellidream.daily.model.StressAnalysisResult
 import com.intellidream.daily.model.StressLevel
 import com.intellidream.daily.designsystem.DailyLiquidLoadingIndicator
+import com.intellidream.daily.designsystem.LcarsFontFamily
+import com.intellidream.daily.designsystem.LcarsSegmentedRule
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -144,6 +149,9 @@ fun HealthMainView(
     val tabs = HealthSubTab.entries
     val currentTabIndex = tabs.indexOf(activeSubTab)
 
+    val isLcars = LocalDailySkin.current.isLcars
+    val p = LocalLcarsPalette.current
+
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = {
@@ -163,13 +171,16 @@ fun HealthMainView(
                 state = pullRefreshState,
                 isRefreshing = isRefreshing,
                 modifier = Modifier.align(Alignment.TopCenter),
-                containerColor = ThemeColors.panelElevated,
-                color = ThemeColors.accentCyan
+                containerColor = if (isLcars) p.surfaceElevated else ThemeColors.panelElevated,
+                color = if (isLcars) p.primary else ThemeColors.accentCyan
             )
         },
         modifier = modifier
             .fillMaxSize()
-            .background(ThemeColors.backgroundGradient)
+            .then(
+                if (isLcars) Modifier.background(Color.Black)
+                else Modifier.background(ThemeColors.backgroundGradient)
+            )
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Header Bar
@@ -348,46 +359,95 @@ private fun HeaderBar(
     onOpenPrioritySettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
+    val isLcars = LocalDailySkin.current.isLcars
+    val p = LocalLcarsPalette.current
+    Column(
         modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        verticalArrangement = Arrangement.spacedBy(if (isLcars) 6.dp else 0.dp)
     ) {
-        // Back Button
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.08f))
-                .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                .clickable { onNavigateBack() },
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                contentDescription = "Back",
-                tint = Color.White,
-                modifier = Modifier.size(18.dp)
+            // Back Button
+            if (isLcars) {
+                val backShape = remember {
+                    RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp, topEnd = 3.dp, bottomEnd = 3.dp)
+                }
+                Row(
+                    modifier = Modifier
+                        .height(32.dp)
+                        .clip(backShape)
+                        .background(p.primary)
+                        .clickable {
+                            LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.BACK)
+                            onNavigateBack()
+                        }
+                        .padding(horizontal = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = "Back",
+                        tint = p.textOnPill,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "BACK",
+                        color = p.textOnPill,
+                        fontFamily = LcarsFontFamily,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                        .clickable { onNavigateBack() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = "Back",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            // Centered Date Navigator
+            DayNavigatorBar(
+                selectedDateMillis = selectedDateMillis,
+                onPrevDay = onPrevDay,
+                onNextDay = onNextDay,
+                onJumpToday = onJumpToday,
+                onSelectDate = onSelectDate
+            )
+
+            // Device Selector Menu
+            DeviceSelectorMenu(
+                selectedSource = selectedDeviceSource,
+                availableSources = availableSources,
+                hasConfigurableSources = hasConfigurableSources,
+                onSelectSource = onSelectSource,
+                onOpenPrioritySettings = onOpenPrioritySettings
             )
         }
-
-        // Centered Date Navigator
-        DayNavigatorBar(
-            selectedDateMillis = selectedDateMillis,
-            onPrevDay = onPrevDay,
-            onNextDay = onNextDay,
-            onJumpToday = onJumpToday,
-            onSelectDate = onSelectDate
-        )
-
-        // Device Selector Menu
-        DeviceSelectorMenu(
-            selectedSource = selectedDeviceSource,
-            availableSources = availableSources,
-            hasConfigurableSources = hasConfigurableSources,
-            onSelectSource = onSelectSource,
-            onOpenPrioritySettings = onOpenPrioritySettings
-        )
+        if (isLcars) {
+            LcarsSegmentedRule(
+                palette = p,
+                height = 14.dp,
+                label = "BIOMETRICS // SICKBAY",
+                rightEndCap = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
@@ -422,28 +482,36 @@ private fun DayNavigatorBar(
         ).show()
     }
 
+    val isLcars = LocalDailySkin.current.isLcars
+    val p = LocalLcarsPalette.current
+    val navShape = if (isLcars) RoundedCornerShape(6.dp) else CircleShape
+    val btnShape = if (isLcars) RoundedCornerShape(4.dp) else CircleShape
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (isLcars) 6.dp else 8.dp),
         modifier = Modifier
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.06f))
-            .border(1.dp, Color.White.copy(alpha = 0.1f), CircleShape)
-            .padding(horizontal = 10.dp, vertical = 5.dp)
+            .clip(navShape)
+            .background(if (isLcars) p.surfaceElevated else Color.White.copy(alpha = 0.06f))
+            .border(1.dp, if (isLcars) p.secondary.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.1f), navShape)
+            .padding(horizontal = if (isLcars) 6.dp else 10.dp, vertical = if (isLcars) 3.dp else 5.dp)
     ) {
         // Prev Day Button
         Box(
             modifier = Modifier
-                .size(26.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.08f))
-                .clickable { onPrevDay() },
+                .size(if (isLcars) 24.dp else 26.dp)
+                .clip(btnShape)
+                .background(if (isLcars) p.secondary else Color.White.copy(alpha = 0.08f))
+                .clickable {
+                    if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                    onPrevDay()
+                },
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                 contentDescription = "Previous Day",
-                tint = Color.White,
+                tint = if (isLcars) p.textOnPill else Color.White,
                 modifier = Modifier.size(14.dp)
             )
         }
@@ -453,22 +521,26 @@ private fun DayNavigatorBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
-                .clip(CircleShape)
-                .clickable { showDatePicker() }
+                .clip(btnShape)
+                .clickable {
+                    if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                    showDatePicker()
+                }
                 .padding(horizontal = 6.dp, vertical = 2.dp)
         ) {
             Icon(
                 imageVector = Icons.Rounded.CalendarToday,
                 contentDescription = "Select Date",
-                tint = ThemeColors.accentCyan,
+                tint = if (isLcars) p.primary else ThemeColors.accentCyan,
                 modifier = Modifier.size(12.dp)
             )
 
             Text(
-                text = formatDayTitle(selectedDateMillis),
+                text = if (isLcars) formatDayTitle(selectedDateMillis).uppercase(Locale.getDefault()) else formatDayTitle(selectedDateMillis),
+                fontFamily = if (isLcars) LcarsFontFamily else null,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = if (isLcars) p.textPrimary else Color.White
             )
         }
 
@@ -476,44 +548,51 @@ private fun DayNavigatorBar(
             // Jump to Today
             Box(
                 modifier = Modifier
-                    .clip(CircleShape)
-                    .background(ThemeColors.accentCyan.copy(alpha = 0.18f))
-                    .clickable { onJumpToday() }
+                    .clip(btnShape)
+                    .background(if (isLcars) p.primary else ThemeColors.accentCyan.copy(alpha = 0.18f))
+                    .clickable {
+                        if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.CONFIRM)
+                        onJumpToday()
+                    }
                     .padding(horizontal = 7.dp, vertical = 3.dp)
             ) {
                 Text(
-                    text = "Today",
+                    text = if (isLcars) "TODAY" else "Today",
+                    fontFamily = if (isLcars) LcarsFontFamily else null,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    color = ThemeColors.accentCyan
+                    color = if (isLcars) p.textOnPill else ThemeColors.accentCyan
                 )
             }
 
             // Next Day Button
             Box(
                 modifier = Modifier
-                    .size(26.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .clickable { onNextDay() },
+                    .size(if (isLcars) 24.dp else 26.dp)
+                    .clip(btnShape)
+                    .background(if (isLcars) p.secondary else Color.White.copy(alpha = 0.08f))
+                    .clickable {
+                        if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                        onNextDay()
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                     contentDescription = "Next Day",
-                    tint = Color.White,
+                    tint = if (isLcars) p.textOnPill else Color.White,
                     modifier = Modifier.size(14.dp)
                 )
             }
         } else {
             Box(
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(if (isLcars) 24.dp else 26.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                     contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.2f),
+                    tint = if (isLcars) p.textMuted.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.2f),
                     modifier = Modifier.size(14.dp)
                 )
             }
@@ -535,26 +614,62 @@ private fun DeviceSelectorMenu(
         runCatching { Color(android.graphics.Color.parseColor(it.colorHex)) }.getOrNull()
     } ?: ThemeColors.accentCyan
 
+    val isLcars = LocalDailySkin.current.isLcars
+    val p = LocalLcarsPalette.current
+    val srcShape = remember {
+        RoundedCornerShape(topStart = 3.dp, bottomStart = 3.dp, topEnd = 16.dp, bottomEnd = 16.dp)
+    }
+
     Box {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(if (isFiltered) activeColor.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.08f))
-                .border(
-                    1.dp,
-                    if (isFiltered) activeColor.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.12f),
-                    CircleShape
+        if (isLcars) {
+            Row(
+                modifier = Modifier
+                    .height(32.dp)
+                    .clip(srcShape)
+                    .background(if (isFiltered) p.tertiary else p.secondary)
+                    .clickable {
+                        LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                        expanded = true
+                    }
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = if (selectedSource != null) getDeviceIcon(selectedSource.iconType) else Icons.Rounded.Devices,
+                    contentDescription = "Device Selector",
+                    tint = p.textOnPill,
+                    modifier = Modifier.size(14.dp)
                 )
-                .clickable { expanded = true },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = if (selectedSource != null) getDeviceIcon(selectedSource.iconType) else Icons.Rounded.Devices,
-                contentDescription = "Device Selector",
-                tint = if (isFiltered) activeColor else Color.White.copy(alpha = 0.85f),
-                modifier = Modifier.size(16.dp)
-            )
+                Text(
+                    text = if (isFiltered) "SRC" else "ALL",
+                    fontFamily = LcarsFontFamily,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = p.textOnPill
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(if (isFiltered) activeColor.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.08f))
+                    .border(
+                        1.dp,
+                        if (isFiltered) activeColor.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.12f),
+                        CircleShape
+                    )
+                    .clickable { expanded = true },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (selectedSource != null) getDeviceIcon(selectedSource.iconType) else Icons.Rounded.Devices,
+                    contentDescription = "Device Selector",
+                    tint = if (isFiltered) activeColor else Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
 
         DropdownMenu(
@@ -785,35 +900,84 @@ private fun SubTabSwitcher(
     activeTab: HealthSubTab,
     onTabSelected: (HealthSubTab) -> Unit
 ) {
+    val isLcars = LocalDailySkin.current.isLcars
+    val p = LocalLcarsPalette.current
+    val lcarsTabShape = remember {
+        RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp, topEnd = 3.dp, bottomEnd = 3.dp)
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.05f))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape)
-            .padding(4.dp),
+            .then(
+                if (isLcars) Modifier
+                else Modifier
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.05f))
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape)
+                    .padding(4.dp)
+            ),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        HealthSubTab.entries.forEach { tab ->
+        HealthSubTab.entries.forEachIndexed { idx, tab ->
             val isSelected = activeTab == tab
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(CircleShape)
-                    .background(if (isSelected) Color.White.copy(alpha = 0.12f) else Color.Transparent)
-                    .clickable { onTabSelected(tab) }
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = tab.shortTitle,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    color = if (isSelected) Color.White else Color.White.copy(alpha = 0.6f)
-                )
+            val tabColor = p.pillColor(idx)
+            if (isLcars) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .clip(lcarsTabShape)
+                        .background(if (isSelected) tabColor else p.surfaceElevated)
+                        .clickable {
+                            LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAB)
+                            onTabSelected(tab)
+                        },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (!isSelected) {
+                        Box(
+                            modifier = Modifier
+                                .width(4.dp)
+                                .height(34.dp)
+                                .background(tabColor)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = tab.shortTitle.uppercase(Locale.getDefault()),
+                            fontFamily = LcarsFontFamily,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            color = if (isSelected) p.textOnPill else p.textPrimary
+                        )
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .background(if (isSelected) Color.White.copy(alpha = 0.12f) else Color.Transparent)
+                        .clickable { onTabSelected(tab) }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = tab.shortTitle,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (isSelected) Color.White else Color.White.copy(alpha = 0.6f)
+                    )
+                }
             }
         }
     }

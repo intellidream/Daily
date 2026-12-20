@@ -176,6 +176,10 @@ public sealed partial class FinancesDetailPage : Page, INotifyPropertyChanged
             _syncService.OnFinancesPulled -= OnSmartLedgerUpdated;
             _syncService.OnFinancesPulled += OnSmartLedgerUpdated;
         }
+        Daily_WinUI.Services.SkinManager.SkinChanged -= OnSkinChanged;
+        Daily_WinUI.Services.SkinManager.SkinChanged += OnSkinChanged;
+        ApplyLcarsChrome();
+
         await LoadDataAsync();
         
         // Auto-select tab based on FinancesService state
@@ -205,6 +209,7 @@ public sealed partial class FinancesDetailPage : Page, INotifyPropertyChanged
 
     private void Page_Unloaded(object sender, RoutedEventArgs e)
     {
+        Daily_WinUI.Services.SkinManager.SkinChanged -= OnSkinChanged;
         if (_financesService != null)
         {
             _financesService.OnQuotesUpdated -= OnQuotesUpdated;
@@ -214,6 +219,25 @@ public sealed partial class FinancesDetailPage : Page, INotifyPropertyChanged
         {
             _syncService.OnFinancesPulled -= OnSmartLedgerUpdated;
         }
+    }
+
+    private void OnSkinChanged(Daily_WinUI.Services.AppUiSkin _)
+    {
+        DispatcherQueue?.TryEnqueue(ApplyLcarsChrome);
+    }
+
+    private void ApplyLcarsChrome()
+    {
+        bool isLcars = Daily_WinUI.Services.SkinManager.IsLcars;
+        var p = Daily_WinUI.Services.SkinManager.CurrentPalette;
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleRootGrid(RootGrid, isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleHeaderTitle(FinancesTitleText, "TREASURY // LEDGER", "Finances", isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleHeaderSubtitle(FinancesSubtitleText, "PORTFOLIO TELEMETRY · MACRO PULSE · SMART LEDGER", "Portfolio overview and market insights", isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleIconBadge(FinancesIconBadge, FinancesIconGlyph, Microsoft.UI.Colors.White, isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleBackButton(BackButton, BackButtonIcon, isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleActionButton(RefreshBtn, null, p.Info, isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleActionButton(PopOutButton, PopOutButtonIcon, p.Accent, isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.ApplyRuleToHeaderGrid(HeaderBarGrid, "TREASURY // LEDGER", isLcars, p);
     }
 
     private void OnQuotesUpdated()

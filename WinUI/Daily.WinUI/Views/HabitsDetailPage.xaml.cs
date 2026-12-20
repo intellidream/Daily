@@ -374,13 +374,36 @@ public sealed partial class HabitsDetailPage : Page, INotifyPropertyChanged
             if (PopOutButton != null) PopOutButton.Visibility = Visibility.Collapsed;
         }
 
+        Daily_WinUI.Services.SkinManager.SkinChanged -= OnSkinChanged;
+        Daily_WinUI.Services.SkinManager.SkinChanged += OnSkinChanged;
+        ApplyLcarsChrome();
+
         _habitsService.OnHabitsUpdated += HabitsService_OnHabitsUpdated;
         await LoadDataAsync();
     }
 
     private void HabitsDetailPage_Unloaded(object sender, RoutedEventArgs e)
     {
+        Daily_WinUI.Services.SkinManager.SkinChanged -= OnSkinChanged;
         _habitsService.OnHabitsUpdated -= HabitsService_OnHabitsUpdated;
+    }
+
+    private void OnSkinChanged(Daily_WinUI.Services.AppUiSkin _)
+    {
+        DispatcherQueue?.TryEnqueue(ApplyLcarsChrome);
+    }
+
+    private void ApplyLcarsChrome()
+    {
+        bool isLcars = Daily_WinUI.Services.SkinManager.IsLcars;
+        var p = Daily_WinUI.Services.SkinManager.CurrentPalette;
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleRootGrid(RootGrid, isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleHeaderTitle(HabitsTitleText, "LIFE SUPPORT // BIO", "Habits Hub", isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleHeaderSubtitle(HabitsSubtitleText, "HYDRATION · SMOKING CONTROL · BIO-RHYTHM LOGS", "Hydration & smoking lifestyle tracking studio", isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleIconBadge(HabitsIconBadge, HabitsIconGlyph, Color.FromArgb(0xFF, 0x00, 0xE5, 0xFF), isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleBackButton(BackButton, BackButtonIcon, isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleActionButton(PopOutButton, PopOutButtonIcon, p.Accent, isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.ApplyRuleToHeaderGrid(HeaderBarGrid, "LIFE SUPPORT // BIO", isLcars, p);
     }
 
     private void HabitsService_OnHabitsUpdated()

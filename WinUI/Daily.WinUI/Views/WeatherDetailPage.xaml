@@ -34,14 +34,14 @@
         <SolidColorBrush x:Key="ForecastCardBorderBrush" Color="#33FFFFFF" />
     </Page.Resources>
 
-    <Grid Background="Transparent">
+    <Grid x:Name="RootGrid" Background="Transparent">
         <Grid.RowDefinitions>
             <RowDefinition Height="84" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <!-- Top Navigation & Location Bar (macOS Parity & Hub Alignment) -->
-        <Grid Grid.Row="0" Padding="24,0" VerticalAlignment="Center" ColumnSpacing="12">
+        <Grid x:Name="HeaderBarGrid" Grid.Row="0" Padding="24,0" VerticalAlignment="Center" ColumnSpacing="12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -59,23 +59,25 @@
                     BorderThickness="1"
                     Padding="0"
                     ToolTipService.ToolTip="Back to Dashboard">
-                    <FontIcon Glyph="&#xE72B;" FontFamily="Segoe Fluent Icons" FontSize="14" Foreground="{ThemeResource AppFgColorBrush}" />
+                    <FontIcon x:Name="BackButtonIcon" Glyph="&#xE72B;" FontFamily="Segoe Fluent Icons" FontSize="14" Foreground="{ThemeResource AppFgColorBrush}" />
                 </Button>
-                <Border Width="40" Height="40" CornerRadius="20" Background="{ThemeResource AppGlassColorBrush}" VerticalAlignment="Center">
-                    <FontIcon Glyph="&#xE753;" FontFamily="Segoe Fluent Icons" FontSize="18" Foreground="#FF69B6FF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Border x:Name="WeatherIconBadge" Width="40" Height="40" CornerRadius="20" Background="{ThemeResource AppGlassColorBrush}" VerticalAlignment="Center">
+                    <FontIcon x:Name="WeatherIconGlyph" Glyph="&#xE753;" FontFamily="Segoe Fluent Icons" FontSize="18" Foreground="#FF69B6FF" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
                 <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                     <TextBlock
+                        x:Name="WeatherLocationTitle"
                         Text="{x:Bind ViewModel.LocationName, Mode=OneWay}"
                         FontFamily="Segoe UI Variable Display"
                         FontSize="32"
                         FontWeight="SemiBold"
                         Foreground="{ThemeResource AppFgColorBrush}"
                         VerticalAlignment="Center" />
-                    <Border Background="#2569B6FF" BorderBrush="#5069B6FF" BorderThickness="1" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
+                    <Border x:Name="LocationSourceBadge" Background="#2569B6FF" BorderBrush="#5069B6FF" BorderThickness="1" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                            <FontIcon Glyph="&#xE707;" FontFamily="Segoe Fluent Icons" FontSize="11" Foreground="#FF69B6FF" VerticalAlignment="Center" />
+                            <FontIcon x:Name="LocationSourceIcon" Glyph="&#xE707;" FontFamily="Segoe Fluent Icons" FontSize="11" Foreground="#FF69B6FF" VerticalAlignment="Center" />
                             <TextBlock
+                                x:Name="LocationSourceText"
                                 Text="{x:Bind ViewModel.LocationSourceName, Mode=OneWay}"
                                 FontSize="11"
                                 FontWeight="Bold"
@@ -101,8 +103,8 @@
                     Padding="12,0"
                     ToolTipService.ToolTip="Open Night Sky Observer (Cosmos)">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <FontIcon Glyph="&#xE706;" FontFamily="Segoe Fluent Icons" FontSize="13" Foreground="#FF00E5FF" />
-                        <TextBlock Text="Night Sky" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppFgColorBrush}" VerticalAlignment="Center"/>
+                        <FontIcon x:Name="CosmosHubIcon" Glyph="&#xE706;" FontFamily="Segoe Fluent Icons" FontSize="13" Foreground="#FF00E5FF" />
+                        <TextBlock x:Name="CosmosHubText" Text="Night Sky" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppFgColorBrush}" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
 
@@ -117,7 +119,7 @@
                     BorderThickness="1"
                     Padding="0"
                     ToolTipService.ToolTip="Use current location (GPS / Network)">
-                    <FontIcon Glyph="&#xE707;" FontFamily="Segoe Fluent Icons" FontSize="14" Foreground="#FF00E5FF" />
+                    <FontIcon x:Name="AutoLocationIcon" Glyph="&#xE707;" FontFamily="Segoe Fluent Icons" FontSize="14" Foreground="#FF00E5FF" />
                 </Button>
 
                 <!-- City Search Button with Sleek Flyout -->

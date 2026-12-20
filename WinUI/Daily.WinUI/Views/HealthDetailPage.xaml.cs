@@ -173,12 +173,17 @@ namespace Daily_WinUI.Views
                 _healthHubService.OnHealthSourcesChanged += OnHealthSourcesChanged;
             }
 
+            Daily_WinUI.Services.SkinManager.SkinChanged -= OnSkinChanged;
+            Daily_WinUI.Services.SkinManager.SkinChanged += OnSkinChanged;
+            ApplyLcarsChrome();
+
             UpdateDayNavigatorUi();
             await LoadDataAsync();
         }
 
         private void Page_Unloaded(object sender, RoutedEventArgs e)
         {
+            Daily_WinUI.Services.SkinManager.SkinChanged -= OnSkinChanged;
             if (_refreshService != null)
             {
                 _refreshService.RefreshRequested -= OnRefreshRequested;
@@ -197,6 +202,27 @@ namespace Daily_WinUI.Views
             }
 
             StopBreathingExercise();
+        }
+
+        private void OnSkinChanged(Daily_WinUI.Services.AppUiSkin _)
+        {
+            DispatcherQueue?.TryEnqueue(ApplyLcarsChrome);
+        }
+
+        private void ApplyLcarsChrome()
+        {
+            bool isLcars = Daily_WinUI.Services.SkinManager.IsLcars;
+            var p = Daily_WinUI.Services.SkinManager.CurrentPalette;
+            LcarsHubChromeHelper.StyleRootGrid(RootGrid, isLcars, p);
+            LcarsHubChromeHelper.StyleHeaderTitle(HealthTitleText, "BIOMETRICS // SICKBAY", "Health Hub", isLcars, p);
+            LcarsHubChromeHelper.StyleHeaderSubtitle(HealthSubtitleText, "UNIFIED DAILY VITALS · SLEEP · STRESS TELEMETRY", "Unified Daily Vitals, Sleep & Stress Studio", isLcars, p);
+            LcarsHubChromeHelper.StyleIconBadge(HealthIconBadge, HealthIconGlyph, Color.FromArgb(0xFF, 0xFF, 0x2D, 0x55), isLcars, p);
+            LcarsHubChromeHelper.StyleBackButton(BackButton, BackButtonIcon, isLcars, p);
+            LcarsHubChromeHelper.StyleActionButton(PopOutButton, PopOutButtonIcon, p.Accent, isLcars, p);
+            LcarsHubChromeHelper.StyleActionButton(JumpTodayButton, null, p.Primary, isLcars, p);
+            LcarsHubChromeHelper.StyleSurfaceBorder(DayNavBorder, p.Secondary, isLcars, p, 8);
+            LcarsHubChromeHelper.StyleSurfaceBorder(HealthShell, p.Primary, isLcars, p, 20);
+            LcarsHubChromeHelper.ApplyRuleToHeaderGrid(HeaderBarGrid, "BIOMETRICS // SICKBAY", isLcars, p);
         }
 
         private void OnHealthSourcesChanged()

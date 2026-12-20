@@ -73,6 +73,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import com.intellidream.daily.database.HabitsRepository
 import com.intellidream.daily.designsystem.DailyLiquidLoadingIndicator
 import com.intellidream.daily.designsystem.GlassCard
+import com.intellidream.daily.designsystem.LcarsFontFamily
+import com.intellidream.daily.designsystem.LcarsSegmentedRule
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.ThemeColors
 import com.intellidream.daily.model.HabitConsistencyCell
 import com.intellidream.daily.model.HabitLogRecord
@@ -131,6 +136,9 @@ fun HabitsMainView(
 
     val habitIndex = if (activeHabit == HabitType.WATER) 0 else 1
 
+    val isLcarsTop = LocalDailySkin.current.isLcars
+    val pTop = LocalLcarsPalette.current
+
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = {
@@ -150,11 +158,13 @@ fun HabitsMainView(
                 state = pullRefreshState,
                 isRefreshing = isRefreshing,
                 modifier = Modifier.align(Alignment.TopCenter),
-                containerColor = ThemeColors.panelElevated,
-                color = ThemeColors.accentCyan
+                containerColor = if (isLcarsTop) pTop.surfaceElevated else ThemeColors.panelElevated,
+                color = if (isLcarsTop) pTop.primary else ThemeColors.accentCyan
             )
         },
-        modifier = modifier.fillMaxSize()
+        modifier = modifier
+            .fillMaxSize()
+            .then(if (isLcarsTop) Modifier.background(Color.Black) else Modifier)
     ) {
         Column(
             modifier = Modifier
@@ -163,140 +173,236 @@ fun HabitsMainView(
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-        // Top Header Day Navigator & Actions (1:1 shape, dimensions & aspect with Health Hub)
-        Row(
+        // Top Header Day Navigator & Actions
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(if (isLcarsTop) 6.dp else 0.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                    .clickable(onClick = onNavigateBack),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                    contentDescription = "Back",
-                    tint = Color.White,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-
-            // Date Navigator Capsule (exact Health Hub styling)
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.06f))
-                    .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape)
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .clickable { repository.goToPreviousDay() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                        contentDescription = "Previous Day",
-                        tint = Color.White,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable { showDatePickerDialog = true }
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.CalendarToday,
-                        contentDescription = "Select Date",
-                        tint = ThemeColors.accentCyan,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = dateTitle,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                }
-
-                if (!isToday) {
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(ThemeColors.accentCyan.copy(alpha = 0.18f))
-                            .clickable { repository.goToToday() }
-                            .padding(horizontal = 7.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = "Today",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = ThemeColors.accentCyan
-                        )
+                if (isLcarsTop) {
+                    val backShape = remember {
+                        RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp, topEnd = 3.dp, bottomEnd = 3.dp)
                     }
-
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .clickable { repository.goToNextDay() },
-                        contentAlignment = Alignment.Center
+                            .height(32.dp)
+                            .clip(backShape)
+                            .background(pTop.primary)
+                            .clickable {
+                                LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.BACK)
+                                onNavigateBack()
+                            }
+                            .padding(horizontal = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = "Next Day",
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp)
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                            contentDescription = "Back",
+                            tint = pTop.textOnPill,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "BACK",
+                            color = pTop.textOnPill,
+                            fontFamily = LcarsFontFamily,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 } else {
                     Box(
-                        modifier = Modifier.size(26.dp),
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                            .clickable(onClick = onNavigateBack),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.2f),
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                            contentDescription = "Back",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                // Date Navigator
+                val navShape = if (isLcarsTop) RoundedCornerShape(6.dp) else CircleShape
+                val btnShape = if (isLcarsTop) RoundedCornerShape(4.dp) else CircleShape
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (isLcarsTop) 6.dp else 8.dp),
+                    modifier = Modifier
+                        .clip(navShape)
+                        .background(if (isLcarsTop) pTop.surfaceElevated else Color.White.copy(alpha = 0.06f))
+                        .border(1.dp, if (isLcarsTop) pTop.secondary.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.10f), navShape)
+                        .padding(horizontal = if (isLcarsTop) 6.dp else 10.dp, vertical = if (isLcarsTop) 3.dp else 5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(if (isLcarsTop) 24.dp else 26.dp)
+                            .clip(btnShape)
+                            .background(if (isLcarsTop) pTop.secondary else Color.White.copy(alpha = 0.08f))
+                            .clickable {
+                                if (isLcarsTop) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                                repository.goToPreviousDay()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                            contentDescription = "Previous Day",
+                            tint = if (isLcarsTop) pTop.textOnPill else Color.White,
                             modifier = Modifier.size(14.dp)
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .clip(btnShape)
+                            .clickable {
+                                if (isLcarsTop) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                                showDatePickerDialog = true
+                            }
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CalendarToday,
+                            contentDescription = "Select Date",
+                            tint = if (isLcarsTop) pTop.primary else ThemeColors.accentCyan,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = if (isLcarsTop) dateTitle.uppercase(Locale.getDefault()) else dateTitle,
+                            fontFamily = if (isLcarsTop) LcarsFontFamily else null,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isLcarsTop) pTop.textPrimary else Color.White
+                        )
+                    }
+
+                    if (!isToday) {
+                        Box(
+                            modifier = Modifier
+                                .clip(btnShape)
+                                .background(if (isLcarsTop) pTop.primary else ThemeColors.accentCyan.copy(alpha = 0.18f))
+                                .clickable {
+                                    if (isLcarsTop) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.CONFIRM)
+                                    repository.goToToday()
+                                }
+                                .padding(horizontal = 7.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = if (isLcarsTop) "TODAY" else "Today",
+                                fontFamily = if (isLcarsTop) LcarsFontFamily else null,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isLcarsTop) pTop.textOnPill else ThemeColors.accentCyan
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(if (isLcarsTop) 24.dp else 26.dp)
+                                .clip(btnShape)
+                                .background(if (isLcarsTop) pTop.secondary else Color.White.copy(alpha = 0.08f))
+                                .clickable {
+                                    if (isLcarsTop) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                                    repository.goToNextDay()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = "Next Day",
+                                tint = if (isLcarsTop) pTop.textOnPill else Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier.size(if (isLcarsTop) 24.dp else 26.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = if (isLcarsTop) pTop.textMuted.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.2f),
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Right Guidance Button
+                if (isLcarsTop) {
+                    val guideShape = remember {
+                        RoundedCornerShape(topStart = 3.dp, bottomStart = 3.dp, topEnd = 16.dp, bottomEnd = 16.dp)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .height(32.dp)
+                            .clip(guideShape)
+                            .background(pTop.tertiary)
+                            .clickable {
+                                LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                                showGuidanceSheet = true
+                            }
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = "Guidance",
+                            tint = pTop.textOnPill,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "LOG",
+                            fontFamily = LcarsFontFamily,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = pTop.textOnPill
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                            .clickable { showGuidanceSheet = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = "Guidance",
+                            tint = ThemeColors.accentCyan,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
             }
-
-            // Right Guidance Button (matching Health Hub Device Selector 36dp circular glass pill)
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                    .clickable { showGuidanceSheet = true },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
-                    contentDescription = "Guidance",
-                    tint = ThemeColors.accentCyan,
-                    modifier = Modifier.size(18.dp)
+            if (isLcarsTop) {
+                LcarsSegmentedRule(
+                    palette = pTop,
+                    height = 14.dp,
+                    label = "LIFE SUPPORT // BIO",
+                    rightEndCap = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }

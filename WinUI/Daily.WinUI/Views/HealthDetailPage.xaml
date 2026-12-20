@@ -12,7 +12,7 @@
     Loaded="Page_Loaded"
     Unloaded="Page_Unloaded">
 
-    <Grid Background="Transparent">
+    <Grid x:Name="RootGrid" Background="Transparent">
         <!-- Adaptive Responsive Layout Breakpoints -->
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup>
@@ -43,7 +43,7 @@
         </Grid.RowDefinitions>
 
         <!-- Standard TopBar (Consistent with WeatherDetailPage, HabitsDetailPage, FinancesDetailPage) -->
-        <Grid Grid.Row="0" Padding="20,0" VerticalAlignment="Center" ColumnSpacing="12">
+        <Grid x:Name="HeaderBarGrid" Grid.Row="0" Padding="20,0" VerticalAlignment="Center" ColumnSpacing="12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
@@ -54,23 +54,23 @@
             <!-- Back Button & 40x40 Circle Icon -->
             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                 <Button x:Name="BackButton" Click="BackButton_Click" Width="38" Height="38" CornerRadius="19" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" Padding="0" ToolTipService.ToolTip="Back to Dashboard">
-                    <FontIcon Glyph="&#xE72B;" FontFamily="Segoe Fluent Icons" FontSize="14" Foreground="{ThemeResource AppFgColorBrush}" />
+                    <FontIcon x:Name="BackButtonIcon" Glyph="&#xE72B;" FontFamily="Segoe Fluent Icons" FontSize="14" Foreground="{ThemeResource AppFgColorBrush}" />
                 </Button>
-                <Border Width="40" Height="40" CornerRadius="20" Background="{ThemeResource AppGlassColorBrush}" VerticalAlignment="Center">
-                    <FontIcon Glyph="&#xEB51;" FontFamily="Segoe Fluent Icons" FontSize="18" Foreground="#FF2D55" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <Border x:Name="HealthIconBadge" Width="40" Height="40" CornerRadius="20" Background="{ThemeResource AppGlassColorBrush}" VerticalAlignment="Center">
+                    <FontIcon x:Name="HealthIconGlyph" Glyph="&#xEB51;" FontFamily="Segoe Fluent Icons" FontSize="18" Foreground="#FF2D55" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
             </StackPanel>
 
             <!-- Title & Subtitle -->
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,16,0">
-                <TextBlock Text="Health Hub" FontSize="32" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display" Foreground="{ThemeResource AppFgColorBrush}"/>
-                <TextBlock Text="Unified Daily Vitals, Sleep &amp; Stress Studio" FontSize="12" Foreground="{ThemeResource AppFgMutedColorBrush}"/>
+                <TextBlock x:Name="HealthTitleText" Text="Health Hub" FontSize="32" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display" Foreground="{ThemeResource AppFgColorBrush}"/>
+                <TextBlock x:Name="HealthSubtitleText" Text="Unified Daily Vitals, Sleep &amp; Stress Studio" FontSize="12" Foreground="{ThemeResource AppFgMutedColorBrush}"/>
             </StackPanel>
 
             <!-- Actions Row: Date Navigator + Device Filter Menu + Pop-Out -->
             <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                 <!-- Day Navigator Pill -->
-                <Border Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="8" Padding="4,2">
+                <Border x:Name="DayNavBorder" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="8" Padding="4,2">
                     <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                         <Button x:Name="PrevDayButton" Click="PrevDayButton_Click" ToolTipService.ToolTip="Previous Day" Padding="8,5" CornerRadius="6" Background="Transparent" BorderThickness="0">
                             <FontIcon Glyph="&#xE76B;" FontFamily="Segoe Fluent Icons" FontSize="11" />
@@ -102,7 +102,7 @@
 
                 <!-- Pop-out Window Button -->
                 <Button x:Name="PopOutButton" Click="PopOutButton_Click" Width="38" Height="38" CornerRadius="19" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" Padding="0" ToolTipService.ToolTip="Pop out to separate window">
-                    <FontIcon Glyph="&#xE8A7;" FontFamily="Segoe Fluent Icons" FontSize="14" Foreground="{ThemeResource AppFgColorBrush}" />
+                    <FontIcon x:Name="PopOutButtonIcon" Glyph="&#xE8A7;" FontFamily="Segoe Fluent Icons" FontSize="14" Foreground="{ThemeResource AppFgColorBrush}" />
                 </Button>
             </StackPanel>
         </Grid>

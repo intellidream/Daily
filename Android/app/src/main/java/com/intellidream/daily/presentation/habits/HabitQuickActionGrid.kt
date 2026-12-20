@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -51,10 +53,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.intellidream.daily.designsystem.GlassCard
+import com.intellidream.daily.designsystem.LcarsFontFamily
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.ThemeColors
 import com.intellidream.daily.model.HabitType
 import com.intellidream.daily.model.SmokePreset
 import com.intellidream.daily.model.WaterPreset
+import java.util.Locale
 
 @Composable
 fun HabitQuickActionGrid(
@@ -71,6 +78,8 @@ fun HabitQuickActionGrid(
     var selectedMultiplier by remember { mutableStateOf(1) }
 
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val isLcars = LocalDailySkin.current.isLcars
+    val p = LocalLcarsPalette.current
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -82,45 +91,55 @@ fun HabitQuickActionGrid(
         ) {
             Text(
                 text = if (habitType == HabitType.WATER) "QUICK INTAKE" else "QUICK LOG",
-                fontSize = 11.sp,
+                fontFamily = if (isLcars) LcarsFontFamily else null,
+                fontSize = if (isLcars) 12.sp else 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = ThemeColors.textSecondary,
+                color = if (isLcars) p.primary else ThemeColors.textSecondary,
                 letterSpacing = 1.sp
             )
 
             // Multiplier Selector Pill Bar: 1x, 2x, 3x, 5x
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                val activeMultColor = if (isLcars) {
+                    if (habitType == HabitType.WATER) p.primary else p.alert
+                } else {
+                    if (habitType == HabitType.WATER) ThemeColors.accentCyan else Color(0xFFFF4D4D)
+                }
                 listOf(1, 2, 3, 5).forEach { mult ->
                     val isSelected = selectedMultiplier == mult
+                    val multShape = if (isLcars) RoundedCornerShape(4.dp) else CircleShape
                     Box(
                         modifier = Modifier
-                            .clip(CircleShape)
+                            .clip(multShape)
                             .background(
-                                if (isSelected) {
-                                    if (habitType == HabitType.WATER) ThemeColors.accentCyan.copy(alpha = 0.35f)
-                                    else Color(0xFFFF4D4D).copy(alpha = 0.35f)
-                                } else Color.White.copy(alpha = 0.06f)
+                                if (isLcars) {
+                                    if (isSelected) activeMultColor else p.surfaceElevated
+                                } else {
+                                    if (isSelected) activeMultColor.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.06f)
+                                }
                             )
-                            .border(
-                                width = 1.dp,
-                                color = if (isSelected) {
-                                    if (habitType == HabitType.WATER) ThemeColors.accentCyan
-                                    else Color(0xFFFF4D4D)
-                                } else Color.Transparent,
-                                shape = CircleShape
+                            .then(
+                                if (!isLcars && isSelected) Modifier.border(1.dp, activeMultColor, multShape)
+                                else Modifier
                             )
                             .clickable {
-                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                                else haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                                 selectedMultiplier = mult
                             }
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "${mult}x",
+                            text = if (isLcars) "${mult}X" else "${mult}x",
+                            fontFamily = if (isLcars) LcarsFontFamily else null,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isSelected) Color.White else ThemeColors.textSecondary
+                            color = if (isLcars) {
+                                if (isSelected) p.textOnPill else p.textPrimary
+                            } else {
+                                if (isSelected) Color.White else ThemeColors.textSecondary
+                            }
                         )
                     }
                 }
@@ -251,67 +270,126 @@ fun HabitQuickActionGrid(
                 }
 
                 // Emergency 4D Craving Protocol Action Card
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 14.dp,
-                    padding = 12.dp,
-                    onClick = onOpenCravingEmergency
-                ) {
+                if (isLcars) {
+                    val alertShape = RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp, topEnd = 4.dp, bottomEnd = 4.dp)
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(alertShape)
+                            .background(p.alert)
+                            .clickable {
+                                LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.ALERT)
+                                onOpenCravingEmergency()
+                            }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFFF3B30).copy(alpha = 0.2f))
-                                    .border(1.dp, Color(0xFFFF3B30).copy(alpha = 0.5f), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Timer,
-                                    contentDescription = null,
-                                    tint = Color(0xFFFF3B30),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(12.dp))
-
+                            Icon(
+                                imageVector = Icons.Rounded.Timer,
+                                contentDescription = null,
+                                tint = p.textOnPill,
+                                modifier = Modifier.size(20.dp)
+                            )
                             Column {
                                 Text(
-                                    text = "4D Craving Protocol",
+                                    text = "4D CRAVING PROTOCOL",
+                                    fontFamily = LcarsFontFamily,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                    color = p.textOnPill
                                 )
                                 Text(
-                                    text = "Delay • Breathe • Water • Distract (5 min)",
-                                    fontSize = 11.sp,
-                                    color = ThemeColors.textSecondary
+                                    text = "DELAY • BREATHE • WATER • DISTRACT (5 MIN)",
+                                    fontFamily = LcarsFontFamily,
+                                    fontSize = 10.5.sp,
+                                    color = p.textOnPill.copy(alpha = 0.85f)
                                 )
                             }
                         }
-
                         Box(
                             modifier = Modifier
-                                .clip(CircleShape)
-                                .background(Color(0xFFFF3B30).copy(alpha = 0.15f))
-                                .border(1.dp, Color(0xFFFF3B30).copy(alpha = 0.35f), CircleShape)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color.Black.copy(alpha = 0.25f))
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
                         ) {
                             Text(
-                                text = "START",
+                                text = "ENGAGE",
+                                fontFamily = LcarsFontFamily,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFFFF3B30)
+                                color = p.textOnPill
                             )
+                        }
+                    }
+                } else {
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 14.dp,
+                        padding = 12.dp,
+                        onClick = onOpenCravingEmergency
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFFF3B30).copy(alpha = 0.2f))
+                                        .border(1.dp, Color(0xFFFF3B30).copy(alpha = 0.5f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Timer,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFF3B30),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(12.dp))
+
+                                Column {
+                                    Text(
+                                        text = "4D Craving Protocol",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                    Text(
+                                        text = "Delay • Breathe • Water • Distract (5 min)",
+                                        fontSize = 11.sp,
+                                        color = ThemeColors.textSecondary
+                                    )
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFFF3B30).copy(alpha = 0.15f))
+                                    .border(1.dp, Color(0xFFFF3B30).copy(alpha = 0.35f), CircleShape)
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = "START",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFFF3B30)
+                                )
+                            }
                         }
                     }
                 }
@@ -408,6 +486,64 @@ fun QuickActionChip(
     subtitle: String? = null
 ) {
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val isLcars = LocalDailySkin.current.isLcars
+    val p = LocalLcarsPalette.current
+
+    if (isLcars) {
+        val chipShape = RoundedCornerShape(topStart = 2.dp, bottomStart = 2.dp, topEnd = 10.dp, bottomEnd = 10.dp)
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .clip(chipShape)
+                .background(p.surfaceElevated)
+                .clickable {
+                    LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.CONFIRM)
+                    onClick()
+                }
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(6.dp)
+                    .fillMaxHeight()
+                    .background(color)
+            )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 11.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = color,
+                    modifier = Modifier.size(18.dp)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = title.uppercase(Locale.getDefault()),
+                        fontFamily = LcarsFontFamily,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = p.textBright
+                    )
+                    if (subtitle != null) {
+                        Text(
+                            text = subtitle.uppercase(Locale.getDefault()),
+                            fontFamily = LcarsFontFamily,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = color
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))

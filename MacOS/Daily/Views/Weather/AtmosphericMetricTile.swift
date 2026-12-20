@@ -9,6 +9,7 @@ public struct AtmosphericMetricTile: View {
     public let unit: String?
     public let subtitle: String?
     public let accentColor: Color
+    @ObservedObject private var settingsService = SettingsService.shared
 
     public init(
         iconName: String,
@@ -27,6 +28,50 @@ public struct AtmosphericMetricTile: View {
     }
 
     public var body: some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        let rail = isLcars ? p.primary : accentColor
+
+        if isLcars {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: iconName)
+                        .font(.system(size: 12.5, weight: .bold))
+                        .foregroundColor(rail)
+                    Text(title.uppercased())
+                        .font(.lcars(size: 11.5, weight: .bold))
+                        .foregroundColor(p.textMuted)
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(value)
+                        .font(.lcarsNumeric(size: 24, weight: .bold))
+                        .foregroundColor(p.textPrimary)
+                    if let unit = unit {
+                        Text(unit.uppercased())
+                            .font(.lcars(size: 12, weight: .bold))
+                            .foregroundColor(rail)
+                    }
+                }
+                if let subtitle = subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundColor(p.textMuted)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(14)
+            .padding(.leading, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(p.surfaceElevated)
+                    .overlay(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous).fill(rail).frame(width: 4)
+                    }
+            )
+        } else {
         GlassCard(cornerRadius: 18, padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 // Header with icon and title
@@ -64,6 +109,7 @@ public struct AtmosphericMetricTile: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
         }
     }
 }

@@ -69,6 +69,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.intellidream.daily.designsystem.GlassButton
 import com.intellidream.daily.designsystem.GlassCard
+import com.intellidream.daily.designsystem.LcarsFontFamily
+import com.intellidream.daily.designsystem.LcarsSegmentedRule
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.ThemeColors
 import com.intellidream.daily.model.AppSettings
 import com.intellidream.daily.model.DailyForecastSummary
@@ -138,6 +143,9 @@ fun WeatherDetailView(
     val dateFormatter = remember { SimpleDateFormat("EEE, MMM d", Locale.getDefault()) }
     val timeFormatter = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
 
+    val isLcars = LocalDailySkin.current.isLcars
+    val p = LocalLcarsPalette.current
+
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = {
@@ -155,11 +163,13 @@ fun WeatherDetailView(
                 state = pullRefreshState,
                 isRefreshing = isRefreshing,
                 modifier = Modifier.align(Alignment.TopCenter),
-                containerColor = ThemeColors.panelElevated,
-                color = ThemeColors.accentCyan
+                containerColor = if (isLcars) p.surfaceElevated else ThemeColors.panelElevated,
+                color = if (isLcars) p.primary else ThemeColors.accentCyan
             )
         },
-        modifier = modifier.fillMaxSize()
+        modifier = modifier
+            .fillMaxSize()
+            .then(if (isLcars) Modifier.background(Color.Black) else Modifier)
     ) {
         Column(
             modifier = Modifier
@@ -325,145 +335,209 @@ private fun TopLocationBar(
     onCosmosClick: () -> Unit,
     onResetToAutoLocation: () -> Unit
 ) {
-    Row(
+    val isLcars = LocalDailySkin.current.isLcars
+    val p = LocalLcarsPalette.current
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(if (isLcars) 6.dp else 0.dp)
     ) {
-        // Back Button (exact 36dp Health Hub parity)
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.08f))
-                .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                .clickable(onClick = onBackClick),
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                contentDescription = "Back",
-                tint = Color.White,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        // Centered Location & Date
-        Column(
-            modifier = Modifier.weight(1f),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = cityName,
-                    color = Color.White,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-
-                // Location Source Chip
-                val (badgeIcon, badgeText) = when (locationSource) {
-                    LocationSource.GPS -> Pair(Icons.Rounded.LocationOn, "GPS")
-                    LocationSource.IP -> Pair(Icons.Rounded.Wifi, "NET")
-                    LocationSource.Manual -> Pair(Icons.Rounded.LocationOn, "CUSTOM")
-                    LocationSource.Unknown -> Pair(Icons.Rounded.LocationOn, "AUTO")
+            // Back Button
+            if (isLcars) {
+                val backShape = remember {
+                    RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp, topEnd = 3.dp, bottomEnd = 3.dp)
                 }
-
                 Row(
                     modifier = Modifier
-                        .clip(CircleShape)
-                        .background(ThemeColors.accentCyan.copy(alpha = 0.18f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .height(32.dp)
+                        .clip(backShape)
+                        .background(p.primary)
+                        .clickable {
+                            LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.BACK)
+                            onBackClick()
+                        }
+                        .padding(horizontal = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Icon(
-                        imageVector = badgeIcon,
-                        contentDescription = null,
-                        tint = ThemeColors.accentCyan,
-                        modifier = Modifier.size(9.dp)
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = "Back",
+                        tint = p.textOnPill,
+                        modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = badgeText,
-                        color = ThemeColors.accentCyan,
-                        fontSize = 9.sp,
+                        text = "BACK",
+                        color = p.textOnPill,
+                        fontFamily = LcarsFontFamily,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
-            }
-
-            Text(
-                text = formattedDate,
-                color = Color.White.copy(alpha = 0.6f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium
-            )
-        }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        // Right Quick Actions (exact 36dp Health Hub parity)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (!isAutoLocation) {
+            } else {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.08f))
                         .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                        .clickable(onClick = onResetToAutoLocation),
+                        .clickable(onClick = onBackClick),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.MyLocation,
-                        contentDescription = "Reset Location",
-                        tint = ThemeColors.accentCyan,
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = "Back",
+                        tint = Color.White,
                         modifier = Modifier.size(18.dp)
                     )
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF7C4DFF).copy(alpha = 0.20f))
-                    .border(1.dp, Color(0xFFB388FF).copy(alpha = 0.35f), CircleShape)
-                    .clickable(onClick = onCosmosClick),
-                contentAlignment = Alignment.Center
+            Spacer(modifier = Modifier.width(12.dp))
+
+            // Centered Location & Date
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.NightsStay,
-                    contentDescription = "Cosmos Observatory",
-                    tint = Color(0xFFB388FF),
-                    modifier = Modifier.size(18.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = if (isLcars) cityName.uppercase(Locale.getDefault()) else cityName,
+                        fontFamily = if (isLcars) LcarsFontFamily else null,
+                        color = if (isLcars) p.primary else Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+
+                    // Location Source Chip
+                    val (badgeIcon, badgeText) = when (locationSource) {
+                        LocationSource.GPS -> Pair(Icons.Rounded.LocationOn, "GPS")
+                        LocationSource.IP -> Pair(Icons.Rounded.Wifi, "NET")
+                        LocationSource.Manual -> Pair(Icons.Rounded.LocationOn, "CUSTOM")
+                        LocationSource.Unknown -> Pair(Icons.Rounded.LocationOn, "AUTO")
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .clip(if (isLcars) RoundedCornerShape(4.dp) else CircleShape)
+                            .background(if (isLcars) p.secondary else ThemeColors.accentCyan.copy(alpha = 0.18f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = badgeIcon,
+                            contentDescription = null,
+                            tint = if (isLcars) p.textOnPill else ThemeColors.accentCyan,
+                            modifier = Modifier.size(9.dp)
+                        )
+                        Text(
+                            text = badgeText,
+                            fontFamily = if (isLcars) LcarsFontFamily else null,
+                            color = if (isLcars) p.textOnPill else ThemeColors.accentCyan,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Text(
+                    text = if (isLcars) formattedDate.uppercase(Locale.getDefault()) else formattedDate,
+                    fontFamily = if (isLcars) LcarsFontFamily else null,
+                    color = if (isLcars) p.textMuted else Color.White.copy(alpha = 0.6f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
                 )
             }
 
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                    .clickable(onClick = onSearchClick),
-                contentAlignment = Alignment.Center
+            Spacer(modifier = Modifier.width(12.dp))
+
+            // Right Quick Actions
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (isLcars) 4.dp else 8.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = "Search Location",
-                    tint = Color.White,
-                    modifier = Modifier.size(18.dp)
-                )
+                if (!isAutoLocation) {
+                    Box(
+                        modifier = Modifier
+                            .size(if (isLcars) 32.dp else 36.dp)
+                            .clip(if (isLcars) RoundedCornerShape(4.dp) else CircleShape)
+                            .background(if (isLcars) p.accentInfo else Color.White.copy(alpha = 0.08f))
+                            .then(if (isLcars) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape))
+                            .clickable {
+                                if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                                onResetToAutoLocation()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MyLocation,
+                            contentDescription = "Reset Location",
+                            tint = if (isLcars) p.textOnPill else ThemeColors.accentCyan,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(if (isLcars) 32.dp else 36.dp)
+                        .clip(if (isLcars) RoundedCornerShape(4.dp) else CircleShape)
+                        .background(if (isLcars) p.quaternary else Color(0xFF7C4DFF).copy(alpha = 0.20f))
+                        .then(if (isLcars) Modifier else Modifier.border(1.dp, Color(0xFFB388FF).copy(alpha = 0.35f), CircleShape))
+                        .clickable {
+                            if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                            onCosmosClick()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NightsStay,
+                        contentDescription = "Cosmos Observatory",
+                        tint = if (isLcars) p.textOnPill else Color(0xFFB388FF),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(if (isLcars) 32.dp else 36.dp)
+                        .clip(
+                            if (isLcars) RoundedCornerShape(topStart = 3.dp, bottomStart = 3.dp, topEnd = 16.dp, bottomEnd = 16.dp)
+                            else CircleShape
+                        )
+                        .background(if (isLcars) p.tertiary else Color.White.copy(alpha = 0.08f))
+                        .then(if (isLcars) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape))
+                        .clickable {
+                            if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                            onSearchClick()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Search Location",
+                        tint = if (isLcars) p.textOnPill else Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
+        }
+        if (isLcars) {
+            LcarsSegmentedRule(
+                palette = p,
+                height = 14.dp,
+                label = "METEOROLOGY // ENV",
+                rightEndCap = true,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

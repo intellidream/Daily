@@ -147,7 +147,7 @@
 
 
     <!-- Root grid: artwork layer behind content -->
-    <Grid Background="Transparent">
+    <Grid x:Name="RootGrid" Background="Transparent">
 
     <Grid>
         <Grid.RowDefinitions>
@@ -156,7 +156,7 @@
         </Grid.RowDefinitions>
 
         <!-- Fixed TopBar Row: icon + title + selectors -->
-        <Grid Grid.Row="0" Padding="20,0" VerticalAlignment="Center" ColumnSpacing="12">
+        <Grid x:Name="HeaderBarGrid" Grid.Row="0" Padding="20,0" VerticalAlignment="Center" ColumnSpacing="12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
@@ -165,14 +165,14 @@
 
             <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                 <Button x:Name="BackButton" Click="BackButton_Click" Width="38" Height="38" CornerRadius="19" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" Padding="0" ToolTipService.ToolTip="Back to Dashboard">
-                    <FontIcon Glyph="&#xE72B;" FontFamily="Segoe Fluent Icons" FontSize="14" Foreground="{ThemeResource AppFgColorBrush}" />
+                    <FontIcon x:Name="BackButtonIcon" Glyph="&#xE72B;" FontFamily="Segoe Fluent Icons" FontSize="14" Foreground="{ThemeResource AppFgColorBrush}" />
                 </Button>
-                <Border Width="40" Height="40" CornerRadius="20" Background="{ThemeResource AppGlassColorBrush}">
-                    <FontIcon Glyph="&#xEB42;" FontFamily="Segoe Fluent Icons" FontSize="18" Foreground="#FF00E5FF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Border x:Name="HabitsIconBadge" Width="40" Height="40" CornerRadius="20" Background="{ThemeResource AppGlassColorBrush}">
+                    <FontIcon x:Name="HabitsIconGlyph" Glyph="&#xEB42;" FontFamily="Segoe Fluent Icons" FontSize="18" Foreground="#FF00E5FF" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="Habits Hub" FontSize="32" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display" Foreground="{ThemeResource AppFgColorBrush}" />
-                    <TextBlock Text="Hydration &amp; smoking lifestyle tracking studio" FontSize="12" Foreground="{ThemeResource AppFgMutedColorBrush}" />
+                    <TextBlock x:Name="HabitsTitleText" Text="Habits Hub" FontSize="32" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display" Foreground="{ThemeResource AppFgColorBrush}" />
+                    <TextBlock x:Name="HabitsSubtitleText" Text="Hydration &amp; smoking lifestyle tracking studio" FontSize="12" Foreground="{ThemeResource AppFgMutedColorBrush}" />
                 </StackPanel>
             </StackPanel>
 
@@ -183,7 +183,7 @@
                 </ComboBox>
                 <CalendarDatePicker Date="{x:Bind ViewDate, Mode=OneWay}" DateChanged="CalendarDatePicker_DateChanged" Width="180" />
                 <Button x:Name="PopOutButton" Click="PopOutButton_Click" Width="38" Height="38" CornerRadius="19" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" Padding="0" ToolTipService.ToolTip="Pop out to separate window">
-                    <FontIcon Glyph="&#xE8A7;" FontFamily="Segoe Fluent Icons" FontSize="14" Foreground="{ThemeResource AppFgColorBrush}" />
+                    <FontIcon x:Name="PopOutButtonIcon" Glyph="&#xE8A7;" FontFamily="Segoe Fluent Icons" FontSize="14" Foreground="{ThemeResource AppFgColorBrush}" />
                 </Button>
             </StackPanel>
         </Grid>

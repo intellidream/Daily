@@ -178,106 +178,153 @@ public struct HabitsMainView: View {
     // MARK: - Header & Day Navigator
     
     private var headerDayNavigator: some View {
-        HStack(alignment: .center, spacing: 10) {
-            // Left Back Button
-            Button {
-                onNavigateBack?()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(.white)
-                    .frame(width: 36, height: 36)
-                    .background(
-                        Circle().fill(Color.white.opacity(0.08))
-                            .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
-                    )
-            }
-            .buttonStyle(.plain)
-            
-            Spacer()
-            
-            // Centered Date Navigator Capsule
-            HStack(spacing: 8) {
+        let skin = SettingsService.shared.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(spacing: isLcars ? 6 : 0) {
+            HStack(alignment: .center, spacing: isLcars ? 6 : 10) {
+                // Left Back Button
                 Button {
-                    habitsService.goToPreviousDay()
+                    if isLcars { LCARSSoundEngine.shared.play(.back) }
+                    onNavigateBack?()
                 } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(.white)
-                        .frame(width: 26, height: 26)
-                        .background(Circle().fill(Color.white.opacity(0.08)))
-                }
-                .buttonStyle(.plain)
-                
-                Button {
-                    showingDatePicker = true
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "calendar")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(ThemeColors.accentCyan)
-                        
-                        Text(habitsService.formattedDateTitle)
-                            .font(.system(size: 14, weight: .bold, design: .rounded))
+                    if isLcars {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 11, weight: .black))
+                            Text("BACK")
+                                .font(.lcars(size: 11.5, weight: .bold))
+                        }
+                        .foregroundColor(p.textOnPill)
+                        .padding(.horizontal, 11)
+                        .frame(height: 30)
+                        .background(
+                            UnevenRoundedRectangle(topLeadingRadius: 15, bottomLeadingRadius: 15, bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous)
+                                .fill(p.primary)
+                        )
+                    } else {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 14, weight: .bold))
                             .foregroundColor(.white)
+                            .frame(width: 36, height: 36)
+                            .background(
+                                Circle().fill(Color.white.opacity(0.08))
+                                    .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                            )
                     }
                 }
                 .buttonStyle(.plain)
                 
-                if !habitsService.isToday {
+                Spacer()
+                
+                // Centered Date Navigator Capsule
+                HStack(spacing: isLcars ? 6 : 8) {
                     Button {
-                        habitsService.goToToday()
+                        if isLcars { LCARSSoundEngine.shared.play(.tap) }
+                        habitsService.goToPreviousDay()
                     } label: {
-                        Text("Today")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(ThemeColors.accentCyan)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(Capsule().fill(ThemeColors.accentCyan.opacity(0.18)))
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(isLcars ? p.textOnPill : .white)
+                            .frame(width: 24, height: 24)
+                            .background(isLcars ? AnyShape(RoundedRectangle(cornerRadius: 4, style: .continuous)).fill(p.secondary) : AnyShape(Circle()).fill(Color.white.opacity(0.08)))
                     }
                     .buttonStyle(.plain)
                     
                     Button {
-                        habitsService.goToNextDay()
+                        if isLcars { LCARSSoundEngine.shared.play(.tap) }
+                        showingDatePicker = true
                     } label: {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(.white)
-                            .frame(width: 26, height: 26)
-                            .background(Circle().fill(Color.white.opacity(0.08)))
+                        HStack(spacing: 6) {
+                            Image(systemName: "calendar")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(isLcars ? p.primary : ThemeColors.accentCyan)
+                            
+                            Text(isLcars ? habitsService.formattedDateTitle.uppercased() : habitsService.formattedDateTitle)
+                                .font(isLcars ? .lcars(size: 14, weight: .bold) : .system(size: 14, weight: .bold, design: .rounded))
+                                .foregroundColor(isLcars ? p.textPrimary : .white)
+                        }
                     }
                     .buttonStyle(.plain)
-                } else {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(.white.opacity(0.2))
-                        .frame(width: 26, height: 26)
+                    
+                    if !habitsService.isToday {
+                        Button {
+                            if isLcars { LCARSSoundEngine.shared.play(.tap) }
+                            habitsService.goToToday()
+                        } label: {
+                            Text(isLcars ? "TODAY" : "Today")
+                                .font(isLcars ? .lcars(size: 10.5, weight: .bold) : .system(size: 10, weight: .bold))
+                                .foregroundColor(isLcars ? p.textOnPill : ThemeColors.accentCyan)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(isLcars ? AnyShape(RoundedRectangle(cornerRadius: 4, style: .continuous)).fill(p.accentInfo) : AnyShape(Capsule()).fill(ThemeColors.accentCyan.opacity(0.18)))
+                        }
+                        .buttonStyle(.plain)
+                        
+                        Button {
+                            if isLcars { LCARSSoundEngine.shared.play(.tap) }
+                            habitsService.goToNextDay()
+                        } label: {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(isLcars ? p.textOnPill : .white)
+                                .frame(width: 24, height: 24)
+                                .background(isLcars ? AnyShape(RoundedRectangle(cornerRadius: 4, style: .continuous)).fill(p.secondary) : AnyShape(Circle()).fill(Color.white.opacity(0.08)))
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(isLcars ? p.textMuted.opacity(0.35) : .white.opacity(0.2))
+                            .frame(width: 24, height: 24)
+                    }
                 }
+                .padding(.horizontal, isLcars ? 6 : 10)
+                .padding(.vertical, isLcars ? 3 : 5)
+                .background {
+                    if isLcars {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(p.surfaceElevated)
+                            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(p.secondary.opacity(0.4), lineWidth: 1))
+                    } else {
+                        Capsule()
+                            .fill(Color.white.opacity(0.06))
+                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+                    }
+                }
+                
+                Spacer()
+                
+                // Right Sparkles Button
+                Button {
+                    if isLcars { LCARSSoundEngine.shared.play(.scan) }
+                    showingGuidanceSheet = true
+                } label: {
+                    if isLcars {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(p.textOnPill)
+                            .frame(width: 34, height: 30)
+                            .background(
+                                UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 3, bottomTrailingRadius: 15, topTrailingRadius: 15, style: .continuous)
+                                    .fill(p.tertiary)
+                            )
+                    } else {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(ThemeColors.accentCyan)
+                            .frame(width: 36, height: 36)
+                            .background(
+                                Circle().fill(Color.white.opacity(0.08))
+                                    .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                            )
+                    }
+                }
+                .buttonStyle(.plain)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(
-                Capsule()
-                    .fill(Color.white.opacity(0.06))
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
-            )
-            
-            Spacer()
-            
-            // Right Sparkles Button
-            Button {
-                showingGuidanceSheet = true
-            } label: {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(ThemeColors.accentCyan)
-                    .frame(width: 36, height: 36)
-                    .background(
-                        Circle().fill(Color.white.opacity(0.08))
-                            .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
-                    )
+            if isLcars {
+                LCARSSegmentedRule(palette: p, height: 3, label: "LIFE SUPPORT // BIO", rightEndCap: true)
             }
-            .buttonStyle(.plain)
         }
         .padding(.top, 12)
     }

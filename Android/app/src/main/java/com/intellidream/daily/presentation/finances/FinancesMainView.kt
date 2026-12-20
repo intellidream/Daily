@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
@@ -51,7 +53,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import com.intellidream.daily.database.FinanceDataRepository
 import com.intellidream.daily.database.SmartLedgerRepository
+import com.intellidream.daily.designsystem.LcarsFontFamily
+import com.intellidream.daily.designsystem.LcarsSegmentedRule
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.ThemeColors
+import java.util.Locale
 import com.intellidream.daily.model.FinanceSubTab
 import com.intellidream.daily.model.SmartLedgerItem
 
@@ -77,6 +85,9 @@ fun FinancesMainView(
     var isRefreshing by remember { mutableStateOf(false) }
     val pullRefreshState = rememberPullToRefreshState()
 
+    val isLcars = LocalDailySkin.current.isLcars
+    val p = LocalLcarsPalette.current
+
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = {
@@ -93,104 +104,205 @@ fun FinancesMainView(
                 state = pullRefreshState,
                 isRefreshing = isRefreshing,
                 modifier = Modifier.align(Alignment.TopCenter),
-                containerColor = ThemeColors.panelElevated,
-                color = ThemeColors.accentGreen
+                containerColor = if (isLcars) p.surfaceElevated else ThemeColors.panelElevated,
+                color = if (isLcars) p.primary else ThemeColors.accentGreen
             )
         },
         modifier = modifier
             .fillMaxSize()
-            .background(brush = ThemeColors.backgroundGradient)
+            .then(
+                if (isLcars) Modifier.background(Color.Black)
+                else Modifier.background(brush = ThemeColors.backgroundGradient)
+            )
             .then(if (applyStatusBarsPadding) Modifier.statusBarsPadding() else Modifier)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Header Bar (exact 36dp Health Hub parity)
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = horizontalPadding, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(if (isLcars) 6.dp else 0.dp)
             ) {
-                // Back Button (exact Health Hub 36dp circular glass pill)
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                        .clickable(onClick = onNavigateBack),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                        contentDescription = "Back",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
-                // Sub-Tab Capsule Switcher
                 Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(36.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.06f))
-                        .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape)
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(if (isLcars) 6.dp else 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FinanceSubTab.entries.forEach { tab ->
-                        val isSelected = activeSubTab == tab
-                        val icon = when (tab) {
-                            FinanceSubTab.World -> Icons.Rounded.Public
-                            FinanceSubTab.Stocks -> Icons.AutoMirrored.Rounded.TrendingUp
-                            FinanceSubTab.Money -> Icons.Rounded.AccountBalanceWallet
+                    // Back Button
+                    if (isLcars) {
+                        val backShape = remember {
+                            RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp, topEnd = 3.dp, bottomEnd = 3.dp)
                         }
-
+                        Row(
+                            modifier = Modifier
+                                .height(34.dp)
+                                .clip(backShape)
+                                .background(p.primary)
+                                .clickable {
+                                    LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.BACK)
+                                    onNavigateBack()
+                                }
+                                .padding(horizontal = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                contentDescription = "Back",
+                                tint = p.textOnPill,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "BACK",
+                                color = p.textOnPill,
+                                fontFamily = LcarsFontFamily,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    } else {
                         Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
+                                .size(36.dp)
                                 .clip(CircleShape)
-                                .background(
-                                    if (isSelected) {
-                                        Brush.linearGradient(
-                                            listOf(
-                                                ThemeColors.accentGreen.copy(alpha = 0.70f),
-                                                ThemeColors.accentGreen.copy(alpha = 0.40f)
-                                            )
-                                        )
-                                    } else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
-                                )
-                                .then(
-                                    if (isSelected) {
-                                        Modifier.border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-                                    } else Modifier
-                                )
-                                .clickable { financeDataRepository.setActiveSubTab(tab) },
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                                .clickable(onClick = onNavigateBack),
                             contentAlignment = Alignment.Center
                         ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = null,
-                                    tint = if (isSelected) Color.White else ThemeColors.fgMutedDark,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = tab.title,
-                                    color = if (isSelected) Color.White else ThemeColors.fgMutedDark,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                contentDescription = "Back",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    // Sub-Tab Switcher
+                    val lcarsTabShape = remember {
+                        RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp, topEnd = 3.dp, bottomEnd = 3.dp)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(if (isLcars) 34.dp else 36.dp)
+                            .then(
+                                if (isLcars) Modifier
+                                else Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.06f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape)
+                                    .padding(3.dp)
+                            ),
+                        horizontalArrangement = Arrangement.spacedBy(if (isLcars) 4.dp else 0.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FinanceSubTab.entries.forEachIndexed { idx, tab ->
+                            val isSelected = activeSubTab == tab
+                            val tabColor = p.pillColor(idx + 1)
+                            val icon = when (tab) {
+                                FinanceSubTab.World -> Icons.Rounded.Public
+                                FinanceSubTab.Stocks -> Icons.AutoMirrored.Rounded.TrendingUp
+                                FinanceSubTab.Money -> Icons.Rounded.AccountBalanceWallet
+                            }
+
+                            if (isLcars) {
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .clip(lcarsTabShape)
+                                        .background(if (isSelected) tabColor else p.surfaceElevated)
+                                        .clickable {
+                                            LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAB)
+                                            financeDataRepository.setActiveSubTab(tab)
+                                        },
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (!isSelected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(4.dp)
+                                                .fillMaxHeight()
+                                                .background(tabColor)
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = null,
+                                            tint = if (isSelected) p.textOnPill else tabColor,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Text(
+                                            text = tab.title.uppercase(Locale.getDefault()),
+                                            color = if (isSelected) p.textOnPill else p.textPrimary,
+                                            fontFamily = LcarsFontFamily,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (isSelected) {
+                                                Brush.linearGradient(
+                                                    listOf(
+                                                        ThemeColors.accentGreen.copy(alpha = 0.70f),
+                                                        ThemeColors.accentGreen.copy(alpha = 0.40f)
+                                                    )
+                                                )
+                                            } else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+                                        )
+                                        .then(
+                                            if (isSelected) {
+                                                Modifier.border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                                            } else Modifier
+                                        )
+                                        .clickable { financeDataRepository.setActiveSubTab(tab) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = null,
+                                            tint = if (isSelected) Color.White else ThemeColors.fgMutedDark,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = tab.title,
+                                            color = if (isSelected) Color.White else ThemeColors.fgMutedDark,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
+                }
+                if (isLcars) {
+                    LcarsSegmentedRule(
+                        palette = p,
+                        height = 14.dp,
+                        label = "TREASURY // LEDGER",
+                        rightEndCap = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
 

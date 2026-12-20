@@ -4,6 +4,7 @@ import DailyCore
 /// Master Health & Vitals screen integrating multi-device telemetry, clinical sleep studio, and evolution trends.
 public struct HealthMainView: View {
     @ObservedObject private var healthService = HealthDataService.shared
+    @ObservedObject private var settingsService = SettingsService.shared
     @State private var dragStartSubTab: HealthSubTab? = nil
     @State private var hasSwitchedSubTabInDrag: Bool = false
     @State private var showingDatePicker = false
@@ -159,38 +160,67 @@ public struct HealthMainView: View {
     // MARK: - Header Bar
     
     private var headerBar: some View {
-        HStack(alignment: .center, spacing: 10) {
-            // Back Button
-            Button {
-                onNavigateBack?()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(.white)
-                    .frame(width: 36, height: 36)
-                    .background(
-                        Circle().fill(Color.white.opacity(0.08))
-                            .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
-                    )
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(spacing: isLcars ? 6 : 0) {
+            HStack(alignment: .center, spacing: isLcars ? 6 : 10) {
+                // Back Button
+                Button {
+                    if isLcars { LCARSSoundEngine.shared.play(.back) }
+                    onNavigateBack?()
+                } label: {
+                    if isLcars {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 11, weight: .black))
+                            Text("BACK")
+                                .font(.lcars(size: 11.5, weight: .bold))
+                        }
+                        .foregroundColor(p.textOnPill)
+                        .padding(.horizontal, 11)
+                        .frame(height: 30)
+                        .background(
+                            UnevenRoundedRectangle(topLeadingRadius: 15, bottomLeadingRadius: 15, bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous)
+                                .fill(p.primary)
+                        )
+                    } else {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(width: 36, height: 36)
+                            .background(
+                                Circle().fill(Color.white.opacity(0.08))
+                                    .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                            )
+                    }
+                }
+                .buttonStyle(.plain)
+                
+                Spacer()
+                
+                // Centered Date Navigator
+                dayNavigatorBar
+                
+                Spacer()
+                
+                // Top Right Device/Source Selector Button with Dropdown Menu
+                deviceSelectorMenu
             }
-            .buttonStyle(.plain)
-            
-            Spacer()
-            
-            // Centered Date Navigator
-            dayNavigatorBar
-            
-            Spacer()
-            
-            // Top Right Device/Source Selector Button with Dropdown Menu
-            deviceSelectorMenu
+            if isLcars {
+                LCARSSegmentedRule(palette: p, height: 3, label: "BIOMETRICS // SICKBAY", rightEndCap: true)
+            }
         }
     }
     
     // MARK: - Device Selector Menu & Dropdown
     
     private var deviceSelectorMenu: some View {
-        Button {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return Button {
+            if isLcars { LCARSSoundEngine.shared.play(.tap) }
             triggerHaptic()
             withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
                 showDeviceMenu.toggle()
@@ -199,15 +229,26 @@ public struct HealthMainView: View {
             let isFiltered = healthService.selectedDeviceSource != nil
             let activeColor = Color(hex: healthService.selectedDeviceSource?.colorHex ?? "#00E5FF")
             let iconName = healthService.selectedDeviceSource?.systemImage ?? "applewatch.radiowaves.left.and.right"
-            Image(systemName: iconName)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(isFiltered ? activeColor : .white.opacity(0.85))
-                .frame(width: 36, height: 36)
-                .background(
-                    Circle().fill(isFiltered ? activeColor.opacity(0.2) : Color.white.opacity(0.08))
-                        .overlay(Circle().strokeBorder(isFiltered ? activeColor.opacity(0.6) : Color.white.opacity(0.12), lineWidth: 1))
-                )
-                .shadow(color: isFiltered ? activeColor.opacity(0.3) : .clear, radius: 4)
+            if isLcars {
+                Image(systemName: iconName)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(p.textOnPill)
+                    .frame(width: 34, height: 30)
+                    .background(
+                        UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 3, bottomTrailingRadius: 15, topTrailingRadius: 15, style: .continuous)
+                            .fill(isFiltered ? activeColor : p.tertiary)
+                    )
+            } else {
+                Image(systemName: iconName)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(isFiltered ? activeColor : .white.opacity(0.85))
+                    .frame(width: 36, height: 36)
+                    .background(
+                        Circle().fill(isFiltered ? activeColor.opacity(0.2) : Color.white.opacity(0.08))
+                            .overlay(Circle().strokeBorder(isFiltered ? activeColor.opacity(0.6) : Color.white.opacity(0.12), lineWidth: 1))
+                    )
+                    .shadow(color: isFiltered ? activeColor.opacity(0.3) : .clear, radius: 4)
+            }
         }
         .buttonStyle(.plain)
     }
@@ -363,31 +404,36 @@ public struct HealthMainView: View {
     // MARK: - Day Navigator Bar
     
     private var dayNavigatorBar: some View {
-        HStack(spacing: 8) {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return HStack(spacing: isLcars ? 6 : 8) {
             // Previous Day Button
             Button {
+                if isLcars { LCARSSoundEngine.shared.play(.tap) }
                 healthService.goToPreviousDay()
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(.white)
-                    .frame(width: 26, height: 26)
-                    .background(Circle().fill(Color.white.opacity(0.08)))
+                    .foregroundColor(isLcars ? p.textOnPill : .white)
+                    .frame(width: 24, height: 24)
+                    .background(isLcars ? AnyShape(RoundedRectangle(cornerRadius: 4, style: .continuous)).fill(p.secondary) : AnyShape(Circle()).fill(Color.white.opacity(0.08)))
             }
             .buttonStyle(.plain)
             
             // Calendar Button with Icon and Date Title
             Button {
+                if isLcars { LCARSSoundEngine.shared.play(.tap) }
                 showingDatePicker = true
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "calendar")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(ThemeColors.accentCyan)
+                        .foregroundColor(isLcars ? p.primary : ThemeColors.accentCyan)
                     
-                    Text(healthService.formattedDateTitle)
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
+                    Text(isLcars ? healthService.formattedDateTitle.uppercased() : healthService.formattedDateTitle)
+                        .font(isLcars ? .lcars(size: 14, weight: .bold) : .system(size: 14, weight: .bold, design: .rounded))
+                        .foregroundColor(isLcars ? p.textPrimary : .white)
                 }
             }
             .buttonStyle(.plain)
@@ -395,75 +441,101 @@ public struct HealthMainView: View {
             // Jump to Today or Next Day Button
             if !healthService.isToday {
                 Button {
+                    if isLcars { LCARSSoundEngine.shared.play(.tap) }
                     healthService.goToToday()
                 } label: {
-                    Text("Today")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(ThemeColors.accentCyan)
+                    Text(isLcars ? "TODAY" : "Today")
+                        .font(isLcars ? .lcars(size: 10.5, weight: .bold) : .system(size: 10, weight: .bold))
+                        .foregroundColor(isLcars ? p.textOnPill : ThemeColors.accentCyan)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
-                        .background(Capsule().fill(ThemeColors.accentCyan.opacity(0.18)))
+                        .background(isLcars ? AnyShape(RoundedRectangle(cornerRadius: 4, style: .continuous)).fill(p.accentInfo) : AnyShape(Capsule()).fill(ThemeColors.accentCyan.opacity(0.18)))
                 }
                 .buttonStyle(.plain)
                 
                 Button {
+                    if isLcars { LCARSSoundEngine.shared.play(.tap) }
                     healthService.goToNextDay()
                 } label: {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(.white)
-                        .frame(width: 26, height: 26)
-                        .background(Circle().fill(Color.white.opacity(0.08)))
+                        .foregroundColor(isLcars ? p.textOnPill : .white)
+                        .frame(width: 24, height: 24)
+                        .background(isLcars ? AnyShape(RoundedRectangle(cornerRadius: 4, style: .continuous)).fill(p.secondary) : AnyShape(Circle()).fill(Color.white.opacity(0.08)))
                 }
                 .buttonStyle(.plain)
             } else {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(.white.opacity(0.2))
-                    .frame(width: 26, height: 26)
+                    .foregroundColor(isLcars ? p.textMuted.opacity(0.35) : .white.opacity(0.2))
+                    .frame(width: 24, height: 24)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(
-            Capsule()
-                .fill(Color.white.opacity(0.06))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
-        )
+        .padding(.horizontal, isLcars ? 6 : 10)
+        .padding(.vertical, isLcars ? 3 : 5)
+        .background {
+            if isLcars {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(p.surfaceElevated)
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(p.secondary.opacity(0.4), lineWidth: 1))
+            } else {
+                Capsule()
+                    .fill(Color.white.opacity(0.06))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+            }
+        }
     }
     
     // MARK: - Sub-Tab Switcher
     
     private var subTabSwitcher: some View {
-        HStack(spacing: 6) {
-            ForEach(HealthSubTab.allCases) { tab in
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        let lcarsTabShape = UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 12, bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous)
+        return HStack(spacing: isLcars ? 4 : 6) {
+            ForEach(Array(HealthSubTab.allCases.enumerated()), id: \.element.id) { idx, tab in
                 let isSelected = healthService.activeSubTab == tab
+                let tabColor = p.pillColor(forIndex: idx)
                 Button {
+                    if isLcars { LCARSSoundEngine.shared.play(.tab) }
                     withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
                         healthService.activeSubTab = tab
                     }
                 } label: {
-                    Text(tab.shortTitle)
-                        .font(.system(size: 11.5, weight: .semibold))
+                    Text(isLcars ? tab.shortTitle.uppercased() : tab.shortTitle)
+                        .font(isLcars ? .lcars(size: 11.5, weight: .bold) : .system(size: 11.5, weight: .semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
-                        .foregroundColor(isSelected ? .white : .white.opacity(0.6))
+                        .foregroundColor(isLcars ? (isSelected ? p.textOnPill : p.textPrimary) : (isSelected ? .white : .white.opacity(0.6)))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
-                        .background(
-                            Capsule()
-                                .fill(isSelected ? Color.white.opacity(0.12) : Color.clear)
-                        )
+                        .background {
+                            if isLcars {
+                                lcarsTabShape
+                                    .fill(isSelected ? tabColor : p.surfaceElevated)
+                                    .overlay(alignment: .leading) {
+                                        if !isSelected {
+                                            lcarsTabShape.fill(tabColor).frame(width: 4)
+                                        }
+                                    }
+                            } else {
+                                Capsule()
+                                    .fill(isSelected ? Color.white.opacity(0.12) : Color.clear)
+                            }
+                        }
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(4)
-        .background(
-            Capsule()
-                .fill(Color.white.opacity(0.05))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-        )
+        .padding(isLcars ? 0 : 4)
+        .background {
+            if !isLcars {
+                Capsule()
+                    .fill(Color.white.opacity(0.05))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+            }
+        }
         .simultaneousGesture(
             DragGesture(minimumDistance: 12)
                 .onChanged { value in

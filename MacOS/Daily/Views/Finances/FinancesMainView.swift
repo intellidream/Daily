@@ -6,6 +6,7 @@ import DailyCore
 public struct FinancesMainView: View {
     @ObservedObject private var financeService = FinanceService.shared
     @ObservedObject private var ledgerStore = SmartLedgerStore.shared
+    @ObservedObject private var settingsService = SettingsService.shared
     @State private var selectedMarketType: MarketType? = nil // nil = All
     @State private var showingAddTransactionSheet: Bool = false
     @State private var showingAddAccountSheet: Bool = false
@@ -128,48 +129,89 @@ public struct FinancesMainView: View {
     // MARK: - Header Bar
     @ViewBuilder
     private var headerBar: some View {
-        HStack(alignment: .center, spacing: 10) {
-            if let onNavigateBack = onNavigateBack {
-                Button(action: onNavigateBack) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(.white)
-                        .frame(width: 36, height: 36)
-                        .background(
-                            Circle().fill(Color.white.opacity(0.08))
-                                .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
-                        )
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        VStack(spacing: isLcars ? 6 : 0) {
+            HStack(alignment: .center, spacing: isLcars ? 6 : 10) {
+                if let onNavigateBack = onNavigateBack {
+                    Button {
+                        if isLcars { LCARSSoundEngine.shared.play(.back) }
+                        onNavigateBack()
+                    } label: {
+                        if isLcars {
+                            HStack(spacing: 4) {
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 11, weight: .black))
+                                Text("BACK")
+                                    .font(.lcars(size: 11.5, weight: .bold))
+                            }
+                            .foregroundColor(p.textOnPill)
+                            .padding(.horizontal, 11)
+                            .frame(height: 32)
+                            .background(
+                                UnevenRoundedRectangle(topLeadingRadius: 15, bottomLeadingRadius: 15, bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous)
+                                    .fill(p.primary)
+                            )
+                        } else {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundColor(.white)
+                                .frame(width: 36, height: 36)
+                                .background(
+                                    Circle().fill(Color.white.opacity(0.08))
+                                        .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                                )
+                        }
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
+                
+                // Sub-Tab Switcher (World, Stocks, Money) replacing the title
+                subTabSwitcher
             }
-            
-            // Sub-Tab Switcher (World, Stocks, Money) replacing the title
-            subTabSwitcher
+            if isLcars {
+                LCARSSegmentedRule(palette: p, height: 3, label: "TREASURY // LEDGER", rightEndCap: true)
+            }
         }
     }
 
     // MARK: - Sub-Tab Switcher
     @ViewBuilder
     private var subTabSwitcher: some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        let lcarsTabShape = UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 12, bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous)
         HStack(spacing: 4) {
-            ForEach(FinanceSubTab.allCases) { tab in
+            ForEach(Array(FinanceSubTab.allCases.enumerated()), id: \.element.id) { idx, tab in
                 let isSelected = activeSubTab == tab
+                let tabColor = p.pillColor(forIndex: idx + 1)
                 Button {
+                    if isLcars { LCARSSoundEngine.shared.play(.tab) }
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                         activeSubTab = tab
                     }
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: tab.iconName)
-                            .font(.system(size: 11, weight: .semibold))
-                        Text(tab.rawValue)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: isLcars ? 10.5 : 11, weight: isLcars ? .bold : .semibold))
+                        Text(isLcars ? tab.rawValue.uppercased() : tab.rawValue)
+                            .font(isLcars ? .lcars(size: 12.5, weight: .bold) : .system(size: 13, weight: .semibold))
                     }
-                    .foregroundColor(isSelected ? .white : ThemeColors.fgMutedDark)
+                    .foregroundColor(isLcars ? (isSelected ? p.textOnPill : p.textPrimary) : (isSelected ? .white : ThemeColors.fgMutedDark))
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
+                    .padding(.vertical, isLcars ? 7 : 8)
                     .background {
-                        if isSelected {
+                        if isLcars {
+                            lcarsTabShape
+                                .fill(isSelected ? tabColor : p.surfaceElevated)
+                                .overlay(alignment: .leading) {
+                                    if !isSelected {
+                                        lcarsTabShape.fill(tabColor).frame(width: 4)
+                                    }
+                                }
+                        } else if isSelected {
                             Capsule(style: .continuous)
                                 .fill(
                                     LinearGradient(
@@ -193,15 +235,19 @@ public struct FinancesMainView: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(3)
+        .padding(isLcars ? 0 : 3)
         .background {
-            Capsule(style: .continuous)
-                .fill(Color.white.opacity(0.08))
-                .background(.ultraThinMaterial, in: Capsule(style: .continuous))
+            if !isLcars {
+                Capsule(style: .continuous)
+                    .fill(Color.white.opacity(0.08))
+                    .background(.ultraThinMaterial, in: Capsule(style: .continuous))
+            }
         }
         .overlay {
-            Capsule(style: .continuous)
-                .strokeBorder(ThemeColors.glassDarkBorder, lineWidth: 1)
+            if !isLcars {
+                Capsule(style: .continuous)
+                    .strokeBorder(ThemeColors.glassDarkBorder, lineWidth: 1)
+            }
         }
         .simultaneousGesture(
             DragGesture(minimumDistance: 12)

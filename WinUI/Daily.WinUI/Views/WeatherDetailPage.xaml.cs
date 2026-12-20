@@ -86,6 +86,10 @@ public sealed partial class WeatherDetailPage : Page
         LoadSavedLocations();
         ApplyGlassIntensity(_settings.GlassIntensity);
 
+        Daily_WinUI.Services.SkinManager.SkinChanged -= OnSkinChanged;
+        Daily_WinUI.Services.SkinManager.SkinChanged += OnSkinChanged;
+        ApplyLcarsChrome();
+
         ViewModel.PropertyChanged -= _vmPropertyChangedHandler;
         ViewModel.PropertyChanged += _vmPropertyChangedHandler;
 
@@ -139,9 +143,66 @@ public sealed partial class WeatherDetailPage : Page
 
     private void WeatherDetailPage_Unloaded(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
     {
+        Daily_WinUI.Services.SkinManager.SkinChanged -= OnSkinChanged;
         ViewModel.PropertyChanged -= _vmPropertyChangedHandler;
         _locationService.PositionChanged -= LocationService_PositionChanged;
         _locationService.StopWatching();
+    }
+
+    private void OnSkinChanged(Daily_WinUI.Services.AppUiSkin _)
+    {
+        DispatcherQueue?.TryEnqueue(ApplyLcarsChrome);
+    }
+
+    private void ApplyLcarsChrome()
+    {
+        bool isLcars = Daily_WinUI.Services.SkinManager.IsLcars;
+        var p = Daily_WinUI.Services.SkinManager.CurrentPalette;
+        var lcarsFont = Daily_WinUI.Services.LcarsHubChromeHelper.TryGetLcarsFont();
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleRootGrid(RootGrid, isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleIconBadge(WeatherIconBadge, WeatherIconGlyph, Color.FromArgb(0xFF, 0x69, 0xB6, 0xFF), isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleBackButton(BackButton, BackButtonIcon, isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleActionButton(CosmosHubButton, CosmosHubIcon, p.Accent, isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleActionButton(AutoLocationButton, AutoLocationIcon, p.Info, isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.ApplyRuleToHeaderGrid(HeaderBarGrid, "METEOROLOGY // ENV", isLcars, p);
+
+        if (WeatherLocationTitle != null)
+        {
+            WeatherLocationTitle.FontFamily = isLcars && lcarsFont != null ? lcarsFont : new FontFamily("Segoe UI Variable Display");
+            WeatherLocationTitle.CharacterSpacing = isLcars ? 80 : 0;
+            if (isLcars) WeatherLocationTitle.Foreground = new SolidColorBrush(p.Primary);
+            else WeatherLocationTitle.ClearValue(TextBlock.ForegroundProperty);
+        }
+
+        if (CosmosHubText != null)
+        {
+            CosmosHubText.Text = isLcars ? "ASTROMETRICS" : "Night Sky";
+            if (isLcars) CosmosHubText.Foreground = new SolidColorBrush(p.TextOnBar);
+            else CosmosHubText.ClearValue(TextBlock.ForegroundProperty);
+            if (isLcars && lcarsFont != null) CosmosHubText.FontFamily = lcarsFont;
+            else CosmosHubText.ClearValue(TextBlock.FontFamilyProperty);
+        }
+
+        if (LocationSourceBadge != null)
+        {
+            if (isLcars)
+            {
+                LocationSourceBadge.Background = new SolidColorBrush(p.Secondary);
+                LocationSourceBadge.BorderThickness = new Thickness(0);
+                LocationSourceBadge.CornerRadius = new CornerRadius(4);
+                if (LocationSourceIcon != null) LocationSourceIcon.Foreground = new SolidColorBrush(p.TextOnBar);
+                if (LocationSourceText != null) LocationSourceText.Foreground = new SolidColorBrush(p.TextOnBar);
+            }
+            else
+            {
+                LocationSourceBadge.Background = new SolidColorBrush(Color.FromArgb(0x25, 0x69, 0xB6, 0xFF));
+                LocationSourceBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(0x50, 0x69, 0xB6, 0xFF));
+                LocationSourceBadge.BorderThickness = new Thickness(1);
+                LocationSourceBadge.CornerRadius = new CornerRadius(10);
+                if (LocationSourceIcon != null) LocationSourceIcon.Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0x69, 0xB6, 0xFF));
+                if (LocationSourceText != null) LocationSourceText.Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0x69, 0xB6, 0xFF));
+            }
+        }
     }
 
     private void LocationService_PositionChanged(object? sender, (double Latitude, double Longitude) coords)

@@ -90,111 +90,145 @@ public struct WeatherDetailView: View {
     // MARK: - Top Location Bar
 
     private var topLocationBar: some View {
-        HStack(alignment: .center, spacing: 10) {
-            // Left Back Button
-            Button {
-                onNavigateBack?()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(.white)
-                    .frame(width: 36, height: 36)
-                    .background(
-                        Circle().fill(Color.white.opacity(0.08))
-                            .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
-                    )
-            }
-            .buttonStyle(.plain)
-            .frame(width: 80, alignment: .leading)
-
-            Spacer()
-
-            // Centered Location & Date
-            VStack(spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(weatherService.currentLocationName)
-                        .font(.system(size: 18, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-
-                    // Location Source Badge
-                    HStack(spacing: 3) {
-                        Image(systemName: locationSourceIcon)
-                            .font(.system(size: 9, weight: .bold))
-                        Text(weatherService.locationSource.rawValue.uppercased())
-                            .font(.system(size: 9, weight: .bold, design: .rounded))
-                    }
-                    .foregroundColor(ThemeColors.accentCyan)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background {
-                        Capsule()
-                            .fill(ThemeColors.accentCyan.opacity(0.18))
-                    }
-                }
-
-                Text(Date().formatted(date: .abbreviated, time: .omitted))
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(.white.opacity(0.6))
-            }
-
-            Spacer()
-
-            // Right Quick Actions
-            HStack(spacing: 8) {
-                // Auto-location restore button (if manual)
-                if !weatherService.isAutoLocation {
-                    Button {
-                        Task {
-                            await weatherService.resetToAutoLocation()
-                        }
-                    } label: {
-                        Image(systemName: "location.fill")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(ThemeColors.accentCyan)
-                            .frame(width: 36, height: 36)
-                            .background(
-                                Circle().fill(Color.white.opacity(0.08))
-                                    .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
-                            )
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                // Cosmos & Night Sky Button
-                if let onNavigateToCosmos = onNavigateToCosmos {
-                    Button {
-                        onNavigateToCosmos()
-                    } label: {
-                        Image(systemName: "moon.stars.fill")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(ThemeColors.accentCyan)
-                            .frame(width: 36, height: 36)
-                            .background(
-                                Circle().fill(Color.white.opacity(0.08))
-                                    .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
-                            )
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                // City Search Button
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(spacing: isLcars ? 6 : 0) {
+            HStack(alignment: .center, spacing: isLcars ? 6 : 10) {
+                // Left Back Button
                 Button {
-                    showingSearchSheet = true
+                    if isLcars { LCARSSoundEngine.shared.play(.back) }
+                    onNavigateBack?()
                 } label: {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.white)
-                        .frame(width: 36, height: 36)
+                    if isLcars {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 11, weight: .black))
+                            Text("BACK")
+                                .font(.lcars(size: 11.5, weight: .bold))
+                        }
+                        .foregroundColor(p.textOnPill)
+                        .padding(.horizontal, 11)
+                        .frame(height: 30)
                         .background(
-                            Circle().fill(Color.white.opacity(0.08))
-                                .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                            UnevenRoundedRectangle(topLeadingRadius: 15, bottomLeadingRadius: 15, bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous)
+                                .fill(p.primary)
                         )
+                    } else {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(width: 36, height: 36)
+                            .background(
+                                Circle().fill(Color.white.opacity(0.08))
+                                    .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                            )
+                    }
                 }
                 .buttonStyle(.plain)
+                .frame(minWidth: 72, alignment: .leading)
+
+                Spacer()
+
+                // Centered Location & Date
+                VStack(spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(isLcars ? weatherService.currentLocationName.uppercased() : weatherService.currentLocationName)
+                            .font(isLcars ? .lcars(size: 18, weight: .bold) : .system(size: 18, weight: .bold, design: .rounded))
+                            .foregroundColor(isLcars ? p.primary : .white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+
+                        // Location Source Badge
+                        HStack(spacing: 3) {
+                            Image(systemName: locationSourceIcon)
+                                .font(.system(size: 9, weight: .bold))
+                            Text(weatherService.locationSource.rawValue.uppercased())
+                                .font(isLcars ? .lcarsNumeric(size: 9, weight: .bold) : .system(size: 9, weight: .bold, design: .rounded))
+                        }
+                        .foregroundColor(isLcars ? p.textOnPill : ThemeColors.accentCyan)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background {
+                            if isLcars {
+                                RoundedRectangle(cornerRadius: 4, style: .continuous).fill(p.accentInfo)
+                            } else {
+                                Capsule().fill(ThemeColors.accentCyan.opacity(0.18))
+                            }
+                        }
+                    }
+
+                    Text(Date().formatted(date: .abbreviated, time: .omitted))
+                        .font(isLcars ? .lcarsNumeric(size: 11, weight: .medium) : .system(size: 12, weight: .medium))
+                        .foregroundColor(isLcars ? p.textMuted : .white.opacity(0.6))
+                }
+
+                Spacer()
+
+                // Right Quick Actions
+                HStack(spacing: isLcars ? 5 : 8) {
+                    // Auto-location restore button (if manual)
+                    if !weatherService.isAutoLocation {
+                        Button {
+                            if isLcars { LCARSSoundEngine.shared.play(.tap) }
+                            Task {
+                                await weatherService.resetToAutoLocation()
+                            }
+                        } label: {
+                            Image(systemName: "location.fill")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(isLcars ? p.textOnPill : ThemeColors.accentCyan)
+                                .frame(width: isLcars ? 30 : 36, height: isLcars ? 30 : 36)
+                                .background(
+                                    isLcars
+                                        ? AnyShape(RoundedRectangle(cornerRadius: 4, style: .continuous)).fill(p.secondary)
+                                        : AnyShape(Circle()).fill(Color.white.opacity(0.08))
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    // Cosmos & Night Sky Button
+                    if let onNavigateToCosmos = onNavigateToCosmos {
+                        Button {
+                            if isLcars { LCARSSoundEngine.shared.play(.tab) }
+                            onNavigateToCosmos()
+                        } label: {
+                            Image(systemName: "moon.stars.fill")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(isLcars ? p.textOnPill : ThemeColors.accentCyan)
+                                .frame(width: isLcars ? 30 : 36, height: isLcars ? 30 : 36)
+                                .background(
+                                    isLcars
+                                        ? AnyShape(RoundedRectangle(cornerRadius: 4, style: .continuous)).fill(p.tertiary)
+                                        : AnyShape(Circle()).fill(Color.white.opacity(0.08))
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    // City Search Button
+                    Button {
+                        if isLcars { LCARSSoundEngine.shared.play(.tap) }
+                        showingSearchSheet = true
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(isLcars ? p.textOnPill : .white)
+                            .frame(width: isLcars ? 32 : 36, height: isLcars ? 30 : 36)
+                            .background(
+                                isLcars
+                                    ? AnyShape(UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 3, bottomTrailingRadius: 15, topTrailingRadius: 15, style: .continuous)).fill(p.accentInfo)
+                                    : AnyShape(Circle()).fill(Color.white.opacity(0.08))
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+                .frame(minWidth: 72, alignment: .trailing)
             }
-            .frame(minWidth: 80, alignment: .trailing)
+            if isLcars {
+                LCARSSegmentedRule(palette: p, height: 3, label: "METEOROLOGY // ENV", rightEndCap: true)
+            }
         }
     }
 
