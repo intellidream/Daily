@@ -8,13 +8,17 @@ import androidx.glance.GlanceModifier
 import androidx.glance.LocalContext
 import androidx.glance.action.clickable
 import androidx.glance.action.actionStartActivity
+import androidx.glance.background
 import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -53,18 +57,37 @@ class DailyTileService : GlanceTileService() {
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
+                .background(if (isLcars) Color.Black else Color.Transparent)
                 .clickable(actionStartActivity<MainActivity>()),
             verticalAlignment = Alignment.CenterVertically,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = if (isLcars) "LCARS // DAYONE" else "DAYONE ORBIT",
-                style = TextStyle(
-                    color = ColorProvider(if (isLcars) primaryColor else Color(0xFF9E9E9E)),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
+            if (isLcars) {
+                Box(
+                    modifier = GlanceModifier
+                        .background(primaryColor)
+                        .padding(horizontal = 12.dp, vertical = 3.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "LCARS // DAYONE",
+                        style = TextStyle(
+                            color = ColorProvider(Color.Black),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                }
+            } else {
+                Text(
+                    text = "DAYONE ORBIT",
+                    style = TextStyle(
+                        color = ColorProvider(Color(0xFF9E9E9E)),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 )
-            )
+            }
             Spacer(modifier = GlanceModifier.height(8.dp))
 
             // Hydration Metric

@@ -108,7 +108,7 @@ public struct TagdosWidgetView: View {
                 smallView
             }
         }
-        .containerBackground(WidgetColors.bgGradient, for: .widget)
+        .widgetLcarsFrame(code: "TAGDOS // OPS", family: family)
         .widgetURL(defaultWidgetURL)
     }
 

@@ -73,7 +73,7 @@ public struct StressWidgetView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .containerBackground(WidgetColors.bgGradient, for: .widget)
+        .widgetLcarsFrame(code: "STRESS // HRV", family: family)
         .widgetURL(URL(string: "daily://health/stress"))
     }
 

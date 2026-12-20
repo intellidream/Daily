@@ -101,13 +101,11 @@ class DailyReadinessGlanceWidget : GlanceAppWidget() {
         provideContent {
             val size = LocalSize.current
             GlanceTheme {
-                Box(
-                    modifier = GlanceModifier
-                        .fillMaxSize()
-                        .appWidgetBackground()
-                        .background(ImageProvider(R.drawable.widget_background))
-                        .cornerRadius(22.dp)
-                        .clickable(actionStartActivity(launchIntent))
+                LcarsGlanceWidgetRoot(
+                    skin = readGlanceSkin(context),
+                    headerCode = "READINESS // BIO",
+                    size = size,
+                    launchIntent = launchIntent
                 ) {
                     when {
                         size.width >= 200.dp && size.height >= 215.dp -> LargeReadinessLayout(

@@ -87,7 +87,7 @@ public struct ReadinessWidgetView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .containerBackground(WidgetColors.bgGradient, for: .widget)
+        .widgetLcarsFrame(code: "READINESS // BIO", family: family)
         .widgetURL(URL(string: "daily://health/readiness"))
     }
 

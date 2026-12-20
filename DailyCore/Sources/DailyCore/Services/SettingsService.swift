@@ -1,5 +1,8 @@
 import Foundation
 import Combine
+#if canImport(WidgetKit)
+import WidgetKit
+#endif
 
 /// Thread-safe settings manager for DayOne, persisting preferences across app lifecycles
 /// and notifying UI subscribers when settings change.
@@ -20,16 +23,28 @@ public final class SettingsService: ObservableObject {
     
     /// Update settings in place and persist changes to AppGroup storage.
     public func update(_ mutator: (inout AppSettings) -> Void) {
+        let oldSkin = settings.uiSkin
         mutator(&settings)
         ActiveUISkinCache.current = settings.uiSkin
         storage.saveSettings(settings)
+        #if canImport(WidgetKit)
+        if settings.uiSkin != oldSkin {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        #endif
     }
     
     /// Reset settings to their factory defaults.
     public func resetToDefaults() {
+        let oldSkin = settings.uiSkin
         let defaults = AppSettings()
         ActiveUISkinCache.current = defaults.uiSkin
         settings = defaults
         storage.saveSettings(settings)
+        #if canImport(WidgetKit)
+        if defaults.uiSkin != oldSkin {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        #endif
     }
 }

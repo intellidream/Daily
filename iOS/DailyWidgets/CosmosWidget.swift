@@ -57,7 +57,7 @@ public struct CosmosWidgetView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .containerBackground(WidgetColors.bgGradient, for: .widget)
+        .widgetLcarsFrame(code: "ASTROMETRICS // SKY", family: family)
         .widgetURL(URL(string: "daily://cosmos"))
     }
 

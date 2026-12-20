@@ -894,4 +894,97 @@ object WidgetVisualGraphics {
 
         return bitmap
     }
+
+    /**
+     * Renders an authentic Star Trek LCARS curved-elbow widget frame onto a cached Bitmap
+     * for Jetpack Glance AppWidgets (pure black canvas, top header strip + segmented left rail).
+     */
+    fun createLcarsWidgetFrameBitmap(
+        widthPx: Int,
+        heightPx: Int,
+        isPicard: Boolean,
+        headerCode: String
+    ): Bitmap {
+        val w = widthPx.coerceIn(180, 1200)
+        val h = heightPx.coerceIn(160, 1200)
+        val cacheKey = "lcars_frame_${w}_${h}_${isPicard}_$headerCode"
+        synchronized(iconBitmapCache) {
+            iconBitmapCache.get(cacheKey)?.let { if (!it.isRecycled) return it }
+        }
+
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(Color.BLACK)
+
+        val primaryColor = if (isPicard) Color.parseColor("#55CCFF") else Color.parseColor("#FF9900")
+        val secondaryColor = if (isPicard) Color.parseColor("#F5A623") else Color.parseColor("#FFCC99")
+        val accentColor = if (isPicard) Color.parseColor("#4F8BFF") else Color.parseColor("#CC99CC")
+        val infoColor = if (isPicard) Color.parseColor("#88E0FF") else Color.parseColor("#9999FF")
+
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        val railW = max(12f, w * 0.032f)
+        val barH = max(24f, min(36f, h * 0.095f))
+        val cornerR = max(28f, w * 0.08f)
+        val gap = 5f
+
+        // Curved top-left LCARS elbow block
+        paint.color = primaryColor
+        val elbowPath = Path().apply {
+            moveTo(0f, cornerR)
+            arcTo(RectF(0f, 0f, cornerR * 2f, cornerR * 2f), 180f, 90f, false)
+            lineTo(min(w * 0.62f, cornerR + 210f), 0f)
+            lineTo(min(w * 0.62f, cornerR + 210f), barH)
+            val innerR = barH * 0.65f
+            lineTo(railW + innerR, barH)
+            arcTo(RectF(railW, barH, railW + innerR * 2f, barH + innerR * 2f), 270f, -90f, false)
+            lineTo(railW, h * 0.56f)
+            lineTo(0f, h * 0.56f)
+            close()
+        }
+        canvas.drawPath(elbowPath, paint)
+
+        // Header code text on primary top bar (dark text on bright bar)
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = barH * 0.56f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+        }
+        val textX = railW + 14f
+        val textY = barH * 0.71f
+        canvas.drawText(headerCode, textX, textY, textPaint)
+
+        // Top connecting thin rule + right end-cap pill
+        val rightCapW = max(26f, w * 0.075f)
+        val ruleStart = min(w * 0.62f, cornerR + 210f) + gap
+        val ruleEnd = w - rightCapW - gap
+        if (ruleEnd > ruleStart + 8f) {
+            paint.color = infoColor
+            canvas.drawRect(ruleStart, barH * 0.30f, ruleEnd, barH * 0.72f, paint)
+        }
+        paint.color = secondaryColor
+        canvas.drawRoundRect(RectF(w - rightCapW, 0f, w.toFloat(), barH), barH * 0.45f, barH * 0.45f, paint)
+
+        // Left vertical rail segments (accent + info)
+        val seg1Top = h * 0.56f + gap
+        val seg1Bot = h * 0.78f
+        if (seg1Bot > seg1Top) {
+            paint.color = accentColor
+            canvas.drawRoundRect(RectF(0f, seg1Top, railW, seg1Bot), 4f, 4f, paint)
+        }
+        val seg2Top = seg1Bot + gap
+        val seg2Bot = h - 10f
+        if (seg2Bot > seg2Top) {
+            paint.color = infoColor
+            canvas.drawRoundRect(RectF(0f, seg2Top, railW, seg2Bot), 4f, 4f, paint)
+        }
+
+        // Subtle bottom-right anchor bar
+        paint.color = secondaryColor
+        canvas.drawRoundRect(RectF(w * 0.72f, h - 7f, w - 12f, h - 2f), 3f, 3f, paint)
+
+        synchronized(iconBitmapCache) {
+            iconBitmapCache.put(cacheKey, bitmap)
+        }
+        return bitmap
+    }
 }

@@ -415,3 +415,100 @@ public struct WidgetMonkeyMascotView: View {
     }
 }
 
+// MARK: - LCARS Widget Chrome Engine (Zero Supabase Egress, Orbit untouched)
+
+public func activeWidgetUISkin() -> AppUISkin {
+    GroupDefaults.shared.loadSettings().uiSkin
+}
+
+public struct WidgetLcarsFrameModifier: ViewModifier {
+    public let code: String
+    public let family: WidgetFamily
+
+    public init(code: String, family: WidgetFamily) {
+        self.code = code
+        self.family = family
+    }
+
+    public func body(content: Content) -> some View {
+        let skin = activeWidgetUISkin()
+        let isLcars = skin.isLcars
+        let isSystemFamily: Bool = {
+            switch family {
+            case .systemSmall, .systemMedium, .systemLarge, .systemExtraLarge:
+                return true
+            default:
+                return false
+            }
+        }()
+
+        if isLcars && isSystemFamily {
+            let p = LCARSPalette.forSkin(skin)
+            VStack(spacing: 3) {
+                // Top LCARS header strip
+                HStack(spacing: 3) {
+                    Text(code)
+                        .font(.lcars(size: 8.5, weight: .bold))
+                        .foregroundColor(p.textOnPill)
+                        .lineLimit(1)
+                        .padding(.horizontal, 7)
+                        .frame(height: 13)
+                        .background(
+                            UnevenRoundedRectangle(
+                                topLeadingRadius: 6,
+                                bottomLeadingRadius: 2,
+                                bottomTrailingRadius: 2,
+                                topTrailingRadius: 2,
+                                style: .continuous
+                            )
+                            .fill(p.primary)
+                        )
+
+                    Rectangle()
+                        .fill(p.accentInfo)
+                        .frame(height: 5)
+                        .frame(maxWidth: .infinity)
+
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 2,
+                        bottomLeadingRadius: 2,
+                        bottomTrailingRadius: 6,
+                        topTrailingRadius: 6,
+                        style: .continuous
+                    )
+                    .fill(p.secondary)
+                    .frame(width: 14, height: 13)
+                }
+
+                // Segmented vertical LCARS rail + widget content
+                HStack(spacing: 5) {
+                    VStack(spacing: 3) {
+                        RoundedRectangle(cornerRadius: 2, style: .continuous)
+                            .fill(p.primary)
+                        RoundedRectangle(cornerRadius: 2, style: .continuous)
+                            .fill(p.accentInfo)
+                            .frame(height: 18)
+                        RoundedRectangle(cornerRadius: 2, style: .continuous)
+                            .fill(p.secondary)
+                            .frame(height: 12)
+                    }
+                    .frame(width: 5)
+
+                    content
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .containerBackground(Color.black, for: .widget)
+        } else {
+            content
+                .containerBackground(WidgetColors.bgGradient, for: .widget)
+        }
+    }
+}
+
+public extension View {
+    func widgetLcarsFrame(code: String, family: WidgetFamily) -> some View {
+        modifier(WidgetLcarsFrameModifier(code: code, family: family))
+    }
+}
+

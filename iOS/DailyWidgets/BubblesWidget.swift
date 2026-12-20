@@ -124,7 +124,7 @@ public struct BubblesWidgetView: View {
                 mediumView
             }
         }
-        .containerBackground(WidgetColors.bgGradient, for: .widget)
+        .widgetLcarsFrame(code: "HYDRATION // BIO", family: family)
         .widgetURL(URL(string: "daily://habits/bubbles"))
     }
 

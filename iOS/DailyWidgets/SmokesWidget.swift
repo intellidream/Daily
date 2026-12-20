@@ -80,7 +80,7 @@ public struct SmokesWidgetView: View {
                 mediumView
             }
         }
-        .containerBackground(WidgetColors.bgGradient, for: .widget)
+        .widgetLcarsFrame(code: "AIR QUALITY // LOG", family: family)
         .widgetURL(URL(string: "daily://habits/smokes"))
     }
 

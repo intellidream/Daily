@@ -86,15 +86,13 @@ class DailyCosmosGlanceWidget : GlanceAppWidget() {
         provideContent {
             val size = LocalSize.current
             GlanceTheme {
-                Box(
-                    modifier = GlanceModifier
-                        .fillMaxSize()
-                        .appWidgetBackground()
-                        .background(ImageProvider(R.drawable.widget_background))
-                        .cornerRadius(22.dp)
-                        .clickable(actionStartActivity(launchIntent))
-                        .padding(14.dp)
+                LcarsGlanceWidgetRoot(
+                    skin = readGlanceSkin(context),
+                    headerCode = "ASTROMETRICS // SKY",
+                    size = size,
+                    launchIntent = launchIntent
                 ) {
+                    Box(modifier = GlanceModifier.fillMaxSize().padding(14.dp)) {
                     if (size.width >= 210.dp) {
                         Row(
                             modifier = GlanceModifier.fillMaxSize(),
@@ -237,6 +235,7 @@ class DailyCosmosGlanceWidget : GlanceAppWidget() {
                                 maxLines = 1
                             )
                         }
+                    }
                     }
                 }
             }

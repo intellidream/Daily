@@ -75,7 +75,7 @@ public struct SleepWidgetView: View {
                 }
             }
         }
-        .containerBackground(WidgetColors.bgGradient, for: .widget)
+        .widgetLcarsFrame(code: "SLEEP // NEURAL", family: family)
         .widgetURL(URL(string: "daily://health/sleep"))
     }
 

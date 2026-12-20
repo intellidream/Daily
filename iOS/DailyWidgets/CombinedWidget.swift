@@ -169,7 +169,7 @@ public struct CombinedWidgetView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .widgetURL(targetUrl)
-        .containerBackground(WidgetColors.bgGradient, for: .widget)
+        .widgetLcarsFrame(code: "ORBIT // CMD", family: family)
     }
 
     // MARK: - Shared Helpers

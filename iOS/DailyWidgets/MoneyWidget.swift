@@ -88,7 +88,7 @@ public struct MoneyWidgetView: View {
                 mediumView
             }
         }
-        .containerBackground(WidgetColors.bgGradient, for: .widget)
+        .widgetLcarsFrame(code: "LEDGER // CREDITS", family: family)
         .widgetURL(URL(string: "daily://finances/money"))
     }
 

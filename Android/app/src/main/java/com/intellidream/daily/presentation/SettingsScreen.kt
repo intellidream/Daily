@@ -472,6 +472,8 @@ private fun AppearanceSettingsCard(
     val activeSkin = settings.uiSkin
     val isLcars = activeSkin.isLcars
     val lcarsPalette = com.intellidream.daily.designsystem.LcarsPalette.forSkin(activeSkin)
+    val widgetContext = androidx.compose.ui.platform.LocalContext.current
+    val widgetScope = androidx.compose.runtime.rememberCoroutineScope()
 
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
@@ -540,6 +542,9 @@ private fun AppearanceSettingsCard(
                             )
                             .clickable {
                                 onUpdateSettings { it.copy(uiSkin = skin) }
+                                widgetScope.launch {
+                                    com.intellidream.daily.glance.WidgetUpdateHelper.updateAllWidgets(widgetContext)
+                                }
                                 if (skin.isLcars && settings.lcarsSoundEffectsEnabled) {
                                     com.intellidream.daily.designsystem.LcarsSoundEngine.play(
                                         com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.ENGAGE,

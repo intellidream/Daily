@@ -49,7 +49,7 @@ public struct WeatherWidgetView: View {
                 mediumView
             }
         }
-        .containerBackground(WidgetColors.bgGradient, for: .widget)
+        .widgetLcarsFrame(code: "METEO // ATMO", family: family)
         .widgetURL(URL(string: "daily://weather"))
     }
 
