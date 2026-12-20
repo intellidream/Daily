@@ -198,10 +198,20 @@ class DailyTagdosGlanceWidget : GlanceAppWidget() {
 
         provideContent {
             val size = LocalSize.current
+            val skin = readGlanceSkin(context)
+            val isLcars = skin.isLcars
+            val badge = if (size.width >= 200.dp && size.height >= 215.dp) {
+                nextReminderFormatted ?: "$totalActivePills ACTIVE"
+            } else {
+                stream1.reminderTime ?: "$totalActivePills"
+            }
+            val badgeColor = android.graphics.Color.parseColor(if (stream1.reminderTime != null || nextReminderFormatted != null) "#00E5FF" else "#CC99CC")
             GlanceTheme {
                 LcarsGlanceWidgetRoot(
-                    skin = readGlanceSkin(context),
-                    headerCode = "TAGDOS // OPS",
+                    skin = skin,
+                    title = "TAGDOS",
+                    trailingBadge = badge,
+                    trailingBadgeColorInt = badgeColor,
                     size = size,
                     launchIntent = launchIntent
                 ) {
@@ -210,17 +220,20 @@ class DailyTagdosGlanceWidget : GlanceAppWidget() {
                             streams = streams,
                             totalActivePills = totalActivePills,
                             nextReminderFormatted = nextReminderFormatted,
-                            isVeiled = isLoreenVeiled
+                            isVeiled = isLoreenVeiled,
+                            isLcars = isLcars
                         )
                         size.width >= 200.dp -> MediumTagdosLayout(
                             stream1 = stream1,
                             stream2 = stream2,
-                            isVeiled = isLoreenVeiled
+                            isVeiled = isLoreenVeiled,
+                            isLcars = isLcars
                         )
                         else -> SmallTagdosLayout(
                             stream1 = stream1,
                             totalActivePills = totalActivePills,
-                            isVeiled = isLoreenVeiled
+                            isVeiled = isLoreenVeiled,
+                            isLcars = isLcars
                         )
                     }
                 }
@@ -257,11 +270,29 @@ class DailyTagdosGlanceWidget : GlanceAppWidget() {
     }
 
     @androidx.compose.runtime.Composable
-    private fun QuickActionButtons(streamId: String, pillId: String, compact: Boolean = false) {
+    private fun QuickActionButtons(streamId: String, pillId: String, compact: Boolean = false, isLcars: Boolean = false) {
         val boxSize = if (compact) 18.dp else 22.dp
-        val outerRadius = if (compact) 9.dp else 11.dp
-        val innerRadius = if (compact) 8.dp else 10.dp
+        val outerRadius = if (isLcars) 4.dp else (if (compact) 9.dp else 11.dp)
+        val innerRadius = if (isLcars) 3.dp else (if (compact) 8.dp else 10.dp)
         val fontSize = if (compact) 9.sp else 10.sp
+        if (isLcars) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = GlanceModifier.size(boxSize).background(Color(0xFF34D399)).cornerRadius(outerRadius).clickable(buildQuickAction(streamId, pillId, "done")),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = "✓", style = TextStyle(color = ColorProvider(Color.Black), fontSize = fontSize, fontWeight = FontWeight.Bold))
+                }
+                Spacer(modifier = GlanceModifier.width(3.dp))
+                Box(
+                    modifier = GlanceModifier.size(boxSize).background(Color(0xFF55CCFF)).cornerRadius(outerRadius).clickable(buildQuickAction(streamId, pillId, "recycle")),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = "↻", style = TextStyle(color = ColorProvider(Color.Black), fontSize = fontSize, fontWeight = FontWeight.Bold))
+                }
+            }
+            return
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = GlanceModifier
@@ -385,19 +416,20 @@ class DailyTagdosGlanceWidget : GlanceAppWidget() {
     private fun SmallTagdosLayout(
         stream1: WidgetStream,
         totalActivePills: Int,
-        isVeiled: Boolean
+        isVeiled: Boolean,
+        isLcars: Boolean = false
     ) {
         val context = LocalContext.current
         val driving = stream1.drivingPillText
         val nextTags = stream1.pills.drop(1).take(2).joinToString(" ➔ ") { it.text }
         val pillColor = resolvePillColor(stream1.drivingPillType)
 
-        val watermarkBitmap = WidgetVisualGraphics.createVectorIconBitmap(
+        val watermarkBitmap = if (!isLcars) WidgetVisualGraphics.createVectorIconBitmap(
             icon = WidgetIconType.CHECKLIST,
             sizePx = 120,
             colorInt = android.graphics.Color.parseColor("#A855F7"),
             opacity = 0.06f
-        )
+        ) else null
         val checklistIcon = WidgetVisualGraphics.createVectorIconBitmap(
             icon = WidgetIconType.CHECKLIST,
             sizePx = 28,
@@ -415,74 +447,46 @@ class DailyTagdosGlanceWidget : GlanceAppWidget() {
         )
 
         Box(modifier = GlanceModifier.fillMaxSize()) {
-            Box(
-                modifier = GlanceModifier.fillMaxSize().padding(end = 2.dp),
-                contentAlignment = Alignment.CenterEnd
-            ) {
-                Image(
-                    provider = ImageProvider(watermarkBitmap),
-                    contentDescription = null,
-                    modifier = GlanceModifier.size(46.dp)
-                )
+            if (watermarkBitmap != null) {
+                Box(
+                    modifier = GlanceModifier.fillMaxSize().padding(end = 2.dp),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    Image(
+                        provider = ImageProvider(watermarkBitmap),
+                        contentDescription = null,
+                        modifier = GlanceModifier.size(46.dp)
+                    )
+                }
             }
 
             Column(
-                modifier = GlanceModifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp)
+                modifier = GlanceModifier.fillMaxSize().padding(
+                    start = if (isLcars) 4.dp else 12.dp,
+                    end = if (isLcars) 4.dp else 12.dp,
+                    top = if (isLcars) 4.dp else 10.dp,
+                    bottom = if (isLcars) 4.dp else 12.dp
+                )
             ) {
-                Row(
-                    modifier = GlanceModifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            provider = ImageProvider(checklistIcon),
-                            contentDescription = null,
-                            modifier = GlanceModifier.size(11.dp)
-                        )
-                        Spacer(modifier = GlanceModifier.width(4.dp))
-                        Text(
-                            text = "Tagdos",
-                            style = TextStyle(
-                                color = ColorProvider(Color(0xFFA855F7)),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
-                    }
-
-                    Spacer(modifier = GlanceModifier.defaultWeight())
-
-                    if (stream1.reminderTime != null) {
-                        Box(
-                            modifier = GlanceModifier
-                                .background(Color(0x2E00E5FF))
-                                .cornerRadius(10.dp)
-                                .padding(horizontal = 5.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = stream1.reminderTime,
-                                style = TextStyle(
-                                    color = ColorProvider(Color(0xFF00E5FF)),
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            )
+                if (!isLcars) {
+                    Row(
+                        modifier = GlanceModifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Image(provider = ImageProvider(checklistIcon), contentDescription = null, modifier = GlanceModifier.size(11.dp))
+                            Spacer(modifier = GlanceModifier.width(4.dp))
+                            Text(text = "Tagdos", style = TextStyle(color = ColorProvider(Color(0xFFA855F7)), fontSize = 10.sp, fontWeight = FontWeight.Bold))
                         }
-                    } else {
-                        Box(
-                            modifier = GlanceModifier
-                                .background(Color(0x1AFFFFFF))
-                                .cornerRadius(10.dp)
-                                .padding(horizontal = 5.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "$totalActivePills",
-                                style = TextStyle(
-                                    color = ColorProvider(Color(0xB3FFFFFF)),
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            )
+                        Spacer(modifier = GlanceModifier.defaultWeight())
+                        if (stream1.reminderTime != null) {
+                            Box(modifier = GlanceModifier.background(Color(0x2E00E5FF)).cornerRadius(10.dp).padding(horizontal = 5.dp, vertical = 2.dp)) {
+                                Text(text = stream1.reminderTime, style = TextStyle(color = ColorProvider(Color(0xFF00E5FF)), fontSize = 9.sp, fontWeight = FontWeight.Bold))
+                            }
+                        } else {
+                            Box(modifier = GlanceModifier.background(Color(0x1AFFFFFF)).cornerRadius(10.dp).padding(horizontal = 5.dp, vertical = 2.dp)) {
+                                Text(text = "$totalActivePills", style = TextStyle(color = ColorProvider(Color(0xB3FFFFFF)), fontSize = 9.sp, fontWeight = FontWeight.Bold))
+                            }
                         }
                     }
                 }
@@ -492,21 +496,14 @@ class DailyTagdosGlanceWidget : GlanceAppWidget() {
                 Column {
                     Text(
                         text = "FOCUS TAG",
-                        style = TextStyle(
-                            color = ColorProvider(Color(0x73FFFFFF)),
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        style = TextStyle(color = ColorProvider(if (isLcars) Color(0xFFFFCC99) else Color(0x73FFFFFF)), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     )
                     Spacer(modifier = GlanceModifier.height(2.dp))
-                    Row(
-                        modifier = GlanceModifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = GlanceModifier
-                                .background(pillColor.copy(alpha = 0.15f))
-                                .cornerRadius(10.dp)
+                                .background(if (isLcars) pillColor else pillColor.copy(alpha = 0.15f))
+                                .cornerRadius(if (isLcars) 4.dp else 10.dp)
                                 .clickable(buildOpenAction(context, stream1.id, stream1.drivingPillId))
                                 .padding(horizontal = 7.dp, vertical = 3.dp)
                         ) {
@@ -514,24 +511,22 @@ class DailyTagdosGlanceWidget : GlanceAppWidget() {
                                 GlanceLoreenText(
                                     text = driving,
                                     isVeiled = isVeiled,
-                                    color = pillColor,
+                                    color = if (isLcars) Color.Black else pillColor,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxWidthDp = 64.dp
                                 )
-                                Spacer(modifier = GlanceModifier.width(3.dp))
-                                Image(
-                                    provider = ImageProvider(starIcon),
-                                    contentDescription = null,
-                                    modifier = GlanceModifier.size(8.dp)
-                                )
+                                if (!isLcars) {
+                                    Spacer(modifier = GlanceModifier.width(3.dp))
+                                    Image(provider = ImageProvider(starIcon), contentDescription = null, modifier = GlanceModifier.size(8.dp))
+                                }
                             }
                         }
 
                         Spacer(modifier = GlanceModifier.defaultWeight())
 
                         if (stream1.id.isNotBlank() && !stream1.drivingPillId.isNullOrBlank()) {
-                            QuickActionButtons(streamId = stream1.id, pillId = stream1.drivingPillId)
+                            QuickActionButtons(streamId = stream1.id, pillId = stream1.drivingPillId, isLcars = isLcars)
                         }
                     }
 
@@ -550,24 +545,13 @@ class DailyTagdosGlanceWidget : GlanceAppWidget() {
 
                 Spacer(modifier = GlanceModifier.defaultWeight())
 
-                Row(
-                    modifier = GlanceModifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "$totalActivePills Active",
-                        style = TextStyle(
-                            color = ColorProvider(Color(0x99FFFFFF)),
-                            fontSize = 8.5.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                        style = TextStyle(color = ColorProvider(if (isLcars) Color(0xFFFFCC99) else Color(0x99FFFFFF)), fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
                     )
                     Spacer(modifier = GlanceModifier.defaultWeight())
-                    Image(
-                        provider = ImageProvider(chevronIcon),
-                        contentDescription = null,
-                        modifier = GlanceModifier.size(8.dp)
-                    )
+                    Image(provider = ImageProvider(chevronIcon), contentDescription = null, modifier = GlanceModifier.size(8.dp))
                 }
             }
         }
@@ -580,7 +564,8 @@ class DailyTagdosGlanceWidget : GlanceAppWidget() {
     private fun MediumTagdosLayout(
         stream1: WidgetStream,
         stream2: WidgetStream,
-        isVeiled: Boolean
+        isVeiled: Boolean,
+        isLcars: Boolean = false
     ) {
         val context = LocalContext.current
         val pillColor = resolvePillColor(stream1.drivingPillType)
@@ -600,31 +585,21 @@ class DailyTagdosGlanceWidget : GlanceAppWidget() {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(
-                modifier = GlanceModifier.width(104.dp).fillMaxHeight()
+                modifier = GlanceModifier.width(100.dp).fillMaxHeight()
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        provider = ImageProvider(checklistIcon),
-                        contentDescription = null,
-                        modifier = GlanceModifier.size(11.dp)
-                    )
-                    Spacer(modifier = GlanceModifier.width(4.dp))
-                    Text(
-                        text = "Tagdos",
-                        style = TextStyle(
-                            color = ColorProvider(Color(0xFFA855F7)),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
+                if (!isLcars) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(provider = ImageProvider(checklistIcon), contentDescription = null, modifier = GlanceModifier.size(11.dp))
+                        Spacer(modifier = GlanceModifier.width(4.dp))
+                        Text(text = "Tagdos", style = TextStyle(color = ColorProvider(Color(0xFFA855F7)), fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                    }
+                    Spacer(modifier = GlanceModifier.height(4.dp))
                 }
-
-                Spacer(modifier = GlanceModifier.height(4.dp))
 
                 Box(
                     modifier = GlanceModifier
-                        .background(pillColor.copy(alpha = 0.14f))
-                        .cornerRadius(10.dp)
+                        .background(if (isLcars) pillColor else pillColor.copy(alpha = 0.14f))
+                        .cornerRadius(if (isLcars) 4.dp else 10.dp)
                         .clickable(buildOpenAction(context, stream1.id, stream1.drivingPillId))
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
@@ -632,18 +607,18 @@ class DailyTagdosGlanceWidget : GlanceAppWidget() {
                         GlanceLoreenText(
                             text = stream1.drivingPillText,
                             isVeiled = isVeiled,
-                            color = pillColor,
+                            color = if (isLcars) Color.Black else pillColor,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            maxWidthDp = 84.dp
+                            maxWidthDp = 82.dp
                         )
                         GlanceLoreenText(
                             text = stream1.title,
                             isVeiled = isVeiled,
-                            color = Color(0x8CFFFFFF),
+                            color = if (isLcars) Color(0xCC000000) else Color(0x8CFFFFFF),
                             fontSize = 8.5.sp,
                             fontWeight = FontWeight.Medium,
-                            maxWidthDp = 84.dp
+                            maxWidthDp = 82.dp
                         )
                     }
                 }
@@ -652,7 +627,7 @@ class DailyTagdosGlanceWidget : GlanceAppWidget() {
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (stream1.id.isNotBlank() && !stream1.drivingPillId.isNullOrBlank()) {
-                        QuickActionButtons(streamId = stream1.id, pillId = stream1.drivingPillId, compact = true)
+                        QuickActionButtons(streamId = stream1.id, pillId = stream1.drivingPillId, compact = true, isLcars = isLcars)
                     }
                     if (stream1.reminderTime != null) {
                         Spacer(modifier = GlanceModifier.width(4.dp))
@@ -692,9 +667,9 @@ class DailyTagdosGlanceWidget : GlanceAppWidget() {
             Column(
                 modifier = GlanceModifier.defaultWeight().fillMaxHeight()
             ) {
-                StreamRow(stream1, isVeiled = isVeiled)
+                StreamRow(stream1, isVeiled = isVeiled, isLcars = isLcars)
                 Spacer(modifier = GlanceModifier.height(6.dp))
-                StreamRow(stream2, isVeiled = isVeiled)
+                StreamRow(stream2, isVeiled = isVeiled, isLcars = isLcars)
             }
         }
     }
@@ -707,7 +682,8 @@ class DailyTagdosGlanceWidget : GlanceAppWidget() {
         streams: List<WidgetStream>,
         totalActivePills: Int,
         nextReminderFormatted: String?,
-        isVeiled: Boolean
+        isVeiled: Boolean,
+        isLcars: Boolean = false
     ) {
         val checklistIcon = WidgetVisualGraphics.createVectorIconBitmap(
             icon = WidgetIconType.CHECKLIST,
@@ -726,83 +702,46 @@ class DailyTagdosGlanceWidget : GlanceAppWidget() {
         )
 
         Column(
-            modifier = GlanceModifier.fillMaxSize().padding(14.dp)
+            modifier = GlanceModifier.fillMaxSize().padding(if (isLcars) 8.dp else 14.dp)
         ) {
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        provider = ImageProvider(checklistIcon),
-                        contentDescription = null,
-                        modifier = GlanceModifier.size(13.dp)
-                    )
-                    Spacer(modifier = GlanceModifier.width(6.dp))
-                    Text(
-                        text = "Tagdos & Notes",
-                        style = TextStyle(
-                            color = ColorProvider(Color(0xFFA855F7)),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                }
-
-                Spacer(modifier = GlanceModifier.defaultWeight())
-
-                Box(
-                    modifier = GlanceModifier
-                        .background(Color(0x2900E5FF))
-                        .cornerRadius(12.dp)
-                        .padding(horizontal = 6.dp, vertical = 2.5.dp)
+            if (!isLcars) {
+                Row(
+                    modifier = GlanceModifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "$totalActivePills Active Tags",
-                        style = TextStyle(
-                            color = ColorProvider(Color(0xFF00E5FF)),
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                }
-
-                if (nextReminderFormatted != null) {
-                    Spacer(modifier = GlanceModifier.width(6.dp))
-                    Box(
-                        modifier = GlanceModifier
-                            .background(Color(0x29FFB800))
-                            .cornerRadius(12.dp)
-                            .padding(horizontal = 5.dp, vertical = 2.5.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Image(
-                                provider = ImageProvider(bellIcon),
-                                contentDescription = null,
-                                modifier = GlanceModifier.size(7.dp)
-                            )
-                            Spacer(modifier = GlanceModifier.width(2.dp))
-                            Text(
-                                text = nextReminderFormatted,
-                                style = TextStyle(
-                                    color = ColorProvider(Color(0xFFFFB800)),
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(provider = ImageProvider(checklistIcon), contentDescription = null, modifier = GlanceModifier.size(13.dp))
+                        Spacer(modifier = GlanceModifier.width(6.dp))
+                        Text(text = "Tagdos & Notes", style = TextStyle(color = ColorProvider(Color(0xFFA855F7)), fontSize = 11.sp, fontWeight = FontWeight.Bold))
+                    }
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Box(modifier = GlanceModifier.background(Color(0x2900E5FF)).cornerRadius(12.dp).padding(horizontal = 6.dp, vertical = 2.5.dp)) {
+                        Text(text = "$totalActivePills Active Tags", style = TextStyle(color = ColorProvider(Color(0xFF00E5FF)), fontSize = 9.sp, fontWeight = FontWeight.Bold))
+                    }
+                    if (nextReminderFormatted != null) {
+                        Spacer(modifier = GlanceModifier.width(6.dp))
+                        Box(modifier = GlanceModifier.background(Color(0x29FFB800)).cornerRadius(12.dp).padding(horizontal = 5.dp, vertical = 2.5.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Image(provider = ImageProvider(bellIcon), contentDescription = null, modifier = GlanceModifier.size(7.dp))
+                                Spacer(modifier = GlanceModifier.width(2.dp))
+                                Text(text = nextReminderFormatted, style = TextStyle(color = ColorProvider(Color(0xFFFFB800)), fontSize = 9.sp, fontWeight = FontWeight.Bold))
+                            }
                         }
                     }
                 }
+                Spacer(modifier = GlanceModifier.height(8.dp))
+                Box(modifier = GlanceModifier.fillMaxWidth().height(1.dp).background(Color(0x1FFFFFFF))) {}
+                Spacer(modifier = GlanceModifier.height(8.dp))
             }
-
-            Spacer(modifier = GlanceModifier.height(8.dp))
-            Box(modifier = GlanceModifier.fillMaxWidth().height(1.dp).background(Color(0x1FFFFFFF))) {}
-            Spacer(modifier = GlanceModifier.height(8.dp))
 
             Column(modifier = GlanceModifier.fillMaxWidth()) {
                 for (stream in streams.take(5)) {
-                    Box(modifier = GlanceModifier.fillMaxWidth().padding(bottom = 5.dp)) {
-                        StreamRow(stream, isVeiled = isVeiled)
+                    Box(
+                        modifier = GlanceModifier.fillMaxWidth()
+                            .padding(bottom = 5.dp)
+                            .then(if (isLcars) GlanceModifier.background(Color(0xFF0B0E16)).cornerRadius(4.dp).padding(6.dp) else GlanceModifier)
+                    ) {
+                        StreamRow(stream, isVeiled = isVeiled, isLcars = isLcars)
                     }
                 }
             }
@@ -832,7 +771,7 @@ class DailyTagdosGlanceWidget : GlanceAppWidget() {
     }
 
     @androidx.compose.runtime.Composable
-    private fun StreamRow(stream: WidgetStream, isVeiled: Boolean) {
+    private fun StreamRow(stream: WidgetStream, isVeiled: Boolean, isLcars: Boolean = false) {
         val context = LocalContext.current
         Column(modifier = GlanceModifier.fillMaxWidth()) {
             Row(
@@ -876,15 +815,15 @@ class DailyTagdosGlanceWidget : GlanceAppWidget() {
                         Box(modifier = GlanceModifier.padding(end = 3.5.dp)) {
                             Box(
                                 modifier = GlanceModifier
-                                    .background(color.copy(alpha = 0.14f))
-                                    .cornerRadius(8.dp)
+                                    .background(if (isLcars) color else color.copy(alpha = 0.14f))
+                                    .cornerRadius(if (isLcars) 3.dp else 8.dp)
                                     .clickable(buildOpenAction(context, stream.id, pill.id))
                                     .padding(horizontal = 4.5.dp, vertical = 2.dp)
                             ) {
                                 GlanceLoreenText(
                                     text = pill.text,
                                     isVeiled = isVeiled,
-                                    color = color,
+                                    color = if (isLcars) Color.Black else color,
                                     fontSize = 8.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxWidthDp = 42.dp
@@ -905,7 +844,7 @@ class DailyTagdosGlanceWidget : GlanceAppWidget() {
                 }
                 if (stream.id.isNotBlank() && !stream.drivingPillId.isNullOrBlank()) {
                     Box(modifier = GlanceModifier.padding(start = 4.dp)) {
-                        QuickActionButtons(streamId = stream.id, pillId = stream.drivingPillId, compact = true)
+                        QuickActionButtons(streamId = stream.id, pillId = stream.drivingPillId, compact = true, isLcars = isLcars)
                     }
                 }
             }

@@ -190,97 +190,481 @@ class DailyCombinedGlanceWidget : GlanceAppWidget() {
 
         provideContent {
             val size = LocalSize.current
+            val skin = readGlanceSkin(context)
+            val isLcars = skin.isLcars
+            val isLarge = size.width >= 200.dp && size.height >= 215.dp
+            val isMedium = size.width >= 200.dp && !isLarge
+            val titleStr = if (isLarge || isMedium) "DAILY EXECUTIVE" else "DAYONE"
+            val rColorInt = when {
+                !hasReadiness -> null
+                readinessScore >= 85 -> 0xFF34C759.toInt()
+                readinessScore >= 70 -> 0xFF00C7BE.toInt()
+                readinessScore >= 55 -> 0xFFFF9500.toInt()
+                else -> 0xFFFF453A.toInt()
+            }
             GlanceTheme {
                 LcarsGlanceWidgetRoot(
-                    skin = readGlanceSkin(context),
-                    headerCode = "ORBIT // CMD",
+                    skin = skin,
+                    title = titleStr,
+                    trailingBadge = if (hasReadiness) "R $readinessScore" else null,
+                    trailingBadgeColorInt = rColorInt,
                     size = size,
                     launchIntent = launchIntent
                 ) {
-                    when {
-                        size.width >= 200.dp && size.height >= 215.dp -> LargeCombinedLayout(
-                            waterMl = waterMl,
-                            goalMl = goalMl,
-                            waterPercent = waterPercent,
-                            smokesCount = smokesCount,
-                            smokesBase = smokesBase,
-                            smokesRingColorInt = smokesRingColorInt,
-                            sleepScore = sleepScore,
-                            totalAsleep = totalAsleep,
-                            sleepEff = sleepEff,
-                            deepFormatted = deepFormatted,
-                            remFormatted = remFormatted,
-                            formattedNetWorth = formattedNetWorth,
-                            formattedNetWorthEUR = formattedNetWorthEUR,
-                            stressScore = stressScore,
-                            stressLevel = stressLevel,
-                            stressEmoji = stressEmoji,
-                            stressColor = stressColor,
-                            hasReadiness = hasReadiness,
-                            readinessScore = readinessScore,
-                            readinessColor = readinessColor,
-                            tagdosFocus = tagdosFocus,
-                            sleepIntent = healthSleepIntent,
-                            waterIntent = habitsWaterIntent,
-                            smokesIntent = habitsSmokesIntent,
-                            stressIntent = healthStressIntent,
-                            readinessIntent = healthReadinessIntent,
-                            moneyIntent = financesMoneyIntent,
-                            tagdosIntent = tagdosIntent
-                        )
-                        size.width >= 200.dp -> MediumCombinedLayout(
-                            waterMl = waterMl,
-                            goalMl = goalMl,
-                            waterPercent = waterPercent,
-                            smokesCount = smokesCount,
-                            smokesBase = smokesBase,
-                            smokesRingColorInt = smokesRingColorInt,
-                            sleepScore = sleepScore,
-                            totalAsleep = totalAsleep,
-                            formattedNetWorth = formattedNetWorth,
-                            formattedNetWorthEUR = formattedNetWorthEUR,
-                            stressScore = stressScore,
-                            stressLevel = stressLevel,
-                            stressEmoji = stressEmoji,
-                            stressColor = stressColor,
-                            hasReadiness = hasReadiness,
-                            readinessScore = readinessScore,
-                            readinessColor = readinessColor,
-                            tagdosFocus = tagdosFocus,
-                            sleepIntent = healthSleepIntent,
-                            waterIntent = habitsWaterIntent,
-                            smokesIntent = habitsSmokesIntent,
-                            stressIntent = healthStressIntent,
-                            readinessIntent = healthReadinessIntent,
-                            moneyIntent = financesMoneyIntent,
-                            tagdosIntent = tagdosIntent
-                        )
-                        else -> SmallCombinedLayout(
-                            waterMl = waterMl,
-                            waterPercent = waterPercent,
-                            smokesCount = smokesCount,
-                            smokesBase = smokesBase,
-                            smokesRingColorInt = smokesRingColorInt,
-                            sleepScore = sleepScore,
-                            totalAsleep = totalAsleep,
-                            formattedNetWorthEUR = formattedNetWorthEUR,
-                            stressScore = stressScore,
-                            stressLevel = stressLevel,
-                            stressEmoji = stressEmoji,
-                            stressColor = stressColor,
-                            hasReadiness = hasReadiness,
-                            readinessScore = readinessScore,
-                            readinessColor = readinessColor,
-                            tagdosFocus = tagdosFocus,
-                            sleepIntent = healthSleepIntent,
-                            waterIntent = habitsWaterIntent,
-                            smokesIntent = habitsSmokesIntent,
-                            stressIntent = healthStressIntent,
-                            readinessIntent = healthReadinessIntent,
-                            moneyIntent = financesMoneyIntent,
-                            tagdosIntent = tagdosIntent
-                        )
+                    if (isLcars) {
+                        when {
+                            isLarge -> LcarsLargeCombinedLayout(
+                                skin = skin,
+                                waterMl = waterMl,
+                                goalMl = goalMl,
+                                waterPercent = waterPercent,
+                                smokesCount = smokesCount,
+                                smokesBase = smokesBase,
+                                smokesRingColorInt = smokesRingColorInt,
+                                sleepScore = sleepScore,
+                                totalAsleep = totalAsleep,
+                                sleepEff = sleepEff,
+                                deepFormatted = deepFormatted,
+                                remFormatted = remFormatted,
+                                formattedNetWorth = formattedNetWorth,
+                                formattedNetWorthEUR = formattedNetWorthEUR,
+                                stressScore = stressScore,
+                                stressLevel = stressLevel,
+                                stressEmoji = stressEmoji,
+                                stressColor = stressColor,
+                                tagdosFocus = tagdosFocus,
+                                sleepIntent = healthSleepIntent,
+                                waterIntent = habitsWaterIntent,
+                                smokesIntent = habitsSmokesIntent,
+                                stressIntent = healthStressIntent,
+                                moneyIntent = financesMoneyIntent,
+                                tagdosIntent = tagdosIntent
+                            )
+                            isMedium -> LcarsMediumCombinedLayout(
+                                skin = skin,
+                                waterMl = waterMl,
+                                goalMl = goalMl,
+                                waterPercent = waterPercent,
+                                smokesCount = smokesCount,
+                                smokesBase = smokesBase,
+                                smokesRingColorInt = smokesRingColorInt,
+                                sleepScore = sleepScore,
+                                totalAsleep = totalAsleep,
+                                formattedNetWorth = formattedNetWorth,
+                                formattedNetWorthEUR = formattedNetWorthEUR,
+                                stressScore = stressScore,
+                                stressLevel = stressLevel,
+                                stressEmoji = stressEmoji,
+                                stressColor = stressColor,
+                                tagdosFocus = tagdosFocus,
+                                sleepIntent = healthSleepIntent,
+                                waterIntent = habitsWaterIntent,
+                                smokesIntent = habitsSmokesIntent,
+                                stressIntent = healthStressIntent,
+                                moneyIntent = financesMoneyIntent,
+                                tagdosIntent = tagdosIntent
+                            )
+                            else -> LcarsSmallCombinedLayout(
+                                skin = skin,
+                                waterMl = waterMl,
+                                waterPercent = waterPercent,
+                                smokesCount = smokesCount,
+                                smokesBase = smokesBase,
+                                smokesRingColorInt = smokesRingColorInt,
+                                sleepScore = sleepScore,
+                                totalAsleep = totalAsleep,
+                                formattedNetWorthEUR = formattedNetWorthEUR,
+                                stressScore = stressScore,
+                                stressLevel = stressLevel,
+                                stressColor = stressColor,
+                                tagdosFocus = tagdosFocus,
+                                sleepIntent = healthSleepIntent,
+                                waterIntent = habitsWaterIntent,
+                                smokesIntent = habitsSmokesIntent,
+                                stressIntent = healthStressIntent,
+                                moneyIntent = financesMoneyIntent,
+                                tagdosIntent = tagdosIntent
+                            )
+                        }
+                    } else {
+                        when {
+                            isLarge -> LargeCombinedLayout(
+                                waterMl = waterMl,
+                                goalMl = goalMl,
+                                waterPercent = waterPercent,
+                                smokesCount = smokesCount,
+                                smokesBase = smokesBase,
+                                smokesRingColorInt = smokesRingColorInt,
+                                sleepScore = sleepScore,
+                                totalAsleep = totalAsleep,
+                                sleepEff = sleepEff,
+                                deepFormatted = deepFormatted,
+                                remFormatted = remFormatted,
+                                formattedNetWorth = formattedNetWorth,
+                                formattedNetWorthEUR = formattedNetWorthEUR,
+                                stressScore = stressScore,
+                                stressLevel = stressLevel,
+                                stressEmoji = stressEmoji,
+                                stressColor = stressColor,
+                                hasReadiness = hasReadiness,
+                                readinessScore = readinessScore,
+                                readinessColor = readinessColor,
+                                tagdosFocus = tagdosFocus,
+                                sleepIntent = healthSleepIntent,
+                                waterIntent = habitsWaterIntent,
+                                smokesIntent = habitsSmokesIntent,
+                                stressIntent = healthStressIntent,
+                                readinessIntent = healthReadinessIntent,
+                                moneyIntent = financesMoneyIntent,
+                                tagdosIntent = tagdosIntent
+                            )
+                            isMedium -> MediumCombinedLayout(
+                                waterMl = waterMl,
+                                goalMl = goalMl,
+                                waterPercent = waterPercent,
+                                smokesCount = smokesCount,
+                                smokesBase = smokesBase,
+                                smokesRingColorInt = smokesRingColorInt,
+                                sleepScore = sleepScore,
+                                totalAsleep = totalAsleep,
+                                formattedNetWorth = formattedNetWorth,
+                                formattedNetWorthEUR = formattedNetWorthEUR,
+                                stressScore = stressScore,
+                                stressLevel = stressLevel,
+                                stressEmoji = stressEmoji,
+                                stressColor = stressColor,
+                                hasReadiness = hasReadiness,
+                                readinessScore = readinessScore,
+                                readinessColor = readinessColor,
+                                tagdosFocus = tagdosFocus,
+                                sleepIntent = healthSleepIntent,
+                                waterIntent = habitsWaterIntent,
+                                smokesIntent = habitsSmokesIntent,
+                                stressIntent = healthStressIntent,
+                                readinessIntent = healthReadinessIntent,
+                                moneyIntent = financesMoneyIntent,
+                                tagdosIntent = tagdosIntent
+                            )
+                            else -> SmallCombinedLayout(
+                                waterMl = waterMl,
+                                waterPercent = waterPercent,
+                                smokesCount = smokesCount,
+                                smokesBase = smokesBase,
+                                smokesRingColorInt = smokesRingColorInt,
+                                sleepScore = sleepScore,
+                                totalAsleep = totalAsleep,
+                                formattedNetWorthEUR = formattedNetWorthEUR,
+                                stressScore = stressScore,
+                                stressLevel = stressLevel,
+                                stressEmoji = stressEmoji,
+                                stressColor = stressColor,
+                                hasReadiness = hasReadiness,
+                                readinessScore = readinessScore,
+                                readinessColor = readinessColor,
+                                tagdosFocus = tagdosFocus,
+                                sleepIntent = healthSleepIntent,
+                                waterIntent = habitsWaterIntent,
+                                smokesIntent = habitsSmokesIntent,
+                                stressIntent = healthStressIntent,
+                                readinessIntent = healthReadinessIntent,
+                                moneyIntent = financesMoneyIntent,
+                                tagdosIntent = tagdosIntent
+                            )
+                        }
                     }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // MARK: - LCARS Combined Layouts (Original Titles, Zero Watermarks)
+    // =========================================================================
+    @androidx.compose.runtime.Composable
+    private fun LcarsSmallCombinedLayout(
+        skin: com.intellidream.daily.model.AppUiSkin,
+        waterMl: Double,
+        waterPercent: Double,
+        smokesCount: Int,
+        smokesBase: Int,
+        smokesRingColorInt: Int,
+        sleepScore: Int,
+        totalAsleep: String,
+        formattedNetWorthEUR: String,
+        stressScore: Int,
+        stressLevel: String,
+        stressColor: Color,
+        tagdosFocus: String,
+        sleepIntent: Intent,
+        waterIntent: Intent,
+        smokesIntent: Intent,
+        stressIntent: Intent,
+        moneyIntent: Intent,
+        tagdosIntent: Intent
+    ) {
+        val p = LcarsGlancePalette.forSkin(skin)
+        val sleepRing = WidgetVisualGraphics.createLcarsSegmentedRingBitmap(100, sleepScore / 100f, android.graphics.Color.parseColor("#00E5FF"), strokeWidthPx = 11f, segments = 12)
+        val waterRing = WidgetVisualGraphics.createLcarsSegmentedRingBitmap(100, waterPercent.toFloat(), android.graphics.Color.parseColor("#00FFB2"), strokeWidthPx = 11f, segments = 12)
+        val smokeRing = WidgetVisualGraphics.createLcarsSegmentedRingBitmap(100, (smokesCount.toFloat() / max(1, smokesBase)).coerceIn(0f, 1f), smokesRingColorInt, strokeWidthPx = 11f, segments = 12)
+
+        Column(modifier = GlanceModifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 4.dp)) {
+            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                LcarsMiniRingCell(sleepRing, "$sleepScore%", totalAsleep, Color(0xFF00E5FF), sleepIntent, GlanceModifier.defaultWeight())
+                LcarsMiniRingCell(waterRing, "${(waterPercent * 100).toInt()}%", "${waterMl.toInt()}ml", Color(0xFF00FFB2), waterIntent, GlanceModifier.defaultWeight())
+                LcarsMiniRingCell(smokeRing, "$smokesCount", "/$smokesBase", Color(smokesRingColorInt), smokesIntent, GlanceModifier.defaultWeight())
+            }
+            Spacer(modifier = GlanceModifier.height(5.dp))
+            LcarsGlanceDataBay(accentColor = stressColor, modifier = GlanceModifier.fillMaxWidth().clickable(actionStartActivity(stressIntent))) {
+                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = "STRESS $stressScore", style = TextStyle(color = ColorProvider(Color.White), fontSize = 9.5.sp, fontWeight = FontWeight.Bold))
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Text(text = stressLevel.uppercase(), style = TextStyle(color = ColorProvider(stressColor), fontSize = 8.5.sp, fontWeight = FontWeight.Bold))
+                }
+            }
+            Spacer(modifier = GlanceModifier.height(4.dp))
+            LcarsGlanceDataBay(accentColor = Color(0xFF00E676), modifier = GlanceModifier.fillMaxWidth().clickable(actionStartActivity(moneyIntent))) {
+                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = "MONEY", style = TextStyle(color = ColorProvider(Color(0xFF00E676)), fontSize = 8.5.sp, fontWeight = FontWeight.Bold))
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Text(text = formattedNetWorthEUR, style = TextStyle(color = ColorProvider(Color.White), fontSize = 9.5.sp, fontWeight = FontWeight.Bold))
+                }
+            }
+            Spacer(modifier = GlanceModifier.defaultWeight())
+            Box(
+                modifier = GlanceModifier.fillMaxWidth().height(20.dp).background(p.tertiary).cornerRadius(4.dp).clickable(actionStartActivity(tagdosIntent)).padding(horizontal = 6.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Text(text = tagdosFocus.uppercase(), style = TextStyle(color = ColorProvider(Color.Black), fontSize = 8.5.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+            }
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun LcarsMiniRingCell(
+        bitmap: android.graphics.Bitmap,
+        valueText: String,
+        labelText: String,
+        color: Color,
+        intent: Intent,
+        modifier: GlanceModifier
+    ) {
+        Column(modifier = modifier.clickable(actionStartActivity(intent)), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(modifier = GlanceModifier.size(38.dp), contentAlignment = Alignment.Center) {
+                Image(provider = ImageProvider(bitmap), contentDescription = null, modifier = GlanceModifier.fillMaxSize())
+                Text(text = valueText, style = TextStyle(color = ColorProvider(Color.White), fontSize = 8.5.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+            }
+            Text(text = labelText, style = TextStyle(color = ColorProvider(color), fontSize = 7.5.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun LcarsMediumCombinedLayout(
+        skin: com.intellidream.daily.model.AppUiSkin,
+        waterMl: Double,
+        goalMl: Double,
+        waterPercent: Double,
+        smokesCount: Int,
+        smokesBase: Int,
+        smokesRingColorInt: Int,
+        sleepScore: Int,
+        totalAsleep: String,
+        formattedNetWorth: String,
+        formattedNetWorthEUR: String,
+        stressScore: Int,
+        stressLevel: String,
+        stressEmoji: String,
+        stressColor: Color,
+        tagdosFocus: String,
+        sleepIntent: Intent,
+        waterIntent: Intent,
+        smokesIntent: Intent,
+        stressIntent: Intent,
+        moneyIntent: Intent,
+        tagdosIntent: Intent
+    ) {
+        val p = LcarsGlancePalette.forSkin(skin)
+        val sleepRing = WidgetVisualGraphics.createLcarsSegmentedRingBitmap(140, sleepScore / 100f, android.graphics.Color.parseColor("#00E5FF"), strokeWidthPx = 14f, segments = 16)
+        val waterBar = WidgetVisualGraphics.createLcarsSegmentedBarBitmap(220, 10, waterPercent.toFloat(), android.graphics.Color.parseColor("#00E5FF"), segments = 14)
+
+        Row(modifier = GlanceModifier.fillMaxSize().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = GlanceModifier.width(108.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                LcarsGlanceDataBay(accentColor = Color(0xFF00E5FF), modifier = GlanceModifier.fillMaxWidth().defaultWeight().clickable(actionStartActivity(sleepIntent))) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = GlanceModifier.size(38.dp), contentAlignment = Alignment.Center) {
+                            Image(provider = ImageProvider(sleepRing), contentDescription = null, modifier = GlanceModifier.fillMaxSize())
+                            Text(text = "$sleepScore", style = TextStyle(color = ColorProvider(Color.White), fontSize = 11.sp, fontWeight = FontWeight.Bold))
+                        }
+                        Spacer(modifier = GlanceModifier.width(6.dp))
+                        Column {
+                            Text(text = totalAsleep, style = TextStyle(color = ColorProvider(Color.White), fontSize = 10.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                            Text(text = "SLEEP", style = TextStyle(color = ColorProvider(Color(0xFF00E5FF)), fontSize = 7.5.sp, fontWeight = FontWeight.Bold))
+                        }
+                    }
+                }
+                Spacer(modifier = GlanceModifier.height(4.dp))
+                LcarsGlanceDataBay(accentColor = stressColor, modifier = GlanceModifier.fillMaxWidth().clickable(actionStartActivity(stressIntent))) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(text = stressEmoji, style = TextStyle(fontSize = 11.sp))
+                        Spacer(modifier = GlanceModifier.width(4.dp))
+                        Text(text = "$stressScore · ${stressLevel.uppercase()}", style = TextStyle(color = ColorProvider(stressColor), fontSize = 8.5.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                    }
+                }
+            }
+
+            Spacer(modifier = GlanceModifier.width(6.dp))
+
+            Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
+                LcarsGlanceDataBay(accentColor = Color(0xFF00E5FF), modifier = GlanceModifier.fillMaxWidth().clickable(actionStartActivity(waterIntent))) {
+                    Column {
+                        Row(modifier = GlanceModifier.fillMaxWidth()) {
+                            Text(text = "BUBBLES", style = TextStyle(color = ColorProvider(Color(0xFF00E5FF)), fontSize = 8.sp, fontWeight = FontWeight.Bold))
+                            Spacer(modifier = GlanceModifier.defaultWeight())
+                            Text(text = "${waterMl.toInt()}/${goalMl.toInt()} ml", style = TextStyle(color = ColorProvider(Color.White), fontSize = 8.5.sp, fontWeight = FontWeight.Bold))
+                        }
+                        Spacer(modifier = GlanceModifier.height(2.dp))
+                        Image(provider = ImageProvider(waterBar), contentDescription = null, modifier = GlanceModifier.fillMaxWidth().height(5.dp))
+                    }
+                }
+                Spacer(modifier = GlanceModifier.height(3.dp))
+                LcarsGlanceDataBay(accentColor = Color(smokesRingColorInt), modifier = GlanceModifier.fillMaxWidth().clickable(actionStartActivity(smokesIntent))) {
+                    Row(modifier = GlanceModifier.fillMaxWidth()) {
+                        Text(text = "SMOKES", style = TextStyle(color = ColorProvider(Color(smokesRingColorInt)), fontSize = 8.sp, fontWeight = FontWeight.Bold))
+                        Spacer(modifier = GlanceModifier.defaultWeight())
+                        Text(text = "$smokesCount / $smokesBase", style = TextStyle(color = ColorProvider(Color.White), fontSize = 9.sp, fontWeight = FontWeight.Bold))
+                    }
+                }
+                Spacer(modifier = GlanceModifier.height(3.dp))
+                LcarsGlanceDataBay(accentColor = Color(0xFF00E676), modifier = GlanceModifier.fillMaxWidth().clickable(actionStartActivity(moneyIntent))) {
+                    Row(modifier = GlanceModifier.fillMaxWidth()) {
+                        Text(text = formattedNetWorthEUR, style = TextStyle(color = ColorProvider(Color(0xFF00E676)), fontSize = 8.sp, fontWeight = FontWeight.Bold))
+                        Spacer(modifier = GlanceModifier.defaultWeight())
+                        Text(text = formattedNetWorth, style = TextStyle(color = ColorProvider(Color.White), fontSize = 9.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                    }
+                }
+                Spacer(modifier = GlanceModifier.defaultWeight())
+                Box(
+                    modifier = GlanceModifier.fillMaxWidth().height(20.dp).background(p.tertiary).cornerRadius(4.dp).clickable(actionStartActivity(tagdosIntent)).padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Text(text = tagdosFocus.uppercase(), style = TextStyle(color = ColorProvider(Color.Black), fontSize = 8.5.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                }
+            }
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun LcarsLargeCombinedLayout(
+        skin: com.intellidream.daily.model.AppUiSkin,
+        waterMl: Double,
+        goalMl: Double,
+        waterPercent: Double,
+        smokesCount: Int,
+        smokesBase: Int,
+        smokesRingColorInt: Int,
+        sleepScore: Int,
+        totalAsleep: String,
+        sleepEff: Int,
+        deepFormatted: String,
+        remFormatted: String,
+        formattedNetWorth: String,
+        formattedNetWorthEUR: String,
+        stressScore: Int,
+        stressLevel: String,
+        stressEmoji: String,
+        stressColor: Color,
+        tagdosFocus: String,
+        sleepIntent: Intent,
+        waterIntent: Intent,
+        smokesIntent: Intent,
+        stressIntent: Intent,
+        moneyIntent: Intent,
+        tagdosIntent: Intent
+    ) {
+        val p = LcarsGlancePalette.forSkin(skin)
+        val sleepRing = WidgetVisualGraphics.createLcarsSegmentedRingBitmap(140, sleepScore / 100f, android.graphics.Color.parseColor("#00E5FF"), strokeWidthPx = 14f, segments = 18)
+        val waterBar = WidgetVisualGraphics.createLcarsSegmentedBarBitmap(220, 10, waterPercent.toFloat(), android.graphics.Color.parseColor("#00E5FF"), segments = 12)
+        val smokesBar = WidgetVisualGraphics.createLcarsSegmentedBarBitmap(220, 10, (smokesCount.toFloat() / max(1, smokesBase)).coerceIn(0f, 1f), smokesRingColorInt, segments = 12)
+        val hypnoBar = WidgetVisualGraphics.createLcarsProportionalBarBitmap(
+            widthPx = 280, heightPx = 12,
+            segments = listOf(
+                0.22f to android.graphics.Color.parseColor("#8B5CF6"),
+                0.18f to android.graphics.Color.parseColor("#6366F1"),
+                0.52f to android.graphics.Color.parseColor("#00E5FF"),
+                0.08f to android.graphics.Color.parseColor("#EF4444")
+            ),
+            totalBlocks = 18
+        )
+        val dateStr = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date()).uppercase()
+
+        Column(modifier = GlanceModifier.fillMaxSize().padding(8.dp)) {
+            LcarsGlanceDataBay(accentColor = p.primary, modifier = GlanceModifier.fillMaxWidth().clickable(actionStartActivity(moneyIntent))) {
+                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = dateStr, style = TextStyle(color = ColorProvider(p.secondary), fontSize = 9.5.sp, fontWeight = FontWeight.Bold))
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Text(text = "$formattedNetWorth · $formattedNetWorthEUR", style = TextStyle(color = ColorProvider(Color(0xFF00E676)), fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                }
+            }
+            Spacer(modifier = GlanceModifier.height(6.dp))
+            Row(modifier = GlanceModifier.fillMaxWidth()) {
+                LcarsGlanceDataBay(accentColor = Color(0xFF00E5FF), modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity(sleepIntent))) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = GlanceModifier.size(42.dp), contentAlignment = Alignment.Center) {
+                            Image(provider = ImageProvider(sleepRing), contentDescription = null, modifier = GlanceModifier.fillMaxSize())
+                            Text(text = "$sleepScore", style = TextStyle(color = ColorProvider(Color.White), fontSize = 12.sp, fontWeight = FontWeight.Bold))
+                        }
+                        Spacer(modifier = GlanceModifier.width(7.dp))
+                        Column {
+                            Text(text = "$totalAsleep · $sleepEff%", style = TextStyle(color = ColorProvider(Color.White), fontSize = 10.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                            Spacer(modifier = GlanceModifier.height(2.dp))
+                            Image(provider = ImageProvider(hypnoBar), contentDescription = null, modifier = GlanceModifier.fillMaxWidth().height(5.dp))
+                            Spacer(modifier = GlanceModifier.height(2.dp))
+                            Text(text = "R $remFormatted · D $deepFormatted", style = TextStyle(color = ColorProvider(Color(0xFFA78BFA)), fontSize = 8.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = GlanceModifier.height(6.dp))
+            Row(modifier = GlanceModifier.fillMaxWidth()) {
+                LcarsGlanceDataBay(accentColor = Color(0xFF00E5FF), modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity(waterIntent))) {
+                    Column {
+                        Row(modifier = GlanceModifier.fillMaxWidth()) {
+                            Text(text = "BUBBLES", style = TextStyle(color = ColorProvider(Color(0xFF00E5FF)), fontSize = 8.sp, fontWeight = FontWeight.Bold))
+                            Spacer(modifier = GlanceModifier.defaultWeight())
+                            Text(text = "${waterMl.toInt()}/${goalMl.toInt()}", style = TextStyle(color = ColorProvider(Color.White), fontSize = 8.5.sp, fontWeight = FontWeight.Bold))
+                        }
+                        Spacer(modifier = GlanceModifier.height(3.dp))
+                        Image(provider = ImageProvider(waterBar), contentDescription = null, modifier = GlanceModifier.fillMaxWidth().height(5.5.dp))
+                    }
+                }
+                Spacer(modifier = GlanceModifier.width(5.dp))
+                LcarsGlanceDataBay(accentColor = Color(smokesRingColorInt), modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity(smokesIntent))) {
+                    Column {
+                        Row(modifier = GlanceModifier.fillMaxWidth()) {
+                            Text(text = "SMOKES", style = TextStyle(color = ColorProvider(Color(smokesRingColorInt)), fontSize = 8.sp, fontWeight = FontWeight.Bold))
+                            Spacer(modifier = GlanceModifier.defaultWeight())
+                            Text(text = "$smokesCount/$smokesBase", style = TextStyle(color = ColorProvider(Color.White), fontSize = 8.5.sp, fontWeight = FontWeight.Bold))
+                        }
+                        Spacer(modifier = GlanceModifier.height(3.dp))
+                        Image(provider = ImageProvider(smokesBar), contentDescription = null, modifier = GlanceModifier.fillMaxWidth().height(5.5.dp))
+                    }
+                }
+            }
+            Spacer(modifier = GlanceModifier.height(6.dp))
+            LcarsGlanceDataBay(accentColor = stressColor, modifier = GlanceModifier.fillMaxWidth().clickable(actionStartActivity(stressIntent))) {
+                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = "$stressEmoji STRESS $stressScore / 100", style = TextStyle(color = ColorProvider(Color.White), fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Text(text = stressLevel.uppercase(), style = TextStyle(color = ColorProvider(stressColor), fontSize = 9.sp, fontWeight = FontWeight.Bold))
+                }
+            }
+            Spacer(modifier = GlanceModifier.defaultWeight())
+            Box(
+                modifier = GlanceModifier.fillMaxWidth().height(26.dp).background(p.tertiary).cornerRadius(4.dp).clickable(actionStartActivity(tagdosIntent)).padding(horizontal = 8.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = "TAGDOS: ${tagdosFocus.uppercase()}", style = TextStyle(color = ColorProvider(Color.Black), fontSize = 9.5.sp, fontWeight = FontWeight.Bold), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+                    Text(text = "OPEN →", style = TextStyle(color = ColorProvider(Color.Black), fontSize = 8.5.sp, fontWeight = FontWeight.Bold))
                 }
             }
         }

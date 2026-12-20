@@ -100,10 +100,14 @@ class DailyReadinessGlanceWidget : GlanceAppWidget() {
 
         provideContent {
             val size = LocalSize.current
+            val skin = readGlanceSkin(context)
+            val isLcars = skin.isLcars
             GlanceTheme {
                 LcarsGlanceWidgetRoot(
-                    skin = readGlanceSkin(context),
-                    headerCode = "READINESS // BIO",
+                    skin = skin,
+                    title = "READINESS",
+                    trailingBadge = if (hasData) status.uppercase() else "SYNCING",
+                    trailingBadgeColorInt = android.graphics.Color.parseColor(statusHex),
                     size = size,
                     launchIntent = launchIntent
                 ) {
@@ -123,7 +127,8 @@ class DailyReadinessGlanceWidget : GlanceAppWidget() {
                             sleepText = sleepText,
                             tempText = tempText,
                             activeSignals = activeSignals,
-                            sourceDevice = sourceDevice
+                            sourceDevice = sourceDevice,
+                            isLcars = isLcars
                         )
                         size.width >= 200.dp -> MediumReadinessLayout(
                             hasData = hasData,
@@ -137,7 +142,8 @@ class DailyReadinessGlanceWidget : GlanceAppWidget() {
                             bodyScore = bodyScore,
                             hrvText = hrvText,
                             rhrText = rhrText,
-                            sleepText = sleepText
+                            sleepText = sleepText,
+                            isLcars = isLcars
                         )
                         else -> SmallReadinessLayout(
                             hasData = hasData,
@@ -147,7 +153,8 @@ class DailyReadinessGlanceWidget : GlanceAppWidget() {
                             statusHex = statusHex,
                             recScore = recScore,
                             slpScore = slpScore,
-                            bodyScore = bodyScore
+                            bodyScore = bodyScore,
+                            isLcars = isLcars
                         )
                     }
                 }
@@ -164,51 +171,49 @@ class DailyReadinessGlanceWidget : GlanceAppWidget() {
         statusHex: String,
         recScore: Int,
         slpScore: Int,
-        bodyScore: Int
+        bodyScore: Int,
+        isLcars: Boolean = false
     ) {
-        val gaugeBitmap = WidgetVisualGraphics.createMiniMetricGaugeBitmap(
-            sizePx = 130,
-            progress = if (hasData) score / 100f else 0f,
-            colorInt = android.graphics.Color.parseColor(statusHex),
-            strokeWidthPx = 12f
-        )
+        val gaugeBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsSegmentedRingBitmap(
+                sizePx = 150, progress = if (hasData) score / 100f else 0f,
+                activeColorInt = android.graphics.Color.parseColor(statusHex), strokeWidthPx = 14f, segments = 20
+            )
+        } else {
+            WidgetVisualGraphics.createMiniMetricGaugeBitmap(
+                sizePx = 130, progress = if (hasData) score / 100f else 0f,
+                colorInt = android.graphics.Color.parseColor(statusHex), strokeWidthPx = 12f
+            )
+        }
 
         Column(
-            modifier = GlanceModifier.fillMaxSize().padding(12.dp),
+            modifier = GlanceModifier.fillMaxSize().padding(if (isLcars) 4.dp else 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "⚡ READINESS",
-                    style = TextStyle(color = ColorProvider(Color(0x99FFFFFF)), fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
-                )
+            if (!isLcars) {
+                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = "⚡ READINESS", style = TextStyle(color = ColorProvider(Color(0x99FFFFFF)), fontSize = 8.5.sp, fontWeight = FontWeight.Bold))
+                }
             }
 
             Spacer(modifier = GlanceModifier.defaultWeight())
 
-            Box(modifier = GlanceModifier.size(62.dp), contentAlignment = Alignment.Center) {
+            Box(modifier = GlanceModifier.size(if (isLcars) 72.dp else 62.dp), contentAlignment = Alignment.Center) {
                 Image(provider = ImageProvider(gaugeBitmap), contentDescription = null, modifier = GlanceModifier.fillMaxSize())
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = if (hasData) "$score" else "--",
-                        style = TextStyle(color = ColorProvider(Color.White), fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    )
-                    Text(
-                        text = status,
-                        style = TextStyle(color = ColorProvider(statusColor), fontSize = 7.5.sp, fontWeight = FontWeight.Bold),
-                        maxLines = 1
-                    )
+                    Text(text = if (hasData) "$score" else "--", style = TextStyle(color = ColorProvider(Color.White), fontSize = if (isLcars) 20.sp else 18.sp, fontWeight = FontWeight.Bold))
+                    Text(text = if (isLcars) "/100" else status, style = TextStyle(color = ColorProvider(if (isLcars) Color(0xFFFFCC99) else statusColor), fontSize = 7.5.sp, fontWeight = FontWeight.Bold), maxLines = 1)
                 }
             }
 
             Spacer(modifier = GlanceModifier.defaultWeight())
 
             Row(modifier = GlanceModifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                PillarChip("R", recScore)
-                Spacer(modifier = GlanceModifier.width(4.dp))
-                PillarChip("S", slpScore)
-                Spacer(modifier = GlanceModifier.width(4.dp))
-                PillarChip("B", bodyScore)
+                PillarChip("R", recScore, isLcars)
+                Spacer(modifier = GlanceModifier.width(if (isLcars) 3.dp else 4.dp))
+                PillarChip("S", slpScore, isLcars)
+                Spacer(modifier = GlanceModifier.width(if (isLcars) 3.dp else 4.dp))
+                PillarChip("B", bodyScore, isLcars)
             }
         }
     }
@@ -226,65 +231,62 @@ class DailyReadinessGlanceWidget : GlanceAppWidget() {
         bodyScore: Int,
         hrvText: String,
         rhrText: String,
-        sleepText: String
+        sleepText: String,
+        isLcars: Boolean = false
     ) {
-        val gaugeBitmap = WidgetVisualGraphics.createMiniMetricGaugeBitmap(
-            sizePx = 130,
-            progress = if (hasData) score / 100f else 0f,
-            colorInt = android.graphics.Color.parseColor(statusHex),
-            strokeWidthPx = 12f
-        )
+        val gaugeBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsSegmentedRingBitmap(
+                sizePx = 160, progress = if (hasData) score / 100f else 0f,
+                activeColorInt = android.graphics.Color.parseColor(statusHex), strokeWidthPx = 15f, segments = 22
+            )
+        } else {
+            WidgetVisualGraphics.createMiniMetricGaugeBitmap(
+                sizePx = 130, progress = if (hasData) score / 100f else 0f,
+                colorInt = android.graphics.Color.parseColor(statusHex), strokeWidthPx = 12f
+            )
+        }
 
         Row(
-            modifier = GlanceModifier.fillMaxSize().padding(12.dp),
+            modifier = GlanceModifier.fillMaxSize().padding(if (isLcars) 6.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(
-                modifier = GlanceModifier.width(98.dp).fillMaxHeight(),
+                modifier = GlanceModifier.width(92.dp).fillMaxHeight(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    text = "⚡ READINESS",
-                    style = TextStyle(color = ColorProvider(Color(0x99FFFFFF)), fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
-                )
-                Spacer(modifier = GlanceModifier.height(4.dp))
-                Box(modifier = GlanceModifier.size(58.dp), contentAlignment = Alignment.Center) {
+                if (!isLcars) {
+                    Text(text = "⚡ READINESS", style = TextStyle(color = ColorProvider(Color(0x99FFFFFF)), fontSize = 8.5.sp, fontWeight = FontWeight.Bold))
+                    Spacer(modifier = GlanceModifier.height(4.dp))
+                } else {
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                }
+                Box(modifier = GlanceModifier.size(if (isLcars) 68.dp else 58.dp), contentAlignment = Alignment.Center) {
                     Image(provider = ImageProvider(gaugeBitmap), contentDescription = null, modifier = GlanceModifier.fillMaxSize())
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = if (hasData) "$score" else "--",
-                            style = TextStyle(color = ColorProvider(Color.White), fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        )
-                        Text(
-                            text = status,
-                            style = TextStyle(color = ColorProvider(statusColor), fontSize = 7.5.sp, fontWeight = FontWeight.Bold),
-                            maxLines = 1
-                        )
+                        Text(text = if (hasData) "$score" else "--", style = TextStyle(color = ColorProvider(Color.White), fontSize = if (isLcars) 19.sp else 17.sp, fontWeight = FontWeight.Bold))
+                        Text(text = if (isLcars) "/100" else status, style = TextStyle(color = ColorProvider(if (isLcars) Color(0xFFFFCC99) else statusColor), fontSize = 7.5.sp, fontWeight = FontWeight.Bold), maxLines = 1)
                     }
                 }
                 Spacer(modifier = GlanceModifier.height(4.dp))
-                Text(
-                    text = headline,
-                    style = TextStyle(color = ColorProvider(Color(0xCCFFFFFF)), fontSize = 9.sp, fontWeight = FontWeight.Medium),
-                    maxLines = 1
-                )
+                Text(text = headline, style = TextStyle(color = ColorProvider(if (isLcars) Color(0xFFFFCC99) else Color(0xCCFFFFFF)), fontSize = 8.5.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                if (isLcars) Spacer(modifier = GlanceModifier.defaultWeight())
             }
 
             Spacer(modifier = GlanceModifier.width(10.dp))
 
             Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
-                PillarLine("Recovery", recScore)
+                PillarLine("Recovery", recScore, isLcars)
                 Spacer(modifier = GlanceModifier.height(4.dp))
-                PillarLine("Sleep", slpScore)
+                PillarLine("Sleep", slpScore, isLcars)
                 Spacer(modifier = GlanceModifier.height(4.dp))
-                PillarLine("Body Balance", bodyScore)
+                PillarLine("Body Balance", bodyScore, isLcars)
                 Spacer(modifier = GlanceModifier.defaultWeight())
                 Row(modifier = GlanceModifier.fillMaxWidth()) {
-                    VitalTile("HRV", hrvText, Color(0xFF00E5FF), GlanceModifier.defaultWeight())
+                    VitalTile("HRV", hrvText, Color(0xFF00E5FF), GlanceModifier.defaultWeight(), isLcars)
                     Spacer(modifier = GlanceModifier.width(4.dp))
-                    VitalTile("RHR", rhrText, Color(0xFFFF2D55), GlanceModifier.defaultWeight())
+                    VitalTile("RHR", rhrText, Color(if (isLcars) 0xFFFF5C75 else 0xFFFF2D55), GlanceModifier.defaultWeight(), isLcars)
                     Spacer(modifier = GlanceModifier.width(4.dp))
-                    VitalTile("SLP", sleepText, Color(0xFF34C759), GlanceModifier.defaultWeight())
+                    VitalTile("SLP", sleepText, Color(0xFF34C759), GlanceModifier.defaultWeight(), isLcars)
                 }
             }
         }
@@ -306,152 +308,127 @@ class DailyReadinessGlanceWidget : GlanceAppWidget() {
         sleepText: String,
         tempText: String,
         activeSignals: Int,
-        sourceDevice: String
+        sourceDevice: String,
+        isLcars: Boolean = false
     ) {
-        val gaugeBitmap = WidgetVisualGraphics.createMiniMetricGaugeBitmap(
-            sizePx = 150,
-            progress = if (hasData) score / 100f else 0f,
-            colorInt = android.graphics.Color.parseColor(statusHex),
-            strokeWidthPx = 14f
-        )
+        val gaugeBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsSegmentedRingBitmap(
+                sizePx = 180, progress = if (hasData) score / 100f else 0f,
+                activeColorInt = android.graphics.Color.parseColor(statusHex), strokeWidthPx = 16f, segments = 24
+            )
+        } else {
+            WidgetVisualGraphics.createMiniMetricGaugeBitmap(
+                sizePx = 150, progress = if (hasData) score / 100f else 0f,
+                colorInt = android.graphics.Color.parseColor(statusHex), strokeWidthPx = 14f
+            )
+        }
 
-        Column(modifier = GlanceModifier.fillMaxSize().padding(14.dp)) {
+        Column(modifier = GlanceModifier.fillMaxSize().padding(if (isLcars) 8.dp else 14.dp)) {
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(modifier = GlanceModifier.size(70.dp), contentAlignment = Alignment.Center) {
+                Box(modifier = GlanceModifier.size(if (isLcars) 78.dp else 70.dp), contentAlignment = Alignment.Center) {
                     Image(provider = ImageProvider(gaugeBitmap), contentDescription = null, modifier = GlanceModifier.fillMaxSize())
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = if (hasData) "$score" else "--",
-                            style = TextStyle(color = ColorProvider(Color.White), fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                        )
-                        Text(
-                            text = "/100",
-                            style = TextStyle(color = ColorProvider(Color(0x99FFFFFF)), fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                        )
+                        Text(text = if (hasData) "$score" else "--", style = TextStyle(color = ColorProvider(Color.White), fontSize = 22.sp, fontWeight = FontWeight.Bold))
+                        Text(text = "/100", style = TextStyle(color = ColorProvider(Color(0x99FFFFFF)), fontSize = 8.sp, fontWeight = FontWeight.Bold))
                     }
                 }
                 Spacer(modifier = GlanceModifier.width(12.dp))
                 Column(modifier = GlanceModifier.defaultWeight()) {
-                    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "⚡ READINESS",
-                            style = TextStyle(color = ColorProvider(Color(0x99FFFFFF)), fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        )
-                        Spacer(modifier = GlanceModifier.defaultWeight())
-                        Box(
-                            modifier = GlanceModifier
-                                .background(statusColor.copy(alpha = 0.20f))
-                                .cornerRadius(10.dp)
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = status,
-                                style = TextStyle(color = ColorProvider(statusColor), fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            )
+                    if (!isLcars) {
+                        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(text = "⚡ READINESS", style = TextStyle(color = ColorProvider(Color(0x99FFFFFF)), fontSize = 9.sp, fontWeight = FontWeight.Bold))
+                            Spacer(modifier = GlanceModifier.defaultWeight())
+                            Box(modifier = GlanceModifier.background(statusColor.copy(alpha = 0.20f)).cornerRadius(10.dp).padding(horizontal = 7.dp, vertical = 2.dp)) {
+                                Text(text = status, style = TextStyle(color = ColorProvider(statusColor), fontSize = 9.sp, fontWeight = FontWeight.Bold))
+                            }
                         }
+                        Spacer(modifier = GlanceModifier.height(3.dp))
                     }
-                    Spacer(modifier = GlanceModifier.height(3.dp))
-                    Text(
-                        text = headline,
-                        style = TextStyle(color = ColorProvider(Color.White), fontSize = 13.sp, fontWeight = FontWeight.Bold),
-                        maxLines = 2
-                    )
+                    Text(text = headline, style = TextStyle(color = ColorProvider(Color.White), fontSize = 13.sp, fontWeight = FontWeight.Bold), maxLines = 2)
                     Spacer(modifier = GlanceModifier.height(2.dp))
-                    Text(
-                        text = "$activeSignals/10 signals · $sourceDevice",
-                        style = TextStyle(color = ColorProvider(Color(0x99FFFFFF)), fontSize = 9.5.sp),
-                        maxLines = 1
-                    )
+                    Text(text = "$activeSignals/10 signals · $sourceDevice", style = TextStyle(color = ColorProvider(if (isLcars) Color(0xFFFFCC99) else Color(0x99FFFFFF)), fontSize = 9.5.sp), maxLines = 1)
                 }
             }
 
             Spacer(modifier = GlanceModifier.height(10.dp))
 
             Column(
-                modifier = GlanceModifier
-                    .fillMaxWidth()
-                    .background(Color.White.copy(alpha = 0.06f))
-                    .cornerRadius(12.dp)
+                modifier = GlanceModifier.fillMaxWidth()
+                    .background(if (isLcars) Color(0xFF0B0E16) else Color.White.copy(alpha = 0.06f))
+                    .cornerRadius(if (isLcars) 4.dp else 12.dp)
                     .padding(10.dp)
             ) {
-                PillarLine("Recovery (40%)", recScore)
+                PillarLine("Recovery (40%)", recScore, isLcars)
                 Spacer(modifier = GlanceModifier.height(5.dp))
-                PillarLine("Sleep (35%)", slpScore)
+                PillarLine("Sleep (35%)", slpScore, isLcars)
                 Spacer(modifier = GlanceModifier.height(5.dp))
-                PillarLine("Body Balance (25%)", bodyScore)
+                PillarLine("Body Balance (25%)", bodyScore, isLcars)
             }
 
             Spacer(modifier = GlanceModifier.height(8.dp))
 
             Row(modifier = GlanceModifier.fillMaxWidth()) {
-                VitalTile("HRV", hrvText, Color(0xFF00E5FF), GlanceModifier.defaultWeight())
+                VitalTile("HRV", hrvText, Color(0xFF00E5FF), GlanceModifier.defaultWeight(), isLcars)
                 Spacer(modifier = GlanceModifier.width(6.dp))
-                VitalTile("RHR", rhrText, Color(0xFFFF2D55), GlanceModifier.defaultWeight())
+                VitalTile("RHR", rhrText, Color(if (isLcars) 0xFFFF5C75 else 0xFFFF2D55), GlanceModifier.defaultWeight(), isLcars)
             }
             Spacer(modifier = GlanceModifier.height(6.dp))
             Row(modifier = GlanceModifier.fillMaxWidth()) {
-                VitalTile("SLEEP", sleepText, Color(0xFF00C7BE), GlanceModifier.defaultWeight())
+                VitalTile("SLEEP", sleepText, Color(0xFF00C7BE), GlanceModifier.defaultWeight(), isLcars)
                 Spacer(modifier = GlanceModifier.width(6.dp))
-                VitalTile("TEMP", tempText, Color(0xFFFFB800), GlanceModifier.defaultWeight())
+                VitalTile("TEMP", tempText, Color(0xFFFFB800), GlanceModifier.defaultWeight(), isLcars)
             }
         }
     }
 
     @Composable
-    private fun PillarChip(label: String, score: Int) {
+    private fun PillarChip(label: String, score: Int, isLcars: Boolean = false) {
         val hex = colorHexForScore(score, score > 0)
         val col = Color(android.graphics.Color.parseColor(hex))
         Box(
             modifier = GlanceModifier
-                .background(col.copy(alpha = 0.16f))
-                .cornerRadius(8.dp)
-                .padding(horizontal = 5.dp, vertical = 2.dp)
+                .background(if (isLcars) (if (score > 0) col else Color(0xFF283040)) else col.copy(alpha = 0.16f))
+                .cornerRadius(if (isLcars) 4.dp else 8.dp)
+                .padding(horizontal = 6.dp, vertical = 2.5.dp)
         ) {
             Text(
                 text = if (score > 0) "$label $score" else "$label --",
-                style = TextStyle(color = ColorProvider(col), fontSize = 8.sp, fontWeight = FontWeight.Bold),
+                style = TextStyle(color = ColorProvider(if (isLcars && score > 0) Color.Black else col), fontSize = 8.sp, fontWeight = FontWeight.Bold),
                 maxLines = 1
             )
         }
     }
 
     @Composable
-    private fun PillarLine(title: String, score: Int) {
+    private fun PillarLine(title: String, score: Int, isLcars: Boolean = false) {
         val hex = colorHexForScore(score, score > 0)
         val col = Color(android.graphics.Color.parseColor(hex))
-        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = title,
-                style = TextStyle(color = ColorProvider(Color(0xDDFFFFFF)), fontSize = 10.sp, fontWeight = FontWeight.Medium),
-                modifier = GlanceModifier.defaultWeight(),
-                maxLines = 1
-            )
-            Text(
-                text = if (score > 0) "$score" else "--",
-                style = TextStyle(color = ColorProvider(col), fontSize = 10.5.sp, fontWeight = FontWeight.Bold),
-                maxLines = 1
-            )
+        Column(modifier = GlanceModifier.fillMaxWidth()) {
+            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(text = title, style = TextStyle(color = ColorProvider(Color(0xDDFFFFFF)), fontSize = 9.5.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.defaultWeight(), maxLines = 1)
+                Text(text = if (score > 0) "$score" else "--", style = TextStyle(color = ColorProvider(col), fontSize = 10.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+            }
+            if (isLcars) {
+                val barBmp = WidgetVisualGraphics.createLcarsSegmentedBarBitmap(
+                    widthPx = 240, heightPx = 10, progress = (score / 100f).coerceIn(0f, 1f),
+                    activeColorInt = android.graphics.Color.parseColor(hex), segments = 14
+                )
+                Spacer(modifier = GlanceModifier.height(2.dp))
+                Image(provider = ImageProvider(barBmp), contentDescription = null, modifier = GlanceModifier.fillMaxWidth().height(5.5.dp))
+            }
         }
     }
 
     @Composable
-    private fun VitalTile(label: String, value: String, color: Color, modifier: GlanceModifier) {
+    private fun VitalTile(label: String, value: String, color: Color, modifier: GlanceModifier, isLcars: Boolean = false) {
         Column(
             modifier = modifier
-                .background(Color.White.copy(alpha = 0.06f))
-                .cornerRadius(9.dp)
-                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .background(if (isLcars) Color(0xFF0B0E16) else Color.White.copy(alpha = 0.06f))
+                .cornerRadius(if (isLcars) 4.dp else 9.dp)
+                .padding(horizontal = 8.dp, vertical = 5.dp)
         ) {
-            Text(
-                text = label,
-                style = TextStyle(color = ColorProvider(Color(0x88FFFFFF)), fontSize = 7.5.sp, fontWeight = FontWeight.Bold),
-                maxLines = 1
-            )
-            Text(
-                text = value,
-                style = TextStyle(color = ColorProvider(color), fontSize = 11.sp, fontWeight = FontWeight.Bold),
-                maxLines = 1
-            )
+            Text(text = label, style = TextStyle(color = ColorProvider(if (isLcars) color else Color(0x88FFFFFF)), fontSize = 7.5.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+            Text(text = value, style = TextStyle(color = ColorProvider(if (isLcars) Color.White else color), fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1)
         }
     }
 }

@@ -93,10 +93,16 @@ class DailyBubblesGlanceWidget : GlanceAppWidget() {
 
         provideContent {
             val size = LocalSize.current
+            val skin = readGlanceSkin(context)
+            val isLcars = skin.isLcars
+            val pct = (progressPercent * 100).toInt()
+            val badgeColInt = if (pct >= 100) android.graphics.Color.parseColor("#00E676") else android.graphics.Color.parseColor("#00E5FF")
             GlanceTheme {
                 LcarsGlanceWidgetRoot(
-                    skin = readGlanceSkin(context),
-                    headerCode = "HYDRATION // BIO",
+                    skin = skin,
+                    title = "BUBBLES",
+                    trailingBadge = if (size.width >= 200.dp && size.height >= 215.dp) "$pct% GOAL" else "$pct%",
+                    trailingBadgeColorInt = badgeColInt,
                     size = size,
                     launchIntent = launchIntent
                 ) {
@@ -108,7 +114,8 @@ class DailyBubblesGlanceWidget : GlanceAppWidget() {
                             waterMl = waterMl,
                             coffeeMl = coffeeMl,
                             teaMl = teaMl,
-                            breakdown = breakdown
+                            breakdown = breakdown,
+                            isLcars = isLcars
                         )
                         size.width >= 200.dp -> MediumBubblesLayout(
                             todayMl = todayMl,
@@ -117,14 +124,16 @@ class DailyBubblesGlanceWidget : GlanceAppWidget() {
                             waterMl = waterMl,
                             coffeeMl = coffeeMl,
                             teaMl = teaMl,
-                            breakdown = breakdown
+                            breakdown = breakdown,
+                            isLcars = isLcars
                         )
                         else -> SmallBubblesLayout(
                             size = size,
                             todayMl = todayMl,
                             goalMl = goalMl,
                             progressPercent = progressPercent,
-                            breakdown = breakdown
+                            breakdown = breakdown,
+                            isLcars = isLcars
                         )
                     }
                 }
@@ -141,93 +150,130 @@ class DailyBubblesGlanceWidget : GlanceAppWidget() {
         todayMl: Double,
         goalMl: Double,
         progressPercent: Double,
-        breakdown: List<Pair<Double, Int>>
+        breakdown: List<Pair<Double, Int>>,
+        isLcars: Boolean = false
     ) {
-        val ringSize = 72.dp
-        val ringBitmap = WidgetVisualGraphics.createMultiDrinkArcBitmap(
-            sizePx = 180,
-            todayMl = todayMl,
-            goalMl = goalMl,
-            breakdown = breakdown,
-            strokeWidthPx = 16f
-        )
-        val watermarkBitmap = WidgetVisualGraphics.createVectorIconBitmap(
+        val ringSize = if (isLcars) 76.dp else 72.dp
+        val ringBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsMultiDrinkRingBitmap(
+                sizePx = 180,
+                todayMl = todayMl,
+                goalMl = goalMl,
+                breakdown = breakdown,
+                strokeWidthPx = 17f,
+                segments = 20
+            )
+        } else {
+            WidgetVisualGraphics.createMultiDrinkArcBitmap(
+                sizePx = 180,
+                todayMl = todayMl,
+                goalMl = goalMl,
+                breakdown = breakdown,
+                strokeWidthPx = 16f
+            )
+        }
+        val watermarkBitmap = if (!isLcars) WidgetVisualGraphics.createVectorIconBitmap(
             icon = WidgetIconType.DROP,
             sizePx = 120,
             colorInt = android.graphics.Color.parseColor("#00E5FF"),
             opacity = 0.07f
-        )
+        ) else null
 
         Box(modifier = GlanceModifier.fillMaxSize()) {
-            // Trailing Subtle Watermark Drop
-            Box(
-                modifier = GlanceModifier.fillMaxSize().padding(end = 2.dp),
-                contentAlignment = Alignment.CenterEnd
-            ) {
-                Image(
-                    provider = ImageProvider(watermarkBitmap),
-                    contentDescription = null,
-                    modifier = GlanceModifier.size(46.dp)
-                )
+            // Trailing Subtle Watermark Drop (Glass only)
+            if (watermarkBitmap != null) {
+                Box(
+                    modifier = GlanceModifier.fillMaxSize().padding(end = 2.dp),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    Image(
+                        provider = ImageProvider(watermarkBitmap),
+                        contentDescription = null,
+                        modifier = GlanceModifier.size(46.dp)
+                    )
+                }
             }
 
             // Foreground Content
             Column(
-                modifier = GlanceModifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp)
+                modifier = GlanceModifier.fillMaxSize().padding(
+                    start = if (isLcars) 4.dp else 12.dp,
+                    end = if (isLcars) 4.dp else 12.dp,
+                    top = if (isLcars) 2.dp else 10.dp,
+                    bottom = if (isLcars) 4.dp else 12.dp
+                ),
+                horizontalAlignment = if (isLcars) Alignment.CenterHorizontally else Alignment.Start
             ) {
-                // Top Section: Circle Hero on Left, Percentage in Top-Right
-                Row(
-                    modifier = GlanceModifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Box(
-                        modifier = GlanceModifier.size(ringSize),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            provider = ImageProvider(ringBitmap),
-                            contentDescription = null,
-                            modifier = GlanceModifier.fillMaxSize()
-                        )
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
+                if (isLcars) {
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Box(modifier = GlanceModifier.size(ringSize), contentAlignment = Alignment.Center) {
+                        Image(provider = ImageProvider(ringBitmap), contentDescription = null, modifier = GlanceModifier.fillMaxSize())
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = "${todayMl.toInt()}",
-                                style = TextStyle(
-                                    color = ColorProvider(Color.White),
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                style = TextStyle(color = ColorProvider(Color.White), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             )
                             Text(
-                                text = "/ ${goalMl.toInt()} ml",
-                                style = TextStyle(
-                                    color = ColorProvider(Color(0x99FFFFFF)),
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
+                                text = "/ ${goalMl.toInt()} ML",
+                                style = TextStyle(color = ColorProvider(Color(0xFFFFCC99)), fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
                             )
                         }
                     }
-
-                    Spacer(modifier = GlanceModifier.defaultWeight())
-
-                    // Top-Right: Percentage Pill
-                    Box(
-                        modifier = GlanceModifier
-                            .background(Color(0x2E00E5FF))
-                            .cornerRadius(10.dp)
-                            .padding(horizontal = 5.5.dp, vertical = 2.5.dp)
+                } else {
+                    // Top Section: Circle Hero on Left, Percentage in Top-Right
+                    Row(
+                        modifier = GlanceModifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top
                     ) {
-                        Text(
-                            text = "${(progressPercent * 100).toInt()}%",
-                            style = TextStyle(
-                                color = ColorProvider(Color(0xFF00E5FF)),
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold
+                        Box(
+                            modifier = GlanceModifier.size(ringSize),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                provider = ImageProvider(ringBitmap),
+                                contentDescription = null,
+                                modifier = GlanceModifier.fillMaxSize()
                             )
-                        )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "${todayMl.toInt()}",
+                                    style = TextStyle(
+                                        color = ColorProvider(Color.White),
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                )
+                                Text(
+                                    text = "/ ${goalMl.toInt()} ml",
+                                    style = TextStyle(
+                                        color = ColorProvider(Color(0x99FFFFFF)),
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = GlanceModifier.defaultWeight())
+
+                        // Top-Right: Percentage Pill
+                        Box(
+                            modifier = GlanceModifier
+                                .background(Color(0x2E00E5FF))
+                                .cornerRadius(10.dp)
+                                .padding(horizontal = 5.5.dp, vertical = 2.5.dp)
+                        ) {
+                            Text(
+                                text = "${(progressPercent * 100).toInt()}%",
+                                style = TextStyle(
+                                    color = ColorProvider(Color(0xFF00E5FF)),
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                        }
                     }
                 }
 
@@ -243,25 +289,28 @@ class DailyBubblesGlanceWidget : GlanceAppWidget() {
                         amount = 100.0,
                         drinkType = "Coffee",
                         color = Color(0xFFF59E0B),
-                        height = 26.dp,
+                        height = if (isLcars) 24.dp else 26.dp,
+                        isLcars = isLcars,
                         modifier = GlanceModifier.defaultWeight()
                     )
-                    Spacer(modifier = GlanceModifier.width(4.dp))
+                    Spacer(modifier = GlanceModifier.width(if (isLcars) 3.dp else 4.dp))
                     WaterActionButton(
                         label = "150",
                         amount = 150.0,
                         drinkType = "Water",
                         color = Color(0xFF00E5FF),
-                        height = 26.dp,
+                        height = if (isLcars) 24.dp else 26.dp,
+                        isLcars = isLcars,
                         modifier = GlanceModifier.defaultWeight()
                     )
-                    Spacer(modifier = GlanceModifier.width(4.dp))
+                    Spacer(modifier = GlanceModifier.width(if (isLcars) 3.dp else 4.dp))
                     WaterActionButton(
                         label = "300",
                         amount = 300.0,
                         drinkType = "Water",
                         color = Color(0xFF00E5FF),
-                        height = 26.dp,
+                        height = if (isLcars) 24.dp else 26.dp,
+                        isLcars = isLcars,
                         modifier = GlanceModifier.defaultWeight()
                     )
                 }
@@ -280,28 +329,44 @@ class DailyBubblesGlanceWidget : GlanceAppWidget() {
         waterMl: Double,
         coffeeMl: Double,
         teaMl: Double,
-        breakdown: List<Pair<Double, Int>>
+        breakdown: List<Pair<Double, Int>>,
+        isLcars: Boolean = false
     ) {
-        val ringBitmap = WidgetVisualGraphics.createMultiDrinkArcBitmap(
-            sizePx = 230,
-            todayMl = todayMl,
-            goalMl = goalMl,
-            breakdown = breakdown,
-            strokeWidthPx = 18f
-        )
+        val ringBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsMultiDrinkRingBitmap(
+                sizePx = 220, todayMl = todayMl, goalMl = goalMl, breakdown = breakdown, strokeWidthPx = 19f, segments = 24
+            )
+        } else {
+            WidgetVisualGraphics.createMultiDrinkArcBitmap(
+                sizePx = 230, todayMl = todayMl, goalMl = goalMl, breakdown = breakdown, strokeWidthPx = 18f
+            )
+        }
         val dropIcon = WidgetVisualGraphics.createVectorIconBitmap(
             icon = WidgetIconType.DROP,
             sizePx = 36,
             colorInt = android.graphics.Color.parseColor("#00E5FF")
         )
+        val safeGoal = max(1.0, goalMl)
+        val barBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsProportionalBarBitmap(
+                widthPx = 260,
+                heightPx = 12,
+                segments = listOf(
+                    (waterMl / safeGoal).toFloat() to android.graphics.Color.parseColor("#00E5FF"),
+                    (coffeeMl / safeGoal).toFloat() to android.graphics.Color.parseColor("#F59E0B"),
+                    (teaMl / safeGoal).toFloat() to android.graphics.Color.parseColor("#84CC16")
+                ),
+                totalBlocks = 16
+            )
+        } else null
 
         Row(
-            modifier = GlanceModifier.fillMaxSize().padding(12.dp),
+            modifier = GlanceModifier.fillMaxSize().padding(if (isLcars) 6.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Left Hero: 92x92 Circle
             Box(
-                modifier = GlanceModifier.size(92.dp),
+                modifier = GlanceModifier.size(if (isLcars) 86.dp else 92.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
@@ -309,108 +374,79 @@ class DailyBubblesGlanceWidget : GlanceAppWidget() {
                     contentDescription = null,
                     modifier = GlanceModifier.fillMaxSize()
                 )
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = "${todayMl.toInt()}",
-                        style = TextStyle(
-                            color = ColorProvider(Color.White),
-                            fontSize = 21.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        style = TextStyle(color = ColorProvider(Color.White), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     )
                     Text(
                         text = "of ${goalMl.toInt()} ml",
-                        style = TextStyle(
-                            color = ColorProvider(Color(0x80FFFFFF)),
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                        style = TextStyle(color = ColorProvider(if (isLcars) Color(0xFFFFCC99) else Color(0x80FFFFFF)), fontSize = 9.sp, fontWeight = FontWeight.Medium)
                     )
                 }
             }
 
-            Spacer(modifier = GlanceModifier.width(14.dp))
+            Spacer(modifier = GlanceModifier.width(if (isLcars) 10.dp else 14.dp))
 
-            // Right Column: Header, Breakdown, and 2x2 Buttons Grid
-            Column(
-                modifier = GlanceModifier.defaultWeight().fillMaxHeight()
-            ) {
-                // Top Row: Percentage on left, Drop icon on right
-                Row(
-                    modifier = GlanceModifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "${(progressPercent * 100).toInt()}%",
-                        style = TextStyle(
-                            color = ColorProvider(Color(0xFF00E5FF)),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
+            Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
+                if (!isLcars) {
+                    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "${(progressPercent * 100).toInt()}%",
+                            style = TextStyle(color = ColorProvider(Color(0xFF00E5FF)), fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         )
+                        Spacer(modifier = GlanceModifier.defaultWeight())
+                        Image(provider = ImageProvider(dropIcon), contentDescription = null, modifier = GlanceModifier.size(13.dp))
+                    }
+                    Spacer(modifier = GlanceModifier.height(3.dp))
+                } else {
+                    val remaining = max(0.0, goalMl - todayMl).toInt()
+                    Text(
+                        text = if (remaining > 0) "$remaining ML LEFT" else "GOAL MET",
+                        style = TextStyle(color = ColorProvider(if (remaining > 0) Color(0xFFFFCC99) else Color(0xFF00E676)), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     )
-                    Spacer(modifier = GlanceModifier.defaultWeight())
-                    Image(
-                        provider = ImageProvider(dropIcon),
-                        contentDescription = null,
-                        modifier = GlanceModifier.size(13.dp)
-                    )
+                    if (barBitmap != null) {
+                        Spacer(modifier = GlanceModifier.height(4.dp))
+                        Image(provider = ImageProvider(barBitmap), contentDescription = null, modifier = GlanceModifier.fillMaxWidth().height(7.dp))
+                    }
+                    Spacer(modifier = GlanceModifier.height(4.dp))
                 }
 
-                Spacer(modifier = GlanceModifier.height(3.dp))
-
-                // Breakdown Pills
-                Row(
-                    modifier = GlanceModifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                // Breakdown Labels
+                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "${waterMl.toInt()} ml",
-                        style = TextStyle(
-                            color = ColorProvider(Color(0xFF00E5FF)),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        text = if (isLcars) "WTR ${waterMl.toInt()}" else "${waterMl.toInt()} ml",
+                        style = TextStyle(color = ColorProvider(Color(0xFF00E5FF)), fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
                     )
                     if (coffeeMl > 0) {
                         Spacer(modifier = GlanceModifier.width(8.dp))
                         Text(
-                            text = "${coffeeMl.toInt()} ml",
-                            style = TextStyle(
-                                color = ColorProvider(Color(0xFFF59E0B)),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            text = if (isLcars) "COF ${coffeeMl.toInt()}" else "${coffeeMl.toInt()} ml",
+                            style = TextStyle(color = ColorProvider(Color(0xFFF59E0B)), fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
                         )
                     }
                     if (teaMl > 0) {
                         Spacer(modifier = GlanceModifier.width(8.dp))
                         Text(
-                            text = "${teaMl.toInt()} ml",
-                            style = TextStyle(
-                                color = ColorProvider(Color(0xFF84CC16)),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            text = if (isLcars) "TEA ${teaMl.toInt()}" else "${teaMl.toInt()} ml",
+                            style = TextStyle(color = ColorProvider(Color(0xFF84CC16)), fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
                         )
                     }
                 }
 
                 Spacer(modifier = GlanceModifier.defaultWeight())
 
-                // 2x2 Action Buttons Grid: 300 & 150 (top), 100 & 200 (bottom)
                 Column(modifier = GlanceModifier.fillMaxWidth()) {
                     Row(modifier = GlanceModifier.fillMaxWidth()) {
-                        WaterActionButton("300", 300.0, "Water", Color(0xFF00E5FF), 24.dp, GlanceModifier.defaultWeight())
-                        Spacer(modifier = GlanceModifier.width(6.dp))
-                        WaterActionButton("150", 150.0, "Water", Color(0xFF00E5FF), 24.dp, GlanceModifier.defaultWeight())
+                        WaterActionButton(if (isLcars) "+300 WTR" else "300", 300.0, "Water", Color(0xFF00E5FF), if (isLcars) 22.dp else 24.dp, isLcars, GlanceModifier.defaultWeight())
+                        Spacer(modifier = GlanceModifier.width(if (isLcars) 3.dp else 6.dp))
+                        WaterActionButton(if (isLcars) "+150 WTR" else "150", 150.0, "Water", Color(0xFF00E5FF), if (isLcars) 22.dp else 24.dp, isLcars, GlanceModifier.defaultWeight())
                     }
-                    Spacer(modifier = GlanceModifier.height(4.dp))
+                    Spacer(modifier = GlanceModifier.height(if (isLcars) 3.dp else 4.dp))
                     Row(modifier = GlanceModifier.fillMaxWidth()) {
-                        WaterActionButton("100", 100.0, "Coffee", Color(0xFFF59E0B), 24.dp, GlanceModifier.defaultWeight())
-                        Spacer(modifier = GlanceModifier.width(6.dp))
-                        WaterActionButton("200", 200.0, "Tea", Color(0xFF84CC16), 24.dp, GlanceModifier.defaultWeight())
+                        WaterActionButton(if (isLcars) "+100 COF" else "100", 100.0, "Coffee", Color(0xFFF59E0B), if (isLcars) 22.dp else 24.dp, isLcars, GlanceModifier.defaultWeight())
+                        Spacer(modifier = GlanceModifier.width(if (isLcars) 3.dp else 6.dp))
+                        WaterActionButton(if (isLcars) "+200 TEA" else "200", 200.0, "Tea", Color(0xFF84CC16), if (isLcars) 22.dp else 24.dp, isLcars, GlanceModifier.defaultWeight())
                     }
                 }
             }
@@ -428,164 +464,129 @@ class DailyBubblesGlanceWidget : GlanceAppWidget() {
         waterMl: Double,
         coffeeMl: Double,
         teaMl: Double,
-        breakdown: List<Pair<Double, Int>>
+        breakdown: List<Pair<Double, Int>>,
+        isLcars: Boolean = false
     ) {
-        val ringBitmap = WidgetVisualGraphics.createMultiDrinkArcBitmap(
-            sizePx = 280,
-            todayMl = todayMl,
-            goalMl = goalMl,
-            breakdown = breakdown,
-            strokeWidthPx = 22f
-        )
+        val ringBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsMultiDrinkRingBitmap(
+                sizePx = 260, todayMl = todayMl, goalMl = goalMl, breakdown = breakdown, strokeWidthPx = 22f, segments = 26
+            )
+        } else {
+            WidgetVisualGraphics.createMultiDrinkArcBitmap(
+                sizePx = 280, todayMl = todayMl, goalMl = goalMl, breakdown = breakdown, strokeWidthPx = 22f
+            )
+        }
         val dropIcon = WidgetVisualGraphics.createVectorIconBitmap(
             icon = WidgetIconType.DROP,
             sizePx = 50,
             colorInt = android.graphics.Color.parseColor("#00E5FF")
         )
+        val safeGoal = max(1.0, goalMl)
+        val barBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsProportionalBarBitmap(
+                widthPx = 300,
+                heightPx = 14,
+                segments = listOf(
+                    (waterMl / safeGoal).toFloat() to android.graphics.Color.parseColor("#00E5FF"),
+                    (coffeeMl / safeGoal).toFloat() to android.graphics.Color.parseColor("#F59E0B"),
+                    (teaMl / safeGoal).toFloat() to android.graphics.Color.parseColor("#84CC16")
+                ),
+                totalBlocks = 18
+            )
+        } else null
 
         Column(
-            modifier = GlanceModifier.fillMaxSize().padding(14.dp)
+            modifier = GlanceModifier.fillMaxSize().padding(if (isLcars) 8.dp else 14.dp)
         ) {
-            // Header: Drop Icon + Percentage Goal Badge
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Image(
-                    provider = ImageProvider(dropIcon),
-                    contentDescription = null,
-                    modifier = GlanceModifier.size(20.dp)
-                )
-
-                Spacer(modifier = GlanceModifier.defaultWeight())
-
-                Box(
-                    modifier = GlanceModifier
-                        .background(Color(0x2400E676))
-                        .cornerRadius(12.dp)
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+            if (!isLcars) {
+                Row(
+                    modifier = GlanceModifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "${(progressPercent * 100).toInt()}% Goal",
-                        style = TextStyle(
-                            color = ColorProvider(Color(0xFF00E676)),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                }
-            }
-
-            Spacer(modifier = GlanceModifier.height(10.dp))
-
-            // Hero Gauge & Detailed Breakdown Row
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // 118x118 Gauge
-                Box(
-                    modifier = GlanceModifier.size(118.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        provider = ImageProvider(ringBitmap),
-                        contentDescription = null,
-                        modifier = GlanceModifier.fillMaxSize()
-                    )
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally
+                    Image(provider = ImageProvider(dropIcon), contentDescription = null, modifier = GlanceModifier.size(20.dp))
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Box(
+                        modifier = GlanceModifier.background(Color(0x2400E676)).cornerRadius(12.dp).padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Text(
+                            text = "${(progressPercent * 100).toInt()}% Goal",
+                            style = TextStyle(color = ColorProvider(Color(0xFF00E676)), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        )
+                    }
+                }
+                Spacer(modifier = GlanceModifier.height(10.dp))
+            }
+
+            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = GlanceModifier.size(if (isLcars) 108.dp else 118.dp), contentAlignment = Alignment.Center) {
+                    Image(provider = ImageProvider(ringBitmap), contentDescription = null, modifier = GlanceModifier.fillMaxSize())
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
                             text = "${todayMl.toInt()}",
-                            style = TextStyle(
-                                color = ColorProvider(Color.White),
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            style = TextStyle(color = ColorProvider(Color.White), fontSize = 23.sp, fontWeight = FontWeight.Bold)
                         )
                         Text(
                             text = "of ${goalMl.toInt()} ml",
-                            style = TextStyle(
-                                color = ColorProvider(Color(0x8CFFFFFF)),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium
-                            )
+                            style = TextStyle(color = ColorProvider(if (isLcars) Color(0xFFFFCC99) else Color(0x8CFFFFFF)), fontSize = 9.5.sp, fontWeight = FontWeight.Medium)
                         )
                     }
                 }
 
-                Spacer(modifier = GlanceModifier.width(16.dp))
+                Spacer(modifier = GlanceModifier.width(if (isLcars) 12.dp else 16.dp))
 
-                // Breakdown Column
                 Column(
                     modifier = GlanceModifier.defaultWeight()
+                        .then(if (isLcars) GlanceModifier.background(Color(0xFF0B0E16)).cornerRadius(4.dp).padding(8.dp) else GlanceModifier)
                 ) {
-                    Column {
-                        Text(
-                            text = "WATER",
-                            style = TextStyle(color = ColorProvider(Color(0x73FFFFFF)), fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
-                        )
-                        Text(
-                            text = "${waterMl.toInt()} ml",
-                            style = TextStyle(color = ColorProvider(Color(0xFF00E5FF)), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        )
-                    }
-
+                    Text(
+                        text = "WATER",
+                        style = TextStyle(color = ColorProvider(if (isLcars) Color(0xFF00E5FF) else Color(0x73FFFFFF)), fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+                    )
+                    Text(
+                        text = "${waterMl.toInt()} ml",
+                        style = TextStyle(color = ColorProvider(Color(0xFF00E5FF)), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    )
                     if (coffeeMl > 0) {
                         Spacer(modifier = GlanceModifier.height(4.dp))
-                        Column {
-                            Text(
-                                text = "COFFEE",
-                                style = TextStyle(color = ColorProvider(Color(0x73FFFFFF)), fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
-                            )
-                            Text(
-                                text = "${coffeeMl.toInt()} ml",
-                                style = TextStyle(color = ColorProvider(Color(0xFFF59E0B)), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                            )
-                        }
+                        Text(
+                            text = "COFFEE",
+                            style = TextStyle(color = ColorProvider(if (isLcars) Color(0xFFF59E0B) else Color(0x73FFFFFF)), fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+                        )
+                        Text(
+                            text = "${coffeeMl.toInt()} ml",
+                            style = TextStyle(color = ColorProvider(Color(0xFFF59E0B)), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        )
                     }
-
+                    if (barBitmap != null) {
+                        Spacer(modifier = GlanceModifier.height(6.dp))
+                        Image(provider = ImageProvider(barBitmap), contentDescription = null, modifier = GlanceModifier.fillMaxWidth().height(9.dp))
+                    }
                     Spacer(modifier = GlanceModifier.height(4.dp))
-
                     val remaining = max(0.0, goalMl - todayMl)
-                    val remainingText = if (remaining > 0) "${remaining.toInt()} ml remaining" else "Goal completed 🎉"
+                    val remainingText = if (remaining > 0) "${remaining.toInt()} ml remaining" else "Goal completed"
                     val remainingColor = if (remaining > 0) Color(0xA6FFFFFF) else Color(0xFF00E676)
                     Text(
                         text = remainingText,
-                        style = TextStyle(
-                            color = ColorProvider(remainingColor),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                        style = TextStyle(color = ColorProvider(remainingColor), fontSize = 10.5.sp, fontWeight = FontWeight.Medium)
                     )
                 }
             }
 
             Spacer(modifier = GlanceModifier.defaultWeight())
 
-            // Divider
-            Box(
-                modifier = GlanceModifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(Color(0x1FFFFFFF))
-            ) {}
+            if (!isLcars) {
+                Box(modifier = GlanceModifier.fillMaxWidth().height(1.dp).background(Color(0x1FFFFFFF))) {}
+                Spacer(modifier = GlanceModifier.height(10.dp))
+            }
 
-            Spacer(modifier = GlanceModifier.height(10.dp))
-
-            // Row of 4 Buttons: 300, 150, 100, 200
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                WaterActionButton("300", 300.0, "Water", Color(0xFF00E5FF), 34.dp, GlanceModifier.defaultWeight())
-                Spacer(modifier = GlanceModifier.width(8.dp))
-                WaterActionButton("150", 150.0, "Water", Color(0xFF00E5FF), 34.dp, GlanceModifier.defaultWeight())
-                Spacer(modifier = GlanceModifier.width(8.dp))
-                WaterActionButton("100", 100.0, "Coffee", Color(0xFFF59E0B), 34.dp, GlanceModifier.defaultWeight())
-                Spacer(modifier = GlanceModifier.width(8.dp))
-                WaterActionButton("200", 200.0, "Tea", Color(0xFF84CC16), 34.dp, GlanceModifier.defaultWeight())
+            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                WaterActionButton(if (isLcars) "+300" else "300", 300.0, "Water", Color(0xFF00E5FF), 34.dp, isLcars, GlanceModifier.defaultWeight())
+                Spacer(modifier = GlanceModifier.width(if (isLcars) 3.dp else 8.dp))
+                WaterActionButton(if (isLcars) "+150" else "150", 150.0, "Water", Color(0xFF00E5FF), 34.dp, isLcars, GlanceModifier.defaultWeight())
+                Spacer(modifier = GlanceModifier.width(if (isLcars) 3.dp else 8.dp))
+                WaterActionButton(if (isLcars) "+100" else "100", 100.0, "Coffee", Color(0xFFF59E0B), 34.dp, isLcars, GlanceModifier.defaultWeight())
+                Spacer(modifier = GlanceModifier.width(if (isLcars) 3.dp else 8.dp))
+                WaterActionButton(if (isLcars) "+200" else "200", 200.0, "Tea", Color(0xFF84CC16), 34.dp, isLcars, GlanceModifier.defaultWeight())
             }
         }
     }
@@ -600,14 +601,16 @@ class DailyBubblesGlanceWidget : GlanceAppWidget() {
         drinkType: String,
         color: Color,
         height: androidx.compose.ui.unit.Dp,
+        isLcars: Boolean = false,
         modifier: GlanceModifier = GlanceModifier
     ) {
-        val bgTint = color.copy(alpha = 0.14f)
+        val bgTint = if (isLcars) color else color.copy(alpha = 0.14f)
+        val fgColor = if (isLcars) Color.Black else color
         Box(
             modifier = modifier
                 .height(height)
                 .background(bgTint)
-                .cornerRadius(height / 2)
+                .cornerRadius(if (isLcars) 4.dp else height / 2)
                 .clickable(
                     actionRunCallback<LogWaterActionCallback>(
                         actionParametersOf(
@@ -621,10 +624,11 @@ class DailyBubblesGlanceWidget : GlanceAppWidget() {
             Text(
                 text = label,
                 style = TextStyle(
-                    color = ColorProvider(color),
-                    fontSize = if (height >= 30.dp) 12.sp else 11.sp,
+                    color = ColorProvider(fgColor),
+                    fontSize = if (height >= 30.dp) 12.sp else (if (isLcars) 9.5.sp else 11.sp),
                     fontWeight = FontWeight.Bold
-                )
+                ),
+                maxLines = 1
             )
         }
     }

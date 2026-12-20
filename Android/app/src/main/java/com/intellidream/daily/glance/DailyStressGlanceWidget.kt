@@ -114,10 +114,14 @@ class DailyStressGlanceWidget : GlanceAppWidget() {
 
         provideContent {
             val size = LocalSize.current
+            val skin = readGlanceSkin(context)
+            val isLcars = skin.isLcars
             GlanceTheme {
                 LcarsGlanceWidgetRoot(
-                    skin = readGlanceSkin(context),
-                    headerCode = "STRESS // HRV",
+                    skin = skin,
+                    title = "STRESS",
+                    trailingBadge = levelName.uppercase(Locale.ROOT),
+                    trailingBadgeColorInt = android.graphics.Color.parseColor(levelColorHex),
                     size = size,
                     launchIntent = launchIntent
                 ) {
@@ -133,7 +137,8 @@ class DailyStressGlanceWidget : GlanceAppWidget() {
                             parasympatheticPercent = parasympatheticPercent,
                             sympatheticPercent = sympatheticPercent,
                             hrvMs = hrvMs,
-                            rhr = rhr
+                            rhr = rhr,
+                            isLcars = isLcars
                         )
                         size.width >= 200.dp -> MediumStressLayout(
                             stressScore = stressScore,
@@ -146,7 +151,8 @@ class DailyStressGlanceWidget : GlanceAppWidget() {
                             parasympatheticPercent = parasympatheticPercent,
                             sympatheticPercent = sympatheticPercent,
                             hrvMs = hrvMs,
-                            rhr = rhr
+                            rhr = rhr,
+                            isLcars = isLcars
                         )
                         else -> SmallStressLayout(
                             size = size,
@@ -158,7 +164,8 @@ class DailyStressGlanceWidget : GlanceAppWidget() {
                             monkeyMoodTitle = monkeyMoodTitle,
                             parasympatheticPercent = parasympatheticPercent,
                             sympatheticPercent = sympatheticPercent,
-                            hrvMs = hrvMs
+                            hrvMs = hrvMs,
+                            isLcars = isLcars
                         )
                     }
                 }
@@ -180,67 +187,58 @@ class DailyStressGlanceWidget : GlanceAppWidget() {
         monkeyMoodTitle: String,
         parasympatheticPercent: Int,
         sympatheticPercent: Int,
-        hrvMs: Double
+        hrvMs: Double,
+        isLcars: Boolean = false
     ) {
-        val gaugeSize = 50.dp
-        val gaugeBitmap = WidgetVisualGraphics.createStressGaugeBitmap(
-            sizePx = 130,
-            score = stressScore,
-            levelColorInt = android.graphics.Color.parseColor(levelColorHex),
-            strokeWidthPx = 12f
-        )
-        val balanceBitmap = WidgetVisualGraphics.createAutonomicBalanceBarBitmap(
-            widthPx = 280,
-            heightPx = 10,
-            parasympatheticPct = parasympatheticPercent,
-            sympatheticPct = sympatheticPercent
-        )
+        val gaugeSize = if (isLcars) 56.dp else 50.dp
+        val gaugeBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsSegmentedRingBitmap(
+                sizePx = 140, progress = (stressScore / 100f).coerceIn(0f, 1f),
+                activeColorInt = android.graphics.Color.parseColor(levelColorHex),
+                strokeWidthPx = 13f, segments = 18
+            )
+        } else {
+            WidgetVisualGraphics.createStressGaugeBitmap(
+                sizePx = 130, score = stressScore, levelColorInt = android.graphics.Color.parseColor(levelColorHex), strokeWidthPx = 12f
+            )
+        }
+        val balanceBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsProportionalBarBitmap(
+                widthPx = 240, heightPx = 12,
+                segments = listOf(
+                    (parasympatheticPercent / 100f) to android.graphics.Color.parseColor("#00E5FF"),
+                    (sympatheticPercent / 100f) to android.graphics.Color.parseColor("#F97316")
+                ),
+                totalBlocks = 14
+            )
+        } else {
+            WidgetVisualGraphics.createAutonomicBalanceBarBitmap(
+                widthPx = 280, heightPx = 10, parasympatheticPct = parasympatheticPercent, sympatheticPct = sympatheticPercent
+            )
+        }
         val ecgIcon = WidgetVisualGraphics.createVectorIconBitmap(
-            icon = WidgetIconType.ECG,
-            sizePx = 20,
-            colorInt = android.graphics.Color.parseColor("#00E5FF")
+            icon = WidgetIconType.ECG, sizePx = 20, colorInt = android.graphics.Color.parseColor("#00E5FF")
         )
 
         Column(
-            modifier = GlanceModifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp)
+            modifier = GlanceModifier.fillMaxSize().padding(
+                start = if (isLcars) 4.dp else 12.dp,
+                end = if (isLcars) 4.dp else 12.dp,
+                top = if (isLcars) 4.dp else 10.dp,
+                bottom = if (isLcars) 4.dp else 10.dp
+            )
         ) {
-            // Header: Monkey + STRESS + Status Pill
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = monkeyEmoji,
-                        style = TextStyle(fontSize = 11.sp)
-                    )
-                    Spacer(modifier = GlanceModifier.width(3.5.dp))
-                    Text(
-                        text = "STRESS",
-                        style = TextStyle(
-                            color = ColorProvider(levelColor),
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                }
-
-                Spacer(modifier = GlanceModifier.defaultWeight())
-
-                Box(
-                    modifier = GlanceModifier
-                        .background(levelColor.copy(alpha = 0.18f))
-                        .cornerRadius(10.dp)
-                        .padding(horizontal = 4.5.dp, vertical = 1.5.dp)
-                ) {
-                    Text(
-                        text = levelName,
-                        style = TextStyle(
-                            color = ColorProvider(levelColor),
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
+            if (!isLcars) {
+                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(text = monkeyEmoji, style = TextStyle(fontSize = 11.sp))
+                        Spacer(modifier = GlanceModifier.width(3.5.dp))
+                        Text(text = "STRESS", style = TextStyle(color = ColorProvider(levelColor), fontSize = 8.sp, fontWeight = FontWeight.Bold))
+                    }
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Box(modifier = GlanceModifier.background(levelColor.copy(alpha = 0.18f)).cornerRadius(10.dp).padding(horizontal = 4.5.dp, vertical = 1.5.dp)) {
+                        Text(text = levelName, style = TextStyle(color = ColorProvider(levelColor), fontSize = 8.sp, fontWeight = FontWeight.Bold))
+                    }
                 }
             }
 
@@ -357,20 +355,34 @@ class DailyStressGlanceWidget : GlanceAppWidget() {
         parasympatheticPercent: Int,
         sympatheticPercent: Int,
         hrvMs: Double,
-        rhr: Double
+        rhr: Double,
+        isLcars: Boolean = false
     ) {
-        val gaugeBitmap = WidgetVisualGraphics.createStressGaugeBitmap(
-            sizePx = 190,
-            score = stressScore,
-            levelColorInt = android.graphics.Color.parseColor(levelColorHex),
-            strokeWidthPx = 16f
-        )
-        val balanceBitmap = WidgetVisualGraphics.createAutonomicBalanceBarBitmap(
-            widthPx = 280,
-            heightPx = 10,
-            parasympatheticPct = parasympatheticPercent,
-            sympatheticPct = sympatheticPercent
-        )
+        val gaugeBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsSegmentedRingBitmap(
+                sizePx = 190, progress = (stressScore / 100f).coerceIn(0f, 1f),
+                activeColorInt = android.graphics.Color.parseColor(levelColorHex),
+                strokeWidthPx = 17f, segments = 20
+            )
+        } else {
+            WidgetVisualGraphics.createStressGaugeBitmap(
+                sizePx = 190, score = stressScore, levelColorInt = android.graphics.Color.parseColor(levelColorHex), strokeWidthPx = 16f
+            )
+        }
+        val balanceBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsProportionalBarBitmap(
+                widthPx = 240, heightPx = 12,
+                segments = listOf(
+                    (parasympatheticPercent / 100f) to android.graphics.Color.parseColor("#00E5FF"),
+                    (sympatheticPercent / 100f) to android.graphics.Color.parseColor("#F97316")
+                ),
+                totalBlocks = 14
+            )
+        } else {
+            WidgetVisualGraphics.createAutonomicBalanceBarBitmap(
+                widthPx = 280, heightPx = 10, parasympatheticPct = parasympatheticPercent, sympatheticPct = sympatheticPercent
+            )
+        }
         val ecgIcon = WidgetVisualGraphics.createVectorIconBitmap(
             icon = WidgetIconType.ECG,
             sizePx = 20,
@@ -599,20 +611,34 @@ class DailyStressGlanceWidget : GlanceAppWidget() {
         parasympatheticPercent: Int,
         sympatheticPercent: Int,
         hrvMs: Double,
-        rhr: Double
+        rhr: Double,
+        isLcars: Boolean = false
     ) {
-        val gaugeBitmap = WidgetVisualGraphics.createStressGaugeBitmap(
-            sizePx = 230,
-            score = stressScore,
-            levelColorInt = android.graphics.Color.parseColor(levelColorHex),
-            strokeWidthPx = 18f
-        )
-        val balanceBitmap = WidgetVisualGraphics.createAutonomicBalanceBarBitmap(
-            widthPx = 320,
-            heightPx = 12,
-            parasympatheticPct = parasympatheticPercent,
-            sympatheticPct = sympatheticPercent
-        )
+        val gaugeBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsSegmentedRingBitmap(
+                sizePx = 220, progress = (stressScore / 100f).coerceIn(0f, 1f),
+                activeColorInt = android.graphics.Color.parseColor(levelColorHex),
+                strokeWidthPx = 19f, segments = 24
+            )
+        } else {
+            WidgetVisualGraphics.createStressGaugeBitmap(
+                sizePx = 230, score = stressScore, levelColorInt = android.graphics.Color.parseColor(levelColorHex), strokeWidthPx = 18f
+            )
+        }
+        val balanceBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsProportionalBarBitmap(
+                widthPx = 300, heightPx = 14,
+                segments = listOf(
+                    (parasympatheticPercent / 100f) to android.graphics.Color.parseColor("#00E5FF"),
+                    (sympatheticPercent / 100f) to android.graphics.Color.parseColor("#F97316")
+                ),
+                totalBlocks = 18
+            )
+        } else {
+            WidgetVisualGraphics.createAutonomicBalanceBarBitmap(
+                widthPx = 320, heightPx = 12, parasympatheticPct = parasympatheticPercent, sympatheticPct = sympatheticPercent
+            )
+        }
         val ecgIcon = WidgetVisualGraphics.createVectorIconBitmap(
             icon = WidgetIconType.ECG,
             sizePx = 24,
@@ -630,46 +656,25 @@ class DailyStressGlanceWidget : GlanceAppWidget() {
         )
 
         Column(
-            modifier = GlanceModifier.fillMaxSize().padding(14.dp)
+            modifier = GlanceModifier.fillMaxSize().padding(if (isLcars) 8.dp else 14.dp)
         ) {
-            // Header: Monkey + Title + Level badge
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(text = monkeyEmoji, style = TextStyle(fontSize = 18.sp))
-                    Spacer(modifier = GlanceModifier.width(6.dp))
-                    Text(
-                        text = "AUTONOMIC STRESS STUDIO",
-                        style = TextStyle(
-                            color = ColorProvider(Color(0xFF00E5FF)),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                }
-
-                Spacer(modifier = GlanceModifier.defaultWeight())
-
-                Box(
-                    modifier = GlanceModifier
-                        .background(levelColor.copy(alpha = 0.18f))
-                        .cornerRadius(12.dp)
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+            if (!isLcars) {
+                Row(
+                    modifier = GlanceModifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = levelName.uppercase(Locale.ROOT),
-                        style = TextStyle(
-                            color = ColorProvider(levelColor),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(text = monkeyEmoji, style = TextStyle(fontSize = 18.sp))
+                        Spacer(modifier = GlanceModifier.width(6.dp))
+                        Text(text = "AUTONOMIC STRESS STUDIO", style = TextStyle(color = ColorProvider(Color(0xFF00E5FF)), fontSize = 11.sp, fontWeight = FontWeight.Bold))
+                    }
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Box(modifier = GlanceModifier.background(levelColor.copy(alpha = 0.18f)).cornerRadius(12.dp).padding(horizontal = 8.dp, vertical = 3.dp)) {
+                        Text(text = levelName.uppercase(Locale.ROOT), style = TextStyle(color = ColorProvider(levelColor), fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                    }
                 }
+                Spacer(modifier = GlanceModifier.height(10.dp))
             }
-
-            Spacer(modifier = GlanceModifier.height(10.dp))
 
             // Upper Section: 86dp Gauge + Telemetry column
             Row(
@@ -812,18 +817,20 @@ class DailyStressGlanceWidget : GlanceAppWidget() {
             Box(
                 modifier = GlanceModifier
                     .fillMaxWidth()
-                    .height(32.dp)
-                    .background(Color(0x2400E5FF))
-                    .cornerRadius(16.dp),
+                    .height(if (isLcars) 28.dp else 32.dp)
+                    .background(if (isLcars) Color(0xFF00E5FF) else Color(0x2400E5FF))
+                    .cornerRadius(if (isLcars) 4.dp else 16.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Take a Breath · Open Stress Studio",
-                        style = TextStyle(color = ColorProvider(Color(0xFF00E5FF)), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        text = if (isLcars) "TAKE A BREATH · STRESS STUDIO" else "Take a Breath · Open Stress Studio",
+                        style = TextStyle(color = ColorProvider(if (isLcars) Color.Black else Color(0xFF00E5FF)), fontSize = if (isLcars) 10.sp else 11.sp, fontWeight = FontWeight.Bold)
                     )
-                    Spacer(modifier = GlanceModifier.width(6.dp))
-                    Image(provider = ImageProvider(arrowIcon), contentDescription = null, modifier = GlanceModifier.size(10.dp))
+                    if (!isLcars) {
+                        Spacer(modifier = GlanceModifier.width(6.dp))
+                        Image(provider = ImageProvider(arrowIcon), contentDescription = null, modifier = GlanceModifier.size(10.dp))
+                    }
                 }
             }
         }

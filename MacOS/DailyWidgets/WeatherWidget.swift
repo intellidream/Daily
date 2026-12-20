@@ -36,21 +36,210 @@ public struct WeatherWidgetView: View {
     public let entry: WeatherEntry
     @Environment(\.widgetFamily) var family
 
+    private var skin: AppUISkin { activeWidgetUISkin() }
+    private var isLcars: Bool { skin.isLcars }
+
     public var body: some View {
         Group {
             switch family {
             case .systemSmall:
-                smallView
+                isLcars ? AnyView(lcarsSmallView) : AnyView(smallView)
             case .systemMedium:
-                mediumView
+                isLcars ? AnyView(lcarsMediumView) : AnyView(mediumView)
             case .systemLarge:
-                largeView
+                isLcars ? AnyView(lcarsLargeView) : AnyView(largeView)
             default:
-                mediumView
+                isLcars ? AnyView(lcarsMediumView) : AnyView(mediumView)
             }
         }
-        .widgetLcarsFrame(code: "METEO // ATMO", family: family)
+        .widgetLcarsFrame(
+            title: entry.snapshot.cityName.isEmpty ? "Weather" : entry.snapshot.cityName,
+            badge: entry.snapshot.conditionText,
+            badgeColor: WidgetColors.accentCyan,
+            family: family
+        )
         .widgetURL(URL(string: "daily://weather"))
+    }
+
+    private var lcarsSmallView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(alignment: .leading, spacing: 5) {
+            Spacer(minLength: 0)
+            HStack(alignment: .center) {
+                Text("\(Int(round(entry.snapshot.temp)))°")
+                    .font(.lcarsNumeric(size: 42, weight: .bold))
+                    .foregroundColor(.white)
+                Spacer()
+                Image(systemName: WeatherConditionHelper.sfSymbol(for: entry.snapshot.iconCode))
+                    .font(.system(size: 26))
+                    .foregroundColor(p.secondary)
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: 6) {
+                Text("H \(Int(round(entry.snapshot.tempMax)))°")
+                    .font(.lcars(size: 10, weight: .bold))
+                    .foregroundColor(WidgetColors.accentAmber)
+                Text("L \(Int(round(entry.snapshot.tempMin)))°")
+                    .font(.lcars(size: 10, weight: .bold))
+                    .foregroundColor(WidgetColors.accentCyan)
+                Spacer()
+                Text("\(entry.snapshot.humidityPercent)% RH")
+                    .font(.lcars(size: 9, weight: .bold))
+                    .foregroundColor(p.textMuted)
+            }
+            .padding(.horizontal, 7)
+            .padding(.vertical, 4)
+            .widgetLcarsDataBay(accent: p.primary, isLcars: true, cornerRadius: 3)
+        }
+    }
+
+    private var lcarsMediumView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        let items = entry.snapshot.hourly.isEmpty ? WeatherWidgetSnapshot.placeholder.hourly : entry.snapshot.hourly
+        return HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                Spacer(minLength: 0)
+                HStack(spacing: 6) {
+                    Text("\(Int(round(entry.snapshot.temp)))°")
+                        .font(.lcarsNumeric(size: 38, weight: .bold))
+                        .foregroundColor(.white)
+                    Image(systemName: WeatherConditionHelper.sfSymbol(for: entry.snapshot.iconCode))
+                        .font(.system(size: 22))
+                        .foregroundColor(p.secondary)
+                }
+                Text("H \(Int(round(entry.snapshot.tempMax)))° · L \(Int(round(entry.snapshot.tempMin)))°")
+                    .font(.lcars(size: 9.5, weight: .bold))
+                    .foregroundColor(p.secondary)
+                Text("\(Int(round(entry.snapshot.windSpeed))) \(entry.snapshot.windUnit.uppercased()) · \(entry.snapshot.humidityPercent)% RH")
+                    .font(.lcars(size: 8.5, weight: .semibold))
+                    .foregroundColor(p.textMuted)
+                Spacer(minLength: 0)
+            }
+            .frame(width: 112, alignment: .leading)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("HOURLY FORECAST")
+                    .font(.lcars(size: 8.5, weight: .bold))
+                    .foregroundColor(p.primary)
+                HStack(spacing: 3) {
+                    ForEach(Array(items.prefix(4).enumerated()), id: \.offset) { _, item in
+                        VStack(spacing: 2) {
+                            Text(item.timeLabel.uppercased())
+                                .font(.lcars(size: 8.5, weight: .bold))
+                                .foregroundColor(p.textMuted)
+                            Image(systemName: WeatherConditionHelper.sfSymbol(for: item.iconCode))
+                                .font(.system(size: 13))
+                                .foregroundColor(WidgetColors.accentCyan)
+                                .frame(height: 16)
+                            Text(item.popPercent > 0 ? "\(item.popPercent)%" : "—")
+                                .font(.lcars(size: 7.5, weight: .bold))
+                                .foregroundColor(item.popPercent > 0 ? WidgetColors.accentCyan : Color.white.opacity(0.25))
+                            Text("\(Int(round(item.temp)))°")
+                                .font(.lcarsNumeric(size: 12, weight: .bold))
+                                .foregroundColor(.white)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5)
+                        .widgetLcarsDataBay(accent: item.popPercent > 0 ? WidgetColors.accentCyan : p.tertiary, isLcars: true, cornerRadius: 3)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var lcarsLargeView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        let items = entry.snapshot.hourly.isEmpty ? WeatherWidgetSnapshot.placeholder.hourly : entry.snapshot.hourly
+        let daily = entry.snapshot.daily.isEmpty ? WeatherWidgetSnapshot.placeholder.daily : entry.snapshot.daily
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .center) {
+                HStack(spacing: 8) {
+                    Text("\(Int(round(entry.snapshot.temp)))°")
+                        .font(.lcarsNumeric(size: 40, weight: .bold))
+                        .foregroundColor(.white)
+                    Image(systemName: WeatherConditionHelper.sfSymbol(for: entry.snapshot.iconCode))
+                        .font(.system(size: 26))
+                        .foregroundColor(p.secondary)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("H \(Int(round(entry.snapshot.tempMax)))° · L \(Int(round(entry.snapshot.tempMin)))°")
+                        .font(.lcars(size: 10.5, weight: .bold))
+                        .foregroundColor(p.secondary)
+                    Text("FEELS \(Int(round(entry.snapshot.feelsLike)))° · \(Int(round(entry.snapshot.windSpeed))) \(entry.snapshot.windUnit.uppercased())")
+                        .font(.lcars(size: 9, weight: .semibold))
+                        .foregroundColor(p.textMuted)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .widgetLcarsDataBay(accent: p.primary, isLcars: true)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("HOURLY FORECAST")
+                    .font(.lcars(size: 8.5, weight: .bold))
+                    .foregroundColor(p.primary)
+                HStack(spacing: 3) {
+                    ForEach(Array(items.prefix(5).enumerated()), id: \.offset) { _, item in
+                        VStack(spacing: 2) {
+                            Text(item.timeLabel.uppercased())
+                                .font(.lcars(size: 8, weight: .bold))
+                                .foregroundColor(p.textMuted)
+                            Image(systemName: WeatherConditionHelper.sfSymbol(for: item.iconCode))
+                                .font(.system(size: 12))
+                                .foregroundColor(WidgetColors.accentCyan)
+                                .frame(height: 15)
+                            Text(item.popPercent > 0 ? "\(item.popPercent)%" : "—")
+                                .font(.lcars(size: 7.5, weight: .bold))
+                                .foregroundColor(item.popPercent > 0 ? WidgetColors.accentCyan : Color.white.opacity(0.25))
+                            Text("\(Int(round(item.temp)))°")
+                                .font(.lcarsNumeric(size: 11.5, weight: .bold))
+                                .foregroundColor(.white)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5)
+                        .widgetLcarsDataBay(accent: WidgetColors.accentCyan, isLcars: true, cornerRadius: 3)
+                    }
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("5-DAY OUTLOOK")
+                    .font(.lcars(size: 8.5, weight: .bold))
+                    .foregroundColor(p.primary)
+                ForEach(Array(daily.prefix(4).enumerated()), id: \.offset) { _, d in
+                    HStack(spacing: 6) {
+                        Text(d.dayName.uppercased())
+                            .font(.lcars(size: 10, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(width: 40, alignment: .leading)
+                        Image(systemName: WeatherConditionHelper.sfSymbol(for: d.iconCode))
+                            .font(.system(size: 11))
+                            .foregroundColor(WidgetColors.accentCyan)
+                            .frame(width: 16)
+                        Text(d.popPercent > 0 ? "\(d.popPercent)%" : "")
+                            .font(.lcars(size: 8.5, weight: .bold))
+                            .foregroundColor(WidgetColors.accentCyan)
+                            .frame(width: 24, alignment: .leading)
+                        Text("\(Int(round(d.tempMin)))°")
+                            .font(.lcarsNumeric(size: 10.5, weight: .semibold))
+                            .foregroundColor(p.textMuted)
+                            .frame(width: 24, alignment: .trailing)
+                        WidgetLcarsSegmentedBar(progress: 0.72, segments: 10, activeColor: p.secondary, height: 5)
+                        Text("\(Int(round(d.tempMax)))°")
+                            .font(.lcarsNumeric(size: 11, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(width: 24, alignment: .trailing)
+                    }
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3.5)
+                    .widgetLcarsDataBay(accent: p.tertiary, isLcars: true, cornerRadius: 3)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: - Small (1x1)

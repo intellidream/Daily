@@ -896,18 +896,35 @@ object WidgetVisualGraphics {
     }
 
     /**
+     * Loads the bundled Antonio LCARS condensed font safely with fallback to sans-serif-condensed.
+     */
+    fun getLcarsTypeface(context: android.content.Context): android.graphics.Typeface {
+        return runCatching {
+            androidx.core.content.res.ResourcesCompat.getFont(
+                context,
+                com.intellidream.daily.designsystem.R.font.antonio
+            )
+        }.getOrNull() ?: android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD)
+    }
+
+    /**
      * Renders an authentic Star Trek LCARS curved-elbow widget frame onto a cached Bitmap
-     * for Jetpack Glance AppWidgets (pure black canvas, top header strip + segmented left rail).
+     * for Jetpack Glance AppWidgets with the original DayOne title cutout and optional trailing status pill.
      */
     fun createLcarsWidgetFrameBitmap(
+        context: android.content.Context,
         widthPx: Int,
         heightPx: Int,
         isPicard: Boolean,
-        headerCode: String
+        title: String,
+        trailingBadge: String? = null,
+        trailingBadgeColorInt: Int? = null
     ): Bitmap {
-        val w = widthPx.coerceIn(180, 1200)
-        val h = heightPx.coerceIn(160, 1200)
-        val cacheKey = "lcars_frame_${w}_${h}_${isPicard}_$headerCode"
+        val w = widthPx.coerceIn(180, 760)
+        val h = heightPx.coerceIn(160, 760)
+        val upperTitle = title.uppercase(java.util.Locale.ROOT)
+        val upperBadge = trailingBadge?.takeIf { it.isNotBlank() }?.uppercase(java.util.Locale.ROOT)
+        val cacheKey = "lcars_v2_${w}_${h}_${isPicard}_${upperTitle}_${upperBadge}_$trailingBadgeColorInt"
         synchronized(iconBitmapCache) {
             iconBitmapCache.get(cacheKey)?.let { if (!it.isRecycled) return it }
         }
@@ -922,68 +939,269 @@ object WidgetVisualGraphics {
         val infoColor = if (isPicard) Color.parseColor("#88E0FF") else Color.parseColor("#9999FF")
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        val railW = max(12f, w * 0.032f)
-        val barH = max(24f, min(36f, h * 0.095f))
-        val cornerR = max(28f, w * 0.08f)
+        val railW = max(12f, min(18f, w * 0.032f))
+        val barH = max(26f, min(36f, h * 0.095f))
+        val cornerR = max(20f, min(30f, barH * 0.85f))
+        val elbowStubW = railW + max(26f, min(42f, w * 0.085f))
+        val elbowBot = barH + max(24f, min(42f, h * 0.14f))
         val gap = 5f
 
-        // Curved top-left LCARS elbow block
+        // 1. Curved top-left LCARS elbow block
         paint.color = primaryColor
         val elbowPath = Path().apply {
             moveTo(0f, cornerR)
             arcTo(RectF(0f, 0f, cornerR * 2f, cornerR * 2f), 180f, 90f, false)
-            lineTo(min(w * 0.62f, cornerR + 210f), 0f)
-            lineTo(min(w * 0.62f, cornerR + 210f), barH)
-            val innerR = barH * 0.65f
+            lineTo(elbowStubW, 0f)
+            lineTo(elbowStubW, barH)
+            val innerR = min(14f, barH * 0.45f)
             lineTo(railW + innerR, barH)
             arcTo(RectF(railW, barH, railW + innerR * 2f, barH + innerR * 2f), 270f, -90f, false)
-            lineTo(railW, h * 0.56f)
-            lineTo(0f, h * 0.56f)
+            lineTo(railW, elbowBot)
+            lineTo(0f, elbowBot)
             close()
         }
         canvas.drawPath(elbowPath, paint)
 
-        // Header code text on primary top bar (dark text on bright bar)
+        // 2. Original Title cutout in primary color on pure black (never overlaps elbow or rail)
+        val lcarsTypeface = getLcarsTypeface(context)
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = primaryColor
+            textSize = barH * 0.72f
+            typeface = android.graphics.Typeface.create(lcarsTypeface, android.graphics.Typeface.BOLD)
+            letterSpacing = 0.04f
+        }
+        val titleX = elbowStubW + 10f
+        val fm = textPaint.fontMetrics
+        val titleBaseline = (barH - fm.ascent - fm.descent) / 2f
+        val titleW = textPaint.measureText(upperTitle)
+        canvas.drawText(upperTitle, titleX, titleBaseline, textPaint)
+
+        // 3. Optional trailing status pill (or compact secondary cap)
+        val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
             textSize = barH * 0.56f
-            typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+            typeface = android.graphics.Typeface.create(lcarsTypeface, android.graphics.Typeface.BOLD)
+            letterSpacing = 0.03f
         }
-        val textX = railW + 14f
-        val textY = barH * 0.71f
-        canvas.drawText(headerCode, textX, textY, textPaint)
+        val rightCapW = if (upperBadge != null) {
+            max(barH * 1.4f, min(w * 0.34f, badgePaint.measureText(upperBadge) + 28f))
+        } else {
+            max(22f, min(32f, w * 0.07f))
+        }
+        val rightCapLeft = w - rightCapW
+        paint.color = trailingBadgeColorInt ?: secondaryColor
+        val capPath = Path().apply {
+            addRoundRect(
+                RectF(rightCapLeft, 0f, w.toFloat(), barH),
+                floatArrayOf(4f, 4f, barH / 2f, barH / 2f, barH / 2f, barH / 2f, 4f, 4f),
+                Path.Direction.CW
+            )
+        }
+        canvas.drawPath(capPath, paint)
 
-        // Top connecting thin rule + right end-cap pill
-        val rightCapW = max(26f, w * 0.075f)
-        val ruleStart = min(w * 0.62f, cornerR + 210f) + gap
-        val ruleEnd = w - rightCapW - gap
-        if (ruleEnd > ruleStart + 8f) {
+        if (upperBadge != null) {
+            val bfm = badgePaint.fontMetrics
+            val bBaseline = (barH - bfm.ascent - bfm.descent) / 2f
+            val bw = badgePaint.measureText(upperBadge)
+            val bx = rightCapLeft + max(6f, (rightCapW - bw) / 2f)
+            canvas.drawText(upperBadge, bx, bBaseline, badgePaint)
+        }
+
+        // 4. Connecting horizontal LCARS rule between title and trailing cap
+        val ruleStart = titleX + titleW + 10f
+        val ruleEnd = rightCapLeft - gap
+        if (ruleEnd > ruleStart + 6f) {
             paint.color = infoColor
-            canvas.drawRect(ruleStart, barH * 0.30f, ruleEnd, barH * 0.72f, paint)
+            canvas.drawRect(ruleStart, barH * 0.30f, ruleEnd, barH * 0.70f, paint)
         }
-        paint.color = secondaryColor
-        canvas.drawRoundRect(RectF(w - rightCapW, 0f, w.toFloat(), barH), barH * 0.45f, barH * 0.45f, paint)
 
-        // Left vertical rail segments (accent + info)
-        val seg1Top = h * 0.56f + gap
-        val seg1Bot = h * 0.78f
-        if (seg1Bot > seg1Top) {
+        // 5. Segmented left vertical rail
+        val seg1Top = elbowBot + gap
+        val seg1Bot = max(seg1Top + 12f, h * 0.72f)
+        if (seg1Bot < h - 22f) {
+            paint.color = secondaryColor
+            canvas.drawRoundRect(RectF(0f, seg1Top, railW, seg1Bot), 3f, 3f, paint)
+
+            val seg2Top = seg1Bot + gap
+            val seg2Bot = min(h - 20f, seg2Top + max(24f, h * 0.14f))
+            if (seg2Bot > seg2Top + 4f) {
+                paint.color = accentColor
+                canvas.drawRoundRect(RectF(0f, seg2Top, railW, seg2Bot), 3f, 3f, paint)
+            }
+            val seg3Top = seg2Bot + gap
+            val seg3Bot = h - 4f
+            if (seg3Bot > seg3Top + 4f) {
+                paint.color = infoColor
+                canvas.drawRoundRect(RectF(0f, seg3Top, railW, seg3Bot), 3f, 3f, paint)
+            }
+        } else if (h - 4f > seg1Top) {
             paint.color = accentColor
-            canvas.drawRoundRect(RectF(0f, seg1Top, railW, seg1Bot), 4f, 4f, paint)
+            canvas.drawRoundRect(RectF(0f, seg1Top, railW, h - 4f), 3f, 3f, paint)
         }
-        val seg2Top = seg1Bot + gap
-        val seg2Bot = h - 10f
-        if (seg2Bot > seg2Top) {
-            paint.color = infoColor
-            canvas.drawRoundRect(RectF(0f, seg2Top, railW, seg2Bot), 4f, 4f, paint)
-        }
-
-        // Subtle bottom-right anchor bar
-        paint.color = secondaryColor
-        canvas.drawRoundRect(RectF(w * 0.72f, h - 7f, w - 12f, h - 2f), 3f, 3f, paint)
 
         synchronized(iconBitmapCache) {
             iconBitmapCache.put(cacheKey, bitmap)
+        }
+        return bitmap
+    }
+
+    /**
+     * Discrete flat-capped LCARS segmented radial arc gauge.
+     */
+    fun createLcarsSegmentedRingBitmap(
+        sizePx: Int = 180,
+        progress: Float,
+        activeColorInt: Int,
+        secondaryColorInt: Int? = null,
+        strokeWidthPx: Float = 16f,
+        segments: Int = 20
+    ): Bitmap {
+        val count = max(6, segments)
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val pad = strokeWidthPx / 2f + 3f
+        val oval = RectF(pad, pad, sizePx - pad, sizePx - pad)
+
+        val clamped = progress.coerceIn(0f, 1f)
+        val litCount = if (clamped > 0f) max(1, (clamped * count).roundToInt()) else 0
+        val step = 360f / count
+        val gapDeg = 3.2f
+        val sweep = max(1f, step - gapDeg)
+        val trackColor = Color.parseColor("#181C26")
+
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = strokeWidthPx
+            strokeCap = Paint.Cap.BUTT
+        }
+
+        for (i in 0 until count) {
+            paint.color = when {
+                i >= litCount -> trackColor
+                secondaryColorInt != null && litCount > 1 && i >= (litCount * 2 / 3) -> secondaryColorInt
+                else -> activeColorInt
+            }
+            val start = -90f + i * step + gapDeg / 2f
+            canvas.drawArc(oval, start, sweep, false, paint)
+        }
+        return bitmap
+    }
+
+    /**
+     * Discrete flat-capped LCARS multi-drink radial arc gauge preserving exact liquid colors.
+     */
+    fun createLcarsMultiDrinkRingBitmap(
+        sizePx: Int = 200,
+        todayMl: Double,
+        goalMl: Double,
+        breakdown: List<Pair<Double, Int>> = emptyList(),
+        strokeWidthPx: Float = 18f,
+        segments: Int = 24
+    ): Bitmap {
+        val count = max(8, segments)
+        val safeGoal = max(goalMl, 1.0)
+        val colors = IntArray(count) { Color.parseColor("#181C26") }
+
+        if (breakdown.isEmpty()) {
+            val lit = if (todayMl > 0.0) max(1, min(count, ((todayMl / safeGoal) * count).roundToInt())) else 0
+            for (i in 0 until lit) {
+                colors[i] = if (i < (count * 0.7)) Color.parseColor("#00E5FF") else Color.parseColor("#00E676")
+            }
+        } else {
+            var idx = 0
+            var cumulative = 0.0
+            for ((amount, col) in breakdown) {
+                cumulative += amount
+                val target = min(count, ((cumulative / safeGoal) * count).roundToInt())
+                val endIdx = max(idx + if (amount > 0) 1 else 0, target)
+                while (idx < min(count, endIdx)) {
+                    colors[idx] = col
+                    idx++
+                }
+            }
+        }
+
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val pad = strokeWidthPx / 2f + 4f
+        val oval = RectF(pad, pad, sizePx - pad, sizePx - pad)
+        val step = 360f / count
+        val gapDeg = 3.0f
+        val sweep = max(1f, step - gapDeg)
+
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = strokeWidthPx
+            strokeCap = Paint.Cap.BUTT
+        }
+        for (i in 0 until count) {
+            paint.color = colors[i]
+            canvas.drawArc(oval, -90f + i * step + gapDeg / 2f, sweep, false, paint)
+        }
+        return bitmap
+    }
+
+    /**
+     * Discrete block LCARS horizontal progress bar.
+     */
+    fun createLcarsSegmentedBarBitmap(
+        widthPx: Int = 300,
+        heightPx: Int = 14,
+        progress: Float = 0.5f,
+        activeColorInt: Int = Color.parseColor("#00E5FF"),
+        segments: Int = 14
+    ): Bitmap {
+        val count = max(4, segments)
+        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val gap = max(2f, widthPx * 0.012f)
+        val segW = (widthPx - gap * (count - 1)) / count
+        val litCount = if (progress > 0f) max(1, (progress.coerceIn(0f, 1f) * count).roundToInt()) else 0
+        val trackColor = Color.parseColor("#181C26")
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+        for (i in 0 until count) {
+            paint.color = if (i < litCount) activeColorInt else trackColor
+            val left = i * (segW + gap)
+            canvas.drawRoundRect(RectF(left, 0f, left + segW, heightPx.toFloat()), 2.5f, 2.5f, paint)
+        }
+        return bitmap
+    }
+
+    /**
+     * Discrete proportional block LCARS bar for multi-stage telemetry (Sleep stages, Stress balance, Drink mix).
+     */
+    fun createLcarsProportionalBarBitmap(
+        widthPx: Int = 300,
+        heightPx: Int = 14,
+        segments: List<Pair<Float, Int>>,
+        totalBlocks: Int = 18
+    ): Bitmap {
+        val count = max(6, totalBlocks)
+        val colors = IntArray(count) { Color.parseColor("#181C26") }
+        var idx = 0
+        var cumulative = 0f
+        for ((fraction, col) in segments) {
+            if (fraction <= 0f) continue
+            cumulative += fraction
+            val target = min(count, (cumulative * count).roundToInt())
+            val endIdx = max(idx + 1, target)
+            while (idx < min(count, endIdx)) {
+                colors[idx] = col
+                idx++
+            }
+        }
+
+        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val gap = max(2f, widthPx * 0.011f)
+        val segW = (widthPx - gap * (count - 1)) / count
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+        for (i in 0 until count) {
+            paint.color = colors[i]
+            val left = i * (segW + gap)
+            canvas.drawRoundRect(RectF(left, 0f, left + segW, heightPx.toFloat()), 2.5f, 2.5f, paint)
         }
         return bitmap
     }

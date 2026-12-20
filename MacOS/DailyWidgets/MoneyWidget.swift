@@ -73,21 +73,289 @@ public struct MoneyWidgetView: View {
         }
     }
 
+    private var skin: AppUISkin { activeWidgetUISkin() }
+    private var isLcars: Bool { skin.isLcars }
+
     public var body: some View {
         Group {
             switch family {
             case .systemSmall:
-                smallView
+                isLcars ? AnyView(lcarsSmallView) : AnyView(smallView)
             case .systemMedium:
-                mediumView
+                isLcars ? AnyView(lcarsMediumView) : AnyView(mediumView)
             case .systemLarge:
-                largeView
+                isLcars ? AnyView(lcarsLargeView) : AnyView(largeView)
             default:
-                mediumView
+                isLcars ? AnyView(lcarsMediumView) : AnyView(mediumView)
             }
         }
-        .widgetLcarsFrame(code: "LEDGER // CREDITS", family: family)
+        .widgetLcarsFrame(
+            title: "Money",
+            badge: formatCompactEUR(entry.snapshot.netWorthEUR),
+            badgeColor: WidgetColors.accentCyan,
+            family: family
+        )
         .widgetURL(URL(string: "daily://finances/money"))
+    }
+
+    // MARK: - LCARS Small (1x1)
+    private var lcarsSmallView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("NET WORTH")
+                    .font(.lcars(size: 8.5, weight: .bold))
+                    .foregroundColor(p.secondary)
+                Text("\(formatCompactLei(entry.snapshot.netWorthLei)) LEI")
+                    .font(.lcarsNumeric(size: 22, weight: .bold))
+                    .foregroundColor(p.textBright)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+
+            Spacer(minLength: 0)
+
+            VStack(spacing: 3.5) {
+                HStack {
+                    Text("CARD")
+                        .font(.lcars(size: 8.5, weight: .bold))
+                        .foregroundColor(WidgetColors.accentCyan)
+                    Spacer()
+                    Text(formatCompactLei(entry.snapshot.cardAmount))
+                        .font(.lcarsNumeric(size: 12, weight: .bold))
+                        .foregroundColor(.white)
+                }
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3.5)
+                .widgetLcarsDataBay(accent: WidgetColors.accentCyan, isLcars: true)
+
+                HStack {
+                    Text("CASH")
+                        .font(.lcars(size: 8.5, weight: .bold))
+                        .foregroundColor(WidgetColors.accentGreen)
+                    Spacer()
+                    Text(formatCompactLei(entry.snapshot.cashAmount))
+                        .font(.lcarsNumeric(size: 12, weight: .bold))
+                        .foregroundColor(.white)
+                }
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3.5)
+                .widgetLcarsDataBay(accent: WidgetColors.accentGreen, isLcars: true)
+            }
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 3) {
+                Button(intent: AdjustLedgerIntent(accountName: "Card", deltaReal: -100)) {
+                    WidgetLcarsActionLabel(title: "-100 CRD", fill: Color(hex: "#FF5C75"), height: 24, position: .leading, fontSize: 10.5)
+                }
+                .buttonStyle(.plain)
+
+                Button(intent: AdjustLedgerIntent(accountName: "Card", deltaReal: 100)) {
+                    WidgetLcarsActionLabel(title: "+100 CRD", fill: Color(hex: "#34D399"), height: 24, position: .trailing, fontSize: 10.5)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    // MARK: - LCARS Medium (2x1)
+    private var lcarsMediumView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        let topOut = entry.snapshot.topOutgoingAllocations.first
+        let net = entry.snapshot.incomingTotal - entry.snapshot.outgoingTotal
+
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("\(formatCompactLei(entry.snapshot.netWorthLei)) LEI")
+                    .font(.lcarsNumeric(size: 22, weight: .bold))
+                    .foregroundColor(p.textBright)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                WidgetLcarsPill(text: "DEP \(formatCompactLei(entry.snapshot.depositsTotal))", fill: p.tertiary, fontSize: 8.5)
+            }
+
+            HStack(spacing: 5) {
+                lcarsMoneyBay(
+                    title: "LIQUID CRD/CSH",
+                    value: "\(formatCompactLei(entry.snapshot.cardAmount)) · \(formatCompactLei(entry.snapshot.cashAmount))",
+                    color: WidgetColors.accentCyan
+                )
+                lcarsMoneyBay(
+                    title: "FLOW IN/OUT",
+                    value: "+\(formatCompactLei(entry.snapshot.incomingTotal)) / -\(formatCompactLei(entry.snapshot.outgoingTotal))",
+                    color: WidgetColors.accentGreen
+                )
+                lcarsMoneyBay(
+                    title: topOut != nil ? "TOP: \((topOut!.name.split(separator: "/").first.map(String.init) ?? topOut!.name).uppercased())" : "NET FLOW",
+                    value: topOut != nil ? "\(formatCompactLei(topOut!.amount)) LEI" : "\(net >= 0 ? "+" : "")\(formatCompactLei(net))",
+                    color: topOut != nil ? Color(hex: "#FF5C75") : (net >= 0 ? WidgetColors.accentGreen : Color(hex: "#FF5C75"))
+                )
+            }
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 3) {
+                Button(intent: AdjustLedgerIntent(accountName: "Card", deltaReal: -100)) {
+                    WidgetLcarsActionLabel(title: "-100 CRD", fill: Color(hex: "#FF5C75"), height: 24, position: .leading, fontSize: 10.5)
+                }
+                .buttonStyle(.plain)
+                Button(intent: AdjustLedgerIntent(accountName: "Cash", deltaReal: -100)) {
+                    WidgetLcarsActionLabel(title: "-100 CSH", fill: Color(hex: "#FF9933"), height: 24, position: .middle, fontSize: 10.5)
+                }
+                .buttonStyle(.plain)
+                Button(intent: AdjustLedgerIntent(accountName: "Card", deltaReal: 100)) {
+                    WidgetLcarsActionLabel(title: "+100 CRD", fill: Color(hex: "#34D399"), height: 24, position: .trailing, fontSize: 10.5)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    // MARK: - LCARS Large (2x2)
+    private var lcarsLargeView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        let netFlow = entry.snapshot.incomingTotal - entry.snapshot.outgoingTotal
+        let totalLiquid = entry.snapshot.cardAmount + entry.snapshot.cashAmount
+        let spendRatio = entry.snapshot.incomingTotal > 0 ? min(1.0, entry.snapshot.outgoingTotal / entry.snapshot.incomingTotal) : 0.0
+
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("TOTAL NET WORTH")
+                        .font(.lcars(size: 8.5, weight: .bold))
+                        .foregroundColor(p.secondary)
+                    Text(entry.snapshot.formattedNetWorth)
+                        .font(.lcarsNumeric(size: 25, weight: .bold))
+                        .foregroundColor(p.textBright)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("LIQUID \(formatCompactLei(totalLiquid)) LEI")
+                        .font(.lcars(size: 10, weight: .bold))
+                        .foregroundColor(WidgetColors.accentCyan)
+                    Text("FLOW \(netFlow >= 0 ? "+" : "")\(formatCompactLei(netFlow)) LEI")
+                        .font(.lcars(size: 10, weight: .bold))
+                        .foregroundColor(netFlow >= 0 ? WidgetColors.accentGreen : Color(hex: "#FF5C75"))
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .widgetLcarsDataBay(accent: p.primary, isLcars: true)
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Text("CYCLE SPEND RATIO")
+                        .font(.lcars(size: 8.5, weight: .bold))
+                        .foregroundColor(p.textMuted)
+                    Spacer()
+                    Text("\(Int(spendRatio * 100))% OF INCOME")
+                        .font(.lcars(size: 8.5, weight: .bold))
+                        .foregroundColor(spendRatio > 0.9 ? Color(hex: "#FF5C75") : WidgetColors.accentAmber)
+                }
+                WidgetLcarsSegmentedBar(
+                    progress: CGFloat(spendRatio),
+                    segments: 20,
+                    activeColor: spendRatio > 0.9 ? Color(hex: "#FF5C75") : (spendRatio > 0.7 ? WidgetColors.accentAmber : WidgetColors.accentGreen),
+                    height: 8
+                )
+            }
+
+            VStack(spacing: 5) {
+                HStack(spacing: 5) {
+                    lcarsMoneyMetricBay(title: "CARD BALANCE", value: "\(formatCompactLei(entry.snapshot.cardAmount)) LEI", subtitle: "CASH \(formatCompactLei(entry.snapshot.cashAmount)) LEI", color: WidgetColors.accentCyan)
+                    lcarsMoneyMetricBay(title: "DEPOSITS & SAVINGS", value: "\(formatCompactLei(entry.snapshot.depositsTotal)) LEI", subtitle: entry.snapshot.netWorthLei > 0 ? "\(Int((entry.snapshot.depositsTotal / entry.snapshot.netWorthLei) * 100))% SHARE" : "0% SHARE", color: p.tertiary)
+                }
+                HStack(spacing: 5) {
+                    lcarsMoneyMetricBay(title: "MONTHLY INCOMING", value: "+\(formatCompactLei(entry.snapshot.incomingTotal)) LEI", subtitle: "ACTIVE CYCLE", color: WidgetColors.accentGreen)
+                    lcarsMoneyMetricBay(title: "MONTHLY OUTGOING", value: "-\(formatCompactLei(entry.snapshot.outgoingTotal)) LEI", subtitle: "\(Int(spendRatio * 100))% OF INCOME", color: Color(hex: "#FF5C75"))
+                }
+            }
+
+            if !entry.snapshot.topOutgoingAllocations.isEmpty {
+                HStack(spacing: 4) {
+                    ForEach(entry.snapshot.topOutgoingAllocations.prefix(3), id: \.name) { item in
+                        HStack(spacing: 3) {
+                            Text((item.name.split(separator: "/").first.map(String.init) ?? item.name).uppercased())
+                                .font(.lcars(size: 8.5, weight: .bold))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                            Spacer(minLength: 2)
+                            Text(formatCompactLei(item.amount))
+                                .font(.lcarsNumeric(size: 9.5, weight: .bold))
+                                .foregroundColor(Color(hex: "#FF5C75"))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .widgetLcarsDataBay(accent: Color(hex: "#FF5C75"), isLcars: true)
+                    }
+                }
+            }
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 3) {
+                Button(intent: AdjustLedgerIntent(accountName: "Card", deltaReal: -100)) {
+                    WidgetLcarsActionLabel(title: "-100 CARD", fill: Color(hex: "#FF5C75"), height: 32, position: .leading, fontSize: 11.5)
+                }
+                .buttonStyle(.plain)
+                Button(intent: AdjustLedgerIntent(accountName: "Cash", deltaReal: -100)) {
+                    WidgetLcarsActionLabel(title: "-100 CASH", fill: Color(hex: "#FF9933"), height: 32, position: .middle, fontSize: 11.5)
+                }
+                .buttonStyle(.plain)
+                Button(intent: AdjustLedgerIntent(accountName: "Card", deltaReal: 100)) {
+                    WidgetLcarsActionLabel(title: "+100 CARD", fill: Color(hex: "#34D399"), height: 32, position: .trailing, fontSize: 11.5)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func lcarsMoneyBay(title: String, value: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.lcars(size: 7.5, weight: .bold))
+                .foregroundColor(color)
+                .lineLimit(1)
+            Text(value)
+                .font(.lcarsNumeric(size: 12, weight: .bold))
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 8)
+        .padding(.trailing, 5)
+        .padding(.vertical, 6)
+        .widgetLcarsDataBay(accent: color, isLcars: true)
+    }
+
+    private func lcarsMoneyMetricBay(title: String, value: String, subtitle: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title)
+                .font(.lcars(size: 8, weight: .bold))
+                .foregroundColor(color)
+                .lineLimit(1)
+            Text(value)
+                .font(.lcarsNumeric(size: 15, weight: .bold))
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Text(subtitle)
+                .font(.lcars(size: 8, weight: .semibold))
+                .foregroundColor(Color.white.opacity(0.6))
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 9)
+        .padding(.trailing, 6)
+        .padding(.vertical, 5.5)
+        .widgetLcarsDataBay(accent: color, isLcars: true)
     }
 
     // MARK: - Small (1x1)

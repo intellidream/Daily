@@ -107,15 +107,20 @@ class DailySleepGlanceWidget : GlanceAppWidget() {
 
         provideContent {
             val size = LocalSize.current
+            val skin = readGlanceSkin(context)
+            val isLcars = skin.isLcars
+            val isLarge = size.width >= 200.dp && size.height >= 215.dp
             GlanceTheme {
                 LcarsGlanceWidgetRoot(
-                    skin = readGlanceSkin(context),
-                    headerCode = "SLEEP // NEURAL",
+                    skin = skin,
+                    title = "SLEEP",
+                    trailingBadge = if (!hasData) "NO DATA" else (if (isLarge) sleepQualityRating else totalAsleepFormatted),
+                    trailingBadgeColorInt = android.graphics.Color.parseColor(if (hasData) "#00E5FF" else "#6B7280"),
                     size = size,
                     launchIntent = launchIntent
                 ) {
                     when {
-                        size.width >= 200.dp && size.height >= 215.dp -> LargeSleepLayout(
+                        isLarge -> LargeSleepLayout(
                             sleepScore = sleepScore,
                             totalAsleepFormatted = totalAsleepFormatted,
                             timeInBedFormatted = timeInBedFormatted,
@@ -134,7 +139,8 @@ class DailySleepGlanceWidget : GlanceAppWidget() {
                             awakeFormatted = awakeFormatted,
                             restingHr = restingHr,
                             hrvMs = hrvMs,
-                            sourceDevice = sourceDevice
+                            sourceDevice = sourceDevice,
+                            isLcars = isLcars
                         )
                         size.width >= 200.dp -> MediumSleepLayout(
                             sleepScore = sleepScore,
@@ -152,7 +158,8 @@ class DailySleepGlanceWidget : GlanceAppWidget() {
                             remFormatted = remFormatted,
                             lightFormatted = lightFormatted,
                             awakeFormatted = awakeFormatted,
-                            sourceDevice = sourceDevice
+                            sourceDevice = sourceDevice,
+                            isLcars = isLcars
                         )
                         else -> SmallSleepLayout(
                             size = size,
@@ -160,7 +167,8 @@ class DailySleepGlanceWidget : GlanceAppWidget() {
                             totalAsleepFormatted = totalAsleepFormatted,
                             bedtimeFormatted = bedtimeFormatted,
                             wakeTimeFormatted = wakeTimeFormatted,
-                            efficiencyPercent = efficiencyPercent
+                            efficiencyPercent = efficiencyPercent,
+                            isLcars = isLcars
                         )
                     }
                 }
@@ -178,20 +186,25 @@ class DailySleepGlanceWidget : GlanceAppWidget() {
         totalAsleepFormatted: String,
         bedtimeFormatted: String,
         wakeTimeFormatted: String,
-        efficiencyPercent: Int
+        efficiencyPercent: Int,
+        isLcars: Boolean = false
     ) {
-        val ringSize = 72.dp
-        val ringBitmap = WidgetVisualGraphics.createSleepScoreRingBitmap(
-            sizePx = 180,
-            score = sleepScore,
-            strokeWidthPx = 16f
-        )
-        val watermarkBitmap = WidgetVisualGraphics.createVectorIconBitmap(
-            icon = WidgetIconType.MOON_STARS,
-            sizePx = 120,
-            colorInt = android.graphics.Color.parseColor("#8B5CF6"),
-            opacity = 0.07f
-        )
+        val ringSize = if (isLcars) 76.dp else 72.dp
+        val ringBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsSegmentedRingBitmap(
+                sizePx = 180,
+                progress = (sleepScore / 100f).coerceIn(0f, 1f),
+                activeColorInt = android.graphics.Color.parseColor("#00E5FF"),
+                secondaryColorInt = android.graphics.Color.parseColor("#8B5CF6"),
+                strokeWidthPx = 17f,
+                segments = 20
+            )
+        } else {
+            WidgetVisualGraphics.createSleepScoreRingBitmap(sizePx = 180, score = sleepScore, strokeWidthPx = 16f)
+        }
+        val watermarkBitmap = if (!isLcars) WidgetVisualGraphics.createVectorIconBitmap(
+            icon = WidgetIconType.MOON_STARS, sizePx = 120, colorInt = android.graphics.Color.parseColor("#8B5CF6"), opacity = 0.07f
+        ) else null
         val moonIcon = WidgetVisualGraphics.createVectorIconBitmap(
             icon = WidgetIconType.MOON,
             sizePx = 20,
@@ -204,140 +217,70 @@ class DailySleepGlanceWidget : GlanceAppWidget() {
         )
 
         Box(modifier = GlanceModifier.fillMaxSize()) {
-            // Trailing Subtle Watermark Moon & Stars
-            Box(
-                modifier = GlanceModifier.fillMaxSize().padding(end = 2.dp),
-                contentAlignment = Alignment.CenterEnd
-            ) {
-                Image(
-                    provider = ImageProvider(watermarkBitmap),
-                    contentDescription = null,
-                    modifier = GlanceModifier.size(46.dp)
-                )
+            if (watermarkBitmap != null) {
+                Box(modifier = GlanceModifier.fillMaxSize().padding(end = 2.dp), contentAlignment = Alignment.CenterEnd) {
+                    Image(provider = ImageProvider(watermarkBitmap), contentDescription = null, modifier = GlanceModifier.size(46.dp))
+                }
             }
 
-            // Foreground Content
             Column(
-                modifier = GlanceModifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp)
+                modifier = GlanceModifier.fillMaxSize().padding(
+                    start = if (isLcars) 4.dp else 12.dp,
+                    end = if (isLcars) 4.dp else 12.dp,
+                    top = if (isLcars) 2.dp else 10.dp,
+                    bottom = if (isLcars) 4.dp else 12.dp
+                ),
+                horizontalAlignment = if (isLcars) Alignment.CenterHorizontally else Alignment.Start
             ) {
-                // Top Section: Radial Score Ring on Left, Sleep Duration in Top-Right
-                Row(
-                    modifier = GlanceModifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Box(
-                        modifier = GlanceModifier.size(ringSize),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            provider = ImageProvider(ringBitmap),
-                            contentDescription = null,
-                            modifier = GlanceModifier.fillMaxSize()
-                        )
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = "$sleepScore",
-                                style = TextStyle(
-                                    color = ColorProvider(Color.White),
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            )
-                            Text(
-                                text = "/ 100",
-                                style = TextStyle(
-                                    color = ColorProvider(Color(0x99FFFFFF)),
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            )
-                        }
-                    }
-
+                if (isLcars) {
                     Spacer(modifier = GlanceModifier.defaultWeight())
-
-                    // Top-Right: Duration Pill
-                    Box(
-                        modifier = GlanceModifier
-                            .background(Color(0x2E8B5CF6))
-                            .cornerRadius(10.dp)
-                            .padding(horizontal = 5.5.dp, vertical = 2.5.dp)
-                    ) {
-                        Text(
-                            text = totalAsleepFormatted,
-                            style = TextStyle(
-                                color = ColorProvider(Color(0xFFA855F7)),
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
-                    }
-                }
-
-                Spacer(modifier = GlanceModifier.defaultWeight())
-
-                // Bottom 2 Info Pills: Schedule & Efficiency
-                Row(
-                    modifier = GlanceModifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Schedule Pill
-                    Box(
-                        modifier = GlanceModifier
-                            .defaultWeight()
-                            .height(24.dp)
-                            .background(Color(0x248B5CF6))
-                            .cornerRadius(12.dp)
-                            .padding(horizontal = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Image(
-                                provider = ImageProvider(moonIcon),
-                                contentDescription = null,
-                                modifier = GlanceModifier.size(8.dp)
-                            )
-                            Spacer(modifier = GlanceModifier.width(2.dp))
-                            Text(
-                                text = "$bedtimeFormatted-$wakeTimeFormatted",
-                                style = TextStyle(
-                                    color = ColorProvider(Color(0xFFA855F7)),
-                                    fontSize = 8.5.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            )
+                    Box(modifier = GlanceModifier.size(ringSize), contentAlignment = Alignment.Center) {
+                        Image(provider = ImageProvider(ringBitmap), contentDescription = null, modifier = GlanceModifier.fillMaxSize())
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(text = "$sleepScore", style = TextStyle(color = ColorProvider(Color.White), fontSize = 20.sp, fontWeight = FontWeight.Bold))
+                            Text(text = "/ 100", style = TextStyle(color = ColorProvider(Color(0xFFFFCC99)), fontSize = 8.5.sp, fontWeight = FontWeight.Bold))
                         }
                     }
-
-                    Spacer(modifier = GlanceModifier.width(4.dp))
-
-                    // Efficiency Pill
-                    Box(
-                        modifier = GlanceModifier
-                            .defaultWeight()
-                            .height(24.dp)
-                            .background(Color(0x2400E5FF))
-                            .cornerRadius(12.dp)
-                            .padding(horizontal = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Image(
-                                provider = ImageProvider(sparklesIcon),
-                                contentDescription = null,
-                                modifier = GlanceModifier.size(8.dp)
-                            )
-                            Spacer(modifier = GlanceModifier.width(2.dp))
-                            Text(
-                                text = "$efficiencyPercent% Eff",
-                                style = TextStyle(
-                                    color = ColorProvider(Color(0xFF00E5FF)),
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            )
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = GlanceModifier.defaultWeight().height(22.dp).background(Color(0xFF8B5CF6)).cornerRadius(4.dp), contentAlignment = Alignment.Center) {
+                            Text(text = "$bedtimeFormatted-$wakeTimeFormatted", style = TextStyle(color = ColorProvider(Color.Black), fontSize = 8.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                        }
+                        Spacer(modifier = GlanceModifier.width(3.dp))
+                        Box(modifier = GlanceModifier.defaultWeight().height(22.dp).background(Color(0xFF00E5FF)).cornerRadius(4.dp), contentAlignment = Alignment.Center) {
+                            Text(text = "$efficiencyPercent% EFF", style = TextStyle(color = ColorProvider(Color.Black), fontSize = 8.5.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                        }
+                    }
+                } else {
+                    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                        Box(modifier = GlanceModifier.size(ringSize), contentAlignment = Alignment.Center) {
+                            Image(provider = ImageProvider(ringBitmap), contentDescription = null, modifier = GlanceModifier.fillMaxSize())
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(text = "$sleepScore", style = TextStyle(color = ColorProvider(Color.White), fontSize = 18.sp, fontWeight = FontWeight.Bold))
+                                Text(text = "/ 100", style = TextStyle(color = ColorProvider(Color(0x99FFFFFF)), fontSize = 9.5.sp, fontWeight = FontWeight.Medium))
+                            }
+                        }
+                        Spacer(modifier = GlanceModifier.defaultWeight())
+                        Box(modifier = GlanceModifier.background(Color(0x2E8B5CF6)).cornerRadius(10.dp).padding(horizontal = 5.5.dp, vertical = 2.5.dp)) {
+                            Text(text = totalAsleepFormatted, style = TextStyle(color = ColorProvider(Color(0xFFA855F7)), fontSize = 9.5.sp, fontWeight = FontWeight.Bold))
+                        }
+                    }
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = GlanceModifier.defaultWeight().height(24.dp).background(Color(0x248B5CF6)).cornerRadius(12.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Image(provider = ImageProvider(moonIcon), contentDescription = null, modifier = GlanceModifier.size(8.dp))
+                                Spacer(modifier = GlanceModifier.width(2.dp))
+                                Text(text = "$bedtimeFormatted-$wakeTimeFormatted", style = TextStyle(color = ColorProvider(Color(0xFFA855F7)), fontSize = 8.5.sp, fontWeight = FontWeight.Bold))
+                            }
+                        }
+                        Spacer(modifier = GlanceModifier.width(4.dp))
+                        Box(modifier = GlanceModifier.defaultWeight().height(24.dp).background(Color(0x2400E5FF)).cornerRadius(12.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Image(provider = ImageProvider(sparklesIcon), contentDescription = null, modifier = GlanceModifier.size(8.dp))
+                                Spacer(modifier = GlanceModifier.width(2.dp))
+                                Text(text = "$efficiencyPercent% Eff", style = TextStyle(color = ColorProvider(Color(0xFF00E5FF)), fontSize = 9.sp, fontWeight = FontWeight.Bold))
+                            }
                         }
                     }
                 }
@@ -365,21 +308,34 @@ class DailySleepGlanceWidget : GlanceAppWidget() {
         remFormatted: String,
         lightFormatted: String,
         awakeFormatted: String,
-        sourceDevice: String
+        sourceDevice: String,
+        isLcars: Boolean = false
     ) {
-        val ringBitmap = WidgetVisualGraphics.createSleepScoreRingBitmap(
-            sizePx = 225,
-            score = sleepScore,
-            strokeWidthPx = 18f
-        )
-        val hypnogramBitmap = WidgetVisualGraphics.createSleepHypnogramBarBitmap(
-            widthPx = 400,
-            heightPx = 16,
-            deepSec = deepSec,
-            remSec = remSec,
-            lightSec = lightSec,
-            awakeSec = awakeSec
-        )
+        val total = maxOf(1.0, remSec + deepSec + lightSec + awakeSec)
+        val ringBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsSegmentedRingBitmap(
+                sizePx = 210, progress = (sleepScore / 100f).coerceIn(0f, 1f),
+                activeColorInt = android.graphics.Color.parseColor("#00E5FF"),
+                secondaryColorInt = android.graphics.Color.parseColor("#8B5CF6"),
+                strokeWidthPx = 19f, segments = 24
+            )
+        } else {
+            WidgetVisualGraphics.createSleepScoreRingBitmap(sizePx = 225, score = sleepScore, strokeWidthPx = 18f)
+        }
+        val hypnogramBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsProportionalBarBitmap(
+                widthPx = 320, heightPx = 14,
+                segments = listOf(
+                    (remSec / total).toFloat() to android.graphics.Color.parseColor("#8B5CF6"),
+                    (deepSec / total).toFloat() to android.graphics.Color.parseColor("#6366F1"),
+                    (lightSec / total).toFloat() to android.graphics.Color.parseColor("#00E5FF"),
+                    (awakeSec / total).toFloat() to android.graphics.Color.parseColor("#EF4444")
+                ),
+                totalBlocks = 18
+            )
+        } else {
+            WidgetVisualGraphics.createSleepHypnogramBarBitmap(widthPx = 400, heightPx = 16, deepSec = deepSec, remSec = remSec, lightSec = lightSec, awakeSec = awakeSec)
+        }
         val moonStarsIcon = WidgetVisualGraphics.createVectorIconBitmap(
             icon = WidgetIconType.MOON_STARS,
             sizePx = 28,
@@ -569,21 +525,34 @@ class DailySleepGlanceWidget : GlanceAppWidget() {
         awakeFormatted: String,
         restingHr: Double,
         hrvMs: Double,
-        sourceDevice: String
+        sourceDevice: String,
+        isLcars: Boolean = false
     ) {
-        val ringBitmap = WidgetVisualGraphics.createSleepScoreRingBitmap(
-            sizePx = 240,
-            score = sleepScore,
-            strokeWidthPx = 20f
-        )
-        val hypnogramBitmap = WidgetVisualGraphics.createSleepHypnogramBarBitmap(
-            widthPx = 600,
-            heightPx = 22,
-            deepSec = deepSec,
-            remSec = remSec,
-            lightSec = lightSec,
-            awakeSec = awakeSec
-        )
+        val total = maxOf(1.0, remSec + deepSec + lightSec + awakeSec)
+        val ringBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsSegmentedRingBitmap(
+                sizePx = 220, progress = (sleepScore / 100f).coerceIn(0f, 1f),
+                activeColorInt = android.graphics.Color.parseColor("#00E5FF"),
+                secondaryColorInt = android.graphics.Color.parseColor("#8B5CF6"),
+                strokeWidthPx = 20f, segments = 26
+            )
+        } else {
+            WidgetVisualGraphics.createSleepScoreRingBitmap(sizePx = 240, score = sleepScore, strokeWidthPx = 20f)
+        }
+        val hypnogramBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsProportionalBarBitmap(
+                widthPx = 340, heightPx = 18,
+                segments = listOf(
+                    (remSec / total).toFloat() to android.graphics.Color.parseColor("#8B5CF6"),
+                    (deepSec / total).toFloat() to android.graphics.Color.parseColor("#6366F1"),
+                    (lightSec / total).toFloat() to android.graphics.Color.parseColor("#00E5FF"),
+                    (awakeSec / total).toFloat() to android.graphics.Color.parseColor("#EF4444")
+                ),
+                totalBlocks = 22
+            )
+        } else {
+            WidgetVisualGraphics.createSleepHypnogramBarBitmap(widthPx = 600, heightPx = 22, deepSec = deepSec, remSec = remSec, lightSec = lightSec, awakeSec = awakeSec)
+        }
         val moonZzzIcon = WidgetVisualGraphics.createVectorIconBitmap(
             icon = WidgetIconType.MOON_ZZZ,
             sizePx = 36,
@@ -611,78 +580,33 @@ class DailySleepGlanceWidget : GlanceAppWidget() {
         )
 
         Column(
-            modifier = GlanceModifier.fillMaxSize().padding(14.dp)
+            modifier = GlanceModifier.fillMaxSize().padding(if (isLcars) 8.dp else 14.dp)
         ) {
-            // Header: Title & Device chip + Rating
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        provider = ImageProvider(moonZzzIcon),
-                        contentDescription = null,
-                        modifier = GlanceModifier.size(13.dp)
-                    )
-                    Spacer(modifier = GlanceModifier.width(6.dp))
-                    Text(
-                        text = "SLEEP STUDIO",
-                        style = TextStyle(
-                            color = ColorProvider(Color(0xFFA855F7)),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                }
-
-                Spacer(modifier = GlanceModifier.defaultWeight())
-
-                // Device Chip
-                Box(
-                    modifier = GlanceModifier
-                        .background(Color(0x1AFFFFFF))
-                        .cornerRadius(12.dp)
-                        .padding(horizontal = 7.dp, vertical = 2.5.dp)
+            if (!isLcars) {
+                Row(
+                    modifier = GlanceModifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            provider = ImageProvider(watchIcon),
-                            contentDescription = null,
-                            modifier = GlanceModifier.size(9.dp)
-                        )
-                        Spacer(modifier = GlanceModifier.width(4.dp))
-                        Text(
-                            text = sourceDevice,
-                            style = TextStyle(
-                                color = ColorProvider(Color(0xBFFFFFFF)),
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        )
+                        Image(provider = ImageProvider(moonZzzIcon), contentDescription = null, modifier = GlanceModifier.size(13.dp))
+                        Spacer(modifier = GlanceModifier.width(6.dp))
+                        Text(text = "SLEEP STUDIO", style = TextStyle(color = ColorProvider(Color(0xFFA855F7)), fontSize = 11.sp, fontWeight = FontWeight.Bold))
+                    }
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Box(modifier = GlanceModifier.background(Color(0x1AFFFFFF)).cornerRadius(12.dp).padding(horizontal = 7.dp, vertical = 2.5.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Image(provider = ImageProvider(watchIcon), contentDescription = null, modifier = GlanceModifier.size(9.dp))
+                            Spacer(modifier = GlanceModifier.width(4.dp))
+                            Text(text = sourceDevice, style = TextStyle(color = ColorProvider(Color(0xBFFFFFFF)), fontSize = 9.sp, fontWeight = FontWeight.Medium))
+                        }
+                    }
+                    Spacer(modifier = GlanceModifier.width(6.dp))
+                    Box(modifier = GlanceModifier.background(Color(0x2E00E5FF)).cornerRadius(12.dp).padding(horizontal = 6.dp, vertical = 2.5.dp)) {
+                        Text(text = sleepQualityRating, style = TextStyle(color = ColorProvider(Color(0xFF00E5FF)), fontSize = 9.5.sp, fontWeight = FontWeight.Bold))
                     }
                 }
-
-                Spacer(modifier = GlanceModifier.width(6.dp))
-
-                // Rating Capsule
-                Box(
-                    modifier = GlanceModifier
-                        .background(Color(0x2E00E5FF))
-                        .cornerRadius(12.dp)
-                        .padding(horizontal = 6.dp, vertical = 2.5.dp)
-                ) {
-                    Text(
-                        text = sleepQualityRating,
-                        style = TextStyle(
-                            color = ColorProvider(Color(0xFF00E5FF)),
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                }
+                Spacer(modifier = GlanceModifier.height(10.dp))
             }
-
-            Spacer(modifier = GlanceModifier.height(10.dp))
 
             // Hero Row: Score Radial Gauge + Primary Stats
             Row(

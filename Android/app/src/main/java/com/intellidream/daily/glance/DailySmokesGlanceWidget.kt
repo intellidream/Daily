@@ -98,10 +98,14 @@ class DailySmokesGlanceWidget : GlanceAppWidget() {
 
         provideContent {
             val size = LocalSize.current
+            val skin = readGlanceSkin(context)
+            val isLcars = skin.isLcars
             GlanceTheme {
                 LcarsGlanceWidgetRoot(
-                    skin = readGlanceSkin(context),
-                    headerCode = "AIR QUALITY // LOG",
+                    skin = skin,
+                    title = "SMOKES",
+                    trailingBadge = if (size.width >= 200.dp && size.height >= 215.dp) "BASE $baseline" else formattedTime,
+                    trailingBadgeColorInt = ringColorInt,
                     size = size,
                     launchIntent = launchIntent
                 ) {
@@ -116,21 +120,24 @@ class DailySmokesGlanceWidget : GlanceAppWidget() {
                             lastSmokeTime = formattedTime,
                             spentTodayLei = spentTodayLei,
                             ringColorInt = ringColorInt,
-                            lungColorInt = lungColorInt
+                            lungColorInt = lungColorInt,
+                            isLcars = isLcars
                         )
                         size.width >= 200.dp -> MediumSmokesLayout(
                             todayTotal = todayTotal,
                             baseline = baseline,
                             formattedTime = formattedTime,
                             ringColorInt = ringColorInt,
-                            lungColorInt = lungColorInt
+                            lungColorInt = lungColorInt,
+                            isLcars = isLcars
                         )
                         else -> SmallSmokesLayout(
                             size = size,
                             todayTotal = todayTotal,
                             baseline = baseline,
                             formattedTime = formattedTime,
-                            ringColorInt = ringColorInt
+                            ringColorInt = ringColorInt,
+                            isLcars = isLcars
                         )
                     }
                 }
@@ -147,119 +154,71 @@ class DailySmokesGlanceWidget : GlanceAppWidget() {
         todayTotal: Int,
         baseline: Int,
         formattedTime: String,
-        ringColorInt: Int
+        ringColorInt: Int,
+        isLcars: Boolean = false
     ) {
         val progress = if (baseline > 0) min(todayTotal.toFloat() / baseline.toFloat(), 1f) else 0f
-        val ringSize = 72.dp
-        val ringBitmap = WidgetVisualGraphics.createCircularProgressRingBitmap(
-            sizePx = 180,
-            progress = progress,
-            ringColorInt = ringColorInt,
-            startColorInt = android.graphics.Color.parseColor("#00E676"),
-            strokeWidthPx = 16f
-        )
-        val watermarkBitmap = WidgetVisualGraphics.createVectorIconBitmap(
-            icon = WidgetIconType.FLAME,
-            sizePx = 120,
-            colorInt = ringColorInt,
-            opacity = 0.07f
-        )
+        val ringSize = if (isLcars) 76.dp else 72.dp
+        val ringBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsSegmentedRingBitmap(
+                sizePx = 180, progress = progress, activeColorInt = ringColorInt, strokeWidthPx = 17f, segments = 20
+            )
+        } else {
+            WidgetVisualGraphics.createCircularProgressRingBitmap(
+                sizePx = 180, progress = progress, ringColorInt = ringColorInt, startColorInt = android.graphics.Color.parseColor("#00E676"), strokeWidthPx = 16f
+            )
+        }
+        val watermarkBitmap = if (!isLcars) WidgetVisualGraphics.createVectorIconBitmap(
+            icon = WidgetIconType.FLAME, sizePx = 120, colorInt = ringColorInt, opacity = 0.07f
+        ) else null
 
         Box(modifier = GlanceModifier.fillMaxSize()) {
-            // Trailing Subtle Watermark Flame
-            Box(
-                modifier = GlanceModifier.fillMaxSize().padding(end = 2.dp),
-                contentAlignment = Alignment.CenterEnd
-            ) {
-                Image(
-                    provider = ImageProvider(watermarkBitmap),
-                    contentDescription = null,
-                    modifier = GlanceModifier.size(46.dp)
-                )
+            if (watermarkBitmap != null) {
+                Box(modifier = GlanceModifier.fillMaxSize().padding(end = 2.dp), contentAlignment = Alignment.CenterEnd) {
+                    Image(provider = ImageProvider(watermarkBitmap), contentDescription = null, modifier = GlanceModifier.size(46.dp))
+                }
             }
 
-            // Foreground Content
             Column(
-                modifier = GlanceModifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp)
+                modifier = GlanceModifier.fillMaxSize().padding(
+                    start = if (isLcars) 4.dp else 12.dp,
+                    end = if (isLcars) 4.dp else 12.dp,
+                    top = if (isLcars) 2.dp else 10.dp,
+                    bottom = if (isLcars) 4.dp else 12.dp
+                ),
+                horizontalAlignment = if (isLcars) Alignment.CenterHorizontally else Alignment.Start
             ) {
-                // Top Section: Circle Hero on Left, Elapsed Time in Top-Right
-                Row(
-                    modifier = GlanceModifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Box(
-                        modifier = GlanceModifier.size(ringSize),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            provider = ImageProvider(ringBitmap),
-                            contentDescription = null,
-                            modifier = GlanceModifier.fillMaxSize()
-                        )
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = "$todayTotal",
-                                style = TextStyle(
-                                    color = ColorProvider(Color.White),
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            )
-                            Text(
-                                text = "/ $baseline",
-                                style = TextStyle(
-                                    color = ColorProvider(Color(0x99FFFFFF)),
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            )
+                if (isLcars) {
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Box(modifier = GlanceModifier.size(ringSize), contentAlignment = Alignment.Center) {
+                        Image(provider = ImageProvider(ringBitmap), contentDescription = null, modifier = GlanceModifier.fillMaxSize())
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(text = "$todayTotal", style = TextStyle(color = ColorProvider(Color.White), fontSize = 19.sp, fontWeight = FontWeight.Bold))
+                            Text(text = "/ $baseline BASE", style = TextStyle(color = ColorProvider(Color(0xFFFFCC99)), fontSize = 8.sp, fontWeight = FontWeight.Bold))
                         }
                     }
-
-                    Spacer(modifier = GlanceModifier.defaultWeight())
-
-                    // Top-Right: Elapsed Time Pill
-                    Box(
-                        modifier = GlanceModifier
-                            .background(Color(0x1FFFFFFF))
-                            .cornerRadius(10.dp)
-                            .padding(horizontal = 6.dp, vertical = 2.5.dp)
-                    ) {
-                        Text(
-                            text = formattedTime,
-                            style = TextStyle(
-                                color = ColorProvider(Color(0xE6FFFFFF)),
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
+                } else {
+                    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                        Box(modifier = GlanceModifier.size(ringSize), contentAlignment = Alignment.Center) {
+                            Image(provider = ImageProvider(ringBitmap), contentDescription = null, modifier = GlanceModifier.fillMaxSize())
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(text = "$todayTotal", style = TextStyle(color = ColorProvider(Color.White), fontSize = 18.sp, fontWeight = FontWeight.Bold))
+                                Text(text = "/ $baseline", style = TextStyle(color = ColorProvider(Color(0x99FFFFFF)), fontSize = 9.5.sp, fontWeight = FontWeight.Medium))
+                            }
+                        }
+                        Spacer(modifier = GlanceModifier.defaultWeight())
+                        Box(modifier = GlanceModifier.background(Color(0x1FFFFFFF)).cornerRadius(10.dp).padding(horizontal = 6.dp, vertical = 2.5.dp)) {
+                            Text(text = formattedTime, style = TextStyle(color = ColorProvider(Color(0xE6FFFFFF)), fontSize = 9.5.sp, fontWeight = FontWeight.Bold))
+                        }
                     }
                 }
 
                 Spacer(modifier = GlanceModifier.defaultWeight())
 
-                // Bottom 2 Quick Action Buttons: Cig & Heat
-                Row(
-                    modifier = GlanceModifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SmokesActionButton(
-                        label = "Cig",
-                        color = Color(0xFFEF4444),
-                        smokeType = "Cigarette",
-                        height = 26.dp,
-                        modifier = GlanceModifier.defaultWeight()
-                    )
-                    Spacer(modifier = GlanceModifier.width(4.dp))
-                    SmokesActionButton(
-                        label = "Heat",
-                        color = Color(0xFF3B82F6),
-                        smokeType = "Heated",
-                        height = 26.dp,
-                        modifier = GlanceModifier.defaultWeight()
-                    )
+                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    SmokesActionButton(label = if (isLcars) "CIG" else "Cig", color = Color(if (isLcars) 0xFFFF5C5C else 0xFFEF4444), smokeType = "Cigarette", height = if (isLcars) 24.dp else 26.dp, isLcars = isLcars, modifier = GlanceModifier.defaultWeight())
+                    Spacer(modifier = GlanceModifier.width(if (isLcars) 3.dp else 4.dp))
+                    SmokesActionButton(label = if (isLcars) "HEAT" else "Heat", color = Color(if (isLcars) 0xFF5CA4FF else 0xFF3B82F6), smokeType = "Heated", height = if (isLcars) 24.dp else 26.dp, isLcars = isLcars, modifier = GlanceModifier.defaultWeight())
                 }
             }
         }
@@ -274,155 +233,68 @@ class DailySmokesGlanceWidget : GlanceAppWidget() {
         baseline: Int,
         formattedTime: String,
         ringColorInt: Int,
-        lungColorInt: Int
+        lungColorInt: Int,
+        isLcars: Boolean = false
     ) {
         val progress = if (baseline > 0) min(todayTotal.toFloat() / baseline.toFloat(), 1f) else 0f
-        val ringBitmap = WidgetVisualGraphics.createCircularProgressRingBitmap(
-            sizePx = 230,
-            progress = progress,
-            ringColorInt = ringColorInt,
-            strokeWidthPx = 18f
-        )
-        val lungsBitmap = WidgetVisualGraphics.createVectorLungsBitmap(
-            widthPx = 90,
-            heightPx = 90,
-            lungColorInt = lungColorInt
-        )
-        val flameIcon = WidgetVisualGraphics.createVectorIconBitmap(
-            icon = WidgetIconType.FLAME,
-            sizePx = 36,
-            colorInt = ringColorInt
-        )
+        val ringBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsSegmentedRingBitmap(
+                sizePx = 220, progress = progress, activeColorInt = ringColorInt, strokeWidthPx = 19f, segments = 24
+            )
+        } else {
+            WidgetVisualGraphics.createCircularProgressRingBitmap(
+                sizePx = 230, progress = progress, ringColorInt = ringColorInt, strokeWidthPx = 18f
+            )
+        }
+        val lungsBitmap = WidgetVisualGraphics.createVectorLungsBitmap(widthPx = 90, heightPx = 90, lungColorInt = lungColorInt)
+        val flameIcon = WidgetVisualGraphics.createVectorIconBitmap(icon = WidgetIconType.FLAME, sizePx = 36, colorInt = ringColorInt)
+        val barBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsSegmentedBarBitmap(widthPx = 240, heightPx = 12, progress = progress, activeColorInt = ringColorInt, segments = 14)
+        } else null
 
         Row(
-            modifier = GlanceModifier.fillMaxSize().padding(12.dp),
+            modifier = GlanceModifier.fillMaxSize().padding(if (isLcars) 6.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left Hero: 92x92 Circle with Anatomical Lungs and Count Below
-            Box(
-                modifier = GlanceModifier.size(92.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    provider = ImageProvider(ringBitmap),
-                    contentDescription = null,
-                    modifier = GlanceModifier.fillMaxSize()
-                )
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Image(
-                        provider = ImageProvider(lungsBitmap),
-                        contentDescription = null,
-                        modifier = GlanceModifier.size(36.dp)
-                    )
+            Box(modifier = GlanceModifier.size(if (isLcars) 86.dp else 92.dp), contentAlignment = Alignment.Center) {
+                Image(provider = ImageProvider(ringBitmap), contentDescription = null, modifier = GlanceModifier.fillMaxSize())
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Image(provider = ImageProvider(lungsBitmap), contentDescription = null, modifier = GlanceModifier.size(32.dp))
                     Spacer(modifier = GlanceModifier.height(1.dp))
-                    Text(
-                        text = "$todayTotal",
-                        style = TextStyle(
-                            color = ColorProvider(Color.White),
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
+                    Text(text = "$todayTotal", style = TextStyle(color = ColorProvider(Color.White), fontSize = 17.sp, fontWeight = FontWeight.Bold))
                 }
             }
 
-            Spacer(modifier = GlanceModifier.width(14.dp))
+            Spacer(modifier = GlanceModifier.width(if (isLcars) 10.dp else 14.dp))
 
-            // Right Column: Header (Base · Time · Flame) & 2x2 Buttons Grid
-            Column(
-                modifier = GlanceModifier.defaultWeight().fillMaxHeight()
-            ) {
-                // Header Row
-                Row(
-                    modifier = GlanceModifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "$baseline",
-                            style = TextStyle(
-                                color = ColorProvider(Color.White),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
-                        Spacer(modifier = GlanceModifier.width(2.dp))
-                        Text(
-                            text = "base",
-                            style = TextStyle(
-                                color = ColorProvider(Color(0x80FFFFFF)),
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        )
+            Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
+                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = "$todayTotal / $baseline BASE", style = TextStyle(color = ColorProvider(if (isLcars) Color(0xFFFFCC99) else Color.White), fontSize = if (isLcars) 10.sp else 12.sp, fontWeight = FontWeight.Bold))
+                    if (!isLcars) {
+                        Text(text = " · $formattedTime", style = TextStyle(color = ColorProvider(Color(0xA6FFFFFF)), fontSize = 10.5.sp, fontWeight = FontWeight.Bold))
                     }
-
-                    Text(
-                        text = " · ",
-                        style = TextStyle(
-                            color = ColorProvider(Color(0x4DFFFFFF)),
-                            fontSize = 10.sp
-                        )
-                    )
-
-                    Text(
-                        text = formattedTime,
-                        style = TextStyle(
-                            color = ColorProvider(Color(0xA6FFFFFF)),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-
                     Spacer(modifier = GlanceModifier.defaultWeight())
-
-                    Image(
-                        provider = ImageProvider(flameIcon),
-                        contentDescription = null,
-                        modifier = GlanceModifier.size(13.dp)
-                    )
+                    if (!isLcars) {
+                        Image(provider = ImageProvider(flameIcon), contentDescription = null, modifier = GlanceModifier.size(13.dp))
+                    }
                 }
-
+                if (barBitmap != null) {
+                    Spacer(modifier = GlanceModifier.height(5.dp))
+                    Image(provider = ImageProvider(barBitmap), contentDescription = null, modifier = GlanceModifier.fillMaxWidth().height(7.dp))
+                }
                 Spacer(modifier = GlanceModifier.defaultWeight())
 
-                // 2x2 Action Buttons Grid
                 Column(modifier = GlanceModifier.fillMaxWidth()) {
                     Row(modifier = GlanceModifier.fillMaxWidth()) {
-                        SmokesActionButton(
-                            label = "Cgr",
-                            color = Color(0xFFA855F7),
-                            smokeType = "Cgr",
-                            height = 24.dp,
-                            modifier = GlanceModifier.defaultWeight()
-                        )
-                        Spacer(modifier = GlanceModifier.width(6.dp))
-                        SmokesActionButton(
-                            label = "Rol",
-                            color = Color(0xFFF97316),
-                            smokeType = "Rol",
-                            height = 24.dp,
-                            modifier = GlanceModifier.defaultWeight()
-                        )
+                        SmokesActionButton(label = if (isLcars) "+CGR" else "Cgr", color = Color(if (isLcars) 0xFFC084FC else 0xFFA855F7), smokeType = "Cgr", height = if (isLcars) 22.dp else 24.dp, isLcars = isLcars, modifier = GlanceModifier.defaultWeight())
+                        Spacer(modifier = GlanceModifier.width(if (isLcars) 3.dp else 6.dp))
+                        SmokesActionButton(label = if (isLcars) "+ROL" else "Rol", color = Color(if (isLcars) 0xFFFF9933 else 0xFFF97316), smokeType = "Rol", height = if (isLcars) 22.dp else 24.dp, isLcars = isLcars, modifier = GlanceModifier.defaultWeight())
                     }
-                    Spacer(modifier = GlanceModifier.height(4.dp))
+                    Spacer(modifier = GlanceModifier.height(if (isLcars) 3.dp else 4.dp))
                     Row(modifier = GlanceModifier.fillMaxWidth()) {
-                        SmokesActionButton(
-                            label = "Cig",
-                            color = Color(0xFFEF4444),
-                            smokeType = "Cigarette",
-                            height = 24.dp,
-                            modifier = GlanceModifier.defaultWeight()
-                        )
-                        Spacer(modifier = GlanceModifier.width(6.dp))
-                        SmokesActionButton(
-                            label = "Heat",
-                            color = Color(0xFF3B82F6),
-                            smokeType = "Heated",
-                            height = 24.dp,
-                            modifier = GlanceModifier.defaultWeight()
-                        )
+                        SmokesActionButton(label = if (isLcars) "+CIG" else "Cig", color = Color(if (isLcars) 0xFFFF5C5C else 0xFFEF4444), smokeType = "Cigarette", height = if (isLcars) 22.dp else 24.dp, isLcars = isLcars, modifier = GlanceModifier.defaultWeight())
+                        Spacer(modifier = GlanceModifier.width(if (isLcars) 3.dp else 6.dp))
+                        SmokesActionButton(label = if (isLcars) "+HEAT" else "Heat", color = Color(if (isLcars) 0xFF5CA4FF else 0xFF3B82F6), smokeType = "Heated", height = if (isLcars) 22.dp else 24.dp, isLcars = isLcars, modifier = GlanceModifier.defaultWeight())
                     }
                 }
             }
@@ -443,157 +315,85 @@ class DailySmokesGlanceWidget : GlanceAppWidget() {
         lastSmokeTime: String,
         spentTodayLei: Double,
         ringColorInt: Int,
-        lungColorInt: Int
+        lungColorInt: Int,
+        isLcars: Boolean = false
     ) {
         val progress = if (baseline > 0) min(todayTotal.toFloat() / baseline.toFloat(), 1f) else 0f
-        val ringBitmap = WidgetVisualGraphics.createCircularProgressRingBitmap(
-            sizePx = 280,
-            progress = progress,
-            ringColorInt = ringColorInt,
-            strokeWidthPx = 24f
-        )
-        val lungsBitmap = WidgetVisualGraphics.createVectorLungsBitmap(
-            widthPx = 120,
-            heightPx = 120,
-            lungColorInt = lungColorInt
-        )
-        val flameIcon = WidgetVisualGraphics.createVectorIconBitmap(
-            icon = WidgetIconType.FLAME,
-            sizePx = 50,
-            colorInt = ringColorInt
-        )
+        val ringBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsSegmentedRingBitmap(
+                sizePx = 260, progress = progress, activeColorInt = ringColorInt, strokeWidthPx = 22f, segments = 26
+            )
+        } else {
+            WidgetVisualGraphics.createCircularProgressRingBitmap(
+                sizePx = 280, progress = progress, ringColorInt = ringColorInt, strokeWidthPx = 24f
+            )
+        }
+        val lungsBitmap = WidgetVisualGraphics.createVectorLungsBitmap(widthPx = 120, heightPx = 120, lungColorInt = lungColorInt)
+        val flameIcon = WidgetVisualGraphics.createVectorIconBitmap(icon = WidgetIconType.FLAME, sizePx = 50, colorInt = ringColorInt)
+        val barBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsSegmentedBarBitmap(widthPx = 280, heightPx = 14, progress = progress, activeColorInt = ringColorInt, segments = 16)
+        } else null
 
-        Column(
-            modifier = GlanceModifier.fillMaxSize().padding(14.dp)
-        ) {
-            // Header: Large Flame Icon + Baseline Badge
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Image(
-                    provider = ImageProvider(flameIcon),
-                    contentDescription = null,
-                    modifier = GlanceModifier.size(20.dp)
-                )
-
-                Spacer(modifier = GlanceModifier.defaultWeight())
-
-                Box(
-                    modifier = GlanceModifier
-                        .background(Color(0x14FFFFFF))
-                        .cornerRadius(12.dp)
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = "Base: $baseline",
-                        style = TextStyle(
-                            color = ColorProvider(Color(0xA6FFFFFF)),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
+        Column(modifier = GlanceModifier.fillMaxSize().padding(if (isLcars) 8.dp else 14.dp)) {
+            if (!isLcars) {
+                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Image(provider = ImageProvider(flameIcon), contentDescription = null, modifier = GlanceModifier.size(20.dp))
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Box(modifier = GlanceModifier.background(Color(0x14FFFFFF)).cornerRadius(12.dp).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                        Text(text = "Base: $baseline", style = TextStyle(color = ColorProvider(Color(0xA6FFFFFF)), fontSize = 12.sp, fontWeight = FontWeight.Bold))
+                    }
                 }
+                Spacer(modifier = GlanceModifier.height(10.dp))
             }
 
-            Spacer(modifier = GlanceModifier.height(10.dp))
-
-            // Hero Lungs & Key Telemetry Row
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // 118x118 Gauge with 48x48 Lungs
-                Box(
-                    modifier = GlanceModifier.size(118.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        provider = ImageProvider(ringBitmap),
-                        contentDescription = null,
-                        modifier = GlanceModifier.fillMaxSize()
-                    )
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Image(
-                            provider = ImageProvider(lungsBitmap),
-                            contentDescription = null,
-                            modifier = GlanceModifier.size(48.dp)
-                        )
+            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = GlanceModifier.size(if (isLcars) 108.dp else 118.dp), contentAlignment = Alignment.Center) {
+                    Image(provider = ImageProvider(ringBitmap), contentDescription = null, modifier = GlanceModifier.fillMaxSize())
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Image(provider = ImageProvider(lungsBitmap), contentDescription = null, modifier = GlanceModifier.size(44.dp))
                         Spacer(modifier = GlanceModifier.height(2.dp))
-                        Text(
-                            text = "$todayTotal",
-                            style = TextStyle(
-                                color = ColorProvider(Color.White),
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
+                        Text(text = "$todayTotal", style = TextStyle(color = ColorProvider(Color.White), fontSize = 21.sp, fontWeight = FontWeight.Bold))
                     }
                 }
 
-                Spacer(modifier = GlanceModifier.width(16.dp))
+                Spacer(modifier = GlanceModifier.width(if (isLcars) 12.dp else 16.dp))
 
-                // Telemetry Details
                 Column(
                     modifier = GlanceModifier.defaultWeight()
+                        .then(if (isLcars) GlanceModifier.background(Color(0xFF0B0E16)).cornerRadius(4.dp).padding(8.dp) else GlanceModifier)
                 ) {
                     Row(modifier = GlanceModifier.fillMaxWidth()) {
-                        TelemetryColumn("CIG", "$cigsCount", Color(0xFFEF4444), GlanceModifier.defaultWeight())
-                        TelemetryColumn("HEAT", "$heatedCount", Color(0xFF3B82F6), GlanceModifier.defaultWeight())
-                        TelemetryColumn("ROL", "$rolledCount", Color(0xFFF97316), GlanceModifier.defaultWeight())
-                        TelemetryColumn("CGR", "$cigarilloCount", Color(0xFFA855F7), GlanceModifier.defaultWeight())
+                        TelemetryColumn("CIG", "$cigsCount", Color(if (isLcars) 0xFFFF5C5C else 0xFFEF4444), GlanceModifier.defaultWeight())
+                        TelemetryColumn("HEAT", "$heatedCount", Color(if (isLcars) 0xFF5CA4FF else 0xFF3B82F6), GlanceModifier.defaultWeight())
+                        TelemetryColumn("ROL", "$rolledCount", Color(if (isLcars) 0xFFFF9933 else 0xFFF97316), GlanceModifier.defaultWeight())
+                        TelemetryColumn("CGR", "$cigarilloCount", Color(if (isLcars) 0xFFC084FC else 0xFFA855F7), GlanceModifier.defaultWeight())
                     }
-
-                    Spacer(modifier = GlanceModifier.height(8.dp))
-
-                    Text(
-                        text = "Last smoke: $lastSmokeTime",
-                        style = TextStyle(
-                            color = ColorProvider(Color(0xB3FFFFFF)),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    )
-
+                    if (barBitmap != null) {
+                        Spacer(modifier = GlanceModifier.height(6.dp))
+                        Image(provider = ImageProvider(barBitmap), contentDescription = null, modifier = GlanceModifier.fillMaxWidth().height(9.dp))
+                    }
+                    Spacer(modifier = GlanceModifier.height(6.dp))
+                    Text(text = "Last smoke: $lastSmokeTime", style = TextStyle(color = ColorProvider(Color(0xB3FFFFFF)), fontSize = 10.5.sp, fontWeight = FontWeight.Medium))
                     Spacer(modifier = GlanceModifier.height(2.dp))
-
-                    Text(
-                        text = String.format("Spent: %.2f Lei", spentTodayLei),
-                        style = TextStyle(
-                            color = ColorProvider(Color(0xE6FFFFFF)),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
+                    Text(text = String.format("Spent: %.2f Lei", spentTodayLei), style = TextStyle(color = ColorProvider(Color(0xFFFFB800)), fontSize = 10.5.sp, fontWeight = FontWeight.Bold))
                 }
             }
 
             Spacer(modifier = GlanceModifier.defaultWeight())
 
-            // Divider
-            Box(
-                modifier = GlanceModifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(Color(0x1FFFFFFF))
-            ) {}
+            if (!isLcars) {
+                Box(modifier = GlanceModifier.fillMaxWidth().height(1.dp).background(Color(0x1FFFFFFF))) {}
+                Spacer(modifier = GlanceModifier.height(10.dp))
+            }
 
-            Spacer(modifier = GlanceModifier.height(10.dp))
-
-            // 4-Button Action Grid Row
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SmokesActionButton("Cgr", Color(0xFFA855F7), "Cgr", 34.dp, GlanceModifier.defaultWeight())
-                Spacer(modifier = GlanceModifier.width(8.dp))
-                SmokesActionButton("Rol", Color(0xFFF97316), "Rol", 34.dp, GlanceModifier.defaultWeight())
-                Spacer(modifier = GlanceModifier.width(8.dp))
-                SmokesActionButton("Cig", Color(0xFFEF4444), "Cigarette", 34.dp, GlanceModifier.defaultWeight())
-                Spacer(modifier = GlanceModifier.width(8.dp))
-                SmokesActionButton("Heat", Color(0xFF3B82F6), "Heated", 34.dp, GlanceModifier.defaultWeight())
+            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                SmokesActionButton(if (isLcars) "+CGR" else "Cgr", Color(if (isLcars) 0xFFC084FC else 0xFFA855F7), "Cgr", 34.dp, isLcars, GlanceModifier.defaultWeight())
+                Spacer(modifier = GlanceModifier.width(if (isLcars) 3.dp else 8.dp))
+                SmokesActionButton(if (isLcars) "+ROL" else "Rol", Color(if (isLcars) 0xFFFF9933 else 0xFFF97316), "Rol", 34.dp, isLcars, GlanceModifier.defaultWeight())
+                Spacer(modifier = GlanceModifier.width(if (isLcars) 3.dp else 8.dp))
+                SmokesActionButton(if (isLcars) "+CIG" else "Cig", Color(if (isLcars) 0xFFFF5C5C else 0xFFEF4444), "Cigarette", 34.dp, isLcars, GlanceModifier.defaultWeight())
+                Spacer(modifier = GlanceModifier.width(if (isLcars) 3.dp else 8.dp))
+                SmokesActionButton(if (isLcars) "+HEAT" else "Heat", Color(if (isLcars) 0xFF5CA4FF else 0xFF3B82F6), "Heated", 34.dp, isLcars, GlanceModifier.defaultWeight())
             }
         }
     }
@@ -607,14 +407,16 @@ class DailySmokesGlanceWidget : GlanceAppWidget() {
         color: Color,
         smokeType: String,
         height: androidx.compose.ui.unit.Dp,
+        isLcars: Boolean = false,
         modifier: GlanceModifier = GlanceModifier
     ) {
-        val bgTint = color.copy(alpha = 0.15f)
+        val bgTint = if (isLcars) color else color.copy(alpha = 0.15f)
+        val fgColor = if (isLcars) Color.Black else color
         Box(
             modifier = modifier
                 .height(height)
                 .background(bgTint)
-                .cornerRadius(height / 2)
+                .cornerRadius(if (isLcars) 4.dp else height / 2)
                 .clickable(
                     actionRunCallback<LogSmokeActionCallback>(
                         actionParametersOf(LogSmokeActionCallback.SmokeTypeKey to smokeType)
@@ -625,10 +427,11 @@ class DailySmokesGlanceWidget : GlanceAppWidget() {
             Text(
                 text = label,
                 style = TextStyle(
-                    color = ColorProvider(color),
-                    fontSize = if (height >= 30.dp) 12.sp else 11.sp,
+                    color = ColorProvider(fgColor),
+                    fontSize = if (height >= 30.dp) 12.sp else (if (isLcars) 10.sp else 11.sp),
                     fontWeight = FontWeight.Bold
-                )
+                ),
+                maxLines = 1
             )
         }
     }

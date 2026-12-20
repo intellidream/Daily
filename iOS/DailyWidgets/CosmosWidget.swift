@@ -37,15 +37,18 @@ public struct CosmosWidgetView: View {
         Color(hex: entry.snapshot.qualityHexColor)
     }
 
+    private var skin: AppUISkin { activeWidgetUISkin() }
+    private var isLcars: Bool { skin.isLcars }
+
     public var body: some View {
         Group {
             switch family {
             case .systemSmall:
-                smallView
+                isLcars ? AnyView(lcarsSmallView) : AnyView(smallView)
             case .systemMedium:
-                mediumView
+                isLcars ? AnyView(lcarsMediumView) : AnyView(mediumView)
             case .systemLarge:
-                largeView
+                isLcars ? AnyView(lcarsLargeView) : AnyView(largeView)
             case .accessoryCircular:
                 accessoryCircularView
             case .accessoryRectangular:
@@ -53,12 +56,272 @@ public struct CosmosWidgetView: View {
             case .accessoryInline:
                 accessoryInlineView
             default:
-                mediumView
+                isLcars ? AnyView(lcarsMediumView) : AnyView(mediumView)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .widgetLcarsFrame(code: "ASTROMETRICS // SKY", family: family)
+        .widgetLcarsFrame(
+            title: "Cosmos",
+            badge: entry.snapshot.stargazingVerdict,
+            badgeColor: accentColor,
+            family: family
+        )
         .widgetURL(URL(string: "daily://cosmos"))
+    }
+
+    private var lcarsSmallView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(spacing: 5) {
+            Spacer(minLength: 0)
+            HStack(spacing: 7) {
+                ZStack {
+                    WidgetLcarsSegmentedRing(
+                        progress: CGFloat(min(100, max(0, entry.snapshot.stargazingScore))) / 100.0,
+                        segments: 18,
+                        activeColor: accentColor,
+                        secondaryColor: WidgetColors.accentCyan,
+                        lineWidth: 6.5
+                    )
+                    VStack(spacing: 0) {
+                        Text("\(entry.snapshot.stargazingScore)")
+                            .font(.lcarsNumeric(size: 19, weight: .bold))
+                            .foregroundColor(.white)
+                        Text("/100")
+                            .font(.lcars(size: 7.5, weight: .bold))
+                            .foregroundColor(p.textMuted)
+                    }
+                }
+                .frame(width: 58, height: 58)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 3) {
+                        Image(systemName: entry.snapshot.moonSymbol)
+                            .font(.system(size: 12))
+                            .foregroundColor(Color(hex: "#FDE68A"))
+                        Text("\(entry.snapshot.moonIlluminationPercent)%")
+                            .font(.lcarsNumeric(size: 12, weight: .bold))
+                            .foregroundColor(.white)
+                    }
+                    Text(entry.snapshot.moonPhaseName.uppercased())
+                        .font(.lcars(size: 8.5, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.9))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    Text(entry.snapshot.bestWindowLabel.uppercased())
+                        .font(.lcars(size: 7.5, weight: .bold))
+                        .foregroundColor(WidgetColors.accentCyan)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+                Spacer(minLength: 0)
+            }
+            Spacer(minLength: 0)
+            HStack {
+                Text("\(entry.snapshot.visiblePlanetsCount) PLANETS UP")
+                    .font(.lcars(size: 8.5, weight: .bold))
+                    .foregroundColor(WidgetColors.accentAmber)
+                Spacer()
+                WidgetLcarsPill(text: "B\(entry.snapshot.bortleClass)", fill: WidgetColors.accentCyan, fontSize: 8)
+            }
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3.5)
+            .widgetLcarsDataBay(accent: accentColor, isLcars: true, cornerRadius: 3)
+        }
+    }
+
+    private var lcarsMediumView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        return HStack(spacing: 10) {
+            VStack(spacing: 5) {
+                Spacer(minLength: 0)
+                HStack(spacing: 7) {
+                    ZStack {
+                        WidgetLcarsSegmentedRing(
+                            progress: CGFloat(min(100, max(0, entry.snapshot.stargazingScore))) / 100.0,
+                            segments: 20,
+                            activeColor: accentColor,
+                            secondaryColor: WidgetColors.accentCyan,
+                            lineWidth: 6.5
+                        )
+                        VStack(spacing: 0) {
+                            Text("\(entry.snapshot.stargazingScore)")
+                                .font(.lcarsNumeric(size: 20, weight: .bold))
+                                .foregroundColor(.white)
+                            Text("/100")
+                                .font(.lcars(size: 7.5, weight: .bold))
+                                .foregroundColor(p.textMuted)
+                        }
+                    }
+                    .frame(width: 58, height: 58)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("BORTLE \(entry.snapshot.bortleClass)")
+                            .font(.lcars(size: 10, weight: .bold))
+                            .foregroundColor(p.secondary)
+                        Text("\(entry.snapshot.visiblePlanetsCount) PLANETS")
+                            .font(.lcars(size: 9, weight: .bold))
+                            .foregroundColor(WidgetColors.accentAmber)
+                        Text(entry.snapshot.provenanceBadge.uppercased())
+                            .font(.lcars(size: 7.5, weight: .semibold))
+                            .foregroundColor(WidgetColors.accentCyan)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+                HStack(spacing: 4) {
+                    Image(systemName: entry.snapshot.moonSymbol)
+                        .font(.system(size: 11))
+                        .foregroundColor(Color(hex: "#FDE68A"))
+                    Text("\(entry.snapshot.moonPhaseName.uppercased()) · \(entry.snapshot.moonIlluminationPercent)%")
+                        .font(.lcars(size: 8.5, weight: .bold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 7)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .widgetLcarsDataBay(accent: Color(hex: "#FDE68A"), isLcars: true, cornerRadius: 3)
+            }
+            .frame(width: 132)
+
+            VStack(spacing: 4.5) {
+                lcarsCosmosRowBay(title: "BEST WINDOW", value: entry.snapshot.bestWindowLabel.uppercased(), color: WidgetColors.accentCyan)
+                lcarsCosmosRowBay(title: "VISIBLE PLANETS", value: entry.snapshot.topPlanetsSummary, color: WidgetColors.accentAmber)
+                lcarsCosmosRowBay(
+                    title: entry.snapshot.nextIssPassSummary != nil ? "NEXT ISS PASS" : "SPACE WEATHER",
+                    value: entry.snapshot.nextIssPassSummary ?? (entry.snapshot.kpIndex != nil ? String(format: "KP %.1f · DARK SKY", entry.snapshot.kpIndex!) : "BORTLE \(entry.snapshot.bortleClass) · DARK SKY"),
+                    color: entry.snapshot.nextIssPassSummary != nil ? Color(hex: "#FF758F") : WidgetColors.accentMint
+                )
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var lcarsLargeView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                HStack(spacing: 10) {
+                    ZStack {
+                        WidgetLcarsSegmentedRing(
+                            progress: CGFloat(min(100, max(0, entry.snapshot.stargazingScore))) / 100.0,
+                            segments: 24,
+                            activeColor: accentColor,
+                            secondaryColor: WidgetColors.accentCyan,
+                            lineWidth: 7.5
+                        )
+                        VStack(spacing: 0) {
+                            Text("\(entry.snapshot.stargazingScore)")
+                                .font(.lcarsNumeric(size: 22, weight: .bold))
+                                .foregroundColor(.white)
+                            Text("/100")
+                                .font(.lcars(size: 8, weight: .bold))
+                                .foregroundColor(p.textMuted)
+                        }
+                    }
+                    .frame(width: 68, height: 68)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("SKY SCORE")
+                            .font(.lcars(size: 8.5, weight: .bold))
+                            .foregroundColor(p.textMuted)
+                        Text(entry.snapshot.stargazingVerdict.uppercased())
+                            .font(.lcars(size: 13, weight: .bold))
+                            .foregroundColor(accentColor)
+                        Text("BORTLE CLASS \(entry.snapshot.bortleClass)")
+                            .font(.lcars(size: 9, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.85))
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .widgetLcarsDataBay(accent: accentColor, isLcars: true)
+
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 6) {
+                        Image(systemName: entry.snapshot.moonSymbol)
+                            .font(.system(size: 20))
+                            .foregroundColor(Color(hex: "#FDE68A"))
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(entry.snapshot.moonPhaseName.uppercased())
+                                .font(.lcars(size: 10.5, weight: .bold))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                            Text("\(entry.snapshot.moonIlluminationPercent)% ILLUMINATED")
+                                .font(.lcars(size: 8, weight: .bold))
+                                .foregroundColor(Color(hex: "#FDE68A"))
+                        }
+                    }
+                    WidgetLcarsSegmentedBar(progress: CGFloat(entry.snapshot.moonIlluminationPercent) / 100.0, segments: 12, activeColor: Color(hex: "#FDE68A"), height: 6)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity)
+                .widgetLcarsDataBay(accent: Color(hex: "#FDE68A"), isLcars: true)
+            }
+
+            HStack(spacing: 6) {
+                lcarsCosmosRowBay(title: "OPTIMAL WINDOW", value: entry.snapshot.bestWindowLabel.uppercased(), color: WidgetColors.accentCyan)
+                lcarsCosmosRowBay(
+                    title: entry.snapshot.nextIssPassSummary != nil ? "NEXT ISS PASS" : "SPACE WEATHER",
+                    value: entry.snapshot.nextIssPassSummary ?? (entry.snapshot.kpIndex != nil ? String(format: "KP %.1f GEOMAG", entry.snapshot.kpIndex!) : "QUIET MAGNETOSPHERE"),
+                    color: entry.snapshot.nextIssPassSummary != nil ? Color(hex: "#FF758F") : WidgetColors.accentMint
+                )
+            }
+
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text("VISIBLE PLANETARY BODIES")
+                        .font(.lcars(size: 9, weight: .bold))
+                        .foregroundColor(WidgetColors.accentAmber)
+                    Spacer()
+                    Text("\(entry.snapshot.visiblePlanetsCount) ABOVE HORIZON")
+                        .font(.lcars(size: 8.5, weight: .bold))
+                        .foregroundColor(p.textMuted)
+                }
+                Text(entry.snapshot.topPlanetsSummary)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundColor(.white)
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+                HStack {
+                    Text(entry.snapshot.provenanceBadge.uppercased())
+                        .font(.lcars(size: 8.5, weight: .semibold))
+                        .foregroundColor(p.secondary)
+                    Spacer()
+                    Text("OPEN OBSERVATORY →")
+                        .font(.lcars(size: 8.5, weight: .bold))
+                        .foregroundColor(WidgetColors.accentCyan)
+                }
+            }
+            .padding(.leading, 10)
+            .padding(.trailing, 8)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .widgetLcarsDataBay(accent: WidgetColors.accentAmber, isLcars: true)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func lcarsCosmosRowBay(title: String, value: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title)
+                .font(.lcars(size: 7.5, weight: .bold))
+                .foregroundColor(color)
+                .lineLimit(1)
+            Text(value)
+                .font(.lcars(size: 10.5, weight: .bold))
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .padding(.leading, 9)
+        .padding(.trailing, 6)
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .widgetLcarsDataBay(accent: color, isLcars: true, cornerRadius: 3)
     }
 
     // =========================================================================

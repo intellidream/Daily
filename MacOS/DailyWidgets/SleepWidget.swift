@@ -46,37 +46,334 @@ public struct SleepWidgetView: View {
     private let lightColor = Color(hex: "#00E5FF")
     private let awakeColor = Color(hex: "#EF4444")
 
+    private var skin: AppUISkin { activeWidgetUISkin() }
+    private var isLcars: Bool { skin.isLcars }
+
     public var body: some View {
         Group {
             switch family {
             case .systemSmall:
                 if entry.snapshot.hasData {
-                    smallView
+                    isLcars ? AnyView(lcarsSmallView) : AnyView(smallView)
                 } else {
-                    smallNoDataView
+                    isLcars ? AnyView(lcarsNoDataView(compact: true)) : AnyView(smallNoDataView)
                 }
             case .systemMedium:
                 if entry.snapshot.hasData {
-                    mediumView
+                    isLcars ? AnyView(lcarsMediumView) : AnyView(mediumView)
                 } else {
-                    mediumNoDataView
+                    isLcars ? AnyView(lcarsNoDataView(compact: false)) : AnyView(mediumNoDataView)
                 }
             case .systemLarge:
                 if entry.snapshot.hasData {
-                    largeView
+                    isLcars ? AnyView(lcarsLargeView) : AnyView(largeView)
                 } else {
-                    largeNoDataView
+                    isLcars ? AnyView(lcarsNoDataView(compact: false)) : AnyView(largeNoDataView)
                 }
             default:
                 if entry.snapshot.hasData {
-                    mediumView
+                    isLcars ? AnyView(lcarsMediumView) : AnyView(mediumView)
                 } else {
-                    mediumNoDataView
+                    isLcars ? AnyView(lcarsNoDataView(compact: false)) : AnyView(mediumNoDataView)
                 }
             }
         }
-        .widgetLcarsFrame(code: "SLEEP // NEURAL", family: family)
+        .widgetLcarsFrame(
+            title: "Sleep",
+            badge: entry.snapshot.hasData
+                ? (family == .systemLarge ? entry.snapshot.sleepQualityRating : entry.snapshot.totalAsleepFormatted)
+                : "No Data",
+            badgeColor: entry.snapshot.hasData ? WidgetColors.accentCyan : Color(hex: "#6B7280"),
+            family: family
+        )
         .widgetURL(URL(string: "daily://health/sleep"))
+    }
+
+    // MARK: - LCARS Sleep Views
+    private var lcarsSmallView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(spacing: 6) {
+            Spacer(minLength: 0)
+            ZStack {
+                WidgetLcarsSegmentedRing(
+                    progress: CGFloat(min(max(entry.snapshot.sleepScore, 0), 100)) / 100.0,
+                    segments: 20,
+                    activeColor: WidgetColors.accentCyan,
+                    secondaryColor: remColor,
+                    lineWidth: 7.5
+                )
+                VStack(spacing: 0) {
+                    Text("\(entry.snapshot.sleepScore)")
+                        .font(.lcarsNumeric(size: 23, weight: .bold))
+                        .foregroundColor(p.textBright)
+                    Text("/ 100")
+                        .font(.lcars(size: 8.5, weight: .semibold))
+                        .foregroundColor(p.secondary)
+                }
+            }
+            .frame(width: 78, height: 78)
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 3) {
+                Text("\(entry.snapshot.bedtimeFormatted)-\(entry.snapshot.wakeTimeFormatted)")
+                    .font(.lcars(size: 8.5, weight: .bold))
+                    .foregroundColor(.black)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 22)
+                    .background(WidgetLcarsCommandCapShape(position: .leading, outerRadius: 11, innerRadius: 2.5).fill(remColor))
+
+                Text("\(entry.snapshot.efficiencyPercent)% EFF")
+                    .font(.lcars(size: 8.5, weight: .bold))
+                    .foregroundColor(.black)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 22)
+                    .background(WidgetLcarsCommandCapShape(position: .trailing, outerRadius: 11, innerRadius: 2.5).fill(WidgetColors.accentCyan))
+            }
+        }
+    }
+
+    private var lcarsMediumView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        let total = max(1.0, entry.snapshot.remSeconds + entry.snapshot.deepSeconds + entry.snapshot.lightSeconds + entry.snapshot.awakeSeconds)
+        return HStack(spacing: 10) {
+            ZStack {
+                WidgetLcarsSegmentedRing(
+                    progress: CGFloat(min(max(entry.snapshot.sleepScore, 0), 100)) / 100.0,
+                    segments: 24,
+                    activeColor: WidgetColors.accentCyan,
+                    secondaryColor: remColor,
+                    lineWidth: 8.5
+                )
+                VStack(spacing: 0) {
+                    Text("\(entry.snapshot.sleepScore)")
+                        .font(.lcarsNumeric(size: 24, weight: .bold))
+                        .foregroundColor(p.textBright)
+                    Text("SCORE")
+                        .font(.lcars(size: 8, weight: .bold))
+                        .foregroundColor(p.secondary)
+                }
+            }
+            .frame(width: 86, height: 86)
+
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 4) {
+                    Text("\(entry.snapshot.bedtimeFormatted) → \(entry.snapshot.wakeTimeFormatted)")
+                        .font(.lcars(size: 11, weight: .bold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                    Spacer(minLength: 2)
+                    WidgetLcarsPill(text: "\(entry.snapshot.efficiencyPercent)% EFF", fill: remColor, fontSize: 8)
+                }
+
+                WidgetLcarsProportionalBar(
+                    segments: [
+                        (entry.snapshot.remSeconds / total, remColor),
+                        (entry.snapshot.deepSeconds / total, deepColor),
+                        (entry.snapshot.lightSeconds / total, lightColor),
+                        (entry.snapshot.awakeSeconds / total, awakeColor)
+                    ],
+                    totalBlocks: 18,
+                    height: 8
+                )
+
+                HStack(spacing: 3) {
+                    lcarsStageChip(label: "REM", value: entry.snapshot.remFormatted, color: remColor)
+                    lcarsStageChip(label: "DEEP", value: entry.snapshot.deepFormatted, color: deepColor)
+                    lcarsStageChip(label: "LIGHT", value: entry.snapshot.lightFormatted, color: lightColor)
+                    lcarsStageChip(label: "AWAKE", value: entry.snapshot.awakeFormatted, color: awakeColor)
+                }
+
+                Spacer(minLength: 0)
+
+                HStack(spacing: 8) {
+                    Text("\(entry.snapshot.timeInBedFormatted) BED")
+                        .font(.lcars(size: 8.5, weight: .semibold))
+                        .foregroundColor(p.textMuted)
+                    if let rhr = entry.snapshot.restingHeartRate {
+                        Text("RHR \(Int(rhr))")
+                            .font(.lcars(size: 8.5, weight: .bold))
+                            .foregroundColor(Color(hex: "#FF5C5C"))
+                    }
+                    if let hrv = entry.snapshot.hrvMs {
+                        Text("HRV \(Int(hrv))MS")
+                            .font(.lcars(size: 8.5, weight: .bold))
+                            .foregroundColor(WidgetColors.accentCyan)
+                    }
+                    Spacer()
+                    Text(entry.snapshot.sourceDevice.uppercased())
+                        .font(.lcars(size: 8, weight: .bold))
+                        .foregroundColor(p.secondary)
+                        .lineLimit(1)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var lcarsLargeView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        let total = max(1.0, entry.snapshot.remSeconds + entry.snapshot.deepSeconds + entry.snapshot.lightSeconds + entry.snapshot.awakeSeconds)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                ZStack {
+                    WidgetLcarsSegmentedRing(
+                        progress: CGFloat(min(max(entry.snapshot.sleepScore, 0), 100)) / 100.0,
+                        segments: 28,
+                        activeColor: WidgetColors.accentCyan,
+                        secondaryColor: remColor,
+                        lineWidth: 9.5
+                    )
+                    VStack(spacing: 0) {
+                        Text("\(entry.snapshot.sleepScore)")
+                            .font(.lcarsNumeric(size: 26, weight: .bold))
+                            .foregroundColor(p.textBright)
+                        Text("SCORE")
+                            .font(.lcars(size: 8.5, weight: .bold))
+                            .foregroundColor(p.secondary)
+                    }
+                }
+                .frame(width: 92, height: 92)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(entry.snapshot.totalAsleepFormatted.uppercased())
+                        .font(.lcarsNumeric(size: 25, weight: .bold))
+                        .foregroundColor(.white)
+                    Text("\(entry.snapshot.timeInBedFormatted.uppercased()) IN BED · \(entry.snapshot.efficiencyPercent)% EFF")
+                        .font(.lcars(size: 9.5, weight: .semibold))
+                        .foregroundColor(p.secondary)
+                    HStack(spacing: 8) {
+                        WidgetLcarsPill(text: "BED \(entry.snapshot.bedtimeFormatted)", fill: remColor, fontSize: 8.5)
+                        WidgetLcarsPill(text: "WAKE \(entry.snapshot.wakeTimeFormatted)", fill: WidgetColors.coffeeYellow, fontSize: 8.5)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .widgetLcarsDataBay(accent: remColor, isLcars: true)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("STAGE ARCHITECTURE")
+                        .font(.lcars(size: 8.5, weight: .bold))
+                        .foregroundColor(p.textMuted)
+                    Spacer()
+                    Text("\(entry.snapshot.restorativePercent)% RESTORATIVE (REM + DEEP)")
+                        .font(.lcars(size: 8.5, weight: .bold))
+                        .foregroundColor(remColor)
+                }
+                WidgetLcarsProportionalBar(
+                    segments: [
+                        (entry.snapshot.remSeconds / total, remColor),
+                        (entry.snapshot.deepSeconds / total, deepColor),
+                        (entry.snapshot.lightSeconds / total, lightColor),
+                        (entry.snapshot.awakeSeconds / total, awakeColor)
+                    ],
+                    totalBlocks: 24,
+                    height: 11
+                )
+            }
+
+            HStack(spacing: 4) {
+                lcarsStageDetailBay(label: "REM", duration: entry.snapshot.remFormatted, percent: entry.snapshot.remPercent, color: remColor)
+                lcarsStageDetailBay(label: "DEEP", duration: entry.snapshot.deepFormatted, percent: entry.snapshot.deepPercent, color: deepColor)
+                lcarsStageDetailBay(label: "LIGHT", duration: entry.snapshot.lightFormatted, percent: entry.snapshot.lightPercent, color: lightColor)
+                lcarsStageDetailBay(label: "AWAKE", duration: entry.snapshot.awakeFormatted, percent: entry.snapshot.awakePercent, color: awakeColor)
+            }
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 5) {
+                lcarsVitalBay(title: "RESTING HR", value: entry.snapshot.restingHeartRate != nil ? "\(Int(entry.snapshot.restingHeartRate!)) BPM" : "--", color: Color(hex: "#FF5C5C"))
+                lcarsVitalBay(title: "HRV SDNN", value: entry.snapshot.hrvMs != nil ? "\(Int(entry.snapshot.hrvMs!)) MS" : "--", color: WidgetColors.accentCyan)
+                lcarsVitalBay(title: "EFFICIENCY", value: "\(entry.snapshot.efficiencyPercent)%", color: remColor)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func lcarsNoDataView(compact: Bool) -> some View {
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(spacing: compact ? 6 : 10) {
+            Spacer(minLength: 0)
+            WidgetLcarsSegmentedRing(progress: 0, segments: 18, activeColor: remColor, lineWidth: compact ? 6 : 8)
+                .frame(width: compact ? 52 : 70, height: compact ? 52 : 70)
+                .overlay(
+                    Text("--")
+                        .font(.lcarsNumeric(size: compact ? 18 : 22, weight: .bold))
+                        .foregroundColor(p.textMuted)
+                )
+            Text("NO SLEEP TRACKED")
+                .font(.lcars(size: compact ? 11 : 14, weight: .bold))
+                .foregroundColor(.white)
+            if !compact {
+                Text("Wear watch overnight or log sleep in Health.")
+                    .font(.lcars(size: 9.5, weight: .medium))
+                    .foregroundColor(p.textMuted)
+                    .multilineTextAlignment(.center)
+            }
+            Spacer(minLength: 0)
+            WidgetLcarsActionLabel(title: "OPEN SLEEP", fill: WidgetColors.accentCyan, height: compact ? 22 : 28, position: .single, fontSize: compact ? 9.5 : 11)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func lcarsStageChip(label: String, value: String, color: Color) -> some View {
+        VStack(spacing: 1) {
+            Text(label)
+                .font(.lcars(size: 7.5, weight: .bold))
+                .foregroundColor(color)
+            Text(value.uppercased())
+                .font(.lcarsNumeric(size: 9.5, weight: .bold))
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 3)
+        .widgetLcarsDataBay(accent: color, isLcars: true, cornerRadius: 3)
+    }
+
+    private func lcarsStageDetailBay(label: String, duration: String, percent: Int, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label)
+                .font(.lcars(size: 8.5, weight: .bold))
+                .foregroundColor(color)
+            Text(duration.uppercased())
+                .font(.lcarsNumeric(size: 13.5, weight: .bold))
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Text("\(percent)%")
+                .font(.lcars(size: 8, weight: .semibold))
+                .foregroundColor(Color.white.opacity(0.6))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 8)
+        .padding(.trailing, 5)
+        .padding(.vertical, 6)
+        .widgetLcarsDataBay(accent: color, isLcars: true)
+    }
+
+    private func lcarsVitalBay(title: String, value: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title)
+                .font(.lcars(size: 8, weight: .bold))
+                .foregroundColor(color)
+            Text(value)
+                .font(.lcarsNumeric(size: 14, weight: .bold))
+                .foregroundColor(.white)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 9)
+        .padding(.trailing, 6)
+        .padding(.vertical, 6)
+        .widgetLcarsDataBay(accent: color, isLcars: true)
     }
 
     // MARK: - Small (1x1)

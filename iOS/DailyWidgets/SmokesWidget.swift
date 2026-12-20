@@ -63,25 +63,281 @@ public struct SmokesWidgetView: View {
         widgetFormatCompactTimeAgo(entry.snapshot.lastSmokeDate)
     }
 
+    private var skin: AppUISkin { activeWidgetUISkin() }
+    private var isLcars: Bool { skin.isLcars }
+
     public var body: some View {
         Group {
             switch family {
             case .systemSmall:
-                smallView
+                isLcars ? AnyView(lcarsSmallView) : AnyView(smallView)
             case .systemMedium:
-                mediumView
+                isLcars ? AnyView(lcarsMediumView) : AnyView(mediumView)
             case .systemLarge:
-                largeView
+                isLcars ? AnyView(lcarsLargeView) : AnyView(largeView)
             case .accessoryCircular:
                 accessoryCircularView
             case .accessoryInline:
                 accessoryInlineView
             default:
-                mediumView
+                isLcars ? AnyView(lcarsMediumView) : AnyView(mediumView)
             }
         }
-        .widgetLcarsFrame(code: "AIR QUALITY // LOG", family: family)
+        .widgetLcarsFrame(
+            title: "Smokes",
+            badge: family == .systemLarge ? "Base \(entry.snapshot.baseline)" : formattedTime,
+            badgeColor: ringColor,
+            family: family
+        )
         .widgetURL(URL(string: "daily://habits/smokes"))
+    }
+
+    // MARK: - LCARS Small (1x1)
+    private var lcarsSmallView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        let progress = entry.snapshot.baseline > 0 ? min(Double(entry.snapshot.todayTotal) / Double(entry.snapshot.baseline), 1.0) : 0.0
+        return VStack(spacing: 6) {
+            Spacer(minLength: 0)
+
+            ZStack {
+                WidgetLcarsSegmentedRing(
+                    progress: CGFloat(progress),
+                    segments: 20,
+                    activeColor: ringColor,
+                    lineWidth: 7.5
+                )
+
+                VStack(spacing: 0) {
+                    Text("\(entry.snapshot.todayTotal)")
+                        .font(.lcarsNumeric(size: 22, weight: .bold))
+                        .foregroundColor(p.textBright)
+                    Text("/ \(entry.snapshot.baseline) BASE")
+                        .font(.lcars(size: 8.5, weight: .semibold))
+                        .foregroundColor(p.secondary)
+                }
+            }
+            .frame(width: 78, height: 78)
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 3) {
+                Button(intent: LogCigaretteIntent()) {
+                    WidgetLcarsActionLabel(title: "CIG", fill: Color(hex: "#FF5C5C"), height: 24, position: .leading, fontSize: 11)
+                }
+                .buttonStyle(.plain)
+
+                Button(intent: LogHeatedIntent()) {
+                    WidgetLcarsActionLabel(title: "HEAT", fill: Color(hex: "#5CA4FF"), height: 24, position: .trailing, fontSize: 11)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    // MARK: - LCARS Medium (2x1)
+    private var lcarsMediumView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        let progress = entry.snapshot.baseline > 0 ? min(Double(entry.snapshot.todayTotal) / Double(entry.snapshot.baseline), 1.0) : 0.0
+
+        return HStack(spacing: 10) {
+            ZStack {
+                WidgetLcarsSegmentedRing(
+                    progress: CGFloat(progress),
+                    segments: 24,
+                    activeColor: ringColor,
+                    lineWidth: 8.5
+                )
+                VStack(spacing: 1) {
+                    ZStack {
+                        WidgetVectorLungsShape().fill(lungColor.opacity(0.9))
+                        WidgetVectorLungsBronchiShape().stroke(Color.white.opacity(0.8), lineWidth: 1.0)
+                    }
+                    .frame(width: 28, height: 28)
+
+                    Text("\(entry.snapshot.todayTotal)")
+                        .font(.lcarsNumeric(size: 18, weight: .bold))
+                        .foregroundColor(p.textBright)
+                }
+            }
+            .frame(width: 88, height: 88)
+
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 5) {
+                    Text("\(entry.snapshot.todayTotal) / \(entry.snapshot.baseline) BASE")
+                        .font(.lcars(size: 11, weight: .bold))
+                        .foregroundColor(p.secondary)
+                    Spacer(minLength: 2)
+                    if entry.snapshot.spentTodayLei > 0 {
+                        Text(String(format: "%.0f LEI", entry.snapshot.spentTodayLei))
+                            .font(.lcars(size: 10, weight: .bold))
+                            .foregroundColor(WidgetColors.accentAmber)
+                    }
+                }
+
+                WidgetLcarsSegmentedBar(progress: CGFloat(progress), segments: 14, activeColor: ringColor, height: 6)
+
+                HStack(spacing: 3) {
+                    lcarsSmokeMiniBay(label: "CIG", count: entry.snapshot.cigsCount, color: Color(hex: "#FF5C5C"))
+                    lcarsSmokeMiniBay(label: "HEAT", count: entry.snapshot.heatedCount, color: Color(hex: "#5CA4FF"))
+                    lcarsSmokeMiniBay(label: "ROL", count: entry.snapshot.rolledCount, color: Color(hex: "#FF9933"))
+                    lcarsSmokeMiniBay(label: "CGR", count: entry.snapshot.cigarilloCount, color: Color(hex: "#C084FC"))
+                }
+
+                Spacer(minLength: 0)
+
+                VStack(spacing: 3) {
+                    HStack(spacing: 3) {
+                        Button(intent: LogSmokeIntent(smokeType: "Cgr")) {
+                            WidgetLcarsActionLabel(title: "+CGR", fill: Color(hex: "#C084FC"), height: 22, position: .leading, fontSize: 10)
+                        }
+                        .buttonStyle(.plain)
+                        Button(intent: LogSmokeIntent(smokeType: "Rol")) {
+                            WidgetLcarsActionLabel(title: "+ROL", fill: Color(hex: "#FF9933"), height: 22, position: .trailing, fontSize: 10)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    HStack(spacing: 3) {
+                        Button(intent: LogSmokeIntent(smokeType: "Cigarette")) {
+                            WidgetLcarsActionLabel(title: "+CIG", fill: Color(hex: "#FF5C5C"), height: 22, position: .leading, fontSize: 10)
+                        }
+                        .buttonStyle(.plain)
+                        Button(intent: LogSmokeIntent(smokeType: "Heated")) {
+                            WidgetLcarsActionLabel(title: "+HEAT", fill: Color(hex: "#5CA4FF"), height: 22, position: .trailing, fontSize: 10)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: - LCARS Large (2x2)
+    private var lcarsLargeView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        let progress = entry.snapshot.baseline > 0 ? min(Double(entry.snapshot.todayTotal) / Double(entry.snapshot.baseline), 1.0) : 0.0
+        let delta = entry.snapshot.baseline - entry.snapshot.todayTotal
+
+        return VStack(alignment: .leading, spacing: 8) {
+            Spacer(minLength: 0)
+
+            HStack(spacing: 12) {
+                ZStack {
+                    WidgetLcarsSegmentedRing(
+                        progress: CGFloat(progress),
+                        segments: 28,
+                        activeColor: ringColor,
+                        lineWidth: 10
+                    )
+                    VStack(spacing: 2) {
+                        ZStack {
+                            WidgetVectorLungsShape().fill(lungColor.opacity(0.9))
+                            WidgetVectorLungsBronchiShape().stroke(Color.white.opacity(0.8), lineWidth: 1.2)
+                        }
+                        .frame(width: 38, height: 38)
+                        Text("\(entry.snapshot.todayTotal)")
+                            .font(.lcarsNumeric(size: 22, weight: .bold))
+                            .foregroundColor(p.textBright)
+                    }
+                }
+                .frame(width: 104, height: 104)
+
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("TODAY / BASE")
+                                .font(.lcars(size: 8.5, weight: .bold))
+                                .foregroundColor(p.textMuted)
+                            Text("\(entry.snapshot.todayTotal) / \(entry.snapshot.baseline)")
+                                .font(.lcarsNumeric(size: 16, weight: .bold))
+                                .foregroundColor(p.textBright)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text("SPENT TODAY")
+                                .font(.lcars(size: 8.5, weight: .bold))
+                                .foregroundColor(p.textMuted)
+                            Text(String(format: "%.1f LEI", entry.snapshot.spentTodayLei))
+                                .font(.lcarsNumeric(size: 16, weight: .bold))
+                                .foregroundColor(WidgetColors.accentAmber)
+                        }
+                    }
+
+                    WidgetLcarsSegmentedBar(progress: CGFloat(progress), segments: 18, activeColor: ringColor, height: 9)
+
+                    Text(delta >= 0 ? "\(delta) UNDER BASELINE · LAST \(formattedTime.uppercased())" : "\(abs(delta)) OVER BASELINE · LAST \(formattedTime.uppercased())")
+                        .font(.lcars(size: 9, weight: .semibold))
+                        .foregroundColor(delta >= 0 ? p.secondary : Color(hex: "#FF5C5C"))
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 9)
+                .widgetLcarsDataBay(accent: ringColor, isLcars: true)
+            }
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 4) {
+                lcarsSmokeTypeBay(title: "CIG", count: entry.snapshot.cigsCount, total: entry.snapshot.todayTotal, color: Color(hex: "#FF5C5C"))
+                lcarsSmokeTypeBay(title: "HEAT", count: entry.snapshot.heatedCount, total: entry.snapshot.todayTotal, color: Color(hex: "#5CA4FF"))
+                lcarsSmokeTypeBay(title: "ROL", count: entry.snapshot.rolledCount, total: entry.snapshot.todayTotal, color: Color(hex: "#FF9933"))
+                lcarsSmokeTypeBay(title: "CGR", count: entry.snapshot.cigarilloCount, total: entry.snapshot.todayTotal, color: Color(hex: "#C084FC"))
+            }
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 3) {
+                Button(intent: LogSmokeIntent(smokeType: "Cgr")) {
+                    WidgetLcarsActionLabel(title: "+1 CGR", subtitle: "CIGARILLO", fill: Color(hex: "#C084FC"), height: 36, position: .leading, fontSize: 12)
+                }
+                .buttonStyle(.plain)
+                Button(intent: LogSmokeIntent(smokeType: "Rol")) {
+                    WidgetLcarsActionLabel(title: "+1 ROL", subtitle: "ROLLED", fill: Color(hex: "#FF9933"), height: 36, position: .middle, fontSize: 12)
+                }
+                .buttonStyle(.plain)
+                Button(intent: LogSmokeIntent(smokeType: "Cigarette")) {
+                    WidgetLcarsActionLabel(title: "+1 CIG", subtitle: "CIGARETTE", fill: Color(hex: "#FF5C5C"), height: 36, position: .middle, fontSize: 12)
+                }
+                .buttonStyle(.plain)
+                Button(intent: LogSmokeIntent(smokeType: "Heated")) {
+                    WidgetLcarsActionLabel(title: "+1 HEAT", subtitle: "HEATED", fill: Color(hex: "#5CA4FF"), height: 36, position: .trailing, fontSize: 12)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func lcarsSmokeMiniBay(label: String, count: Int, color: Color) -> some View {
+        HStack(spacing: 2) {
+            Text("\(label) \(count)")
+                .font(.lcars(size: 8.5, weight: .bold))
+                .foregroundColor(count > 0 ? .black : color.opacity(0.8))
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 2)
+        .background(RoundedRectangle(cornerRadius: 2.5).fill(count > 0 ? color : Color(hex: "#141822")))
+    }
+
+    private func lcarsSmokeTypeBay(title: String, count: Int, total: Int, color: Color) -> some View {
+        let share = total > 0 ? Int((Double(count) / Double(total)) * 100) : 0
+        return VStack(alignment: .leading, spacing: 1) {
+            Text(title)
+                .font(.lcars(size: 8.5, weight: .bold))
+                .foregroundColor(color)
+            Text("\(count)")
+                .font(.lcarsNumeric(size: 18, weight: .bold))
+                .foregroundColor(count > 0 ? .white : Color.white.opacity(0.4))
+            Text("\(share)%")
+                .font(.lcars(size: 8, weight: .semibold))
+                .foregroundColor(Color.white.opacity(0.55))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 8)
+        .padding(.trailing, 5)
+        .padding(.vertical, 6)
+        .widgetLcarsDataBay(accent: color, isLcars: true)
     }
 
     // MARK: - Small (1x1)

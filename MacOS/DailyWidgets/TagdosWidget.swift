@@ -89,21 +89,272 @@ public struct TagdosWidgetView: View {
         self.entry = entry
     }
 
+    private var skin: AppUISkin { activeWidgetUISkin() }
+    private var isLcars: Bool { skin.isLcars }
+
     public var body: some View {
         Group {
             switch family {
             case .systemSmall:
-                smallView
+                isLcars ? AnyView(lcarsSmallView) : AnyView(smallView)
             case .systemMedium:
-                mediumView
+                isLcars ? AnyView(lcarsMediumView) : AnyView(mediumView)
             case .systemLarge:
-                largeView
+                isLcars ? AnyView(lcarsLargeView) : AnyView(largeView)
             default:
-                smallView
+                isLcars ? AnyView(lcarsSmallView) : AnyView(smallView)
             }
         }
-        .widgetLcarsFrame(code: "TAGDOS // OPS", family: family)
+        .widgetLcarsFrame(
+            title: "Tagdos",
+            badge: family == .systemLarge
+                ? (entry.snapshot.nextReminderFormatted ?? "\(entry.snapshot.totalActivePills) Active")
+                : (entry.snapshot.streams.first?.reminderTimeFormatted ?? "\(entry.snapshot.totalActivePills)"),
+            badgeColor: entry.snapshot.streams.first?.reminderTimeFormatted != nil ? WidgetColors.accentCyan : WidgetColors.accentPurple,
+            family: family
+        )
         .widgetURL(defaultWidgetURL)
+    }
+
+    // MARK: - LCARS Tagdos Views (Loreen Veil strictly preserved)
+    private var lcarsSmallView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        let stream1 = entry.snapshot.streams.first
+        let driving = stream1?.drivingPillText ?? "--"
+        let drivingType = stream1?.drivingPillType
+        let drivingCol = pillColor(for: drivingType)
+        let pills = stream1?.pills.filter { !$0.isCompleted } ?? []
+        let nextTags = pills.dropFirst().prefix(2).map { $0.text }.joined(separator: " → ")
+
+        return VStack(alignment: .leading, spacing: 5) {
+            Spacer(minLength: 0)
+
+            Text("FOCUS TAG")
+                .font(.lcars(size: 8.5, weight: .bold))
+                .foregroundColor(p.secondary)
+
+            HStack(spacing: 4) {
+                HStack(spacing: 3) {
+                    Text(driving)
+                        .font(entry.isLoreenVeiled ? .loreen(size: 18) : .lcars(size: 18, weight: .bold))
+                        .foregroundColor(.black)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Image(systemName: "star.fill")
+                        .font(.system(size: 7.5))
+                        .foregroundColor(.black.opacity(0.75))
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(WidgetLcarsCommandCapShape(position: .leading, outerRadius: 12, innerRadius: 3).fill(drivingCol))
+
+                Spacer(minLength: 0)
+
+                if let s1 = stream1, let dpid = resolvedDrivingPillId(for: s1) {
+                    lcarsQuickActionPair(streamId: s1.id, pillId: dpid, size: 24, iconSize: 10)
+                }
+            }
+
+            if !nextTags.isEmpty {
+                HStack(spacing: 3) {
+                    Text("NEXT:")
+                        .font(.lcars(size: 8.5, weight: .bold))
+                        .foregroundColor(p.textMuted)
+                    Text(nextTags)
+                        .font(entry.isLoreenVeiled ? .loreen(size: 9.5) : .lcars(size: 9.5, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.85))
+                }
+                .lineLimit(1)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3.5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .widgetLcarsDataBay(accent: p.tertiary, isLcars: true, cornerRadius: 3)
+            }
+
+            Spacer(minLength: 0)
+
+            HStack {
+                Text("\(entry.snapshot.totalActivePills) ACTIVE TAGS")
+                    .font(.lcars(size: 9, weight: .bold))
+                    .foregroundColor(p.secondary)
+                Spacer()
+                Text("OPEN →")
+                    .font(.lcars(size: 8.5, weight: .bold))
+                    .foregroundColor(WidgetColors.accentCyan)
+            }
+        }
+    }
+
+    private var lcarsMediumView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        let stream1 = entry.snapshot.streams.first
+
+        return HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 5) {
+                if let s1 = stream1, let driving = s1.drivingPillText {
+                    let drivingCol = pillColor(for: s1.drivingPillType)
+                    Link(destination: pillEditURL(streamId: s1.id, pillId: resolvedDrivingPillId(for: s1) ?? "")) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(driving)
+                                .font(entry.isLoreenVeiled ? .loreen(size: 16) : .lcars(size: 17, weight: .bold))
+                                .foregroundColor(.black)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                            Text(s1.title)
+                                .font(entry.isLoreenVeiled ? .loreen(size: 8.5) : .lcars(size: 8.5, weight: .semibold))
+                                .foregroundColor(.black.opacity(0.78))
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(drivingCol))
+                    }
+
+                    if let dpid = resolvedDrivingPillId(for: s1) {
+                        lcarsQuickActionPair(streamId: s1.id, pillId: dpid, size: 22, iconSize: 9.5)
+                    }
+                }
+
+                Spacer(minLength: 0)
+
+                Text("\(entry.snapshot.streams.count) STREAMS · \(entry.snapshot.totalActivePills) TAGS")
+                    .font(.lcars(size: 8.5, weight: .bold))
+                    .foregroundColor(p.secondary)
+                    .lineLimit(1)
+            }
+            .frame(width: 96, alignment: .leading)
+
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(entry.snapshot.streams.prefix(3), id: \.id) { stream in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 4) {
+                            Link(destination: pillEditURL(streamId: stream.id, pillId: "")) {
+                                Text(stream.title)
+                                    .font(entry.isLoreenVeiled ? .loreen(size: 9) : .lcars(size: 9.5, weight: .bold))
+                                    .foregroundColor(p.primary)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 2)
+                            if let rem = stream.reminderTimeFormatted {
+                                Text(rem)
+                                    .font(.lcars(size: 8, weight: .bold))
+                                    .foregroundColor(WidgetColors.accentCyan)
+                            }
+                        }
+                        lcarsPillsRow(stream: stream, maxPills: 5, buttonSize: 17, iconSize: 8)
+                    }
+                    .padding(.leading, 8)
+                    .padding(.trailing, 5)
+                    .padding(.vertical, 3.5)
+                    .widgetLcarsDataBay(accent: p.tertiary, isLcars: true, cornerRadius: 3)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var lcarsLargeView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(alignment: .leading, spacing: 5) {
+            ForEach(entry.snapshot.streams.prefix(5), id: \.id) { stream in
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 4) {
+                        Link(destination: pillEditURL(streamId: stream.id, pillId: "")) {
+                            Text(stream.title)
+                                .font(entry.isLoreenVeiled ? .loreen(size: 10) : .lcars(size: 10.5, weight: .bold))
+                                .foregroundColor(p.primary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 4)
+                        if let rem = stream.reminderTimeFormatted {
+                            WidgetLcarsPill(text: rem, fill: WidgetColors.accentCyan, fontSize: 7.5)
+                        }
+                    }
+                    lcarsPillsRow(stream: stream, maxPills: 6, buttonSize: 18, iconSize: 8.5)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 9)
+                .padding(.trailing, 6)
+                .padding(.vertical, 5)
+                .widgetLcarsDataBay(accent: p.tertiary, isLcars: true, cornerRadius: 4)
+            }
+
+            Spacer(minLength: 0)
+
+            HStack {
+                Text("\(entry.snapshot.streams.count) ACTIVE STREAMS · \(entry.snapshot.totalActivePills) TOTAL TAGS")
+                    .font(.lcars(size: 8.5, weight: .bold))
+                    .foregroundColor(p.textMuted)
+                Spacer()
+                Text("OPEN TAGDOS →")
+                    .font(.lcars(size: 8.5, weight: .bold))
+                    .foregroundColor(WidgetColors.accentCyan)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    @ViewBuilder
+    private func lcarsQuickActionPair(streamId: String, pillId: String, size: CGFloat, iconSize: CGFloat) -> some View {
+        HStack(spacing: 2.5) {
+            Button(intent: CompleteTagdosPillIntent(streamId: streamId, pillId: pillId)) {
+                Image(systemName: "checkmark")
+                    .font(.system(size: iconSize, weight: .black))
+                    .foregroundColor(.black)
+                    .frame(width: size, height: size)
+                    .background(WidgetLcarsCommandCapShape(position: .leading, outerRadius: size / 2, innerRadius: 2.5).fill(Color(hex: "#34D399")))
+            }
+            .buttonStyle(.plain)
+
+            Button(intent: RecycleTagdosPillIntent(streamId: streamId, pillId: pillId)) {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.system(size: iconSize, weight: .black))
+                    .foregroundColor(.black)
+                    .frame(width: size, height: size)
+                    .background(WidgetLcarsCommandCapShape(position: .trailing, outerRadius: size / 2, innerRadius: 2.5).fill(Color(hex: "#55CCFF")))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    @ViewBuilder
+    private func lcarsPillsRow(stream: TagdosWidgetSnapshotStream, maxPills: Int, buttonSize: CGFloat, iconSize: CGFloat) -> some View {
+        let dpid = resolvedDrivingPillId(for: stream)
+        ZStack(alignment: .trailing) {
+            HStack(spacing: 3) {
+                ForEach(Array(stream.pills.prefix(maxPills).enumerated()), id: \.offset) { _, pill in
+                    let col = pillColor(for: pill.typeRaw)
+                    let badge = Text(pill.text)
+                        .font(entry.isLoreenVeiled ? .loreen(size: 8.5) : .lcars(size: 9, weight: .bold))
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(RoundedRectangle(cornerRadius: 2.5).fill(col))
+                    if !pill.id.isEmpty && !stream.id.isEmpty {
+                        Link(destination: pillEditURL(streamId: stream.id, pillId: pill.id)) {
+                            badge
+                        }
+                    } else {
+                        badge
+                    }
+                }
+                if stream.activePillsCount > maxPills {
+                    Text("+\(stream.activePillsCount - maxPills)")
+                        .font(.lcars(size: 8.5, weight: .bold))
+                        .foregroundColor(Color.white.opacity(0.6))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.trailing, dpid != nil ? (buttonSize * 2 + 6) : 0)
+            .clipped()
+
+            if let dpid {
+                lcarsQuickActionPair(streamId: stream.id, pillId: dpid, size: buttonSize, iconSize: iconSize)
+            }
+        }
     }
 
     private var defaultWidgetURL: URL? {

@@ -49,18 +49,21 @@ public struct StressWidgetView: View {
         entry.snapshot.level.gradientHex.map { Color(hex: $0) }
     }
 
+    private var skin: AppUISkin { activeWidgetUISkin() }
+    private var isLcars: Bool { skin.isLcars }
+
     public var body: some View {
         Group {
             if !entry.snapshot.hasData {
-                emptyView
+                isLcars ? AnyView(lcarsEmptyView) : AnyView(emptyView)
             } else {
                 switch family {
                 case .systemSmall:
-                    smallView
+                    isLcars ? AnyView(lcarsSmallView) : AnyView(smallView)
                 case .systemMedium:
-                    mediumView
+                    isLcars ? AnyView(lcarsMediumView) : AnyView(mediumView)
                 case .systemLarge:
-                    largeView
+                    isLcars ? AnyView(lcarsLargeView) : AnyView(largeView)
                 case .accessoryCircular:
                     accessoryCircularView
                 case .accessoryRectangular:
@@ -68,13 +71,291 @@ public struct StressWidgetView: View {
                 case .accessoryInline:
                     accessoryInlineView
                 default:
-                    mediumView
+                    isLcars ? AnyView(lcarsMediumView) : AnyView(mediumView)
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .widgetLcarsFrame(code: "STRESS // HRV", family: family)
+        .widgetLcarsFrame(
+            title: "Stress",
+            badge: entry.snapshot.hasData ? entry.snapshot.level.displayName : "No Data",
+            badgeColor: entry.snapshot.hasData ? levelColor : Color(hex: "#6B7280"),
+            family: family
+        )
         .widgetURL(URL(string: "daily://health/stress"))
+    }
+
+    private var lcarsEmptyView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(spacing: 6) {
+            Spacer(minLength: 0)
+            WidgetMonkeyMascotView(mood: .curious, size: 28)
+            Text("--")
+                .font(.lcarsNumeric(size: 28, weight: .bold))
+                .foregroundColor(p.textMuted)
+            Text("NO TELEMETRY")
+                .font(.lcars(size: 11, weight: .bold))
+                .foregroundColor(p.secondary)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var lcarsSmallView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(spacing: 5) {
+            Spacer(minLength: 0)
+            HStack(spacing: 8) {
+                ZStack {
+                    WidgetLcarsSegmentedRing(
+                        progress: CGFloat(min(100, max(0, entry.snapshot.stressScore))) / 100.0,
+                        segments: 18,
+                        activeColor: levelColor,
+                        lineWidth: 6.5
+                    )
+                    VStack(spacing: 0) {
+                        Text("\(entry.snapshot.stressScore)")
+                            .font(.lcarsNumeric(size: 21, weight: .bold))
+                            .foregroundColor(.white)
+                        Text("/100")
+                            .font(.lcars(size: 7.5, weight: .bold))
+                            .foregroundColor(p.textMuted)
+                    }
+                }
+                .frame(width: 62, height: 62)
+
+                VStack(spacing: 2) {
+                    WidgetMonkeyMascotView(mood: entry.snapshot.monkeyMood, size: 24)
+                    Text(entry.snapshot.monkeyMood.displayName.uppercased())
+                        .font(.lcars(size: 7.5, weight: .bold))
+                        .foregroundColor(levelColor)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+            }
+
+            VStack(spacing: 2) {
+                HStack {
+                    Text("\(entry.snapshot.parasympatheticPercent)% REST")
+                        .font(.lcars(size: 8, weight: .bold))
+                        .foregroundColor(WidgetColors.accentCyan)
+                    Spacer()
+                    Text("\(entry.snapshot.sympatheticPercent)% ACTIVE")
+                        .font(.lcars(size: 8, weight: .bold))
+                        .foregroundColor(WidgetColors.accentOrange)
+                }
+                WidgetLcarsProportionalBar(
+                    segments: [
+                        (Double(entry.snapshot.parasympatheticPercent) / 100.0, WidgetColors.accentCyan),
+                        (Double(entry.snapshot.sympatheticPercent) / 100.0, WidgetColors.accentOrange)
+                    ],
+                    totalBlocks: 14,
+                    height: 6
+                )
+            }
+
+            HStack {
+                if let hrv = entry.snapshot.hrvMs {
+                    Text("HRV \(Int(round(hrv))) MS")
+                        .font(.lcars(size: 8.5, weight: .bold))
+                        .foregroundColor(WidgetColors.accentCyan)
+                } else {
+                    Text(entry.snapshot.monkeyMood.displayName.uppercased())
+                        .font(.lcars(size: 8.5, weight: .bold))
+                        .foregroundColor(.white)
+                }
+                Spacer()
+                if let rhr = entry.snapshot.restingHeartRate {
+                    Text("RHR \(Int(round(rhr)))")
+                        .font(.lcars(size: 8.5, weight: .bold))
+                        .foregroundColor(Color(hex: "#FF5C5C"))
+                }
+            }
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3.5)
+            .widgetLcarsDataBay(accent: levelColor, isLcars: true, cornerRadius: 3)
+        }
+    }
+
+    private var lcarsMediumView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        return HStack(spacing: 10) {
+            VStack(spacing: 5) {
+                Spacer(minLength: 0)
+                ZStack {
+                    WidgetLcarsSegmentedRing(
+                        progress: CGFloat(min(100, max(0, entry.snapshot.stressScore))) / 100.0,
+                        segments: 20,
+                        activeColor: levelColor,
+                        lineWidth: 7
+                    )
+                    VStack(spacing: 0) {
+                        WidgetMonkeyMascotView(mood: entry.snapshot.monkeyMood, size: 22)
+                        Text("\(entry.snapshot.stressScore)")
+                            .font(.lcarsNumeric(size: 19, weight: .bold))
+                            .foregroundColor(.white)
+                    }
+                }
+                .frame(width: 72, height: 72)
+
+                WidgetLcarsProportionalBar(
+                    segments: [
+                        (Double(entry.snapshot.parasympatheticPercent) / 100.0, WidgetColors.accentCyan),
+                        (Double(entry.snapshot.sympatheticPercent) / 100.0, WidgetColors.accentOrange)
+                    ],
+                    totalBlocks: 12,
+                    height: 6
+                )
+                HStack {
+                    Text("R \(entry.snapshot.parasympatheticPercent)%")
+                        .font(.lcars(size: 7.5, weight: .bold))
+                        .foregroundColor(WidgetColors.accentCyan)
+                    Spacer()
+                    Text("A \(entry.snapshot.sympatheticPercent)%")
+                        .font(.lcars(size: 7.5, weight: .bold))
+                        .foregroundColor(WidgetColors.accentOrange)
+                }
+            }
+            .frame(width: 96)
+
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 4) {
+                    if let hrv = entry.snapshot.hrvMs {
+                        WidgetLcarsPill(text: "HRV \(Int(round(hrv))) MS", fill: WidgetColors.accentCyan, fontSize: 8)
+                    }
+                    if let rhr = entry.snapshot.restingHeartRate {
+                        WidgetLcarsPill(text: "RHR \(Int(round(rhr))) BPM", fill: Color(hex: "#FF5C75"), fontSize: 8)
+                    }
+                    Spacer()
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.snapshot.monkeyMood.displayName.uppercased())
+                        .font(.lcars(size: 9.5, weight: .bold))
+                        .foregroundColor(levelColor)
+                    Text(entry.snapshot.adviceSnippet)
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundColor(.white.opacity(0.9))
+                        .lineLimit(3)
+                }
+                .padding(.leading, 9)
+                .padding(.trailing, 7)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .widgetLcarsDataBay(accent: levelColor, isLcars: true)
+
+                WidgetLcarsActionLabel(
+                    title: entry.snapshot.monkeyMood.quickActionTitle,
+                    fill: p.secondary,
+                    height: 22,
+                    position: .single,
+                    fontSize: 9.5
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var lcarsLargeView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                ZStack {
+                    WidgetLcarsSegmentedRing(
+                        progress: CGFloat(min(100, max(0, entry.snapshot.stressScore))) / 100.0,
+                        segments: 24,
+                        activeColor: levelColor,
+                        lineWidth: 8.5
+                    )
+                    VStack(spacing: 0) {
+                        WidgetMonkeyMascotView(mood: entry.snapshot.monkeyMood, size: 22)
+                        Text("\(entry.snapshot.stressScore)")
+                            .font(.lcarsNumeric(size: 22, weight: .bold))
+                            .foregroundColor(.white)
+                    }
+                }
+                .frame(width: 86, height: 86)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("AUTONOMIC BALANCE")
+                        .font(.lcars(size: 9, weight: .bold))
+                        .foregroundColor(p.secondary)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text("PARASYMPATHETIC (REST)")
+                                .font(.lcars(size: 8, weight: .semibold))
+                                .foregroundColor(.white)
+                            Spacer()
+                            Text("\(entry.snapshot.parasympatheticPercent)%")
+                                .font(.lcarsNumeric(size: 10, weight: .bold))
+                                .foregroundColor(WidgetColors.accentCyan)
+                        }
+                        WidgetLcarsSegmentedBar(progress: CGFloat(entry.snapshot.parasympatheticPercent) / 100.0, segments: 16, activeColor: WidgetColors.accentCyan, height: 6)
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text("SYMPATHETIC (ACTIVE)")
+                                .font(.lcars(size: 8, weight: .semibold))
+                                .foregroundColor(.white)
+                            Spacer()
+                            Text("\(entry.snapshot.sympatheticPercent)%")
+                                .font(.lcarsNumeric(size: 10, weight: .bold))
+                                .foregroundColor(WidgetColors.accentOrange)
+                        }
+                        WidgetLcarsSegmentedBar(progress: CGFloat(entry.snapshot.sympatheticPercent) / 100.0, segments: 16, activeColor: WidgetColors.accentOrange, height: 6)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .widgetLcarsDataBay(accent: levelColor, isLcars: true)
+            }
+
+            HStack(spacing: 5) {
+                lcarsStressVitalBay(title: "HRV (SDNN)", value: entry.snapshot.hrvMs != nil ? "\(Int(round(entry.snapshot.hrvMs!))) MS" : "--", color: WidgetColors.accentCyan)
+                lcarsStressVitalBay(title: "RESTING HR", value: entry.snapshot.restingHeartRate != nil ? "\(Int(round(entry.snapshot.restingHeartRate!))) BPM" : "--", color: Color(hex: "#FF5C5C"))
+                lcarsStressVitalBay(title: "REST RATIO", value: "\(entry.snapshot.parasympatheticPercent)%", color: WidgetColors.accentMint)
+            }
+
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text("MONKEY WISDOM · \(entry.snapshot.monkeyMood.displayName.uppercased())")
+                        .font(.lcars(size: 9, weight: .bold))
+                        .foregroundColor(levelColor)
+                    Spacer()
+                    WidgetLcarsPill(text: entry.snapshot.monkeyMood.quickActionTitle, fill: WidgetColors.accentCyan, fontSize: 8)
+                }
+                Text(entry.snapshot.adviceSnippet)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(.white.opacity(0.92))
+                    .lineLimit(4)
+            }
+            .padding(.leading, 10)
+            .padding(.trailing, 8)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .widgetLcarsDataBay(accent: levelColor, isLcars: true)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func lcarsStressVitalBay(title: String, value: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title)
+                .font(.lcars(size: 8, weight: .bold))
+                .foregroundColor(color)
+            Text(value)
+                .font(.lcarsNumeric(size: 14, weight: .bold))
+                .foregroundColor(.white)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 9)
+        .padding(.trailing, 5)
+        .padding(.vertical, 6)
+        .widgetLcarsDataBay(accent: color, isLcars: true)
     }
 
     private var emptyView: some View {

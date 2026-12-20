@@ -415,18 +415,67 @@ public struct WidgetMonkeyMascotView: View {
     }
 }
 
-// MARK: - LCARS Widget Chrome Engine (Zero Supabase Egress, Orbit untouched)
+// MARK: - LCARS Widget Chrome & Component Kit (Zero Supabase Egress, Orbit untouched)
 
 public func activeWidgetUISkin() -> AppUISkin {
     GroupDefaults.shared.loadSettings().uiSkin
 }
 
+public enum LcarsButtonPosition: Sendable {
+    case leading
+    case middle
+    case trailing
+    case single
+}
+
+public struct WidgetLcarsCommandCapShape: Shape {
+    public let position: LcarsButtonPosition
+    public var outerRadius: CGFloat
+    public var innerRadius: CGFloat
+
+    public init(position: LcarsButtonPosition = .single, outerRadius: CGFloat = 12, innerRadius: CGFloat = 2.5) {
+        self.position = position
+        self.outerRadius = outerRadius
+        self.innerRadius = innerRadius
+    }
+
+    public func path(in rect: CGRect) -> Path {
+        let rOut = min(outerRadius, rect.height / 2)
+        let rIn = min(innerRadius, rect.height / 2)
+        let tl: CGFloat
+        let bl: CGFloat
+        let tr: CGFloat
+        let br: CGFloat
+        switch position {
+        case .leading:
+            (tl, bl, tr, br) = (rOut, rOut, rIn, rIn)
+        case .middle:
+            (tl, bl, tr, br) = (rIn, rIn, rIn, rIn)
+        case .trailing:
+            (tl, bl, tr, br) = (rIn, rIn, rOut, rOut)
+        case .single:
+            (tl, bl, tr, br) = (rOut, rOut, rOut, rOut)
+        }
+        return UnevenRoundedRectangle(
+            topLeadingRadius: tl,
+            bottomLeadingRadius: bl,
+            bottomTrailingRadius: br,
+            topTrailingRadius: tr,
+            style: .continuous
+        ).path(in: rect)
+    }
+}
+
 public struct WidgetLcarsFrameModifier: ViewModifier {
-    public let code: String
+    public let title: String
+    public let badge: String?
+    public let badgeColor: Color?
     public let family: WidgetFamily
 
-    public init(code: String, family: WidgetFamily) {
-        self.code = code
+    public init(title: String, badge: String? = nil, badgeColor: Color? = nil, family: WidgetFamily) {
+        self.title = title
+        self.badge = badge
+        self.badgeColor = badgeColor
         self.family = family
     }
 
@@ -444,60 +493,103 @@ public struct WidgetLcarsFrameModifier: ViewModifier {
 
         if isLcars && isSystemFamily {
             let p = LCARSPalette.forSkin(skin)
-            VStack(spacing: 3) {
-                // Top LCARS header strip
-                HStack(spacing: 3) {
-                    Text(code)
-                        .font(.lcars(size: 8.5, weight: .bold))
-                        .foregroundColor(p.textOnPill)
-                        .lineLimit(1)
-                        .padding(.horizontal, 7)
-                        .frame(height: 13)
-                        .background(
-                            UnevenRoundedRectangle(
-                                topLeadingRadius: 6,
-                                bottomLeadingRadius: 2,
-                                bottomTrailingRadius: 2,
-                                topTrailingRadius: 2,
-                                style: .continuous
-                            )
-                            .fill(p.primary)
+            let isSmall = (family == .systemSmall)
+            let armW: CGFloat = isSmall ? 7 : 9
+            let barH: CGFloat = isSmall ? 15 : 17
+            let elbowStubW: CGFloat = isSmall ? 18 : 24
+            let elbowTotalH: CGFloat = barH + (isSmall ? 14 : 18)
+
+            ZStack(alignment: .topLeading) {
+                // Full-height left rail anchored cleanly beneath the elbow
+                VStack(spacing: 0) {
+                    Spacer().frame(height: elbowTotalH + 2.5)
+                    VStack(spacing: 2.5) {
+                        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                            .fill(p.secondary)
+                        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                            .fill(p.tertiary)
+                            .frame(height: isSmall ? 22 : 28)
+                        UnevenRoundedRectangle(
+                            topLeadingRadius: 1.5,
+                            bottomLeadingRadius: armW * 0.65,
+                            bottomTrailingRadius: 1.5,
+                            topTrailingRadius: 1.5,
+                            style: .continuous
                         )
+                        .fill(p.accentInfo)
+                        .frame(height: isSmall ? 12 : 16)
+                    }
+                    .frame(width: armW)
+                }
+
+                // Sweeping curved LCARS top-left elbow
+                LCARSElbowShape(
+                    corner: .topLeft,
+                    armWidth: armW,
+                    barHeight: barH,
+                    outerRadius: isSmall ? 11 : 13,
+                    innerRadius: 5.5
+                )
+                .fill(p.primary)
+                .frame(width: elbowStubW, height: elbowTotalH)
+
+                // Top header bar cutout (original title + connecting rule + optional trailing status pill)
+                HStack(alignment: .center, spacing: 4) {
+                    Spacer().frame(width: elbowStubW + 1)
+
+                    Text(title.uppercased())
+                        .font(.lcars(size: isSmall ? 10.5 : 11.5, weight: .bold))
+                        .foregroundColor(p.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .fixedSize(horizontal: true, vertical: false)
 
                     Rectangle()
                         .fill(p.accentInfo)
-                        .frame(height: 5)
+                        .frame(height: isSmall ? 5 : 6)
                         .frame(maxWidth: .infinity)
 
-                    UnevenRoundedRectangle(
-                        topLeadingRadius: 2,
-                        bottomLeadingRadius: 2,
-                        bottomTrailingRadius: 6,
-                        topTrailingRadius: 6,
-                        style: .continuous
-                    )
-                    .fill(p.secondary)
-                    .frame(width: 14, height: 13)
-                }
-
-                // Segmented vertical LCARS rail + widget content
-                HStack(spacing: 5) {
-                    VStack(spacing: 3) {
-                        RoundedRectangle(cornerRadius: 2, style: .continuous)
-                            .fill(p.primary)
-                        RoundedRectangle(cornerRadius: 2, style: .continuous)
-                            .fill(p.accentInfo)
-                            .frame(height: 18)
-                        RoundedRectangle(cornerRadius: 2, style: .continuous)
-                            .fill(p.secondary)
-                            .frame(height: 12)
+                    if let badge, !badge.isEmpty {
+                        Text(badge.uppercased())
+                            .font(.lcars(size: isSmall ? 8.5 : 9.5, weight: .bold))
+                            .foregroundColor(.black)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, isSmall ? 6 : 8)
+                            .frame(height: barH)
+                            .background(
+                                UnevenRoundedRectangle(
+                                    topLeadingRadius: 2,
+                                    bottomLeadingRadius: 2,
+                                    bottomTrailingRadius: barH / 2,
+                                    topTrailingRadius: barH / 2,
+                                    style: .continuous
+                                )
+                                .fill(badgeColor ?? p.secondary)
+                            )
+                    } else {
+                        UnevenRoundedRectangle(
+                            topLeadingRadius: 2,
+                            bottomLeadingRadius: 2,
+                            bottomTrailingRadius: barH / 2,
+                            topTrailingRadius: barH / 2,
+                            style: .continuous
+                        )
+                        .fill(p.secondary)
+                        .frame(width: isSmall ? 12 : 16, height: barH)
                     }
-                    .frame(width: 5)
-
-                    content
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                .frame(height: barH)
+
+                // Content inset strictly clear of top header and left rail
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.leading, armW + 7)
+                    .padding(.top, barH + 5)
+                    .padding(.bottom, 1)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .containerBackground(Color.black, for: .widget)
         } else {
             content
@@ -507,8 +599,334 @@ public struct WidgetLcarsFrameModifier: ViewModifier {
 }
 
 public extension View {
-    func widgetLcarsFrame(code: String, family: WidgetFamily) -> some View {
-        modifier(WidgetLcarsFrameModifier(code: code, family: family))
+    func widgetLcarsFrame(
+        title: String,
+        badge: String? = nil,
+        badgeColor: Color? = nil,
+        family: WidgetFamily
+    ) -> some View {
+        modifier(WidgetLcarsFrameModifier(title: title, badge: badge, badgeColor: badgeColor, family: family))
+    }
+
+    func widgetLcarsDataBay(accent: Color, isLcars: Bool, cornerRadius: CGFloat = 4) -> some View {
+        modifier(WidgetLcarsDataBayModifier(accent: accent, isLcars: isLcars, cornerRadius: cornerRadius))
+    }
+}
+
+public struct WidgetLcarsDataBayModifier: ViewModifier {
+    public let accent: Color
+    public let isLcars: Bool
+    public let cornerRadius: CGFloat
+
+    public init(accent: Color, isLcars: Bool, cornerRadius: CGFloat = 4) {
+        self.accent = accent
+        self.isLcars = isLcars
+        self.cornerRadius = cornerRadius
+    }
+
+    public func body(content: Content) -> some View {
+        if isLcars {
+            content
+                .background(
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .fill(Color(hex: "#0B0E16"))
+                        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                            .fill(accent)
+                            .frame(width: 3)
+                            .padding(.vertical, 2)
+                    }
+                )
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        } else {
+            content
+        }
+    }
+}
+
+public struct WidgetLcarsSegmentedRing: View {
+    public let progress: CGFloat
+    public var segments: Int = 20
+    public let activeColor: Color
+    public var secondaryColor: Color? = nil
+    public var trackColor: Color = Color(hex: "#181C26")
+    public var lineWidth: CGFloat = 7
+
+    public init(
+        progress: CGFloat,
+        segments: Int = 20,
+        activeColor: Color,
+        secondaryColor: Color? = nil,
+        trackColor: Color = Color(hex: "#181C26"),
+        lineWidth: CGFloat = 7
+    ) {
+        self.progress = progress
+        self.segments = max(6, segments)
+        self.activeColor = activeColor
+        self.secondaryColor = secondaryColor
+        self.trackColor = trackColor
+        self.lineWidth = lineWidth
+    }
+
+    public var body: some View {
+        let clamped = min(max(progress, 0), 1)
+        let activeCount = clamped > 0 ? max(1, Int(round(clamped * CGFloat(segments)))) : 0
+        let gap: CGFloat = 0.0085
+        let step: CGFloat = 1.0 / CGFloat(segments)
+
+        ZStack {
+            ForEach(0..<segments, id: \.self) { idx in
+                let start = CGFloat(idx) * step + gap / 2
+                let end = CGFloat(idx + 1) * step - gap / 2
+                let isLit = idx < activeCount
+                let color: Color = {
+                    if !isLit { return trackColor }
+                    if let sec = secondaryColor, activeCount > 1, idx >= (activeCount * 2 / 3) {
+                        return sec
+                    }
+                    return activeColor
+                }()
+                Circle()
+                    .inset(by: lineWidth / 2)
+                    .trim(from: start, to: max(start, end))
+                    .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .butt))
+                    .rotationEffect(.degrees(-90))
+            }
+        }
+    }
+}
+
+public struct WidgetLcarsMultiDrinkRing: View {
+    public let todayMl: Double
+    public let goalMl: Double
+    public let breakdown: [(name: String, amount: Double, hexColor: String)]
+    public var segments: Int = 24
+    public var lineWidth: CGFloat = 7.5
+    public var trackColor: Color = Color(hex: "#181C26")
+
+    public init(
+        todayMl: Double,
+        goalMl: Double,
+        breakdown: [(name: String, amount: Double, hexColor: String)],
+        segments: Int = 24,
+        lineWidth: CGFloat = 7.5,
+        trackColor: Color = Color(hex: "#181C26")
+    ) {
+        self.todayMl = todayMl
+        self.goalMl = goalMl
+        self.breakdown = breakdown
+        self.segments = max(8, segments)
+        self.lineWidth = lineWidth
+        self.trackColor = trackColor
+    }
+
+    private var segmentColors: [Color] {
+        let safeGoal = max(goalMl, 1.0)
+        var colors = Array(repeating: trackColor, count: segments)
+        if breakdown.isEmpty {
+            let filled = todayMl > 0 ? max(1, min(segments, Int(round((todayMl / safeGoal) * Double(segments))))) : 0
+            for i in 0..<filled {
+                colors[i] = i < Int(Double(segments) * 0.7) ? WidgetColors.accentCyan : WidgetColors.accentGreen
+            }
+            return colors
+        }
+        var idx = 0
+        var cumulative = 0.0
+        for item in breakdown {
+            cumulative += item.amount
+            let targetEnd = min(segments, Int(round((cumulative / safeGoal) * Double(segments))))
+            let c = Color(hex: item.hexColor)
+            let endIdx = max(idx + (item.amount > 0 ? 1 : 0), targetEnd)
+            while idx < min(segments, endIdx) {
+                colors[idx] = c
+                idx += 1
+            }
+        }
+        return colors
+    }
+
+    public var body: some View {
+        let colors = segmentColors
+        let gap: CGFloat = 0.008
+        let step: CGFloat = 1.0 / CGFloat(segments)
+
+        ZStack {
+            ForEach(0..<segments, id: \.self) { idx in
+                let start = CGFloat(idx) * step + gap / 2
+                let end = CGFloat(idx + 1) * step - gap / 2
+                Circle()
+                    .inset(by: lineWidth / 2)
+                    .trim(from: start, to: max(start, end))
+                    .stroke(colors[idx], style: StrokeStyle(lineWidth: lineWidth, lineCap: .butt))
+                    .rotationEffect(.degrees(-90))
+            }
+        }
+    }
+}
+
+public struct WidgetLcarsSegmentedBar: View {
+    public let progress: CGFloat
+    public var segments: Int = 12
+    public let activeColor: Color
+    public var trackColor: Color = Color(hex: "#181C26")
+    public var height: CGFloat = 7
+    public var spacing: CGFloat = 2
+
+    public init(
+        progress: CGFloat,
+        segments: Int = 12,
+        activeColor: Color,
+        trackColor: Color = Color(hex: "#181C26"),
+        height: CGFloat = 7,
+        spacing: CGFloat = 2
+    ) {
+        self.progress = progress
+        self.segments = max(4, segments)
+        self.activeColor = activeColor
+        self.trackColor = trackColor
+        self.height = height
+        self.spacing = spacing
+    }
+
+    public var body: some View {
+        let clamped = min(max(progress, 0), 1)
+        let activeCount = clamped > 0 ? max(1, Int(round(clamped * CGFloat(segments)))) : 0
+        HStack(spacing: spacing) {
+            ForEach(0..<segments, id: \.self) { idx in
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(idx < activeCount ? activeColor : trackColor)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: height)
+            }
+        }
+        .frame(height: height)
+    }
+}
+
+public struct WidgetLcarsProportionalBar: View {
+    public let segments: [(fraction: Double, color: Color)]
+    public var totalBlocks: Int = 18
+    public var height: CGFloat = 8
+    public var spacing: CGFloat = 2
+    public var trackColor: Color = Color(hex: "#181C26")
+
+    public init(
+        segments: [(fraction: Double, color: Color)],
+        totalBlocks: Int = 18,
+        height: CGFloat = 8,
+        spacing: CGFloat = 2,
+        trackColor: Color = Color(hex: "#181C26")
+    ) {
+        self.segments = segments
+        self.totalBlocks = max(6, totalBlocks)
+        self.height = height
+        self.spacing = spacing
+        self.trackColor = trackColor
+    }
+
+    private var blockColors: [Color] {
+        var colors = Array(repeating: trackColor, count: totalBlocks)
+        var idx = 0
+        var cumulative = 0.0
+        for seg in segments where seg.fraction > 0 {
+            cumulative += seg.fraction
+            let targetEnd = min(totalBlocks, Int(round(cumulative * Double(totalBlocks))))
+            let endIdx = max(idx + 1, targetEnd)
+            while idx < min(totalBlocks, endIdx) {
+                colors[idx] = seg.color
+                idx += 1
+            }
+        }
+        return colors
+    }
+
+    public var body: some View {
+        let colors = blockColors
+        HStack(spacing: spacing) {
+            ForEach(0..<totalBlocks, id: \.self) { idx in
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(colors[idx])
+                    .frame(maxWidth: .infinity)
+                    .frame(height: height)
+            }
+        }
+        .frame(height: height)
+    }
+}
+
+public struct WidgetLcarsActionLabel: View {
+    public let title: String
+    public var subtitle: String? = nil
+    public let fill: Color
+    public var foreground: Color = .black
+    public var height: CGFloat = 26
+    public var position: LcarsButtonPosition = .single
+    public var fontSize: CGFloat = 11.5
+
+    public init(
+        title: String,
+        subtitle: String? = nil,
+        fill: Color,
+        foreground: Color = .black,
+        height: CGFloat = 26,
+        position: LcarsButtonPosition = .single,
+        fontSize: CGFloat = 11.5
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.fill = fill
+        self.foreground = foreground
+        self.height = height
+        self.position = position
+        self.fontSize = fontSize
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            Text(title.uppercased())
+                .font(.lcars(size: fontSize, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            if let subtitle, !subtitle.isEmpty {
+                Text(subtitle.uppercased())
+                    .font(.lcars(size: max(7.5, fontSize - 3.5), weight: .semibold))
+                    .opacity(0.82)
+                    .lineLimit(1)
+            }
+        }
+        .foregroundColor(foreground)
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
+        .background(
+            WidgetLcarsCommandCapShape(position: position, outerRadius: height / 2, innerRadius: 2.5)
+                .fill(fill)
+        )
+    }
+}
+
+public struct WidgetLcarsPill: View {
+    public let text: String
+    public let fill: Color
+    public var foreground: Color = .black
+    public var fontSize: CGFloat = 8.5
+
+    public init(text: String, fill: Color, foreground: Color = .black, fontSize: CGFloat = 8.5) {
+        self.text = text
+        self.fill = fill
+        self.foreground = foreground
+        self.fontSize = fontSize
+    }
+
+    public var body: some View {
+        Text(text.uppercased())
+            .font(.lcars(size: fontSize, weight: .bold))
+            .foregroundColor(foreground)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(fill))
     }
 }
 

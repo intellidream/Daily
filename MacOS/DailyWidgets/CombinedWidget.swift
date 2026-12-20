@@ -142,34 +142,671 @@ public struct CombinedWidgetView: View {
         }
     }
 
+    private var skin: AppUISkin { activeWidgetUISkin() }
+    private var isLcars: Bool { skin.isLcars }
+
+    private var lcarsTitle: String {
+        if isMorning {
+            return family == .systemSmall ? "Morning" : "Morning Brief"
+        }
+        return family == .systemSmall ? "DayOne" : "Daily Executive"
+    }
+
+    private var lcarsBadge: String? {
+        if isMorning, let temp = entry.snapshot.morningSummary?.weatherTemp {
+            return "\(Int(round(temp)))°"
+        }
+        let r = entry.snapshot.readiness
+        if r.hasData && r.score > 0 {
+            return "R \(r.score)"
+        }
+        return nil
+    }
+
+    private var lcarsBadgeColor: Color? {
+        if isMorning, entry.snapshot.morningSummary?.weatherTemp != nil {
+            return WidgetColors.accentCyan
+        }
+        let r = entry.snapshot.readiness
+        if r.hasData && r.score > 0 {
+            return r.score >= 85 ? Color(hex: "#34C759") : (r.score >= 70 ? Color(hex: "#00C7BE") : (r.score >= 55 ? Color(hex: "#FF9500") : Color(hex: "#FF453A")))
+        }
+        return nil
+    }
+
     public var body: some View {
         Group {
             switch family {
             case .systemSmall:
                 if isMorning {
-                    smallMorningView
+                    isLcars ? AnyView(lcarsSmallMorningView) : AnyView(smallMorningView)
                 } else {
-                    smallRegularView
+                    isLcars ? AnyView(lcarsSmallRegularView) : AnyView(smallRegularView)
                 }
             case .systemMedium:
                 if isMorning {
-                    mediumMorningView
+                    isLcars ? AnyView(lcarsMediumMorningView) : AnyView(mediumMorningView)
                 } else {
-                    mediumRegularView
+                    isLcars ? AnyView(lcarsMediumRegularView) : AnyView(mediumRegularView)
                 }
             case .systemLarge:
                 if isMorning {
-                    largeMorningView
+                    isLcars ? AnyView(lcarsLargeView(morning: true)) : AnyView(largeMorningView)
                 } else {
-                    largeRegularView
+                    isLcars ? AnyView(lcarsLargeView(morning: false)) : AnyView(largeRegularView)
                 }
             default:
-                mediumRegularView
+                isLcars ? AnyView(lcarsMediumRegularView) : AnyView(mediumRegularView)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .widgetURL(targetUrl)
-        .widgetLcarsFrame(code: "ORBIT // CMD", family: family)
+        .widgetLcarsFrame(title: lcarsTitle, badge: lcarsBadge, badgeColor: lcarsBadgeColor, family: family)
+    }
+
+    // MARK: - LCARS Combined Views
+    private var lcarsSmallMorningView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        let stress = entry.snapshot.stress
+        let hasStress = stress.hasData
+        let stressColor = hasStress ? Color(hex: stress.level.hexColor) : p.textMuted
+        let cosmos = entry.snapshot.cosmos
+        let focusItems = importantTagdosItems(limit: 2)
+
+        return VStack(spacing: 4) {
+            HStack(spacing: 6) {
+                ZStack {
+                    WidgetLcarsSegmentedRing(progress: min(1.0, CGFloat(entry.snapshot.sleep.sleepScore) / 100.0), segments: 14, activeColor: WidgetColors.accentCyan, lineWidth: 4.5)
+                    Text("\(entry.snapshot.sleep.sleepScore)")
+                        .font(.lcarsNumeric(size: 11.5, weight: .bold))
+                        .foregroundColor(.white)
+                }
+                .frame(width: 32, height: 32)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(entry.snapshot.sleep.totalAsleepFormatted.uppercased())
+                        .font(.lcarsNumeric(size: 11, weight: .bold))
+                        .foregroundColor(.white)
+                    Text(entry.snapshot.sleep.sleepQualityRating.uppercased())
+                        .font(.lcars(size: 7.5, weight: .bold))
+                        .foregroundColor(WidgetColors.accentMint)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                HStack(spacing: 2.5) {
+                    WidgetMonkeyMascotView(mood: stress.monkeyMood, size: 15)
+                    Text(hasStress ? "\(stress.stressScore)" : "--")
+                        .font(.lcarsNumeric(size: 11, weight: .bold))
+                        .foregroundColor(stressColor)
+                }
+                .padding(.horizontal, 5)
+                .padding(.vertical, 3)
+                .widgetLcarsDataBay(accent: stressColor, isLcars: true, cornerRadius: 3)
+            }
+
+            HStack {
+                Text(entry.snapshot.money.formattedNetWorth)
+                    .font(.lcarsNumeric(size: 11, weight: .bold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Spacer()
+                Text(entry.snapshot.money.formattedNetWorthEUR)
+                    .font(.lcars(size: 9, weight: .bold))
+                    .foregroundColor(WidgetColors.accentGreen)
+            }
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3.5)
+            .widgetLcarsDataBay(accent: WidgetColors.accentGreen, isLcars: true, cornerRadius: 3)
+
+            VStack(alignment: .leading, spacing: 2) {
+                if focusItems.isEmpty {
+                    Text("ALL STREAMS CLEAR")
+                        .font(.lcars(size: 8.5, weight: .semibold))
+                        .foregroundColor(p.textMuted)
+                } else {
+                    ForEach(Array(focusItems.enumerated()), id: \.offset) { idx, item in
+                        HStack(spacing: 3) {
+                            Rectangle().fill(idx == 0 ? p.tertiary : WidgetColors.accentCyan).frame(width: 3, height: 9)
+                            Text(item)
+                                .font(.lcars(size: 9, weight: .semibold))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .widgetLcarsDataBay(accent: p.tertiary, isLcars: true, cornerRadius: 3)
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 2.5) {
+                let sCount = entry.snapshot.smokes.todayTotal
+                let sColor = widgetSmokeRingColor(countToday: sCount, baseline: entry.snapshot.smokes.baseline)
+                Text("\(widgetFormatCompactNumber(entry.snapshot.bubbles.todayMl)) ML")
+                    .font(.lcars(size: 8.5, weight: .bold)).foregroundColor(.black)
+                    .frame(maxWidth: .infinity).frame(height: 19)
+                    .background(WidgetLcarsCommandCapShape(position: .leading, outerRadius: 9.5, innerRadius: 2).fill(WidgetColors.accentCyan))
+                Text("\(sCount) SMK")
+                    .font(.lcars(size: 8.5, weight: .bold)).foregroundColor(.black)
+                    .frame(maxWidth: .infinity).frame(height: 19)
+                    .background(WidgetLcarsCommandCapShape(position: .middle, outerRadius: 9.5, innerRadius: 2).fill(sColor))
+                Text("SKY \(cosmos.stargazingScore)")
+                    .font(.lcars(size: 8.5, weight: .bold)).foregroundColor(.black)
+                    .frame(maxWidth: .infinity).frame(height: 19)
+                    .background(WidgetLcarsCommandCapShape(position: .trailing, outerRadius: 9.5, innerRadius: 2).fill(Color(hex: cosmos.qualityHexColor)))
+            }
+        }
+    }
+
+    private var lcarsSmallRegularView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        let stress = entry.snapshot.stress
+        let hasStress = stress.hasData
+        let stressColor = hasStress ? Color(hex: stress.level.hexColor) : p.textMuted
+        let cosmos = entry.snapshot.cosmos
+        let sCount = entry.snapshot.smokes.todayTotal
+        let sBase = entry.snapshot.smokes.baseline
+        let sColor = widgetSmokeRingColor(countToday: sCount, baseline: sBase)
+        let focusItems = importantTagdosItems(limit: 2)
+
+        return VStack(spacing: 4.5) {
+            HStack(spacing: 5) {
+                lcarsMiniRing(progress: min(1.0, CGFloat(entry.snapshot.sleep.sleepScore) / 100.0), value: "\(entry.snapshot.sleep.sleepScore)%", label: entry.snapshot.sleep.totalAsleepFormatted, color: WidgetColors.accentCyan)
+                lcarsMiniRing(progress: entry.snapshot.bubbles.progressPercent, value: "\(Int(entry.snapshot.bubbles.progressPercent * 100))%", label: "\(widgetFormatCompactNumber(entry.snapshot.bubbles.todayMl)) ML", color: Color(hex: "#00FFB2"))
+                lcarsMiniRing(progress: min(1.0, CGFloat(sCount) / CGFloat(max(1, sBase))), value: "\(sCount)", label: "OF \(sBase)", color: sColor)
+            }
+
+            HStack(spacing: 4) {
+                WidgetMonkeyMascotView(mood: stress.monkeyMood, size: 15)
+                Text(hasStress ? "\(stress.stressScore)" : "--")
+                    .font(.lcarsNumeric(size: 11.5, weight: .bold))
+                    .foregroundColor(.white)
+                WidgetLcarsSegmentedBar(progress: CGFloat(min(100, max(0, stress.stressScore))) / 100.0, segments: 8, activeColor: stressColor, height: 5)
+                WidgetLcarsPill(text: hasStress ? stress.level.displayName : "N/A", fill: stressColor, fontSize: 7)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3.5)
+            .widgetLcarsDataBay(accent: stressColor, isLcars: true, cornerRadius: 3)
+
+            HStack(spacing: 4) {
+                Text(entry.snapshot.money.formattedNetWorth)
+                    .font(.lcarsNumeric(size: 10.5, weight: .bold))
+                    .foregroundColor(WidgetColors.accentGreen)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3.5)
+                    .widgetLcarsDataBay(accent: WidgetColors.accentGreen, isLcars: true, cornerRadius: 3)
+
+                Text("SKY \(cosmos.stargazingScore)")
+                    .font(.lcarsNumeric(size: 10, weight: .bold))
+                    .foregroundColor(Color(hex: cosmos.qualityHexColor))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3.5)
+                    .widgetLcarsDataBay(accent: Color(hex: cosmos.qualityHexColor), isLcars: true, cornerRadius: 3)
+            }
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 3) {
+                if focusItems.isEmpty {
+                    Text("CLEAR FOCUS")
+                        .font(.lcars(size: 8.5, weight: .semibold))
+                        .foregroundColor(p.textMuted)
+                } else {
+                    ForEach(Array(focusItems.prefix(2).enumerated()), id: \.offset) { idx, item in
+                        Text(item)
+                            .font(.lcars(size: 8.5, weight: .bold))
+                            .foregroundColor(.black)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 19)
+                            .background(WidgetLcarsCommandCapShape(position: idx == 0 ? .leading : .trailing, outerRadius: 9.5, innerRadius: 2).fill(idx == 0 ? p.tertiary : WidgetColors.accentCyan))
+                    }
+                }
+            }
+        }
+    }
+
+    private func lcarsMiniRing(progress: CGFloat, value: String, label: String, color: Color) -> some View {
+        VStack(spacing: 1.5) {
+            ZStack {
+                WidgetLcarsSegmentedRing(progress: progress, segments: 12, activeColor: color, lineWidth: 4.5)
+                Text(value)
+                    .font(.lcarsNumeric(size: 10.5, weight: .bold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .frame(width: 34, height: 34)
+            Text(label.uppercased())
+                .font(.lcars(size: 7.5, weight: .bold))
+                .foregroundColor(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var lcarsMediumMorningView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        let stress = entry.snapshot.stress
+        let hasStress = stress.hasData
+        let stressColor = hasStress ? Color(hex: stress.level.hexColor) : p.textMuted
+        let cosmos = entry.snapshot.cosmos
+        let cosmosColor = Color(hex: cosmos.qualityHexColor)
+        let focusItems = importantTagdosItems(limit: 3)
+
+        return HStack(spacing: 7) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
+                    ZStack {
+                        WidgetLcarsSegmentedRing(progress: min(1.0, CGFloat(entry.snapshot.sleep.sleepScore) / 100.0), segments: 16, activeColor: WidgetColors.accentCyan, lineWidth: 4.5)
+                        Text("\(entry.snapshot.sleep.sleepScore)")
+                            .font(.lcarsNumeric(size: 12, weight: .bold))
+                            .foregroundColor(.white)
+                    }
+                    .frame(width: 34, height: 34)
+
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(entry.snapshot.sleep.totalAsleepFormatted.uppercased())
+                            .font(.lcarsNumeric(size: 12, weight: .bold))
+                            .foregroundColor(.white)
+                        Text("EFF \(entry.snapshot.sleep.efficiencyPercent)%")
+                            .font(.lcars(size: 8, weight: .bold))
+                            .foregroundColor(WidgetColors.accentMint)
+                    }
+                    Spacer(minLength: 0)
+                    HStack(spacing: 3) {
+                        WidgetMonkeyMascotView(mood: stress.monkeyMood, size: 17)
+                        Text(hasStress ? "\(stress.stressScore)" : "--")
+                            .font(.lcarsNumeric(size: 11.5, weight: .bold))
+                            .foregroundColor(stressColor)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 2.5) {
+                    HStack {
+                        Text("FOCUS")
+                            .font(.lcars(size: 8, weight: .bold))
+                            .foregroundColor(p.tertiary)
+                        Spacer()
+                        Text("\(entry.snapshot.tagdos.totalActivePills) ACTIVE")
+                            .font(.lcars(size: 7.5, weight: .bold))
+                            .foregroundColor(p.textMuted)
+                    }
+                    ForEach(Array(focusItems.prefix(3).enumerated()), id: \.offset) { idx, item in
+                        HStack(spacing: 4) {
+                            Rectangle().fill(idx == 0 ? p.tertiary : (idx == 1 ? WidgetColors.accentCyan : WidgetColors.accentMint)).frame(width: 3, height: 9)
+                            Text(item)
+                                .font(.lcars(size: 9.5, weight: .semibold))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .padding(.horizontal, 7)
+                .padding(.vertical, 5)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .widgetLcarsDataBay(accent: p.tertiary, isLcars: true, cornerRadius: 3)
+            }
+            .padding(7)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .widgetLcarsDataBay(accent: p.primary, isLcars: true)
+
+            VStack(spacing: 4) {
+                lcarsCombinedRowBay(label: "BUBBLES", value: "\(Int(entry.snapshot.bubbles.todayMl))/\(Int(entry.snapshot.bubbles.goalMl)) ML", color: WidgetColors.accentCyan)
+                let sCount = entry.snapshot.smokes.todayTotal
+                let sBase = entry.snapshot.smokes.baseline
+                lcarsCombinedRowBay(label: "SMOKES", value: "\(sCount) / \(sBase)", color: widgetSmokeRingColor(countToday: sCount, baseline: sBase))
+                lcarsCombinedRowBay(label: entry.snapshot.money.formattedNetWorthEUR, value: entry.snapshot.money.formattedNetWorth, color: WidgetColors.accentGreen)
+                lcarsCombinedRowBay(label: "COSMOS", value: "\(cosmos.stargazingScore) · \(cosmos.moonIlluminationPercent)%", color: cosmosColor)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var lcarsMediumRegularView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        let stress = entry.snapshot.stress
+        let hasStress = stress.hasData
+        let stressColor = hasStress ? Color(hex: stress.level.hexColor) : p.textMuted
+        let cosmos = entry.snapshot.cosmos
+        let cosmosColor = Color(hex: cosmos.qualityHexColor)
+        let sCount = entry.snapshot.smokes.todayTotal
+        let sBase = entry.snapshot.smokes.baseline
+        let sColor = widgetSmokeRingColor(countToday: sCount, baseline: sBase)
+        let focusItems = importantTagdosItems(limit: 2)
+
+        return HStack(spacing: 7) {
+            VStack(spacing: 4) {
+                HStack(spacing: 6) {
+                    ZStack {
+                        WidgetLcarsSegmentedRing(progress: min(1.0, CGFloat(entry.snapshot.sleep.sleepScore) / 100.0), segments: 16, activeColor: WidgetColors.accentCyan, lineWidth: 4.5)
+                        Text("\(entry.snapshot.sleep.sleepScore)")
+                            .font(.lcarsNumeric(size: 13, weight: .bold))
+                            .foregroundColor(.white)
+                    }
+                    .frame(width: 38, height: 38)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(entry.snapshot.sleep.totalAsleepFormatted.uppercased())
+                            .font(.lcarsNumeric(size: 12.5, weight: .bold))
+                            .foregroundColor(.white)
+                        Text("R \(entry.snapshot.sleep.remFormatted) · D \(entry.snapshot.sleep.deepFormatted)")
+                            .font(.lcars(size: 7.5, weight: .bold))
+                            .foregroundColor(WidgetColors.accentCyan)
+                            .lineLimit(1)
+                        Text("EFF \(entry.snapshot.sleep.efficiencyPercent)%")
+                            .font(.lcars(size: 7.5, weight: .bold))
+                            .foregroundColor(WidgetColors.accentMint)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 7)
+                .padding(.vertical, 5)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .widgetLcarsDataBay(accent: WidgetColors.accentCyan, isLcars: true)
+
+                HStack(spacing: 5) {
+                    WidgetMonkeyMascotView(mood: stress.monkeyMood, size: 19)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("\(hasStress ? "\(stress.stressScore)" : "--") · \(hasStress ? stress.level.displayName.uppercased() : "NO DATA")")
+                            .font(.lcars(size: 9.5, weight: .bold))
+                            .foregroundColor(stressColor)
+                            .lineLimit(1)
+                        if let hrv = stress.hrvMs {
+                            Text("HRV \(Int(round(hrv))) MS")
+                                .font(.lcars(size: 7.5, weight: .semibold))
+                                .foregroundColor(WidgetColors.accentCyan)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 7)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity)
+                .widgetLcarsDataBay(accent: stressColor, isLcars: true, cornerRadius: 3)
+
+                lcarsCombinedRowBay(label: "COSMOS", value: "\(cosmos.stargazingScore)/100 · \(cosmos.moonIlluminationPercent)%", color: cosmosColor)
+            }
+            .frame(width: 132)
+
+            VStack(spacing: 4) {
+                VStack(alignment: .leading, spacing: 2.5) {
+                    HStack {
+                        Text("WATER")
+                            .font(.lcars(size: 8.5, weight: .bold))
+                            .foregroundColor(WidgetColors.accentCyan)
+                        Spacer()
+                        Text("\(Int(entry.snapshot.bubbles.todayMl))/\(Int(entry.snapshot.bubbles.goalMl)) ML")
+                            .font(.lcarsNumeric(size: 10.5, weight: .bold))
+                            .foregroundColor(.white)
+                    }
+                    WidgetLcarsSegmentedBar(progress: CGFloat(min(1.0, entry.snapshot.bubbles.progressPercent)), segments: 14, activeColor: WidgetColors.accentCyan, height: 5)
+                }
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .widgetLcarsDataBay(accent: WidgetColors.accentCyan, isLcars: true, cornerRadius: 3)
+
+                lcarsCombinedRowBay(label: "SMOKES", value: "\(sCount) / \(sBase)", color: sColor)
+                lcarsCombinedRowBay(label: entry.snapshot.money.formattedNetWorthEUR, value: entry.snapshot.money.formattedNetWorth, color: WidgetColors.accentGreen)
+
+                HStack(spacing: 3) {
+                    if focusItems.isEmpty {
+                        Text("NO PENDING FOCUS")
+                            .font(.lcars(size: 8.5, weight: .semibold))
+                            .foregroundColor(p.textMuted)
+                    } else {
+                        ForEach(Array(focusItems.prefix(2).enumerated()), id: \.offset) { idx, item in
+                            Text(item)
+                                .font(.lcars(size: 8.5, weight: .bold))
+                                .foregroundColor(.black)
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 19)
+                                .background(WidgetLcarsCommandCapShape(position: idx == 0 ? .leading : .trailing, outerRadius: 9.5, innerRadius: 2).fill(idx == 0 ? p.tertiary : WidgetColors.accentCyan))
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func lcarsCombinedRowBay(label: String, value: String, color: Color) -> some View {
+        HStack(spacing: 4) {
+            Text(label)
+                .font(.lcars(size: 8.5, weight: .bold))
+                .foregroundColor(color)
+                .lineLimit(1)
+            Spacer(minLength: 2)
+            Text(value)
+                .font(.lcarsNumeric(size: 11, weight: .bold))
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .padding(.leading, 8)
+        .padding(.trailing, 7)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .widgetLcarsDataBay(accent: color, isLcars: true, cornerRadius: 3)
+    }
+
+    private func lcarsLargeView(morning: Bool) -> some View {
+        let p = LCARSPalette.forSkin(skin)
+        let stress = entry.snapshot.stress
+        let hasStress = stress.hasData
+        let stressColor = hasStress ? Color(hex: stress.level.hexColor) : p.textMuted
+        let cosmos = entry.snapshot.cosmos
+        let cosmosColor = Color(hex: cosmos.qualityHexColor)
+        let sCount = entry.snapshot.smokes.todayTotal
+        let sBase = entry.snapshot.smokes.baseline
+        let sColor = widgetSmokeRingColor(countToday: sCount, baseline: sBase)
+        let streams = Array(entry.snapshot.tagdos.streams.prefix(3))
+        let totalSleep = max(1.0, entry.snapshot.sleep.durationSeconds)
+
+        return VStack(spacing: 6) {
+            if morning {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack {
+                        Text((entry.snapshot.morningSummary?.greeting ?? "Good Morning").uppercased())
+                            .font(.lcars(size: 13, weight: .bold))
+                            .foregroundColor(p.primary)
+                        Spacer()
+                        if let cond = entry.snapshot.morningSummary?.weatherCondition {
+                            Text(cond.uppercased())
+                                .font(.lcars(size: 9, weight: .bold))
+                                .foregroundColor(WidgetColors.accentCyan)
+                        }
+                    }
+                    if let focus = entry.snapshot.morningSummary?.topFocusText {
+                        Text(focus)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundColor(.white.opacity(0.9))
+                            .lineLimit(2)
+                    }
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .widgetLcarsDataBay(accent: p.primary, isLcars: true)
+            } else {
+                HStack(spacing: 8) {
+                    Text(Date().formatted(date: .abbreviated, time: .omitted).uppercased())
+                        .font(.lcars(size: 10.5, weight: .bold))
+                        .foregroundColor(p.secondary)
+                    Spacer()
+                    WidgetLcarsPill(text: "SKY \(cosmos.stargazingScore)", fill: cosmosColor, fontSize: 8.5)
+                    Text(entry.snapshot.money.formattedNetWorth)
+                        .font(.lcarsNumeric(size: 13, weight: .bold))
+                        .foregroundColor(WidgetColors.accentGreen)
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .widgetLcarsDataBay(accent: p.primary, isLcars: true, cornerRadius: 3)
+            }
+
+            HStack(spacing: 6) {
+                HStack(spacing: 8) {
+                    ZStack {
+                        WidgetLcarsSegmentedRing(progress: min(1.0, CGFloat(entry.snapshot.sleep.sleepScore) / 100.0), segments: 16, activeColor: WidgetColors.accentCyan, lineWidth: 5)
+                        Text("\(entry.snapshot.sleep.sleepScore)")
+                            .font(.lcarsNumeric(size: 14, weight: .bold))
+                            .foregroundColor(.white)
+                    }
+                    .frame(width: 44, height: 44)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text(entry.snapshot.sleep.totalAsleepFormatted.uppercased())
+                                .font(.lcarsNumeric(size: 12.5, weight: .bold))
+                                .foregroundColor(.white)
+                            Spacer()
+                            Text("EFF \(entry.snapshot.sleep.efficiencyPercent)%")
+                                .font(.lcars(size: 8.5, weight: .bold))
+                                .foregroundColor(WidgetColors.accentMint)
+                        }
+                        WidgetLcarsProportionalBar(
+                            segments: [
+                                (entry.snapshot.sleep.remSeconds / totalSleep, Color(hex: "#8B5CF6")),
+                                (entry.snapshot.sleep.deepSeconds / totalSleep, Color(hex: "#6366F1")),
+                                (entry.snapshot.sleep.lightSeconds / totalSleep, WidgetColors.accentCyan),
+                                (entry.snapshot.sleep.awakeSeconds / totalSleep, WidgetColors.accentRed)
+                            ],
+                            totalBlocks: 14,
+                            height: 5
+                        )
+                        Text("R \(entry.snapshot.sleep.remFormatted) · D \(entry.snapshot.sleep.deepFormatted)")
+                            .font(.lcars(size: 8, weight: .semibold))
+                            .foregroundColor(Color(hex: "#A78BFA"))
+                    }
+                }
+                .padding(7)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .widgetLcarsDataBay(accent: WidgetColors.accentCyan, isLcars: true)
+
+                VStack(alignment: .leading, spacing: 3.5) {
+                    HStack(spacing: 5) {
+                        WidgetMonkeyMascotView(mood: stress.monkeyMood, size: 20)
+                        Text("\(hasStress ? "\(stress.stressScore)" : "--")/100")
+                            .font(.lcarsNumeric(size: 13, weight: .bold))
+                            .foregroundColor(.white)
+                        Spacer()
+                        WidgetLcarsPill(text: hasStress ? stress.level.displayName : "N/A", fill: stressColor, fontSize: 7.5)
+                    }
+                    WidgetLcarsProportionalBar(
+                        segments: [
+                            (Double(stress.parasympatheticPercent) / 100.0, WidgetColors.accentMint),
+                            (Double(stress.sympatheticPercent) / 100.0, stressColor)
+                        ],
+                        totalBlocks: 12,
+                        height: 5
+                    )
+                    HStack {
+                        Text("REST \(stress.parasympatheticPercent)%")
+                            .font(.lcars(size: 8, weight: .bold))
+                            .foregroundColor(WidgetColors.accentMint)
+                        Spacer()
+                        if let hrv = stress.hrvMs {
+                            Text("HRV \(Int(round(hrv)))")
+                                .font(.lcars(size: 8, weight: .bold))
+                                .foregroundColor(WidgetColors.accentCyan)
+                        }
+                    }
+                }
+                .padding(7)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .widgetLcarsDataBay(accent: stressColor, isLcars: true)
+            }
+
+            VStack(spacing: 5) {
+                HStack(spacing: 6) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text("BUBBLES")
+                                .font(.lcars(size: 8.5, weight: .bold))
+                                .foregroundColor(WidgetColors.accentCyan)
+                            Spacer()
+                            Text("\(Int(entry.snapshot.bubbles.todayMl))/\(Int(entry.snapshot.bubbles.goalMl)) ML")
+                                .font(.lcarsNumeric(size: 10.5, weight: .bold))
+                                .foregroundColor(.white)
+                        }
+                        WidgetLcarsSegmentedBar(progress: CGFloat(min(1.0, entry.snapshot.bubbles.progressPercent)), segments: 12, activeColor: WidgetColors.accentCyan, height: 5)
+                    }
+                    .padding(7)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .widgetLcarsDataBay(accent: WidgetColors.accentCyan, isLcars: true)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text("SMOKES")
+                                .font(.lcars(size: 8.5, weight: .bold))
+                                .foregroundColor(sColor)
+                            Spacer()
+                            Text("\(sCount) / \(sBase)")
+                                .font(.lcarsNumeric(size: 10.5, weight: .bold))
+                                .foregroundColor(sColor)
+                        }
+                        WidgetLcarsSegmentedBar(progress: CGFloat(min(1.0, Double(sCount) / Double(max(1, sBase)))), segments: 12, activeColor: sColor, height: 5)
+                    }
+                    .padding(7)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .widgetLcarsDataBay(accent: sColor, isLcars: true)
+                }
+
+                HStack(spacing: 6) {
+                    lcarsCombinedRowBay(label: "MONEY", value: entry.snapshot.money.formattedNetWorth, color: WidgetColors.accentGreen)
+                    lcarsCombinedRowBay(label: "COSMOS", value: "\(cosmos.stargazingScore)/100 · \(cosmos.stargazingVerdict.uppercased())", color: cosmosColor)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Text(morning ? "TAGDOS MORNING FOCUS" : "TAGDOS PIPELINE")
+                        .font(.lcars(size: 8.5, weight: .bold))
+                        .foregroundColor(p.tertiary)
+                    Spacer()
+                    Text("\(entry.snapshot.tagdos.totalActivePills) ACTIVE")
+                        .font(.lcars(size: 8, weight: .bold))
+                        .foregroundColor(p.textMuted)
+                }
+                if streams.isEmpty {
+                    Text("ALL STREAMS CLEAR")
+                        .font(.lcars(size: 9, weight: .semibold))
+                        .foregroundColor(p.textMuted)
+                } else {
+                    ForEach(Array(streams.enumerated()), id: \.offset) { idx, stream in
+                        HStack(spacing: 4) {
+                            WidgetLcarsPill(text: "S\(idx + 1)", fill: p.tertiary, fontSize: 7.5)
+                            Text(stream.drivingPillText ?? stream.title)
+                                .font(.lcars(size: 10, weight: .bold))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                            Spacer()
+                            ForEach(Array(stream.pills.dropFirst().prefix(2).enumerated()), id: \.offset) { _, pill in
+                                Text(pill.text)
+                                    .font(.lcars(size: 8, weight: .bold))
+                                    .foregroundColor(.black)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1.5)
+                                    .background(RoundedRectangle(cornerRadius: 2).fill(p.secondary))
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .widgetLcarsDataBay(accent: p.tertiary, isLcars: true)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: - Shared Helpers

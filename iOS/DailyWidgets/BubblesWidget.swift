@@ -107,25 +107,315 @@ public struct BubblesWidgetView: View {
     public let entry: BubblesEntry
     @Environment(\.widgetFamily) var family
 
+    private var skin: AppUISkin { activeWidgetUISkin() }
+    private var isLcars: Bool { skin.isLcars }
+
     public var body: some View {
         Group {
             switch family {
             case .systemSmall:
-                smallView
+                isLcars ? AnyView(lcarsSmallView) : AnyView(smallView)
             case .systemMedium:
-                mediumView
+                isLcars ? AnyView(lcarsMediumView) : AnyView(mediumView)
             case .systemLarge:
-                largeView
+                isLcars ? AnyView(lcarsLargeView) : AnyView(largeView)
             case .accessoryCircular:
                 accessoryCircularView
             case .accessoryInline:
                 accessoryInlineView
             default:
-                mediumView
+                isLcars ? AnyView(lcarsMediumView) : AnyView(mediumView)
             }
         }
-        .widgetLcarsFrame(code: "HYDRATION // BIO", family: family)
+        .widgetLcarsFrame(
+            title: "Bubbles",
+            badge: family == .systemLarge ? "\(Int(entry.snapshot.progressPercent * 100))% Goal" : "\(Int(entry.snapshot.progressPercent * 100))%",
+            badgeColor: entry.snapshot.progressPercent >= 1.0 ? WidgetColors.accentGreen : WidgetColors.accentCyan,
+            family: family
+        )
         .widgetURL(URL(string: "daily://habits/bubbles"))
+    }
+
+    // MARK: - LCARS Small (1x1)
+    private var lcarsSmallView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(spacing: 6) {
+            Spacer(minLength: 0)
+
+            ZStack {
+                WidgetLcarsMultiDrinkRing(
+                    todayMl: entry.snapshot.todayMl,
+                    goalMl: entry.snapshot.goalMl,
+                    breakdown: entry.snapshot.drinkBreakdown,
+                    segments: 20,
+                    lineWidth: 7.5
+                )
+
+                VStack(spacing: 0) {
+                    Text("\(Int(entry.snapshot.todayMl))")
+                        .font(.lcarsNumeric(size: 20, weight: .bold))
+                        .foregroundColor(p.textBright)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+
+                    Text("/ \(Int(entry.snapshot.goalMl)) ML")
+                        .font(.lcars(size: 8.5, weight: .semibold))
+                        .foregroundColor(p.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(width: 78, height: 78)
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 3) {
+                Button(intent: LogWaterIntent(amountMl: 100, drinkType: "Coffee")) {
+                    WidgetLcarsActionLabel(title: "100", fill: WidgetColors.coffeeYellow, height: 24, position: .leading, fontSize: 11)
+                }
+                .buttonStyle(.plain)
+
+                Button(intent: LogWaterIntent(amountMl: 150, drinkType: "Water")) {
+                    WidgetLcarsActionLabel(title: "150", fill: WidgetColors.accentCyan, height: 24, position: .middle, fontSize: 11)
+                }
+                .buttonStyle(.plain)
+
+                Button(intent: LogWaterIntent(amountMl: 300, drinkType: "Water")) {
+                    WidgetLcarsActionLabel(title: "300", fill: WidgetColors.accentCyan, height: 24, position: .trailing, fontSize: 11)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    // MARK: - LCARS Medium (2x1)
+    private var lcarsMediumView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        let remaining = max(0, entry.snapshot.goalMl - entry.snapshot.todayMl)
+
+        return HStack(spacing: 10) {
+            ZStack {
+                WidgetLcarsMultiDrinkRing(
+                    todayMl: entry.snapshot.todayMl,
+                    goalMl: entry.snapshot.goalMl,
+                    breakdown: entry.snapshot.drinkBreakdown,
+                    segments: 24,
+                    lineWidth: 8.5
+                )
+
+                VStack(spacing: 0) {
+                    Text("\(Int(entry.snapshot.todayMl))")
+                        .font(.lcarsNumeric(size: 22, weight: .bold))
+                        .foregroundColor(p.textBright)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    Text("OF \(Int(entry.snapshot.goalMl)) ML")
+                        .font(.lcars(size: 8.5, weight: .semibold))
+                        .foregroundColor(p.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(width: 88, height: 88)
+
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
+                    Text(remaining > 0 ? "\(Int(remaining)) ML LEFT" : "GOAL MET")
+                        .font(.lcars(size: 11, weight: .bold))
+                        .foregroundColor(remaining > 0 ? p.secondary : WidgetColors.accentGreen)
+                        .lineLimit(1)
+
+                    Spacer(minLength: 2)
+
+                    Text("WTR \(Int(entry.snapshot.waterMl))")
+                        .font(.lcars(size: 8.5, weight: .bold))
+                        .foregroundColor(WidgetColors.accentCyan)
+                }
+
+                // Segmented liquid breakdown bar
+                let goal = max(1.0, entry.snapshot.goalMl)
+                let otherMl = max(0, entry.snapshot.todayMl - entry.snapshot.waterMl - entry.snapshot.coffeeMl)
+                WidgetLcarsProportionalBar(
+                    segments: [
+                        (entry.snapshot.waterMl / goal, WidgetColors.accentCyan),
+                        (entry.snapshot.coffeeMl / goal, WidgetColors.coffeeYellow),
+                        (otherMl / goal, WidgetColors.teaLime)
+                    ],
+                    totalBlocks: 16,
+                    height: 7
+                )
+
+                HStack(spacing: 4) {
+                    if !entry.snapshot.drinkBreakdown.isEmpty {
+                        ForEach(entry.snapshot.drinkBreakdown.prefix(3), id: \.name) { item in
+                            WidgetLcarsPill(text: "\(item.name.prefix(3)) \(Int(item.amount))", fill: Color(hex: item.hexColor), fontSize: 8)
+                        }
+                    } else {
+                        WidgetLcarsPill(text: "WTR \(Int(entry.snapshot.waterMl))", fill: WidgetColors.accentCyan, fontSize: 8)
+                        if entry.snapshot.coffeeMl > 0 {
+                            WidgetLcarsPill(text: "COF \(Int(entry.snapshot.coffeeMl))", fill: WidgetColors.coffeeYellow, fontSize: 8)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+
+                Spacer(minLength: 0)
+
+                VStack(spacing: 3) {
+                    HStack(spacing: 3) {
+                        Button(intent: LogWaterIntent(amountMl: 300, drinkType: "Water")) {
+                            WidgetLcarsActionLabel(title: "+300 WTR", fill: WidgetColors.accentCyan, height: 22, position: .leading, fontSize: 10)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button(intent: LogWaterIntent(amountMl: 150, drinkType: "Water")) {
+                            WidgetLcarsActionLabel(title: "+150 WTR", fill: WidgetColors.accentCyan, height: 22, position: .trailing, fontSize: 10)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    HStack(spacing: 3) {
+                        Button(intent: LogWaterIntent(amountMl: 100, drinkType: "Coffee")) {
+                            WidgetLcarsActionLabel(title: "+100 COF", fill: WidgetColors.coffeeYellow, height: 22, position: .leading, fontSize: 10)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button(intent: LogWaterIntent(amountMl: 200, drinkType: "Tea")) {
+                            WidgetLcarsActionLabel(title: "+200 TEA", fill: WidgetColors.teaLime, height: 22, position: .trailing, fontSize: 10)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: - LCARS Large (2x2)
+    private var lcarsLargeView: some View {
+        let p = LCARSPalette.forSkin(skin)
+        let remaining = max(0, entry.snapshot.goalMl - entry.snapshot.todayMl)
+        let otherMl = max(0, entry.snapshot.todayMl - entry.snapshot.waterMl - entry.snapshot.coffeeMl)
+        let goal = max(1.0, entry.snapshot.goalMl)
+        let pureShare = entry.snapshot.todayMl > 0 ? Int((entry.snapshot.waterMl / entry.snapshot.todayMl) * 100) : 0
+
+        return VStack(alignment: .leading, spacing: 8) {
+            Spacer(minLength: 0)
+
+            HStack(spacing: 12) {
+                ZStack {
+                    WidgetLcarsMultiDrinkRing(
+                        todayMl: entry.snapshot.todayMl,
+                        goalMl: entry.snapshot.goalMl,
+                        breakdown: entry.snapshot.drinkBreakdown,
+                        segments: 28,
+                        lineWidth: 11
+                    )
+                    VStack(spacing: 0) {
+                        Text("\(Int(entry.snapshot.todayMl))")
+                            .font(.lcarsNumeric(size: 26, weight: .bold))
+                            .foregroundColor(p.textBright)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                        Text("OF \(Int(entry.snapshot.goalMl)) ML")
+                            .font(.lcars(size: 9, weight: .semibold))
+                            .foregroundColor(p.secondary)
+                    }
+                }
+                .frame(width: 104, height: 104)
+
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("DAILY TARGET")
+                                .font(.lcars(size: 8.5, weight: .bold))
+                                .foregroundColor(p.textMuted)
+                            Text("\(Int(entry.snapshot.goalMl)) ML")
+                                .font(.lcarsNumeric(size: 16, weight: .bold))
+                                .foregroundColor(p.textBright)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text("REMAINING")
+                                .font(.lcars(size: 8.5, weight: .bold))
+                                .foregroundColor(p.textMuted)
+                            Text("\(Int(remaining)) ML")
+                                .font(.lcarsNumeric(size: 16, weight: .bold))
+                                .foregroundColor(remaining > 0 ? WidgetColors.accentCyan : WidgetColors.accentGreen)
+                        }
+                    }
+
+                    WidgetLcarsProportionalBar(
+                        segments: [
+                            (entry.snapshot.waterMl / goal, WidgetColors.accentCyan),
+                            (entry.snapshot.coffeeMl / goal, WidgetColors.coffeeYellow),
+                            (otherMl / goal, WidgetColors.teaLime)
+                        ],
+                        totalBlocks: 18,
+                        height: 9
+                    )
+
+                    Text("PURE WATER \(pureShare)% · \(entry.snapshot.drinkBreakdown.count) DRINK TYPES")
+                        .font(.lcars(size: 9, weight: .semibold))
+                        .foregroundColor(p.secondary)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 9)
+                .widgetLcarsDataBay(accent: WidgetColors.accentCyan, isLcars: true)
+            }
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 5) {
+                lcarsDrinkStatBay(title: "WATER", amountMl: Int(entry.snapshot.waterMl), sharePercent: pureShare, color: WidgetColors.accentCyan)
+                lcarsDrinkStatBay(title: "COFFEE", amountMl: Int(entry.snapshot.coffeeMl), sharePercent: entry.snapshot.todayMl > 0 ? Int((entry.snapshot.coffeeMl / entry.snapshot.todayMl) * 100) : 0, color: WidgetColors.coffeeYellow)
+                lcarsDrinkStatBay(title: "TEA / OTHER", amountMl: Int(otherMl), sharePercent: entry.snapshot.todayMl > 0 ? Int((otherMl / entry.snapshot.todayMl) * 100) : 0, color: WidgetColors.teaLime)
+            }
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 3) {
+                Button(intent: LogWaterIntent(amountMl: 300, drinkType: "Water")) {
+                    WidgetLcarsActionLabel(title: "+300 ML", subtitle: "WATER", fill: WidgetColors.accentCyan, height: 36, position: .leading, fontSize: 12)
+                }
+                .buttonStyle(.plain)
+
+                Button(intent: LogWaterIntent(amountMl: 150, drinkType: "Water")) {
+                    WidgetLcarsActionLabel(title: "+150 ML", subtitle: "WATER", fill: WidgetColors.accentCyan, height: 36, position: .middle, fontSize: 12)
+                }
+                .buttonStyle(.plain)
+
+                Button(intent: LogWaterIntent(amountMl: 100, drinkType: "Coffee")) {
+                    WidgetLcarsActionLabel(title: "+100 ML", subtitle: "COFFEE", fill: WidgetColors.coffeeYellow, height: 36, position: .middle, fontSize: 12)
+                }
+                .buttonStyle(.plain)
+
+                Button(intent: LogWaterIntent(amountMl: 200, drinkType: "Tea")) {
+                    WidgetLcarsActionLabel(title: "+200 ML", subtitle: "TEA", fill: WidgetColors.teaLime, height: 36, position: .trailing, fontSize: 12)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func lcarsDrinkStatBay(title: String, amountMl: Int, sharePercent: Int, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.lcars(size: 8.5, weight: .bold))
+                .foregroundColor(color)
+                .lineLimit(1)
+            Text("\(amountMl) ML")
+                .font(.lcarsNumeric(size: 15, weight: .bold))
+                .foregroundColor(.white)
+                .lineLimit(1)
+            Text("\(sharePercent)% SHARE")
+                .font(.lcars(size: 8, weight: .semibold))
+                .foregroundColor(Color.white.opacity(0.6))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 9)
+        .padding(.trailing, 6)
+        .padding(.vertical, 6)
+        .widgetLcarsDataBay(accent: color, isLcars: true)
     }
 
     // MARK: - Small (1x1)

@@ -94,10 +94,14 @@ class DailyMoneyGlanceWidget : GlanceAppWidget() {
 
         provideContent {
             val size = LocalSize.current
+            val skin = readGlanceSkin(context)
+            val isLcars = skin.isLcars
             GlanceTheme {
                 LcarsGlanceWidgetRoot(
-                    skin = readGlanceSkin(context),
-                    headerCode = "LEDGER // CREDITS",
+                    skin = skin,
+                    title = "MONEY",
+                    trailingBadge = formattedEUR,
+                    trailingBadgeColorInt = android.graphics.Color.parseColor("#00E5FF"),
                     size = size,
                     launchIntent = launchIntent
                 ) {
@@ -106,9 +110,12 @@ class DailyMoneyGlanceWidget : GlanceAppWidget() {
                             netWorthLei = netWorthLei,
                             netWorthEUR = netWorthEUR,
                             depositsTotal = depositsTotal,
+                            incomingTotal = incomingTotal,
+                            outgoingTotal = outgoingTotal,
                             cardAmount = cardAmount,
                             cashAmount = cashAmount,
-                            topOutgoing = topOutgoing
+                            topOutgoing = topOutgoing,
+                            isLcars = isLcars
                         )
                         size.width >= 200.dp -> MediumMoneyLayout(
                             netWorthLei = netWorthLei,
@@ -116,13 +123,15 @@ class DailyMoneyGlanceWidget : GlanceAppWidget() {
                             incomingTotal = incomingTotal,
                             outgoingTotal = outgoingTotal,
                             cardAmount = cardAmount,
-                            cashAmount = cashAmount
+                            cashAmount = cashAmount,
+                            isLcars = isLcars
                         )
                         else -> SmallMoneyLayout(
                             netWorthLei = netWorthLei,
                             netWorthEUR = netWorthEUR,
                             cardAmount = cardAmount,
-                            cashAmount = cashAmount
+                            cashAmount = cashAmount,
+                            isLcars = isLcars
                         )
                     }
                 }
@@ -138,123 +147,65 @@ class DailyMoneyGlanceWidget : GlanceAppWidget() {
         netWorthLei: Double,
         netWorthEUR: Double,
         cardAmount: Double,
-        cashAmount: Double
+        cashAmount: Double,
+        isLcars: Boolean = false
     ) {
-        val watermarkBitmap = WidgetVisualGraphics.createVectorIconBitmap(
-            icon = WidgetIconType.WALLET,
-            sizePx = 120,
-            colorInt = android.graphics.Color.parseColor("#00E676"),
-            opacity = 0.07f
-        )
+        val watermarkBitmap = if (!isLcars) WidgetVisualGraphics.createVectorIconBitmap(
+            icon = WidgetIconType.WALLET, sizePx = 120, colorInt = android.graphics.Color.parseColor("#00E676"), opacity = 0.07f
+        ) else null
 
         Box(modifier = GlanceModifier.fillMaxSize()) {
-            // Trailing Subtle Watermark Wallet
-            Box(
-                modifier = GlanceModifier.fillMaxSize().padding(end = 2.dp),
-                contentAlignment = Alignment.CenterEnd
-            ) {
-                Image(
-                    provider = ImageProvider(watermarkBitmap),
-                    contentDescription = null,
-                    modifier = GlanceModifier.size(46.dp)
-                )
+            if (watermarkBitmap != null) {
+                Box(modifier = GlanceModifier.fillMaxSize().padding(end = 2.dp), contentAlignment = Alignment.CenterEnd) {
+                    Image(provider = ImageProvider(watermarkBitmap), contentDescription = null, modifier = GlanceModifier.size(46.dp))
+                }
             }
 
-            // Foreground Content
             Column(
-                modifier = GlanceModifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp)
+                modifier = GlanceModifier.fillMaxSize().padding(
+                    start = if (isLcars) 4.dp else 12.dp,
+                    end = if (isLcars) 4.dp else 12.dp,
+                    top = if (isLcars) 4.dp else 10.dp,
+                    bottom = if (isLcars) 4.dp else 12.dp
+                )
             ) {
-                // Top Section: Net Worth on Left, EUR pill in Top-Right
-                Row(
-                    modifier = GlanceModifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top
-                ) {
+                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                     Column {
-                        Text(
-                            text = "${WidgetVisualGraphics.formatCompactNumber(netWorthLei)} Lei",
-                            style = TextStyle(
-                                color = ColorProvider(Color.White),
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
-                        Text(
-                            text = "NET WORTH",
-                            style = TextStyle(
-                                color = ColorProvider(Color(0x73FFFFFF)),
-                                fontSize = 8.5.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
+                        Text(text = "${WidgetVisualGraphics.formatCompactNumber(netWorthLei)} Lei", style = TextStyle(color = ColorProvider(Color.White), fontSize = if (isLcars) 18.sp else 16.sp, fontWeight = FontWeight.Bold))
+                        Text(text = "NET WORTH", style = TextStyle(color = ColorProvider(if (isLcars) Color(0xFFFFCC99) else Color(0x73FFFFFF)), fontSize = 8.5.sp, fontWeight = FontWeight.Bold))
                     }
-
-                    Spacer(modifier = GlanceModifier.defaultWeight())
-
-                    // EUR Badge Pill
-                    Box(
-                        modifier = GlanceModifier
-                            .background(Color(0x2E00E5FF))
-                            .cornerRadius(10.dp)
-                            .padding(horizontal = 5.5.dp, vertical = 2.5.dp)
-                    ) {
-                        Text(
-                            text = WidgetVisualGraphics.formatCompactEUR(netWorthEUR),
-                            style = TextStyle(
-                                color = ColorProvider(Color(0xFF00E5FF)),
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
+                    if (!isLcars) {
+                        Spacer(modifier = GlanceModifier.defaultWeight())
+                        Box(modifier = GlanceModifier.background(Color(0x2E00E5FF)).cornerRadius(10.dp).padding(horizontal = 5.5.dp, vertical = 2.5.dp)) {
+                            Text(text = WidgetVisualGraphics.formatCompactEUR(netWorthEUR), style = TextStyle(color = ColorProvider(Color(0xFF00E5FF)), fontSize = 9.5.sp, fontWeight = FontWeight.Bold))
+                        }
                     }
                 }
 
                 Spacer(modifier = GlanceModifier.defaultWeight())
 
-                // Liquid balances: Card and Cash
-                Column {
-                    Text(
-                        text = "Card ${WidgetVisualGraphics.formatCompactNumber(cardAmount)}",
-                        style = TextStyle(
-                            color = ColorProvider(Color(0xFF00E5FF)),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                    Spacer(modifier = GlanceModifier.height(2.dp))
-                    Text(
-                        text = "Cash ${WidgetVisualGraphics.formatCompactNumber(cashAmount)}",
-                        style = TextStyle(
-                            color = ColorProvider(Color(0xFF00E676)),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
+                Column(modifier = if (isLcars) GlanceModifier.fillMaxWidth() else GlanceModifier) {
+                    if (isLcars) {
+                        LcarsGlanceDataBay(accentColor = Color(0xFF00E5FF), modifier = GlanceModifier.fillMaxWidth()) {
+                            Text(text = "CARD ${WidgetVisualGraphics.formatCompactNumber(cardAmount)}", style = TextStyle(color = ColorProvider(Color.White), fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                        }
+                        Spacer(modifier = GlanceModifier.height(3.dp))
+                        LcarsGlanceDataBay(accentColor = Color(0xFF00E676), modifier = GlanceModifier.fillMaxWidth()) {
+                            Text(text = "CASH ${WidgetVisualGraphics.formatCompactNumber(cashAmount)}", style = TextStyle(color = ColorProvider(Color.White), fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                        }
+                    } else {
+                        Text(text = "Card ${WidgetVisualGraphics.formatCompactNumber(cardAmount)}", style = TextStyle(color = ColorProvider(Color(0xFF00E5FF)), fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                        Spacer(modifier = GlanceModifier.height(2.dp))
+                        Text(text = "Cash ${WidgetVisualGraphics.formatCompactNumber(cashAmount)}", style = TextStyle(color = ColorProvider(Color(0xFF00E676)), fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                    }
                 }
 
                 Spacer(modifier = GlanceModifier.defaultWeight())
 
-                // 2 Compact Adjust Buttons: -100 Crd & +100 Crd
-                Row(
-                    modifier = GlanceModifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    MoneyActionButton(
-                        label = "-100 Crd",
-                        color = Color(0xFFFF2D55),
-                        account = "Card",
-                        delta = -100.0,
-                        height = 24.dp,
-                        modifier = GlanceModifier.defaultWeight()
-                    )
-                    Spacer(modifier = GlanceModifier.width(4.dp))
-                    MoneyActionButton(
-                        label = "+100 Crd",
-                        color = Color(0xFF00E676),
-                        account = "Card",
-                        delta = 100.0,
-                        height = 24.dp,
-                        modifier = GlanceModifier.defaultWeight()
-                    )
+                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    MoneyActionButton(label = if (isLcars) "-100 CRD" else "-100 Crd", color = Color(if (isLcars) 0xFFFF5C75 else 0xFFFF2D55), account = "Card", delta = -100.0, height = 24.dp, isLcars = isLcars, modifier = GlanceModifier.defaultWeight())
+                    Spacer(modifier = GlanceModifier.width(if (isLcars) 3.dp else 4.dp))
+                    MoneyActionButton(label = if (isLcars) "+100 CRD" else "+100 Crd", color = Color(if (isLcars) 0xFF34D399 else 0xFF00E676), account = "Card", delta = 100.0, height = 24.dp, isLcars = isLcars, modifier = GlanceModifier.defaultWeight())
                 }
             }
         }
@@ -270,102 +221,61 @@ class DailyMoneyGlanceWidget : GlanceAppWidget() {
         incomingTotal: Double,
         outgoingTotal: Double,
         cardAmount: Double,
-        cashAmount: Double
+        cashAmount: Double,
+        isLcars: Boolean = false
     ) {
         val walletIcon = WidgetVisualGraphics.createVectorIconBitmap(
-            icon = WidgetIconType.WALLET,
-            sizePx = 36,
-            colorInt = android.graphics.Color.parseColor("#00E676")
+            icon = WidgetIconType.WALLET, sizePx = 36, colorInt = android.graphics.Color.parseColor("#00E676")
         )
 
-        Column(
-            modifier = GlanceModifier.fillMaxSize().padding(12.dp)
-        ) {
-            // Header: Wallet icon on left, EUR badge on right (No text title)
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Image(
-                    provider = ImageProvider(walletIcon),
-                    contentDescription = null,
-                    modifier = GlanceModifier.size(15.dp)
-                )
-
-                Spacer(modifier = GlanceModifier.defaultWeight())
-
-                Text(
-                    text = formattedEUR,
-                    style = TextStyle(
-                        color = ColorProvider(Color(0xFF00E5FF)),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                )
+        Column(modifier = GlanceModifier.fillMaxSize().padding(if (isLcars) 6.dp else 12.dp)) {
+            if (!isLcars) {
+                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Image(provider = ImageProvider(walletIcon), contentDescription = null, modifier = GlanceModifier.size(15.dp))
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Text(text = formattedEUR, style = TextStyle(color = ColorProvider(Color(0xFF00E5FF)), fontSize = 11.sp, fontWeight = FontWeight.Bold))
+                }
+                Spacer(modifier = GlanceModifier.height(8.dp))
             }
 
-            Spacer(modifier = GlanceModifier.height(8.dp))
-
-            // 3 Columns: NET WORTH | FLOW | LIQUID
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Column 1: NET WORTH
-                Column(modifier = GlanceModifier.defaultWeight()) {
-                    Text(
-                        text = "NET WORTH",
-                        style = TextStyle(color = ColorProvider(Color(0x73FFFFFF)), fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
-                    )
-                    Text(
-                        text = "${WidgetVisualGraphics.formatCompactNumber(netWorthLei)} Lei",
-                        style = TextStyle(color = ColorProvider(Color.White), fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    )
+            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(
+                    modifier = GlanceModifier.defaultWeight()
+                        .then(if (isLcars) GlanceModifier.background(Color(0xFF0B0E16)).cornerRadius(4.dp).padding(6.dp) else GlanceModifier)
+                ) {
+                    Text(text = "NET WORTH", style = TextStyle(color = ColorProvider(if (isLcars) Color(0xFFFF9900) else Color(0x73FFFFFF)), fontSize = 8.5.sp, fontWeight = FontWeight.Bold))
+                    Text(text = "${WidgetVisualGraphics.formatCompactNumber(netWorthLei)} Lei", style = TextStyle(color = ColorProvider(Color.White), fontSize = 14.sp, fontWeight = FontWeight.Bold))
                 }
+                if (isLcars) Spacer(modifier = GlanceModifier.width(4.dp))
+                else Box(modifier = GlanceModifier.width(1.dp).height(28.dp).background(Color(0x1FFFFFFF))) {}
 
-                // Vertical Divider
-                Box(modifier = GlanceModifier.width(1.dp).height(28.dp).background(Color(0x1FFFFFFF))) {}
-
-                // Column 2: FLOW (IN/OUT)
-                Column(modifier = GlanceModifier.defaultWeight().padding(start = 8.dp)) {
-                    Text(
-                        text = "FLOW (IN/OUT)",
-                        style = TextStyle(color = ColorProvider(Color(0x73FFFFFF)), fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
-                    )
-                    Text(
-                        text = "${WidgetVisualGraphics.formatCompactNumber(incomingTotal)} / ${WidgetVisualGraphics.formatCompactNumber(outgoingTotal)}",
-                        style = TextStyle(color = ColorProvider(Color.White), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    )
+                Column(
+                    modifier = GlanceModifier.defaultWeight()
+                        .then(if (isLcars) GlanceModifier.background(Color(0xFF0B0E16)).cornerRadius(4.dp).padding(6.dp) else GlanceModifier.padding(start = 8.dp))
+                ) {
+                    Text(text = "FLOW (IN/OUT)", style = TextStyle(color = ColorProvider(if (isLcars) Color(0xFF34D399) else Color(0x73FFFFFF)), fontSize = 8.5.sp, fontWeight = FontWeight.Bold))
+                    Text(text = "${WidgetVisualGraphics.formatCompactNumber(incomingTotal)} / ${WidgetVisualGraphics.formatCompactNumber(outgoingTotal)}", style = TextStyle(color = ColorProvider(Color.White), fontSize = 11.5.sp, fontWeight = FontWeight.Bold))
                 }
+                if (isLcars) Spacer(modifier = GlanceModifier.width(4.dp))
+                else Box(modifier = GlanceModifier.width(1.dp).height(28.dp).background(Color(0x1FFFFFFF))) {}
 
-                // Vertical Divider
-                Box(modifier = GlanceModifier.width(1.dp).height(28.dp).background(Color(0x1FFFFFFF))) {}
-
-                // Column 3: LIQUID
-                Column(modifier = GlanceModifier.defaultWeight().padding(start = 8.dp)) {
-                    Text(
-                        text = "LIQUID",
-                        style = TextStyle(color = ColorProvider(Color(0x73FFFFFF)), fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
-                    )
-                    Text(
-                        text = "Crd ${WidgetVisualGraphics.formatCompactNumber(cardAmount)} · Csh ${WidgetVisualGraphics.formatCompactNumber(cashAmount)}",
-                        style = TextStyle(color = ColorProvider(Color(0xFF00E5FF)), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                    )
+                Column(
+                    modifier = GlanceModifier.defaultWeight()
+                        .then(if (isLcars) GlanceModifier.background(Color(0xFF0B0E16)).cornerRadius(4.dp).padding(6.dp) else GlanceModifier.padding(start = 8.dp))
+                ) {
+                    Text(text = "LIQUID", style = TextStyle(color = ColorProvider(if (isLcars) Color(0xFF00E5FF) else Color(0x73FFFFFF)), fontSize = 8.5.sp, fontWeight = FontWeight.Bold))
+                    Text(text = "${WidgetVisualGraphics.formatCompactNumber(cardAmount)} · ${WidgetVisualGraphics.formatCompactNumber(cashAmount)}", style = TextStyle(color = ColorProvider(Color(0xFF00E5FF)), fontSize = 11.sp, fontWeight = FontWeight.Bold))
                 }
             }
 
             Spacer(modifier = GlanceModifier.defaultWeight())
 
-            // 3 Smart Interactive Adjust Buttons
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MoneyActionButton("-100 Crd", Color(0xFFFF2D55), "Card", -100.0, 24.dp, GlanceModifier.defaultWeight())
-                Spacer(modifier = GlanceModifier.width(6.dp))
-                MoneyActionButton("-100 Csh", Color(0xFFFF2D55), "Cash", -100.0, 24.dp, GlanceModifier.defaultWeight())
-                Spacer(modifier = GlanceModifier.width(6.dp))
-                MoneyActionButton("+100 Crd", Color(0xFF00E676), "Card", 100.0, 24.dp, GlanceModifier.defaultWeight())
+            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                MoneyActionButton(if (isLcars) "-100 CRD" else "-100 Crd", Color(if (isLcars) 0xFFFF5C75 else 0xFFFF2D55), "Card", -100.0, 24.dp, isLcars, GlanceModifier.defaultWeight())
+                Spacer(modifier = GlanceModifier.width(if (isLcars) 3.dp else 6.dp))
+                MoneyActionButton(if (isLcars) "-100 CSH" else "-100 Csh", Color(if (isLcars) 0xFFFF9933 else 0xFFFF2D55), "Cash", -100.0, 24.dp, isLcars, GlanceModifier.defaultWeight())
+                Spacer(modifier = GlanceModifier.width(if (isLcars) 3.dp else 6.dp))
+                MoneyActionButton(if (isLcars) "+100 CRD" else "+100 Crd", Color(if (isLcars) 0xFF34D399 else 0xFF00E676), "Card", 100.0, 24.dp, isLcars, GlanceModifier.defaultWeight())
             }
         }
     }
@@ -378,147 +288,102 @@ class DailyMoneyGlanceWidget : GlanceAppWidget() {
         netWorthLei: Double,
         netWorthEUR: Double,
         depositsTotal: Double,
+        incomingTotal: Double,
+        outgoingTotal: Double,
         cardAmount: Double,
         cashAmount: Double,
-        topOutgoing: List<Pair<String, Double>>
+        topOutgoing: List<Pair<String, Double>>,
+        isLcars: Boolean = false
     ) {
         val walletIcon = WidgetVisualGraphics.createVectorIconBitmap(
-            icon = WidgetIconType.WALLET,
-            sizePx = 48,
-            colorInt = android.graphics.Color.parseColor("#00E676")
+            icon = WidgetIconType.WALLET, sizePx = 48, colorInt = android.graphics.Color.parseColor("#00E676")
         )
+        val spendRatio = if (incomingTotal > 0) (outgoingTotal / incomingTotal).toFloat().coerceIn(0f, 1f) else 0f
+        val barBitmap = if (isLcars) {
+            WidgetVisualGraphics.createLcarsSegmentedBarBitmap(
+                widthPx = 300,
+                heightPx = 14,
+                progress = spendRatio,
+                activeColorInt = android.graphics.Color.parseColor(if (spendRatio > 0.9f) "#FF5C75" else "#FFB800"),
+                segments = 18
+            )
+        } else null
 
-        Column(
-            modifier = GlanceModifier.fillMaxSize().padding(14.dp)
-        ) {
-            // Header: Large Wallet Icon + Live EUR Badge
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Image(
-                    provider = ImageProvider(walletIcon),
-                    contentDescription = null,
-                    modifier = GlanceModifier.size(20.dp)
-                )
-
-                Spacer(modifier = GlanceModifier.defaultWeight())
-
-                Text(
-                    text = WidgetVisualGraphics.formatCompactEUR(netWorthEUR),
-                    style = TextStyle(
-                        color = ColorProvider(Color(0xFF00E5FF)),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                )
+        Column(modifier = GlanceModifier.fillMaxSize().padding(if (isLcars) 8.dp else 14.dp)) {
+            if (!isLcars) {
+                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Image(provider = ImageProvider(walletIcon), contentDescription = null, modifier = GlanceModifier.size(20.dp))
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Text(text = WidgetVisualGraphics.formatCompactEUR(netWorthEUR), style = TextStyle(color = ColorProvider(Color(0xFF00E5FF)), fontSize = 12.sp, fontWeight = FontWeight.Bold))
+                }
+                Spacer(modifier = GlanceModifier.height(10.dp))
             }
 
-            Spacer(modifier = GlanceModifier.height(10.dp))
-
-            // Upper Panel: Net Worth Hero + Deposits/Liquid
             Row(
-                modifier = GlanceModifier.fillMaxWidth(),
+                modifier = GlanceModifier.fillMaxWidth()
+                    .then(if (isLcars) GlanceModifier.background(Color(0xFF0B0E16)).cornerRadius(4.dp).padding(9.dp) else GlanceModifier),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text(
-                        text = "NET WORTH",
-                        style = TextStyle(color = ColorProvider(Color(0x73FFFFFF)), fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    )
-                    Text(
-                        text = "${WidgetVisualGraphics.formatCompactNumber(netWorthLei)} Lei",
-                        style = TextStyle(color = ColorProvider(Color.White), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    )
+                    Text(text = "NET WORTH", style = TextStyle(color = ColorProvider(if (isLcars) Color(0xFFFF9900) else Color(0x73FFFFFF)), fontSize = 9.sp, fontWeight = FontWeight.Bold))
+                    Text(text = "${WidgetVisualGraphics.formatCompactNumber(netWorthLei)} Lei", style = TextStyle(color = ColorProvider(Color.White), fontSize = 20.sp, fontWeight = FontWeight.Bold))
                 }
-
                 Spacer(modifier = GlanceModifier.defaultWeight())
-
                 Column(horizontalAlignment = Alignment.End) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "Deposits: ",
-                            style = TextStyle(color = ColorProvider(Color(0x80FFFFFF)), fontSize = 10.sp, fontWeight = FontWeight.Medium)
-                        )
-                        Text(
-                            text = "${WidgetVisualGraphics.formatCompactNumber(depositsTotal)} Lei",
-                            style = TextStyle(color = ColorProvider(Color(0xFFA855F7)), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        )
-                    }
+                    Text(text = "DEP ${WidgetVisualGraphics.formatCompactNumber(depositsTotal)} Lei", style = TextStyle(color = ColorProvider(Color(0xFFCC99CC)), fontSize = 10.5.sp, fontWeight = FontWeight.Bold))
                     Spacer(modifier = GlanceModifier.height(2.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "Liquid: ",
-                            style = TextStyle(color = ColorProvider(Color(0x80FFFFFF)), fontSize = 10.sp, fontWeight = FontWeight.Medium)
-                        )
-                        Text(
-                            text = "${WidgetVisualGraphics.formatCompactNumber(cardAmount)} / ${WidgetVisualGraphics.formatCompactNumber(cashAmount)} Lei",
-                            style = TextStyle(color = ColorProvider(Color(0xFF00E5FF)), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        )
-                    }
+                    Text(text = "LIQ ${WidgetVisualGraphics.formatCompactNumber(cardAmount)} / ${WidgetVisualGraphics.formatCompactNumber(cashAmount)}", style = TextStyle(color = ColorProvider(Color(0xFF00E5FF)), fontSize = 10.5.sp, fontWeight = FontWeight.Bold))
                 }
             }
 
-            Spacer(modifier = GlanceModifier.height(10.dp))
+            if (barBitmap != null) {
+                Spacer(modifier = GlanceModifier.height(8.dp))
+                Row(modifier = GlanceModifier.fillMaxWidth()) {
+                    Text(text = "CYCLE SPEND RATIO", style = TextStyle(color = ColorProvider(Color(0xFF94A3B8)), fontSize = 8.5.sp, fontWeight = FontWeight.Bold))
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Text(text = "${(spendRatio * 100).toInt()}%", style = TextStyle(color = ColorProvider(Color(0xFFFFB800)), fontSize = 8.5.sp, fontWeight = FontWeight.Bold))
+                }
+                Spacer(modifier = GlanceModifier.height(3.dp))
+                Image(provider = ImageProvider(barBitmap), contentDescription = null, modifier = GlanceModifier.fillMaxWidth().height(9.dp))
+            } else {
+                Spacer(modifier = GlanceModifier.height(10.dp))
+                Box(modifier = GlanceModifier.fillMaxWidth().height(1.dp).background(Color(0x1FFFFFFF))) {}
+            }
 
-            // Divider
-            Box(modifier = GlanceModifier.fillMaxWidth().height(1.dp).background(Color(0x1FFFFFFF))) {}
+            Spacer(modifier = GlanceModifier.height(8.dp))
 
-            Spacer(modifier = GlanceModifier.height(10.dp))
-
-            // Key Outgoing Allocations Capsules
             Column(modifier = GlanceModifier.fillMaxWidth()) {
-                Text(
-                    text = "TOP OUTGOING ALLOCATIONS",
-                    style = TextStyle(color = ColorProvider(Color(0x73FFFFFF)), fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                )
-
-                Spacer(modifier = GlanceModifier.height(6.dp))
-
+                Text(text = "TOP OUTGOING ALLOCATIONS", style = TextStyle(color = ColorProvider(if (isLcars) Color(0xFFFF5C75) else Color(0x73FFFFFF)), fontSize = 9.sp, fontWeight = FontWeight.Bold))
+                Spacer(modifier = GlanceModifier.height(5.dp))
                 Row(modifier = GlanceModifier.fillMaxWidth()) {
                     for ((name, amount) in topOutgoing) {
                         Box(
-                            modifier = GlanceModifier
-                                .background(Color(0x14FFFFFF))
-                                .cornerRadius(12.dp)
-                                .padding(horizontal = 7.dp, vertical = 4.dp)
+                            modifier = GlanceModifier.background(if (isLcars) Color(0xFF0B0E16) else Color(0x14FFFFFF)).cornerRadius(if (isLcars) 4.dp else 12.dp).padding(horizontal = 7.dp, vertical = 4.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = name,
-                                    style = TextStyle(color = ColorProvider(Color.White), fontSize = 10.sp, fontWeight = FontWeight.Medium)
-                                )
+                                Text(text = name, style = TextStyle(color = ColorProvider(Color.White), fontSize = 10.sp, fontWeight = FontWeight.Medium))
                                 Spacer(modifier = GlanceModifier.width(4.dp))
-                                Text(
-                                    text = WidgetVisualGraphics.formatCompactNumber(amount),
-                                    style = TextStyle(color = ColorProvider(Color(0xFFFF2D55)), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                )
+                                Text(text = WidgetVisualGraphics.formatCompactNumber(amount), style = TextStyle(color = ColorProvider(Color(if (isLcars) 0xFFFF5C75 else 0xFFFF2D55)), fontSize = 10.sp, fontWeight = FontWeight.Bold))
                             }
                         }
-                        Spacer(modifier = GlanceModifier.width(6.dp))
+                        Spacer(modifier = GlanceModifier.width(5.dp))
                     }
                 }
             }
 
             Spacer(modifier = GlanceModifier.defaultWeight())
 
-            // Bottom Actions Panel
             Column(modifier = GlanceModifier.fillMaxWidth()) {
-                // Divider
-                Box(modifier = GlanceModifier.fillMaxWidth().height(1.dp).background(Color(0x1FFFFFFF))) {}
-
-                Spacer(modifier = GlanceModifier.height(10.dp))
-
-                // Quick Adjust Action Grid (3 buttons, height 32.dp)
-                Row(
-                    modifier = GlanceModifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    MoneyActionButton("-100 Card", Color(0xFFFF2D55), "Card", -100.0, 32.dp, GlanceModifier.defaultWeight())
-                    Spacer(modifier = GlanceModifier.width(6.dp))
-                    MoneyActionButton("-100 Cash", Color(0xFFFF2D55), "Cash", -100.0, 32.dp, GlanceModifier.defaultWeight())
-                    Spacer(modifier = GlanceModifier.width(6.dp))
-                    MoneyActionButton("+100 Card", Color(0xFF00E676), "Card", 100.0, 32.dp, GlanceModifier.defaultWeight())
+                if (!isLcars) {
+                    Box(modifier = GlanceModifier.fillMaxWidth().height(1.dp).background(Color(0x1FFFFFFF))) {}
+                    Spacer(modifier = GlanceModifier.height(10.dp))
+                }
+                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    MoneyActionButton(if (isLcars) "-100 CARD" else "-100 Card", Color(if (isLcars) 0xFFFF5C75 else 0xFFFF2D55), "Card", -100.0, 32.dp, isLcars, GlanceModifier.defaultWeight())
+                    Spacer(modifier = GlanceModifier.width(if (isLcars) 3.dp else 6.dp))
+                    MoneyActionButton(if (isLcars) "-100 CASH" else "-100 Cash", Color(if (isLcars) 0xFFFF9933 else 0xFFFF2D55), "Cash", -100.0, 32.dp, isLcars, GlanceModifier.defaultWeight())
+                    Spacer(modifier = GlanceModifier.width(if (isLcars) 3.dp else 6.dp))
+                    MoneyActionButton(if (isLcars) "+100 CARD" else "+100 Card", Color(if (isLcars) 0xFF34D399 else 0xFF00E676), "Card", 100.0, 32.dp, isLcars, GlanceModifier.defaultWeight())
                 }
             }
         }
@@ -534,14 +399,16 @@ class DailyMoneyGlanceWidget : GlanceAppWidget() {
         account: String,
         delta: Double,
         height: androidx.compose.ui.unit.Dp,
+        isLcars: Boolean = false,
         modifier: GlanceModifier = GlanceModifier
     ) {
-        val bgTint = color.copy(alpha = 0.14f)
+        val bgTint = if (isLcars) color else color.copy(alpha = 0.14f)
+        val fgColor = if (isLcars) Color.Black else color
         Box(
             modifier = modifier
                 .height(height)
                 .background(bgTint)
-                .cornerRadius(height / 2)
+                .cornerRadius(if (isLcars) 4.dp else height / 2)
                 .clickable(
                     actionRunCallback<AdjustLedgerActionCallback>(
                         actionParametersOf(
@@ -555,10 +422,11 @@ class DailyMoneyGlanceWidget : GlanceAppWidget() {
             Text(
                 text = label,
                 style = TextStyle(
-                    color = ColorProvider(color),
-                    fontSize = if (height >= 30.dp) 11.sp else 10.sp,
+                    color = ColorProvider(fgColor),
+                    fontSize = if (height >= 30.dp) 11.sp else (if (isLcars) 9.sp else 10.sp),
                     fontWeight = FontWeight.Bold
-                )
+                ),
+                maxLines = 1
             )
         }
     }

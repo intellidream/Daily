@@ -1,33 +1,55 @@
 # LCARS Phase 4 — OS Home, Desktop, Live Activity & Tile Widgets (2026)
 
 ## Overview
-Phase 4 brings **LCARS** (both TNG Classic and Picard presets) to **all OS-level Home, Desktop, Live Activity, and Wear OS Tile surfaces** across **iOS**, **macOS**, **Android (Jetpack Glance)**, and **Wear OS**, while strictly maintaining:
+Phase 4 brings **authentic Star Trek LCARS** (both TNG Classic and Picard presets) to **all OS-level Home, Desktop, Live Activity, and Wear OS Tile surfaces** across **iOS (9 widgets + Live Activity)**, **macOS (10 widgets)**, **Android (9 Jetpack Glance widgets)**, and **Wear OS (2 Tiles)**, while strictly maintaining:
 - **Zero Supabase Egress** (pure UI presentation from existing local/AppGroup snapshots).
-- **Liquid Glass / Orbit preserved byte-for-byte** (every LCARS wrapper yields cleanly to the original background when `uiSkin == .liquidGlass` / `AppUiSkin.LiquidGlass`).
+- **Liquid Glass / Orbit preserved byte-for-byte** (every LCARS branch yields cleanly to the original background and layout when `uiSkin == .liquidGlass` / `AppUiSkin.LiquidGlass`).
+- **Loreen Veil strictly preserved** on TagDoS widgets (iOS, macOS, Android).
 - **Instant Skin Reload** (`WidgetCenter.shared.reloadAllTimelines()` on Apple + `WidgetUpdateHelper.updateAllWidgets(context)` on Android).
 
-## 1. Instant Widget Reload on Skin Change
-- **DailyCore (`DailyCore/Sources/DailyCore/Services/SettingsService.swift`)**: Triggers `WidgetCenter.shared.reloadAllTimelines()` whenever `settings.uiSkin` changes in `update(_:)` or `resetToDefaults()`.
-- **Android (`Android/.../presentation/SettingsScreen.kt`)**: Calls `WidgetUpdateHelper.updateAllWidgets(widgetContext)` immediately inside `AppearanceSettingsCard` when the user switches skin.
+---
 
-## 2. Apple WidgetKit (9 iOS Widgets + 10 macOS Widgets + Breathing Live Activity)
-- Registered `Antonio` variable condensed font in both `iOS/DailyWidgets/DailyWidgetsBundle.swift` and `MacOS/DailyWidgets/DailyWidgetsBundle.swift` via `LCARSFontRegistry.registerIfNeeded()`.
-- Added `activeWidgetUISkin()`, `WidgetLcarsFrameModifier`, and `.widgetLcarsFrame(code:family:)` in both `iOS/DailyWidgets/WidgetSharedComponents.swift` and `MacOS/DailyWidgets/WidgetSharedComponents.swift`:
-  - Renders a pure `#000000` canvas, top segmented LCARS header bar (`p.primary` + uppercase `Antonio` subsystem code + `p.accentInfo` connecting rule + `p.secondary` rounded end-cap), and a segmented 5pt left vertical structural rail on `.systemSmall`, `.systemMedium`, `.systemLarge`, and `.systemExtraLarge`.
-  - Leaves Lock Screen `.accessory*` widgets and Liquid Glass mode untouched.
-- Wired across: `CombinedWidget` (`ORBIT // CMD`), `BubblesWidget` (`HYDRATION // BIO`), `SmokesWidget` (`AIR QUALITY // LOG`), `MoneyWidget` (`LEDGER // CREDITS`), `SleepWidget` (`SLEEP // NEURAL`), `TagdosWidget` (`TAGDOS // OPS`), `StressWidget` (`STRESS // HRV`), `ReadinessWidget` (`READINESS // BIO`), `CosmosWidget` (`ASTROMETRICS // SKY`), and macOS `WeatherWidget` (`METEO // ATMO`).
-- Skinned `iOS/DailyWidgets/OrbitBreathingLiveActivity.swift` (Lock Screen banner with 4pt leading rail, pure black tint, `Font.lcars`, and Dynamic Island tinting).
+## Phase 4B Overhaul — Original Titles & Full LCARS Interior Adaptation
 
-## 3. Android Jetpack Glance (All 9 Home Screen Widgets)
-- Added cached curved-elbow LCARS frame renderer `WidgetVisualGraphics.createLcarsWidgetFrameBitmap(...)` (`LruCache`-backed, zero per-recomposition bloat) in `Android/.../glance/WidgetVisualGraphics.kt`.
-- Created `Android/.../glance/GlanceLcarsHelper.kt` (`readGlanceSkin` + `LcarsGlanceWidgetRoot`).
-- Wired all 9 Glance widgets: `DailyCombinedGlanceWidget`, `DailyBubblesGlanceWidget`, `DailySmokesGlanceWidget`, `DailyMoneyGlanceWidget`, `DailySleepGlanceWidget`, `DailyTagdosGlanceWidget`, `DailyStressGlanceWidget`, `DailyReadinessGlanceWidget`, and `DailyCosmosGlanceWidget`.
+### 1. Eliminated Duplicate Titles & Invented Sci-Fi Subtitles
+Replaced all invented `// ...` codes (`ORBIT // CMD`, `HYDRATION // BIO`, `AIR QUALITY // LOG`, `LEDGER // CREDITS`, `SLEEP // NEURAL`, `TAGDOS // OPS`, `STRESS // HRV`, `READINESS // BIO`, `ASTROMETRICS // SKY`, `METEO // ATMO`, `LCARS // DAYONE`, `LCARS // MESH`) with the **exact original DayOne widget titles** displayed once inside the top LCARS elbow header cutout, suppressing duplicate inner headers and glass watermarks in LCARS mode:
 
-## 4. Wear OS Tiles (Pixel Watch 5)
-- Polished `DailyTileService.kt` (`LCARS // DAYONE`) and `ConstellationTileService.kt` (`LCARS // MESH`) with pure black backgrounds and solid LCARS pill headers in the active skin's primary color (`#FF9900` TNG / `#55CCFF` Picard).
+| Widget | Original Title | Top Bar Trailing Pill |
+| --- | --- | --- |
+| Combined | `Morning` / `Morning Brief` / `DayOne` / `Daily Executive` | Temp (`18°`) or Readiness (`R 85`) |
+| Bubbles | `Bubbles` | Progress (`62%` / `62% GOAL`) |
+| Smokes | `Smokes` | Elapsed (`1h`) or Baseline (`BASE 20`) |
+| Money | `Money` | Net Worth EUR (`25.4K €`) |
+| Sleep | `Sleep` | Duration (`7h 42m`), Rating, or `NO DATA` |
+| TagDoS | `Tagdos` | Reminder (`17:30`) or Active Count |
+| Stress | `Stress` | Level (`CALM` / `MODERATE` / `HIGH` / `NO DATA`) |
+| Readiness | `Readiness` | Status (`OPTIMAL` / `GOOD` / `SYNCING`) |
+| Cosmos | `Cosmos` | Stargazing Verdict (`EXCELLENT` / `FAIR`) |
+| Weather (macOS) | City Name (fallback: `Weather`) | Condition (`CLEAR`) |
+| Wear OS Daily Tile | `DAYONE` | — |
+| Wear OS Mesh Tile | `ORBIT MESH` | — |
+
+### 2. Apple Shared LCARS Widget Kit (`iOS` & `MacOS` `WidgetSharedComponents.swift`)
+- **`WidgetLcarsFrameModifier`**: Real curved top-left elbow via `LCARSElbowShape` flowing into a segmented vertical left rail (`p.primary` → `p.secondary` → `p.tertiary` → `p.accentInfo`), title cutout in uppercase `Font.lcars` (`Antonio`), connecting rule, and trailing rounded status pill.
+- **`WidgetLcarsSegmentedRing`**: Discrete flat-capped radial arc slices separated by `#000000` gaps on `#181C26` dark tracks.
+- **`WidgetLcarsMultiDrinkRing`**: 24-segment radial arc preserving exact Water/Coffee/Tea colors.
+- **`WidgetLcarsSegmentedBar` & `WidgetLcarsProportionalBar`**: Discrete rectangular block progress bars for hydration mix, sleep stage hypnogram (REM/Deep/Light/Awake), stress autonomic balance, spend ratio, readiness pillars, and lunar illumination.
+- **`WidgetLcarsCommandCapShape` & `WidgetLcarsActionLabel`**: Asymmetrical outer-rounded / inner-flat solid command strip buttons with `#000000` bold `Font.lcars` text, preserving semantic Drink and Smoke-type colors.
+- **`WidgetLcarsDataBayModifier` & `WidgetLcarsPill`**: Structured `#0B0E16` dark data bays with 3pt solid vertical accent bars.
+- Updated all **9 iOS widgets** (leaving Lock Screen `.accessory*` untouched) and all **10 macOS widgets** (including `WeatherWidget.swift`).
+
+### 3. Android Jetpack Glance LCARS Engine & All 9 Widgets
+- **`WidgetVisualGraphics.kt`**: Upgraded `createLcarsWidgetFrameBitmap(...)` using the bundled `Antonio` condensed typeface (`com.intellidream.daily.designsystem.R.font.antonio`) with authentic curved elbow, original title cutout, trailing status pill, segmented left rail, and `LruCache` memoization; added `createLcarsSegmentedRingBitmap`, `createLcarsMultiDrinkRingBitmap`, `createLcarsSegmentedBarBitmap`, and `createLcarsProportionalBarBitmap`.
+- **`GlanceLcarsHelper.kt`**: Added `LcarsGlancePalette`, `LcarsGlanceActionButton`, and `LcarsGlanceDataBay`; updated `LcarsGlanceWidgetRoot` to clear content cleanly past the elbow and rail.
+- Updated all 9 Glance widgets: `DailyCombinedGlanceWidget`, `DailyBubblesGlanceWidget`, `DailySmokesGlanceWidget`, `DailyMoneyGlanceWidget`, `DailySleepGlanceWidget`, `DailyTagdosGlanceWidget` (Loreen Veil preserved), `DailyStressGlanceWidget`, `DailyReadinessGlanceWidget`, and `DailyCosmosGlanceWidget`.
+
+### 4. Wear OS Tiles (Pixel Watch 5)
+- **`DailyTileService.kt`**: Original `DAYONE` LCARS header strip with flanking secondary/info caps, `BUBBLES` & `SMOKES` 10-block segmented progress bars, and solid `OPEN` command pill.
+- **`ConstellationTileService.kt`**: Original `ORBIT MESH` LCARS header strip, live device count readout, 6-node segmented status bar, and solid `OPEN DECK` command pill.
 
 ## Verification
-- **macOS canonical**: Rebuilt `Daily.app` + `DailyWidgetsExtension.appex` (`BUILD SUCCEEDED`) and relaunched.
-- **iOS (`Schmitz`)**: Rebuilt `Daily.app` + `DailyWidgetsExtension.appex` + Live Activity and deployed via `xcrun devicectl`.
-- **Android (`Trapper` & `RADAR`)**: Built `assembleDebugOptimized` (R8) and deployed via `adb`.
-- **Wear OS (`PW5`)**: Built mandatory Release R8 APK (`assembleRelease`) and deployed via `adb`.
+- **Zero leftover invented codes**: Verified via grep across all iOS, macOS, Android Glance, and Wear OS Tile widget files.
+- **macOS canonical**: `** BUILD SUCCEEDED **` (`26s`), `Daily.app` + `DailyWidgetsExtension.appex` relaunched.
+- **iOS (`Schmitz`)**: `** BUILD SUCCEEDED **` (`1m 14s`), installed via `xcrun devicectl`.
+- **Android (`Trapper` & `RADAR`)**: `assembleDebugOptimized` (R8) `BUILD SUCCESSFUL` (`1m 44s`), installed and launched via `adb`.
+- **Wear OS (`PW5`)**: `assembleRelease` (R8) `BUILD SUCCESSFUL` (`1m 19s`), installed and launched via `adb` (`Status: ok`, `COLD`, `1349 ms`).
