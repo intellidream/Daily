@@ -78,3 +78,27 @@ Only the 4 shared frame files were changed (`iOS/DailyWidgets/WidgetSharedCompon
 - **macOS canonical**: `** BUILD SUCCEEDED **` (`17s`), relaunched single `Daily.app` process.
 - **iOS (`Schmitz`)**: `** BUILD SUCCEEDED **` (`17s`), installed via `xcrun devicectl`.
 - **Android (`Trapper` & `RADAR`)**: `assembleDebugOptimized` `BUILD SUCCESSFUL` (`1m 10s`), deployed and launched via `adb`.
+
+---
+
+## Phase 4D — Windows 11 Standalone Desktop Widgets (`Daily.WidgetsHost.exe`)
+
+### Scope
+Brought full Phase 4B + Phase 4C Star Trek LCARS parity (both TNG Classic and Picard presets) to **all 10 Windows 11 standalone Desktop Widgets** hosted by `Daily.WidgetsHost.exe` across Small (`170×170`), Medium (`360×170`), and Large (`360×360`):
+`Combined`, `Bubbles`, `Smokes`, `Money`, `Sleep`, `Stress`, `Readiness`, `Cosmos`, `TagDos`, and `Weather`.
+
+### Key Changes
+- **Font, Palette & IPC (`Daily.WidgetsHost` + `SkinManager`)**:
+  - Linked `LcarsPalette.cs` and `Antonio-Regular.ttf` in `WinUI/Daily.WidgetsHost/Daily.WidgetsHost.csproj` and declared `x:Key="LcarsFont"` in `WinUI/Daily.WidgetsHost/App.xaml`.
+  - Added live cross-process Named Pipe IPC `"skin"` command from `SkinManager.ApplySkin(...)` to `Daily.WidgetsHost.exe` (`DesktopWidgetManager.ApplySkinToAllWidgets()` + `App.xaml.cs`), switching live between Liquid Glass, LCARS Classic, and LCARS Picard with **zero Supabase egress**.
+- **Shared Vector Frame & Interior Styler (`DesktopWidgetLcarsStyler.cs` + `DesktopWidgetWindow.xaml/.cs`)**:
+  - **Small (`170×170`)**: Rounded-cap top LCARS header bar ONLY (zero left rail) reclaiming full horizontal width inside `CornerRadius="20"`.
+  - **Medium (`360×170`) & Large (`360×360`)**: Pure vector `PathGeometry` symmetric curved C-bracket (`topLeft` + `bottomLeft` elbows, `outerR = 13`) + thin `4px` segmented bottom footer rule concentrically inset `10px` inside `CornerRadius="20"`.
+  - **Original titles & live trailing status pills**: Duplicate Row-0 inner headers are suppressed in LCARS mode; each view pushes live status badges (e.g. `R 85` / `18°C`, `62%`, `FREE`, `25.4K €`, `7h 42m`, `LOW`, `OPTIMAL`, `84 SKY`, `6 ACTIVE`, city + temp).
+  - **Interiors**: `#0B0E16` data bays with `2–3px` semantic left accent bars, `#181C26` gauge tracks, asymmetrical solid LCARS command strip buttons with `#000000` bold `Antonio` labels (preserving Drink/Smoke/Finance colors).
+  - **Loreen Veil Safe**: `DesktopWidgetLcarsStyler.IsLoreenFont(...)` strictly preserves `Loreen-Regular.ttf` glyphs on TagDoS widgets.
+  - **Liquid Glass untouched**: Strictly no-op when `!skin.IsLcars()`; `TransparentSystemBackdrop` and `CornerRadius="20"` per-pixel DWM alpha preserved.
+
+### Phase 4D Verification (Windows 11 ARM64 VM)
+- `Daily.WidgetsHost.csproj` (`Debug | ARM64`): **0 Error(s)**.
+- `Daily.WinUI.csproj` (`Debug | ARM64`): **0 Error(s)** (`59.9s`).
