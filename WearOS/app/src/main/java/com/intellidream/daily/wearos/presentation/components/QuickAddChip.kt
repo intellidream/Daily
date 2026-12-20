@@ -44,9 +44,9 @@ fun QuickAddChip(
     iconTint: Color = accentColor
 ) {
     val tokens = LocalWearSkin.current
-    val effectiveAccent = if (tokens.isLcars) tokens.primary else accentColor
-    val effectiveTint = if (tokens.isLcars) tokens.primary else iconTint
-    val borderColor = if (tokens.isLcars) tokens.primary else tokens.border
+    val effectiveAccent = accentColor
+    val effectiveTint = iconTint
+    val borderColor = if (tokens.isLcars) accentColor else tokens.border
     val borderWidth = if (tokens.isLcars) 1.5.dp else 1.dp
 
     val context = androidx.compose.ui.platform.LocalContext.current

@@ -46,6 +46,8 @@ import androidx.wear.compose.material.Text
 import com.intellidream.daily.wearos.data.WatchSessionManager
 import com.intellidream.daily.wearos.domain.model.WaterDayBucket
 import com.intellidream.daily.wearos.presentation.theme.DailyWearColors
+import com.intellidream.daily.wearos.presentation.theme.LcarsPillShape
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
 import com.intellidream.daily.wearos.util.SoundAndHapticFeedback
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -60,6 +62,7 @@ fun Bubbles7DaysInlineCard(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    val skin = LocalWearSkin.current
     var weekOffset by remember { mutableIntStateOf(0) }
     val dailyGoal by sessionManager.bubblesGoal.collectAsState()
     val refreshTrigger by sessionManager.dataRefreshTrigger.collectAsState()
@@ -113,9 +116,9 @@ fun Bubbles7DaysInlineCard(
     Column(
         modifier = modifier
             .fillMaxWidth(0.94f)
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFF141820))
-            .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(18.dp))
+            .clip(if (skin.isLcars) skin.cardShape else RoundedCornerShape(18.dp))
+            .background(if (skin.isLcars) skin.surface else Color(0xFF141820))
+            .border(1.dp, if (skin.isLcars) skin.primary else Color.White.copy(alpha = 0.06f), if (skin.isLcars) skin.cardShape else RoundedCornerShape(18.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         // Card Header with micro week switcher
@@ -127,16 +130,18 @@ fun Bubbles7DaysInlineCard(
             Column {
                 Text(
                     text = "7-DAY TREND",
+                    fontFamily = skin.titleFont,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    color = DailyWearColors.WaterCyan,
+                    color = if (skin.isLcars) skin.primary else DailyWearColors.WaterCyan,
                     letterSpacing = 0.5.sp
                 )
                 Text(
-                    text = weekTitle,
+                    text = if (skin.isLcars) weekTitle.uppercase() else weekTitle,
+                    fontFamily = skin.titleFont,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White
+                    color = if (skin.isLcars) skin.textPrimary else Color.White
                 )
             }
 

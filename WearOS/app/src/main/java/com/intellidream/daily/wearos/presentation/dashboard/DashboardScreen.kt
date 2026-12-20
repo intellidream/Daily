@@ -64,6 +64,7 @@ import com.intellidream.daily.wearos.data.WearOrbitDeviceUi
 import com.intellidream.daily.wearos.presentation.constellation.platformIcon
 import com.intellidream.daily.wearos.presentation.theme.DailyWearColors
 import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
+import com.intellidream.daily.wearos.presentation.theme.WearLcarsHeaderPill
 import com.intellidream.daily.wearos.util.SoundAndHapticFeedback
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -307,40 +308,48 @@ fun DashboardScreen(
         ) {
             // Header
             item(key = "header") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth(0.92f)
-                        .padding(top = 2.dp, bottom = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Filled.AutoAwesome,
-                            contentDescription = null,
-                            tint = if (skin.isLcars) skin.primary else Color(0xFF00E5FF),
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
+                if (skin.isLcars) {
+                    WearLcarsHeaderPill(
+                        title = headerTitle,
+                        accent = skin.primary,
+                        code = orbitSummary.timeOfDay.uppercase()
+                    )
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth(0.92f)
+                            .padding(top = 2.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = null,
+                                tint = Color(0xFF00E5FF),
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = headerTitle,
+                                fontFamily = skin.titleFont,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                         Text(
-                            text = headerTitle,
+                            text = orbitSummary.timeOfDay,
                             fontFamily = skin.titleFont,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (skin.isLcars) skin.primary else Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White.copy(alpha = 0.55f),
                             maxLines = 1,
                             softWrap = false
                         )
                     }
-                    Text(
-                        text = orbitSummary.timeOfDay,
-                        fontFamily = skin.titleFont,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = if (skin.isLcars) skin.textMuted else Color.White.copy(alpha = 0.55f),
-                        maxLines = 1,
-                        softWrap = false
-                    )
                 }
             }
 

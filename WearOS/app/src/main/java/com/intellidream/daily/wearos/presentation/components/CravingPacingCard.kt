@@ -32,6 +32,8 @@ import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.Text
 import com.intellidream.daily.wearos.data.WatchSessionManager
 import com.intellidream.daily.wearos.presentation.theme.DailyWearColors
+import com.intellidream.daily.wearos.presentation.theme.LcarsPillRightShape
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
 
 @Composable
 fun CravingPacingCard(sessionManager: WatchSessionManager) {
@@ -61,11 +63,12 @@ fun CravingPacingCard(sessionManager: WatchSessionManager) {
         }
     }
 
+    val skin = LocalWearSkin.current
     Box(
         modifier = Modifier
             .fillMaxWidth(0.94f)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.08f))
+            .clip(if (skin.isLcars) skin.cardShape else RoundedCornerShape(14.dp))
+            .background(if (skin.isLcars) skin.surface else Color.White.copy(alpha = 0.08f))
             .padding(horizontal = 10.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -90,6 +93,7 @@ fun CravingPacingCard(sessionManager: WatchSessionManager) {
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = formattedTime,
+                    fontFamily = skin.titleFont,
                     fontSize = 11.sp,
                     lineHeight = 13.sp,
                     maxLines = 2,
@@ -101,8 +105,8 @@ fun CravingPacingCard(sessionManager: WatchSessionManager) {
             // Right: Breathe action chip (strictly single-line, never squished)
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xFF10B981).copy(alpha = 0.2f))
+                    .clip(if (skin.isLcars) LcarsPillRightShape else RoundedCornerShape(8.dp))
+                    .background(if (skin.isLcars) skin.secondary else Color(0xFF10B981).copy(alpha = 0.2f))
                     .clickable { showSighDialog = true }
                     .padding(horizontal = 7.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center
@@ -114,15 +118,16 @@ fun CravingPacingCard(sessionManager: WatchSessionManager) {
                     Icon(
                         imageVector = Icons.Filled.Spa,
                         contentDescription = "Breathe",
-                        tint = Color(0xFF10B981),
+                        tint = if (skin.isLcars) skin.textOnBar else Color(0xFF10B981),
                         modifier = Modifier.size(10.dp)
                     )
                     Spacer(Modifier.width(3.dp))
                     Text(
-                        text = "Breathe",
+                        text = if (skin.isLcars) "BREATHE" else "Breathe",
+                        fontFamily = skin.titleFont,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF10B981),
+                        color = if (skin.isLcars) skin.textOnBar else Color(0xFF10B981),
                         maxLines = 1,
                         softWrap = false
                     )

@@ -29,6 +29,8 @@ import androidx.wear.compose.material.ButtonDefaults
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.dialog.Dialog
 import com.intellidream.daily.wearos.presentation.theme.DailyWearColors
+import com.intellidream.daily.wearos.presentation.theme.LcarsPillShape
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
 
 @Composable
 fun GoalEditDialog(
@@ -57,11 +59,21 @@ fun GoalEditDialog(
                 verticalArrangement = Arrangement.Center,
                 modifier = Modifier.padding(8.dp)
             ) {
+                val skin = LocalWearSkin.current
                 Text(
-                    text = if (isWater) "Edit Water Goal" else "Edit Daily Baseline",
+                    text = if (skin.isLcars) {
+                        if (isWater) "WATER TARGET" else "SMOKE BASELINE"
+                    } else {
+                        if (isWater) "Edit Water Goal" else "Edit Daily Baseline"
+                    },
+                    fontFamily = skin.titleFont,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (isWater) DailyWearColors.WaterCyan else DailyWearColors.SmokeRed
+                    color = if (skin.isLcars) {
+                        if (isWater) skin.primary else skin.alert
+                    } else {
+                        if (isWater) DailyWearColors.WaterCyan else DailyWearColors.SmokeRed
+                    }
                 )
 
                 Spacer(Modifier.height(4.dp))

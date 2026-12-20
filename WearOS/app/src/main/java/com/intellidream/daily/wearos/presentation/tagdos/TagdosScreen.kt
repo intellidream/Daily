@@ -65,7 +65,9 @@ import com.intellidream.daily.wearos.data.TagDoQuickNote
 import com.intellidream.daily.wearos.data.WatchTagdosRepository
 import com.intellidream.daily.wearos.data.badgeColor
 import com.intellidream.daily.wearos.presentation.theme.DailyWearColors
+import com.intellidream.daily.wearos.presentation.theme.LcarsPillShape
 import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
+import com.intellidream.daily.wearos.presentation.theme.WearLcarsHeaderPill
 import com.intellidream.daily.wearos.util.SoundAndHapticFeedback
 import kotlinx.coroutines.launch
 
@@ -110,34 +112,42 @@ fun TagdosScreen(
         ) {
             // Screen Header
             item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.FormatListBulleted,
-                        contentDescription = null,
-                        tint = if (skin.isLcars) skin.accent else Color(0xFF00E5FF),
-                        modifier = Modifier.size(16.dp)
+                if (skin.isLcars) {
+                    WearLcarsHeaderPill(
+                        title = tagdosTitle,
+                        accent = skin.accent,
+                        code = if (isSyncing) "SYNC" else "${currentStream?.activePills?.size ?: 0}"
                     )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = tagdosTitle,
-                        fontFamily = skin.titleFont,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        color = if (skin.isLcars) skin.accent else Color.White,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                    if (isSyncing) {
-                        Spacer(Modifier.width(6.dp))
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(10.dp),
-                            strokeWidth = 1.5.dp,
-                            indicatorColor = if (skin.isLcars) skin.accent else Color(0xFF00E5FF)
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.FormatListBulleted,
+                            contentDescription = null,
+                            tint = Color(0xFF00E5FF),
+                            modifier = Modifier.size(16.dp)
                         )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = tagdosTitle,
+                            fontFamily = skin.titleFont,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp,
+                            color = Color.White,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        if (isSyncing) {
+                            Spacer(Modifier.width(6.dp))
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(10.dp),
+                                strokeWidth = 1.5.dp,
+                                indicatorColor = Color(0xFF00E5FF)
+                            )
+                        }
                     }
                 }
             }
@@ -243,8 +253,12 @@ fun TagdosScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(0.92f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xFF141820))
+                                .clip(if (skin.isLcars) skin.cardShape else RoundedCornerShape(14.dp))
+                                .background(if (skin.isLcars) skin.surface else Color(0xFF141820))
+                                .then(
+                                    if (skin.isLcars) Modifier.border(1.dp, skin.accent, skin.cardShape)
+                                    else Modifier
+                                )
                                 .padding(vertical = 12.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -274,12 +288,13 @@ fun TagdosScreen(
                             modifier = Modifier
                                 .fillMaxWidth(0.92f)
                                 .padding(vertical = 2.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (isLead) pill.type.badgeColor.copy(alpha = 0.12f) else Color(0xFF141820))
+                                .clip(if (skin.isLcars) LcarsPillShape else RoundedCornerShape(10.dp))
+                                .background(if (isLead) pill.type.badgeColor.copy(alpha = 0.14f) else (if (skin.isLcars) skin.surface else Color(0xFF141820)))
                                 .border(
                                     1.dp,
-                                    if (isLead) pill.type.badgeColor.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.04f),
-                                    RoundedCornerShape(10.dp)
+                                    if (isLead) pill.type.badgeColor.copy(alpha = if (skin.isLcars) 0.85f else 0.35f)
+                                    else (if (skin.isLcars) skin.accent.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.04f)),
+                                    if (skin.isLcars) LcarsPillShape else RoundedCornerShape(10.dp)
                                 )
                                 .clickable {
                                     SoundAndHapticFeedback.playLogAdded(context, view)
@@ -362,9 +377,12 @@ fun TagdosScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF141820))
-                            .border(1.dp, Color(0xFF00E5FF).copy(alpha = 0.3f), RoundedCornerShape(10.dp))
+                            .clip(if (skin.isLcars) LcarsPillShape else RoundedCornerShape(10.dp))
+                            .background(if (skin.isLcars) skin.primary else Color(0xFF141820))
+                            .then(
+                                if (skin.isLcars) Modifier
+                                else Modifier.border(1.dp, Color(0xFF00E5FF).copy(alpha = 0.3f), RoundedCornerShape(10.dp))
+                            )
                             .clickable {
                                 SoundAndHapticFeedback.playClick(context, view)
                                 showAddTaskDialog = true
@@ -376,15 +394,18 @@ fun TagdosScreen(
                             Icon(
                                 imageVector = Icons.Filled.Add,
                                 contentDescription = null,
-                                tint = Color(0xFF00E5FF),
+                                tint = if (skin.isLcars) skin.textOnBar else Color(0xFF00E5FF),
                                 modifier = Modifier.size(12.dp)
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                text = "+ Task",
+                                text = if (skin.isLcars) "TASK" else "+ Task",
+                                fontFamily = skin.titleFont,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF00E5FF)
+                                color = if (skin.isLcars) skin.textOnBar else Color(0xFF00E5FF),
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }

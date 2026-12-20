@@ -65,7 +65,9 @@ import com.intellidream.daily.wearos.presentation.components.GoalEditDialog
 import com.intellidream.daily.wearos.presentation.components.QuickAddChip
 import com.intellidream.daily.wearos.presentation.components.TemporalNavHeader
 import com.intellidream.daily.wearos.presentation.theme.DailyWearColors
+import com.intellidream.daily.wearos.presentation.theme.LcarsPillShape
 import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
+import com.intellidream.daily.wearos.presentation.theme.WearLcarsHeaderPill
 import com.intellidream.daily.wearos.util.SoundAndHapticFeedback
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.Dispatchers
@@ -199,26 +201,34 @@ fun BubblesScreen(
         ) {
             // Screen Title
             item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.WaterDrop,
-                        contentDescription = null,
-                        tint = bubblesAccent,
-                        modifier = Modifier.size(16.dp)
+                if (skin.isLcars) {
+                    WearLcarsHeaderPill(
+                        title = bubblesTitle,
+                        accent = skin.primary,
+                        code = "${todayTotal}ML"
                     )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = bubblesTitle,
-                        fontFamily = skin.titleFont,
-                        color = if (skin.isLcars) skin.primary else Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.WaterDrop,
+                            contentDescription = null,
+                            tint = bubblesAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = bubblesTitle,
+                            fontFamily = skin.titleFont,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
 

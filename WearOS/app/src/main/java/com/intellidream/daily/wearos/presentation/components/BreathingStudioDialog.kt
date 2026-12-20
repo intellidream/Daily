@@ -42,6 +42,8 @@ import androidx.wear.compose.material.ButtonDefaults
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.dialog.Dialog
 import com.intellidream.daily.wearos.presentation.theme.DailyWearColors
+import com.intellidream.daily.wearos.presentation.theme.LcarsPillShape
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
 import kotlinx.coroutines.delay
 
 enum class WearBreathingProtocol(val title: String, val shortTitle: String, val totalCycles: Int, val accentColor: Color) {
@@ -212,22 +214,25 @@ fun BreathingStudioDialog(
                     .padding(vertical = 10.dp, horizontal = 8.dp)
             ) {
                 // Header
+                val skin = LocalWearSkin.current
                 Row(
                     modifier = Modifier.fillMaxWidth(0.9f),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = protocol.title,
+                        text = if (skin.isLcars) protocol.title.uppercase() else protocol.title,
+                        fontFamily = skin.titleFont,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = protocol.accentColor
+                        color = if (skin.isLcars) skin.primary else protocol.accentColor
                     )
                     Text(
                         text = "$currentCycle/${protocol.totalCycles}",
+                        fontFamily = skin.titleFont,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.8f)
+                        color = if (skin.isLcars) skin.secondary else Color.White.copy(alpha = 0.8f)
                     )
                 }
 
@@ -264,7 +269,8 @@ fun BreathingStudioDialog(
 
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = phase.label,
+                            text = if (skin.isLcars) phase.label.uppercase() else phase.label,
+                            fontFamily = skin.titleFont,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = phase.color
@@ -276,10 +282,17 @@ fun BreathingStudioDialog(
                 if (phase == StepPhase.FINISHED) {
                     Button(
                         onClick = onDismiss,
-                        colors = ButtonDefaults.buttonColors(backgroundColor = Color(0xFF34D399)),
+                        shape = if (skin.isLcars) LcarsPillShape else androidx.compose.foundation.shape.RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(backgroundColor = if (skin.isLcars) skin.primary else Color(0xFF34D399)),
                         modifier = Modifier.fillMaxWidth(0.75f).height(30.dp)
                     ) {
-                        Text("Complete", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                        Text(
+                            if (skin.isLcars) "COMPLETE" else "Complete",
+                            fontFamily = skin.titleFont,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (skin.isLcars) skin.textOnBar else Color.Black
+                        )
                     }
                 } else {
                     Button(
@@ -287,10 +300,16 @@ fun BreathingStudioDialog(
                             isRunning = false
                             onDismiss()
                         },
-                        colors = ButtonDefaults.secondaryButtonColors(),
+                        shape = if (skin.isLcars) LcarsPillShape else androidx.compose.foundation.shape.RoundedCornerShape(50),
+                        colors = if (skin.isLcars) ButtonDefaults.buttonColors(backgroundColor = skin.alert, contentColor = skin.textOnBar) else ButtonDefaults.secondaryButtonColors(),
                         modifier = Modifier.fillMaxWidth(0.6f).height(28.dp)
                     ) {
-                        Text("Cancel", fontSize = 10.sp)
+                        Text(
+                            if (skin.isLcars) "STOP" else "Cancel",
+                            fontFamily = skin.titleFont,
+                            fontSize = 10.sp,
+                            fontWeight = if (skin.isLcars) FontWeight.Bold else FontWeight.Normal
+                        )
                     }
                 }
             }

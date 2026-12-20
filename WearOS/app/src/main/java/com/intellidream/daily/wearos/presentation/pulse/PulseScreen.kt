@@ -51,6 +51,7 @@ import com.intellidream.daily.wearos.data.WatchSessionManager
 import com.intellidream.daily.wearos.presentation.components.BreathingStudioDialog
 import com.intellidream.daily.wearos.presentation.components.WearBreathingProtocol
 import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
+import com.intellidream.daily.wearos.presentation.theme.WearLcarsHeaderPill
 import com.intellidream.daily.wearos.util.SoundAndHapticFeedback
 import kotlinx.coroutines.launch
 
@@ -171,42 +172,56 @@ fun PulseScreen(
         ) {
             // Header (TagDoS-style title + compact refresh indicator next to title)
             item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable {
+                if (skin.isLcars) {
+                    WearLcarsHeaderPill(
+                        title = pulseTitle,
+                        accent = skin.primary,
+                        code = if (isSyncing) "SYNC" else sleepScoreLabel,
+                        modifier = Modifier.clickable {
                             SoundAndHapticFeedback.playClick(context, view)
                             scope.launch {
                                 repository.syncWithSupabase(force = true)
                             }
                         }
-                        .padding(horizontal = 6.dp, vertical = 3.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Favorite,
-                        contentDescription = null,
-                        tint = if (skin.isLcars) skin.primary else Color(0xFFFF2D55),
-                        modifier = Modifier.size(16.dp)
                     )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = pulseTitle,
-                        fontFamily = skin.titleFont,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        color = if (skin.isLcars) skin.primary else Color.White,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                    if (isSyncing) {
-                        Spacer(Modifier.width(6.dp))
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(10.dp),
-                            strokeWidth = 1.5.dp,
-                            indicatorColor = if (skin.isLcars) skin.primary else Color(0xFFFF2D55)
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                SoundAndHapticFeedback.playClick(context, view)
+                                scope.launch {
+                                    repository.syncWithSupabase(force = true)
+                                }
+                            }
+                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Favorite,
+                            contentDescription = null,
+                            tint = Color(0xFFFF2D55),
+                            modifier = Modifier.size(16.dp)
                         )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = pulseTitle,
+                            fontFamily = skin.titleFont,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp,
+                            color = Color.White,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        if (isSyncing) {
+                            Spacer(Modifier.width(6.dp))
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(10.dp),
+                                strokeWidth = 1.5.dp,
+                                indicatorColor = Color(0xFFFF2D55)
+                            )
+                        }
                     }
                 }
             }
@@ -228,9 +243,10 @@ fun PulseScreen(
                     ) {
                         Text(
                             text = "SLEEP & RECOVERY",
+                            fontFamily = skin.titleFont,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFFA855F7),
+                            color = if (skin.isLcars) skin.primary else Color(0xFFA855F7),
                             letterSpacing = 0.5.sp,
                             maxLines = 1,
                             softWrap = false
@@ -380,9 +396,9 @@ fun PulseScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth(0.94f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF141820))
-                        .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
+                        .clip(pulseCardShape)
+                        .background(pulseCardBg)
+                        .border(1.dp, if (skin.isLcars) skin.highlight else Color.White.copy(alpha = 0.06f), pulseCardShape)
                         .padding(10.dp)
                 ) {
                     Row(
@@ -392,9 +408,10 @@ fun PulseScreen(
                     ) {
                         Text(
                             text = "AUTONOMIC STRESS",
+                            fontFamily = skin.titleFont,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF38BDF8),
+                            color = if (skin.isLcars) skin.highlight else Color(0xFF38BDF8),
                             letterSpacing = 0.5.sp,
                             maxLines = 1,
                             softWrap = false
@@ -482,8 +499,8 @@ fun PulseScreen(
 
                         Box(
                             modifier = Modifier
-                                .clip(CircleShape)
-                                .background(Color(0xFF00E5FF).copy(alpha = 0.16f))
+                                .clip(if (skin.isLcars) com.intellidream.daily.wearos.presentation.theme.LcarsPillRightShape else CircleShape)
+                                .background(if (skin.isLcars) skin.primary else Color(0xFF00E5FF).copy(alpha = 0.16f))
                                 .clickable {
                                     SoundAndHapticFeedback.playClick(context, view)
                                     activeProtocol = recommendedProto
@@ -495,15 +512,16 @@ fun PulseScreen(
                                 Icon(
                                     imageVector = Icons.Filled.Air,
                                     contentDescription = "Breathe",
-                                    tint = Color(0xFF00E5FF),
+                                    tint = if (skin.isLcars) skin.textOnBar else Color(0xFF00E5FF),
                                     modifier = Modifier.size(9.dp)
                                 )
                                 Spacer(Modifier.width(3.dp))
                                 Text(
-                                    text = "Breathe",
+                                    text = if (skin.isLcars) "BREATHE" else "Breathe",
+                                    fontFamily = skin.titleFont,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF00E5FF),
+                                    color = if (skin.isLcars) skin.textOnBar else Color(0xFF00E5FF),
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -531,9 +549,10 @@ fun PulseScreen(
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = "GUIDED BREATHING",
+                        fontFamily = skin.titleFont,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White.copy(alpha = 0.55f),
+                        color = if (skin.isLcars) skin.secondary else Color.White.copy(alpha = 0.55f),
                         letterSpacing = 0.5.sp
                     )
                 }
@@ -546,9 +565,9 @@ fun PulseScreen(
                     modifier = Modifier
                         .fillMaxWidth(0.94f)
                         .padding(vertical = 2.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF141820))
-                        .border(1.dp, Color.White.copy(alpha = 0.04f), RoundedCornerShape(10.dp))
+                        .clip(pulseCardShape)
+                        .background(pulseCardBg)
+                        .border(1.dp, if (skin.isLcars) proto.accentColor else Color.White.copy(alpha = 0.04f), pulseCardShape)
                         .clickable {
                             SoundAndHapticFeedback.playClick(context, view)
                             activeProtocol = proto

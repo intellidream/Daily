@@ -55,7 +55,9 @@ import com.google.android.horologist.compose.layout.ScreenScaffold
 import com.google.android.horologist.compose.layout.rememberResponsiveColumnState
 import com.intellidream.daily.wearos.data.WatchPositronRepository
 import com.intellidream.daily.wearos.data.WearPositronMissionUi
+import com.intellidream.daily.wearos.presentation.theme.LcarsPillShape
 import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
+import com.intellidream.daily.wearos.presentation.theme.WearLcarsHeaderPill
 import com.intellidream.daily.wearos.util.SoundAndHapticFeedback
 import kotlinx.coroutines.launch
 
@@ -122,23 +124,31 @@ fun PositronScreen(isPageActive: Boolean) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Filled.Terminal,
-                            contentDescription = null,
-                            tint = posAccent,
-                            modifier = Modifier.size(14.dp)
+                    if (skin.isLcars) {
+                        WearLcarsHeaderPill(
+                            title = posTitle,
+                            accent = posAccent,
+                            code = if (state.isOnline) "ON" else "OFF"
                         )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = posTitle,
-                            fontFamily = skin.titleFont,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = posAccent,
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.Terminal,
+                                contentDescription = null,
+                                tint = posAccent,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = posTitle,
+                                fontFamily = skin.titleFont,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = posAccent,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
@@ -251,9 +261,12 @@ fun PositronScreen(isPageActive: Boolean) {
                     modifier = Modifier
                         .fillMaxWidth(0.92f)
                         .height(40.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(PositronIndigo.copy(alpha = 0.28f))
-                        .border(1.dp, PositronIndigo.copy(alpha = 0.65f), RoundedCornerShape(50))
+                        .clip(if (skin.isLcars) LcarsPillShape else RoundedCornerShape(50))
+                        .background(if (skin.isLcars) skin.primary else PositronIndigo.copy(alpha = 0.28f))
+                        .then(
+                            if (skin.isLcars) Modifier
+                            else Modifier.border(1.dp, PositronIndigo.copy(alpha = 0.65f), RoundedCornerShape(50))
+                        )
                         .clickable {
                             SoundAndHapticFeedback.playClick(context, view)
                             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -271,15 +284,16 @@ fun PositronScreen(isPageActive: Boolean) {
                         Icon(
                             imageVector = Icons.Filled.Mic,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = if (skin.isLcars) skin.textOnBar else Color.White,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(Modifier.width(5.dp))
                         Text(
-                            text = "Voice Prompt",
+                            text = if (skin.isLcars) "VOICE PROMPT" else "Voice Prompt",
+                            fontFamily = skin.titleFont,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = if (skin.isLcars) skin.textOnBar else Color.White,
                             maxLines = 1,
                             softWrap = false
                         )
@@ -292,14 +306,14 @@ fun PositronScreen(isPageActive: Boolean) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth(0.94f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF101929))
-                        .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                        .clip(posCardShape)
+                        .background(if (skin.isLcars) posCardBg else Color(0xFF101929))
+                        .border(1.dp, if (skin.isLcars) posAccent else Color.White.copy(alpha = 0.10f), posCardShape)
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    WearQuotaBar("5h", state.gemini5hPct, g5Progress, PositronIndigo)
-                    WearQuotaBar("7d", state.geminiWeeklyPct, gwProgress, PositronEmerald)
+                    WearQuotaBar("5h", state.gemini5hPct, g5Progress, if (skin.isLcars) skin.primary else PositronIndigo)
+                    WearQuotaBar("7d", state.geminiWeeklyPct, gwProgress, if (skin.isLcars) skin.highlight else PositronEmerald)
                 }
             }
 
@@ -329,8 +343,8 @@ fun PositronScreen(isPageActive: Boolean) {
             item(key = "refresh") {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.10f))
+                        .clip(if (skin.isLcars) LcarsPillShape else RoundedCornerShape(50))
+                        .background(if (skin.isLcars) skin.secondary else Color.White.copy(alpha = 0.10f))
                         .clickable {
                             SoundAndHapticFeedback.playClick(context, view)
                             scope.launch { repo.refresh(force = true) }
@@ -341,15 +355,16 @@ fun PositronScreen(isPageActive: Boolean) {
                         Icon(
                             imageVector = Icons.Filled.Refresh,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = if (skin.isLcars) skin.textOnBar else Color.White,
                             modifier = Modifier.size(13.dp)
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = if (state.isRefreshing) "Syncing…" else "Refresh",
+                            text = if (state.isRefreshing) (if (skin.isLcars) "SYNCING…" else "Syncing…") else (if (skin.isLcars) "REFRESH" else "Refresh"),
+                            fontFamily = skin.titleFont,
                             fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            color = if (skin.isLcars) skin.textOnBar else Color.White,
                             maxLines = 1,
                             softWrap = false
                         )
@@ -370,20 +385,22 @@ private fun WearApprovalCard(
     onApprove: () -> Unit,
     onDeny: () -> Unit
 ) {
+    val skin = LocalWearSkin.current
     Column(
         modifier = Modifier
             .fillMaxWidth(0.94f)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF2B2110))
-            .border(1.dp, PositronAmber.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+            .clip(if (skin.isLcars) skin.cardShape else RoundedCornerShape(14.dp))
+            .background(if (skin.isLcars) skin.surface else Color(0xFF2B2110))
+            .border(1.dp, if (skin.isLcars) skin.alert else PositronAmber.copy(alpha = 0.65f), if (skin.isLcars) skin.cardShape else RoundedCornerShape(14.dp))
             .padding(9.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
             text = "APPROVAL NEEDED",
+            fontFamily = skin.titleFont,
             fontSize = 9.sp,
             fontWeight = FontWeight.Bold,
-            color = PositronAmber,
+            color = if (skin.isLcars) skin.alert else PositronAmber,
             maxLines = 1,
             softWrap = false
         )
@@ -399,8 +416,8 @@ private fun WearApprovalCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            WearActionChip("Approve", PositronEmerald, Color.Black, Modifier.weight(1f), onApprove)
-            WearActionChip("Deny", PositronRed.copy(alpha = 0.30f), PositronRed, Modifier.weight(1f), onDeny)
+            WearActionChip(if (skin.isLcars) "APPROVE" else "Approve", PositronEmerald, Color.Black, Modifier.weight(1f), onApprove)
+            WearActionChip(if (skin.isLcars) "DENY" else "Deny", if (skin.isLcars) skin.alert else PositronRed.copy(alpha = 0.30f), if (skin.isLcars) skin.textOnBar else PositronRed, Modifier.weight(1f), onDeny)
         }
     }
 }
@@ -413,16 +430,18 @@ private fun WearActionChip(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val skin = LocalWearSkin.current
     Box(
         modifier = modifier
             .height(30.dp)
-            .clip(RoundedCornerShape(50))
+            .clip(if (skin.isLcars) LcarsPillShape else RoundedCornerShape(50))
             .background(bg)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
+            fontFamily = skin.titleFont,
             fontSize = 10.5.sp,
             fontWeight = FontWeight.Bold,
             color = fg,
@@ -484,6 +503,7 @@ private fun WearQuotaBar(label: String, pct: Int?, progress: Float, tint: Color)
 
 @Composable
 private fun WearMissionRow(m: WearPositronMissionUi) {
+    val skin = LocalWearSkin.current
     val dotColor = remember(m.status) {
         when (m.status) {
             "awaiting_approval" -> PositronAmber
@@ -495,8 +515,12 @@ private fun WearMissionRow(m: WearPositronMissionUi) {
     Row(
         modifier = Modifier
             .fillMaxWidth(0.94f)
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.06f))
+            .clip(if (skin.isLcars) skin.cardShape else RoundedCornerShape(12.dp))
+            .background(if (skin.isLcars) skin.surface else Color.White.copy(alpha = 0.06f))
+            .then(
+                if (skin.isLcars) Modifier.border(1.dp, dotColor.copy(alpha = 0.65f), skin.cardShape)
+                else Modifier
+            )
             .padding(horizontal = 9.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp)

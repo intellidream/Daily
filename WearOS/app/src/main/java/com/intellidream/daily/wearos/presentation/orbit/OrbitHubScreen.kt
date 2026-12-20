@@ -50,8 +50,10 @@ import com.google.android.horologist.compose.layout.ScalingLazyColumnState
 import com.google.android.horologist.compose.layout.ScreenScaffold
 import com.google.android.horologist.compose.layout.rememberResponsiveColumnState
 import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
+import com.intellidream.daily.wearos.presentation.theme.WearLcarsHeaderPill
 import com.intellidream.daily.wearos.presentation.theme.SurfaceCard
 import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
+import com.intellidream.daily.wearos.presentation.theme.WearLcarsHeaderPill
 import com.intellidream.daily.wearos.presentation.theme.SurfaceCardBorder
 import com.intellidream.daily.wearos.presentation.theme.WaterCyan
 import androidx.compose.runtime.Immutable
@@ -281,27 +283,34 @@ fun OrbitHubScreen(
         ) {
             // Header
             item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier.padding(bottom = 6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Public,
-                        contentDescription = "Orbit",
-                        tint = if (skin.isLcars) skin.primary else WaterCyan,
-                        modifier = Modifier.size(15.dp)
+                if (skin.isLcars) {
+                    WearLcarsHeaderPill(
+                        title = orbitTitle,
+                        accent = skin.primary
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = orbitTitle,
-                        fontFamily = skin.titleFont,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (skin.isLcars) skin.primary else Color.White,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Public,
+                            contentDescription = "Orbit",
+                            tint = WaterCyan,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = orbitTitle,
+                            fontFamily = skin.titleFont,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
 
@@ -327,9 +336,10 @@ fun OrbitHubScreen(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "DIURNAL BRIEFING",
+                            fontFamily = skin.titleFont,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
-                            color = WaterCyan
+                            color = if (skin.isLcars) skin.primary else WaterCyan
                         )
                     }
 
@@ -358,9 +368,9 @@ fun OrbitHubScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF101D2D))
-                        .border(1.dp, SurfaceCardBorder, RoundedCornerShape(14.dp))
+                        .clip(orbitCardShape)
+                        .background(if (skin.isLcars) skin.surface else Color(0xFF101D2D))
+                        .border(1.dp, if (skin.isLcars) skin.highlight else SurfaceCardBorder, orbitCardShape)
                         .padding(10.dp)
                 ) {
                     Row(
@@ -370,9 +380,10 @@ fun OrbitHubScreen(
                     ) {
                         Text(
                             text = "WEATHER & ATMOSPHERE",
+                            fontFamily = skin.titleFont,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF38BDF8)
+                            color = if (skin.isLcars) skin.highlight else Color(0xFF38BDF8)
                         )
                         Text(
                             text = "Bucharest",
@@ -461,16 +472,17 @@ fun OrbitHubScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF1A1528))
-                        .border(1.dp, SurfaceCardBorder, RoundedCornerShape(14.dp))
+                        .clip(orbitCardShape)
+                        .background(if (skin.isLcars) skin.surface else Color(0xFF1A1528))
+                        .border(1.dp, if (skin.isLcars) skin.secondary else SurfaceCardBorder, orbitCardShape)
                         .padding(10.dp)
                 ) {
                     Text(
                         text = "COSMOS & CIRCADIAN RHYTHM",
+                        fontFamily = skin.titleFont,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFFF59E0B)
+                        color = if (skin.isLcars) skin.secondary else Color(0xFFF59E0B)
                     )
 
                     Spacer(modifier = Modifier.height(6.dp))
@@ -567,16 +579,17 @@ fun OrbitHubScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF111C18))
-                        .border(1.dp, SurfaceCardBorder, RoundedCornerShape(14.dp))
+                        .clip(orbitCardShape)
+                        .background(if (skin.isLcars) skin.surface else Color(0xFF111C18))
+                        .border(1.dp, if (skin.isLcars) skin.accent else SurfaceCardBorder, orbitCardShape)
                         .padding(10.dp)
                 ) {
                     Text(
                         text = "MACRO PILLARS",
+                        fontFamily = skin.titleFont,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF10B981)
+                        color = if (skin.isLcars) skin.accent else Color(0xFF10B981)
                     )
 
                     Spacer(modifier = Modifier.height(6.dp))
@@ -608,16 +621,17 @@ fun OrbitHubScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF141E18))
-                        .border(1.dp, SurfaceCardBorder, RoundedCornerShape(14.dp))
+                        .clip(orbitCardShape)
+                        .background(if (skin.isLcars) skin.surface else Color(0xFF141E18))
+                        .border(1.dp, if (skin.isLcars) skin.info else SurfaceCardBorder, orbitCardShape)
                         .padding(10.dp)
                 ) {
                     Text(
                         text = "MARKETS & ASSETS",
+                        fontFamily = skin.titleFont,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF34D399)
+                        color = if (skin.isLcars) skin.info else Color(0xFF34D399)
                     )
 
                     Spacer(modifier = Modifier.height(6.dp))

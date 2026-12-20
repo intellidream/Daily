@@ -128,7 +128,7 @@ public struct HabitQuickActionGrid: View {
                 // Water Presets 2x3 Grid
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                     ForEach(Array(WaterPreset.defaults.enumerated()), id: \.element.id) { idx, preset in
-                        let railColor = isLcars ? p.pillColor(forIndex: idx) : Color(hex: preset.colorHex)
+                        let railColor = Color(hex: preset.colorHex)
                         Button {
                             if isLcars { LCARSSoundEngine.shared.play(.confirm) }
                             triggerHaptic()

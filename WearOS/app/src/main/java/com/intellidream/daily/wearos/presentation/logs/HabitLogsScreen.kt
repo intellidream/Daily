@@ -43,6 +43,8 @@ import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.dialog.Dialog
 import com.intellidream.daily.wearos.domain.model.HabitLog
+import com.intellidream.daily.wearos.presentation.theme.LcarsPillShape
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
 import com.intellidream.daily.wearos.util.SoundAndHapticFeedback
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -58,6 +60,7 @@ fun HabitLogsScreen(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    val skin = LocalWearSkin.current
     val listState = rememberScalingLazyListState()
     var logToDelete by remember { mutableStateOf<HabitLog?>(null) }
 
@@ -69,8 +72,16 @@ fun HabitLogsScreen(
     }
 
     val isWater = habitType == "water"
-    val screenTitle = if (isWater) "💧 Water Logs" else "🔥 Smoke Logs"
-    val accentColor = if (isWater) Color.Cyan else Color(0xFFFF5555)
+    val screenTitle = if (skin.isLcars) {
+        if (isWater) "HYDRATION // LOGS" else "SMOKES // LOGS"
+    } else {
+        if (isWater) "💧 Water Logs" else "🔥 Smoke Logs"
+    }
+    val accentColor = if (skin.isLcars) {
+        if (isWater) skin.primary else skin.alert
+    } else {
+        if (isWater) Color.Cyan else Color(0xFFFF5555)
+    }
 
     Box(
         modifier = Modifier
@@ -93,8 +104,8 @@ fun HabitLogsScreen(
                     Box(
                         modifier = Modifier
                             .size(32.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF222222))
+                            .clip(if (skin.isLcars) LcarsPillShape else CircleShape)
+                            .background(if (skin.isLcars) accentColor else Color(0xFF222222))
                             .clickable {
                                 SoundAndHapticFeedback.playClick(context, view)
                                 onClose()
@@ -104,7 +115,7 @@ fun HabitLogsScreen(
                         Icon(
                             imageVector = Icons.Filled.ArrowBack,
                             contentDescription = "Back",
-                            tint = Color.White,
+                            tint = if (skin.isLcars) skin.textOnBar else Color.White,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -112,6 +123,7 @@ fun HabitLogsScreen(
                     Column {
                         Text(
                             text = screenTitle,
+                            fontFamily = skin.titleFont,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = accentColor

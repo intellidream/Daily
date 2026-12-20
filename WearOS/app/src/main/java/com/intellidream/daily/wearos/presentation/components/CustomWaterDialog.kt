@@ -35,6 +35,8 @@ import androidx.wear.compose.material.ButtonDefaults
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.dialog.Dialog
 import com.intellidream.daily.wearos.presentation.theme.DailyWearColors
+import com.intellidream.daily.wearos.presentation.theme.LcarsPillShape
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
 
 @Composable
 fun CustomWaterDialog(
@@ -74,11 +76,13 @@ fun CustomWaterDialog(
                     .verticalScroll(scrollState)
                     .padding(horizontal = 8.dp, vertical = 6.dp)
             ) {
+                val skin = LocalWearSkin.current
                 Text(
-                    text = "Custom Water",
+                    text = if (skin.isLcars) "CUSTOM HYDRATION" else "Custom Water",
+                    fontFamily = skin.titleFont,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = DailyWearColors.WaterCyan
+                    color = if (skin.isLcars) skin.primary else DailyWearColors.WaterCyan
                 )
 
                 Spacer(Modifier.height(4.dp))

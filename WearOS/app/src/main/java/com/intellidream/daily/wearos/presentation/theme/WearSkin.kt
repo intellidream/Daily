@@ -1,12 +1,23 @@
 package com.intellidream.daily.wearos.presentation.theme
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -17,7 +28,10 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.wear.compose.material.Text
 import com.intellidream.daily.wearos.R
 
 enum class WearUiSkin(val storageKey: String, val shortLabel: String) {
@@ -81,6 +95,8 @@ val DefaultChipShape = RoundedCornerShape(24.dp)
 val DefaultCardShape = RoundedCornerShape(16.dp)
 val LcarsChipShape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp, topEnd = 6.dp, bottomEnd = 6.dp)
 val LcarsCardShape = RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp, topEnd = 6.dp, bottomEnd = 6.dp)
+val LcarsPillShape = RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp, topEnd = 4.dp, bottomEnd = 4.dp)
+val LcarsPillRightShape = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 14.dp, bottomEnd = 14.dp)
 
 val DefaultWearTokens = WearSkinTokens(
     skin = WearUiSkin.DEFAULT,
@@ -210,5 +226,73 @@ fun RadialLcarsBezelOverlay(tokens: WearSkinTokens) {
             size = arcSize,
             style = BezelArcStroke
         )
+    }
+}
+
+/**
+ * Compact zero-allocation LCARS header bar used across all Wear OS screens.
+ */
+@Composable
+fun WearLcarsHeaderPill(
+    title: String,
+    accent: Color,
+    code: String? = null,
+    modifier: Modifier = Modifier
+) {
+    val tokens = LocalWearSkin.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier
+            .fillMaxWidth(0.76f)
+            .padding(top = 4.dp, bottom = 2.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(18.dp)
+                .clip(LcarsPillShape)
+                .background(accent)
+                .padding(horizontal = 8.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Text(
+                text = title,
+                fontFamily = tokens.titleFont,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = tokens.textOnBar,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (code != null) {
+            Box(
+                modifier = Modifier
+                    .height(18.dp)
+                    .clip(LcarsPillRightShape)
+                    .background(tokens.secondary)
+                    .padding(horizontal = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = code,
+                    fontFamily = tokens.titleFont,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = tokens.textOnBar,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .background(tokens.secondary)
+            )
+        }
     }
 }

@@ -52,6 +52,8 @@ import com.intellidream.daily.wearos.domain.model.SmokeDayBucket
 import com.intellidream.daily.wearos.domain.util.HabitDateParser
 import com.intellidream.daily.wearos.presentation.components.TemporalNavHeader
 import com.intellidream.daily.wearos.presentation.theme.DailyWearColors
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
+import com.intellidream.daily.wearos.presentation.theme.WearLcarsHeaderPill
 import com.intellidream.daily.wearos.util.SoundAndHapticFeedback
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.Dispatchers
@@ -72,6 +74,7 @@ fun Smokes7DaysScreen(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    val skin = LocalWearSkin.current
     var weekOffset by remember { mutableIntStateOf(0) }
     val dailyGoal by sessionManager.smokesGoal.collectAsState()
     val initialCached = sessionManager.getSmokesWeek(0)
@@ -173,23 +176,30 @@ fun Smokes7DaysScreen(
         ) {
             // Screen Title
             item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.LocalFireDepartment,
-                        contentDescription = null,
-                        tint = DailyWearColors.SmokeRed,
-                        modifier = Modifier.size(16.dp)
+                if (skin.isLcars) {
+                    WearLcarsHeaderPill(
+                        title = "SMOKES // 7D",
+                        accent = skin.alert
                     )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = "Smokes 7 Days",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        color = Color.White
-                    )
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.LocalFireDepartment,
+                            contentDescription = null,
+                            tint = DailyWearColors.SmokeRed,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "Smokes 7 Days",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp,
+                            color = Color.White
+                        )
+                    }
                 }
             }
 

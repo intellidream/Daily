@@ -41,6 +41,8 @@ import androidx.wear.compose.material.ButtonDefaults
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.dialog.Dialog
 import com.intellidream.daily.wearos.presentation.theme.DailyWearColors
+import com.intellidream.daily.wearos.presentation.theme.LcarsPillShape
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
 import kotlinx.coroutines.delay
 
 @Composable
@@ -139,21 +141,24 @@ fun PhysiologicalSighDialog(
                     .fillMaxSize()
                     .padding(8.dp)
             ) {
+                val skin = LocalWearSkin.current
                 Row(
                     modifier = Modifier.fillMaxWidth(0.9f),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Physiological Sigh",
+                        text = if (skin.isLcars) "PHYSIOLOGICAL SIGH" else "Physiological Sigh",
+                        fontFamily = skin.titleFont,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White.copy(alpha = 0.6f)
+                        color = if (skin.isLcars) skin.primary else Color.White.copy(alpha = 0.6f)
                     )
                     Text(
                         text = "$currentCycle/5",
+                        fontFamily = skin.titleFont,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = DailyWearColors.WaterCyan
+                        color = if (skin.isLcars) skin.secondary else DailyWearColors.WaterCyan
                     )
                 }
 
@@ -171,7 +176,8 @@ fun PhysiologicalSighDialog(
 
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = phaseName,
+                            text = if (skin.isLcars) phaseName.uppercase() else phaseName,
+                            fontFamily = skin.titleFont,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = phaseColor
@@ -179,6 +185,7 @@ fun PhysiologicalSighDialog(
                         if (!isDone) {
                             Text(
                                 text = String.format("%.1fs", phaseSecondsRemaining),
+                                fontFamily = skin.titleFont,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = Color.White.copy(alpha = 0.7f)
@@ -190,22 +197,35 @@ fun PhysiologicalSighDialog(
                 if (isDone) {
                     Button(
                         onClick = onDismiss,
-                        colors = ButtonDefaults.buttonColors(backgroundColor = Color(0xFF10B981)),
+                        shape = if (skin.isLcars) LcarsPillShape else androidx.compose.foundation.shape.RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(backgroundColor = if (skin.isLcars) skin.primary else Color(0xFF10B981)),
                         modifier = Modifier
                             .fillMaxWidth(0.8f)
                             .height(30.dp)
                     ) {
-                        Text("Close", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                        Text(
+                            if (skin.isLcars) "CLOSE" else "Close",
+                            fontFamily = skin.titleFont,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (skin.isLcars) skin.textOnBar else Color.Black
+                        )
                     }
                 } else {
                     Button(
                         onClick = onDismiss,
-                        colors = ButtonDefaults.secondaryButtonColors(),
+                        shape = if (skin.isLcars) LcarsPillShape else androidx.compose.foundation.shape.RoundedCornerShape(50),
+                        colors = if (skin.isLcars) ButtonDefaults.buttonColors(backgroundColor = skin.alert, contentColor = skin.textOnBar) else ButtonDefaults.secondaryButtonColors(),
                         modifier = Modifier
                             .fillMaxWidth(0.7f)
                             .height(28.dp)
                     ) {
-                        Text("Cancel", fontSize = 10.sp)
+                        Text(
+                            if (skin.isLcars) "STOP" else "Cancel",
+                            fontFamily = skin.titleFont,
+                            fontSize = 10.sp,
+                            fontWeight = if (skin.isLcars) FontWeight.Bold else FontWeight.Normal
+                        )
                     }
                 }
             }

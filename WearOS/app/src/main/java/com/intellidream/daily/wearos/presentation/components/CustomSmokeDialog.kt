@@ -34,6 +34,8 @@ import androidx.wear.compose.material.ButtonDefaults
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.dialog.Dialog
 import com.intellidream.daily.wearos.presentation.theme.DailyWearColors
+import com.intellidream.daily.wearos.presentation.theme.LcarsPillShape
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
 
 @Composable
 fun CustomSmokeDialog(
@@ -79,11 +81,13 @@ fun CustomSmokeDialog(
                     .verticalScroll(scrollState)
                     .padding(horizontal = 8.dp, vertical = 6.dp)
             ) {
+                val skin = LocalWearSkin.current
                 Text(
-                    text = "Custom Smoke",
+                    text = if (skin.isLcars) "CUSTOM SMOKE" else "Custom Smoke",
+                    fontFamily = skin.titleFont,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = DailyWearColors.SmokeRed
+                    color = if (skin.isLcars) skin.alert else DailyWearColors.SmokeRed
                 )
 
                 Spacer(Modifier.height(6.dp))

@@ -33,6 +33,8 @@ import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import android.view.HapticFeedbackConstants
 import com.intellidream.daily.wearos.data.WatchSessionManager
+import com.intellidream.daily.wearos.presentation.theme.LcarsPillShape
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
 
 @Composable
 fun PairingScreen(sessionManager: WatchSessionManager) {
@@ -40,6 +42,7 @@ fun PairingScreen(sessionManager: WatchSessionManager) {
     val pairingCode by sessionManager.pairingCode.collectAsState()
     val errorMessage by sessionManager.errorMessage.collectAsState()
     val view = LocalView.current
+    val skin = LocalWearSkin.current
     val scrollState = rememberScrollState()
 
     Column(
@@ -51,17 +54,19 @@ fun PairingScreen(sessionManager: WatchSessionManager) {
         verticalArrangement = Arrangement.Center
     ) {
         Text(
-            text = "DayOne Orbit",
+            text = if (skin.isLcars) "DAYONE // LINK" else "DayOne Orbit",
+            fontFamily = skin.titleFont,
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
-            color = Color.Cyan
+            color = if (skin.isLcars) skin.primary else Color.Cyan
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
-            text = "Pairing PIN",
+            text = if (skin.isLcars) "PAIRING PIN" else "Pairing PIN",
+            fontFamily = skin.titleFont,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
-            color = Color.Gray
+            color = if (skin.isLcars) skin.textMuted else Color.Gray
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -80,9 +85,15 @@ fun PairingScreen(sessionManager: WatchSessionManager) {
                     sessionManager.generatePairingCode()
                 },
                 modifier = Modifier.fillMaxWidth(0.7f).height(32.dp),
-                colors = ButtonDefaults.buttonColors(backgroundColor = Color(0x3300FFFF))
+                shape = if (skin.isLcars) LcarsPillShape else RoundedCornerShape(50),
+                colors = ButtonDefaults.buttonColors(backgroundColor = if (skin.isLcars) skin.primary else Color(0x3300FFFF))
             ) {
-                Text("Retry", fontSize = 11.sp, color = Color.Cyan)
+                Text(
+                    if (skin.isLcars) "RETRY" else "Retry",
+                    fontFamily = skin.titleFont,
+                    fontSize = 11.sp,
+                    color = if (skin.isLcars) skin.textOnBar else Color.Cyan
+                )
             }
         } else if (isPairing && pairingCode.isNotEmpty()) {
             Text(
