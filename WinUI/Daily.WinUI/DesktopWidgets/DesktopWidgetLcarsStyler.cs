@@ -61,7 +61,7 @@ namespace Daily_WinUI.DesktopWidgets
         /// Builds a pure vector Starfleet LCARS L-elbow path matching SwiftUI LCARSElbowShape.
         /// Zero blur, zero rasterization, crisp on any DPI.
         /// </summary>
-        public static Path CreateElbowPath(
+        public static Microsoft.UI.Xaml.Shapes.Path CreateElbowPath(
             bool isTopLeft,
             double width,
             double height,
@@ -105,7 +105,7 @@ namespace Daily_WinUI.DesktopWidgets
             var geometry = new PathGeometry();
             geometry.Figures.Add(figure);
 
-            return new Path
+            return new Microsoft.UI.Xaml.Shapes.Path
             {
                 Width = w,
                 Height = h,
