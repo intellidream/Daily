@@ -6,16 +6,19 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -44,6 +47,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.intellidream.daily.DailyApp
 import com.intellidream.daily.database.TagdosRepository
+import com.intellidream.daily.designsystem.LcarsFontFamily
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.ThemeColors
 import com.intellidream.daily.presentation.loreen.LoreenVeilText
 
@@ -72,12 +79,24 @@ fun TagdosActiveMemoView(
 
     val hasMemos = currentStream?.activeMemos?.trim()?.isNotEmpty() == true
     val attCount = currentStream?.attachments?.size ?: 0
+    val isLcars = LocalDailySkin.current.isLcars
+    val p = LocalLcarsPalette.current
+    val cardShape = remember(isLcars) { RoundedCornerShape(if (isLcars) 12.dp else 18.dp) }
 
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color.White.copy(alpha = 0.04f))
+            .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+            .clip(cardShape)
+            .background(if (isLcars) p.surface else Color.White.copy(alpha = 0.04f))
+            .then(if (isLcars) Modifier.border(1.dp, p.tertiary.copy(alpha = 0.32f), cardShape) else Modifier)
+    ) {
+    if (isLcars) {
+        Box(Modifier.width(4.dp).fillMaxHeight().background(p.tertiary))
+    }
+    Column(
+        modifier = Modifier
+            .weight(1f)
             .padding(if (isCollapsed) 12.dp else 14.dp),
         verticalArrangement = Arrangement.spacedBy(if (isCollapsed) 0.dp else 14.dp)
     ) {
@@ -93,19 +112,23 @@ fun TagdosActiveMemoView(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable { isCollapsed = !isCollapsed }
+                    .clickable {
+                        if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAB)
+                        isCollapsed = !isCollapsed
+                    }
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Description,
                     contentDescription = null,
-                    tint = ThemeColors.accentCyan,
+                    tint = if (isLcars) p.tertiary else ThemeColors.accentCyan,
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = "Active Memos",
+                    text = if (isLcars) "ACTIVE MEMOS" else "Active Memos",
+                    fontFamily = if (isLcars) LcarsFontFamily else null,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = if (isLcars) p.tertiary else Color.White
                 )
 
                 if (hasMemos || attCount > 0) {
@@ -113,16 +136,17 @@ fun TagdosActiveMemoView(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.08f))
+                            .clip(if (isLcars) RoundedCornerShape(4.dp) else CircleShape)
+                            .background(if (isLcars) p.surfaceElevated else Color.White.copy(alpha = 0.08f))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         if (hasMemos) {
                             Text(
-                                text = "Memo",
+                                text = if (isLcars) "MEMO" else "Memo",
+                                fontFamily = if (isLcars) LcarsFontFamily else null,
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = ThemeColors.accentCyan
+                                color = if (isLcars) p.accentInfo else ThemeColors.accentCyan
                             )
                         }
                         if (attCount > 0) {
@@ -133,14 +157,15 @@ fun TagdosActiveMemoView(
                                 Icon(
                                     imageVector = Icons.Rounded.AttachFile,
                                     contentDescription = null,
-                                    tint = ThemeColors.accentOrange,
+                                    tint = if (isLcars) p.primary else ThemeColors.accentOrange,
                                     modifier = Modifier.size(9.dp)
                                 )
                                 Text(
                                     text = "$attCount",
+                                    fontFamily = if (isLcars) LcarsFontFamily else null,
                                     fontSize = 9.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = ThemeColors.accentOrange
+                                    color = if (isLcars) p.primary else ThemeColors.accentOrange
                                 )
                             }
                         }
@@ -155,11 +180,13 @@ fun TagdosActiveMemoView(
                 if (!isCollapsed) {
                     Box(
                         modifier = Modifier
-                            .clip(CircleShape)
+                            .clip(if (isLcars) RoundedCornerShape(4.dp) else CircleShape)
                             .background(
-                                (if (isEditingText) ThemeColors.accentGreen else ThemeColors.accentCyan).copy(alpha = 0.18f)
+                                if (isLcars) (if (isEditingText) p.success else p.accentInfo)
+                                else (if (isEditingText) ThemeColors.accentGreen else ThemeColors.accentCyan).copy(alpha = 0.18f)
                             )
                             .clickable {
+                                if (isLcars) LcarsSoundEngine.play(if (isEditingText) LcarsSoundEngine.SoundEffect.CONFIRM else LcarsSoundEngine.SoundEffect.TAP)
                                 if (isEditingText) {
                                     repository.updateStreamMemos(streamId, memoDraft)
                                     isEditingText = false
@@ -177,14 +204,15 @@ fun TagdosActiveMemoView(
                             Icon(
                                 imageVector = if (isEditingText) Icons.Rounded.Check else Icons.Rounded.Edit,
                                 contentDescription = null,
-                                tint = if (isEditingText) ThemeColors.accentGreen else ThemeColors.accentCyan,
+                                tint = if (isLcars) p.textOnPill else (if (isEditingText) ThemeColors.accentGreen else ThemeColors.accentCyan),
                                 modifier = Modifier.size(11.dp)
                             )
                             Text(
-                                text = if (isEditingText) "Done" else "Edit",
+                                text = if (isLcars) (if (isEditingText) "DONE" else "EDIT") else (if (isEditingText) "Done" else "Edit"),
+                                fontFamily = if (isLcars) LcarsFontFamily else null,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isEditingText) ThemeColors.accentGreen else ThemeColors.accentCyan
+                                color = if (isLcars) p.textOnPill else (if (isEditingText) ThemeColors.accentGreen else ThemeColors.accentCyan)
                             )
                         }
                     }
@@ -193,15 +221,18 @@ fun TagdosActiveMemoView(
                 Box(
                     modifier = Modifier
                         .size(24.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.06f))
-                        .clickable { isCollapsed = !isCollapsed },
+                        .clip(if (isLcars) RoundedCornerShape(4.dp) else CircleShape)
+                        .background(if (isLcars) p.tertiary else Color.White.copy(alpha = 0.06f))
+                        .clickable {
+                            if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAB)
+                            isCollapsed = !isCollapsed
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = if (isCollapsed) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
                         contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.45f),
+                        tint = if (isLcars) p.textOnPill else Color.White.copy(alpha = 0.45f),
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -315,5 +346,6 @@ fun TagdosActiveMemoView(
                 }
             }
         }
+    }
     }
 }

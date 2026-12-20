@@ -8,9 +8,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,6 +46,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.intellidream.daily.DailyApp
 import com.intellidream.daily.database.TagdosRepository
+import com.intellidream.daily.designsystem.LcarsFontFamily
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.ThemeColors
 import com.intellidream.daily.model.TagDoQuickNote
 import com.intellidream.daily.presentation.loreen.LoreenVeilText
@@ -83,6 +90,11 @@ fun TagdosQuickNotesView(
 
     val pinnedNotes = remember(filteredNotes) { filteredNotes.filter { it.isPinned } }
     val unpinnedNotes = remember(filteredNotes) { filteredNotes.filter { !it.isPinned } }
+    val isLcars = LocalDailySkin.current.isLcars
+    val p = LocalLcarsPalette.current
+    val newNoteShape = remember(isLcars) {
+        if (isLcars) RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp, topEnd = 3.dp, bottomEnd = 3.dp) else CircleShape
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -97,12 +109,12 @@ fun TagdosQuickNotesView(
             OutlinedTextField(
                 value = searchText,
                 onValueChange = { searchText = it },
-                placeholder = { Text("Search notes...", color = Color.White.copy(alpha = 0.4f), fontSize = 13.sp) },
+                placeholder = { Text("Search notes...", color = if (isLcars) p.textMuted else Color.White.copy(alpha = 0.4f), fontSize = 13.sp) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.5f),
+                        tint = if (isLcars) p.primary else Color.White.copy(alpha = 0.5f),
                         modifier = Modifier.size(16.dp)
                     )
                 },
@@ -112,7 +124,7 @@ fun TagdosQuickNotesView(
                             Icon(
                                 imageVector = Icons.Rounded.Clear,
                                 contentDescription = "Clear",
-                                tint = Color.White.copy(alpha = 0.5f),
+                                tint = if (isLcars) p.textMuted else Color.White.copy(alpha = 0.5f),
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -121,20 +133,23 @@ fun TagdosQuickNotesView(
                 singleLine = true,
                 modifier = Modifier.weight(1f),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedBorderColor = ThemeColors.accentCyan,
-                    unfocusedBorderColor = Color.White.copy(alpha = 0.12f)
+                    focusedTextColor = if (isLcars) p.textPrimary else Color.White,
+                    unfocusedTextColor = if (isLcars) p.textPrimary else Color.White,
+                    focusedBorderColor = if (isLcars) p.primary else ThemeColors.accentCyan,
+                    unfocusedBorderColor = if (isLcars) p.primary.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.12f),
+                    focusedContainerColor = if (isLcars) Color.Black else Color.Transparent,
+                    unfocusedContainerColor = if (isLcars) Color.Black else Color.Transparent
                 ),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(if (isLcars) 8.dp else 12.dp)
             )
 
             // New Note Button
             Box(
                 modifier = Modifier
-                    .clip(CircleShape)
-                    .background(ThemeColors.accentCyan)
+                    .clip(newNoteShape)
+                    .background(if (isLcars) p.secondary else ThemeColors.accentCyan)
                     .clickable {
+                        if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.CONFIRM)
                         activeEditingNote = TagDoQuickNote()
                         isCreatingNewNote = true
                     }
@@ -148,12 +163,13 @@ fun TagdosQuickNotesView(
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = null,
-                        tint = Color.Black,
+                        tint = if (isLcars) p.textOnPill else Color.Black,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "New",
-                        color = Color.Black,
+                        text = if (isLcars) "NEW" else "New",
+                        fontFamily = if (isLcars) LcarsFontFamily else null,
+                        color = if (isLcars) p.textOnPill else Color.Black,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -208,10 +224,11 @@ fun TagdosQuickNotesView(
                             modifier = Modifier.size(12.dp)
                         )
                         Text(
-                            text = "Pinned",
-                            fontSize = 11.sp,
+                            text = if (isLcars) "PINNED" else "Pinned",
+                            fontFamily = if (isLcars) LcarsFontFamily else null,
+                            fontSize = if (isLcars) 12.sp else 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = ThemeColors.accentOrange
+                            color = if (isLcars) p.primary else ThemeColors.accentOrange
                         )
                     }
 
@@ -249,10 +266,11 @@ fun TagdosQuickNotesView(
                                 modifier = Modifier.size(12.dp)
                             )
                             Text(
-                                text = "All Notes",
-                                fontSize = 11.sp,
+                                text = if (isLcars) "ALL NOTES" else "All Notes",
+                                fontFamily = if (isLcars) LcarsFontFamily else null,
+                                fontSize = if (isLcars) 12.sp else 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White.copy(alpha = 0.45f)
+                                color = if (isLcars) p.secondary else Color.White.copy(alpha = 0.45f)
                             )
                         }
                     }
@@ -315,16 +333,31 @@ private fun QuickNoteRowCard(
         Regex("""https?://[^\s)\]>]+""").find(note.content)?.value
     }
 
+    val isLcars = LocalDailySkin.current.isLcars
+    val p = LocalLcarsPalette.current
+    val cardShape = remember(isLcars) { RoundedCornerShape(if (isLcars) 10.dp else 14.dp) }
+
     Box {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color.White.copy(alpha = 0.04f))
+                .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+                .clip(cardShape)
+                .background(if (isLcars) p.surfaceElevated else Color.White.copy(alpha = 0.04f))
                 .combinedClickable(
-                    onClick = onClick,
+                    onClick = {
+                        if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                        onClick()
+                    },
                     onLongClick = { showMenu = true }
                 )
+        ) {
+        if (isLcars) {
+            Box(Modifier.width(3.dp).fillMaxHeight().background(if (note.isPinned) p.primary else p.secondary))
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -402,6 +435,7 @@ private fun QuickNoteRowCard(
                     )
                 }
             }
+        }
         }
 
         DropdownMenu(

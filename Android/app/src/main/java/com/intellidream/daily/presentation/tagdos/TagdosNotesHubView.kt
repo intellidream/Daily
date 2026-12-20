@@ -111,6 +111,11 @@ import androidx.core.content.ContextCompat
 import com.intellidream.daily.DailyApp
 import com.intellidream.daily.database.TagdosRepository
 import com.intellidream.daily.designsystem.DailyLiquidLoadingIndicator
+import com.intellidream.daily.designsystem.LcarsFontFamily
+import com.intellidream.daily.designsystem.LcarsSegmentedRule
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.ThemeColors
 import com.intellidream.daily.model.TagDoCluster
 import com.intellidream.daily.model.TagDoPill
@@ -199,6 +204,8 @@ fun TagdosNotesHubView(
     }
 
     val haptic = LocalHapticFeedback.current
+    val isLcars = LocalDailySkin.current.isLcars
+    val p = LocalLcarsPalette.current
     val coroutineScope = rememberCoroutineScope()
     var isRefreshing by remember { mutableStateOf(false) }
     val pullRefreshState = rememberPullToRefreshState()
@@ -275,7 +282,10 @@ fun TagdosNotesHubView(
         },
         modifier = Modifier
             .fillMaxSize()
-            .background(brush = ThemeColors.backgroundGradient)
+            .then(
+                if (isLcars) Modifier.background(Color.Black)
+                else Modifier.background(brush = ThemeColors.backgroundGradient)
+            )
     ) {
         Column(
             modifier = Modifier
@@ -283,169 +293,227 @@ fun TagdosNotesHubView(
                 .then(if (applyStatusBarsPadding) Modifier.statusBarsPadding() else Modifier)
         ) {
             // MARK: - Top Navigation Bar
-            Row(
+            val backCapShape = remember { RoundedCornerShape(topStart = 15.dp, bottomStart = 15.dp, topEnd = 3.dp, bottomEnd = 3.dp) }
+            val endCapShape = remember { RoundedCornerShape(topStart = 3.dp, bottomStart = 3.dp, topEnd = 15.dp, bottomEnd = 15.dp) }
+            val blockShape = remember { RoundedCornerShape(4.dp) }
+
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = horizontalPadding, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = horizontalPadding, vertical = if (isLcars) 8.dp else 12.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isLcars) 6.dp else 0.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                        .clickable(onClick = onNavigateBack),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                        contentDescription = "Back",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.06f))
-                        .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape)
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = "Tagdos & Notes",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-
-                    if (isSyncing) {
-                        DailyLiquidLoadingIndicator(
-                            modifier = Modifier.size(14.dp),
-                            color = ThemeColors.accentCyan,
-                            size = 14.dp
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.CloudDone,
-                            contentDescription = "Synced",
-                            tint = ThemeColors.accentGreen.copy(alpha = 0.85f),
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
-                }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (isLoreenMasterEnabled) {
-                        val peekTint = if (isLoreenRevealedNow) ThemeColors.accentCyan else ThemeColors.accentPurple
-                        val peekModifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(peekTint.copy(alpha = if (isLoreenRevealedNow) 0.24f else 0.16f))
-                            .border(1.dp, peekTint.copy(alpha = 0.40f), CircleShape)
-                        Box(
-                            modifier = if (appSettings.loreenVeilRequireBiometricsForPeek) {
-                                peekModifier.clickable {
-                                    if (isBiometricRevealed) {
-                                        isBiometricRevealed = false
-                                    } else {
-                                        val activity = BiometricAuthHelper.getActivity(context)
-                                        if (activity != null && BiometricAuthHelper.isBiometricAvailable(context)) {
-                                            BiometricAuthHelper.prompt(
-                                                activity = activity,
-                                                title = "Reveal Loreen Veil",
-                                                subtitle = "Authenticate to temporarily view veiled Tagdos & Notes",
-                                                onSuccess = { isBiometricRevealed = true },
-                                                onError = { }
-                                            )
-                                        } else {
-                                            isBiometricRevealed = true
-                                        }
-                                    }
+                    if (isLcars) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier
+                                .height(30.dp)
+                                .clip(backCapShape)
+                                .background(p.primary)
+                                .clickable {
+                                    LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.BACK)
+                                    onNavigateBack()
                                 }
-                            } else {
-                                peekModifier.pointerInput(Unit) {
-                                    detectTapGestures(
-                                        onPress = {
-                                            isPeekingLoreen = true
-                                            tryAwaitRelease()
-                                            isPeekingLoreen = false
-                                        }
-                                    )
-                                }
-                            },
-                            contentAlignment = Alignment.Center
+                                .padding(horizontal = 11.dp)
                         ) {
                             Icon(
-                                imageVector = if (isLoreenRevealedNow) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                contentDescription = if (isLoreenRevealedNow) "Hide Loreen Veil" else "Peek Loreen Veil",
-                                tint = peekTint,
-                                modifier = Modifier.size(18.dp)
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                contentDescription = "Back",
+                                tint = p.textOnPill,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "BACK",
+                                fontFamily = LcarsFontFamily,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = p.textOnPill
                             )
                         }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(ThemeColors.accentCyan.copy(alpha = 0.16f))
-                            .border(1.dp, ThemeColors.accentCyan.copy(alpha = 0.35f), CircleShape)
-                            .clickable { showingImportSheet = true },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Download,
-                            contentDescription = "Import Tasks",
-                            tint = ThemeColors.accentCyan,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    if (currentStream != null) {
-                        val modeColor = if (isRawEditMode) ThemeColors.accentGreen else ThemeColors.accentPurple
+                    } else {
                         Box(
                             modifier = Modifier
                                 .size(36.dp)
                                 .clip(CircleShape)
-                                .background(modeColor.copy(alpha = 0.18f))
-                                .border(1.dp, modeColor.copy(alpha = 0.40f), CircleShape)
-                                .clickable {
-                                    if (isRawEditMode) {
-                                        repository.updateStreamRawText(currentStream.id, rawTextBuffer)
-                                    } else {
-                                        rawTextBuffer = currentStream.rawText
-                                    }
-                                    isRawEditMode = !isRawEditMode
-                                },
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                                .clickable(onClick = onNavigateBack),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = if (isRawEditMode) Icons.Rounded.GridView else Icons.Rounded.TextFields,
-                                contentDescription = if (isRawEditMode) "Canvas Mode" else "Raw Text Mode",
-                                tint = modeColor,
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                contentDescription = "Back",
+                                tint = Color.White,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
                     }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = if (isLcars) {
+                            Modifier.padding(horizontal = 8.dp)
+                        } else {
+                            Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.06f))
+                                .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape)
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        }
+                    ) {
+                        Text(
+                            text = if (isLcars) "TAGDOS // OPS" else "Tagdos & Notes",
+                            fontFamily = if (isLcars) LcarsFontFamily else null,
+                            fontSize = if (isLcars) 16.sp else 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isLcars) p.primary else Color.White
+                        )
+
+                        if (isSyncing) {
+                            DailyLiquidLoadingIndicator(
+                                modifier = Modifier.size(14.dp),
+                                color = if (isLcars) p.primary else ThemeColors.accentCyan,
+                                size = 14.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.CloudDone,
+                                contentDescription = "Synced",
+                                tint = (if (isLcars) p.success else ThemeColors.accentGreen).copy(alpha = 0.85f),
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(if (isLcars) 5.dp else 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (isLoreenMasterEnabled) {
+                            val peekTint = if (isLoreenRevealedNow) (if (isLcars) p.accentInfo else ThemeColors.accentCyan) else (if (isLcars) p.tertiary else ThemeColors.accentPurple)
+                            val peekShape = if (isLcars) blockShape else CircleShape
+                            val peekModifier = Modifier
+                                .size(if (isLcars) 30.dp else 36.dp)
+                                .clip(peekShape)
+                                .background(if (isLcars) peekTint else peekTint.copy(alpha = if (isLoreenRevealedNow) 0.24f else 0.16f))
+                                .then(if (isLcars) Modifier else Modifier.border(1.dp, peekTint.copy(alpha = 0.40f), peekShape))
+                            Box(
+                                modifier = if (appSettings.loreenVeilRequireBiometricsForPeek) {
+                                    peekModifier.clickable {
+                                        if (isBiometricRevealed) {
+                                            isBiometricRevealed = false
+                                        } else {
+                                            val activity = BiometricAuthHelper.getActivity(context)
+                                            if (activity != null && BiometricAuthHelper.isBiometricAvailable(context)) {
+                                                BiometricAuthHelper.prompt(
+                                                    activity = activity,
+                                                    title = "Reveal Loreen Veil",
+                                                    subtitle = "Authenticate to temporarily view veiled Tagdos & Notes",
+                                                    onSuccess = { isBiometricRevealed = true },
+                                                    onError = { }
+                                                )
+                                            } else {
+                                                isBiometricRevealed = true
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    peekModifier.pointerInput(Unit) {
+                                        detectTapGestures(
+                                            onPress = {
+                                                isPeekingLoreen = true
+                                                tryAwaitRelease()
+                                                isPeekingLoreen = false
+                                            }
+                                        )
+                                    }
+                                },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isLoreenRevealedNow) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = if (isLoreenRevealedNow) "Hide Loreen Veil" else "Peek Loreen Veil",
+                                    tint = if (isLcars) p.textOnPill else peekTint,
+                                    modifier = Modifier.size(if (isLcars) 16.dp else 18.dp)
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(if (isLcars) 30.dp else 36.dp)
+                                .clip(if (isLcars) blockShape else CircleShape)
+                                .background(if (isLcars) p.accentInfo else ThemeColors.accentCyan.copy(alpha = 0.16f))
+                                .then(if (isLcars) Modifier else Modifier.border(1.dp, ThemeColors.accentCyan.copy(alpha = 0.35f), CircleShape))
+                                .clickable {
+                                    if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                                    showingImportSheet = true
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Download,
+                                contentDescription = "Import Tasks",
+                                tint = if (isLcars) p.textOnPill else ThemeColors.accentCyan,
+                                modifier = Modifier.size(if (isLcars) 16.dp else 18.dp)
+                            )
+                        }
+
+                        if (currentStream != null) {
+                            val modeColor = if (isLcars) {
+                                if (isRawEditMode) p.success else p.tertiary
+                            } else {
+                                if (isRawEditMode) ThemeColors.accentGreen else ThemeColors.accentPurple
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(if (isLcars) 30.dp else 36.dp)
+                                    .clip(if (isLcars) endCapShape else CircleShape)
+                                    .background(if (isLcars) modeColor else modeColor.copy(alpha = 0.18f))
+                                    .then(if (isLcars) Modifier else Modifier.border(1.dp, modeColor.copy(alpha = 0.40f), CircleShape))
+                                    .clickable {
+                                        if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAB)
+                                        if (isRawEditMode) {
+                                            repository.updateStreamRawText(currentStream.id, rawTextBuffer)
+                                        } else {
+                                            rawTextBuffer = currentStream.rawText
+                                        }
+                                        isRawEditMode = !isRawEditMode
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isRawEditMode) Icons.Rounded.GridView else Icons.Rounded.TextFields,
+                                    contentDescription = if (isRawEditMode) "Canvas Mode" else "Raw Text Mode",
+                                    tint = if (isLcars) p.textOnPill else modeColor,
+                                    modifier = Modifier.size(if (isLcars) 16.dp else 18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (isLcars) {
+                    LcarsSegmentedRule(palette = p, height = 3.dp, label = "STREAM MATRIX", rightEndCap = true)
                 }
             }
 
             // MARK: - Stream Selector Tabs (All + S1..SN + Notes)
             val totalActiveTags = remember(streams) { streams.sumOf { it.activePills.size } }
+            val lcarsTabShape = remember { RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp, topEnd = 3.dp, bottomEnd = 3.dp) }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = horizontalPadding, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (isLcars) 5.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // First Tab: "All"
@@ -453,17 +521,20 @@ fun TagdosNotesHubView(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     modifier = Modifier
-                        .clip(CircleShape)
+                        .clip(if (isLcars) lcarsTabShape else CircleShape)
                         .background(
-                            if (isAllTab) ThemeColors.accentCyan.copy(alpha = 0.32f)
-                            else Color.White.copy(alpha = 0.06f)
+                            if (isLcars) (if (isAllTab) p.primary else p.surfaceElevated)
+                            else (if (isAllTab) ThemeColors.accentCyan.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.06f))
                         )
-                        .border(
-                            1.dp,
-                            if (isAllTab) ThemeColors.accentCyan else Color.White.copy(alpha = 0.12f),
-                            CircleShape
+                        .then(
+                            if (isLcars) {
+                                if (!isAllTab) Modifier.border(1.dp, p.primary.copy(alpha = 0.45f), lcarsTabShape) else Modifier
+                            } else {
+                                Modifier.border(1.dp, if (isAllTab) ThemeColors.accentCyan else Color.White.copy(alpha = 0.12f), CircleShape)
+                            }
                         )
                         .clickable {
+                            if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAB)
                             selectedStreamIndex = -1
                             isRawEditMode = false
                         }
@@ -472,27 +543,29 @@ fun TagdosNotesHubView(
                     Icon(
                         imageVector = Icons.Rounded.GridView,
                         contentDescription = null,
-                        tint = if (isAllTab) Color.White else Color.White.copy(alpha = 0.68f),
+                        tint = if (isLcars) (if (isAllTab) p.textOnPill else p.primary) else (if (isAllTab) Color.White else Color.White.copy(alpha = 0.68f)),
                         modifier = Modifier.size(12.dp)
                     )
                     Text(
-                        text = "All",
-                        fontSize = 11.5.sp,
+                        text = if (isLcars) "ALL" else "All",
+                        fontFamily = if (isLcars) LcarsFontFamily else null,
+                        fontSize = if (isLcars) 12.sp else 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isAllTab) Color.White else Color.White.copy(alpha = 0.68f)
+                        color = if (isLcars) (if (isAllTab) p.textOnPill else p.textPrimary) else (if (isAllTab) Color.White else Color.White.copy(alpha = 0.68f))
                     )
                     if (totalActiveTags > 0) {
                         Box(
                             modifier = Modifier
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.15f))
+                                .clip(if (isLcars) RoundedCornerShape(4.dp) else CircleShape)
+                                .background(if (isLcars) (if (isAllTab) Color.Black.copy(alpha = 0.22f) else p.primary.copy(alpha = 0.22f)) else Color.White.copy(alpha = 0.15f))
                                 .padding(horizontal = 5.dp, vertical = 1.dp)
                         ) {
                             Text(
                                 text = "$totalActiveTags",
+                                fontFamily = if (isLcars) LcarsFontFamily else null,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = if (isLcars && isAllTab) p.textOnPill else Color.White
                             )
                         }
                     }
@@ -502,23 +575,27 @@ fun TagdosNotesHubView(
                     val isSelected = selectedStreamIndex == index
                     val driving = stream.drivingPill
                     val hasAnyReminder = stream.streamReminder != null || stream.clusters.any { it.reminderTime != null }
+                    val tabAccent = p.pillColor(index + 1)
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
-                            .clip(CircleShape)
+                            .clip(if (isLcars) lcarsTabShape else CircleShape)
                             .background(
-                                if (isSelected) ThemeColors.accentPurple.copy(alpha = 0.35f)
-                                else Color.White.copy(alpha = 0.06f)
+                                if (isLcars) (if (isSelected) tabAccent else p.surfaceElevated)
+                                else (if (isSelected) ThemeColors.accentPurple.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.06f))
                             )
-                            .border(
-                                1.dp,
-                                if (isSelected) ThemeColors.accentPurple else Color.White.copy(alpha = 0.12f),
-                                CircleShape
+                            .then(
+                                if (isLcars) {
+                                    if (!isSelected) Modifier.border(1.dp, tabAccent.copy(alpha = 0.45f), lcarsTabShape) else Modifier
+                                } else {
+                                    Modifier.border(1.dp, if (isSelected) ThemeColors.accentPurple else Color.White.copy(alpha = 0.12f), CircleShape)
+                                }
                             )
                             .combinedClickable(
                                 onClick = {
+                                    if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAB)
                                     selectedStreamIndex = index
                                     rawTextBuffer = stream.rawText
                                 },
@@ -534,23 +611,22 @@ fun TagdosNotesHubView(
                         Box(
                             modifier = Modifier
                                 .size(20.dp)
-                                .clip(CircleShape)
+                                .clip(if (isLcars) RoundedCornerShape(4.dp) else CircleShape)
                                 .background(
-                                    if (isSelected) ThemeColors.accentPurple
-                                    else ThemeColors.accentPurple.copy(alpha = 0.18f)
+                                    if (isLcars) (if (isSelected) Color.Black.copy(alpha = 0.22f) else tabAccent.copy(alpha = 0.2f))
+                                    else (if (isSelected) ThemeColors.accentPurple else ThemeColors.accentPurple.copy(alpha = 0.18f))
                                 )
-                                .border(
-                                    1.dp,
-                                    ThemeColors.accentPurple.copy(alpha = if (isSelected) 0.8f else 0.4f),
-                                    CircleShape
+                                .then(
+                                    if (isLcars) Modifier else Modifier.border(1.dp, ThemeColors.accentPurple.copy(alpha = if (isSelected) 0.8f else 0.4f), CircleShape)
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = "S${index + 1}",
+                                fontFamily = if (isLcars) LcarsFontFamily else null,
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Black,
-                                color = if (isSelected) Color.White else ThemeColors.accentPurple
+                                color = if (isLcars) (if (isSelected) p.textOnPill else tabAccent) else (if (isSelected) Color.White else ThemeColors.accentPurple)
                             )
                         }
 
@@ -558,11 +634,11 @@ fun TagdosNotesHubView(
                         val tabLabel = customTabTitle ?: driving?.rawText
                         if (tabLabel != null) {
                             LoreenVeilText(
-                                text = tabLabel,
+                                text = if (isLcars) tabLabel.uppercase() else tabLabel,
                                 isVeiled = isTagdosVeiled,
-                                fontSize = 11.sp,
+                                fontSize = if (isLcars) 11.5.sp else 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isSelected) Color.White else Color.White.copy(alpha = 0.85f),
+                                color = if (isLcars) (if (isSelected) p.textOnPill else p.textPrimary) else (if (isSelected) Color.White else Color.White.copy(alpha = 0.85f)),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.widthIn(max = 110.dp)
@@ -573,7 +649,7 @@ fun TagdosNotesHubView(
                             Icon(
                                 imageVector = Icons.Rounded.NotificationsActive,
                                 contentDescription = null,
-                                tint = ThemeColors.accentCyan,
+                                tint = if (isLcars) (if (isSelected) p.textOnPill else p.accentInfo) else ThemeColors.accentCyan,
                                 modifier = Modifier.size(10.dp)
                             )
                         }
@@ -584,10 +660,11 @@ fun TagdosNotesHubView(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .clip(CircleShape)
-                        .background(ThemeColors.accentCyan.copy(alpha = 0.16f))
-                        .border(1.dp, ThemeColors.accentCyan.copy(alpha = 0.35f), CircleShape)
+                        .clip(if (isLcars) blockShape else CircleShape)
+                        .background(if (isLcars) p.success else ThemeColors.accentCyan.copy(alpha = 0.16f))
+                        .then(if (isLcars) Modifier else Modifier.border(1.dp, ThemeColors.accentCyan.copy(alpha = 0.35f), CircleShape))
                         .clickable {
+                            if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.CONFIRM)
                             val newId = repository.createStream()
                             val newIdx = repository.streams.value.indexOfFirst { it.id == newId }
                             selectedStreamIndex = if (newIdx >= 0) newIdx else 0
@@ -598,7 +675,7 @@ fun TagdosNotesHubView(
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = "New Stream",
-                        tint = ThemeColors.accentCyan,
+                        tint = if (isLcars) p.textOnPill else ThemeColors.accentCyan,
                         modifier = Modifier.size(15.dp)
                     )
                 }
@@ -608,16 +685,19 @@ fun TagdosNotesHubView(
                     Box(
                         modifier = Modifier
                             .size(28.dp)
-                            .clip(CircleShape)
-                            .background(ThemeColors.accentPurple.copy(alpha = 0.18f))
-                            .border(1.dp, ThemeColors.accentPurple.copy(alpha = 0.38f), CircleShape)
-                            .clickable { showingReorderSheet = true },
+                            .clip(if (isLcars) blockShape else CircleShape)
+                            .background(if (isLcars) p.tertiary else ThemeColors.accentPurple.copy(alpha = 0.18f))
+                            .then(if (isLcars) Modifier else Modifier.border(1.dp, ThemeColors.accentPurple.copy(alpha = 0.38f), CircleShape))
+                            .clickable {
+                                if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                                showingReorderSheet = true
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.SwapHoriz,
                             contentDescription = "Reorder Streams",
-                            tint = ThemeColors.accentPurple,
+                            tint = if (isLcars) p.textOnPill else ThemeColors.accentPurple,
                             modifier = Modifier.size(15.dp)
                         )
                     }
@@ -629,17 +709,20 @@ fun TagdosNotesHubView(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     modifier = Modifier
-                        .clip(CircleShape)
+                        .clip(if (isLcars) lcarsTabShape else CircleShape)
                         .background(
-                            if (isNotesSelected) ThemeColors.accentCyan.copy(alpha = 0.35f)
-                            else Color.White.copy(alpha = 0.06f)
+                            if (isLcars) (if (isNotesSelected) p.secondary else p.surfaceElevated)
+                            else (if (isNotesSelected) ThemeColors.accentCyan.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.06f))
                         )
-                        .border(
-                            1.dp,
-                            if (isNotesSelected) ThemeColors.accentCyan else Color.White.copy(alpha = 0.12f),
-                            CircleShape
+                        .then(
+                            if (isLcars) {
+                                if (!isNotesSelected) Modifier.border(1.dp, p.secondary.copy(alpha = 0.45f), lcarsTabShape) else Modifier
+                            } else {
+                                Modifier.border(1.dp, if (isNotesSelected) ThemeColors.accentCyan else Color.White.copy(alpha = 0.12f), CircleShape)
+                            }
                         )
                         .clickable {
+                            if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAB)
                             selectedStreamIndex = streams.size
                         }
                         .padding(horizontal = 12.dp, vertical = 6.5.dp)
@@ -647,28 +730,30 @@ fun TagdosNotesHubView(
                     Icon(
                         imageVector = Icons.Rounded.Description,
                         contentDescription = null,
-                        tint = if (isNotesSelected) Color.White else Color.White.copy(alpha = 0.6f),
+                        tint = if (isLcars) (if (isNotesSelected) p.textOnPill else p.secondary) else (if (isNotesSelected) Color.White else Color.White.copy(alpha = 0.6f)),
                         modifier = Modifier.size(12.dp)
                     )
                     Text(
-                        text = "Notes",
-                        fontSize = 11.5.sp,
+                        text = if (isLcars) "NOTES" else "Notes",
+                        fontFamily = if (isLcars) LcarsFontFamily else null,
+                        fontSize = if (isLcars) 12.sp else 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isNotesSelected) Color.White else Color.White.copy(alpha = 0.6f)
+                        color = if (isLcars) (if (isNotesSelected) p.textOnPill else p.textPrimary) else (if (isNotesSelected) Color.White else Color.White.copy(alpha = 0.6f))
                     )
 
                     if (quickNotes.isNotEmpty()) {
                         Box(
                             modifier = Modifier
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.15f))
+                                .clip(if (isLcars) RoundedCornerShape(4.dp) else CircleShape)
+                                .background(if (isLcars) (if (isNotesSelected) Color.Black.copy(alpha = 0.22f) else p.secondary.copy(alpha = 0.22f)) else Color.White.copy(alpha = 0.15f))
                                 .padding(horizontal = 5.dp, vertical = 1.dp)
                         ) {
                             Text(
                                 text = "${quickNotes.size}",
+                                fontFamily = if (isLcars) LcarsFontFamily else null,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = if (isLcars && isNotesSelected) p.textOnPill else Color.White
                             )
                         }
                     }
@@ -929,25 +1014,36 @@ private fun AllStreamsAndNotesOverview(
     onOpenUrlInPrism: ((String) -> Unit)?
 ) {
     val sdf = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    val isLcars = LocalDailySkin.current.isLcars
+    val p = LocalLcarsPalette.current
     val totalActive = remember(streams) { streams.sumOf { it.activePills.size } }
     val sortedNotes = remember(quickNotes) {
         quickNotes.sortedWith(compareByDescending<TagDoQuickNote> { it.isPinned }.thenByDescending { it.updatedAt })
     }
+    val outerShape = remember(isLcars) { RoundedCornerShape(if (isLcars) 14.dp else 20.dp) }
+    val innerShape = remember(isLcars) { RoundedCornerShape(if (isLcars) 10.dp else 14.dp) }
+    val noteShape = remember(isLcars) { RoundedCornerShape(if (isLcars) 10.dp else 12.dp) }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // 1. All Streams Card
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFF081426).copy(alpha = 0.75f))
-                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .height(IntrinsicSize.Min)
+                .clip(outerShape)
+                .background(if (isLcars) p.surface else Color(0xFF081426).copy(alpha = 0.75f))
+                .border(1.dp, if (isLcars) p.primary.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.14f), outerShape)
         ) {
+            if (isLcars) {
+                Box(Modifier.width(5.dp).fillMaxHeight().background(p.primary))
+            }
+            Column(
+                modifier = Modifier.weight(1f).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -960,35 +1056,38 @@ private fun AllStreamsAndNotesOverview(
                     Icon(
                         imageVector = Icons.Rounded.Checklist,
                         contentDescription = null,
-                        tint = ThemeColors.accentPurple,
+                        tint = if (isLcars) p.primary else ThemeColors.accentPurple,
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
-                        text = "ALL STREAMS",
-                        fontSize = 11.5.sp,
+                        text = if (isLcars) "ALL STREAMS // OPS" else "ALL STREAMS",
+                        fontFamily = if (isLcars) LcarsFontFamily else null,
+                        fontSize = if (isLcars) 13.sp else 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = ThemeColors.accentPurple
+                        color = if (isLcars) p.primary else ThemeColors.accentPurple
                     )
                 }
 
                 Box(
                     modifier = Modifier
-                        .clip(CircleShape)
-                        .background(ThemeColors.accentCyan.copy(alpha = 0.15f))
+                        .clip(if (isLcars) RoundedCornerShape(4.dp) else CircleShape)
+                        .background(if (isLcars) p.accentInfo else ThemeColors.accentCyan.copy(alpha = 0.15f))
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
-                        text = "$totalActive Active Tags",
+                        text = if (isLcars) "$totalActive ACTIVE" else "$totalActive Active Tags",
+                        fontFamily = if (isLcars) LcarsFontFamily else null,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = ThemeColors.accentCyan
+                        color = if (isLcars) p.textOnPill else ThemeColors.accentCyan
                     )
                 }
             }
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.10f), thickness = 0.5.dp)
+            HorizontalDivider(color = if (isLcars) p.primary.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.10f), thickness = 0.5.dp)
 
             streams.forEachIndexed { index, stream ->
+                val rowAccent = p.pillColor(index + 1)
                 val earliestRem = remember(stream) {
                     buildList {
                         stream.streamReminder?.let { add(sdf.format(Date(it))) }
@@ -997,13 +1096,19 @@ private fun AllStreamsAndNotesOverview(
                 }
                 val driving = stream.drivingPill
 
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White.copy(alpha = 0.04f))
-                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-                        .padding(12.dp),
+                        .height(IntrinsicSize.Min)
+                        .clip(innerShape)
+                        .background(if (isLcars) p.surfaceElevated else Color.White.copy(alpha = 0.04f))
+                        .then(if (isLcars) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.08f), innerShape))
+                ) {
+                if (isLcars) {
+                    Box(Modifier.width(4.dp).fillMaxHeight().background(rowAccent))
+                }
+                Column(
+                    modifier = Modifier.weight(1f).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Row(
@@ -1016,28 +1121,32 @@ private fun AllStreamsAndNotesOverview(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { onSelectStream(index) }
+                                .clickable {
+                                    if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAB)
+                                    onSelectStream(index)
+                                }
                         ) {
                             Box(
                                 modifier = Modifier
                                     .size(20.dp)
-                                    .clip(CircleShape)
-                                    .background(ThemeColors.accentPurple.copy(alpha = 0.78f)),
+                                    .clip(if (isLcars) RoundedCornerShape(4.dp) else CircleShape)
+                                    .background(if (isLcars) rowAccent else ThemeColors.accentPurple.copy(alpha = 0.78f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = "S${index + 1}",
+                                    fontFamily = if (isLcars) LcarsFontFamily else null,
                                     fontSize = 9.5.sp,
                                     fontWeight = FontWeight.Black,
-                                    color = Color.White
+                                    color = if (isLcars) p.textOnPill else Color.White
                                 )
                             }
                             LoreenVeilText(
-                                text = stream.displayTitle,
+                                text = if (isLcars) stream.displayTitle.uppercase() else stream.displayTitle,
                                 isVeiled = isTagdosVeiled,
-                                fontSize = 13.sp,
+                                fontSize = if (isLcars) 13.5.sp else 13.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = if (isLcars) p.textPrimary else Color.White,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
@@ -1045,7 +1154,7 @@ private fun AllStreamsAndNotesOverview(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                 contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.35f),
+                                tint = if (isLcars) rowAccent.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.35f),
                                 modifier = Modifier.size(13.dp)
                             )
                         }
@@ -1059,21 +1168,22 @@ private fun AllStreamsAndNotesOverview(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                                     modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(ThemeColors.accentCyan.copy(alpha = 0.14f))
+                                        .clip(if (isLcars) RoundedCornerShape(4.dp) else CircleShape)
+                                        .background(if (isLcars) p.accentInfo else ThemeColors.accentCyan.copy(alpha = 0.14f))
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.NotificationsActive,
                                         contentDescription = null,
-                                        tint = ThemeColors.accentCyan,
+                                        tint = if (isLcars) p.textOnPill else ThemeColors.accentCyan,
                                         modifier = Modifier.size(9.dp)
                                     )
                                     Text(
                                         text = earliestRem,
+                                        fontFamily = if (isLcars) LcarsFontFamily else null,
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = ThemeColors.accentCyan
+                                        color = if (isLcars) p.textOnPill else ThemeColors.accentCyan
                                     )
                                 }
                             }
@@ -1081,33 +1191,39 @@ private fun AllStreamsAndNotesOverview(
                             if (driving != null) {
                                 Box(
                                     modifier = Modifier
-                                        .size(20.dp)
-                                        .clip(CircleShape)
-                                        .background(ThemeColors.accentGreen.copy(alpha = 0.16f))
-                                        .border(0.8.dp, ThemeColors.accentGreen.copy(alpha = 0.4f), CircleShape)
-                                        .clickable { onQuickComplete(stream.id, driving.id) },
+                                        .size(22.dp)
+                                        .clip(if (isLcars) RoundedCornerShape(4.dp) else CircleShape)
+                                        .background(if (isLcars) p.success else ThemeColors.accentGreen.copy(alpha = 0.16f))
+                                        .then(if (isLcars) Modifier else Modifier.border(0.8.dp, ThemeColors.accentGreen.copy(alpha = 0.4f), CircleShape))
+                                        .clickable {
+                                            if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.CONFIRM)
+                                            onQuickComplete(stream.id, driving.id)
+                                        },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Check,
                                         contentDescription = "Mark Done",
-                                        tint = ThemeColors.accentGreen,
+                                        tint = if (isLcars) p.textOnPill else ThemeColors.accentGreen,
                                         modifier = Modifier.size(11.dp)
                                     )
                                 }
                                 Box(
                                     modifier = Modifier
-                                        .size(20.dp)
-                                        .clip(CircleShape)
-                                        .background(ThemeColors.accentCyan.copy(alpha = 0.16f))
-                                        .border(0.8.dp, ThemeColors.accentCyan.copy(alpha = 0.4f), CircleShape)
-                                        .clickable { onQuickRecycle(stream.id, driving.id) },
+                                        .size(22.dp)
+                                        .clip(if (isLcars) RoundedCornerShape(4.dp) else CircleShape)
+                                        .background(if (isLcars) p.accentInfo else ThemeColors.accentCyan.copy(alpha = 0.16f))
+                                        .then(if (isLcars) Modifier else Modifier.border(0.8.dp, ThemeColors.accentCyan.copy(alpha = 0.4f), CircleShape))
+                                        .clickable {
+                                            if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                                            onQuickRecycle(stream.id, driving.id)
+                                        },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Sync,
                                         contentDescription = "Recycle",
-                                        tint = ThemeColors.accentCyan,
+                                        tint = if (isLcars) p.textOnPill else ThemeColors.accentCyan,
                                         modifier = Modifier.size(11.dp)
                                     )
                                 }
@@ -1144,25 +1260,33 @@ private fun AllStreamsAndNotesOverview(
                             text = memoTrimmed.replace("\n", " · "),
                             isVeiled = isTagdosVeiled,
                             fontSize = 10.5.sp,
-                            color = Color.White.copy(alpha = 0.6f),
+                            color = if (isLcars) p.textMuted else Color.White.copy(alpha = 0.6f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
+                }
+            }
             }
         }
 
         // 2. All Quick Notes Card
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFF081426).copy(alpha = 0.75f))
-                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .height(IntrinsicSize.Min)
+                .clip(outerShape)
+                .background(if (isLcars) p.surface else Color(0xFF081426).copy(alpha = 0.75f))
+                .border(1.dp, if (isLcars) p.secondary.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.14f), outerShape)
         ) {
+            if (isLcars) {
+                Box(Modifier.width(5.dp).fillMaxHeight().background(p.secondary))
+            }
+            Column(
+                modifier = Modifier.weight(1f).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1175,63 +1299,72 @@ private fun AllStreamsAndNotesOverview(
                     Icon(
                         imageVector = Icons.Rounded.Description,
                         contentDescription = null,
-                        tint = ThemeColors.accentOrange,
+                        tint = if (isLcars) p.secondary else ThemeColors.accentOrange,
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
-                        text = "QUICK NOTES",
-                        fontSize = 11.5.sp,
+                        text = if (isLcars) "QUICK NOTES // LOG" else "QUICK NOTES",
+                        fontFamily = if (isLcars) LcarsFontFamily else null,
+                        fontSize = if (isLcars) 13.sp else 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = ThemeColors.accentOrange
+                        color = if (isLcars) p.secondary else ThemeColors.accentOrange
                     )
                     if (sortedNotes.isNotEmpty()) {
                         Box(
                             modifier = Modifier
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.10f))
+                                .clip(if (isLcars) RoundedCornerShape(4.dp) else CircleShape)
+                                .background(if (isLcars) p.secondary.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.10f))
                                 .padding(horizontal = 6.dp, vertical = 1.5.dp)
                         ) {
                             Text(
                                 text = "${sortedNotes.size}",
+                                fontFamily = if (isLcars) LcarsFontFamily else null,
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White.copy(alpha = 0.7f)
+                                color = if (isLcars) p.textPrimary else Color.White.copy(alpha = 0.7f)
                             )
                         }
                     }
                 }
 
+                val newNoteShape = remember(isLcars) {
+                    if (isLcars) RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp, topEnd = 3.dp, bottomEnd = 3.dp) else CircleShape
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier
-                        .clip(CircleShape)
-                        .background(ThemeColors.accentCyan)
-                        .clickable(onClick = onNewNote)
+                        .clip(newNoteShape)
+                        .background(if (isLcars) p.secondary else ThemeColors.accentCyan)
+                        .clickable {
+                            if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.CONFIRM)
+                            onNewNote()
+                        }
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = null,
-                        tint = Color.Black,
+                        tint = if (isLcars) p.textOnPill else Color.Black,
                         modifier = Modifier.size(12.dp)
                     )
                     Text(
-                        text = "New Note",
-                        fontSize = 11.sp,
+                        text = if (isLcars) "NEW NOTE" else "New Note",
+                        fontFamily = if (isLcars) LcarsFontFamily else null,
+                        fontSize = if (isLcars) 11.5.sp else 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.Black
+                        color = if (isLcars) p.textOnPill else Color.Black
                     )
                 }
             }
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.10f), thickness = 0.5.dp)
+            HorizontalDivider(color = if (isLcars) p.secondary.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.10f), thickness = 0.5.dp)
 
             if (sortedNotes.isEmpty()) {
                 Text(
                     text = "No quick notes yet. Tap + New Note to jot down thoughts or markdown checklists.",
                     fontSize = 12.sp,
-                    color = Color.White.copy(alpha = 0.5f)
+                    color = if (isLcars) p.textMuted else Color.White.copy(alpha = 0.5f)
                 )
             } else {
                 sortedNotes.forEach { note ->
@@ -1240,17 +1373,26 @@ private fun AllStreamsAndNotesOverview(
                         Regex("""https?://[^\s)\]>]+""").find(note.content)?.value
                     }
                     Box {
-                        Column(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.White.copy(alpha = 0.04f))
-                                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                                .height(IntrinsicSize.Min)
+                                .clip(noteShape)
+                                .background(if (isLcars) p.surfaceElevated else Color.White.copy(alpha = 0.04f))
+                                .then(if (isLcars) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.08f), noteShape))
                                 .combinedClickable(
-                                    onClick = { onEditNote(note) },
+                                    onClick = {
+                                        if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                                        onEditNote(note)
+                                    },
                                     onLongClick = { showNoteMenu = true }
                                 )
-                                .padding(11.dp),
+                        ) {
+                        if (isLcars) {
+                            Box(Modifier.width(4.dp).fillMaxHeight().background(if (note.isPinned) p.primary else p.secondary))
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f).padding(11.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Row(
@@ -1263,7 +1405,7 @@ private fun AllStreamsAndNotesOverview(
                                     isVeiled = isNotesVeiled,
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White,
+                                    color = if (isLcars) p.textPrimary else Color.White,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
@@ -1272,7 +1414,7 @@ private fun AllStreamsAndNotesOverview(
                                     Icon(
                                         imageVector = Icons.Rounded.PushPin,
                                         contentDescription = null,
-                                        tint = ThemeColors.accentOrange,
+                                        tint = if (isLcars) p.primary else ThemeColors.accentOrange,
                                         modifier = Modifier.size(12.dp)
                                     )
                                 }
@@ -1282,7 +1424,7 @@ private fun AllStreamsAndNotesOverview(
                                     text = note.previewSnippet,
                                     isVeiled = isNotesVeiled,
                                     fontSize = 11.5.sp,
-                                    color = Color.White.copy(alpha = 0.65f),
+                                    color = if (isLcars) p.textMuted else Color.White.copy(alpha = 0.65f),
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1290,8 +1432,8 @@ private fun AllStreamsAndNotesOverview(
                             if (detectedUrl != null && onOpenUrlInPrism != null) {
                                 Row(
                                     modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(ThemeColors.accentCyan.copy(alpha = 0.14f))
+                                        .clip(if (isLcars) RoundedCornerShape(4.dp) else CircleShape)
+                                        .background(if (isLcars) p.accentInfo.copy(alpha = 0.2f) else ThemeColors.accentCyan.copy(alpha = 0.14f))
                                         .clickable { onOpenUrlInPrism(detectedUrl) }
                                         .padding(horizontal = 8.dp, vertical = 3.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1300,23 +1442,24 @@ private fun AllStreamsAndNotesOverview(
                                     Icon(
                                         imageVector = Icons.Rounded.Language,
                                         contentDescription = null,
-                                        tint = ThemeColors.accentCyan,
+                                        tint = if (isLcars) p.accentInfo else ThemeColors.accentCyan,
                                         modifier = Modifier.size(11.dp)
                                     )
                                     Text(
                                         text = "Open in Prism",
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = ThemeColors.accentCyan
+                                        color = if (isLcars) p.accentInfo else ThemeColors.accentCyan
                                     )
                                 }
                             }
+                        }
                         }
 
                         DropdownMenu(
                             expanded = showNoteMenu,
                             onDismissRequest = { showNoteMenu = false },
-                            modifier = Modifier.background(ThemeColors.panelElevated)
+                            modifier = Modifier.background(if (isLcars) p.surfaceElevated else ThemeColors.panelElevated)
                         ) {
                             DropdownMenuItem(
                                 text = { Text(if (note.isPinned) "Unpin Note" else "Pin to Top", color = Color.White) },
@@ -1336,6 +1479,7 @@ private fun AllStreamsAndNotesOverview(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -1354,16 +1498,25 @@ private fun InteractiveCanvasCard(
     onPillClick: (TagDoPill) -> Unit
 ) {
     val sdf = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    val isLcars = LocalDailySkin.current.isLcars
+    val p = LocalLcarsPalette.current
+    val outerShape = remember(isLcars) { RoundedCornerShape(if (isLcars) 14.dp else 20.dp) }
 
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color(0xFF081426).copy(alpha = 0.75f))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .height(IntrinsicSize.Min)
+            .clip(outerShape)
+            .background(if (isLcars) p.surface else Color(0xFF081426).copy(alpha = 0.75f))
+            .border(1.dp, if (isLcars) p.primary.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.14f), outerShape)
     ) {
+        if (isLcars) {
+            Box(Modifier.width(5.dp).fillMaxHeight().background(p.primary))
+        }
+        Column(
+            modifier = Modifier.weight(1f).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
         // Stream Header Row
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1373,7 +1526,10 @@ private fun InteractiveCanvasCard(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clickable(onClick = onRenameClick),
+                    .clickable {
+                        if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                        onRenameClick()
+                    },
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Row(
@@ -1381,56 +1537,64 @@ private fun InteractiveCanvasCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     LoreenVeilText(
-                        text = stream.displayTitle,
+                        text = if (isLcars) stream.displayTitle.uppercase() else stream.displayTitle,
                         isVeiled = isVeiled,
-                        fontSize = 16.sp,
+                        fontSize = if (isLcars) 17.sp else 16.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = if (isLcars) p.primary else Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Icon(
                         imageVector = Icons.Rounded.Edit,
                         contentDescription = "Rename",
-                        tint = Color.White.copy(alpha = 0.35f),
+                        tint = if (isLcars) p.secondary.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.35f),
                         modifier = Modifier.size(12.dp)
                     )
                 }
                 Text(
                     text = "${stream.activePills.size} active tags • ${stream.clusters.size} groups",
+                    fontFamily = if (isLcars) LcarsFontFamily else null,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Color.White.copy(alpha = 0.55f)
+                    color = if (isLcars) p.textMuted else Color.White.copy(alpha = 0.55f)
                 )
             }
 
+            val remShape = remember(isLcars) {
+                if (isLcars) RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp, topEnd = 3.dp, bottomEnd = 3.dp) else CircleShape
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier
-                    .clip(CircleShape)
-                    .background(ThemeColors.accentCyan.copy(alpha = 0.15f))
-                    .border(1.dp, ThemeColors.accentCyan.copy(alpha = 0.30f), CircleShape)
-                    .clickable(onClick = onStreamReminderClick)
+                    .clip(remShape)
+                    .background(if (isLcars) p.accentInfo else ThemeColors.accentCyan.copy(alpha = 0.15f))
+                    .then(if (isLcars) Modifier else Modifier.border(1.dp, ThemeColors.accentCyan.copy(alpha = 0.30f), CircleShape))
+                    .clickable {
+                        if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                        onStreamReminderClick()
+                    }
                     .padding(horizontal = 10.dp, vertical = 5.dp)
             ) {
                 val reminder = stream.streamReminder
                 Icon(
                     imageVector = if (reminder != null) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications,
                     contentDescription = null,
-                    tint = ThemeColors.accentCyan,
+                    tint = if (isLcars) p.textOnPill else ThemeColors.accentCyan,
                     modifier = Modifier.size(11.dp)
                 )
                 Text(
-                    text = if (reminder != null) sdf.format(Date(reminder)) else "+ Reminder",
+                    text = if (reminder != null) sdf.format(Date(reminder)) else (if (isLcars) "+ REMINDER" else "+ Reminder"),
+                    fontFamily = if (isLcars) LcarsFontFamily else null,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = ThemeColors.accentCyan
+                    color = if (isLcars) p.textOnPill else ThemeColors.accentCyan
                 )
             }
         }
 
-        HorizontalDivider(color = Color.White.copy(alpha = 0.12f), thickness = 0.5.dp)
+        HorizontalDivider(color = if (isLcars) p.primary.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.12f), thickness = 0.5.dp)
 
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -1440,9 +1604,9 @@ private fun InteractiveCanvasCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White.copy(alpha = 0.04f))
-                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(if (isLcars) 10.dp else 14.dp))
+                        .background(if (isLcars) p.surfaceElevated else Color.White.copy(alpha = 0.04f))
+                        .border(1.dp, if (isLcars) p.primary.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(if (isLcars) 10.dp else 14.dp))
                         .padding(12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -1450,17 +1614,17 @@ private fun InteractiveCanvasCard(
                     Text(
                         text = "No tags yet. Add a tag or import external tasks.",
                         fontSize = 12.sp,
-                        color = Color.White.copy(alpha = 0.55f),
+                        color = if (isLcars) p.textMuted else Color.White.copy(alpha = 0.55f),
                         modifier = Modifier.weight(1f)
                     )
                     Box(
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .background(ThemeColors.accentCyan.copy(alpha = 0.15f))
+                            .clip(if (isLcars) RoundedCornerShape(4.dp) else CircleShape)
+                            .background(if (isLcars) p.primary else ThemeColors.accentCyan.copy(alpha = 0.15f))
                             .clickable { onAddPillClick(0) }
                             .padding(horizontal = 9.dp, vertical = 4.dp)
                     ) {
-                        Text("+ Tag", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ThemeColors.accentCyan)
+                        Text(if (isLcars) "+ TAG" else "+ Tag", fontFamily = if (isLcars) LcarsFontFamily else null, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (isLcars) p.textOnPill else ThemeColors.accentCyan)
                     }
                 }
             } else {
@@ -1477,6 +1641,7 @@ private fun InteractiveCanvasCard(
                     )
                 }
             }
+        }
         }
     }
 }
@@ -1499,6 +1664,8 @@ private fun SwipeableClusterCard(
 ) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
+    val isLcars = LocalDailySkin.current.isLcars
+    val p = LocalLcarsPalette.current
     val revealWidthPx = with(density) { 80.dp.toPx() }
     val fullPullThresholdPx = with(density) { 122.dp.toPx() }
 
@@ -1537,8 +1704,8 @@ private fun SwipeableClusterCard(
                     modifier = Modifier
                         .width(74.dp)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(ThemeColors.accentCyan)
+                        .clip(RoundedCornerShape(if (isLcars) 8.dp else 12.dp))
+                        .background(if (isLcars) p.primary else ThemeColors.accentCyan)
                         .clickable {
                             rawOffsetPx = 0f
                             restingOffsetPx = 0f
@@ -1554,14 +1721,15 @@ private fun SwipeableClusterCard(
                         Icon(
                             imageVector = Icons.Rounded.Add,
                             contentDescription = "Add Tag",
-                            tint = Color.Black,
+                            tint = if (isLcars) p.textOnPill else Color.Black,
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
-                            text = "Tag",
+                            text = if (isLcars) "TAG" else "Tag",
+                            fontFamily = if (isLcars) LcarsFontFamily else null,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.Black
+                            color = if (isLcars) p.textOnPill else Color.Black
                         )
                     }
                 }
@@ -1574,9 +1742,9 @@ private fun SwipeableClusterCard(
                     modifier = Modifier
                         .width(74.dp)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(ThemeColors.accentPurple.copy(alpha = 0.88f))
-                        .border(1.dp, ThemeColors.accentCyan.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(if (isLcars) 8.dp else 12.dp))
+                        .background(if (isLcars) p.tertiary else ThemeColors.accentPurple.copy(alpha = 0.88f))
+                        .then(if (isLcars) Modifier else Modifier.border(1.dp, ThemeColors.accentCyan.copy(alpha = 0.45f), RoundedCornerShape(12.dp)))
                         .clickable {
                             rawOffsetPx = 0f
                             restingOffsetPx = 0f
@@ -1592,14 +1760,15 @@ private fun SwipeableClusterCard(
                         Icon(
                             imageVector = if (reminderFormatted != null) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications,
                             contentDescription = "Set Reminder",
-                            tint = Color.White,
+                            tint = if (isLcars) p.textOnPill else Color.White,
                             modifier = Modifier.size(12.dp)
                         )
                         Text(
-                            text = reminderFormatted ?: "Alert",
+                            text = reminderFormatted ?: (if (isLcars) "ALERT" else "Alert"),
+                            fontFamily = if (isLcars) LcarsFontFamily else null,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = if (isLcars) p.textOnPill else Color.White
                         )
                     }
                 }
@@ -1613,12 +1782,12 @@ private fun SwipeableClusterCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .offset { IntOffset(animatedOffsetPx.roundToInt(), 0) }
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF0D1B30))
+                .clip(RoundedCornerShape(if (isLcars) 10.dp else 14.dp))
+                .background(if (isLcars) p.surfaceElevated else Color(0xFF0D1B30))
                 .border(
                     width = if (isHighlighted) 1.8.dp else 1.dp,
-                    color = if (isHighlighted) ThemeColors.accentCyan else Color.White.copy(alpha = 0.09f),
-                    shape = RoundedCornerShape(14.dp)
+                    color = if (isLcars) (if (isHighlighted) p.primary else p.primary.copy(alpha = 0.32f)) else (if (isHighlighted) ThemeColors.accentCyan else Color.White.copy(alpha = 0.09f)),
+                    shape = RoundedCornerShape(if (isLcars) 10.dp else 14.dp)
                 )
                 .clickable(enabled = restingOffsetPx != 0f) {
                     rawOffsetPx = 0f
@@ -1677,10 +1846,10 @@ private fun SwipeableClusterCard(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .offset(x = (-8).dp)
-                    .width(2.5.dp)
-                    .height(18.dp)
+                    .width(if (isLcars) 3.dp else 2.5.dp)
+                    .height(if (isLcars) 22.dp else 18.dp)
                     .clip(CircleShape)
-                    .background(ThemeColors.accentCyan.copy(alpha = 0.48f))
+                    .background(if (isLcars) p.primary else ThemeColors.accentCyan.copy(alpha = 0.48f))
             )
 
             // Subtle Right Edge Hint (Drag Left -> Reminder)
@@ -1688,12 +1857,12 @@ private fun SwipeableClusterCard(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .offset(x = 8.dp)
-                    .width(2.5.dp)
-                    .height(18.dp)
+                    .width(if (isLcars) 3.dp else 2.5.dp)
+                    .height(if (isLcars) 22.dp else 18.dp)
                     .clip(CircleShape)
                     .background(
-                        (if (reminderFormatted != null) ThemeColors.accentCyan else ThemeColors.accentPurple)
-                            .copy(alpha = 0.52f)
+                        if (isLcars) p.tertiary
+                        else (if (reminderFormatted != null) ThemeColors.accentCyan else ThemeColors.accentPurple).copy(alpha = 0.52f)
                     )
             )
 
@@ -1763,33 +1932,65 @@ private fun CanvasPill(
     isVeiled: Boolean = false,
     onClick: () -> Unit
 ) {
-    val color = when (pill.type) {
-        TagDoPillType.Standard -> Color(0xFF00E5FF)
-        TagDoPillType.Financial -> Color(0xFF00E676)
-        TagDoPillType.Urgent -> Color(0xFFFF2D55)
-        TagDoPillType.TemporalOrMetric -> Color(0xFFFFD600)
-        TagDoPillType.Completed -> Color.White.copy(alpha = 0.35f)
+    val isLcars = LocalDailySkin.current.isLcars
+    val p = LocalLcarsPalette.current
+    val color = if (isLcars) {
+        when (pill.type) {
+            TagDoPillType.Standard -> p.accentInfo
+            TagDoPillType.Financial -> p.success
+            TagDoPillType.Urgent -> p.alert
+            TagDoPillType.TemporalOrMetric -> p.primary
+            TagDoPillType.Completed -> p.textMuted.copy(alpha = 0.45f)
+        }
+    } else {
+        when (pill.type) {
+            TagDoPillType.Standard -> Color(0xFF00E5FF)
+            TagDoPillType.Financial -> Color(0xFF00E676)
+            TagDoPillType.Urgent -> Color(0xFFFF2D55)
+            TagDoPillType.TemporalOrMetric -> Color(0xFFFFD600)
+            TagDoPillType.Completed -> Color.White.copy(alpha = 0.35f)
+        }
+    }
+    val isDrivingActive = isLcars && isLeading && !pill.isCompleted
+    val pillShape = remember(isLcars) {
+        if (isLcars) RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp, topEnd = 3.dp, bottomEnd = 3.dp) else CircleShape
     }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier
-            .clip(CircleShape)
-            .background(if (pill.isCompleted) Color.White.copy(alpha = 0.05f) else color.copy(alpha = 0.16f))
-            .border(
-                1.dp,
-                if (pill.isCompleted) Color.White.copy(alpha = 0.12f) else color.copy(alpha = 0.40f),
-                CircleShape
+            .clip(pillShape)
+            .background(
+                if (isLcars) {
+                    if (pill.isCompleted) p.surface else if (isDrivingActive) color else p.surface
+                } else {
+                    if (pill.isCompleted) Color.White.copy(alpha = 0.05f) else color.copy(alpha = 0.16f)
+                }
             )
-            .clickable(onClick = onClick)
+            .then(
+                if (isLcars && isDrivingActive) Modifier
+                else Modifier.border(
+                    width = if (isLcars && !pill.isCompleted) 1.2.dp else 1.dp,
+                    color = if (isLcars) {
+                        if (pill.isCompleted) p.textMuted.copy(alpha = 0.22f) else color.copy(alpha = 0.72f)
+                    } else {
+                        if (pill.isCompleted) Color.White.copy(alpha = 0.12f) else color.copy(alpha = 0.40f)
+                    },
+                    shape = pillShape
+                )
+            )
+            .clickable {
+                if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                onClick()
+            }
             .padding(horizontal = 9.dp, vertical = 5.dp)
     ) {
         if (pill.isCompleted) {
             Icon(
                 imageVector = Icons.Rounded.CheckCircle,
                 contentDescription = null,
-                tint = ThemeColors.accentGreen,
+                tint = if (isLcars) p.success.copy(alpha = 0.7f) else ThemeColors.accentGreen,
                 modifier = Modifier.size(11.dp)
             )
         }
@@ -1799,7 +2000,11 @@ private fun CanvasPill(
             isVeiled = isVeiled,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
-            color = if (pill.isCompleted) Color.White.copy(alpha = 0.4f) else color,
+            color = if (isLcars) {
+                if (pill.isCompleted) p.textMuted.copy(alpha = 0.5f) else if (isDrivingActive) p.textOnPill else color
+            } else {
+                if (pill.isCompleted) Color.White.copy(alpha = 0.4f) else color
+            },
             textDecoration = if (pill.isCompleted) TextDecoration.LineThrough else TextDecoration.None
         )
 
@@ -1807,7 +2012,7 @@ private fun CanvasPill(
             Icon(
                 imageVector = Icons.Rounded.Star,
                 contentDescription = null,
-                tint = ThemeColors.accentOrange,
+                tint = if (isLcars) p.textOnPill else ThemeColors.accentOrange,
                 modifier = Modifier.size(8.dp)
             )
         }
@@ -1821,33 +2026,50 @@ private fun RawEditorCard(
     onTextChange: (String) -> Unit,
     onSave: () -> Unit
 ) {
-    Column(
+    val isLcars = LocalDailySkin.current.isLcars
+    val p = LocalLcarsPalette.current
+    val outerShape = remember(isLcars) { RoundedCornerShape(if (isLcars) 14.dp else 20.dp) }
+    val saveShape = remember(isLcars) {
+        if (isLcars) RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp, topEnd = 3.dp, bottomEnd = 3.dp) else CircleShape
+    }
+
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color(0xFF081426).copy(alpha = 0.75f))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .height(IntrinsicSize.Min)
+            .clip(outerShape)
+            .background(if (isLcars) p.surface else Color(0xFF081426).copy(alpha = 0.75f))
+            .border(1.dp, if (isLcars) p.success.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.14f), outerShape)
     ) {
+        if (isLcars) {
+            Box(Modifier.width(5.dp).fillMaxHeight().background(p.success))
+        }
+        Column(
+            modifier = Modifier.weight(1f).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Raw Text Editor",
-                fontSize = 14.sp,
+                text = if (isLcars) "RAW SYNTAX BUFFER" else "Raw Text Editor",
+                fontFamily = if (isLcars) LcarsFontFamily else null,
+                fontSize = if (isLcars) 13.sp else 14.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = if (isLcars) p.success else Color.White
             )
 
             Button(
-                onClick = onSave,
-                colors = ButtonDefaults.buttonColors(containerColor = ThemeColors.accentGreen.copy(alpha = 0.40f)),
-                shape = CircleShape
+                onClick = {
+                    if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.CONFIRM)
+                    onSave()
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = if (isLcars) p.success else ThemeColors.accentGreen.copy(alpha = 0.40f)),
+                shape = saveShape
             ) {
-                Text("Save & Parse", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Text(if (isLcars) "SAVE & PARSE" else "Save & Parse", fontFamily = if (isLcars) LcarsFontFamily else null, color = if (isLcars) p.textOnPill else Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
             }
         }
 
@@ -1855,7 +2077,7 @@ private fun RawEditorCard(
             text = "Format: Group1/Pill1/Pill2 & Group2/PillA/PillB\nUse $ or € for financial, ! for urgent, numbers for dates/specs.",
             fontSize = 10.5.sp,
             fontWeight = FontWeight.Medium,
-            color = Color.White.copy(alpha = 0.55f),
+            color = if (isLcars) p.textMuted else Color.White.copy(alpha = 0.55f),
             lineHeight = 15.sp
         )
 
@@ -1866,17 +2088,20 @@ private fun RawEditorCard(
                 .fillMaxWidth()
                 .height(180.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
-                focusedBorderColor = ThemeColors.accentCyan,
-                unfocusedBorderColor = Color.White.copy(alpha = 0.12f)
+                focusedTextColor = if (isLcars) p.textPrimary else Color.White,
+                unfocusedTextColor = if (isLcars) p.textPrimary else Color.White,
+                focusedBorderColor = if (isLcars) p.primary else ThemeColors.accentCyan,
+                unfocusedBorderColor = if (isLcars) p.primary.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.12f),
+                focusedContainerColor = if (isLcars) Color.Black else Color.Transparent,
+                unfocusedContainerColor = if (isLcars) Color.Black else Color.Transparent
             ),
             textStyle = androidx.compose.ui.text.TextStyle(
                 fontFamily = FontFamily.Monospace,
                 fontSize = 13.sp
             ),
-            shape = RoundedCornerShape(12.dp)
+            shape = RoundedCornerShape(if (isLcars) 8.dp else 12.dp)
         )
+        }
     }
 }
 

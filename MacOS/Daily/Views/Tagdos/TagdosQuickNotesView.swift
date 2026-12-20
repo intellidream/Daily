@@ -40,32 +40,41 @@ public struct TagdosQuickNotesView: View {
     }
 
     public var body: some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+
         VStack(spacing: 14) {
             // MARK: - Search & New Note Action Bar
             HStack(spacing: 10) {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 13))
-                        .foregroundColor(Color.white.opacity(0.5))
+                        .foregroundColor(isLcars ? p.primary : Color.white.opacity(0.5))
                     TextField("Search notes...", text: $searchText)
                         .font(.system(size: 13))
-                        .foregroundColor(.white)
+                        .foregroundColor(isLcars ? p.textPrimary : .white)
                     if !searchText.isEmpty {
                         Button {
                             searchText = ""
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.system(size: 12))
-                                .foregroundColor(Color.white.opacity(0.5))
+                                .foregroundColor(isLcars ? p.textMuted : Color.white.opacity(0.5))
                         }
                     }
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
-                .background(Color.white.opacity(0.06))
-                .cornerRadius(10)
+                .background(isLcars ? Color.black : Color.white.opacity(0.06))
+                .cornerRadius(isLcars ? 8 : 10)
+                .overlay(
+                    RoundedRectangle(cornerRadius: isLcars ? 8 : 10)
+                        .strokeBorder(isLcars ? p.primary.opacity(0.35) : Color.clear, lineWidth: 1)
+                )
 
                 Button {
+                    if isLcars { LCARSSoundEngine.shared.play(.confirm) }
                     let newNote = TagDoQuickNote(
                         title: "",
                         content: ""
@@ -76,15 +85,16 @@ public struct TagdosQuickNotesView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "plus")
                             .font(.system(size: 12, weight: .bold))
-                        Text("New")
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                        Text(isLcars ? "NEW" : "New")
+                            .font(isLcars ? .lcars(size: 12.5, weight: .bold) : .system(size: 12, weight: .bold, design: .rounded))
                     }
-                    .foregroundColor(.black)
+                    .foregroundColor(isLcars ? p.textOnPill : .black)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
-                    .background(ThemeColors.accentCyan)
-                    .clipShape(Capsule())
+                    .background(isLcars ? p.secondary : ThemeColors.accentCyan)
+                    .clipShape(isLcars ? AnyShape(UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 12, bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous)) : AnyShape(Capsule()))
                 }
+                .buttonStyle(.plain)
             }
 
             // MARK: - Notes List
@@ -95,9 +105,9 @@ public struct TagdosQuickNotesView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         if !pinnedNotes.isEmpty {
                             VStack(alignment: .leading, spacing: 8) {
-                                Label("Pinned", systemImage: "pin.fill")
-                                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
-                                    .foregroundColor(ThemeColors.accentOrange)
+                                Label(isLcars ? "PINNED" : "Pinned", systemImage: "pin.fill")
+                                    .font(isLcars ? .lcars(size: 12, weight: .bold) : .system(size: 10.5, weight: .bold, design: .rounded))
+                                    .foregroundColor(isLcars ? p.primary : ThemeColors.accentOrange)
 
                                 ForEach(pinnedNotes) { note in
                                     noteRow(note)
@@ -108,9 +118,9 @@ public struct TagdosQuickNotesView: View {
                         if !unpinnedNotes.isEmpty {
                             VStack(alignment: .leading, spacing: 8) {
                                 if !pinnedNotes.isEmpty {
-                                    Label("All Notes", systemImage: "note.text")
-                                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
-                                        .foregroundColor(Color.white.opacity(0.45))
+                                    Label(isLcars ? "ALL NOTES" : "All Notes", systemImage: "note.text")
+                                        .font(isLcars ? .lcars(size: 12, weight: .bold) : .system(size: 10.5, weight: .bold, design: .rounded))
+                                        .foregroundColor(isLcars ? p.secondary : Color.white.opacity(0.45))
                                 }
 
                                 ForEach(unpinnedNotes) { note in
@@ -141,14 +151,19 @@ public struct TagdosQuickNotesView: View {
     // MARK: - Note Row Card
     @ViewBuilder
     private func noteRow(_ note: TagDoQuickNote) -> some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+
         Button {
+            if isLcars { LCARSSoundEngine.shared.play(.tap) }
             isCreatingNewNote = false
             activeEditingNote = note
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .top) {
                     LoreenVeilText(note.displayTitle, isVeiled: isVeiled, size: 14, weight: .bold, design: .rounded)
-                        .foregroundColor(.white)
+                        .foregroundColor(isLcars ? p.textPrimary : .white)
                         .lineLimit(1)
 
                     Spacer()
@@ -156,29 +171,39 @@ public struct TagdosQuickNotesView: View {
                     if note.isPinned {
                         Image(systemName: "pin.fill")
                             .font(.system(size: 11))
-                            .foregroundColor(ThemeColors.accentOrange)
+                            .foregroundColor(isLcars ? p.primary : ThemeColors.accentOrange)
                     }
 
                     Text(formattedDate(note.updatedAt))
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(Color.white.opacity(0.45))
+                        .font(isLcars ? .lcarsNumeric(size: 10, weight: .medium) : .system(size: 10, weight: .medium))
+                        .foregroundColor(isLcars ? p.textMuted : Color.white.opacity(0.45))
                 }
 
                 if !note.previewSnippet.isEmpty {
                     LoreenVeilText(note.previewSnippet, isVeiled: isVeiled, size: 12)
-                        .foregroundColor(Color.white.opacity(0.65))
+                        .foregroundColor(isLcars ? p.textMuted : Color.white.opacity(0.65))
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                 }
             }
             .padding(12)
+            .padding(.leading, isLcars ? 3 : 0)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(Color.white.opacity(0.04))
-                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-            )
+            .background {
+                if isLcars {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(p.surfaceElevated)
+                        .overlay(alignment: .leading) {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(note.isPinned ? p.primary : p.secondary).frame(width: 3)
+                        }
+                } else {
+                    RoundedRectangle(cornerRadius: 14)
+                        .fill(Color.white.opacity(0.04))
+                        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+                }
+            }
         }
+        .buttonStyle(.plain)
         .contextMenu {
             Button {
                 store.togglePinQuickNote(id: note.id)

@@ -300,26 +300,26 @@ fun DashboardView(
                             )
                         }
                     }
-                    deckPill("+250 ML", p.primary) {
+                    deckPill("+150 ML", p.primary) {
                         com.intellidream.daily.designsystem.LcarsSoundEngine.play(com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.CONFIRM)
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        habitsRepository.logWater(com.intellidream.daily.model.WaterPreset.GLASS, 1, 250.0)
+                        habitsRepository.logWater(com.intellidream.daily.model.WaterPreset.SMALL_WATER, 1, 150.0)
                     }
                     deckPill("+1 SMOKE", p.alert) {
                         com.intellidream.daily.designsystem.LcarsSoundEngine.play(com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.ALERT)
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         habitsRepository.logSmoke(com.intellidream.daily.model.SmokePreset.CIGARETTE, 1, 1)
                     }
-                    deckPill("BRIEFING", p.secondary) {
-                        com.intellidream.daily.designsystem.LcarsSoundEngine.play(com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.SCAN)
-                        if (onBriefingClick != null) onBriefingClick() else showBriefingSheet = true
+                    deckPill("HEALTH", p.secondary) {
+                        com.intellidream.daily.designsystem.LcarsSoundEngine.play(com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.TAB)
+                        onNavigateToHealth()
                     }
-                    deckPill("MESH", p.tertiary) {
-                        com.intellidream.daily.designsystem.LcarsSoundEngine.play(com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.SCAN)
-                        onOpenConstellation?.invoke()
+                    deckPill("MONEY", p.tertiary) {
+                        com.intellidream.daily.designsystem.LcarsSoundEngine.play(com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.TAB)
+                        onNavigateToFinances()
                     }
                     deckPill("TAGDOS", p.quaternary) {
-                        com.intellidream.daily.designsystem.LcarsSoundEngine.play(com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.TAP)
+                        com.intellidream.daily.designsystem.LcarsSoundEngine.play(com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.TAB)
                         onNavigateToTagdos()
                     }
                 }

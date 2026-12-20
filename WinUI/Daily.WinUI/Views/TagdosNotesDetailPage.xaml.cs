@@ -73,7 +73,10 @@ namespace Daily_WinUI.Views
 
             Daily_WinUI.Services.SettingsService.SettingsChanged -= LoreenSettings_Changed;
             Daily_WinUI.Services.SettingsService.SettingsChanged += LoreenSettings_Changed;
+            Daily_WinUI.Services.SkinManager.SkinChanged -= OnSkinChanged;
+            Daily_WinUI.Services.SkinManager.SkinChanged += OnSkinChanged;
             UpdateLoreenPeekButton();
+            ApplyLcarsChrome();
 
             _tagdosService = App.Current.Services.GetService<ITagdosService>();
             if (_tagdosService != null)
@@ -94,6 +97,7 @@ namespace Daily_WinUI.Views
         {
             _isPeekingLoreen = false;
             Daily_WinUI.Services.SettingsService.SettingsChanged -= LoreenSettings_Changed;
+            Daily_WinUI.Services.SkinManager.SkinChanged -= OnSkinChanged;
             if (_tagdosService != null)
             {
                 _tagdosService.DataChanged -= TagdosService_DataChanged;
@@ -108,6 +112,201 @@ namespace Daily_WinUI.Views
                 UpdateLoreenPeekButton();
                 RefreshCurrentTabAfterChange();
             });
+        }
+
+        private void OnSkinChanged(Daily_WinUI.Services.AppUiSkin _)
+        {
+            DispatcherQueue?.TryEnqueue(() =>
+            {
+                ApplyLcarsChrome();
+                RefreshCurrentTabAfterChange();
+            });
+        }
+
+        private static FontFamily? TryGetLcarsFont() =>
+            Application.Current.Resources.TryGetValue("LcarsFont", out var lf) ? lf as FontFamily : null;
+
+        private void ApplyLcarsChrome()
+        {
+            bool isLcars = Daily_WinUI.Services.SkinManager.IsLcars;
+            var p = Daily_WinUI.Services.SkinManager.CurrentPalette;
+            var lcarsFont = TryGetLcarsFont();
+            var displayFont = new FontFamily("Segoe UI Variable Display");
+
+            if (RootGrid != null)
+            {
+                RootGrid.Background = isLcars ? new SolidColorBrush(Microsoft.UI.Colors.Black) : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            }
+
+            if (LcarsHeaderRule != null)
+            {
+                LcarsHeaderRule.Visibility = isLcars ? Visibility.Visible : Visibility.Collapsed;
+                if (isLcars)
+                {
+                    LcarsRuleSeg1.Background = new SolidColorBrush(p.Primary);
+                    LcarsRuleSeg2.Background = new SolidColorBrush(p.Secondary);
+                    LcarsRuleSeg3.Background = new SolidColorBrush(p.Accent);
+                    LcarsRuleSeg4.Background = new SolidColorBrush(p.Info);
+                }
+            }
+
+            if (TagdosTitleText != null)
+            {
+                TagdosTitleText.Text = isLcars ? "TAGDOS // OPS" : "TagDoS & Notes";
+                TagdosTitleText.FontFamily = isLcars && lcarsFont != null ? lcarsFont : displayFont;
+                TagdosTitleText.CharacterSpacing = isLcars ? 80 : 0;
+                if (isLcars) TagdosTitleText.Foreground = new SolidColorBrush(p.Primary);
+                else TagdosTitleText.ClearValue(TextBlock.ForegroundProperty);
+            }
+
+            if (TagdosSubtitleText != null)
+            {
+                TagdosSubtitleText.Text = isLcars
+                    ? "MNEMONIC TAG STREAMS · ACTIVE MEMOS · SUBSPACE CAPTURE"
+                    : "Mnemonic executive tag streams, active memos & quick capture";
+                if (isLcars) TagdosSubtitleText.Foreground = new SolidColorBrush(p.TextMuted);
+                else TagdosSubtitleText.ClearValue(TextBlock.ForegroundProperty);
+            }
+
+            if (TagdosIconBadge != null && TagdosIconGlyph != null)
+            {
+                if (isLcars)
+                {
+                    TagdosIconBadge.Background = new SolidColorBrush(p.Primary);
+                    TagdosIconBadge.BorderThickness = new Thickness(0);
+                    TagdosIconBadge.CornerRadius = new CornerRadius(10, 3, 3, 10);
+                    TagdosIconGlyph.Foreground = new SolidColorBrush(p.TextOnBar);
+                }
+                else
+                {
+                    TagdosIconBadge.Background = new SolidColorBrush(Color.FromArgb(0x1F, 0xAF, 0x52, 0xDE));
+                    TagdosIconBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(0x33, 0xAF, 0x52, 0xDE));
+                    TagdosIconBadge.BorderThickness = new Thickness(1);
+                    TagdosIconBadge.CornerRadius = new CornerRadius(20);
+                    TagdosIconGlyph.Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0xAF, 0x52, 0xDE));
+                }
+            }
+
+            if (BackButton != null && BackButtonIcon != null)
+            {
+                if (isLcars)
+                {
+                    BackButton.Background = new SolidColorBrush(p.Secondary);
+                    BackButton.BorderThickness = new Thickness(0);
+                    BackButton.CornerRadius = new CornerRadius(14, 3, 3, 14);
+                    BackButtonIcon.Foreground = new SolidColorBrush(p.TextOnBar);
+                }
+                else
+                {
+                    BackButton.ClearValue(Button.BackgroundProperty);
+                    BackButton.ClearValue(Button.BorderBrushProperty);
+                    BackButton.BorderThickness = new Thickness(1);
+                    BackButton.CornerRadius = new CornerRadius(19);
+                    BackButtonIcon.ClearValue(FontIcon.ForegroundProperty);
+                }
+            }
+
+            if (ImportTasksButton != null && ImportTasksIcon != null && ImportTasksText != null)
+            {
+                if (isLcars)
+                {
+                    ImportTasksButton.Background = new SolidColorBrush(p.Info);
+                    ImportTasksButton.BorderThickness = new Thickness(0);
+                    ImportTasksButton.CornerRadius = new CornerRadius(4);
+                    ImportTasksIcon.Foreground = new SolidColorBrush(p.TextOnBar);
+                    ImportTasksText.Foreground = new SolidColorBrush(p.TextOnBar);
+                    ImportTasksText.Text = "IMPORT";
+                    if (lcarsFont != null) ImportTasksText.FontFamily = lcarsFont;
+                }
+                else
+                {
+                    ImportTasksButton.Background = new SolidColorBrush(Color.FromArgb(0x22, 0x00, 0xE5, 0xFF));
+                    ImportTasksButton.BorderBrush = new SolidColorBrush(Color.FromArgb(0x55, 0x00, 0xE5, 0xFF));
+                    ImportTasksButton.BorderThickness = new Thickness(1);
+                    ImportTasksButton.CornerRadius = new CornerRadius(16);
+                    ImportTasksIcon.Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0x00, 0xE5, 0xFF));
+                    ImportTasksText.ClearValue(TextBlock.ForegroundProperty);
+                    ImportTasksText.Text = "Import Tasks";
+                    ImportTasksText.ClearValue(TextBlock.FontFamilyProperty);
+                }
+            }
+
+            if (TopBarAddNoteButton != null && TopBarAddNoteIcon != null && TopBarAddNoteText != null)
+            {
+                if (isLcars)
+                {
+                    TopBarAddNoteButton.Background = new SolidColorBrush(p.Accent);
+                    TopBarAddNoteButton.BorderThickness = new Thickness(0);
+                    TopBarAddNoteButton.CornerRadius = new CornerRadius(4, 14, 14, 4);
+                    TopBarAddNoteIcon.Foreground = new SolidColorBrush(p.TextOnBar);
+                    TopBarAddNoteText.Foreground = new SolidColorBrush(p.TextOnBar);
+                    TopBarAddNoteText.Text = "NEW NOTE";
+                    if (lcarsFont != null) TopBarAddNoteText.FontFamily = lcarsFont;
+                }
+                else
+                {
+                    TopBarAddNoteButton.ClearValue(Button.BackgroundProperty);
+                    TopBarAddNoteButton.ClearValue(Button.BorderBrushProperty);
+                    TopBarAddNoteButton.BorderThickness = new Thickness(1);
+                    TopBarAddNoteButton.CornerRadius = new CornerRadius(16);
+                    TopBarAddNoteIcon.Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0xAF, 0x52, 0xDE));
+                    TopBarAddNoteText.ClearValue(TextBlock.ForegroundProperty);
+                    TopBarAddNoteText.Text = "New Note";
+                    TopBarAddNoteText.ClearValue(TextBlock.FontFamilyProperty);
+                }
+            }
+
+            if (PopOutButton != null && PopOutIcon != null)
+            {
+                if (isLcars)
+                {
+                    PopOutButton.Background = new SolidColorBrush(p.Highlight);
+                    PopOutButton.BorderThickness = new Thickness(0);
+                    PopOutButton.CornerRadius = new CornerRadius(4);
+                    PopOutIcon.Foreground = new SolidColorBrush(p.TextOnBar);
+                }
+                else
+                {
+                    PopOutButton.ClearValue(Button.BackgroundProperty);
+                    PopOutButton.ClearValue(Button.BorderBrushProperty);
+                    PopOutButton.BorderThickness = new Thickness(1);
+                    PopOutButton.CornerRadius = new CornerRadius(18);
+                    PopOutIcon.ClearValue(FontIcon.ForegroundProperty);
+                }
+            }
+
+            StylePanelBorder(StreamTabsOuterBorder, isLcars, p.Surface, p.Primary, 10, leftRail: false);
+            StylePanelBorder(StreamHeaderCard, isLcars, p.Surface, p.Primary, 12, leftRail: true);
+            StylePanelBorder(VisualCanvasBorder, isLcars, p.Surface, p.Primary, 12, leftRail: true);
+            StylePanelBorder(RawEditorBorder, isLcars, p.Surface, p.Highlight, 12, leftRail: true);
+            StylePanelBorder(ActiveMemosCard, isLcars, p.Surface, p.Accent, 12, leftRail: true);
+
+            if (ActiveMemosHeaderText != null)
+            {
+                ActiveMemosHeaderText.Text = isLcars ? "ACTIVE MEMOS & CHECKLISTS" : "Active Memos & Checklists";
+                ActiveMemosHeaderText.FontFamily = isLcars && lcarsFont != null ? lcarsFont : new FontFamily("Segoe UI Variable Text");
+                if (isLcars) ActiveMemosHeaderText.Foreground = new SolidColorBrush(p.Accent);
+                else ActiveMemosHeaderText.ClearValue(TextBlock.ForegroundProperty);
+            }
+        }
+
+        private static void StylePanelBorder(Border? border, bool isLcars, Color surface, Color accent, double lcarsRadius, bool leftRail)
+        {
+            if (border == null) return;
+            if (isLcars)
+            {
+                border.Background = new SolidColorBrush(surface);
+                border.BorderBrush = new SolidColorBrush(leftRail ? accent : Color.FromArgb(0x55, accent.R, accent.G, accent.B));
+                border.BorderThickness = leftRail ? new Thickness(5, 1, 1, 1) : new Thickness(1);
+                border.CornerRadius = new CornerRadius(lcarsRadius);
+            }
+            else
+            {
+                border.ClearValue(Border.BackgroundProperty);
+                border.ClearValue(Border.BorderBrushProperty);
+                border.BorderThickness = new Thickness(1);
+                border.CornerRadius = new CornerRadius(16);
+            }
         }
 
         private void UpdateLoreenPeekButton()
@@ -279,15 +478,23 @@ namespace Daily_WinUI.Views
         private void RenderStreamTabs()
         {
             StreamTabsPanel.Children.Clear();
+            bool isLcars = Daily_WinUI.Services.SkinManager.IsLcars;
+            var p = Daily_WinUI.Services.SkinManager.CurrentPalette;
+            var lcarsFont = TryGetLcarsFont();
+            Color[] lcarsAccents = { p.Primary, p.Secondary, p.Accent, p.Info, p.Highlight };
 
             // Tab -1: All (All Streams & Notes)
             bool isAllSelected = _selectedStreamIndex == -1;
             var allBtn = new Button
             {
-                Background = isAllSelected ? new SolidColorBrush(Color.FromArgb(0x40, 0x00, 0xE5, 0xFF)) : new SolidColorBrush(Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF)),
-                BorderBrush = isAllSelected ? new SolidColorBrush(Color.FromArgb(0x99, 0x00, 0xE5, 0xFF)) : new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF)),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(14),
+                Background = isLcars
+                    ? new SolidColorBrush(isAllSelected ? p.Primary : p.SurfaceElevated)
+                    : (isAllSelected ? new SolidColorBrush(Color.FromArgb(0x40, 0x00, 0xE5, 0xFF)) : new SolidColorBrush(Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF))),
+                BorderBrush = isLcars
+                    ? new SolidColorBrush(p.Primary)
+                    : (isAllSelected ? new SolidColorBrush(Color.FromArgb(0x99, 0x00, 0xE5, 0xFF)) : new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF))),
+                BorderThickness = isLcars ? (isAllSelected ? new Thickness(0) : new Thickness(5, 0, 0, 0)) : new Thickness(1),
+                CornerRadius = isLcars ? new CornerRadius(14, 3, 3, 14) : new CornerRadius(14),
                 Padding = new Thickness(14, 6, 14, 6),
                 Tag = -1
             };
@@ -297,34 +504,40 @@ namespace Daily_WinUI.Views
                 Glyph = "\xE80A",
                 FontFamily = new FontFamily("Segoe Fluent Icons"),
                 FontSize = 12,
-                Foreground = isAllSelected ? new SolidColorBrush(Color.FromArgb(0xFF, 0x00, 0xE5, 0xFF)) : new SolidColorBrush(Color.FromArgb(0xAA, 0xFF, 0xFF, 0xFF))
+                Foreground = isLcars
+                    ? new SolidColorBrush(isAllSelected ? p.TextOnBar : p.Primary)
+                    : (isAllSelected ? new SolidColorBrush(Color.FromArgb(0xFF, 0x00, 0xE5, 0xFF)) : new SolidColorBrush(Color.FromArgb(0xAA, 0xFF, 0xFF, 0xFF)))
             });
-            allStack.Children.Add(new TextBlock
+            var allLabel = new TextBlock
             {
-                Text = "All",
+                Text = isLcars ? "ALL" : "All",
                 FontSize = 12,
-                FontWeight = isAllSelected ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
-                Foreground = isAllSelected ? new SolidColorBrush(Microsoft.UI.Colors.White) : new SolidColorBrush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF))
-            });
-            int totalActiveAll = _streams.Sum(s => s.AllPills.Count(p => !p.IsCompleted));
+                FontWeight = isAllSelected || isLcars ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
+                Foreground = isLcars
+                    ? new SolidColorBrush(isAllSelected ? p.TextOnBar : p.TextPrimary)
+                    : (isAllSelected ? new SolidColorBrush(Microsoft.UI.Colors.White) : new SolidColorBrush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF)))
+            };
+            if (isLcars && lcarsFont != null) allLabel.FontFamily = lcarsFont;
+            allStack.Children.Add(allLabel);
+            int totalActiveAll = _streams.Sum(s => s.AllPills.Count(pl => !pl.IsCompleted));
             if (totalActiveAll > 0)
             {
                 allStack.Children.Add(new Border
                 {
-                    Background = isAllSelected ? new SolidColorBrush(Color.FromArgb(0x66, 0x00, 0xE5, 0xFF)) : new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF)),
-                    CornerRadius = new CornerRadius(8),
+                    Background = isAllSelected ? new SolidColorBrush(Color.FromArgb(isLcars ? (byte)0x38 : (byte)0x66, isLcars ? (byte)0x00 : (byte)0x00, isLcars ? (byte)0x00 : (byte)0xE5, isLcars ? (byte)0x00 : (byte)0xFF)) : new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF)),
+                    CornerRadius = new CornerRadius(isLcars ? 4 : 8),
                     Padding = new Thickness(6, 1, 6, 1),
                     Child = new TextBlock
                     {
                         Text = totalActiveAll.ToString(),
                         FontSize = 10,
                         FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                        Foreground = isAllSelected ? new SolidColorBrush(Microsoft.UI.Colors.White) : new SolidColorBrush(Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF))
+                        Foreground = isLcars && isAllSelected ? new SolidColorBrush(p.TextOnBar) : (isAllSelected ? new SolidColorBrush(Microsoft.UI.Colors.White) : new SolidColorBrush(Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF)))
                     }
                 });
             }
             allBtn.Content = allStack;
-            allBtn.Click += (s, ev) => SelectTab(-1);
+            allBtn.Click += (s, ev) => { if (isLcars) LcarsSoundEngine.Play(LcarsSoundEffect.Tab); SelectTab(-1); };
             StreamTabsPanel.Children.Add(allBtn);
 
             // Tabs for Streams 0..N-1
@@ -333,13 +546,18 @@ namespace Daily_WinUI.Views
                 var stream = _streams[i];
                 int tabIndex = i;
                 bool isSelected = tabIndex == _selectedStreamIndex;
+                var tabAccent = lcarsAccents[(i + 1) % lcarsAccents.Length];
 
                 var btn = new Button
                 {
-                    Background = isSelected ? new SolidColorBrush(Color.FromArgb(0x40, 0xAF, 0x52, 0xDE)) : new SolidColorBrush(Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF)),
-                    BorderBrush = isSelected ? new SolidColorBrush(Color.FromArgb(0x99, 0xAF, 0x52, 0xDE)) : new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF)),
-                    BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(14),
+                    Background = isLcars
+                        ? new SolidColorBrush(isSelected ? tabAccent : p.SurfaceElevated)
+                        : (isSelected ? new SolidColorBrush(Color.FromArgb(0x40, 0xAF, 0x52, 0xDE)) : new SolidColorBrush(Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF))),
+                    BorderBrush = isLcars
+                        ? new SolidColorBrush(tabAccent)
+                        : (isSelected ? new SolidColorBrush(Color.FromArgb(0x99, 0xAF, 0x52, 0xDE)) : new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF))),
+                    BorderThickness = isLcars ? (isSelected ? new Thickness(0) : new Thickness(5, 0, 0, 0)) : new Thickness(1),
+                    CornerRadius = isLcars ? new CornerRadius(14, 3, 3, 14) : new CornerRadius(14),
                     Padding = new Thickness(14, 6, 14, 6),
                     Tag = tabIndex
                 };
@@ -347,16 +565,19 @@ namespace Daily_WinUI.Views
                 var contentStack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
                 var displayTitle = stream.DisplayTitle ?? string.Empty;
                 var streamPrefix = $"Stream {i + 1}";
-                var tabTitle = displayTitle.StartsWith(streamPrefix, StringComparison.OrdinalIgnoreCase)
-                    ? displayTitle
-                    : $"{streamPrefix}: {displayTitle}";
+                var tabTitle = isLcars
+                    ? $"S{i + 1}  {displayTitle.ToUpperInvariant()}"
+                    : (displayTitle.StartsWith(streamPrefix, StringComparison.OrdinalIgnoreCase) ? displayTitle : $"{streamPrefix}: {displayTitle}");
                 var tabTitleBlock = new TextBlock
                 {
                     Text = tabTitle,
                     FontSize = 12,
-                    FontWeight = isSelected ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
-                    Foreground = isSelected ? new SolidColorBrush(Microsoft.UI.Colors.White) : new SolidColorBrush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF))
+                    FontWeight = isSelected || isLcars ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
+                    Foreground = isLcars
+                        ? new SolidColorBrush(isSelected ? p.TextOnBar : p.TextPrimary)
+                        : (isSelected ? new SolidColorBrush(Microsoft.UI.Colors.White) : new SolidColorBrush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF)))
                 };
+                if (isLcars && lcarsFont != null) tabTitleBlock.FontFamily = lcarsFont;
                 LoreenVeilHelper.ApplyVeil(tabTitleBlock, IsTagdosVeiled);
                 contentStack.Children.Add(tabTitleBlock);
 
@@ -368,32 +589,32 @@ namespace Daily_WinUI.Views
                         Glyph = "\xE823",
                         FontFamily = new FontFamily("Segoe Fluent Icons"),
                         FontSize = 10,
-                        Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0x00, 0xE5, 0xFF)),
+                        Foreground = isLcars ? new SolidColorBrush(isSelected ? p.TextOnBar : p.Info) : new SolidColorBrush(Color.FromArgb(0xFF, 0x00, 0xE5, 0xFF)),
                         VerticalAlignment = VerticalAlignment.Center
                     });
                 }
 
-                int activePills = stream.AllPills.Count(p => !p.IsCompleted);
+                int activePills = stream.AllPills.Count(pl => !pl.IsCompleted);
                 if (activePills > 0)
                 {
                     var badge = new Border
                     {
-                        Background = isSelected ? new SolidColorBrush(Color.FromArgb(0x66, 0xAF, 0x52, 0xDE)) : new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF)),
-                        CornerRadius = new CornerRadius(8),
+                        Background = isSelected ? new SolidColorBrush(Color.FromArgb(isLcars ? (byte)0x38 : (byte)0x66, isLcars ? (byte)0x00 : (byte)0xAF, isLcars ? (byte)0x00 : (byte)0x52, isLcars ? (byte)0x00 : (byte)0xDE)) : new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF)),
+                        CornerRadius = new CornerRadius(isLcars ? 4 : 8),
                         Padding = new Thickness(6, 1, 6, 1),
                         Child = new TextBlock
                         {
                             Text = activePills.ToString(),
                             FontSize = 10,
                             FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                            Foreground = isSelected ? new SolidColorBrush(Microsoft.UI.Colors.White) : new SolidColorBrush(Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF))
+                            Foreground = isLcars && isSelected ? new SolidColorBrush(p.TextOnBar) : (isSelected ? new SolidColorBrush(Microsoft.UI.Colors.White) : new SolidColorBrush(Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF)))
                         }
                     };
                     contentStack.Children.Add(badge);
                 }
 
                 btn.Content = contentStack;
-                btn.Click += (s, ev) => SelectTab(tabIndex);
+                btn.Click += (s, ev) => { if (isLcars) LcarsSoundEngine.Play(LcarsSoundEffect.Tab); SelectTab(tabIndex); };
 
                 var menu = new MenuFlyout();
                 if (tabIndex > 0)
@@ -605,12 +826,17 @@ namespace Daily_WinUI.Views
             AllOverviewPanel.Children.Clear();
 
             // Card 1: ALL STREAMS
+            bool isLcars = Daily_WinUI.Services.SkinManager.IsLcars;
+            var p = Daily_WinUI.Services.SkinManager.CurrentPalette;
+            var lcarsFont = TryGetLcarsFont();
+            Color[] lcarsAccents = { p.Primary, p.Secondary, p.Accent, p.Info, p.Highlight };
+
             var streamsOuterCard = new Border
             {
-                Background = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF)),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(18),
+                Background = isLcars ? new SolidColorBrush(p.Surface) : new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
+                BorderBrush = isLcars ? new SolidColorBrush(p.Primary) : new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF)),
+                BorderThickness = isLcars ? new Thickness(5, 1, 1, 1) : new Thickness(1),
+                CornerRadius = new CornerRadius(isLcars ? 12 : 18),
                 Padding = new Thickness(18)
             };
 
@@ -666,10 +892,10 @@ namespace Daily_WinUI.Views
 
                 var streamCard = new Border
                 {
-                    Background = new SolidColorBrush(Color.FromArgb(0x12, 0xFF, 0xFF, 0xFF)),
-                    BorderBrush = new SolidColorBrush(Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)),
-                    BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(14),
+                    Background = isLcars ? new SolidColorBrush(p.SurfaceElevated) : new SolidColorBrush(Color.FromArgb(0x12, 0xFF, 0xFF, 0xFF)),
+                    BorderBrush = isLcars ? new SolidColorBrush(lcarsAccents[(idx + 1) % lcarsAccents.Length]) : new SolidColorBrush(Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)),
+                    BorderThickness = isLcars ? new Thickness(4, 0, 0, 0) : new Thickness(1),
+                    CornerRadius = new CornerRadius(isLcars ? 10 : 14),
                     Padding = new Thickness(14, 12, 14, 12)
                 };
 
@@ -853,10 +1079,10 @@ namespace Daily_WinUI.Views
             // Card 2: QUICK NOTES
             var notesOuterCard = new Border
             {
-                Background = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF)),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(18),
+                Background = isLcars ? new SolidColorBrush(p.Surface) : new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
+                BorderBrush = isLcars ? new SolidColorBrush(p.Secondary) : new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF)),
+                BorderThickness = isLcars ? new Thickness(5, 1, 1, 1) : new Thickness(1),
+                CornerRadius = new CornerRadius(isLcars ? 12 : 18),
                 Padding = new Thickness(18)
             };
 
@@ -1259,14 +1485,17 @@ namespace Daily_WinUI.Views
 
         private FrameworkElement CreateInteractivePillUI(TagDoPill pill, TagDoStream stream, int clusterIndex)
         {
+            bool isLcars = Daily_WinUI.Services.SkinManager.IsLcars;
+            var p = Daily_WinUI.Services.SkinManager.CurrentPalette;
+            var lcarsFont = TryGetLcarsFont();
             (Color bg, Color border, Color fg) = GetPillColors(pill.Type);
 
             var pillBorder = new Border
             {
                 Background = new SolidColorBrush(bg),
                 BorderBrush = new SolidColorBrush(border),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(11),
+                BorderThickness = new Thickness(isLcars ? 1.2 : 1),
+                CornerRadius = isLcars ? new CornerRadius(10, 3, 3, 10) : new CornerRadius(11),
                 Padding = new Thickness(10, 5, 10, 5),
                 Margin = new Thickness(3, 2, 3, 2),
                 Tag = (pill, stream, clusterIndex)
@@ -1276,10 +1505,11 @@ namespace Daily_WinUI.Views
             {
                 Text = pill.Text,
                 FontSize = 12,
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                FontWeight = isLcars ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.SemiBold,
                 Foreground = new SolidColorBrush(fg),
                 VerticalAlignment = VerticalAlignment.Center
             };
+            if (isLcars && lcarsFont != null) textBlock.FontFamily = lcarsFont;
             LoreenVeilHelper.ApplyVeil(textBlock, IsTagdosVeiled);
 
             if (pill.IsCompleted)
@@ -1575,6 +1805,18 @@ namespace Daily_WinUI.Views
 
         private (Color bg, Color border, Color fg) GetPillColors(TagDoPillType type)
         {
+            if (Daily_WinUI.Services.SkinManager.IsLcars)
+            {
+                var p = Daily_WinUI.Services.SkinManager.CurrentPalette;
+                return type switch
+                {
+                    TagDoPillType.Financial => (p.Surface, p.Highlight, p.Highlight),
+                    TagDoPillType.Urgent => (p.Surface, p.Alert, p.Alert),
+                    TagDoPillType.TemporalOrMetric => (p.Surface, p.Primary, p.Primary),
+                    TagDoPillType.Completed => (p.Surface, Color.FromArgb(0x44, p.TextMuted.R, p.TextMuted.G, p.TextMuted.B), Color.FromArgb(0x88, p.TextMuted.R, p.TextMuted.G, p.TextMuted.B)),
+                    _ => (p.Surface, p.Info, p.Info)
+                };
+            }
             return type switch
             {
                 TagDoPillType.Financial => (
@@ -2191,12 +2433,16 @@ namespace Daily_WinUI.Views
 
         private FrameworkElement CreateNoteCard(TagDoQuickNote note)
         {
+            bool isLcars = Daily_WinUI.Services.SkinManager.IsLcars;
+            var p = Daily_WinUI.Services.SkinManager.CurrentPalette;
             var border = new Border
             {
-                Background = new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF)),
-                BorderBrush = note.IsPinned ? new SolidColorBrush(Color.FromArgb(0x99, 0xFF, 0xB3, 0x00)) : new SolidColorBrush(Color.FromArgb(0x2A, 0xFF, 0xFF, 0xFF)),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(14),
+                Background = isLcars ? new SolidColorBrush(p.SurfaceElevated) : new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF)),
+                BorderBrush = isLcars
+                    ? new SolidColorBrush(note.IsPinned ? p.Primary : p.Secondary)
+                    : (note.IsPinned ? new SolidColorBrush(Color.FromArgb(0x99, 0xFF, 0xB3, 0x00)) : new SolidColorBrush(Color.FromArgb(0x2A, 0xFF, 0xFF, 0xFF))),
+                BorderThickness = isLcars ? new Thickness(4, 0, 0, 0) : new Thickness(1),
+                CornerRadius = new CornerRadius(isLcars ? 10 : 14),
                 Padding = new Thickness(14),
                 Margin = new Thickness(6),
                 Width = 280,

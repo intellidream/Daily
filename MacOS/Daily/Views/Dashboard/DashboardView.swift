@@ -61,24 +61,24 @@ public struct DashboardView: View {
         let p = LCARSPalette.forSkin(settingsService.settings.uiSkin)
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                lcarsDeckPill("+250 ML", icon: "drop.fill", color: p.primary, textColor: p.textOnPill) {
+                lcarsDeckPill("+150 ML", icon: "drop.fill", color: p.primary, textColor: p.textOnPill) {
                     LCARSSoundEngine.shared.play(.confirm)
-                    HabitsService.shared.logWater(amountMl: 250, drink: "Water")
+                    HabitsService.shared.logWater(amountMl: 150, drink: "Small Water")
                 }
                 lcarsDeckPill("+1 SMOKE", icon: "flame.fill", color: p.alert, textColor: p.textOnPill) {
                     LCARSSoundEngine.shared.play(.alert)
                     HabitsService.shared.logSmoke(type: "Cigarette")
                 }
-                lcarsDeckPill("BRIEFING", icon: "sparkles", color: p.secondary, textColor: p.textOnPill) {
-                    LCARSSoundEngine.shared.play(.scan)
-                    showingBriefingSheet = true
+                lcarsDeckPill("HEALTH", icon: "heart.fill", color: p.secondary, textColor: p.textOnPill) {
+                    LCARSSoundEngine.shared.play(.tab)
+                    onNavigateToHealth()
                 }
-                lcarsDeckPill("MESH", icon: "dot.radiowaves.left.and.right", color: p.tertiary, textColor: p.textOnPill) {
-                    LCARSSoundEngine.shared.play(.scan)
-                    Task { await OrbitConstellationService.shared.refreshFleetAndDrops() }
+                lcarsDeckPill("MONEY", icon: "wallet.bifold.fill", color: p.tertiary, textColor: p.textOnPill) {
+                    LCARSSoundEngine.shared.play(.tab)
+                    onNavigateToFinances()
                 }
                 lcarsDeckPill("TAGDOS", icon: "checklist", color: p.quaternary, textColor: p.textOnPill) {
-                    LCARSSoundEngine.shared.play(.tap)
+                    LCARSSoundEngine.shared.play(.tab)
                     onNavigateToTagdos()
                 }
             }

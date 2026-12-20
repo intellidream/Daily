@@ -10,10 +10,12 @@
     Background="Transparent"
     Loaded="Page_Loaded">
 
-    <Grid Background="Transparent">
+    <Grid x:Name="RootGrid" Background="Transparent">
         <Grid.RowDefinitions>
             <!-- 0: Standard 110px TopBar -->
             <RowDefinition Height="110" />
+            <!-- 0.5: LCARS Segmented Rule -->
+            <RowDefinition Height="Auto" />
             <!-- 1: Stream Selector Bar -->
             <RowDefinition Height="Auto" />
             <!-- 2: Main Scrollable Content -->
@@ -31,16 +33,16 @@
             <!-- Back Button & Icon & Title -->
             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
                 <Button x:Name="BackButton" Click="BackButton_Click" Width="38" Height="38" CornerRadius="19" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" Padding="0" ToolTipService.ToolTip="Back to Dashboard">
-                    <FontIcon Glyph="&#xE72B;" FontFamily="Segoe Fluent Icons" FontSize="14" Foreground="{ThemeResource AppFgColorBrush}" />
+                    <FontIcon x:Name="BackButtonIcon" Glyph="&#xE72B;" FontFamily="Segoe Fluent Icons" FontSize="14" Foreground="{ThemeResource AppFgColorBrush}" />
                 </Button>
 
-                <Border Width="40" Height="40" CornerRadius="20" Background="#1FAF52DE" BorderBrush="#33AF52DE" BorderThickness="1">
-                    <FontIcon Glyph="&#xE73A;" FontFamily="Segoe Fluent Icons" FontSize="18" Foreground="#FFAF52DE" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Border x:Name="TagdosIconBadge" Width="40" Height="40" CornerRadius="20" Background="#1FAF52DE" BorderBrush="#33AF52DE" BorderThickness="1">
+                    <FontIcon x:Name="TagdosIconGlyph" Glyph="&#xE73A;" FontFamily="Segoe Fluent Icons" FontSize="18" Foreground="#FFAF52DE" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
 
                 <StackPanel VerticalAlignment="Center" Spacing="2">
-                    <TextBlock Text="TagDoS &amp; Notes" FontSize="26" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display" Foreground="{ThemeResource AppFgColorBrush}" />
-                    <TextBlock Text="Mnemonic executive tag streams, active memos &amp; quick capture" FontSize="12" Foreground="{ThemeResource AppFgMutedColorBrush}" />
+                    <TextBlock x:Name="TagdosTitleText" Text="TagDoS &amp; Notes" FontSize="26" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display" Foreground="{ThemeResource AppFgColorBrush}" />
+                    <TextBlock x:Name="TagdosSubtitleText" Text="Mnemonic executive tag streams, active memos &amp; quick capture" FontSize="12" Foreground="{ThemeResource AppFgMutedColorBrush}" />
                 </StackPanel>
             </StackPanel>
 
@@ -57,28 +59,42 @@
                 <!-- Import Tasks Button -->
                 <Button x:Name="ImportTasksButton" Click="ImportTasks_Click" Background="#2200E5FF" BorderBrush="#5500E5FF" BorderThickness="1" CornerRadius="16" Padding="12,6" ToolTipService.ToolTip="Import tasks from Microsoft To Do or Google Tasks">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <FontIcon Glyph="&#xE896;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#FF00E5FF" />
-                        <TextBlock Text="Import Tasks" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppFgColorBrush}" />
+                        <FontIcon x:Name="ImportTasksIcon" Glyph="&#xE896;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#FF00E5FF" />
+                        <TextBlock x:Name="ImportTasksText" Text="Import Tasks" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppFgColorBrush}" />
                     </StackPanel>
                 </Button>
 
                 <!-- Add Quick Note Button -->
                 <Button x:Name="TopBarAddNoteButton" Click="TopBarAddNote_Click" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="12,6">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <FontIcon Glyph="&#xE710;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#FFAF52DE" />
-                        <TextBlock Text="New Note" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppFgColorBrush}" />
+                        <FontIcon x:Name="TopBarAddNoteIcon" Glyph="&#xE710;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#FFAF52DE" />
+                        <TextBlock x:Name="TopBarAddNoteText" Text="New Note" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppFgColorBrush}" />
                     </StackPanel>
                 </Button>
 
                 <!-- Pop-out Window Button -->
                 <Button x:Name="PopOutButton" Click="PopOutButton_Click" Width="36" Height="36" CornerRadius="18" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" Padding="0" ToolTipService.ToolTip="Open in Separate Window">
-                    <FontIcon Glyph="&#xE8A7;" FontFamily="Segoe Fluent Icons" FontSize="13" Foreground="{ThemeResource AppFgColorBrush}" />
+                    <FontIcon x:Name="PopOutIcon" Glyph="&#xE8A7;" FontFamily="Segoe Fluent Icons" FontSize="13" Foreground="{ThemeResource AppFgColorBrush}" />
                 </Button>
             </StackPanel>
         </Grid>
 
-        <!-- ROW 1: Stream Selector Segmented Tabs -->
-        <Border Grid.Row="1" Margin="24,0,24,12" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="18" Padding="6">
+        <!-- ROW 1: LCARS Segmented Rule -->
+        <Grid x:Name="LcarsHeaderRule" Grid.Row="1" Visibility="Collapsed" Margin="24,-10,24,10" ColumnSpacing="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="52" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="80" />
+                <ColumnDefinition Width="28" />
+            </Grid.ColumnDefinitions>
+            <Border x:Name="LcarsRuleSeg1" Grid.Column="0" Height="4" CornerRadius="2,0,0,2" />
+            <Border x:Name="LcarsRuleSeg2" Grid.Column="1" Height="4" />
+            <Border x:Name="LcarsRuleSeg3" Grid.Column="2" Height="4" />
+            <Border x:Name="LcarsRuleSeg4" Grid.Column="3" Height="4" CornerRadius="0,2,2,0" />
+        </Grid>
+
+        <!-- ROW 2: Stream Selector Segmented Tabs -->
+        <Border x:Name="StreamTabsOuterBorder" Grid.Row="2" Margin="24,0,24,12" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="18" Padding="6">
             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                 <StackPanel x:Name="StreamTabsPanel" Orientation="Horizontal" Spacing="6">
                     <!-- Segmented tab buttons populated dynamically -->
@@ -86,8 +102,8 @@
             </ScrollViewer>
         </Border>
 
-        <!-- ROW 2: Main Content Area -->
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,0,24,32">
+        <!-- ROW 3: Main Content Area -->
+        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,0,24,32">
             <StackPanel x:Name="MainContentContainer" MaxWidth="960" HorizontalAlignment="Stretch" Spacing="16">
                 <!-- ALL OVERVIEW TAB (First tab: All Streams & Notes) -->
                 <StackPanel x:Name="AllOverviewPanel" Spacing="16" />
@@ -95,7 +111,7 @@
                 <!-- STREAM VIEW (Visible for Streams 1..N) -->
                 <StackPanel x:Name="StreamViewPanel" Visibility="Collapsed" Spacing="16">
                     <!-- Stream Controls & Title Card -->
-                    <Border Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="18">
+                    <Border x:Name="StreamHeaderCard" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="18">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -164,7 +180,7 @@
                     </Border>
 
                     <!-- ACTIVE MEMOS & DRAG & DROP ATTACHMENTS (Matching macOS TagdosActiveMemoView) -->
-                    <Border Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="18">
+                    <Border x:Name="ActiveMemosCard" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="18">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
@@ -174,7 +190,7 @@
 
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0,0,0,10">
                                 <FontIcon Glyph="&#xE70B;" FontFamily="Segoe Fluent Icons" FontSize="14" Foreground="#FF00E5FF" VerticalAlignment="Center" />
-                                <TextBlock Text="Active Memos &amp; Checklists" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource AppFgColorBrush}" />
+                                <TextBlock x:Name="ActiveMemosHeaderText" Text="Active Memos &amp; Checklists" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource AppFgColorBrush}" />
                             </StackPanel>
 
                             <!-- Memo text box -->

@@ -305,84 +305,148 @@ public struct TagdosNotesHubView: View {
 
     // MARK: - Navigation Bar
     private var navigationBar: some View {
-        HStack(spacing: 8) {
-            Button {
-                handleBack()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(ThemeColors.accentCyan)
-                    .frame(width: 32, height: 32)
-                    .background(Color.white.opacity(0.08))
-                    .clipShape(Circle())
-            }
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
 
-            Spacer()
-
-            HStack(spacing: 6) {
-                Text("Tagdos & Notes")
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-
-                if store.isSyncing {
-                    ProgressView()
-                        .scaleEffect(0.65)
-                        .tint(ThemeColors.accentCyan)
-                } else if store.lastSyncedAt != nil {
-                    Image(systemName: "icloud.fill")
-                        .font(.system(size: 11))
-                        .foregroundColor(ThemeColors.accentGreen.opacity(0.85))
-                }
-            }
-
-            Spacer()
-
-            if isLoreenMasterEnabled {
-                loreenPeekButton
-            }
-
-            Button {
-                triggerHaptic()
-                showingImportSheet = true
-            } label: {
-                Image(systemName: "square.and.arrow.down")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(ThemeColors.accentCyan)
-                    .frame(width: 32, height: 32)
-                    .background(ThemeColors.accentCyan.opacity(0.15))
-                    .clipShape(Circle())
-                    .overlay(Circle().strokeBorder(ThemeColors.accentCyan.opacity(0.35), lineWidth: 1))
-            }
-            .accessibilityLabel("Import Tasks")
-
-            if currentStream != nil {
-                // Dual Mode Toggle: Canvas vs Raw Edit (circular icon matching Import button)
-                let modeColor = isRawEditMode ? ThemeColors.accentGreen : ThemeColors.accentPurple
+        return VStack(spacing: isLcars ? 6 : 0) {
+            HStack(spacing: isLcars ? 6 : 8) {
                 Button {
-                    triggerHaptic()
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                        if isRawEditMode {
-                            if let stream = currentStream {
-                                store.updateStreamRawText(streamId: stream.id, newRawText: rawTextBuffer)
-                            }
-                        } else {
-                            if let stream = currentStream {
-                                rawTextBuffer = stream.rawText
-                            }
-                        }
-                        isRawEditMode.toggle()
-                    }
+                    if isLcars { LCARSSoundEngine.shared.play(.back) }
+                    handleBack()
                 } label: {
-                    Image(systemName: isRawEditMode ? "square.grid.2x2.fill" : "text.cursor")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(modeColor)
-                        .frame(width: 32, height: 32)
-                        .background(modeColor.opacity(0.18))
-                        .clipShape(Circle())
-                        .overlay(Circle().strokeBorder(modeColor.opacity(0.4), lineWidth: 1))
+                    if isLcars {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 11, weight: .black))
+                            Text("BACK")
+                                .font(.lcars(size: 11.5, weight: .bold))
+                        }
+                        .foregroundColor(p.textOnPill)
+                        .padding(.horizontal, 11)
+                        .frame(height: 30)
+                        .background(
+                            UnevenRoundedRectangle(
+                                topLeadingRadius: 15,
+                                bottomLeadingRadius: 15,
+                                bottomTrailingRadius: 3,
+                                topTrailingRadius: 3,
+                                style: .continuous
+                            )
+                            .fill(p.primary)
+                        )
+                    } else {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(ThemeColors.accentCyan)
+                            .frame(width: 32, height: 32)
+                            .background(Color.white.opacity(0.08))
+                            .clipShape(Circle())
+                    }
                 }
-                .accessibilityLabel(isRawEditMode ? "Canvas Mode" : "Raw Text Mode")
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                HStack(spacing: 6) {
+                    Text(isLcars ? "TAGDOS // OPS" : "Tagdos & Notes")
+                        .font(isLcars ? .lcars(size: 16, weight: .bold) : .system(size: 14, weight: .bold, design: .rounded))
+                        .foregroundColor(isLcars ? p.primary : .white)
+                        .lineLimit(1)
+
+                    if store.isSyncing {
+                        ProgressView()
+                            .scaleEffect(0.65)
+                            .tint(isLcars ? p.primary : ThemeColors.accentCyan)
+                    } else if store.lastSyncedAt != nil {
+                        Image(systemName: "icloud.fill")
+                            .font(.system(size: 11))
+                            .foregroundColor((isLcars ? p.success : ThemeColors.accentGreen).opacity(0.85))
+                    }
+                }
+
+                Spacer()
+
+                if isLoreenMasterEnabled {
+                    loreenPeekButton
+                }
+
+                Button {
+                    if isLcars { LCARSSoundEngine.shared.play(.tap) }
+                    triggerHaptic()
+                    showingImportSheet = true
+                } label: {
+                    if isLcars {
+                        Image(systemName: "square.and.arrow.down")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(p.textOnPill)
+                            .frame(width: 32, height: 30)
+                            .background(p.accentInfo, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    } else {
+                        Image(systemName: "square.and.arrow.down")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(ThemeColors.accentCyan)
+                            .frame(width: 32, height: 32)
+                            .background(ThemeColors.accentCyan.opacity(0.15))
+                            .clipShape(Circle())
+                            .overlay(Circle().strokeBorder(ThemeColors.accentCyan.opacity(0.35), lineWidth: 1))
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Import Tasks")
+
+                if currentStream != nil {
+                    let modeColor = isLcars
+                        ? (isRawEditMode ? p.success : p.tertiary)
+                        : (isRawEditMode ? ThemeColors.accentGreen : ThemeColors.accentPurple)
+                    Button {
+                        if isLcars { LCARSSoundEngine.shared.play(.tab) }
+                        triggerHaptic()
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                            if isRawEditMode {
+                                if let stream = currentStream {
+                                    store.updateStreamRawText(streamId: stream.id, newRawText: rawTextBuffer)
+                                }
+                            } else {
+                                if let stream = currentStream {
+                                    rawTextBuffer = stream.rawText
+                                }
+                            }
+                            isRawEditMode.toggle()
+                        }
+                    } label: {
+                        if isLcars {
+                            Image(systemName: isRawEditMode ? "square.grid.2x2.fill" : "text.cursor")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(p.textOnPill)
+                                .frame(width: 32, height: 30)
+                                .background(
+                                    UnevenRoundedRectangle(
+                                        topLeadingRadius: 3,
+                                        bottomLeadingRadius: 3,
+                                        bottomTrailingRadius: 15,
+                                        topTrailingRadius: 15,
+                                        style: .continuous
+                                    )
+                                    .fill(modeColor)
+                                )
+                        } else {
+                            Image(systemName: isRawEditMode ? "square.grid.2x2.fill" : "text.cursor")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(modeColor)
+                                .frame(width: 32, height: 32)
+                                .background(modeColor.opacity(0.18))
+                                .clipShape(Circle())
+                                .overlay(Circle().strokeBorder(modeColor.opacity(0.4), lineWidth: 1))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isRawEditMode ? "Canvas Mode" : "Raw Text Mode")
+                }
+            }
+
+            if isLcars {
+                LCARSSegmentedRule(palette: p, height: 3, label: "STREAM MATRIX", rightEndCap: true)
             }
         }
         .padding(.horizontal, 16)
@@ -461,11 +525,22 @@ public struct TagdosNotesHubView: View {
     // MARK: - Stream Selector Tabs (All + S1..SN + Notes)
     private var streamSelectorBar: some View {
         let totalActive = store.streams.reduce(0) { $0 + $1.activePills.count }
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        let lcarsTabShape = UnevenRoundedRectangle(
+            topLeadingRadius: 14,
+            bottomLeadingRadius: 14,
+            bottomTrailingRadius: 3,
+            topTrailingRadius: 3,
+            style: .continuous
+        )
 
         return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: isLcars ? 5 : 8) {
                 // First Tab: "All" (All Streams & Notes)
                 Button {
+                    if isLcars { LCARSSoundEngine.shared.play(.tab) }
                     triggerHaptic()
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                         selectedStreamIndex = -1
@@ -475,35 +550,48 @@ public struct TagdosNotesHubView: View {
                     HStack(spacing: 5) {
                         Image(systemName: "square.grid.2x2.fill")
                             .font(.system(size: 10, weight: .bold))
-                        Text("All")
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                        Text(isLcars ? "ALL" : "All")
+                            .font(isLcars ? .lcars(size: 12, weight: .bold) : .system(size: 11, weight: .bold, design: .rounded))
                         if totalActive > 0 {
                             Text("\(totalActive)")
-                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .font(isLcars ? .lcarsNumeric(size: 9.5, weight: .bold) : .system(size: 9, weight: .bold, design: .rounded))
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 1.5)
-                                .background(Color.white.opacity(0.15))
+                                .background(isLcars ? (isAllTab ? Color.black.opacity(0.22) : p.primary.opacity(0.2)) : Color.white.opacity(0.15))
                                 .clipShape(Capsule())
                         }
                     }
-                    .foregroundColor(isAllTab ? .white : Color.white.opacity(0.68))
+                    .foregroundColor(isLcars ? (isAllTab ? p.textOnPill : p.textPrimary) : (isAllTab ? .white : Color.white.opacity(0.68)))
                     .padding(.horizontal, 11)
                     .padding(.vertical, 6.5)
-                    .background(
-                        Capsule()
-                            .fill(isAllTab ? ThemeColors.accentCyan.opacity(0.32) : Color.white.opacity(0.06))
-                            .overlay(
-                                Capsule()
-                                    .strokeBorder(isAllTab ? ThemeColors.accentCyan : Color.white.opacity(0.12), lineWidth: 1)
-                            )
-                    )
+                    .background {
+                        if isLcars {
+                            lcarsTabShape
+                                .fill(isAllTab ? p.primary : p.surfaceElevated)
+                                .overlay(alignment: .leading) {
+                                    if !isAllTab {
+                                        lcarsTabShape.fill(p.primary).frame(width: 5)
+                                    }
+                                }
+                        } else {
+                            Capsule()
+                                .fill(isAllTab ? ThemeColors.accentCyan.opacity(0.32) : Color.white.opacity(0.06))
+                                .overlay(
+                                    Capsule()
+                                        .strokeBorder(isAllTab ? ThemeColors.accentCyan : Color.white.opacity(0.12), lineWidth: 1)
+                                )
+                        }
+                    }
                 }
+                .buttonStyle(.plain)
 
                 ForEach(Array(store.streams.enumerated()), id: \.element.id) { index, stream in
                     let isSelected = selectedStreamIndex == index
                     let hasAnyReminder = stream.streamReminder != nil || stream.clusters.contains(where: { $0.reminderDate != nil })
+                    let tabAccent = p.pillColor(forIndex: index + 1)
 
                     Button {
+                        if isLcars { LCARSSoundEngine.shared.play(.tab) }
                         triggerHaptic()
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                             selectedStreamIndex = index
@@ -512,48 +600,63 @@ public struct TagdosNotesHubView: View {
                     } label: {
                         HStack(spacing: 6) {
                             Text("S\(index + 1)")
-                                .font(.system(size: 9.5, weight: .heavy, design: .rounded))
-                                .foregroundColor(isSelected ? .white : ThemeColors.accentPurple)
+                                .font(isLcars ? .lcarsNumeric(size: 10, weight: .bold) : .system(size: 9.5, weight: .heavy, design: .rounded))
+                                .foregroundColor(isLcars ? (isSelected ? p.textOnPill : tabAccent) : (isSelected ? .white : ThemeColors.accentPurple))
                                 .frame(width: 20, height: 20)
-                                .background(
-                                    Circle()
-                                        .fill(isSelected ? ThemeColors.accentPurple : ThemeColors.accentPurple.opacity(0.18))
-                                        .overlay(
-                                            Circle()
-                                                .strokeBorder(ThemeColors.accentPurple.opacity(isSelected ? 0.8 : 0.4), lineWidth: 1)
-                                        )
-                                )
+                                .background {
+                                    if isLcars {
+                                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                            .fill(isSelected ? Color.black.opacity(0.22) : tabAccent.opacity(0.18))
+                                    } else {
+                                        Circle()
+                                            .fill(isSelected ? ThemeColors.accentPurple : ThemeColors.accentPurple.opacity(0.18))
+                                            .overlay(
+                                                Circle()
+                                                    .strokeBorder(ThemeColors.accentPurple.opacity(isSelected ? 0.8 : 0.4), lineWidth: 1)
+                                            )
+                                    }
+                                }
 
                             let trimmedCustom = stream.customTitle?.trimmingCharacters(in: .whitespacesAndNewlines)
                             if let trimmedCustom, !trimmedCustom.isEmpty {
-                                LoreenVeilText(trimmedCustom, isVeiled: isTagdosVeiled, size: 11, weight: .bold, design: .rounded)
-                                    .foregroundColor(isSelected ? .white : Color.white.opacity(0.85))
+                                LoreenVeilText(isLcars ? trimmedCustom.uppercased() : trimmedCustom, isVeiled: isTagdosVeiled, size: isLcars ? 11.5 : 11, weight: .bold, design: .rounded)
+                                    .foregroundColor(isLcars ? (isSelected ? p.textOnPill : p.textPrimary) : (isSelected ? .white : Color.white.opacity(0.85)))
                                     .lineLimit(1)
                                     .frame(maxWidth: 110, alignment: .leading)
                             } else if let driving = stream.drivingPill {
-                                LoreenVeilText(driving.rawText, isVeiled: isTagdosVeiled, size: 11, weight: .bold, design: .rounded)
-                                    .foregroundColor(isSelected ? .white : Color.white.opacity(0.85))
+                                LoreenVeilText(isLcars ? driving.rawText.uppercased() : driving.rawText, isVeiled: isTagdosVeiled, size: isLcars ? 11.5 : 11, weight: .bold, design: .rounded)
+                                    .foregroundColor(isLcars ? (isSelected ? p.textOnPill : p.textPrimary) : (isSelected ? .white : Color.white.opacity(0.85)))
                                     .lineLimit(1)
                             }
 
                             if hasAnyReminder {
                                 Image(systemName: "bell.fill")
                                     .font(.system(size: 8))
-                                    .foregroundColor(ThemeColors.accentCyan)
+                                    .foregroundColor(isLcars ? (isSelected ? p.textOnPill : p.accentInfo) : ThemeColors.accentCyan)
                             }
                         }
-                        .foregroundColor(isSelected ? .white : Color.white.opacity(0.6))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(
-                            Capsule()
-                                .fill(isSelected ? ThemeColors.accentPurple.opacity(0.35) : Color.white.opacity(0.06))
-                                .overlay(
-                                    Capsule()
-                                        .strokeBorder(isSelected ? ThemeColors.accentPurple : Color.white.opacity(0.12), lineWidth: 1)
-                                )
-                        )
+                        .background {
+                            if isLcars {
+                                lcarsTabShape
+                                    .fill(isSelected ? tabAccent : p.surfaceElevated)
+                                    .overlay(alignment: .leading) {
+                                        if !isSelected {
+                                            lcarsTabShape.fill(tabAccent).frame(width: 5)
+                                        }
+                                    }
+                            } else {
+                                Capsule()
+                                    .fill(isSelected ? ThemeColors.accentPurple.opacity(0.35) : Color.white.opacity(0.06))
+                                    .overlay(
+                                        Capsule()
+                                            .strokeBorder(isSelected ? ThemeColors.accentPurple : Color.white.opacity(0.12), lineWidth: 1)
+                                    )
+                            }
+                        }
                     }
+                    .buttonStyle(.plain)
                     .contextMenu {
                         if index > 0 {
                             Button {
@@ -592,6 +695,7 @@ public struct TagdosNotesHubView: View {
 
                 // Add New Stream Button
                 Button {
+                    if isLcars { LCARSSoundEngine.shared.play(.confirm) }
                     triggerHaptic()
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                         let created = store.createStream()
@@ -602,37 +706,49 @@ public struct TagdosNotesHubView: View {
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(ThemeColors.accentCyan)
+                        .foregroundColor(isLcars ? p.textOnPill : ThemeColors.accentCyan)
                         .frame(width: 28, height: 28)
-                        .background(
-                            Circle()
-                                .fill(ThemeColors.accentCyan.opacity(0.15))
-                                .overlay(Circle().strokeBorder(ThemeColors.accentCyan.opacity(0.35), lineWidth: 1))
-                        )
+                        .background {
+                            if isLcars {
+                                RoundedRectangle(cornerRadius: 4, style: .continuous).fill(p.success)
+                            } else {
+                                Circle()
+                                    .fill(ThemeColors.accentCyan.opacity(0.15))
+                                    .overlay(Circle().strokeBorder(ThemeColors.accentCyan.opacity(0.35), lineWidth: 1))
+                            }
+                        }
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel("New Stream")
 
                 if store.streams.count > 1 {
                     Button {
+                        if isLcars { LCARSSoundEngine.shared.play(.tap) }
                         triggerHaptic()
                         showingReorderSheet = true
                     } label: {
                         Image(systemName: "arrow.left.arrow.right")
                             .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(ThemeColors.accentPurple)
+                            .foregroundColor(isLcars ? p.textOnPill : ThemeColors.accentPurple)
                             .frame(width: 28, height: 28)
-                            .background(
-                                Circle()
-                                    .fill(ThemeColors.accentPurple.opacity(0.15))
-                                    .overlay(Circle().strokeBorder(ThemeColors.accentPurple.opacity(0.35), lineWidth: 1))
-                            )
+                            .background {
+                                if isLcars {
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous).fill(p.tertiary)
+                                } else {
+                                    Circle()
+                                        .fill(ThemeColors.accentPurple.opacity(0.15))
+                                        .overlay(Circle().strokeBorder(ThemeColors.accentPurple.opacity(0.35), lineWidth: 1))
+                                }
+                            }
                     }
+                    .buttonStyle(.plain)
                     .accessibilityLabel("Reorder Streams")
                 }
 
                 // Notes Tab
                 let isNotesSelected = selectedStreamIndex >= store.streams.count
                 Button {
+                    if isLcars { LCARSSoundEngine.shared.play(.tab) }
                     triggerHaptic()
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                         selectedStreamIndex = store.streams.count
@@ -641,30 +757,41 @@ public struct TagdosNotesHubView: View {
                     HStack(spacing: 5) {
                         Image(systemName: "note.text")
                             .font(.system(size: 10, weight: .bold))
-                        Text("Notes")
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                        Text(isLcars ? "NOTES" : "Notes")
+                            .font(isLcars ? .lcars(size: 12, weight: .bold) : .system(size: 11, weight: .bold, design: .rounded))
 
                         if !store.quickNotes.isEmpty {
                             Text("\(store.quickNotes.count)")
-                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .font(isLcars ? .lcarsNumeric(size: 9.5, weight: .bold) : .system(size: 9, weight: .bold, design: .rounded))
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 1.5)
-                                .background(Color.white.opacity(0.15))
+                                .background(isLcars ? (isNotesSelected ? Color.black.opacity(0.22) : p.secondary.opacity(0.2)) : Color.white.opacity(0.15))
                                 .clipShape(Capsule())
                         }
                     }
-                    .foregroundColor(isNotesSelected ? .white : Color.white.opacity(0.6))
+                    .foregroundColor(isLcars ? (isNotesSelected ? p.textOnPill : p.textPrimary) : (isNotesSelected ? .white : Color.white.opacity(0.6)))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
-                    .background(
-                        Capsule()
-                            .fill(isNotesSelected ? ThemeColors.accentCyan.opacity(0.35) : Color.white.opacity(0.06))
-                            .overlay(
-                                Capsule()
-                                    .strokeBorder(isNotesSelected ? ThemeColors.accentCyan : Color.white.opacity(0.12), lineWidth: 1)
-                            )
-                    )
+                    .background {
+                        if isLcars {
+                            lcarsTabShape
+                                .fill(isNotesSelected ? p.secondary : p.surfaceElevated)
+                                .overlay(alignment: .leading) {
+                                    if !isNotesSelected {
+                                        lcarsTabShape.fill(p.secondary).frame(width: 5)
+                                    }
+                                }
+                        } else {
+                            Capsule()
+                                .fill(isNotesSelected ? ThemeColors.accentCyan.opacity(0.35) : Color.white.opacity(0.06))
+                                .overlay(
+                                    Capsule()
+                                        .strokeBorder(isNotesSelected ? ThemeColors.accentCyan : Color.white.opacity(0.12), lineWidth: 1)
+                                )
+                        }
+                    }
                 }
+                .buttonStyle(.plain)
             }
             .padding(.horizontal, 16)
         }
@@ -678,6 +805,9 @@ public struct TagdosNotesHubView: View {
             if $0.isPinned != $1.isPinned { return $0.isPinned && !$1.isPinned }
             return $0.updatedAt > $1.updatedAt
         }
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
 
         VStack(alignment: .leading, spacing: 14) {
             // Streams Overview Card (Styled like Large Widget, expanded to ALL streams & ALL pills)
@@ -685,29 +815,31 @@ public struct TagdosNotesHubView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "checklist")
                         .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(ThemeColors.accentPurple)
-                    Text("ALL STREAMS")
-                        .font(.system(size: 11.5, weight: .bold, design: .rounded))
-                        .foregroundColor(ThemeColors.accentPurple)
+                        .foregroundColor(isLcars ? p.primary : ThemeColors.accentPurple)
+                    Text(isLcars ? "ALL STREAMS // OPS" : "ALL STREAMS")
+                        .font(isLcars ? .lcars(size: 13, weight: .bold) : .system(size: 11.5, weight: .bold, design: .rounded))
+                        .foregroundColor(isLcars ? p.primary : ThemeColors.accentPurple)
 
                     Spacer()
 
-                    Text("\(totalActive) Active Tags")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .foregroundColor(ThemeColors.accentCyan)
+                    Text(isLcars ? "\(totalActive) ACTIVE" : "\(totalActive) Active Tags")
+                        .font(isLcars ? .lcarsNumeric(size: 10, weight: .bold) : .system(size: 10, weight: .bold, design: .rounded))
+                        .foregroundColor(isLcars ? p.textOnPill : ThemeColors.accentCyan)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(ThemeColors.accentCyan.opacity(0.15))
-                        .clipShape(Capsule())
+                        .background(isLcars ? p.accentInfo : ThemeColors.accentCyan.opacity(0.15))
+                        .clipShape(isLcars ? AnyShape(RoundedRectangle(cornerRadius: 4, style: .continuous)) : AnyShape(Capsule()))
                 }
 
-                Divider().background(Color.white.opacity(0.1))
+                Divider().background(isLcars ? p.primary.opacity(0.35) : Color.white.opacity(0.1))
 
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(Array(store.streams.enumerated()), id: \.element.id) { index, stream in
+                        let rowAccent = p.pillColor(forIndex: index + 1)
                         VStack(alignment: .leading, spacing: 7) {
                             HStack(spacing: 6) {
                                 Button {
+                                    if isLcars { LCARSSoundEngine.shared.play(.tab) }
                                     triggerHaptic()
                                     withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
                                         selectedStreamIndex = index
@@ -716,18 +848,18 @@ public struct TagdosNotesHubView: View {
                                 } label: {
                                     HStack(spacing: 6) {
                                         Text("S\(index + 1)")
-                                            .font(.system(size: 9.5, weight: .heavy, design: .rounded))
-                                            .foregroundColor(.white)
-                                            .frame(width: 20, height: 20)
-                                            .background(Circle().fill(ThemeColors.accentPurple.opacity(0.75)))
+                                            .font(isLcars ? .lcarsNumeric(size: 10, weight: .bold) : .system(size: 9.5, weight: .heavy, design: .rounded))
+                                            .foregroundColor(isLcars ? p.textOnPill : .white)
+                                            .frame(width: 22, height: 20)
+                                            .background(isLcars ? AnyShape(RoundedRectangle(cornerRadius: 4, style: .continuous)).fill(rowAccent) : AnyShape(Circle()).fill(ThemeColors.accentPurple.opacity(0.75)))
 
-                                        LoreenVeilText(stream.displayTitle, isVeiled: isTagdosVeiled, size: 13, weight: .bold, design: .rounded)
-                                            .foregroundColor(.white)
+                                        LoreenVeilText(isLcars ? stream.displayTitle.uppercased() : stream.displayTitle, isVeiled: isTagdosVeiled, size: isLcars ? 13.5 : 13, weight: .bold, design: .rounded)
+                                            .foregroundColor(isLcars ? p.textPrimary : .white)
                                             .lineLimit(1)
 
                                         Image(systemName: "chevron.right")
                                             .font(.system(size: 9, weight: .bold))
-                                            .foregroundColor(Color.white.opacity(0.35))
+                                            .foregroundColor(isLcars ? rowAccent.opacity(0.8) : Color.white.opacity(0.35))
                                     }
                                 }
                                 .buttonStyle(.plain)
@@ -739,49 +871,61 @@ public struct TagdosNotesHubView: View {
                                         Image(systemName: "bell.fill")
                                             .font(.system(size: 8))
                                         Text(timeFormatted(rem))
-                                            .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                                            .font(isLcars ? .lcarsNumeric(size: 9.5, weight: .bold) : .system(size: 9.5, weight: .bold, design: .rounded))
                                     }
-                                    .foregroundColor(ThemeColors.accentCyan)
+                                    .foregroundColor(isLcars ? p.textOnPill : ThemeColors.accentCyan)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
-                                    .background(ThemeColors.accentCyan.opacity(0.14))
-                                    .clipShape(Capsule())
+                                    .background(isLcars ? p.accentInfo : ThemeColors.accentCyan.opacity(0.14))
+                                    .clipShape(isLcars ? AnyShape(RoundedRectangle(cornerRadius: 4, style: .continuous)) : AnyShape(Capsule()))
                                 }
 
                                 Text("\(stream.activePills.count) tags")
-                                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                                    .foregroundColor(Color.white.opacity(0.45))
+                                    .font(isLcars ? .lcarsNumeric(size: 9.5, weight: .semibold) : .system(size: 9.5, weight: .semibold, design: .rounded))
+                                    .foregroundColor(isLcars ? p.textMuted : Color.white.opacity(0.45))
 
                                 if let driving = stream.drivingPill {
                                     HStack(spacing: 4) {
                                         Button {
+                                            if isLcars { LCARSSoundEngine.shared.play(.confirm) }
                                             triggerHaptic()
                                             store.togglePillCompletion(streamId: stream.id, pillId: driving.id)
                                         } label: {
                                             Image(systemName: "checkmark")
                                                 .font(.system(size: 8.5, weight: .heavy))
-                                                .foregroundColor(ThemeColors.accentGreen)
-                                                .frame(width: 20, height: 20)
+                                                .foregroundColor(isLcars ? p.textOnPill : ThemeColors.accentGreen)
+                                                .frame(width: 22, height: 20)
                                                 .background(
-                                                    Circle()
-                                                        .fill(ThemeColors.accentGreen.opacity(0.16))
-                                                        .overlay(Circle().strokeBorder(ThemeColors.accentGreen.opacity(0.4), lineWidth: 0.8))
+                                                    isLcars
+                                                        ? AnyShape(RoundedRectangle(cornerRadius: 4, style: .continuous)).fill(p.success)
+                                                        : AnyShape(Circle()).fill(ThemeColors.accentGreen.opacity(0.16))
+                                                )
+                                                .overlay(
+                                                    isLcars
+                                                        ? AnyView(EmptyView())
+                                                        : AnyView(Circle().strokeBorder(ThemeColors.accentGreen.opacity(0.4), lineWidth: 0.8))
                                                 )
                                         }
                                         .buttonStyle(.plain)
 
                                         Button {
+                                            if isLcars { LCARSSoundEngine.shared.play(.tap) }
                                             triggerHaptic()
                                             store.recyclePillToBack(streamId: stream.id, pillId: driving.id)
                                         } label: {
                                             Image(systemName: "arrow.triangle.2.circlepath")
                                                 .font(.system(size: 8.5, weight: .bold))
-                                                .foregroundColor(ThemeColors.accentCyan)
-                                                .frame(width: 20, height: 20)
+                                                .foregroundColor(isLcars ? p.textOnPill : ThemeColors.accentCyan)
+                                                .frame(width: 22, height: 20)
                                                 .background(
-                                                    Circle()
-                                                        .fill(ThemeColors.accentCyan.opacity(0.16))
-                                                        .overlay(Circle().strokeBorder(ThemeColors.accentCyan.opacity(0.4), lineWidth: 0.8))
+                                                    isLcars
+                                                        ? AnyShape(RoundedRectangle(cornerRadius: 4, style: .continuous)).fill(p.accentInfo)
+                                                        : AnyShape(Circle()).fill(ThemeColors.accentCyan.opacity(0.16))
+                                                )
+                                                .overlay(
+                                                    isLcars
+                                                        ? AnyView(EmptyView())
+                                                        : AnyView(Circle().strokeBorder(ThemeColors.accentCyan.opacity(0.4), lineWidth: 0.8))
                                                 )
                                         }
                                         .buttonStyle(.plain)
@@ -808,29 +952,48 @@ public struct TagdosNotesHubView: View {
                                 HStack(spacing: 5) {
                                     Image(systemName: "doc.text")
                                         .font(.system(size: 9.5))
-                                        .foregroundColor(Color.white.opacity(0.45))
+                                        .foregroundColor(isLcars ? p.textMuted : Color.white.opacity(0.45))
                                     LoreenVeilText(memoTrimmed.replacingOccurrences(of: "\n", with: " · "), isVeiled: isNotesVeiled, size: 10.5, weight: .medium)
-                                        .foregroundColor(Color.white.opacity(0.6))
+                                        .foregroundColor(isLcars ? p.textMuted : Color.white.opacity(0.6))
                                         .lineLimit(1)
                                 }
                                 .padding(.top, 2)
                             }
                         }
                         .padding(12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 14)
-                                .fill(Color.white.opacity(0.04))
-                                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-                        )
+                        .padding(.leading, isLcars ? 4 : 0)
+                        .background {
+                            if isLcars {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(p.surfaceElevated)
+                                    .overlay(alignment: .leading) {
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous).fill(rowAccent).frame(width: 4)
+                                    }
+                            } else {
+                                RoundedRectangle(cornerRadius: 14)
+                                    .fill(Color.white.opacity(0.04))
+                                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+                            }
+                        }
                     }
                 }
             }
             .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: 20)
-                    .fill(ThemeColors.panelSurface.opacity(0.75))
-                    .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
-            )
+            .padding(.leading, isLcars ? 4 : 0)
+            .background {
+                if isLcars {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(p.surface)
+                        .overlay(alignment: .leading) {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(p.primary).frame(width: 5)
+                        }
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(p.primary.opacity(0.28), lineWidth: 1))
+                } else {
+                    RoundedRectangle(cornerRadius: 20)
+                        .fill(ThemeColors.panelSurface.opacity(0.75))
+                        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                }
+            }
 
             // Quick Notes Overview Section (All Quick Notes)
             VStack(alignment: .leading, spacing: 12) {
@@ -838,24 +1001,25 @@ public struct TagdosNotesHubView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "note.text")
                             .font(.system(size: 13, weight: .bold))
-                            .foregroundColor(ThemeColors.accentOrange)
-                        Text("QUICK NOTES")
-                            .font(.system(size: 11.5, weight: .bold, design: .rounded))
-                            .foregroundColor(ThemeColors.accentOrange)
+                            .foregroundColor(isLcars ? p.secondary : ThemeColors.accentOrange)
+                        Text(isLcars ? "QUICK NOTES // LOG" : "QUICK NOTES")
+                            .font(isLcars ? .lcars(size: 13, weight: .bold) : .system(size: 11.5, weight: .bold, design: .rounded))
+                            .foregroundColor(isLcars ? p.secondary : ThemeColors.accentOrange)
                         if !sortedNotes.isEmpty {
                             Text("\(sortedNotes.count)")
-                                .font(.system(size: 10, weight: .bold, design: .rounded))
-                                .foregroundColor(Color.white.opacity(0.65))
+                                .font(isLcars ? .lcarsNumeric(size: 10, weight: .bold) : .system(size: 10, weight: .bold, design: .rounded))
+                                .foregroundColor(isLcars ? p.textPrimary : Color.white.opacity(0.65))
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(Color.white.opacity(0.1))
-                                .clipShape(Capsule())
+                                .background(isLcars ? p.secondary.opacity(0.2) : Color.white.opacity(0.1))
+                                .clipShape(isLcars ? AnyShape(RoundedRectangle(cornerRadius: 4, style: .continuous)) : AnyShape(Capsule()))
                         }
                     }
 
                     Spacer()
 
                     Button {
+                        if isLcars { LCARSSoundEngine.shared.play(.confirm) }
                         triggerHaptic()
                         isCreatingOverviewNote = true
                         activeOverviewNote = TagDoQuickNote(title: "", content: "")
@@ -863,29 +1027,30 @@ public struct TagdosNotesHubView: View {
                         HStack(spacing: 4) {
                             Image(systemName: "plus")
                                 .font(.system(size: 10, weight: .bold))
-                            Text("New Note")
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                            Text(isLcars ? "NEW NOTE" : "New Note")
+                                .font(isLcars ? .lcars(size: 11.5, weight: .bold) : .system(size: 11, weight: .bold, design: .rounded))
                         }
-                        .foregroundColor(.black)
+                        .foregroundColor(isLcars ? p.textOnPill : .black)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .background(ThemeColors.accentCyan)
-                        .clipShape(Capsule())
+                        .background(isLcars ? p.secondary : ThemeColors.accentCyan)
+                        .clipShape(isLcars ? AnyShape(UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 12, bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous)) : AnyShape(Capsule()))
                     }
                     .buttonStyle(.plain)
                 }
 
-                Divider().background(Color.white.opacity(0.1))
+                Divider().background(isLcars ? p.secondary.opacity(0.35) : Color.white.opacity(0.1))
 
                 if sortedNotes.isEmpty {
                     Text("No quick notes yet. Tap + New Note to jot down thoughts or markdown checklists.")
                         .font(.system(size: 12))
-                        .foregroundColor(Color.white.opacity(0.5))
+                        .foregroundColor(isLcars ? p.textMuted : Color.white.opacity(0.5))
                         .padding(.vertical, 8)
                 } else {
                     VStack(spacing: 8) {
                         ForEach(sortedNotes) { note in
                             Button {
+                                if isLcars { LCARSSoundEngine.shared.play(.tap) }
                                 triggerHaptic()
                                 isCreatingOverviewNote = false
                                 activeOverviewNote = note
@@ -893,29 +1058,38 @@ public struct TagdosNotesHubView: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack {
                                         LoreenVeilText(note.displayTitle, isVeiled: isNotesVeiled, size: 13.5, weight: .bold, design: .rounded)
-                                            .foregroundColor(.white)
+                                            .foregroundColor(isLcars ? p.textPrimary : .white)
                                             .lineLimit(1)
                                         Spacer()
                                         if note.isPinned {
                                             Image(systemName: "pin.fill")
                                                 .font(.system(size: 10))
-                                                .foregroundColor(ThemeColors.accentOrange)
+                                                .foregroundColor(isLcars ? p.primary : ThemeColors.accentOrange)
                                         }
                                     }
                                     if !note.previewSnippet.isEmpty {
                                         LoreenVeilText(note.previewSnippet, isVeiled: isNotesVeiled, size: 11.5)
-                                            .foregroundColor(Color.white.opacity(0.65))
+                                            .foregroundColor(isLcars ? p.textMuted : Color.white.opacity(0.65))
                                             .lineLimit(2)
                                             .multilineTextAlignment(.leading)
                                     }
                                 }
                                 .padding(11)
+                                .padding(.leading, isLcars ? 4 : 0)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 12)
-                                        .fill(Color.white.opacity(0.04))
-                                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-                                )
+                                .background {
+                                    if isLcars {
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .fill(p.surfaceElevated)
+                                            .overlay(alignment: .leading) {
+                                                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.secondary).frame(width: 4)
+                                            }
+                                    } else {
+                                        RoundedRectangle(cornerRadius: 12)
+                                            .fill(Color.white.opacity(0.04))
+                                            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+                                    }
+                                }
                             }
                             .buttonStyle(.plain)
                             .contextMenu {
@@ -935,11 +1109,21 @@ public struct TagdosNotesHubView: View {
                 }
             }
             .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: 20)
-                    .fill(ThemeColors.panelSurface.opacity(0.75))
-                    .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
-            )
+            .padding(.leading, isLcars ? 4 : 0)
+            .background {
+                if isLcars {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(p.surface)
+                        .overlay(alignment: .leading) {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(p.secondary).frame(width: 5)
+                        }
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(p.secondary.opacity(0.28), lineWidth: 1))
+                } else {
+                    RoundedRectangle(cornerRadius: 20)
+                        .fill(ThemeColors.panelSurface.opacity(0.75))
+                        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                }
+            }
         }
     }
 
@@ -947,23 +1131,40 @@ public struct TagdosNotesHubView: View {
     @ViewBuilder
     private var interactiveCanvasCard: some View {
         if let stream = currentStream {
+            let skin = settingsService.settings.uiSkin
+            let isLcars = skin.isLcars
+            let p = LCARSPalette.forSkin(skin)
             VStack(alignment: .leading, spacing: 14) {
                 streamHeaderView(stream: stream)
-                Divider().background(Color.white.opacity(0.12))
+                Divider().background(isLcars ? p.primary.opacity(0.35) : Color.white.opacity(0.12))
                 clustersFlowView(stream: stream)
             }
             .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: 20)
-                    .fill(ThemeColors.panelSurface.opacity(0.75))
-                    .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
-            )
+            .padding(.leading, isLcars ? 4 : 0)
+            .background {
+                if isLcars {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(p.surface)
+                        .overlay(alignment: .leading) {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(p.primary).frame(width: 5)
+                        }
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(p.primary.opacity(0.28), lineWidth: 1))
+                } else {
+                    RoundedRectangle(cornerRadius: 20)
+                        .fill(ThemeColors.panelSurface.opacity(0.75))
+                        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                }
+            }
         }
     }
 
     private func streamHeaderView(stream: TagDoStream) -> some View {
-        HStack {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return HStack {
             Button {
+                if isLcars { LCARSSoundEngine.shared.play(.tap) }
                 triggerHaptic()
                 editingStreamTitle = stream.customTitle ?? stream.title
                 confirmDeleteStream = false
@@ -971,17 +1172,17 @@ public struct TagdosNotesHubView: View {
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        LoreenVeilText(stream.displayTitle, isVeiled: isTagdosVeiled, size: 16, weight: .bold, design: .rounded)
-                            .foregroundColor(.white)
+                        LoreenVeilText(isLcars ? stream.displayTitle.uppercased() : stream.displayTitle, isVeiled: isTagdosVeiled, size: isLcars ? 17 : 16, weight: .bold, design: .rounded)
+                            .foregroundColor(isLcars ? p.primary : .white)
                             .lineLimit(1)
                         Image(systemName: "pencil")
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(Color.white.opacity(0.35))
+                            .foregroundColor(isLcars ? p.secondary.opacity(0.7) : Color.white.opacity(0.35))
                     }
 
                     Text("\(stream.activePills.count) active tags • \(stream.clusters.count) groups")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(Color.white.opacity(0.55))
+                        .font(isLcars ? .lcarsNumeric(size: 10.5, weight: .medium) : .system(size: 11, weight: .medium))
+                        .foregroundColor(isLcars ? p.textMuted : Color.white.opacity(0.55))
                 }
             }
             .buttonStyle(.plain)
@@ -989,6 +1190,7 @@ public struct TagdosNotesHubView: View {
             Spacer()
 
             Button {
+                if isLcars { LCARSSoundEngine.shared.play(.tap) }
                 triggerHaptic()
                 editingReminderClusterIndex = nil
                 reminderPickerDate = stream.streamReminder ?? Date()
@@ -999,19 +1201,20 @@ public struct TagdosNotesHubView: View {
                         .font(.system(size: 11))
                     if let rem = stream.streamReminder {
                         Text(timeFormatted(rem))
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .font(isLcars ? .lcarsNumeric(size: 11, weight: .bold) : .system(size: 11, weight: .bold, design: .rounded))
                     } else {
-                        Text("+ Reminder")
-                            .font(.system(size: 11, weight: .medium))
+                        Text(isLcars ? "+ REMINDER" : "+ Reminder")
+                            .font(isLcars ? .lcars(size: 11, weight: .bold) : .system(size: 11, weight: .medium))
                     }
                 }
-                .foregroundColor(ThemeColors.accentCyan)
+                .foregroundColor(isLcars ? p.textOnPill : ThemeColors.accentCyan)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(ThemeColors.accentCyan.opacity(0.15))
-                .clipShape(Capsule())
-                .overlay(Capsule().strokeBorder(ThemeColors.accentCyan.opacity(0.3), lineWidth: 1))
+                .background(isLcars ? p.accentInfo : ThemeColors.accentCyan.opacity(0.15))
+                .clipShape(isLcars ? AnyShape(UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 12, bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous)) : AnyShape(Capsule()))
+                .overlay(isLcars ? AnyView(EmptyView()) : AnyView(Capsule().strokeBorder(ThemeColors.accentCyan.opacity(0.3), lineWidth: 1)))
             }
+            .buttonStyle(.plain)
         }
     }
 
@@ -1082,7 +1285,21 @@ public struct TagdosNotesHubView: View {
     // MARK: - Interactive Pill Component
     @ViewBuilder
     private func interactivePill(pill: TagDoPill, streamId: UUID, isLeading: Bool) -> some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        let color = pillColor(for: pill.type)
+        let isDrivingActive = isLcars && isLeading && !pill.isCompleted
+        let lcarsPillShape = UnevenRoundedRectangle(
+            topLeadingRadius: 10,
+            bottomLeadingRadius: 10,
+            bottomTrailingRadius: 3,
+            topTrailingRadius: 3,
+            style: .continuous
+        )
+
         Button {
+            if isLcars { LCARSSoundEngine.shared.play(.tap) }
             triggerHaptic()
             editingPillText = pill.rawText
             activePillAction = TagDoPillAction(streamId: streamId, pill: pill)
@@ -1091,7 +1308,7 @@ public struct TagdosNotesHubView: View {
                 if pill.isCompleted {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 11))
-                        .foregroundColor(ThemeColors.accentGreen)
+                        .foregroundColor(isLcars ? p.success.opacity(0.7) : ThemeColors.accentGreen)
                 }
 
                 LoreenVeilText(
@@ -1103,79 +1320,112 @@ public struct TagdosNotesHubView: View {
                     strikethrough: pill.isCompleted,
                     strikethroughColor: Color.white.opacity(0.4)
                 )
-                    .foregroundColor(pill.isCompleted ? Color.white.opacity(0.4) : pillColor(for: pill.type))
+                    .foregroundColor(
+                        isLcars
+                            ? (pill.isCompleted ? p.textMuted.opacity(0.5) : (isDrivingActive ? p.textOnPill : color))
+                            : (pill.isCompleted ? Color.white.opacity(0.4) : color)
+                    )
 
                 if isLeading && !pill.isCompleted {
                     Image(systemName: "star.fill")
                         .font(.system(size: 7))
-                        .foregroundColor(ThemeColors.accentOrange)
+                        .foregroundColor(isLcars ? p.textOnPill : ThemeColors.accentOrange)
                 }
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 5)
-            .background(
-                Capsule()
-                    .fill(pill.isCompleted ? Color.white.opacity(0.05) : pillColor(for: pill.type).opacity(0.16))
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(pill.isCompleted ? Color.white.opacity(0.1) : pillColor(for: pill.type).opacity(0.35), lineWidth: 1)
-                    )
-            )
+            .background {
+                if isLcars {
+                    if pill.isCompleted {
+                        lcarsPillShape
+                            .fill(p.surface)
+                            .overlay(lcarsPillShape.strokeBorder(p.textMuted.opacity(0.22), lineWidth: 1))
+                    } else if isDrivingActive {
+                        lcarsPillShape.fill(color)
+                    } else {
+                        lcarsPillShape
+                            .fill(p.surface)
+                            .overlay(lcarsPillShape.strokeBorder(color.opacity(0.72), lineWidth: 1.2))
+                    }
+                } else {
+                    Capsule()
+                        .fill(pill.isCompleted ? Color.white.opacity(0.05) : color.opacity(0.16))
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(pill.isCompleted ? Color.white.opacity(0.1) : color.opacity(0.35), lineWidth: 1)
+                        )
+                }
+            }
         }
         .buttonStyle(.plain)
     }
 
     // MARK: - Raw Text Editor Card
     private var rawEditorCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 HStack(spacing: 5) {
                     Image(systemName: "terminal.fill")
                         .font(.system(size: 11))
-                        .foregroundColor(ThemeColors.accentGreen)
-                    Text("RAW LINE EDITOR (HIGH DENSITY)")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundColor(ThemeColors.accentGreen)
+                        .foregroundColor(isLcars ? p.success : ThemeColors.accentGreen)
+                    Text(isLcars ? "RAW SYNTAX BUFFER" : "RAW LINE EDITOR (HIGH DENSITY)")
+                        .font(isLcars ? .lcars(size: 12.5, weight: .bold) : .system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundColor(isLcars ? p.success : ThemeColors.accentGreen)
                 }
 
                 Spacer()
 
                 Button {
+                    if isLcars { LCARSSoundEngine.shared.play(.confirm) }
                     triggerHaptic()
                     if let stream = currentStream {
                         store.updateStreamRawText(streamId: stream.id, newRawText: rawTextBuffer)
                         withAnimation { isRawEditMode = false }
                     }
                 } label: {
-                    Text("Save & Parse")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
+                    Text(isLcars ? "SAVE & PARSE" : "Save & Parse")
+                        .font(isLcars ? .lcars(size: 11.5, weight: .bold) : .system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundColor(isLcars ? p.textOnPill : .white)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .background(ThemeColors.accentGreen.opacity(0.4))
-                        .clipShape(Capsule())
+                        .background(isLcars ? p.success : ThemeColors.accentGreen.opacity(0.4))
+                        .clipShape(isLcars ? AnyShape(UnevenRoundedRectangle(topLeadingRadius: 10, bottomLeadingRadius: 10, bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous)) : AnyShape(Capsule()))
                 }
+                .buttonStyle(.plain)
             }
 
             Text("Format: Group1/Pill1/Pill2 & Group2/PillA/PillB\nUse $ or € for financial, ! for urgent, numbers for dates/specs.")
                 .font(.system(size: 10, weight: .medium))
-                .foregroundColor(Color.white.opacity(0.55))
+                .foregroundColor(isLcars ? p.textMuted : Color.white.opacity(0.55))
 
             TextEditor(text: $rawTextBuffer)
                 .font(.system(size: 13, weight: .medium, design: .monospaced))
-                .foregroundColor(.white)
+                .foregroundColor(isLcars ? p.textPrimary : .white)
                 .frame(minHeight: 160)
                 .padding(10)
-                .background(Color.black.opacity(0.3))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                .background(isLcars ? Color.black : Color.black.opacity(0.3))
+                .clipShape(RoundedRectangle(cornerRadius: isLcars ? 8 : 12))
+                .overlay(RoundedRectangle(cornerRadius: isLcars ? 8 : 12).strokeBorder(isLcars ? p.primary.opacity(0.4) : Color.white.opacity(0.12), lineWidth: 1))
         }
         .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 20)
-                .fill(ThemeColors.panelSurface.opacity(0.75))
-                .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
-        )
+        .padding(.leading, isLcars ? 4 : 0)
+        .background {
+            if isLcars {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(p.surface)
+                    .overlay(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous).fill(p.success).frame(width: 5)
+                    }
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(p.success.opacity(0.35), lineWidth: 1))
+            } else {
+                RoundedRectangle(cornerRadius: 20)
+                    .fill(ThemeColors.panelSurface.opacity(0.75))
+                    .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+            }
+        }
     }
 
     // MARK: - Pill Action Sheet
@@ -1673,6 +1923,17 @@ public struct TagdosNotesHubView: View {
     }
 
     private func pillColor(for type: TagDoPillType) -> Color {
+        let skin = settingsService.settings.uiSkin
+        if skin.isLcars {
+            let p = LCARSPalette.forSkin(skin)
+            switch type {
+            case .standard: return p.accentInfo
+            case .financial: return p.success
+            case .urgent: return p.alert
+            case .temporalOrMetric: return p.primary
+            case .completed: return p.textMuted.opacity(0.45)
+            }
+        }
         switch type {
         case .standard: return ThemeColors.accentCyan
         case .financial: return ThemeColors.accentGreen
@@ -1701,11 +1962,15 @@ private struct SwipeableClusterCard<Content: View>: View {
 
     @State private var offsetX: CGFloat = 0
     @State private var restingOffsetX: CGFloat = 0
+    @ObservedObject private var settingsService = SettingsService.shared
 
     private let revealWidth: CGFloat = 78
     private let fullTriggerThreshold: CGFloat = 118
 
     var body: some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
         ZStack {
             // Revealed Left & Right Action Slots (hidden at offsetX == 0)
             HStack(spacing: 0) {
@@ -1720,15 +1985,15 @@ private struct SwipeableClusterCard<Content: View>: View {
                         HStack(spacing: 4) {
                             Image(systemName: "plus")
                                 .font(.system(size: 11, weight: .heavy))
-                            Text("Tag")
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                            Text(isLcars ? "TAG" : "Tag")
+                                .font(isLcars ? .lcars(size: 11.5, weight: .bold) : .system(size: 11, weight: .bold, design: .rounded))
                         }
-                        .foregroundColor(.black)
+                        .foregroundColor(isLcars ? p.textOnPill : .black)
                         .frame(width: min(max(offsetX - 6, 48), revealWidth - 4))
                         .frame(maxHeight: .infinity)
                         .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(ThemeColors.accentCyan)
+                            RoundedRectangle(cornerRadius: isLcars ? 8 : 12, style: .continuous)
+                                .fill(isLcars ? p.primary : ThemeColors.accentCyan)
                         )
                     }
                     .buttonStyle(.plain)
@@ -1752,21 +2017,21 @@ private struct SwipeableClusterCard<Content: View>: View {
                                 .font(.system(size: 11, weight: .bold))
                             if let rem = reminderFormattedText {
                                 Text(rem)
-                                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                                    .font(isLcars ? .lcarsNumeric(size: 10.5, weight: .bold) : .system(size: 10.5, weight: .bold, design: .rounded))
                             } else {
-                                Text("Alert")
-                                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                                Text(isLcars ? "ALERT" : "Alert")
+                                    .font(isLcars ? .lcars(size: 11, weight: .bold) : .system(size: 10.5, weight: .bold, design: .rounded))
                             }
                         }
-                        .foregroundColor(.white)
+                        .foregroundColor(isLcars ? p.textOnPill : .white)
                         .frame(width: min(max(-offsetX - 6, 48), revealWidth - 4))
                         .frame(maxHeight: .infinity)
                         .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(ThemeColors.accentPurple.opacity(0.88))
+                            RoundedRectangle(cornerRadius: isLcars ? 8 : 12, style: .continuous)
+                                .fill(isLcars ? p.tertiary : ThemeColors.accentPurple.opacity(0.88))
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .strokeBorder(ThemeColors.accentCyan.opacity(0.45), lineWidth: 1)
+                                    RoundedRectangle(cornerRadius: isLcars ? 8 : 12, style: .continuous)
+                                        .strokeBorder(isLcars ? Color.clear : ThemeColors.accentCyan.opacity(0.45), lineWidth: 1)
                                 )
                         )
                     }
@@ -1789,13 +2054,13 @@ private struct SwipeableClusterCard<Content: View>: View {
                                 Image(systemName: "bell.fill")
                                     .font(.system(size: 8))
                                 Text(rem)
-                                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                                    .font(isLcars ? .lcarsNumeric(size: 9, weight: .bold) : .system(size: 9, weight: .bold, design: .rounded))
                             }
-                            .foregroundColor(ThemeColors.accentCyan)
+                            .foregroundColor(isLcars ? p.textOnPill : ThemeColors.accentCyan)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(ThemeColors.accentCyan.opacity(0.14))
-                            .clipShape(Capsule())
+                            .background(isLcars ? p.accentInfo : ThemeColors.accentCyan.opacity(0.14))
+                            .clipShape(isLcars ? AnyShape(RoundedRectangle(cornerRadius: 4, style: .continuous)) : AnyShape(Capsule()))
                         }
                         .buttonStyle(.plain)
                     }
@@ -1807,12 +2072,12 @@ private struct SwipeableClusterCard<Content: View>: View {
             .padding(.vertical, 11)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color(hex: "0D1B30"))
+                RoundedRectangle(cornerRadius: isLcars ? 10 : 14, style: .continuous)
+                    .fill(isLcars ? p.surfaceElevated : Color(hex: "0D1B30"))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        RoundedRectangle(cornerRadius: isLcars ? 10 : 14, style: .continuous)
                             .strokeBorder(
-                                isHighlighted ? ThemeColors.accentCyan : Color.white.opacity(0.09),
+                                isLcars ? (isHighlighted ? p.primary : p.primary.opacity(0.32)) : (isHighlighted ? ThemeColors.accentCyan : Color.white.opacity(0.09)),
                                 lineWidth: isHighlighted ? 1.8 : 1
                             )
                     )
@@ -1827,8 +2092,8 @@ private struct SwipeableClusterCard<Content: View>: View {
                     }
                 } label: {
                     Capsule()
-                        .fill(ThemeColors.accentCyan.opacity(0.45))
-                        .frame(width: 2.5, height: 18)
+                        .fill(isLcars ? p.primary : ThemeColors.accentCyan.opacity(0.45))
+                        .frame(width: isLcars ? 3 : 2.5, height: isLcars ? 22 : 18)
                         .padding(.vertical, 6)
                         .padding(.horizontal, 4)
                         .contentShape(Rectangle())
@@ -1845,8 +2110,8 @@ private struct SwipeableClusterCard<Content: View>: View {
                     }
                 } label: {
                     Capsule()
-                        .fill((reminderFormattedText != nil ? ThemeColors.accentCyan : ThemeColors.accentPurple).opacity(0.5))
-                        .frame(width: 2.5, height: 18)
+                        .fill(isLcars ? p.tertiary : (reminderFormattedText != nil ? ThemeColors.accentCyan : ThemeColors.accentPurple).opacity(0.5))
+                        .frame(width: isLcars ? 3 : 2.5, height: isLcars ? 22 : 18)
                         .padding(.vertical, 6)
                         .padding(.horizontal, 4)
                         .contentShape(Rectangle())

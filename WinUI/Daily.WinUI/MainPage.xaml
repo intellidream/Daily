@@ -211,19 +211,23 @@
                             </Border>
                             <Button x:Name="LcarsCmdWaterBtn" Click="LcarsCmdWater_Click"
                                     BorderThickness="0" CornerRadius="4" Padding="12,7">
-                                <TextBlock x:Name="LcarsCmdWaterText" Text="+250 ML" FontSize="12" FontWeight="Bold" CharacterSpacing="50" />
+                                <TextBlock x:Name="LcarsCmdWaterText" Text="+150 ML" FontSize="12" FontWeight="Bold" CharacterSpacing="50" />
                             </Button>
-                            <Button x:Name="LcarsCmdBriefingBtn" Click="LcarsCmdBriefing_Click"
+                            <Button x:Name="LcarsCmdSmokeBtn" Click="LcarsCmdSmoke_Click"
                                     BorderThickness="0" CornerRadius="4" Padding="12,7">
-                                <TextBlock x:Name="LcarsCmdBriefingText" Text="BRIEFING" FontSize="12" FontWeight="Bold" CharacterSpacing="50" />
+                                <TextBlock x:Name="LcarsCmdSmokeText" Text="+1 SMOKE" FontSize="12" FontWeight="Bold" CharacterSpacing="50" />
+                            </Button>
+                            <Button x:Name="LcarsCmdHealthBtn" Click="LcarsCmdHealth_Click"
+                                    BorderThickness="0" CornerRadius="4" Padding="12,7">
+                                <TextBlock x:Name="LcarsCmdHealthText" Text="HEALTH" FontSize="12" FontWeight="Bold" CharacterSpacing="50" />
+                            </Button>
+                            <Button x:Name="LcarsCmdMoneyBtn" Click="LcarsCmdMoney_Click"
+                                    BorderThickness="0" CornerRadius="4" Padding="12,7">
+                                <TextBlock x:Name="LcarsCmdMoneyText" Text="MONEY" FontSize="12" FontWeight="Bold" CharacterSpacing="50" />
                             </Button>
                             <Button x:Name="LcarsCmdTagdosBtn" Click="LcarsCmdTagdos_Click"
-                                    BorderThickness="0" CornerRadius="4" Padding="12,7">
-                                <TextBlock x:Name="LcarsCmdTagdosText" Text="TAGDOS" FontSize="12" FontWeight="Bold" CharacterSpacing="50" />
-                            </Button>
-                            <Button x:Name="LcarsCmdHabitsBtn" Click="LcarsCmdHabits_Click"
                                     BorderThickness="0" CornerRadius="4,14,14,4" Padding="12,7">
-                                <TextBlock x:Name="LcarsCmdHabitsText" Text="HABITS" FontSize="12" FontWeight="Bold" CharacterSpacing="50" />
+                                <TextBlock x:Name="LcarsCmdTagdosText" Text="TAGDOS" FontSize="12" FontWeight="Bold" CharacterSpacing="50" />
                             </Button>
                         </StackPanel>
                     </Border>

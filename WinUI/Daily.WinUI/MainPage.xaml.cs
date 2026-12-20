@@ -139,10 +139,11 @@ public sealed partial class MainPage : Page
         LcarsDeckHeaderText.Foreground = onBar;
         if (lcarsFont != null) LcarsDeckHeaderText.FontFamily = lcarsFont;
 
-        ApplyDeckButtonStyle(LcarsCmdWaterBtn, LcarsCmdWaterText, palette.Info, onBar, lcarsFont);
-        ApplyDeckButtonStyle(LcarsCmdBriefingBtn, LcarsCmdBriefingText, palette.Primary, onBar, lcarsFont);
-        ApplyDeckButtonStyle(LcarsCmdTagdosBtn, LcarsCmdTagdosText, palette.Accent, onBar, lcarsFont);
-        ApplyDeckButtonStyle(LcarsCmdHabitsBtn, LcarsCmdHabitsText, palette.Highlight, onBar, lcarsFont);
+        ApplyDeckButtonStyle(LcarsCmdWaterBtn, LcarsCmdWaterText, palette.Primary, onBar, lcarsFont);
+        ApplyDeckButtonStyle(LcarsCmdSmokeBtn, LcarsCmdSmokeText, palette.Alert, onBar, lcarsFont);
+        ApplyDeckButtonStyle(LcarsCmdHealthBtn, LcarsCmdHealthText, palette.Secondary, onBar, lcarsFont);
+        ApplyDeckButtonStyle(LcarsCmdMoneyBtn, LcarsCmdMoneyText, palette.Accent, onBar, lcarsFont);
+        ApplyDeckButtonStyle(LcarsCmdTagdosBtn, LcarsCmdTagdosText, palette.Info, onBar, lcarsFont);
     }
 
     private static void ApplyDeckButtonStyle(Button btn, TextBlock label, Windows.UI.Color bgColor, Microsoft.UI.Xaml.Media.SolidColorBrush fgBrush, Microsoft.UI.Xaml.Media.FontFamily? lcarsFont)
@@ -161,22 +162,54 @@ public sealed partial class MainPage : Page
             var habitsService = App.Current.Services.GetService<Daily.Services.IHabitsService>();
             if (habitsService != null)
             {
-                await habitsService.AddLogAsync("water", 250, "ml", System.DateTime.Now, "{\"drink\":\"Water\"}");
+                await habitsService.AddLogAsync("water", 150, "ml", System.DateTime.Now, "{\"drink\":\"Small Water\"}");
             }
             if (LcarsCmdWaterText != null)
             {
-                LcarsCmdWaterText.Text = "+250 OK";
+                LcarsCmdWaterText.Text = "+150 OK";
                 await System.Threading.Tasks.Task.Delay(1200);
-                LcarsCmdWaterText.Text = "+250 ML";
+                LcarsCmdWaterText.Text = "+150 ML";
             }
         }
         catch { }
     }
 
-    private void LcarsCmdBriefing_Click(object sender, RoutedEventArgs e)
+    private async void LcarsCmdSmoke_Click(object sender, RoutedEventArgs e)
     {
-        LcarsSoundEngine.Play(LcarsSoundEffect.Confirm);
-        ShowSmartBriefing(isAutomatic: false);
+        LcarsSoundEngine.Play(LcarsSoundEffect.Alert);
+        try
+        {
+            var habitsService = App.Current.Services.GetService<Daily.Services.IHabitsService>();
+            if (habitsService != null)
+            {
+                await habitsService.AddLogAsync("smokes", 1, "unit", System.DateTime.Now, "{\"type\":\"Cigarette\"}");
+            }
+            if (LcarsCmdSmokeText != null)
+            {
+                LcarsCmdSmokeText.Text = "+1 OK";
+                await System.Threading.Tasks.Task.Delay(1200);
+                LcarsCmdSmokeText.Text = "+1 SMOKE";
+            }
+        }
+        catch { }
+    }
+
+    private void LcarsCmdHealth_Click(object sender, RoutedEventArgs e)
+    {
+        LcarsSoundEngine.Play(LcarsSoundEffect.Tab);
+        if (App.Current.MainWindow is MainWindow mw)
+        {
+            mw.NavigateToTab(4);
+        }
+    }
+
+    private void LcarsCmdMoney_Click(object sender, RoutedEventArgs e)
+    {
+        LcarsSoundEngine.Play(LcarsSoundEffect.Tab);
+        if (App.Current.MainWindow is MainWindow mw)
+        {
+            mw.NavigateToTab(2);
+        }
     }
 
     private void LcarsCmdTagdos_Click(object sender, RoutedEventArgs e)
@@ -185,15 +218,6 @@ public sealed partial class MainPage : Page
         if (App.Current.MainWindow is MainWindow mw)
         {
             mw.NavigateToTab(3);
-        }
-    }
-
-    private void LcarsCmdHabits_Click(object sender, RoutedEventArgs e)
-    {
-        LcarsSoundEngine.Play(LcarsSoundEffect.Tab);
-        if (App.Current.MainWindow is MainWindow mw)
-        {
-            mw.NavigateToTab(5);
         }
     }
 

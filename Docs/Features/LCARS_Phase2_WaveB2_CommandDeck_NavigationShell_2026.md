@@ -34,4 +34,15 @@
 - **iOS (`Schmitz` — `00008140-000E2C863EFB001C`)**: `xcodebuild` Debug **BUILD SUCCEEDED**; installed & launched `com.intellidream.daily`.
 - **Android (`Trapper` & `RADAR`)**: `./Android/gradlew -p Android testDebugUnitTest assembleDebugOptimized` — **BUILD SUCCESSFUL**; installed & cold-launched `com.intellidream.daily.debug/com.intellidream.daily.MainActivity`.
 - **Wear OS (`PW5` — mandatory Release R8)**: Installed `/Users/mihai/Source/Daily/WearOS/app/build/outputs/apk/release/app-release.apk` (Wave B1) & cold-launched `com.intellidream.daily.wearos/.presentation.MainActivity` (`Status: ok`, `WaitTime: 3070 ms`).
-- **WinUI 3 (`Windows 11` ARM64 VM)**: Built via `dotnet build -c Debug -p:Platform=ARM64 --no-restore` after push (pending verification log below).
+- **WinUI 3 (`Windows 11` ARM64 VM)**: Built via `dotnet build -c Debug -p:Platform=ARM64 --no-restore` — **`0 Error(s)`** (`1m 40s`).
+
+## 5. Wave B2.1 Refinement — Command Deck & Full LCARS TagDoS Hub
+- **Command Deck Preset Alignment (iOS, macOS, Android, WinUI 3)**:
+  - Switched hydration quick-log from `250 ml` (`GLASS`) to **`+150 ML`** (`Small Water` / `WaterPreset.SMALL_WATER`, matching the first preset in Bubbles).
+  - Removed `BRIEFING` and `MESH` from the Command Deck (already accessible in the header) and replaced them with **`HEALTH`** and **`MONEY`**.
+  - Final deck across all 4 primary apps: **`+150 ML`**, **`+1 SMOKE`**, **`HEALTH`**, **`MONEY`**, **`TAGDOS`**.
+- **Full LCARS TagDoS Hub (iOS, macOS, Android, WinUI 3)**:
+  - **iOS & macOS (`TagdosNotesHubView.swift`, `TagdosActiveMemoView.swift`, `TagdosQuickNotesView.swift`)**: Asymmetric `BACK` pill, `TAGDOS // OPS` title + 3pt `LCARSSegmentedRule`, solid action blocks (`Import`, `Raw/Canvas`), asymmetric stream tabs (`ALL`, `S1..SN`, `+`, `Reorder`, `NOTES`) with `.tab` audio cues, `p.surface` + 5pt left rail overview/canvas/raw cards, `p.surfaceElevated` `SwipeableClusterCard` with LCARS edge hints and `+ TAG` / `ALERT` slots, tactical asymmetric tag pills with solid high-contrast driving tag, LCARS `ACTIVE MEMOS` & `QUICK NOTES` panels (preserving `LoreenVeilText`, drag/drop, gestures, and Positron dispatch unchanged).
+  - **Android (`TagdosNotesHubView.kt`, `TagdosActiveMemoView.kt`, `TagdosQuickNotesView.kt`)**: Pure `Color.Black` canvas, matching `TAGDOS // OPS` + 3dp `LcarsSegmentedRule`, asymmetric LCARS tabs & tag pills, `p.surface` / `p.surfaceElevated` cards with left accent rails, and `LcarsSoundEngine` audio cues.
+  - **WinUI 3 (`TagdosNotesDetailPage.xaml` & `.xaml.cs`)**: Live `SkinManager.SkinChanged` hook + `ApplyLcarsChrome()` (`LcarsHeaderRule`, `TAGDOS // OPS`, solid action pills, pure `#000000` canvas, `p.Surface`/`p.SurfaceElevated` cards with left rails, asymmetric `(14,3,3,14)` tabs, LCARS tag pills and note cards, clean Liquid Glass restoration).
+- **Wave B2.1 Deployment**: Rebuilt and deployed on **macOS** (canonical), **Schmitz**, **Trapper**, **RADAR**, and **WinUI 3 ARM64 VM** (`0 Error(s)`).

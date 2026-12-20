@@ -37,10 +37,15 @@ public struct TagdosActiveMemoView: View {
     }
 
     public var body: some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+
         VStack(alignment: .leading, spacing: isCollapsed ? 0 : 14) {
             // MARK: - Collapsible Header
             HStack(spacing: 8) {
                 Button {
+                    if isLcars { LCARSSoundEngine.shared.play(.tab) }
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                         isCollapsed.toggle()
                     }
@@ -48,10 +53,10 @@ public struct TagdosActiveMemoView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "note.text")
                             .font(.system(size: 13, weight: .bold))
-                            .foregroundColor(ThemeColors.accentCyan)
-                        Text("Active Memos")
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
-                            .foregroundColor(.white)
+                            .foregroundColor(isLcars ? p.tertiary : ThemeColors.accentCyan)
+                        Text(isLcars ? "ACTIVE MEMOS" : "Active Memos")
+                            .font(isLcars ? .lcars(size: 13.5, weight: .bold) : .system(size: 13, weight: .bold, design: .rounded))
+                            .foregroundColor(isLcars ? p.tertiary : .white)
 
                         let hasMemos = currentStream?.activeMemos.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
                         let attCount = currentStream?.attachments.count ?? 0
@@ -59,24 +64,24 @@ public struct TagdosActiveMemoView: View {
                         if hasMemos || attCount > 0 {
                             HStack(spacing: 4) {
                                 if hasMemos {
-                                    Text("Memo")
-                                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                                        .foregroundColor(ThemeColors.accentCyan)
+                                    Text(isLcars ? "MEMO" : "Memo")
+                                        .font(isLcars ? .lcarsNumeric(size: 9.5, weight: .bold) : .system(size: 9.5, weight: .bold, design: .rounded))
+                                        .foregroundColor(isLcars ? p.accentInfo : ThemeColors.accentCyan)
                                 }
                                 if attCount > 0 {
                                     HStack(spacing: 2.5) {
                                         Image(systemName: "paperclip")
                                             .font(.system(size: 8, weight: .bold))
                                         Text("\(attCount)")
-                                            .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                                            .font(isLcars ? .lcarsNumeric(size: 9.5, weight: .bold) : .system(size: 9.5, weight: .bold, design: .rounded))
                                     }
-                                    .foregroundColor(ThemeColors.accentOrange)
+                                    .foregroundColor(isLcars ? p.primary : ThemeColors.accentOrange)
                                 }
                             }
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2.5)
-                            .background(Color.white.opacity(0.08))
-                            .clipShape(Capsule())
+                            .background(isLcars ? p.surfaceElevated : Color.white.opacity(0.08))
+                            .clipShape(isLcars ? AnyShape(RoundedRectangle(cornerRadius: 4, style: .continuous)) : AnyShape(Capsule()))
                         }
                     }
                 }
@@ -86,6 +91,7 @@ public struct TagdosActiveMemoView: View {
 
                 if !isCollapsed {
                     Button {
+                        if isLcars { LCARSSoundEngine.shared.play(isEditingText ? .confirm : .tap) }
                         if isEditingText {
                             // Save edits
                             store.updateStreamMemos(streamId: streamId, memos: memoDraft)
@@ -98,28 +104,30 @@ public struct TagdosActiveMemoView: View {
                         HStack(spacing: 4) {
                             Image(systemName: isEditingText ? "checkmark" : "pencil")
                                 .font(.system(size: 10, weight: .bold))
-                            Text(isEditingText ? "Done" : "Edit")
-                                .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                            Text(isLcars ? (isEditingText ? "DONE" : "EDIT") : (isEditingText ? "Done" : "Edit"))
+                                .font(isLcars ? .lcars(size: 11, weight: .bold) : .system(size: 10.5, weight: .bold, design: .rounded))
                         }
-                        .foregroundColor(isEditingText ? ThemeColors.accentGreen : ThemeColors.accentCyan)
+                        .foregroundColor(isLcars ? p.textOnPill : (isEditingText ? ThemeColors.accentGreen : ThemeColors.accentCyan))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background((isEditingText ? ThemeColors.accentGreen : ThemeColors.accentCyan).opacity(0.15))
-                        .clipShape(Capsule())
+                        .background(isLcars ? (isEditingText ? p.success : p.accentInfo) : (isEditingText ? ThemeColors.accentGreen : ThemeColors.accentCyan).opacity(0.15))
+                        .clipShape(isLcars ? AnyShape(RoundedRectangle(cornerRadius: 4, style: .continuous)) : AnyShape(Capsule()))
                     }
+                    .buttonStyle(.plain)
                 }
 
                 Button {
+                    if isLcars { LCARSSoundEngine.shared.play(.tab) }
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                         isCollapsed.toggle()
                     }
                 } label: {
                     Image(systemName: isCollapsed ? "chevron.down" : "chevron.up")
                         .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(Color.white.opacity(0.45))
+                        .foregroundColor(isLcars ? p.textOnPill : Color.white.opacity(0.45))
                         .frame(width: 24, height: 24)
-                        .background(Color.white.opacity(0.06))
-                        .clipShape(Circle())
+                        .background(isLcars ? p.tertiary : Color.white.opacity(0.06))
+                        .clipShape(isLcars ? AnyShape(RoundedRectangle(cornerRadius: 4, style: .continuous)) : AnyShape(Circle()))
                 }
                 .buttonStyle(.plain)
             }
@@ -137,11 +145,21 @@ public struct TagdosActiveMemoView: View {
             }
         }
         .padding(isCollapsed ? 12 : 14)
-        .background(
-            RoundedRectangle(cornerRadius: 18)
-                .fill(Color.white.opacity(0.04))
-                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(isTargetedForDrop ? ThemeColors.accentCyan : Color.white.opacity(0.08), lineWidth: isTargetedForDrop ? 2 : 1))
-        )
+        .padding(.leading, isLcars ? 4 : 0)
+        .background {
+            if isLcars {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(p.surface)
+                    .overlay(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.tertiary).frame(width: 4)
+                    }
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(isTargetedForDrop ? p.primary : p.tertiary.opacity(0.32), lineWidth: isTargetedForDrop ? 2 : 1))
+            } else {
+                RoundedRectangle(cornerRadius: 18)
+                    .fill(Color.white.opacity(0.04))
+                    .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(isTargetedForDrop ? ThemeColors.accentCyan : Color.white.opacity(0.08), lineWidth: isTargetedForDrop ? 2 : 1))
+            }
+        }
         .dropDestination(for: URL.self) { urls, _ in
             guard let selectedURL = urls.first else { return false }
             let hasAccess = selectedURL.startAccessingSecurityScopedResource()
