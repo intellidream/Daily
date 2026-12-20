@@ -22,7 +22,7 @@ public struct WeatherDashboardCard: View {
 
     public var body: some View {
         Button(action: onTap) {
-            GlassCard(cornerRadius: 20, padding: size == .small ? 14 : 18) {
+            GlassCard(cornerRadius: 20, padding: size == .small ? 14 : 18, panelCode: "01-MET") {
                 switch size {
                 case .small:
                     smallContent

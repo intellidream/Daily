@@ -40,16 +40,21 @@ final class LCARSEngineTests: XCTestCase {
     
     func testLCARSSoundEngineSynthesizesValidWavData() {
         XCTAssertEqual(LCARSSoundEngine.SoundEffect.allCases.count, 7)
-        for effect in LCARSSoundEngine.SoundEffect.allCases {
-            let wav = LCARSSoundEngine.synthesizeWavData(for: effect)
-            XCTAssertGreaterThan(wav.count, 44 + 100, "Expected non-empty PCM samples for \(effect)")
-            let riff = String(decoding: wav[0..<4], as: UTF8.self)
-            let wave = String(decoding: wav[8..<12], as: UTF8.self)
-            let dataTag = String(decoding: wav[36..<40], as: UTF8.self)
-            XCTAssertEqual(riff, "RIFF")
-            XCTAssertEqual(wave, "WAVE")
-            XCTAssertEqual(dataTag, "data")
+        for timbre in LCARSSoundEngine.TimbreProfile.allCases {
+            for effect in LCARSSoundEngine.SoundEffect.allCases {
+                let wav = LCARSSoundEngine.synthesizeWavData(for: effect, timbre: timbre)
+                XCTAssertGreaterThan(wav.count, 44 + 100, "Expected non-empty PCM samples for \(effect)/\(timbre)")
+                let riff = String(decoding: wav[0..<4], as: UTF8.self)
+                let wave = String(decoding: wav[8..<12], as: UTF8.self)
+                let dataTag = String(decoding: wav[36..<40], as: UTF8.self)
+                XCTAssertEqual(riff, "RIFF")
+                XCTAssertEqual(wave, "WAVE")
+                XCTAssertEqual(dataTag, "data")
+            }
         }
+        let classicTap = LCARSSoundEngine.synthesizeWavData(for: .tap, timbre: .classic)
+        let picardTap = LCARSSoundEngine.synthesizeWavData(for: .tap, timbre: .picard)
+        XCTAssertNotEqual(classicTap, picardTap, "Classic TNG and Modern Picard timbres must differ")
     }
     
     func testLCARSStardateDeterministicFormat() {

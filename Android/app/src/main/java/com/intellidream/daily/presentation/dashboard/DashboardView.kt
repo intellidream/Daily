@@ -237,7 +237,7 @@ fun DashboardView(
                 state = pullRefreshState,
                 isRefreshing = isRefreshing,
                 modifier = Modifier.align(Alignment.TopCenter),
-                containerColor = Color(0xFF0D182E),
+                containerColor = ThemeColors.panelElevated,
                 color = ThemeColors.accentCyan
             )
         },
@@ -387,7 +387,7 @@ private fun WidgetWithContextMenu(
                 expanded = true,
                 onDismissRequest = { isExpanded = false },
                 modifier = Modifier
-                    .background(Color(0xFF0D182E))
+                    .background(ThemeColors.panelElevated)
                     .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(14.dp))
             ) {
             Text(

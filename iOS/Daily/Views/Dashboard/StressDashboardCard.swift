@@ -22,7 +22,7 @@ public struct StressDashboardCard: View, Equatable {
     
     public var body: some View {
         Button(action: onTap) {
-            GlassCard(cornerRadius: 20, padding: size == .small ? 14 : 18) {
+            GlassCard(cornerRadius: 20, padding: size == .small ? 14 : 18, panelCode: "05-NEU") {
                 switch size {
                 case .small:
                     smallContent

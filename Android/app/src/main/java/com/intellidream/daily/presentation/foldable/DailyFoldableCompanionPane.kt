@@ -713,7 +713,7 @@ private fun CompanionCoPilotSection(
     val studioGradient = remember {
         Brush.linearGradient(
             listOf(
-                Color(0xFF0E1D35).copy(alpha = 0.94f),
+                ThemeColors.panelElevated.copy(alpha = 0.94f),
                 Color(0xFF13284C).copy(alpha = 0.88f)
             )
         )

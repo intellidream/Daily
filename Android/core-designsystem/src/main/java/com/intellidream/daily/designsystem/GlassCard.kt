@@ -9,8 +9,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
@@ -182,10 +186,12 @@ fun GlassCard(
     shape: Shape = RoundedCornerShape(cornerRadius),
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
+    panelCode: String? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val skin = LocalDailySkin.current
     val isLcars = skin.isLcars
+    val showPanelCode = isLcars && !panelCode.isNullOrBlank() && com.intellidream.daily.model.ActiveUiSkinCache.panelCodesEnabled
     val effectiveShape = if (isLcars) {
         if (cornerRadius == 16.dp) LcarsCardShape16 else {
             val leftR = cornerRadius.coerceAtMost(18.dp)
@@ -224,7 +230,22 @@ fun GlassCard(
                 isDark = isDark,
                 intensity = intensity,
                 shape = effectiveShape
-            ),
-        content = content
-    )
+            )
+    ) {
+        content()
+        if (showPanelCode && panelCode != null) {
+            val p = LocalLcarsPalette.current
+            Text(
+                text = panelCode,
+                color = p.textMuted.copy(alpha = 0.72f),
+                fontFamily = LcarsFontFamily,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.align(Alignment.TopEnd)
+            )
+        }
+    }
 }

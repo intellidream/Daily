@@ -33,6 +33,11 @@ public sealed class AppSettings
     public string GlassIntensity { get; set; } = "Medium";
     public string UiSkin { get; set; } = "LiquidGlass";
     public bool LcarsSoundEffectsEnabled { get; set; } = false;
+    public double LcarsSoundVolume { get; set; } = 0.85;
+    public bool LcarsSoundNavEnabled { get; set; } = true;
+    public bool LcarsSoundActionsEnabled { get; set; } = true;
+    public bool LcarsSoundAlertsEnabled { get; set; } = true;
+    public bool LcarsPanelCodesEnabled { get; set; } = true;
     public string UnitSystem { get; set; } = "metric";
     public string WindUnit { get; set; } = "m/s";
     public string PressureUnit { get; set; } = "hpa";

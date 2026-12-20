@@ -368,7 +368,7 @@ public struct HeaderGreetingView: View {
                                 .frame(width: 40, height: 40)
                                 .background(
                                     Circle()
-                                        .fill(Color(hex: "080F1E").opacity(0.72))
+                                        .fill(ThemeColors.panelSurface.opacity(0.72))
                                         .overlay(Circle().fill(Color.white.opacity(0.08)))
                                 )
                                 .overlay(
@@ -418,7 +418,7 @@ public struct HeaderGreetingView: View {
                             .frame(width: 40, height: 40)
                             .background(
                                 Circle()
-                                    .fill(Color(hex: "080F1E").opacity(0.72))
+                                    .fill(ThemeColors.panelSurface.opacity(0.72))
                                     .overlay(Circle().fill(Color.white.opacity(0.08)))
                             )
                             .overlay(
@@ -448,7 +448,7 @@ public struct HeaderGreetingView: View {
                         .frame(width: 40, height: 40)
                         .background(
                             Circle()
-                                .fill(Color(hex: "080F1E").opacity(0.72))
+                                .fill(ThemeColors.panelSurface.opacity(0.72))
                                 .overlay(Circle().fill(Color.white.opacity(0.08)))
                         )
                         .overlay(
@@ -486,7 +486,7 @@ public struct HeaderGreetingView: View {
         ZStack {
             // 1. Acrylic dark glass base
             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(Color(hex: "080F1E").opacity(0.75))
+                .fill(ThemeColors.panelSurface.opacity(0.75))
             
             // 2. Translucent aurora mesh wash (cyan to indigo to violet aura)
             RoundedRectangle(cornerRadius: 24, style: .continuous)

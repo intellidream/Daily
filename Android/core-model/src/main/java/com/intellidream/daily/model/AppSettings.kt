@@ -34,6 +34,21 @@ object ActiveUiSkinCache {
 
     @Volatile
     var soundEffectsEnabled: Boolean = false
+
+    @Volatile
+    var soundVolume: Float = 0.85f
+
+    @Volatile
+    var soundNavEnabled: Boolean = true
+
+    @Volatile
+    var soundActionsEnabled: Boolean = true
+
+    @Volatile
+    var soundAlertsEnabled: Boolean = true
+
+    @Volatile
+    var panelCodesEnabled: Boolean = true
 }
 
 @Serializable
@@ -101,6 +116,11 @@ data class AppSettings(
     val hapticsEnabled: Boolean = true,
     val uiSkin: AppUiSkin = AppUiSkin.LiquidGlass,
     val lcarsSoundEffectsEnabled: Boolean = false,
+    val lcarsSoundVolume: Float = 0.85f,
+    val lcarsSoundNavEnabled: Boolean = true,
+    val lcarsSoundActionsEnabled: Boolean = true,
+    val lcarsSoundAlertsEnabled: Boolean = true,
+    val lcarsPanelCodesEnabled: Boolean = true,
 
     // Weather Preferences
     val weatherAlwaysAutoLocation: Boolean = false,

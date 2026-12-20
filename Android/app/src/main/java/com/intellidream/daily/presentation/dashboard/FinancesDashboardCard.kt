@@ -69,6 +69,7 @@ fun FinancesDashboardCard(
     }
 
     GlassCard(
+        panelCode = "07-FIN",
         modifier = modifier
             .fillMaxWidth()
             .height(cardHeight),

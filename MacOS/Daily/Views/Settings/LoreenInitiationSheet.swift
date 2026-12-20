@@ -212,7 +212,7 @@ public struct LoreenInitiationSheet: View {
             }
         }
         .frame(minWidth: 540, minHeight: 540)
-        .background(Color(hex: "060D1A"))
+        .background(ThemeColors.panelCanvas)
         .preferredColorScheme(.dark)
     }
 

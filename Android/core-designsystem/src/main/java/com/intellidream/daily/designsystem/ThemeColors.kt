@@ -8,6 +8,9 @@ private val GlassBgStop0 = Color(0xFF030609)
 private val GlassBgStop1 = Color(0xFF050F1A)
 private val GlassBgStop2 = Color(0xFF0D1A35)
 private val GlassBgStop3 = Color(0xFF132B4A)
+private val GlassPanelSurface = Color(0xFF090F1E)
+private val GlassPanelElevated = Color(0xFF0D182E)
+private val GlassPanelCanvas = Color(0xFF060B16)
 
 private val GlassAccentCyan = Color(0xFF00E5FF)
 private val GlassAccentBlue = Color(0xFF4A9EFF)
@@ -72,6 +75,11 @@ object ThemeColors {
     val bgStop1: Color get() = if (isLcars) Color.Black else GlassBgStop1
     val bgStop2: Color get() = if (isLcars) Color.Black else GlassBgStop2
     val bgStop3: Color get() = if (isLcars) Color.Black else GlassBgStop3
+
+    // Semantic deep-hub panel surfaces (Liquid Glass navy preserved byte-for-byte when !isLcars)
+    val panelSurface: Color get() = if (isLcars) lcarsPalette.surface else GlassPanelSurface
+    val panelElevated: Color get() = if (isLcars) lcarsPalette.surfaceElevated else GlassPanelElevated
+    val panelCanvas: Color get() = if (isLcars) Color.Black else GlassPanelCanvas
 
     // Light theme background
     val lightBgColor = Color(0xFFD4C9B0)

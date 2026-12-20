@@ -172,10 +172,20 @@ val LocalLcarsPalette = staticCompositionLocalOf { LcarsPalette.Classic }
 fun DailyTheme(
     skin: AppUiSkin,
     soundEffectsEnabled: Boolean,
+    soundVolume: Float = 0.85f,
+    soundNavEnabled: Boolean = true,
+    soundActionsEnabled: Boolean = true,
+    soundAlertsEnabled: Boolean = true,
+    panelCodesEnabled: Boolean = true,
     content: @Composable () -> Unit
 ) {
     ActiveUiSkinCache.current = skin
     ActiveUiSkinCache.soundEffectsEnabled = soundEffectsEnabled
+    ActiveUiSkinCache.soundVolume = soundVolume.coerceIn(0.15f, 1.0f)
+    ActiveUiSkinCache.soundNavEnabled = soundNavEnabled
+    ActiveUiSkinCache.soundActionsEnabled = soundActionsEnabled
+    ActiveUiSkinCache.soundAlertsEnabled = soundAlertsEnabled
+    ActiveUiSkinCache.panelCodesEnabled = panelCodesEnabled
     val palette = LcarsPalette.forSkin(skin)
     CompositionLocalProvider(
         LocalDailySkin provides skin,

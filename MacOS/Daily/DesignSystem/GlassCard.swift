@@ -8,11 +8,13 @@ public struct LiquidGlassModifier: ViewModifier {
     public var cornerRadius: CGFloat
     public var padding: CGFloat
     public var useLiveMaterial: Bool
+    public var panelCode: String?
     
-    public init(cornerRadius: CGFloat = 16, padding: CGFloat = 16, useLiveMaterial: Bool = false) {
+    public init(cornerRadius: CGFloat = 16, padding: CGFloat = 16, useLiveMaterial: Bool = false, panelCode: String? = nil) {
         self.cornerRadius = cornerRadius
         self.padding = padding
         self.useLiveMaterial = useLiveMaterial
+        self.panelCode = panelCode
     }
     
     private var isDark: Bool {
@@ -57,6 +59,16 @@ public struct LiquidGlassModifier: ViewModifier {
                         .clipShape(shape)
                         .overlay {
                             shape.strokeBorder(p.borderSubtle, lineWidth: 1)
+                        }
+                        .overlay(alignment: .topTrailing) {
+                            if settingsService.settings.lcarsPanelCodesEnabled, let code = panelCode, !code.isEmpty {
+                                Text(code)
+                                    .font(.lcars(size: 9, weight: .semibold))
+                                    .foregroundColor(p.textMuted.opacity(0.65))
+                                    .padding(.trailing, 8)
+                                    .padding(.top, 5)
+                                    .allowsHitTesting(false)
+                            }
                         }
                 }
         } else {
@@ -131,8 +143,8 @@ public struct LiquidGlassModifier: ViewModifier {
 }
 
 public extension View {
-    func liquidGlass(cornerRadius: CGFloat = 16, padding: CGFloat = 16, useLiveMaterial: Bool = false) -> some View {
-        self.modifier(LiquidGlassModifier(cornerRadius: cornerRadius, padding: padding, useLiveMaterial: useLiveMaterial))
+    func liquidGlass(cornerRadius: CGFloat = 16, padding: CGFloat = 16, useLiveMaterial: Bool = false, panelCode: String? = nil) -> some View {
+        self.modifier(LiquidGlassModifier(cornerRadius: cornerRadius, padding: padding, useLiveMaterial: useLiveMaterial, panelCode: panelCode))
     }
 }
 
@@ -140,22 +152,25 @@ public struct GlassCard<Content: View>: View {
     private let cornerRadius: CGFloat
     private let padding: CGFloat
     private let useLiveMaterial: Bool
+    private let panelCode: String?
     private let content: Content
     
     public init(
         cornerRadius: CGFloat = 16,
         padding: CGFloat = 16,
         useLiveMaterial: Bool = false,
+        panelCode: String? = nil,
         @ViewBuilder content: () -> Content
     ) {
         self.cornerRadius = cornerRadius
         self.padding = padding
         self.useLiveMaterial = useLiveMaterial
+        self.panelCode = panelCode
         self.content = content()
     }
     
     public var body: some View {
         content
-            .liquidGlass(cornerRadius: cornerRadius, padding: padding, useLiveMaterial: useLiveMaterial)
+            .liquidGlass(cornerRadius: cornerRadius, padding: padding, useLiveMaterial: useLiveMaterial, panelCode: panelCode)
     }
 }

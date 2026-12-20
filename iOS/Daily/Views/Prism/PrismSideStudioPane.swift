@@ -140,7 +140,7 @@ public struct PrismSideStudioPane: View {
                 vaultBody
             }
         }
-        .background(Color(hex: "#090F1E").ignoresSafeArea())
+        .background(ThemeColors.panelSurface.ignoresSafeArea())
         .onAppear {
             Task { @MainActor in
                 await prismStore.syncWithSupabase()
@@ -1376,7 +1376,7 @@ public struct PrismSideStudioPane: View {
                 Spacer()
             }
             .padding(20)
-            .background(Color(hex: "#090F1E").ignoresSafeArea())
+            .background(ThemeColors.panelSurface.ignoresSafeArea())
             .navigationTitle(editingFolderTarget == nil ? "New Vault Folder" : "Edit Vault Folder")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1433,7 +1433,7 @@ public struct PrismSideStudioPane: View {
                 Spacer()
             }
             .padding(20)
-            .background(Color(hex: "#0D1324").ignoresSafeArea())
+            .background(ThemeColors.panelElevated.ignoresSafeArea())
             .navigationTitle("Annotate Clip")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1618,7 +1618,7 @@ public struct PrismVaultTrashSheetIOS: View {
                     .padding(16)
                 }
             }
-            .background(Color(hex: "#090F1E").ignoresSafeArea())
+            .background(ThemeColors.panelSurface.ignoresSafeArea())
             .navigationTitle("Vault Trash")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1899,7 +1899,7 @@ public struct PrismEphemeralImageInspectorSheetIOS: View {
         NavigationStack {
             VStack(spacing: 0) {
                 ZStack {
-                    Color(hex: "#050914")
+                    ThemeColors.panelCanvas
                     if let img = workingImage {
                         GeometryReader { geo in
                             ScrollView([.horizontal, .vertical], showsIndicators: true) {
@@ -2009,7 +2009,7 @@ public struct PrismEphemeralImageInspectorSheetIOS: View {
                     }
                 }
                 .padding(12)
-                .background(Color(hex: "#0D1324"))
+                .background(ThemeColors.panelElevated)
             }
             .navigationTitle(input.title)
             .navigationBarTitleDisplayMode(.inline)

@@ -73,6 +73,7 @@ fun PositronDashboardCard(
     }
 
     GlassCard(
+        panelCode = "10-ENG",
         modifier = cardModifier.combinedClickable(
             onClick = { onOpenStudio(false) },
             onLongClick = onLongClick

@@ -260,7 +260,7 @@ private fun SleepAIChatBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xFF0D1A35)
+        containerColor = ThemeColors.panelElevated
     ) {
         Column(
             modifier = Modifier

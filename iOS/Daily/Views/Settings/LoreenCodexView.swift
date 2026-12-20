@@ -42,7 +42,7 @@ public struct LoreenCodexView: View {
                     }
                 }
             }
-            .background(Color(hex: "060D1A").ignoresSafeArea())
+            .background(ThemeColors.panelCanvas.ignoresSafeArea())
             .navigationTitle("Loreen Codex")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

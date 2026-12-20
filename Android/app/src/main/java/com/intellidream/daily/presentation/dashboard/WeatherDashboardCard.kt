@@ -80,6 +80,7 @@ fun WeatherDashboardCard(
     }
 
     GlassCard(
+        panelCode = "01-MET",
         modifier = Modifier
             .fillMaxWidth()
             .height(cardHeight),

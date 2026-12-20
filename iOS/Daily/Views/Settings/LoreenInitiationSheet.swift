@@ -192,7 +192,7 @@ public struct LoreenInitiationSheet: View {
                 }
                 .padding(18)
             }
-            .background(Color(hex: "060D1A").ignoresSafeArea())
+            .background(ThemeColors.panelCanvas.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

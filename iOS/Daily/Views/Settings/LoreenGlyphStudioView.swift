@@ -35,7 +35,7 @@ public struct LoreenGlyphStudioView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
             }
-            .background(Color(hex: "060D1A").ignoresSafeArea())
+            .background(ThemeColors.panelCanvas.ignoresSafeArea())
             .navigationTitle("Loreen Glyph Studio")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

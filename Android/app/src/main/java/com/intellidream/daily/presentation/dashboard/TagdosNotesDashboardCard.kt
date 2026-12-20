@@ -36,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.intellidream.daily.DailyApp
 import com.intellidream.daily.database.TagdosRepository
 import com.intellidream.daily.designsystem.GlassCard
+import com.intellidream.daily.designsystem.LocalDailySkin
 import com.intellidream.daily.designsystem.ThemeColors
 import com.intellidream.daily.model.DashboardWidgetSize
 import com.intellidream.daily.model.TagDoPill
@@ -87,6 +89,7 @@ fun TagdosNotesDashboardCard(
     }
 
     GlassCard(
+        panelCode = "08-OPS",
         cornerRadius = 20.dp,
         padding = if (size == DashboardWidgetSize.Small) 14.dp else 18.dp,
         modifier = Modifier
@@ -494,10 +497,6 @@ private fun StreamPipelineRow(
     }
 }
 
-private val TagdosActionFadeBrush = Brush.horizontalGradient(
-    colors = listOf(Color.Transparent, Color(0xD90A1224))
-)
-
 @Composable
 private fun StreamPillsRowWithQuickActions(
     stream: TagDoStream,
@@ -508,6 +507,12 @@ private fun StreamPillsRowWithQuickActions(
     onOpenHub: () -> Unit
 ) {
     val driving = stream.drivingPill
+    val activeSkin = LocalDailySkin.current
+    val fadeBrush = remember(activeSkin) {
+        Brush.horizontalGradient(
+            colors = listOf(Color.Transparent, ThemeColors.panelSurface.copy(alpha = 0.85f))
+        )
+    }
     Box(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.CenterStart
@@ -551,7 +556,7 @@ private fun StreamPillsRowWithQuickActions(
                     .align(Alignment.CenterEnd)
                     .width((buttonSizeDp * 2 + 24).dp)
                     .height((buttonSizeDp + 10).dp)
-                    .background(brush = TagdosActionFadeBrush)
+                    .background(brush = fadeBrush)
             )
             DashboardQuickActions(
                 onComplete = { repository.togglePillCompletion(stream.id, driving.id) },

@@ -343,7 +343,7 @@ public struct HealthMainView: View {
                 .frame(width: 260)
                 .background(
                     RoundedRectangle(cornerRadius: 18)
-                        .fill(Color(hex: "#0F1A2E").opacity(0.96))
+                        .fill(ThemeColors.panelElevated.opacity(0.96))
                         .overlay(
                             RoundedRectangle(cornerRadius: 18)
                                 .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)

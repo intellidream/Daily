@@ -37,6 +37,11 @@ public struct ThemeColors {
     public static var bgStop2: Color { isLcars ? Color.black : Color(hex: "0D1A35") }
     public static var bgStop3: Color { isLcars ? Color.black : Color(hex: "132B4A") }
     
+    // Semantic deep-hub panel surfaces (Liquid Glass navy preserved byte-for-byte when !isLcars)
+    public static var panelSurface: Color { isLcars ? lcarsPalette.surface : Color(hex: "090F1E") }
+    public static var panelElevated: Color { isLcars ? lcarsPalette.surfaceElevated : Color(hex: "0D182E") }
+    public static var panelCanvas: Color { isLcars ? Color.black : Color(hex: "060B16") }
+    
     // Light theme background
     public static let lightBgColor = Color(hex: "D4C9B0")
     

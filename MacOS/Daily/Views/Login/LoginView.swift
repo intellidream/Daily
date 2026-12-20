@@ -6,58 +6,74 @@ import AppKit
 
 public struct LoginView: View {
     @ObservedObject private var authService = AuthService.shared
+    @ObservedObject private var settingsService = SettingsService.shared
     @State private var currentAppleNonce: String?
     
     public init() {}
     
     public var body: some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
         LiquidGlassBackground {
             VStack(spacing: 0) {
+                if isLcars {
+                    LCARSSegmentedRule(
+                        palette: p,
+                        height: 18,
+                        label: "DAYONE // ACCESS · \(LCARSStardate.string())",
+                        rightEndCap: true
+                    )
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                }
                 Spacer(minLength: 20)
                 
                 // Header Branding matching WinUI/iOS
                 VStack(spacing: 4) {
-                    // Gem / Sparkle App Icon
-                    ZStack {
-                        Circle()
-                            .fill(
-                                RadialGradient(
-                                    colors: [
-                                        ThemeColors.accentCyan.opacity(0.35),
-                                        ThemeColors.accentBlue.opacity(0.1),
-                                        Color.clear
-                                    ],
-                                    center: .center,
-                                    startRadius: 6,
-                                    endRadius: 36
+                    if !isLcars {
+                        // Gem / Sparkle App Icon
+                        ZStack {
+                            Circle()
+                                .fill(
+                                    RadialGradient(
+                                        colors: [
+                                            ThemeColors.accentCyan.opacity(0.35),
+                                            ThemeColors.accentBlue.opacity(0.1),
+                                            Color.clear
+                                        ],
+                                        center: .center,
+                                        startRadius: 6,
+                                        endRadius: 36
+                                    )
                                 )
-                            )
-                            .frame(width: 64, height: 64)
-                        
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 30, weight: .semibold))
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: [ThemeColors.accentCyan, ThemeColors.accentBlue],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
+                                .frame(width: 64, height: 64)
+                            
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 30, weight: .semibold))
+                                .foregroundStyle(
+                                    LinearGradient(
+                                        colors: [ThemeColors.accentCyan, ThemeColors.accentBlue],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
                                 )
-                            )
+                        }
+                        .padding(.bottom, 2)
                     }
-                    .padding(.bottom, 2)
                     
-                    Text("DayOne")
-                        .font(.system(size: 32, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
+                    Text(isLcars ? "DAYONE" : "DayOne")
+                        .font(isLcars ? .lcars(size: 38, weight: .bold) : .system(size: 32, weight: .bold, design: .rounded))
+                        .foregroundColor(isLcars ? p.primary : .white)
                     
-                    Text("Your personal dashboard")
-                        .font(.system(size: 13, weight: .regular))
+                    Text(isLcars ? "LCARS ACCESS TERMINAL" : "Your personal dashboard")
+                        .font(isLcars ? .lcars(size: 13, weight: .semibold) : .system(size: 13, weight: .regular))
                         .foregroundColor(ThemeColors.fgMutedDark)
                 }
                 .padding(.bottom, 24)
                 
                 // Translucent Liquid Glass Login Card
-                GlassCard(cornerRadius: 20, padding: 20) {
+                GlassCard(cornerRadius: 20, padding: 20, panelCode: "00-ACC") {
                     VStack(spacing: 16) {
                         VStack(spacing: 4) {
                             Text("Welcome")

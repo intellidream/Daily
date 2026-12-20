@@ -174,7 +174,7 @@ public struct SmartBriefingOverlayView: View {
             .padding(.vertical, 8)
             .background(
                 Capsule()
-                    .fill(Color(hex: "080F1E").opacity(0.85))
+                    .fill(ThemeColors.panelSurface.opacity(0.85))
             )
             .overlay(
                 Capsule()
@@ -286,7 +286,7 @@ public struct SmartBriefingOverlayView: View {
         .padding(15)
         .background(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color(hex: "080F1E").opacity(isCurrentlyTyping ? 0.88 : 0.72))
+                .fill(ThemeColors.panelSurface.opacity(isCurrentlyTyping ? 0.88 : 0.72))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -636,7 +636,7 @@ public struct SmartBriefingOverlayView: View {
         .frame(height: 240)
         .background(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(Color(hex: "080F1E").opacity(0.65))
+                .fill(ThemeColors.panelSurface.opacity(0.65))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)

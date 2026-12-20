@@ -17,7 +17,7 @@ public struct HealthDashboardCard: View {
 
     public var body: some View {
         Button(action: onTap) {
-            GlassCard(cornerRadius: 20, padding: size == .small ? 14 : 18) {
+            GlassCard(cornerRadius: 20, padding: size == .small ? 14 : 18, panelCode: "04-BIO") {
                 switch size {
                 case .small:
                     smallContent

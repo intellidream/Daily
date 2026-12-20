@@ -80,6 +80,7 @@ fun HealthDashboardCard(
     }
 
     GlassCard(
+        panelCode = "04-BIO",
         modifier = modifier
             .fillMaxWidth()
             .height(cardHeight),

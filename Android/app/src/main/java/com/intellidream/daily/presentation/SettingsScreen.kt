@@ -54,6 +54,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -607,6 +609,134 @@ private fun AppearanceSettingsCard(
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.Black,
                             checkedTrackColor = lcarsPalette.primary
+                        )
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                // Console Volume Slider (15%–100%)
+                val volPct = kotlin.math.round(settings.lcarsSoundVolume * 100f).toInt()
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "CONSOLE VOLUME",
+                            color = lcarsPalette.textMuted,
+                            fontFamily = com.intellidream.daily.designsystem.LcarsFontFamily,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp
+                        )
+                        Text(
+                            text = "$volPct%",
+                            color = lcarsPalette.primary,
+                            fontFamily = com.intellidream.daily.designsystem.LcarsFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Slider(
+                        value = settings.lcarsSoundVolume.coerceIn(0.15f, 1.0f),
+                        onValueChange = { v ->
+                            onUpdateSettings { s -> s.copy(lcarsSoundVolume = v) }
+                        },
+                        onValueChangeFinished = {
+                            com.intellidream.daily.designsystem.LcarsSoundEngine.play(
+                                com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.TAP,
+                                forcePreview = true
+                            )
+                        },
+                        valueRange = 0.15f..1.0f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = lcarsPalette.primary,
+                            activeTrackColor = lcarsPalette.primary,
+                            inactiveTrackColor = lcarsPalette.surfaceElevated
+                        )
+                    )
+                    // 3 category pills: NAV, ACTIONS, ALERTS
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        @Composable
+                        fun categoryPill(label: String, enabled: Boolean, activeColor: Color, onToggle: () -> Unit) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(CircleShape)
+                                    .background(if (enabled) activeColor else lcarsPalette.surfaceElevated)
+                                    .border(
+                                        1.dp,
+                                        if (enabled) Color.Transparent else lcarsPalette.primary.copy(alpha = 0.35f),
+                                        CircleShape
+                                    )
+                                    .clickable {
+                                        onToggle()
+                                        com.intellidream.daily.designsystem.LcarsSoundEngine.play(
+                                            com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.TAP,
+                                            forcePreview = true
+                                        )
+                                    }
+                                    .padding(vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (enabled) lcarsPalette.textOnPill else lcarsPalette.textMuted,
+                                    fontFamily = com.intellidream.daily.designsystem.LcarsFontFamily,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                        categoryPill("NAV", settings.lcarsSoundNavEnabled, lcarsPalette.primary) {
+                            onUpdateSettings { s -> s.copy(lcarsSoundNavEnabled = !s.lcarsSoundNavEnabled) }
+                        }
+                        categoryPill("ACTIONS", settings.lcarsSoundActionsEnabled, lcarsPalette.secondary) {
+                            onUpdateSettings { s -> s.copy(lcarsSoundActionsEnabled = !s.lcarsSoundActionsEnabled) }
+                        }
+                        categoryPill("ALERTS", settings.lcarsSoundAlertsEnabled, lcarsPalette.alert) {
+                            onUpdateSettings { s -> s.copy(lcarsSoundAlertsEnabled = !s.lcarsSoundAlertsEnabled) }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "PANEL TELEMETRY CODES",
+                            color = lcarsPalette.textPrimary,
+                            fontFamily = com.intellidream.daily.designsystem.LcarsFontFamily,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Show subtle 01-MET…10-ENG tags on Dashboard cards",
+                            color = lcarsPalette.textMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Switch(
+                        checked = settings.lcarsPanelCodesEnabled,
+                        onCheckedChange = { enabled ->
+                            onUpdateSettings { s -> s.copy(lcarsPanelCodesEnabled = enabled) }
+                            com.intellidream.daily.designsystem.LcarsSoundEngine.play(
+                                com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.TAP
+                            )
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.Black,
+                            checkedTrackColor = lcarsPalette.secondary
                         )
                     )
                 }

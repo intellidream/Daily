@@ -362,7 +362,7 @@ fun PositronMainView(
                 DropdownMenu(
                     expanded = showNodeMenu,
                     onDismissRequest = { showNodeMenu = false },
-                    modifier = Modifier.background(Color(0xFF0D182E))
+                    modifier = Modifier.background(ThemeColors.panelElevated)
                 ) {
                     nodes.forEach { n ->
                         DropdownMenuItem(
@@ -399,7 +399,7 @@ fun PositronMainView(
                 DropdownMenu(
                     expanded = showProjectMenu,
                     onDismissRequest = { showProjectMenu = false },
-                    modifier = Modifier.background(Color(0xFF0D182E))
+                    modifier = Modifier.background(ThemeColors.panelElevated)
                 ) {
                     projects.forEach { p ->
                         DropdownMenuItem(
@@ -429,7 +429,7 @@ fun PositronMainView(
                 DropdownMenu(
                     expanded = showProviderMenu,
                     onDismissRequest = { showProviderMenu = false },
-                    modifier = Modifier.background(Color(0xFF0D182E))
+                    modifier = Modifier.background(ThemeColors.panelElevated)
                 ) {
                     providersList.forEach { p ->
                         DropdownMenuItem(
@@ -456,7 +456,7 @@ fun PositronMainView(
                 DropdownMenu(
                     expanded = showModelMenu,
                     onDismissRequest = { showModelMenu = false },
-                    modifier = Modifier.background(Color(0xFF0D182E))
+                    modifier = Modifier.background(ThemeColors.panelElevated)
                 ) {
                     availableModels.forEach { m ->
                         DropdownMenuItem(
@@ -478,7 +478,7 @@ fun PositronMainView(
                 DropdownMenu(
                     expanded = showModeMenu,
                     onDismissRequest = { showModeMenu = false },
-                    modifier = Modifier.background(Color(0xFF0D182E))
+                    modifier = Modifier.background(ThemeColors.panelElevated)
                 ) {
                     PositronExecutionMode.entries.forEach { mode ->
                         DropdownMenuItem(
@@ -953,7 +953,7 @@ private fun MissionDetailPane(
                         DropdownMenu(
                             expanded = showHandoffMenu,
                             onDismissRequest = { showHandoffMenu = false },
-                            modifier = Modifier.background(Color(0xFF0D182E))
+                            modifier = Modifier.background(ThemeColors.panelElevated)
                         ) {
                             listOf("antigravity", "ollama", "claude", "copilot", "codex")
                                 .filter { it != mission.provider }
@@ -1121,7 +1121,7 @@ private fun PairingDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF0D182E),
+        containerColor = ThemeColors.panelElevated,
         title = { Text("Pair Positron Daemon", color = Color.White) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1172,7 +1172,7 @@ private fun ProjectDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF0D182E),
+        containerColor = ThemeColors.panelElevated,
         title = { Text("Projects", color = Color.White) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

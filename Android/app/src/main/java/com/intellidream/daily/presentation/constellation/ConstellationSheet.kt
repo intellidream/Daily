@@ -139,7 +139,7 @@ fun ConstellationSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xFF0A1224),
+        containerColor = ThemeColors.panelSurface,
         contentColor = Color.White
     ) {
         Column(
@@ -763,7 +763,7 @@ private fun FleetSection(
                             .size(9.dp)
                             .clip(CircleShape)
                             .background(stateColor(device.state, device.isOnline))
-                            .border(1.5.dp, Color(0xFF0A1224), CircleShape)
+                            .border(1.5.dp, ThemeColors.panelSurface, CircleShape)
                     )
                 }
 

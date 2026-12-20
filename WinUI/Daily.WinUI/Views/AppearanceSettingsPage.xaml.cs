@@ -2,6 +2,7 @@ using System;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Daily_WinUI.DesktopWidgets;
 using Daily_WinUI.Services;
@@ -64,6 +65,20 @@ public sealed partial class AppearanceSettingsPage : Page
         LcarsSoundSwitch.IsOn = _settings.LcarsSoundEffectsEnabled;
         LcarsSoundSwitch.Toggled += LcarsSoundSwitch_Toggled;
 
+        LcarsVolumeSlider.ValueChanged -= LcarsVolumeSlider_ValueChanged;
+        double volPct = Math.Round(Math.Clamp(_settings.LcarsSoundVolume, 0.15, 1.0) * 100.0);
+        LcarsVolumeSlider.Value = volPct;
+        LcarsVolumeValueText.Text = $"{volPct:0}%";
+        LcarsVolumeSlider.ValueChanged += LcarsVolumeSlider_ValueChanged;
+
+        LcarsNavToggle.IsChecked = _settings.LcarsSoundNavEnabled;
+        LcarsActionsToggle.IsChecked = _settings.LcarsSoundActionsEnabled;
+        LcarsAlertsToggle.IsChecked = _settings.LcarsSoundAlertsEnabled;
+
+        LcarsPanelCodesSwitch.Toggled -= LcarsPanelCodesSwitch_Toggled;
+        LcarsPanelCodesSwitch.IsOn = _settings.LcarsPanelCodesEnabled;
+        LcarsPanelCodesSwitch.Toggled += LcarsPanelCodesSwitch_Toggled;
+
         var activeSkin = AppUiSkinExtensions.Parse(_settings.UiSkin);
         HighlightSkinButton(SkinLiquidGlassBtn, activeSkin == AppUiSkin.LiquidGlass, Color.FromArgb(0xFF, 0x00, 0xE5, 0xFF));
         HighlightSkinButton(SkinLcarsClassicBtn, activeSkin == AppUiSkin.LcarsClassic, LcarsPalette.Classic.Primary);
@@ -97,6 +112,33 @@ public sealed partial class AppearanceSettingsPage : Page
         {
             LcarsSoundEngine.Play(LcarsSoundEffect.Confirm, forcePreview: true);
         }
+    }
+
+    private void LcarsVolumeSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_settings == null || LcarsVolumeValueText == null) return;
+        double pct = Math.Clamp(e.NewValue, 15.0, 100.0);
+        _settings.LcarsSoundVolume = pct / 100.0;
+        LcarsVolumeValueText.Text = $"{pct:0}%";
+        SettingsService.Save(_settings);
+    }
+
+    private void LcarsCategory_Click(object sender, RoutedEventArgs e)
+    {
+        if (_settings == null) return;
+        _settings.LcarsSoundNavEnabled = LcarsNavToggle.IsChecked == true;
+        _settings.LcarsSoundActionsEnabled = LcarsActionsToggle.IsChecked == true;
+        _settings.LcarsSoundAlertsEnabled = LcarsAlertsToggle.IsChecked == true;
+        SettingsService.Save(_settings);
+        LcarsSoundEngine.Play(LcarsSoundEffect.Tap, forcePreview: true);
+    }
+
+    private void LcarsPanelCodesSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_settings == null || LcarsPanelCodesSwitch == null) return;
+        _settings.LcarsPanelCodesEnabled = LcarsPanelCodesSwitch.IsOn;
+        SettingsService.Save(_settings);
+        LcarsSoundEngine.Play(LcarsSoundEffect.Tap);
     }
 
     private void TestChirpButton_Click(object sender, RoutedEventArgs e)

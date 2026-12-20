@@ -120,7 +120,7 @@ public struct PrismMainView: View {
                                             .foregroundColor(.white)
                                             .padding(.horizontal, 11)
                                             .padding(.vertical, 6)
-                                            .background(Color(hex: "#0D1324").opacity(0.90), in: Capsule())
+                                            .background(ThemeColors.panelElevated.opacity(0.90), in: Capsule())
                                             .overlay(Capsule().strokeBorder(ThemeColors.accentCyan.opacity(0.55), lineWidth: 1))
                                     }
                                     .buttonStyle(.plain)
@@ -169,7 +169,7 @@ public struct PrismMainView: View {
                                 iosVerticalTabsSidebar(isFloating: true, canPin: canPinVerticalTabs)
                                     .frame(width: min(260, max(210, containerWidth - 40)))
                                     .frame(maxHeight: .infinity)
-                                    .background(Color(hex: "#090F1E").opacity(0.97), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                    .background(ThemeColors.panelSurface.opacity(0.97), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -224,7 +224,7 @@ public struct PrismMainView: View {
                                 )
                                 .frame(width: min(370, max(290, containerWidth - 24)))
                                 .frame(maxHeight: .infinity)
-                                .background(Color(hex: "#090F1E").opacity(0.96), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                .background(ThemeColors.panelSurface.opacity(0.96), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -683,7 +683,7 @@ public struct PrismMainView: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)
-                .background(Color(hex: "#080E1C").opacity(0.88), in: Capsule())
+                .background(ThemeColors.panelSurface.opacity(0.88), in: Capsule())
                 .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
             }
             .buttonStyle(.plain)
@@ -785,7 +785,7 @@ public struct PrismMainView: View {
             }
             .padding(.horizontal, 10)
             .frame(height: 44)
-            .background(Color(hex: "#070D1B").opacity(0.94), in: Capsule())
+            .background(ThemeColors.panelCanvas.opacity(0.94), in: Capsule())
             .overlay(
                 Capsule().strokeBorder(
                     isOmniboxFocused
@@ -1794,7 +1794,7 @@ public struct PrismMainView: View {
             }
             .padding(8)
         }
-        .background(Color(hex: "#060B16").opacity(isFloating ? 0.0 : 0.72))
+        .background(ThemeColors.panelCanvas.opacity(isFloating ? 0.0 : 0.72))
     }
 
     // MARK: - Main Canvas & Floating Overlays
@@ -2088,7 +2088,7 @@ public struct PrismMainView: View {
             .buttonStyle(.plain)
         }
         .padding(5)
-        .background(Color(hex: "#0A1020").opacity(0.96), in: Capsule())
+        .background(ThemeColors.panelSurface.opacity(0.96), in: Capsule())
         .overlay(Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.45), radius: 12, x: 0, y: 4)
         .position(x: clampedX, y: targetY)
@@ -2129,7 +2129,7 @@ public struct PrismMainView: View {
             .buttonStyle(.plain)
         }
         .padding(10)
-        .background(Color(hex: "#0A1020").opacity(0.95), in: Capsule())
+        .background(ThemeColors.panelSurface.opacity(0.95), in: Capsule())
         .overlay(Capsule().strokeBorder(Color(hex: "#10B981").opacity(0.45), lineWidth: 1))
         .padding(14)
     }
@@ -2226,7 +2226,7 @@ public struct PrismMainView: View {
                 Spacer()
             }
             .padding(20)
-            .background(Color(hex: "#0D1324").ignoresSafeArea())
+            .background(ThemeColors.panelElevated.ignoresSafeArea())
             .navigationTitle("Pin to Speed Dial")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -2318,7 +2318,7 @@ public struct PrismMainView: View {
             }
         }
         .padding(6)
-        .background(Color(hex: "#0A1020").opacity(0.97), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(ThemeColors.panelSurface.opacity(0.97), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
     }
 
@@ -2465,7 +2465,7 @@ public struct PrismMainView: View {
                     .padding(16)
                 }
             }
-            .background(Color(hex: "#090F1E").ignoresSafeArea())
+            .background(ThemeColors.panelSurface.ignoresSafeArea())
             .navigationTitle("Prism History")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

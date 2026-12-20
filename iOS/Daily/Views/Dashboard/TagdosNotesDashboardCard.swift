@@ -36,7 +36,7 @@ public struct TagdosNotesDashboardCard: View {
     }
 
     public var body: some View {
-        GlassCard(cornerRadius: 20, padding: size == .small ? 14 : 18) {
+        GlassCard(cornerRadius: 20, padding: size == .small ? 14 : 18, panelCode: "08-OPS") {
             switch size {
             case .small:
                 smallContent

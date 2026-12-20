@@ -63,6 +63,7 @@ fun PrismDashboardCard(
     }
 
     GlassCard(
+        panelCode = "09-NAV",
         modifier = cardModifier.combinedClickable(
             onClick = onOpenHub,
             onLongClick = onLongClick

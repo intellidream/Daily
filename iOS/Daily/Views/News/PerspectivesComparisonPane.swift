@@ -67,7 +67,7 @@ public struct PerspectivesComparisonPane: View {
     public var body: some View {
         ZStack {
             LinearGradient(
-                colors: [Color(hex: "0D1322"), Color(hex: "141D33")],
+                colors: [ThemeColors.panelSurface, ThemeColors.panelElevated],
                 startPoint: .top,
                 endPoint: .bottom
             )

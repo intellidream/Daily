@@ -25,21 +25,44 @@ import kotlin.math.sin
  * with 70ms debounce and automatic AudioTrack fallback if SoundPool isn't ready yet.
  */
 object LcarsSoundEngine {
-    enum class SoundEffect(val fileName: String) {
-        TAP("lcars_tap.wav"),
-        TAB("lcars_tab.wav"),
-        CONFIRM("lcars_confirm.wav"),
-        BACK("lcars_back.wav"),
-        ENGAGE("lcars_engage.wav"),
-        SCAN("lcars_scan.wav"),
-        ALERT("lcars_alert.wav")
+    enum class SoundCategory {
+        NAVIGATION,
+        ACTIONS,
+        ALERTS
+    }
+
+    enum class TimbreProfile(val prefix: String, val pitchMultiplier: Double) {
+        CLASSIC("classic", 1.0),
+        PICARD("picard", 1.08);
+
+        companion object {
+            fun forSkin(skin: com.intellidream.daily.model.AppUiSkin): TimbreProfile = when (skin) {
+                com.intellidream.daily.model.AppUiSkin.LcarsPicard -> PICARD
+                com.intellidream.daily.model.AppUiSkin.LcarsClassic,
+                com.intellidream.daily.model.AppUiSkin.LiquidGlass -> CLASSIC
+            }
+        }
+    }
+
+    enum class SoundEffect(val fileName: String, val category: SoundCategory) {
+        TAP("lcars_tap.wav", SoundCategory.NAVIGATION),
+        TAB("lcars_tab.wav", SoundCategory.NAVIGATION),
+        CONFIRM("lcars_confirm.wav", SoundCategory.ACTIONS),
+        BACK("lcars_back.wav", SoundCategory.NAVIGATION),
+        ENGAGE("lcars_engage.wav", SoundCategory.ACTIONS),
+        SCAN("lcars_scan.wav", SoundCategory.ACTIONS),
+        ALERT("lcars_alert.wav", SoundCategory.ALERTS)
+    }
+
+    private data class CacheKey(val effect: SoundEffect, val timbre: TimbreProfile) {
+        val fileName: String get() = "${timbre.prefix}_${effect.fileName}"
     }
 
     private const val SAMPLE_RATE = 44_100
     private const val DEBOUNCE_MS = 70L
 
-    private val pcmCache = ConcurrentHashMap<SoundEffect, ShortArray>()
-    private val soundIds = ConcurrentHashMap<SoundEffect, Int>()
+    private val pcmCache = ConcurrentHashMap<CacheKey, ShortArray>()
+    private val soundIds = ConcurrentHashMap<CacheKey, Int>()
     private val loadedIds = ConcurrentHashMap.newKeySet<Int>()
     private val lastPlayedMs = AtomicLong(0L)
 
@@ -60,7 +83,10 @@ object LcarsSoundEngine {
         val amplitude: Double
     )
 
-    fun synthesizePcm(effect: SoundEffect): ShortArray {
+    fun synthesizePcm(
+        effect: SoundEffect,
+        timbre: TimbreProfile = TimbreProfile.forSkin(ActiveUiSkinCache.current)
+    ): ShortArray {
         val segments = when (effect) {
             SoundEffect.TAP -> listOf(
                 Segment(1396.0, 1568.0, 55.0, 0.54)
@@ -116,7 +142,7 @@ object LcarsSoundEngine {
             val denom = (count - 1).coerceAtLeast(1).toDouble()
             for (i in 0 until count) {
                 val t = i / denom
-                val freq = seg.startHz + (seg.endHz - seg.startHz) * t
+                val freq = (seg.startHz + (seg.endHz - seg.startHz) * t) * timbre.pitchMultiplier
                 val env = when {
                     i < fadeSamples -> {
                         val x = i / fadeSamples.coerceAtLeast(1).toDouble()
@@ -129,7 +155,11 @@ object LcarsSoundEngine {
                     }
                     else -> 1.0
                 }
-                val sample = (sin(phase) * 0.86 + sin(phase * 2.0) * 0.14) * seg.amplitude * env
+                val sample = if (timbre == TimbreProfile.PICARD) {
+                    (sin(phase) * 0.76 + sin(phase * 2.0) * 0.18 + sin(phase * 3.0) * 0.06) * seg.amplitude * env
+                } else {
+                    (sin(phase) * 0.86 + sin(phase * 2.0) * 0.14) * seg.amplitude * env
+                }
                 out[idx++] = (sample.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
                 phase += (2.0 * PI * freq) / SAMPLE_RATE
                 if (phase >= 2.0 * PI) phase -= 2.0 * PI
@@ -180,14 +210,17 @@ object LcarsSoundEngine {
                     if (status == 0) loadedIds.add(sampleId)
                 }
                 val dir = File(appCtx.cacheDir, "lcars_sfx").apply { mkdirs() }
-                for (effect in SoundEffect.entries) {
-                    val file = File(dir, effect.fileName)
-                    if (!file.exists() || file.length() <= 44L) {
-                        val samples = pcmCache.getOrPut(effect) { synthesizePcm(effect) }
-                        file.writeBytes(buildWavBytes(samples))
+                for (timbre in TimbreProfile.entries) {
+                    for (effect in SoundEffect.entries) {
+                        val key = CacheKey(effect, timbre)
+                        val file = File(dir, key.fileName)
+                        if (!file.exists() || file.length() <= 44L) {
+                            val samples = pcmCache.getOrPut(key) { synthesizePcm(effect, timbre) }
+                            file.writeBytes(buildWavBytes(samples))
+                        }
+                        val id = pool.load(file.absolutePath, 1)
+                        soundIds[key] = id
                     }
-                    val id = pool.load(file.absolutePath, 1)
-                    soundIds[effect] = id
                 }
                 soundPool = pool
             } catch (_: Throwable) {
@@ -196,20 +229,31 @@ object LcarsSoundEngine {
         }
     }
 
+    private fun isCategoryEnabled(category: SoundCategory): Boolean = when (category) {
+        SoundCategory.NAVIGATION -> ActiveUiSkinCache.soundNavEnabled
+        SoundCategory.ACTIONS -> ActiveUiSkinCache.soundActionsEnabled
+        SoundCategory.ALERTS -> ActiveUiSkinCache.soundAlertsEnabled
+    }
+
     fun play(effect: SoundEffect, forcePreview: Boolean = false) {
         if (!forcePreview) {
             if (!ActiveUiSkinCache.current.isLcars || !ActiveUiSkinCache.soundEffectsEnabled) return
+            if (!isCategoryEnabled(effect.category)) return
             val now = System.currentTimeMillis()
             val prev = lastPlayedMs.get()
             if (now - prev < DEBOUNCE_MS) return
             lastPlayedMs.set(now)
         }
 
+        val timbre = TimbreProfile.forSkin(ActiveUiSkinCache.current)
+        val key = CacheKey(effect, timbre)
+        val volume = ActiveUiSkinCache.soundVolume.coerceIn(0.15f, 1.0f)
+
         val pool = soundPool
-        val sid = soundIds[effect]
+        val sid = soundIds[key]
         if (pool != null && sid != null && loadedIds.contains(sid)) {
             try {
-                pool.play(sid, 0.85f, 0.85f, 1, 0, 1.0f)
+                pool.play(sid, volume, volume, 1, 0, 1.0f)
                 return
             } catch (_: Throwable) {
                 // Fall through to AudioTrack fallback
@@ -218,7 +262,7 @@ object LcarsSoundEngine {
 
         executor.execute {
             try {
-                val samples = pcmCache.getOrPut(effect) { synthesizePcm(effect) }
+                val samples = pcmCache.getOrPut(key) { synthesizePcm(effect, timbre) }
                 val bufferBytes = samples.size * 2
                 val attrs = AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -236,7 +280,7 @@ object LcarsSoundEngine {
                     .setBufferSizeInBytes(bufferBytes)
                     .build()
                 track.write(samples, 0, samples.size)
-                track.setVolume(0.85f)
+                track.setVolume(volume)
                 track.play()
                 val durationMs = ((samples.size.toDouble() / SAMPLE_RATE) * 1000.0).toLong() + 80L
                 Thread.sleep(durationMs)

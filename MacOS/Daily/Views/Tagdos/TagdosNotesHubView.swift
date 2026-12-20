@@ -886,7 +886,7 @@ public struct TagdosNotesHubView: View {
             .padding(16)
             .background(
                 RoundedRectangle(cornerRadius: 20)
-                    .fill(Color(hex: "081426").opacity(0.75))
+                    .fill(ThemeColors.panelSurface.opacity(0.75))
                     .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
             )
 
@@ -995,7 +995,7 @@ public struct TagdosNotesHubView: View {
             .padding(16)
             .background(
                 RoundedRectangle(cornerRadius: 20)
-                    .fill(Color(hex: "081426").opacity(0.75))
+                    .fill(ThemeColors.panelSurface.opacity(0.75))
                     .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
             )
         }
@@ -1013,7 +1013,7 @@ public struct TagdosNotesHubView: View {
             .padding(16)
             .background(
                 RoundedRectangle(cornerRadius: 20)
-                    .fill(Color(hex: "081426").opacity(0.75))
+                    .fill(ThemeColors.panelSurface.opacity(0.75))
                     .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
             )
         }
@@ -1234,7 +1234,7 @@ public struct TagdosNotesHubView: View {
         .padding(16)
         .background(
             RoundedRectangle(cornerRadius: 20)
-                .fill(Color(hex: "081426").opacity(0.75))
+                .fill(ThemeColors.panelSurface.opacity(0.75))
                 .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
         )
     }
@@ -1365,7 +1365,7 @@ public struct TagdosNotesHubView: View {
             }
         }
         .padding(20)
-        .background(Color(hex: "081426"))
+        .background(ThemeColors.panelSurface)
     }
 
     // MARK: - Add Tag Sheet
@@ -1412,7 +1412,7 @@ public struct TagdosNotesHubView: View {
             }
         }
         .padding(20)
-        .background(Color(hex: "081426"))
+        .background(ThemeColors.panelSurface)
     }
 
     // MARK: - Rename Stream Sheet
@@ -1566,7 +1566,7 @@ public struct TagdosNotesHubView: View {
             }
         }
         .padding(20)
-        .background(Color(hex: "081426"))
+        .background(ThemeColors.panelSurface)
     }
 
     private func moveStreamPreservingSelection(from: Int, to: Int) {
@@ -1668,7 +1668,7 @@ public struct TagdosNotesHubView: View {
             .scrollContentBackground(.hidden)
         }
         .padding(20)
-        .background(Color(hex: "081426"))
+        .background(ThemeColors.panelSurface)
     }
 
     // MARK: - Stream & Cluster Reminder Sheet
@@ -1745,7 +1745,7 @@ public struct TagdosNotesHubView: View {
             .clipShape(Capsule())
         }
         .padding(20)
-        .background(Color(hex: "081426"))
+        .background(ThemeColors.panelSurface)
     }
 
     // MARK: - Color & Formatter Helpers

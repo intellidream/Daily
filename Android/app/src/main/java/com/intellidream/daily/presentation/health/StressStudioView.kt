@@ -1056,7 +1056,7 @@ private fun InteractiveBreathworkCard(
                     DropdownMenu(
                         expanded = expandedMenu,
                         onDismissRequest = { expandedMenu = false },
-                        modifier = Modifier.background(Color(0xFF0F1B30))
+                        modifier = Modifier.background(ThemeColors.panelElevated)
                     ) {
                         BreathingProtocol.entries.forEach { proto ->
                             DropdownMenuItem(

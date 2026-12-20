@@ -1304,7 +1304,7 @@ fun PrismMainView(
                                                 .align(Alignment.TopEnd)
                                                 .padding(12.dp)
                                                 .clip(CircleShape)
-                                                .background(Color(0xFF0D1324).copy(alpha = 0.90f))
+                                                .background(ThemeColors.panelElevated.copy(alpha = 0.90f))
                                                 .border(1.dp, ThemeColors.accentCyan.copy(alpha = 0.55f), CircleShape)
                                                 .clickable {
                                                     inspectedImageRequest = (pageTitle.ifBlank { "Image Preview" }) to currentUrl
@@ -1326,7 +1326,7 @@ fun PrismMainView(
                                             modifier = Modifier
                                                 .offset { IntOffset(pillX, pillY) }
                                                 .clip(CircleShape)
-                                                .background(Color(0xFF0A1020).copy(alpha = 0.96f))
+                                                .background(ThemeColors.panelSurface.copy(alpha = 0.96f))
                                                 .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                                                 .padding(5.dp),
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1362,7 +1362,7 @@ fun PrismMainView(
                                                 .align(Alignment.TopCenter)
                                                 .padding(14.dp)
                                                 .clip(CircleShape)
-                                                .background(Color(0xFF0A1020).copy(alpha = 0.95f))
+                                                .background(ThemeColors.panelSurface.copy(alpha = 0.95f))
                                                 .border(1.dp, Color(0xFF10B981).copy(alpha = 0.45f), CircleShape)
                                                 .padding(horizontal = 14.dp, vertical = 8.dp),
                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1800,7 +1800,7 @@ fun PrismMainView(
         ModalBottomSheet(
             onDismissRequest = { showStudioSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
-            containerColor = Color(0xFF090F1E)
+            containerColor = ThemeColors.panelSurface
         ) {
             PrismStudioContent(
                 activeTab = activeStudioPaneTab,
@@ -1888,7 +1888,7 @@ fun PrismMainView(
                     .fillMaxWidth(0.94f)
                     .fillMaxHeight(0.86f)
                     .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xFF0D1324))
+                    .background(ThemeColors.panelElevated)
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     Row(
@@ -1940,7 +1940,7 @@ fun PrismMainView(
     webContextTarget?.let { target ->
         ModalBottomSheet(
             onDismissRequest = { webContextTarget = null },
-            containerColor = Color(0xFF0D1426)
+            containerColor = ThemeColors.panelElevated
         ) {
             Column(
                 modifier = Modifier
@@ -2028,7 +2028,7 @@ fun PrismMainView(
         }
         ModalBottomSheet(
             onDismissRequest = { showHistorySheet = false },
-            containerColor = Color(0xFF090F1E)
+            containerColor = ThemeColors.panelSurface
         ) {
             Column(
                 modifier = Modifier
@@ -2944,7 +2944,7 @@ private fun PrismVerticalTabsSidebar(
 ) {
     var showSleepMenu by remember { mutableStateOf(false) }
 
-    Column(modifier = modifier.background(Color(0xFF070C18))) {
+    Column(modifier = modifier.background(ThemeColors.panelCanvas)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -3247,7 +3247,7 @@ private fun PrismCompactBottomOmnibox(
         Row(
             modifier = modifier
                 .clip(CircleShape)
-                .background(Color(0xFF080E1C).copy(alpha = 0.90f))
+                .background(ThemeColors.panelSurface.copy(alpha = 0.90f))
                 .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
                 .clickable(onClick = onExpand)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -3263,7 +3263,7 @@ private fun PrismCompactBottomOmnibox(
                 .fillMaxWidth()
                 .height(46.dp)
                 .clip(CircleShape)
-                .background(Color(0xFF070D1B).copy(alpha = 0.95f))
+                .background(ThemeColors.panelCanvas.copy(alpha = 0.95f))
                 .border(
                     1.dp,
                     if (isPrivateTab) Color(0xFFA855F7).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.16f),
@@ -3538,7 +3538,7 @@ private fun PrismStudioContent(
     val headerTrashedPins by prismRepository.trashedPinnedSites.collectAsState()
     val headerTotalTrashedCount = headerTrashedClips.size + headerTrashedFolders.size + headerTrashedPins.size
 
-    Column(modifier = modifier.background(Color(0xFF090F1E))) {
+    Column(modifier = modifier.background(ThemeColors.panelSurface)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -4473,7 +4473,7 @@ private fun AndroidOmniboxSuggestionCard(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF0A1020).copy(alpha = 0.97f))
+            .background(ThemeColors.panelSurface.copy(alpha = 0.97f))
             .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
             .padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -4778,7 +4778,7 @@ private fun AndroidEphemeralImageInspectorDialog(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF050814))
+                .background(ThemeColors.panelCanvas)
                 .navigationBarsPadding()
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -5036,7 +5036,7 @@ private fun AndroidVaultTrashSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF090F1E)
+        containerColor = ThemeColors.panelSurface
     ) {
         Column(
             modifier = Modifier

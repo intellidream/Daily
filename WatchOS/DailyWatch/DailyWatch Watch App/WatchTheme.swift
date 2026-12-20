@@ -125,6 +125,7 @@ final class WatchThemeManager: ObservableObject {
     static let suiteName = "group.com.intellidream.daily"
     static let skinKey = "watch_ui_skin"
     static let soundKey = "watch_lcars_sound_enabled"
+    static let panelCodesKey = "watch_lcars_panel_codes_enabled"
 
     private let defaults: UserDefaults
 
@@ -140,6 +141,12 @@ final class WatchThemeManager: ObservableObject {
         }
     }
 
+    @Published var panelCodesEnabled: Bool {
+        didSet {
+            defaults.set(panelCodesEnabled, forKey: Self.panelCodesKey)
+        }
+    }
+
     var isLCARS: Bool { skin.isLCARS }
     var palette: WatchLCARSPalette { skin.palette }
 
@@ -149,6 +156,7 @@ final class WatchThemeManager: ObservableObject {
         let stored = group.string(forKey: Self.skinKey) ?? WatchUISkin.orbit.rawValue
         self.skin = WatchUISkin(rawValue: stored) ?? .orbit
         self.soundEnabled = group.bool(forKey: Self.soundKey)
+        self.panelCodesEnabled = group.object(forKey: Self.panelCodesKey) == nil ? true : group.bool(forKey: Self.panelCodesKey)
     }
 
     func playFeedback(_ type: WKHapticType = .click, force: Bool = false) {
@@ -172,11 +180,17 @@ enum WatchLCARSSoundCue: CaseIterable {
 }
 
 /// Pure-Swift synthesized LCARS PCM audio engine for watchOS (pairs with WKHapticType).
+/// Differentiates Classic (TNG) and Modern (Picard) timbres dynamically.
 @MainActor
 final class WatchLCARSSoundEngine {
+    struct CacheKey: Hashable {
+        let cue: WatchLCARSSoundCue
+        let isPicard: Bool
+    }
+
     static let shared = WatchLCARSSoundEngine()
     private static let sampleRate: Double = 44_100.0
-    private var players: [WatchLCARSSoundCue: AVAudioPlayer] = [:]
+    private var players: [CacheKey: AVAudioPlayer] = [:]
     private var lastPlayedAt: CFAbsoluteTime = 0
     private var configured = false
 
@@ -193,22 +207,25 @@ final class WatchLCARSSoundEngine {
             try? AVAudioSession.sharedInstance().setActive(true)
         }
 
+        let isPicard = WatchThemeManager.shared.skin == .lcarsPicard
+        let key = CacheKey(cue: cue, isPicard: isPicard)
+
         let player: AVAudioPlayer?
-        if let existing = players[cue] {
+        if let existing = players[key] {
             player = existing
         } else {
-            let wav = Self.buildWav(for: cue)
+            let wav = Self.buildWav(for: cue, isPicard: isPicard)
             player = try? AVAudioPlayer(data: wav, fileTypeHint: AVFileType.wav.rawValue)
             player?.volume = 0.80
             player?.prepareToPlay()
-            if let player { players[cue] = player }
+            if let player { players[key] = player }
         }
         player?.stop()
         player?.currentTime = 0
         player?.play()
     }
 
-    private static func buildWav(for cue: WatchLCARSSoundCue) -> Data {
+    private static func buildWav(for cue: WatchLCARSSoundCue, isPicard: Bool) -> Data {
         let segments: [(Double, Double, Double, Double)]
         switch cue {
         case .tap: segments = [(1396, 1568, 55, 0.54)]
@@ -219,6 +236,7 @@ final class WatchLCARSSoundEngine {
         case .alert: segments = [(587, 587, 65, 0.62), (0, 0, 30, 0), (440, 440, 85, 0.62)]
         }
 
+        let pitchMultiplier = isPicard ? 1.08 : 1.0
         let leadIn = Int(0.015 * sampleRate)
         let fade = Int(0.006 * sampleRate)
         var samples = [Int16](repeating: 0, count: leadIn)
@@ -232,12 +250,15 @@ final class WatchLCARSSoundEngine {
             }
             for i in 0..<count {
                 let t = Double(i) / Double(max(1, count - 1))
-                let freq = sHz + (eHz - sHz) * t
+                let freq = (sHz + (eHz - sHz) * t) * pitchMultiplier
                 let env: Double
                 if i < fade { env = 0.5 * (1.0 - cos(.pi * Double(i) / Double(max(1, fade)))) }
                 else if i >= count - fade { env = 0.5 * (1.0 - cos(.pi * Double(count - 1 - i) / Double(max(1, fade)))) }
                 else { env = 1.0 }
-                let val = (sin(phase) * 0.86 + sin(phase * 2.0) * 0.14) * amp * env
+                let wave = isPicard
+                    ? (sin(phase) * 0.76 + sin(phase * 2.0) * 0.18 + sin(phase * 3.0) * 0.06)
+                    : (sin(phase) * 0.86 + sin(phase * 2.0) * 0.14)
+                let val = wave * amp * env
                 samples.append(Int16(max(-1.0, min(1.0, val)) * Double(Int16.max)))
                 phase += (2.0 * .pi * freq) / sampleRate
                 if phase >= 2.0 * .pi { phase -= 2.0 * .pi }

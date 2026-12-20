@@ -91,7 +91,7 @@ fun ConstellationHandoffBanner(
                     .heightIn(min = 44.dp)
                     .shadow(10.dp, CircleShape)
                     .clip(CircleShape)
-                    .background(Color(0xE0060B16))
+                    .background(ThemeColors.panelCanvas.copy(alpha = 0.88f))
                     .border(1.5.dp, Color(0xFFFF9F0A), CircleShape)
                     .padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -128,7 +128,7 @@ fun ConstellationHandoffBanner(
                     .heightIn(min = 44.dp)
                     .shadow(10.dp, CircleShape)
                     .clip(CircleShape)
-                    .background(Color(0xE0060B16))
+                    .background(ThemeColors.panelCanvas.copy(alpha = 0.88f))
                     .border(1.5.dp, ThemeColors.accentCyan.copy(alpha = 0.72f), CircleShape)
                     .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -198,7 +198,7 @@ fun ConstellationHandoffBanner(
                     .heightIn(min = 44.dp)
                     .shadow(10.dp, CircleShape)
                     .clip(CircleShape)
-                    .background(Color(0xD9060B16))
+                    .background(ThemeColors.panelCanvas.copy(alpha = 0.85f))
                     .border(1.dp, ThemeColors.accentCyan.copy(alpha = 0.40f), CircleShape)
                     .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -264,7 +264,7 @@ fun ConstellationHandoffBanner(
                     .heightIn(min = 44.dp)
                     .shadow(10.dp, CircleShape)
                     .clip(CircleShape)
-                    .background(Color(0xD4060B16))
+                    .background(ThemeColors.panelCanvas.copy(alpha = 0.83f))
                     .border(1.dp, ThemeColors.accentBlue.copy(alpha = 0.42f), CircleShape)
                     .padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,

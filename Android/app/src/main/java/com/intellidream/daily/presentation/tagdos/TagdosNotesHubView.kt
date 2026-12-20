@@ -269,7 +269,7 @@ fun TagdosNotesHubView(
                 state = pullRefreshState,
                 isRefreshing = isRefreshing,
                 modifier = Modifier.align(Alignment.TopCenter),
-                containerColor = Color(0xFF0D182E),
+                containerColor = ThemeColors.panelElevated,
                 color = ThemeColors.accentCyan
             )
         },
@@ -1316,7 +1316,7 @@ private fun AllStreamsAndNotesOverview(
                         DropdownMenu(
                             expanded = showNoteMenu,
                             onDismissRequest = { showNoteMenu = false },
-                            modifier = Modifier.background(Color(0xFF0D182E))
+                            modifier = Modifier.background(ThemeColors.panelElevated)
                         ) {
                             DropdownMenuItem(
                                 text = { Text(if (note.isPinned) "Unpin Note" else "Pin to Top", color = Color.White) },

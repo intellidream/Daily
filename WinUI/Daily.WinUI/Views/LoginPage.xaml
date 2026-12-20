@@ -8,8 +8,24 @@
     mc:Ignorable="d">
 
     <Grid Background="{ThemeResource LoginBackgroundBrush}">
+        <!-- LCARS Top Segmented Header (hidden in Liquid Glass) -->
+        <Grid x:Name="LcarsLoginHeader" Visibility="Collapsed" VerticalAlignment="Top" Margin="20,16,20,0" ColumnSpacing="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.4*" />
+                <ColumnDefinition Width="0.5*" />
+                <ColumnDefinition Width="1.0*" />
+            </Grid.ColumnDefinitions>
+            <Border x:Name="LcarsHeaderLeft" Grid.Column="0" Height="18" CornerRadius="9" Padding="10,0">
+                <TextBlock Text="DAYONE // ACCESS" FontSize="10" FontWeight="Bold" Foreground="Black" VerticalAlignment="Center" />
+            </Border>
+            <Border x:Name="LcarsHeaderMid" Grid.Column="1" Height="18" CornerRadius="9" />
+            <Border x:Name="LcarsHeaderRight" Grid.Column="2" Height="18" CornerRadius="9" Padding="10,0">
+                <TextBlock x:Name="LcarsLoginStardateText" Text="SD 00000.0" FontSize="10" FontWeight="Bold" Foreground="Black" HorizontalAlignment="Right" VerticalAlignment="Center" />
+            </Border>
+        </Grid>
+
         <!-- Subtle radial glow behind the card -->
-        <Ellipse Width="500" Height="500" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-80,0,0" Opacity="0.08" IsHitTestVisible="False">
+        <Ellipse x:Name="LoginGlowEllipse" Width="500" Height="500" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-80,0,0" Opacity="0.08" IsHitTestVisible="False">
             <Ellipse.Fill>
                 <RadialGradientBrush>
                     <GradientStop Color="{ThemeResource LoginGlowColor}" Offset="0" />
@@ -21,22 +37,22 @@
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="0" Width="360">
             
             <!-- App Icon -->
-            <Image Width="72" Height="72" HorizontalAlignment="Center" Margin="0,0,0,20">
+            <Image x:Name="AppGemIcon" Width="72" Height="72" HorizontalAlignment="Center" Margin="0,0,0,20">
                 <Image.Source>
                     <SvgImageSource UriSource="ms-appx:///Assets/GemIcon.svg" RasterizePixelWidth="288" RasterizePixelHeight="288"/>
                 </Image.Source>
             </Image>
 
             <!-- App Name -->
-            <TextBlock Text="DayOne" FontSize="36" FontWeight="Bold" HorizontalAlignment="Center" 
+            <TextBlock x:Name="AppTitleText" Text="DayOne" FontSize="36" FontWeight="Bold" HorizontalAlignment="Center" 
                        Foreground="{ThemeResource AppFgColorBrush}" FontFamily="Segoe UI Variable Display" Margin="0,0,0,4"/>
-            <TextBlock Text="Your personal dashboard" FontSize="15" HorizontalAlignment="Center" 
+            <TextBlock x:Name="AppSubtitleText" Text="Your personal dashboard" FontSize="15" HorizontalAlignment="Center" 
                        Foreground="{ThemeResource AppFgMutedColorBrush}" Margin="0,0,0,40"/>
 
             <!-- Login Card -->
             <Border Background="{ThemeResource AppGlassColorBrush}" CornerRadius="16" Padding="32" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1">
                 <StackPanel Spacing="20">
-                    <TextBlock Text="Welcome" FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource AppFgColorBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="WelcomeTitleText" Text="Welcome" FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource AppFgColorBrush}" HorizontalAlignment="Center"/>
                     <TextBlock Text="Sign in to sync your data across devices" FontSize="14" 
                                Foreground="{ThemeResource AppFgMutedColorBrush}" TextWrapping="Wrap" TextAlignment="Center"/>
 
@@ -47,8 +63,8 @@
                             BorderThickness="0">
                         <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
                             <!-- Google "G" logo approximation using text -->
-                            <FontIcon Glyph="&#xEB4F;" FontFamily="Segoe Fluent Icons" FontSize="18" Foreground="#FF4285F4"/>
-                            <TextBlock Text="Sign in with Google" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <FontIcon x:Name="GoogleIcon" Glyph="&#xEB4F;" FontFamily="Segoe Fluent Icons" FontSize="18" Foreground="#FF4285F4"/>
+                            <TextBlock x:Name="GoogleBtnText" Text="Sign in with Google" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
 

@@ -76,8 +76,8 @@ fun SmartBriefingFoldablePane(
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        Color(0xFF091222),
-                        Color(0xFF050A14),
+                        ThemeColors.panelSurface,
+                        ThemeColors.panelCanvas,
                         Color.Black
                     )
                 )

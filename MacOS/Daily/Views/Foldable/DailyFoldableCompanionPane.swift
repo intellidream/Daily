@@ -590,7 +590,7 @@ public struct DailyFoldableCompanionPane: View {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(
                         LinearGradient(
-                            colors: [Color(hex: "#0F1E36").opacity(0.85), Color(hex: "#14294D").opacity(0.65)],
+                            colors: [ThemeColors.panelElevated.opacity(0.85), ThemeColors.panelElevated.opacity(0.65)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )

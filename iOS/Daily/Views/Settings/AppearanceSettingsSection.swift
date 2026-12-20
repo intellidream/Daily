@@ -127,6 +127,61 @@ public struct AppearanceSettingsSection: View {
                                 }
                             }
                         }
+                        
+                        // Granular Volume Slider
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text("CONSOLE VOLUME")
+                                    .font(.lcars(size: 11, weight: .bold))
+                                    .foregroundColor(lcarsPalette.textMuted)
+                                Spacer()
+                                Text("\(Int(round(settingsService.settings.lcarsSoundVolume * 100)))%")
+                                    .font(.lcars(size: 12, weight: .bold))
+                                    .foregroundColor(lcarsPalette.primary)
+                            }
+                            Slider(
+                                value: Binding(
+                                    get: { settingsService.settings.lcarsSoundVolume },
+                                    set: { val in settingsService.update { $0.lcarsSoundVolume = val } }
+                                ),
+                                in: 0.15...1.0,
+                                step: 0.05
+                            ) { _ in
+                                LCARSSoundEngine.shared.play(.tap, forcePreview: true)
+                            }
+                            .tint(lcarsPalette.primary)
+                        }
+                        
+                        // Category Filters
+                        HStack(spacing: 6) {
+                            lcarsCategoryPill(title: "NAV", isOn: settingsService.settings.lcarsSoundNavEnabled, palette: lcarsPalette) {
+                                settingsService.update { $0.lcarsSoundNavEnabled.toggle() }
+                            }
+                            lcarsCategoryPill(title: "ACTIONS", isOn: settingsService.settings.lcarsSoundActionsEnabled, palette: lcarsPalette) {
+                                settingsService.update { $0.lcarsSoundActionsEnabled.toggle() }
+                            }
+                            lcarsCategoryPill(title: "ALERTS", isOn: settingsService.settings.lcarsSoundAlertsEnabled, palette: lcarsPalette) {
+                                settingsService.update { $0.lcarsSoundAlertsEnabled.toggle() }
+                            }
+                        }
+                        
+                        Divider()
+                            .background(lcarsPalette.primary.opacity(0.28))
+                        
+                        Toggle(isOn: Binding(
+                            get: { settingsService.settings.lcarsPanelCodesEnabled },
+                            set: { enabled in settingsService.update { $0.lcarsPanelCodesEnabled = enabled } }
+                        )) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("PANEL TELEMETRY CODES")
+                                    .font(.lcars(size: 14, weight: .bold))
+                                    .foregroundColor(lcarsPalette.textPrimary)
+                                Text("Show subtle Starfleet ID tags (01-MET, 04-BIO, etc.) on dashboard cards")
+                                    .font(.system(size: 11, weight: .regular))
+                                    .foregroundColor(lcarsPalette.textMuted)
+                            }
+                        }
+                        .tint(lcarsPalette.primary)
                     }
                 } else {
                     // 1. Theme Picker (Liquid Glass only)
@@ -264,6 +319,22 @@ public struct AppearanceSettingsSection: View {
                 RoundedRectangle(cornerRadius: skin.isLcars ? 8 : 12, style: .continuous)
                     .strokeBorder(borderColor, lineWidth: isSelected ? 1.5 : 1)
             }
+        }
+        .buttonStyle(.plain)
+    }
+    
+    @ViewBuilder
+    private func lcarsCategoryPill(title: String, isOn: Bool, palette: LCARSPalette, action: @escaping () -> Void) -> some View {
+        Button {
+            action()
+        } label: {
+            Text(title)
+                .font(.lcars(size: 11, weight: .bold))
+                .foregroundColor(isOn ? palette.textOnPill : palette.textMuted)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(isOn ? palette.primary : palette.surfaceElevated))
+                .overlay(Capsule().strokeBorder(isOn ? Color.clear : palette.primary.opacity(0.35), lineWidth: 1))
         }
         .buttonStyle(.plain)
     }

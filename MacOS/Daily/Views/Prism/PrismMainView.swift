@@ -132,7 +132,7 @@ public struct PrismMainView: View {
                                         .foregroundColor(.white)
                                         .padding(.horizontal, 12)
                                         .padding(.vertical, 7)
-                                        .background(Color(hex: "#0D1324").opacity(0.90), in: Capsule())
+                                        .background(ThemeColors.panelElevated.opacity(0.90), in: Capsule())
                                         .overlay(Capsule().strokeBorder(ThemeColors.accentCyan.opacity(0.55), lineWidth: 1))
                                 }
                                 .buttonStyle(.plain)
@@ -183,7 +183,7 @@ public struct PrismMainView: View {
                             verticalTabsSidebar(isFloating: true, canPin: canPinVerticalTabs)
                                 .frame(width: min(264, max(210, containerWidth - 40)))
                                 .frame(maxHeight: .infinity)
-                                .background(Color(hex: "#090F1E").opacity(0.97), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .background(ThemeColors.panelSurface.opacity(0.97), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -239,7 +239,7 @@ public struct PrismMainView: View {
                             )
                             .frame(width: min(370, max(290, containerWidth - 24)))
                             .frame(maxHeight: .infinity)
-                            .background(Color(hex: "#090F1E").opacity(0.96), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .background(ThemeColors.panelSurface.opacity(0.96), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -496,7 +496,7 @@ public struct PrismMainView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(hex: "#050914").opacity(0.92))
+        .background(ThemeColors.panelCanvas.opacity(0.92))
     }
 
     private func openUrlInCurrentTab(_ rawUrl: String, title: String? = nil) {
@@ -1665,7 +1665,7 @@ public struct PrismMainView: View {
             }
             .padding(8)
         }
-        .background(Color(hex: "#060B16").opacity(isFloating ? 0.0 : 0.72))
+        .background(ThemeColors.panelCanvas.opacity(isFloating ? 0.0 : 0.72))
     }
 
     // MARK: - Start Page vs Live WebView + FloatingOverlays
@@ -1967,7 +1967,7 @@ public struct PrismMainView: View {
             .buttonStyle(.plain)
         }
         .padding(5)
-        .background(Color(hex: "#0A1020").opacity(0.95), in: Capsule())
+        .background(ThemeColors.panelSurface.opacity(0.95), in: Capsule())
         .overlay(Capsule().strokeBorder(Color.white.opacity(0.20), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.45), radius: 12, x: 0, y: 4)
         .position(x: clampedX, y: targetY)
@@ -2008,7 +2008,7 @@ public struct PrismMainView: View {
             .buttonStyle(.plain)
         }
         .padding(10)
-        .background(Color(hex: "#0A1020").opacity(0.94), in: Capsule())
+        .background(ThemeColors.panelSurface.opacity(0.94), in: Capsule())
         .overlay(Capsule().strokeBorder(Color(hex: "#10B981").opacity(0.45), lineWidth: 1))
         .padding(14)
     }
@@ -2102,7 +2102,7 @@ public struct PrismMainView: View {
                 .buttonStyle(.plain)
             }
             .padding(12)
-            .background(Color(hex: "#0D1324"))
+            .background(ThemeColors.panelElevated)
 
             if let popup = engine.oauthPopupWebView {
                 PrismHostedWebView(webView: popup)
@@ -2397,7 +2397,7 @@ public struct PrismMainView: View {
             }
         }
         .frame(width: 500, height: 560)
-        .background(Color(hex: "#0A1020"))
+        .background(ThemeColors.panelSurface)
     }
 }
 

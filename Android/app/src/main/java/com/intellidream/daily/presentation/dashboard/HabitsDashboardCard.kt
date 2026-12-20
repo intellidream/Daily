@@ -67,6 +67,7 @@ fun HabitsDashboardCard(
     }
 
     GlassCard(
+        panelCode = "06-HAB",
         modifier = modifier
             .fillMaxWidth()
             .height(cardHeight),

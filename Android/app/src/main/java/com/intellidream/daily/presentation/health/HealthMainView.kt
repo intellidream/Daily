@@ -163,7 +163,7 @@ fun HealthMainView(
                 state = pullRefreshState,
                 isRefreshing = isRefreshing,
                 modifier = Modifier.align(Alignment.TopCenter),
-                containerColor = Color(0xFF0D182E),
+                containerColor = ThemeColors.panelElevated,
                 color = ThemeColors.accentCyan
             )
         },
@@ -560,7 +560,7 @@ private fun DeviceSelectorMenu(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            modifier = Modifier.background(Color(0xFF0F1B30))
+            modifier = Modifier.background(ThemeColors.panelElevated)
         ) {
             DropdownMenuItem(
                 text = { Text("All Devices", color = Color.White, fontWeight = FontWeight.SemiBold) },
@@ -661,7 +661,7 @@ private fun DevicePriorityDialog(
     val hasCustom = sources.any { it.isCustomPriority }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF0F1B30),
+        containerColor = ThemeColors.panelElevated,
         titleContentColor = Color.White,
         textContentColor = Color.White,
         title = {

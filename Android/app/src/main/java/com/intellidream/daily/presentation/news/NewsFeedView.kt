@@ -379,7 +379,7 @@ fun NewsFeedView(
                         state = pullRefreshState,
                         isRefreshing = isRefreshing,
                         modifier = Modifier.align(Alignment.TopCenter),
-                        containerColor = Color(0xFF0D182E),
+                        containerColor = ThemeColors.panelElevated,
                         color = ThemeColors.accentCyan
                     )
                 },
@@ -750,7 +750,7 @@ private fun NewsHeaderBar(
                     expanded = showCategoryMenu,
                     onDismissRequest = { showCategoryMenu = false },
                     modifier = Modifier
-                        .background(Color(0xFF0D182E))
+                        .background(ThemeColors.panelElevated)
                         .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp))
                 ) {
                     FeedCategory.entries.forEach { category ->
@@ -959,7 +959,7 @@ private fun FeedPickerRow(
                 expanded = showPickerMenu,
                 onDismissRequest = { showPickerMenu = false },
                 modifier = Modifier
-                    .background(Color(0xFF0D182E))
+                    .background(ThemeColors.panelElevated)
                     .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp))
             ) {
                 DropdownMenuItem(

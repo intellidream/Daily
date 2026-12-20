@@ -9,6 +9,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var hapticsEnabled: Bool = true
     public var uiSkin: AppUISkin = .liquidGlass
     public var lcarsSoundEffectsEnabled: Bool = false
+    public var lcarsSoundVolume: Double = 0.85
+    public var lcarsSoundNavEnabled: Bool = true
+    public var lcarsSoundActionsEnabled: Bool = true
+    public var lcarsSoundAlertsEnabled: Bool = true
+    public var lcarsPanelCodesEnabled: Bool = true
     
     // MARK: - Weather Preferences
     public var weatherAlwaysAutoLocation: Bool = false
@@ -97,6 +102,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     
     enum CodingKeys: String, CodingKey {
         case theme, glassIntensity, hapticsEnabled, uiSkin, lcarsSoundEffectsEnabled
+        case lcarsSoundVolume, lcarsSoundNavEnabled, lcarsSoundActionsEnabled, lcarsSoundAlertsEnabled, lcarsPanelCodesEnabled
         case weatherAlwaysAutoLocation, weatherUnitSystem, weatherWindUnit, weatherPressureUnit, weatherShowSunrise, weatherShowHumidity
         case healthMockDataEnabled, healthSleepTargetHours
         case habitsWaterTargetLiters, habitsRemindersEnabled
@@ -118,6 +124,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.hapticsEnabled = try c.decodeIfPresent(Bool.self, forKey: .hapticsEnabled) ?? true
         self.uiSkin = try c.decodeIfPresent(AppUISkin.self, forKey: .uiSkin) ?? .liquidGlass
         self.lcarsSoundEffectsEnabled = try c.decodeIfPresent(Bool.self, forKey: .lcarsSoundEffectsEnabled) ?? false
+        self.lcarsSoundVolume = try c.decodeIfPresent(Double.self, forKey: .lcarsSoundVolume) ?? 0.85
+        self.lcarsSoundNavEnabled = try c.decodeIfPresent(Bool.self, forKey: .lcarsSoundNavEnabled) ?? true
+        self.lcarsSoundActionsEnabled = try c.decodeIfPresent(Bool.self, forKey: .lcarsSoundActionsEnabled) ?? true
+        self.lcarsSoundAlertsEnabled = try c.decodeIfPresent(Bool.self, forKey: .lcarsSoundAlertsEnabled) ?? true
+        self.lcarsPanelCodesEnabled = try c.decodeIfPresent(Bool.self, forKey: .lcarsPanelCodesEnabled) ?? true
         self.weatherAlwaysAutoLocation = try c.decodeIfPresent(Bool.self, forKey: .weatherAlwaysAutoLocation) ?? false
         self.weatherUnitSystem = try c.decodeIfPresent(WeatherUnitSystem.self, forKey: .weatherUnitSystem) ?? .metric
         self.weatherWindUnit = try c.decodeIfPresent(String.self, forKey: .weatherWindUnit) ?? "m/s"

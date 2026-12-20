@@ -446,7 +446,7 @@ fun NewsFeedsManagementSheet(
                                             expanded = showCategoryDropdown,
                                             onDismissRequest = { showCategoryDropdown = false },
                                             modifier = Modifier
-                                                .background(Color(0xFF0D182E))
+                                                .background(ThemeColors.panelElevated)
                                                 .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp))
                                         ) {
                                             FeedCategory.entries.filter { it != FeedCategory.All }.forEach { cat ->

@@ -51,17 +51,46 @@ public struct RootView: View {
         Group {
             switch authService.sessionState {
             case .initializing:
-                LiquidGlassBackground {
-                    VStack(spacing: 24) {
-                        Image("LaunchLogo")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 100, height: 100)
-                            .shadow(color: ThemeColors.accentCyan.opacity(0.35), radius: 24, x: 0, y: 6)
-                        
-                        ProgressView()
-                            .tint(ThemeColors.accentCyan)
-                            .scaleEffect(1.1)
+                if settingsService.settings.uiSkin.isLcars {
+                    let p = ThemeColors.lcarsPalette
+                    ZStack {
+                        Color.black.ignoresSafeArea()
+                        VStack(spacing: 20) {
+                            LCARSSegmentedRule(
+                                palette: p,
+                                height: 18,
+                                label: "LCARS // INITIALIZING · \(LCARSStardate.string())",
+                                rightEndCap: true
+                            )
+                            .frame(maxWidth: 420)
+                            
+                            Text("DAYONE")
+                                .font(.lcars(size: 40, weight: .bold))
+                                .tracking(3.0)
+                                .foregroundColor(p.textBright)
+                            
+                            Text(LCARSStardate.string())
+                                .font(.lcarsNumeric(size: 12, weight: .medium))
+                                .foregroundColor(p.primary)
+                            
+                            ProgressView()
+                                .tint(p.primary)
+                                .scaleEffect(1.1)
+                        }
+                    }
+                } else {
+                    LiquidGlassBackground {
+                        VStack(spacing: 24) {
+                            Image("LaunchLogo")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 100, height: 100)
+                                .shadow(color: ThemeColors.accentCyan.opacity(0.35), radius: 24, x: 0, y: 6)
+                            
+                            ProgressView()
+                                .tint(ThemeColors.accentCyan)
+                                .scaleEffect(1.1)
+                        }
                     }
                 }
                 

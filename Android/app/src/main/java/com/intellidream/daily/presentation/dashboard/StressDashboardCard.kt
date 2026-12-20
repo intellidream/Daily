@@ -68,6 +68,7 @@ fun StressDashboardCard(
     }
 
     GlassCard(
+        panelCode = "05-NEU",
         modifier = modifier
             .fillMaxWidth()
             .height(cardHeight),

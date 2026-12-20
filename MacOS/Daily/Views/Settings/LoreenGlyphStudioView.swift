@@ -72,7 +72,7 @@ public struct LoreenGlyphStudioView: View {
             }
         }
         .frame(minWidth: 760, minHeight: 640)
-        .background(Color(hex: "060D1A"))
+        .background(ThemeColors.panelCanvas)
         .preferredColorScheme(.dark)
         .onAppear {
             loadDraft(for: selectedLetter)

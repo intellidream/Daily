@@ -74,11 +74,12 @@ object SoundAndHapticFeedback {
 
     private const val SAMPLE_RATE = 44_100
     private const val DEBOUNCE_MS = 70L
-    private val pcmCache = ConcurrentHashMap<LcarsCue, ShortArray>()
+    private val pcmCache = ConcurrentHashMap<Pair<LcarsCue, Boolean>, ShortArray>()
     private val lastChirpMs = AtomicLong(0L)
 
     /**
      * Optional synthesized LCARS console chirp + subtle haptic tick (strictly local preference, default off).
+     * Differentiates Classic (TNG) and Modern (Picard) timbres via KEY_UI_SKIN.
      * Pure-Kotlin 16-bit 44.1 kHz PCM played off-main-thread via AudioTrack MODE_STATIC (zero external assets).
      */
     fun playLcarsChirp(
@@ -101,10 +102,14 @@ object SoundAndHapticFeedback {
             if (now - lastChirpMs.get() < DEBOUNCE_MS) return
             lastChirpMs.set(now)
         }
+        val isPicard = prefs.getString(
+            com.intellidream.daily.wearos.data.WatchSessionManager.KEY_UI_SKIN,
+            null
+        ) == "lcars_picard"
         playClick(context, view)
         CoroutineScope(Dispatchers.Default).launch {
             try {
-                val samples = pcmCache.getOrPut(cue) { synthesizePcm(cue) }
+                val samples = pcmCache.getOrPut(cue to isPicard) { synthesizePcm(cue, isPicard) }
                 val attrs = AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -131,7 +136,7 @@ object SoundAndHapticFeedback {
         }
     }
 
-    private fun synthesizePcm(cue: LcarsCue): ShortArray {
+    private fun synthesizePcm(cue: LcarsCue, isPicard: Boolean): ShortArray {
         val segments: List<Triple<Double, Double, Double>> = when (cue) {
             LcarsCue.TAP -> listOf(Triple(1396.0, 1568.0, 55.0))
             LcarsCue.TAB -> listOf(Triple(1046.0, 1046.0, 38.0), Triple(0.0, 0.0, 10.0), Triple(1568.0, 1568.0, 48.0))
@@ -144,6 +149,7 @@ object SoundAndHapticFeedback {
             )
             LcarsCue.ALERT -> listOf(Triple(587.0, 587.0, 65.0), Triple(0.0, 0.0, 30.0), Triple(440.0, 440.0, 85.0))
         }
+        val pitchMultiplier = if (isPicard) 1.08 else 1.0
         val leadIn = (0.015 * SAMPLE_RATE).toInt()
         val fade = (0.006 * SAMPLE_RATE).toInt()
         val body = segments.sumOf { ((it.third / 1000.0) * SAMPLE_RATE).toInt().coerceAtLeast(1) }
@@ -156,13 +162,18 @@ object SoundAndHapticFeedback {
             val denom = (count - 1).coerceAtLeast(1).toDouble()
             for (i in 0 until count) {
                 val t = i / denom
-                val freq = sHz + (eHz - sHz) * t
+                val freq = (sHz + (eHz - sHz) * t) * pitchMultiplier
                 val env = when {
                     i < fade -> 0.5 * (1.0 - cos(PI * i / fade.coerceAtLeast(1)))
                     i >= count - fade -> 0.5 * (1.0 - cos(PI * (count - 1 - i).coerceAtLeast(0) / fade.coerceAtLeast(1)))
                     else -> 1.0
                 }
-                val s = (sin(phase) * 0.86 + sin(phase * 2.0) * 0.14) * 0.58 * env
+                val wave = if (isPicard) {
+                    sin(phase) * 0.76 + sin(phase * 2.0) * 0.18 + sin(phase * 3.0) * 0.06
+                } else {
+                    sin(phase) * 0.86 + sin(phase * 2.0) * 0.14
+                }
+                val s = wave * 0.58 * env
                 out[idx++] = (s.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
                 phase += (2.0 * PI * freq) / SAMPLE_RATE
                 if (phase >= 2.0 * PI) phase -= 2.0 * PI

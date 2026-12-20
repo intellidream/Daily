@@ -14,8 +14,16 @@ public enum LcarsSoundEffect
     Alert
 }
 
+public enum LcarsSoundCategory
+{
+    Navigation,
+    Actions,
+    Alerts
+}
+
 /// <summary>
 /// Pure C# synthesized LCARS 7-cue console sound engine (16-bit 44.1 kHz mono PCM WAV).
+/// Supports Classic (TNG) and Modern (Picard) harmonic timbres, live volume scaling, and category gating.
 /// Zero external audio assets, zero copyright risk, zero network calls, 70ms debounce.
 /// Disabled by default until enabled locally in Appearance settings.
 /// </summary>
@@ -24,7 +32,8 @@ public static class LcarsSoundEngine
     private const int SampleRate = 44100;
     private const int LeadInSamples = 661; // ~15ms zero-sample lead-in for cold DAC wake
     private const long DebounceMs = 70;
-    private static readonly ConcurrentDictionary<LcarsSoundEffect, GCHandle> _pinnedWavs = new();
+    private const int MaxCachedWavs = 128;
+    private static readonly ConcurrentDictionary<(LcarsSoundEffect Effect, bool IsPicard, int VolumeBucket), GCHandle> _pinnedWavs = new();
     private static readonly object _lock = new();
     private static long _lastPlayedTicks;
 
@@ -35,15 +44,33 @@ public static class LcarsSoundEngine
     [DllImport("winmm.dll", SetLastError = true)]
     private static extern bool PlaySound(IntPtr pszSound, IntPtr hmod, uint fdwSound);
 
+    public static LcarsSoundCategory GetCategory(LcarsSoundEffect effect) => effect switch
+    {
+        LcarsSoundEffect.Tap or LcarsSoundEffect.Tab or LcarsSoundEffect.Back => LcarsSoundCategory.Navigation,
+        LcarsSoundEffect.Alert => LcarsSoundCategory.Alerts,
+        _ => LcarsSoundCategory.Actions
+    };
+
     public static void Play(LcarsSoundEffect effect, bool forcePreview = false)
     {
         try
         {
+            var settings = SettingsService.Load();
+            var skin = AppUiSkinExtensions.Parse(settings.UiSkin);
+
             if (!forcePreview)
             {
-                var settings = SettingsService.Load();
-                if (!settings.LcarsSoundEffectsEnabled || !AppUiSkinExtensions.Parse(settings.UiSkin).IsLcars())
+                if (!settings.LcarsSoundEffectsEnabled || !skin.IsLcars())
                     return;
+
+                bool catEnabled = GetCategory(effect) switch
+                {
+                    LcarsSoundCategory.Navigation => settings.LcarsSoundNavEnabled,
+                    LcarsSoundCategory.Actions => settings.LcarsSoundActionsEnabled,
+                    LcarsSoundCategory.Alerts => settings.LcarsSoundAlertsEnabled,
+                    _ => true
+                };
+                if (!catEnabled) return;
 
                 long nowTicks = Environment.TickCount64;
                 long prev = System.Threading.Interlocked.Read(ref _lastPlayedTicks);
@@ -51,7 +78,12 @@ public static class LcarsSoundEngine
                 System.Threading.Interlocked.Exchange(ref _lastPlayedTicks, nowTicks);
             }
 
-            IntPtr ptr = GetPinnedWavPointer(effect);
+            bool isPicard = skin == AppUiSkin.LcarsPicard;
+            double vol = Math.Clamp(settings.LcarsSoundVolume, 0.15, 1.0);
+            int volumeBucket = (int)Math.Round(vol * 20.0); // 5% steps
+            double volumeScale = volumeBucket / 20.0;
+
+            IntPtr ptr = GetPinnedWavPointer(effect, isPicard, volumeBucket, volumeScale);
             if (ptr != IntPtr.Zero)
             {
                 _ = PlaySound(ptr, IntPtr.Zero, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
@@ -63,28 +95,39 @@ public static class LcarsSoundEngine
         }
     }
 
-    private static IntPtr GetPinnedWavPointer(LcarsSoundEffect effect)
+    private static IntPtr GetPinnedWavPointer(LcarsSoundEffect effect, bool isPicard, int volumeBucket, double volumeScale)
     {
-        if (_pinnedWavs.TryGetValue(effect, out var existing) && existing.IsAllocated)
+        var key = (effect, isPicard, volumeBucket);
+        if (_pinnedWavs.TryGetValue(key, out var existing) && existing.IsAllocated)
         {
             return existing.AddrOfPinnedObject();
         }
 
         lock (_lock)
         {
-            if (_pinnedWavs.TryGetValue(effect, out existing) && existing.IsAllocated)
+            if (_pinnedWavs.TryGetValue(key, out existing) && existing.IsAllocated)
             {
                 return existing.AddrOfPinnedObject();
             }
 
-            byte[] wav = BuildWavBytes(effect);
-            var handle = GCHandle.Alloc(wav, GCHandleType.Pinned);
-            _pinnedWavs[effect] = handle;
-            return handle.AddrOfPinnedObject();
+            if (_pinnedWavs.Count >= MaxCachedWavs)
+            {
+                // Bounded cache safeguard: avoid freeing a buffer that PlaySound may still read asynchronously
+                // by only synthesizing into a new slot when strictly necessary.
+                byte[] transientWav = BuildWavBytes(effect, isPicard, volumeScale);
+                var handle = GCHandle.Alloc(transientWav, GCHandleType.Pinned);
+                _pinnedWavs[key] = handle;
+                return handle.AddrOfPinnedObject();
+            }
+
+            byte[] wav = BuildWavBytes(effect, isPicard, volumeScale);
+            var pinned = GCHandle.Alloc(wav, GCHandleType.Pinned);
+            _pinnedWavs[key] = pinned;
+            return pinned.AddrOfPinnedObject();
         }
     }
 
-    private static byte[] BuildWavBytes(LcarsSoundEffect effect)
+    private static byte[] BuildWavBytes(LcarsSoundEffect effect, bool isPicard, double volumeScale)
     {
         (double startHz, double endHz, int durationMs, double gain)[] segments = effect switch
         {
@@ -97,6 +140,8 @@ public static class LcarsSoundEngine
             LcarsSoundEffect.Alert => new[] { (587.0, 587.0, 65, 0.62), (0.0, 0.0, 30, 0.0), (440.0, 440.0, 85, 0.62) },
             _ => new[] { (1396.0, 1568.0, 55, 0.54) }
         };
+
+        double pitchMultiplier = isPicard ? 1.08 : 1.0;
 
         int totalBodySamples = 0;
         for (int i = 0; i < segments.Length; i++)
@@ -142,7 +187,7 @@ public static class LcarsSoundEngine
             for (int i = 0; i < count; i++)
             {
                 double t = i / denom;
-                double freq = startHz + (endHz - startHz) * t;
+                double freq = (startHz + (endHz - startHz) * t) * pitchMultiplier;
                 double env = 1.0;
                 if (i < fadeSamples)
                 {
@@ -154,7 +199,10 @@ public static class LcarsSoundEngine
                     env = 0.5 * (1.0 - Math.Cos(Math.PI * rem / fadeSamples));
                 }
 
-                double sample = (Math.Sin(phase) * 0.86 + Math.Sin(phase * 2.0) * 0.14) * gain * env;
+                double wave = isPicard
+                    ? (Math.Sin(phase) * 0.76 + Math.Sin(phase * 2.0) * 0.18 + Math.Sin(phase * 3.0) * 0.06)
+                    : (Math.Sin(phase) * 0.86 + Math.Sin(phase * 2.0) * 0.14);
+                double sample = wave * gain * volumeScale * env;
                 short pcm = (short)Math.Clamp(Math.Round(sample * 32767.0), short.MinValue, short.MaxValue);
                 bw.Write(pcm);
                 phase += (2.0 * Math.PI * freq) / SampleRate;

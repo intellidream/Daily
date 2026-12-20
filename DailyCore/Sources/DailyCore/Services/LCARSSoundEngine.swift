@@ -4,12 +4,23 @@ import AVFoundation
 #endif
 
 /// Pure-Swift synthesized LCARS 7-cue tactile console sound engine.
-/// Generates polite, click-free 16-bit mono 44.1 kHz PCM WAV cues in memory with zero external assets,
-/// zero copyright risk, and zero network calls. Uses a 2-voice round-robin `AVAudioPlayer` pool per cue
-/// plus a 70ms debounce so overlapping navigation/button callbacks never clip or double-fire.
+/// Supports distinct TNG (`classic`) vs Picard (`picard`) synthesis timbres, per-category
+/// gating (`navigation`, `actions`, `alerts`), live volume control, 2-voice round-robin
+/// `AVAudioPlayer` pools, and 70ms debounce. Zero external assets, zero network calls.
 @MainActor
 public final class LCARSSoundEngine {
     public static let shared = LCARSSoundEngine()
+    
+    public enum SoundCategory: String, Sendable {
+        case navigation
+        case actions
+        case alerts
+    }
+    
+    public enum TimbreProfile: String, CaseIterable, Sendable {
+        case classic
+        case picard
+    }
     
     public enum SoundEffect: String, CaseIterable, Sendable {
         case tap
@@ -19,89 +30,76 @@ public final class LCARSSoundEngine {
         case engage
         case scan
         case alert
+        
+        public var category: SoundCategory {
+            switch self {
+            case .tap, .tab, .back: return .navigation
+            case .confirm, .engage, .scan: return .actions
+            case .alert: return .alerts
+            }
+        }
+    }
+    
+    private struct CacheKey: Hashable {
+        let effect: SoundEffect
+        let timbre: TimbreProfile
     }
     
     nonisolated private static let sampleRate: Double = 44_100.0
     private static let debounceInterval: TimeInterval = 0.070
     private static let voicesPerEffect: Int = 2
     
-    private var wavCache: [SoundEffect: Data] = [:]
+    private var wavCache: [CacheKey: Data] = [:]
     private var lastPlayedEffect: SoundEffect?
     private var lastPlayedAt: CFAbsoluteTime = 0
     
     #if canImport(AVFoundation)
-    private var playerPools: [SoundEffect: [AVAudioPlayer]] = [:]
-    private var voiceCursor: [SoundEffect: Int] = [:]
+    private var playerPools: [CacheKey: [AVAudioPlayer]] = [:]
+    private var voiceCursor: [CacheKey: Int] = [:]
     private var didConfigureAudioSession: Bool = false
     #endif
     
     private init() {}
     
-    /// Synthesizes a valid mono 16-bit 44.1 kHz RIFF/WAVE cue for the requested effect.
-    nonisolated public static func synthesizeWavData(for effect: SoundEffect) -> Data {
-        let segments: [(startHz: Double, endHz: Double, durationMs: Double, amplitude: Double)]
+    /// Synthesizes a valid mono 16-bit 44.1 kHz RIFF/WAVE cue for the requested effect & preset timbre.
+    nonisolated public static func synthesizeWavData(for effect: SoundEffect, timbre: TimbreProfile = .classic) -> Data {
+        let baseSegments: [(startHz: Double, endHz: Double, durationMs: Double, amplitude: Double)]
         switch effect {
         case .tap:
-            // Standard console touch
-            segments = [
-                (1396, 1568, 55, 0.54)
-            ]
+            baseSegments = [(1396, 1568, 55, 0.54)]
         case .tab:
-            // Panel / module switch
-            segments = [
-                (1046, 1046, 38, 0.56),
-                (0, 0, 10, 0.0),
-                (1568, 1568, 48, 0.56)
-            ]
+            baseSegments = [(1046, 1046, 38, 0.56), (0, 0, 10, 0.0), (1568, 1568, 48, 0.56)]
         case .confirm:
-            // Acknowledge / log / complete
-            segments = [
-                (987, 987, 48, 0.60),
-                (0, 0, 12, 0.0),
-                (1480, 1480, 64, 0.60)
-            ]
+            baseSegments = [(987, 987, 48, 0.60), (0, 0, 12, 0.0), (1480, 1480, 64, 0.60)]
         case .back:
-            // Dismiss / return to deck
-            segments = [
-                (1318, 1318, 36, 0.52),
-                (0, 0, 10, 0.0),
-                (880, 880, 56, 0.52)
-            ]
+            baseSegments = [(1318, 1318, 36, 0.52), (0, 0, 10, 0.0), (880, 880, 56, 0.52)]
         case .engage:
-            // Activate LCARS / major command
-            segments = [
-                (784, 784, 55, 0.62),
-                (0, 0, 12, 0.0),
-                (1175, 1175, 55, 0.62),
-                (0, 0, 12, 0.0),
+            baseSegments = [
+                (784, 784, 55, 0.62), (0, 0, 12, 0.0),
+                (1175, 1175, 55, 0.62), (0, 0, 12, 0.0),
                 (1568, 1568, 76, 0.62)
             ]
         case .scan:
-            // Refresh / telemetry sync
-            segments = [
-                (1244, 1244, 36, 0.52),
-                (0, 0, 14, 0.0),
-                (1661, 1661, 46, 0.52)
-            ]
+            baseSegments = [(1244, 1244, 36, 0.52), (0, 0, 14, 0.0), (1661, 1661, 46, 0.52)]
         case .alert:
-            // Warning / destructive / deny
-            segments = [
-                (587, 587, 65, 0.62),
-                (0, 0, 30, 0.0),
-                (440, 440, 85, 0.62)
-            ]
+            baseSegments = [(587, 587, 65, 0.62), (0, 0, 30, 0.0), (440, 440, 85, 0.62)]
         }
         
-        let leadInSamples = Int(0.015 * sampleRate) // 15ms silence pad so cold DAC wake-up never clips attack
-        let totalMs = segments.reduce(0.0) { $0 + $1.durationMs }
+        let pitchScale: Double = (timbre == .picard) ? 1.08 : 1.0
+        let h1: Double = (timbre == .picard) ? 0.76 : 0.86
+        let h2: Double = (timbre == .picard) ? 0.18 : 0.14
+        let h3: Double = (timbre == .picard) ? 0.06 : 0.0
+        
+        let leadInSamples = Int(0.015 * sampleRate)
+        let totalMs = baseSegments.reduce(0.0) { $0 + $1.durationMs }
         var samples: [Int16] = []
         samples.reserveCapacity(leadInSamples + Int((totalMs / 1000.0) * sampleRate) + 16)
         samples.append(contentsOf: repeatElement(0, count: leadInSamples))
         
         var phase: Double = 0.0
-        let fadeSamples = Int(0.006 * sampleRate) // 6ms raised-cosine Hann fade to prevent clicks/pops
+        let fadeSamples = Int(0.006 * sampleRate)
         
-        for seg in segments {
+        for seg in baseSegments {
             let count = max(1, Int((seg.durationMs / 1000.0) * sampleRate))
             if seg.amplitude <= 0.0 || (seg.startHz <= 0.0 && seg.endHz <= 0.0) {
                 samples.append(contentsOf: repeatElement(0, count: count))
@@ -111,7 +109,7 @@ public final class LCARSSoundEngine {
             
             for i in 0..<count {
                 let t = Double(i) / Double(max(1, count - 1))
-                let freq = seg.startHz + (seg.endHz - seg.startHz) * t
+                let freq = (seg.startHz + (seg.endHz - seg.startHz) * t) * pitchScale
                 
                 var env = 1.0
                 if i < fadeSamples {
@@ -123,8 +121,7 @@ public final class LCARSSoundEngine {
                     env = 0.5 * (1.0 - cos(.pi * x))
                 }
                 
-                // Warm computer-console timbre with subtle 2nd harmonic
-                let sampleVal = (sin(phase) * 0.86 + sin(phase * 2.0) * 0.14) * seg.amplitude * env
+                let sampleVal = (sin(phase) * h1 + sin(phase * 2.0) * h2 + sin(phase * 3.0) * h3) * seg.amplitude * env
                 let clamped = max(-1.0, min(1.0, sampleVal))
                 samples.append(Int16(clamped * Double(Int16.max)))
                 
@@ -159,8 +156,8 @@ public final class LCARSSoundEngine {
         appendLE(riffSize)
         appendASCII("WAVE")
         appendASCII("fmt ")
-        appendLE(UInt32(16))       // PCM subchunk size
-        appendLE(UInt16(1))        // PCM audio format
+        appendLE(UInt32(16))
+        appendLE(UInt16(1))
         appendLE(numChannels)
         appendLE(sampleRate)
         appendLE(byteRate)
@@ -178,26 +175,39 @@ public final class LCARSSoundEngine {
         return data
     }
     
-    /// Pre-warms cached WAV buffers & round-robin `AVAudioPlayer` pools for zero-latency first tap.
+    private func activeTimbre(for skin: AppUISkin) -> TimbreProfile {
+        skin == .lcarsPicard ? .picard : .classic
+    }
+    
+    private func isCategoryEnabled(_ category: SoundCategory, settings: AppSettings) -> Bool {
+        switch category {
+        case .navigation: return settings.lcarsSoundNavEnabled
+        case .actions: return settings.lcarsSoundActionsEnabled
+        case .alerts: return settings.lcarsSoundAlertsEnabled
+        }
+    }
+    
+    /// Pre-warms cached WAV buffers & round-robin `AVAudioPlayer` pools for the active preset.
     public func warmUpIfNeeded() {
         #if canImport(AVFoundation)
+        let timbre = activeTimbre(for: SettingsService.shared.settings.uiSkin)
         configureAudioSessionIfNeeded()
         for effect in SoundEffect.allCases {
-            _ = nextPlayer(for: effect, advance: false)
+            _ = nextPlayer(for: CacheKey(effect: effect, timbre: timbre), advance: false)
         }
         #endif
     }
     
-    /// Plays an LCARS tactile chirp if enabled (and an LCARS skin is active), or unconditionally when `forcePreview` is `true`.
+    /// Plays an LCARS tactile chirp if enabled (and category allowed), or unconditionally when `forcePreview` is `true`.
     public func play(_ effect: SoundEffect, forcePreview: Bool = false) {
+        let settings = SettingsService.shared.settings
         if !forcePreview {
-            let settings = SettingsService.shared.settings
             guard settings.uiSkin.isLcars && settings.lcarsSoundEffectsEnabled else { return }
+            guard isCategoryEnabled(effect.category, settings: settings) else { return }
         }
         
         let now = CFAbsoluteTimeGetCurrent()
         if !forcePreview && (now - lastPlayedAt) < Self.debounceInterval {
-            // Suppress overlapping duplicate/secondary cues fired within 70ms of another cue
             return
         }
         lastPlayedEffect = effect
@@ -207,23 +217,25 @@ public final class LCARSSoundEngine {
         configureAudioSessionIfNeeded()
         ensureAudioSessionActive()
         
-        guard let player = nextPlayer(for: effect, advance: true) else { return }
+        let key = CacheKey(effect: effect, timbre: activeTimbre(for: settings.uiSkin))
+        let clampedVol = Float(max(0.15, min(1.0, settings.lcarsSoundVolume)))
+        guard let player = nextPlayer(for: key, advance: true) else { return }
         player.stop()
         player.currentTime = 0
-        player.volume = 0.85
+        player.volume = clampedVol
         player.play()
         #endif
     }
     
     #if canImport(AVFoundation)
-    private func nextPlayer(for effect: SoundEffect, advance: Bool) -> AVAudioPlayer? {
-        if playerPools[effect] == nil {
+    private func nextPlayer(for key: CacheKey, advance: Bool) -> AVAudioPlayer? {
+        if playerPools[key] == nil {
             let wavData: Data
-            if let cached = wavCache[effect] {
+            if let cached = wavCache[key] {
                 wavData = cached
             } else {
-                let generated = Self.synthesizeWavData(for: effect)
-                wavCache[effect] = generated
+                let generated = Self.synthesizeWavData(for: key.effect, timbre: key.timbre)
+                wavCache[key] = generated
                 wavData = generated
             }
             
@@ -231,20 +243,19 @@ public final class LCARSSoundEngine {
             pool.reserveCapacity(Self.voicesPerEffect)
             for _ in 0..<Self.voicesPerEffect {
                 if let player = try? AVAudioPlayer(data: wavData, fileTypeHint: AVFileType.wav.rawValue) {
-                    player.volume = 0.85
                     player.prepareToPlay()
                     pool.append(player)
                 }
             }
             guard !pool.isEmpty else { return nil }
-            playerPools[effect] = pool
-            voiceCursor[effect] = 0
+            playerPools[key] = pool
+            voiceCursor[key] = 0
         }
         
-        guard let pool = playerPools[effect], !pool.isEmpty else { return nil }
-        let idx = (voiceCursor[effect] ?? 0) % pool.count
+        guard let pool = playerPools[key], !pool.isEmpty else { return nil }
+        let idx = (voiceCursor[key] ?? 0) % pool.count
         if advance {
-            voiceCursor[effect] = (idx + 1) % pool.count
+            voiceCursor[key] = (idx + 1) % pool.count
         }
         return pool[idx]
     }

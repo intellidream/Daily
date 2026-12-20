@@ -150,7 +150,7 @@ fun HabitsMainView(
                 state = pullRefreshState,
                 isRefreshing = isRefreshing,
                 modifier = Modifier.align(Alignment.TopCenter),
-                containerColor = Color(0xFF0D182E),
+                containerColor = ThemeColors.panelElevated,
                 color = ThemeColors.accentCyan
             )
         },

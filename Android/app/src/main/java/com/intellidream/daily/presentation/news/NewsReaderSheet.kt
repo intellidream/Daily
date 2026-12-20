@@ -725,7 +725,7 @@ private fun ReaderTopToolbar(
                     showSizeSubmenu = false
                 },
                 modifier = Modifier
-                    .background(Color(0xFF0D182E))
+                    .background(ThemeColors.panelElevated)
                     .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp))
             ) {
                 DropdownMenuItem(

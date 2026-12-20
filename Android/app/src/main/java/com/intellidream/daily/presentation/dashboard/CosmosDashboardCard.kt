@@ -102,6 +102,7 @@ fun CosmosDashboardCard(
     val lon = longitude
 
     GlassCard(
+        panelCode = "02-AST",
         modifier = Modifier
             .fillMaxWidth()
             .height(cardHeight),

@@ -62,7 +62,7 @@ public struct LoreenCodexView: View {
             }
         }
         .frame(minWidth: 580, minHeight: 580)
-        .background(Color(hex: "060D1A"))
+        .background(ThemeColors.panelCanvas)
         .preferredColorScheme(.dark)
     }
 

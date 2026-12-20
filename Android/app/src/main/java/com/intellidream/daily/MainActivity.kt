@@ -200,7 +200,12 @@ class MainActivity : ComponentActivity() {
 
             DailyTheme(
                 skin = settings.uiSkin,
-                soundEffectsEnabled = settings.lcarsSoundEffectsEnabled
+                soundEffectsEnabled = settings.lcarsSoundEffectsEnabled,
+                soundVolume = settings.lcarsSoundVolume,
+                soundNavEnabled = settings.lcarsSoundNavEnabled,
+                soundActionsEnabled = settings.lcarsSoundActionsEnabled,
+                soundAlertsEnabled = settings.lcarsSoundAlertsEnabled,
+                panelCodesEnabled = settings.lcarsPanelCodesEnabled
             ) {
             Crossfade(targetState = authState.isAuthenticatedOrGuest, label = "AuthCrossfade") { isAuthenticated ->
                 if (!isAuthenticated) {

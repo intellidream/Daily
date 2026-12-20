@@ -162,7 +162,7 @@ public struct CosmosDashboardCard: View, Equatable {
 
     public var body: some View {
         Button(action: onTap) {
-            GlassCard(cornerRadius: 20, padding: size == .small ? 14 : 18) {
+            GlassCard(cornerRadius: 20, padding: size == .small ? 14 : 18, panelCode: "02-AST") {
                 switch size {
                 case .small:
                     smallContent

@@ -67,6 +67,7 @@ fun NewsDashboardCard(
     }
 
     GlassCard(
+        panelCode = "03-COM",
         modifier = Modifier
             .fillMaxWidth()
             .height(cardHeight),

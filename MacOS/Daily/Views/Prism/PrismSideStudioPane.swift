@@ -142,7 +142,7 @@ public struct PrismSideStudioPane: View {
                 vaultBody
             }
         }
-        .background(Color(hex: "#090F1E").opacity(0.88))
+        .background(ThemeColors.panelSurface.opacity(0.88))
         .onAppear {
             Task { @MainActor in
                 await prismStore.syncWithSupabase()
@@ -1697,7 +1697,7 @@ public struct PrismVaultTrashSheet: View {
             }
         }
         .frame(width: 500, height: 540)
-        .background(Color(hex: "#0A1020"))
+        .background(ThemeColors.panelSurface)
         .task {
             await prismStore.loadRemoteTrash()
         }
@@ -2049,12 +2049,12 @@ public struct PrismEphemeralImageInspectorSheet: View {
                 Button("Done") { dismiss() }
             }
             .padding(12)
-            .background(Color(hex: "#0D1324"))
+            .background(ThemeColors.panelElevated)
 
             Divider().background(Color.white.opacity(0.10))
 
             ZStack {
-                Color(hex: "#050914")
+                ThemeColors.panelCanvas
                 if let cg = workingCGImage {
                     let nsImg = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
                     ScrollView([.horizontal, .vertical], showsIndicators: true) {
@@ -2135,7 +2135,7 @@ public struct PrismEphemeralImageInspectorSheet: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
-            .background(Color(hex: "#0D1324"))
+            .background(ThemeColors.panelElevated)
         }
         .frame(minWidth: 760, idealWidth: 920, minHeight: 580, idealHeight: 700)
         .task { await loadInitialImage() }

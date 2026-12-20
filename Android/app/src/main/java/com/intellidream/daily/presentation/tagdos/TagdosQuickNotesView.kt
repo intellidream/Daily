@@ -407,7 +407,7 @@ private fun QuickNoteRowCard(
         DropdownMenu(
             expanded = showMenu,
             onDismissRequest = { showMenu = false },
-            modifier = Modifier.background(Color(0xFF0D182E))
+            modifier = Modifier.background(ThemeColors.panelElevated)
         ) {
             DropdownMenuItem(
                 text = { Text(if (note.isPinned) "Unpin Note" else "Pin to Top", color = Color.White) },

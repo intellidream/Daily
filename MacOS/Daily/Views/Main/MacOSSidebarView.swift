@@ -277,7 +277,7 @@ public struct MacOSSidebarView: View {
     @ViewBuilder
     private var sidebarBackground: some View {
         RoundedRectangle(cornerRadius: 0)
-            .fill(Color(hex: "080F1E").opacity(0.85))
+            .fill(ThemeColors.panelSurface.opacity(0.85))
             .background(.ultraThinMaterial)
     }
     
