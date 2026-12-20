@@ -416,14 +416,37 @@ public struct PrismMainView: View {
     // MARK: - Compact Phone Top Bar & Bottom Liquid Glass Omnibox
 
     private var compactPhoneTopHeaderBar: some View {
-        HStack(spacing: 8) {
-            Button(action: onNavigateBack) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(.white)
-                    .frame(width: 34, height: 34)
-                    .background(Circle().fill(Color.white.opacity(0.08)))
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(spacing: isLcars ? 4 : 0) {
+        HStack(spacing: isLcars ? 6 : 8) {
+            Button {
+                if isLcars { LCARSSoundEngine.shared.play(.back) }
+                onNavigateBack()
+            } label: {
+                if isLcars {
+                    HStack(spacing: 3) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 11, weight: .black))
+                        Text("BACK")
+                            .font(.lcars(size: 11, weight: .bold))
+                    }
+                    .foregroundColor(p.textOnPill)
+                    .padding(.horizontal, 10)
+                    .frame(height: 30)
+                    .background(
+                        UnevenRoundedRectangle(topLeadingRadius: 15, bottomLeadingRadius: 15, bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous)
+                            .fill(p.primary)
+                    )
+                } else {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(width: 34, height: 34)
+                        .background(Circle().fill(Color.white.opacity(0.08)))
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                }
             }
             .buttonStyle(.plain)
 
@@ -659,6 +682,10 @@ public struct PrismMainView: View {
                 .buttonStyle(.plain)
             }
         }
+        if isLcars {
+            LCARSSegmentedRule(palette: p, height: 3, label: "HOLO-VIEWER // PRISM", rightEndCap: true)
+        }
+        }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
     }
@@ -831,14 +858,36 @@ public struct PrismMainView: View {
         isFloatingVerticalTabs: Bool
     ) -> some View {
         let isPrivate = prismStore.activeTab?.isPrivate == true
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
         return VStack(spacing: 6) {
             HStack(spacing: 6) {
-                Button(action: onNavigateBack) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 13.5, weight: .bold))
-                        .foregroundColor(.white)
-                        .frame(width: 30, height: 30)
-                        .background(Circle().fill(Color.white.opacity(0.08)))
+                Button {
+                    if isLcars { LCARSSoundEngine.shared.play(.back) }
+                    onNavigateBack()
+                } label: {
+                    if isLcars {
+                        HStack(spacing: 3) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 11, weight: .black))
+                            Text("BACK")
+                                .font(.lcars(size: 11, weight: .bold))
+                        }
+                        .foregroundColor(p.textOnPill)
+                        .padding(.horizontal, 10)
+                        .frame(height: 30)
+                        .background(
+                            UnevenRoundedRectangle(topLeadingRadius: 15, bottomLeadingRadius: 15, bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous)
+                                .fill(p.primary)
+                        )
+                    } else {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 13.5, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(width: 30, height: 30)
+                            .background(Circle().fill(Color.white.opacity(0.08)))
+                    }
                 }
                 .buttonStyle(.plain)
 

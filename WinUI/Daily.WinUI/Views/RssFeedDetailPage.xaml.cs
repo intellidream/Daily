@@ -153,16 +153,36 @@ public sealed partial class RssFeedDetailPage : Page
             UpdateArticles();
             await _rssService.RefreshCurrentFeedIfStaleAsync();
         }
+        Daily_WinUI.Services.SkinManager.SkinChanged -= OnSkinChanged;
+        Daily_WinUI.Services.SkinManager.SkinChanged += OnSkinChanged;
+        Daily_WinUI.Services.LcarsHubChromeHelper.ApplyRuleToHeaderGrid(
+            ReaderHeaderGrid,
+            "SUBSPACE // NEWSFEED",
+            Daily_WinUI.Services.SkinManager.IsLcars,
+            Daily_WinUI.Services.SkinManager.CurrentPalette);
         RecommendationsScrollViewer.LayoutUpdated += RecommendationsScrollViewer_LayoutUpdated;
     }
 
     private void RssFeedDetailPage_Unloaded(object sender, RoutedEventArgs e)
     {
+        Daily_WinUI.Services.SkinManager.SkinChanged -= OnSkinChanged;
         _rssService.OnFeedChanged -= RssService_OnFeedChanged;
         _rssService.OnItemsUpdated -= RssService_OnItemsUpdated;
         _articleService.OnItemsChanged -= ArticleService_OnItemsChanged;
         ActualThemeChanged -= RssFeedDetailPage_ActualThemeChanged;
         RecommendationsScrollViewer.LayoutUpdated -= RecommendationsScrollViewer_LayoutUpdated;
+    }
+
+    private void OnSkinChanged(Daily_WinUI.Services.AppUiSkin _)
+    {
+        DispatcherQueue?.TryEnqueue(() =>
+        {
+            Daily_WinUI.Services.LcarsHubChromeHelper.ApplyRuleToHeaderGrid(
+                ReaderHeaderGrid,
+                "SUBSPACE // NEWSFEED",
+                Daily_WinUI.Services.SkinManager.IsLcars,
+                Daily_WinUI.Services.SkinManager.CurrentPalette);
+        });
     }
 
     private void RssFeedDetailPage_ActualThemeChanged(FrameworkElement sender, object args)

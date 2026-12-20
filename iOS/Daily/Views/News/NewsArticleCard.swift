@@ -48,7 +48,34 @@ public struct NewsArticleCard: View {
     }
     
     public var body: some View {
-        GlassCard(cornerRadius: 20, padding: 16) {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let lcarsP = LCARSPalette.forSkin(skin)
+        Group {
+            if isLcars {
+                cardContent(isLcars: true, lcarsP: lcarsP)
+                    .padding(14)
+                    .padding(.leading, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 2, bottomTrailingRadius: 12, topTrailingRadius: 12, style: .continuous)
+                            .fill(lcarsP.surfaceElevated)
+                    )
+                    .overlay(alignment: .leading) {
+                        UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 2, bottomTrailingRadius: 0, topTrailingRadius: 0, style: .continuous)
+                            .fill(isFavorite ? lcarsP.secondary : (isReadLater ? lcarsP.accentInfo : lcarsP.primary))
+                            .frame(width: 4)
+                    }
+            } else {
+                GlassCard(cornerRadius: 20, padding: 16) {
+                    cardContent(isLcars: false, lcarsP: lcarsP)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func cardContent(isLcars: Bool, lcarsP: LCARSPalette) -> some View {
             VStack(alignment: .leading, spacing: 14) {
                     // Header: Publication, Source Badge, Category Pill & Timestamp
                     HStack(alignment: .center, spacing: 6) {
@@ -64,19 +91,20 @@ public struct NewsArticleCard: View {
                                 default:
                                     Image(systemName: "newspaper.fill")
                                         .font(.system(size: 11))
-                                        .foregroundColor(ThemeColors.accentCyan)
+                                        .foregroundColor(isLcars ? lcarsP.primary : ThemeColors.accentCyan)
                                 }
                             }
                             .layoutPriority(2)
                         }
                         
                         Button {
+                            if isLcars { LCARSSoundEngine.shared.play(.tap) }
                             showSourceTransparency = true
                             triggerHaptic()
                         } label: {
-                            Text(article.publicationName ?? outletProfile.name)
-                                .font(.system(size: 12, weight: .bold, design: .rounded))
-                                .foregroundColor(ThemeColors.accentCyan)
+                            Text(isLcars ? (article.publicationName ?? outletProfile.name).uppercased() : (article.publicationName ?? outletProfile.name))
+                                .font(isLcars ? .lcars(size: 11.5, weight: .bold) : .system(size: 12, weight: .bold, design: .rounded))
+                                .foregroundColor(isLcars ? lcarsP.primary : ThemeColors.accentCyan)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
                         }
@@ -96,25 +124,29 @@ public struct NewsArticleCard: View {
                         .layoutPriority(2)
                         
                         if let category = article.category {
-                            Text(category.displayName)
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundColor(.white.opacity(0.8))
+                            Text(isLcars ? category.displayName.uppercased() : category.displayName)
+                                .font(isLcars ? .lcars(size: 9.5, weight: .bold) : .system(size: 10, weight: .semibold))
+                                .foregroundColor(isLcars ? lcarsP.textOnPill : .white.opacity(0.8))
                                 .lineLimit(1)
                                 .fixedSize(horizontal: true, vertical: false)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(
-                                    Capsule()
-                                        .fill(Color.white.opacity(0.08))
-                                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
-                                )
+                                .background {
+                                    if isLcars {
+                                        RoundedRectangle(cornerRadius: 4, style: .continuous).fill(lcarsP.secondary)
+                                    } else {
+                                        Capsule()
+                                            .fill(Color.white.opacity(0.08))
+                                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                                    }
+                                }
                         }
                         
                         Spacer(minLength: 4)
                         
-                        Text(article.relativeTimeFormatted)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(ThemeColors.fgMutedDark)
+                        Text(isLcars ? article.relativeTimeFormatted.uppercased() : article.relativeTimeFormatted)
+                            .font(isLcars ? .lcarsNumeric(size: 10.5, weight: .semibold) : .system(size: 11, weight: .medium))
+                            .foregroundColor(isLcars ? lcarsP.textMuted : ThemeColors.fgMutedDark)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .layoutPriority(2)
@@ -124,15 +156,15 @@ public struct NewsArticleCard: View {
                     HStack(alignment: .top, spacing: 14) {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(article.title)
-                                .font(.system(size: 16, weight: .bold, design: .rounded))
-                                .foregroundColor(.white)
+                                .font(isLcars ? .system(size: 15.5, weight: .bold) : .system(size: 16, weight: .bold, design: .rounded))
+                                .foregroundColor(isLcars ? lcarsP.textPrimary : .white)
                                 .lineLimit(3)
                                 .multilineTextAlignment(.leading)
                             
                             if let desc = article.description, !desc.isEmpty {
                                 Text(desc)
                                     .font(.system(size: 13, weight: .regular))
-                                    .foregroundColor(ThemeColors.fgMutedDark)
+                                    .foregroundColor(isLcars ? lcarsP.textMuted : ThemeColors.fgMutedDark)
                                     .lineLimit(2)
                                     .multilineTextAlignment(.leading)
                             }
@@ -145,12 +177,12 @@ public struct NewsArticleCard: View {
                                     image.resizable()
                                         .scaledToFill()
                                         .frame(width: 88, height: 88)
-                                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                                        .clipShape(RoundedRectangle(cornerRadius: isLcars ? 6 : 14))
                                         .overlay(
-                                            RoundedRectangle(cornerRadius: 14)
-                                                .strokeBorder(Color.white.opacity(0.15), lineWidth: 1)
+                                            RoundedRectangle(cornerRadius: isLcars ? 6 : 14)
+                                                .strokeBorder(isLcars ? lcarsP.primary.opacity(0.35) : Color.white.opacity(0.15), lineWidth: 1)
                                         )
-                                        .shadow(color: Color.black.opacity(0.3), radius: 6, x: 0, y: 3)
+                                        .shadow(color: isLcars ? .clear : Color.black.opacity(0.3), radius: 6, x: 0, y: 3)
                                 default:
                                     EmptyView()
                                 }
@@ -292,12 +324,11 @@ public struct NewsArticleCard: View {
                         }
                     }
                 }
-            }
             .contentShape(Rectangle())
             .onTapGesture {
                 onTap()
             }
-        }
+    }
     
     private func extractMediumUsername(from article: NewsArticle) -> String? {
         guard article.link.contains("medium.com") else { return nil }

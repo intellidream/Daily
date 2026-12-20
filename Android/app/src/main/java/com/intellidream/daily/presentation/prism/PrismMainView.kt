@@ -2325,22 +2325,54 @@ private fun PrismTopBar(
         }
     }
 
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val isLcarsPrism = com.intellidream.daily.designsystem.LocalDailySkin.current.isLcars
+    val lpPrism = com.intellidream.daily.designsystem.LocalLcarsPalette.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (isLcarsPrism) Modifier.background(Color.Black) else Modifier)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                    .clickable(onClick = onNavigateBack),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Rounded.ChevronLeft, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(19.dp))
+            if (isLcarsPrism) {
+                val backShape = remember {
+                    RoundedCornerShape(topStart = 15.dp, bottomStart = 15.dp, topEnd = 3.dp, bottomEnd = 3.dp)
+                }
+                Row(
+                    modifier = Modifier
+                        .height(30.dp)
+                        .clip(backShape)
+                        .background(lpPrism.primary)
+                        .clickable {
+                            com.intellidream.daily.designsystem.LcarsSoundEngine.play(
+                                com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.BACK
+                            )
+                            onNavigateBack()
+                        }
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Back", tint = lpPrism.textOnPill, modifier = Modifier.size(16.dp))
+                    Text("BACK", color = lpPrism.textOnPill, fontFamily = com.intellidream.daily.designsystem.LcarsFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                        .clickable(onClick = onNavigateBack),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(19.dp))
+                }
             }
 
             if (isWideFoldable) {

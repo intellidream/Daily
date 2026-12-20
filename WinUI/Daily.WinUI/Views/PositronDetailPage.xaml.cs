@@ -53,6 +53,10 @@ public sealed partial class PositronDetailPage : Page
 
     private async void PositronDetailPage_Loaded(object sender, RoutedEventArgs e)
     {
+        Daily_WinUI.Services.SkinManager.SkinChanged -= OnSkinChanged;
+        Daily_WinUI.Services.SkinManager.SkinChanged += OnSkinChanged;
+        ApplyLcarsChrome();
+
         _service = App.Current?.Services?.GetService<IPositronService>();
         if (_service == null) return;
 
@@ -69,11 +73,32 @@ public sealed partial class PositronDetailPage : Page
 
     private void PositronDetailPage_Unloaded(object sender, RoutedEventArgs e)
     {
+        Daily_WinUI.Services.SkinManager.SkinChanged -= OnSkinChanged;
         if (_service != null)
         {
             _service.StateChanged -= OnServiceStateChanged;
             _service.StreamLineReceived -= OnStreamLineReceived;
             _service.StopStream();
+        }
+    }
+
+    private void OnSkinChanged(Daily_WinUI.Services.AppUiSkin _)
+    {
+        DispatcherQueue?.TryEnqueue(ApplyLcarsChrome);
+    }
+
+    private void ApplyLcarsChrome()
+    {
+        bool isLcars = Daily_WinUI.Services.SkinManager.IsLcars;
+        var p = Daily_WinUI.Services.SkinManager.CurrentPalette;
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleRootGrid(RootGrid, isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleSurfaceBorder(LeftRailBorder, p.Primary, isLcars, p, 16);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleHeaderTitle(PositronTitleText, "ENG // POSITRON", "Positron", isLcars, p);
+        if (PositronIconGlyph != null)
+        {
+            PositronIconGlyph.Foreground = isLcars
+                ? new Microsoft.UI.Xaml.Media.SolidColorBrush(p.Primary)
+                : new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x81, 0x8C, 0xF8));
         }
     }
 

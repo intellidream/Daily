@@ -630,31 +630,70 @@ private fun InteractiveSkyPaneContent(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            val isLcarsCosmos = com.intellidream.daily.designsystem.LocalDailySkin.current.isLcars && !state.isNightVisionMode
+            val lcarsP = com.intellidream.daily.designsystem.LocalLcarsPalette.current
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                HudCircleButton(
-                    icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                    contentDescription = "Back to Dashboard",
-                    palette = palette,
-                    onClick = onNavigateBack
-                )
+                if (isLcarsCosmos) {
+                    val backShape = remember {
+                        RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp, topEnd = 3.dp, bottomEnd = 3.dp)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .height(32.dp)
+                            .clip(backShape)
+                            .background(lcarsP.primary)
+                            .clickable {
+                                com.intellidream.daily.designsystem.LcarsSoundEngine.play(
+                                    com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.BACK
+                                )
+                                onNavigateBack()
+                            }
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Back", tint = lcarsP.textOnPill, modifier = Modifier.size(16.dp))
+                        Text("BACK", color = lcarsP.textOnPill, fontFamily = com.intellidream.daily.designsystem.LcarsFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    HudCircleButton(
+                        icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = "Back to Dashboard",
+                        palette = palette,
+                        onClick = onNavigateBack
+                    )
+                }
 
                 if (onNavigateToWeather != null) {
                     Row(
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .background(palette.pillBg)
-                            .border(1.dp, palette.border, CircleShape)
-                            .clickable { onNavigateToWeather() }
+                            .clip(if (isLcarsCosmos) RoundedCornerShape(4.dp) else CircleShape)
+                            .background(if (isLcarsCosmos) lcarsP.secondary else palette.pillBg)
+                            .then(if (isLcarsCosmos) Modifier else Modifier.border(1.dp, palette.border, CircleShape))
+                            .clickable {
+                                if (isLcarsCosmos) {
+                                    com.intellidream.daily.designsystem.LcarsSoundEngine.play(
+                                        com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.TAP
+                                    )
+                                }
+                                onNavigateToWeather()
+                            }
                             .padding(horizontal = 9.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Icon(Icons.Rounded.Cloud, contentDescription = null, tint = palette.accent, modifier = Modifier.size(13.dp))
-                        Text("Weather", color = palette.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Icon(Icons.Rounded.Cloud, contentDescription = null, tint = if (isLcarsCosmos) lcarsP.textOnPill else palette.accent, modifier = Modifier.size(13.dp))
+                        Text(
+                            if (isLcarsCosmos) "MET" else "Weather",
+                            color = if (isLcarsCosmos) lcarsP.textOnPill else palette.accent,
+                            fontFamily = if (isLcarsCosmos) com.intellidream.daily.designsystem.LcarsFontFamily else null,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
 

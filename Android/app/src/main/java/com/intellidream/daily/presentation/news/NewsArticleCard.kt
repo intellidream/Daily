@@ -7,8 +7,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -44,6 +46,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.intellidream.daily.designsystem.DailyAsyncImage
 import com.intellidream.daily.designsystem.GlassCard
+import com.intellidream.daily.designsystem.LcarsFontFamily
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.ThemeColors
 import com.intellidream.daily.model.ArticleFramingAnalyzer
 import com.intellidream.daily.model.MediaIntelligenceRegistry
@@ -80,6 +86,137 @@ fun NewsArticleCard(
             link = article.link,
             profile = outletProfile
         )
+    }
+
+    val isLcars = LocalDailySkin.current.isLcars
+    val lp = LocalLcarsPalette.current
+
+    if (isLcars) {
+        val cardShape = RoundedCornerShape(topStart = 2.dp, bottomStart = 2.dp, topEnd = 12.dp, bottomEnd = 12.dp)
+        val railColor = when {
+            isFavorite -> lp.secondary
+            isReadLater -> lp.accentInfo
+            else -> lp.primary
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .clip(cardShape)
+                .background(lp.surfaceElevated)
+                .clickable {
+                    LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                    onTap()
+                }
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .fillMaxHeight()
+                    .background(railColor)
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = (article.publicationName ?: outletProfile.name).uppercase(),
+                        fontFamily = LcarsFontFamily,
+                        color = lp.primary,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = article.relativeTimeFormatted.uppercase(),
+                        fontFamily = LcarsFontFamily,
+                        color = lp.textMuted,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = article.title,
+                            color = lp.textPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!article.description.isNullOrBlank()) {
+                            Text(
+                                text = article.description.orEmpty(),
+                                color = lp.textMuted,
+                                fontSize = 12.5.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (!article.imageUrl.isNullOrBlank()) {
+                        DailyAsyncImage(
+                            url = article.imageUrl,
+                            contentDescription = null,
+                            targetWidth = 240,
+                            targetHeight = 240,
+                            modifier = Modifier
+                                .size(78.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .border(1.dp, lp.primary.copy(alpha = 0.35f), RoundedCornerShape(6.dp)),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = {
+                        LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.CONFIRM)
+                        onToggleReadLater()
+                    }, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            imageVector = if (isReadLater) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                            contentDescription = "Save",
+                            tint = if (isReadLater) lp.accentInfo else lp.textMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    IconButton(onClick = {
+                        LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.CONFIRM)
+                        onToggleFavorite()
+                    }, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                            contentDescription = "Favorite",
+                            tint = if (isFavorite) lp.secondary else lp.textMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+        return
     }
 
     GlassCard(

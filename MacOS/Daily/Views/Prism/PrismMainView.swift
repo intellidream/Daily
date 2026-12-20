@@ -545,17 +545,35 @@ public struct PrismMainView: View {
         isFixedVerticalTabs: Bool,
         isFloatingVerticalTabs: Bool
     ) -> some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(spacing: isLcars ? 4 : 0) {
         HStack(spacing: 6) {
             if isInPopOutWindow {
                 Spacer().frame(width: 76) // Clearance for macOS traffic lights in pop-out window
             } else {
-                Button(action: onNavigateBack) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.white)
-                        .frame(width: 30, height: 30)
-                        .background(Circle().fill(Color.white.opacity(0.08)))
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                Button {
+                    if isLcars { LCARSSoundEngine.shared.play(.back) }
+                    onNavigateBack()
+                } label: {
+                    if isLcars {
+                        HStack(spacing: 3) {
+                            Image(systemName: "chevron.left").font(.system(size: 10.5, weight: .black))
+                            Text("BACK").font(.lcars(size: 11, weight: .bold))
+                        }
+                        .foregroundColor(p.textOnPill)
+                        .padding(.horizontal, 10)
+                        .frame(height: 30)
+                        .background(UnevenRoundedRectangle(topLeadingRadius: 15, bottomLeadingRadius: 15, bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous).fill(p.primary))
+                    } else {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(width: 30, height: 30)
+                            .background(Circle().fill(Color.white.opacity(0.08)))
+                            .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                    }
                 }
                 .buttonStyle(.plain)
                 .help("Back to Workspace")
@@ -980,6 +998,10 @@ public struct PrismMainView: View {
                 .fixedSize()
                 .help("Tabs, Sleep & Page Tools")
             }
+        }
+        if isLcars {
+            LCARSSegmentedRule(palette: p, height: 3, label: "HOLO-VIEWER // PRISM", rightEndCap: true)
+        }
         }
         .padding(.top, isInPopOutWindow ? 6 : 8)
         .padding(.bottom, isInPopOutWindow ? 6 : 8)

@@ -81,6 +81,11 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.intellidream.daily.database.PositronRepository
 import com.intellidream.daily.designsystem.GlassCard
+import com.intellidream.daily.designsystem.LcarsFontFamily
+import com.intellidream.daily.designsystem.LcarsSegmentedRule
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.ThemeColors
 import com.intellidream.daily.model.AppSettings
 import com.intellidream.daily.model.PositronExecutionMode
@@ -213,9 +218,13 @@ fun PositronMainView(
         }
     }
 
+    val isLcarsPos = LocalDailySkin.current.isLcars
+    val lpPos = LocalLcarsPalette.current
+
     Column(
         modifier = modifier
             .fillMaxSize()
+            .then(if (isLcarsPos) Modifier.background(Color.Black) else Modifier)
             .imePadding()
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -227,35 +236,70 @@ fun PositronMainView(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onNavigateBack, modifier = Modifier.size(36.dp)) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                        tint = Color.White
-                    )
+                if (isLcarsPos) {
+                    val backShape = remember {
+                        RoundedCornerShape(topStart = 15.dp, bottomStart = 15.dp, topEnd = 3.dp, bottomEnd = 3.dp)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .height(30.dp)
+                            .clip(backShape)
+                            .background(lpPos.primary)
+                            .clickable {
+                                LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.BACK)
+                                onNavigateBack()
+                            }
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = lpPos.textOnPill,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "BACK",
+                            color = lpPos.textOnPill,
+                            fontFamily = LcarsFontFamily,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                } else {
+                    IconButton(onClick = onNavigateBack, modifier = Modifier.size(36.dp)) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = Color.White
+                        )
+                    }
                 }
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(8.dp))
                 Icon(
                     imageVector = Icons.Rounded.Terminal,
                     contentDescription = null,
-                    tint = PositronAccent,
+                    tint = if (isLcarsPos) lpPos.primary else PositronAccent,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(Modifier.width(8.dp))
                 Column {
                     Text(
-                        text = "Positron Studio",
-                        color = Color.White,
+                        text = if (isLcarsPos) "POSITRON STUDIO" else "Positron Studio",
+                        fontFamily = if (isLcarsPos) LcarsFontFamily else null,
+                        color = if (isLcarsPos) lpPos.primary else Color.White,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = when {
-                            lanConnected -> "LAN Fast Lane · 0 Egress"
-                            activeNode?.isOnline == true -> "${activeNode.displayName} · Orbit Cloud"
-                            else -> "Offline Cache"
+                            lanConnected -> if (isLcarsPos) "LAN FAST LANE · 0 EGRESS" else "LAN Fast Lane · 0 Egress"
+                            activeNode?.isOnline == true -> if (isLcarsPos) "${activeNode.displayName.uppercase()} · ORBIT CLOUD" else "${activeNode.displayName} · Orbit Cloud"
+                            else -> if (isLcarsPos) "OFFLINE CACHE" else "Offline Cache"
                         },
-                        color = if (lanConnected || activeNode?.isOnline == true) PositronGreen else ThemeColors.textSecondary,
+                        fontFamily = if (isLcarsPos) LcarsFontFamily else null,
+                        color = if (isLcarsPos) lpPos.textMuted else (if (lanConnected || activeNode?.isOnline == true) PositronGreen else ThemeColors.textSecondary),
                         fontSize = 11.sp
                     )
                 }
@@ -301,6 +345,16 @@ fun PositronMainView(
                     )
                 }
             }
+        }
+
+        if (isLcarsPos) {
+            LcarsSegmentedRule(
+                palette = lpPos,
+                height = 14.dp,
+                label = "ENGINEERING // POSITRON",
+                rightEndCap = true,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
 
         // Status / Error toast banner

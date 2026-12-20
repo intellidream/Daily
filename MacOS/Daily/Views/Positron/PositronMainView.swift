@@ -114,30 +114,48 @@ public struct PositronMainView: View {
     // MARK: - Left Mission Rail
 
     private var missionRail: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 if let onNavigateBack {
-                    Button { onNavigateBack() } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.75))
-                            .padding(6)
-                            .background(Color.white.opacity(0.08), in: Circle())
+                    Button {
+                        if isLcars { LCARSSoundEngine.shared.play(.back) }
+                        onNavigateBack()
+                    } label: {
+                        if isLcars {
+                            HStack(spacing: 3) {
+                                Image(systemName: "chevron.left").font(.system(size: 10.5, weight: .black))
+                                Text("BACK").font(.lcars(size: 10.5, weight: .bold))
+                            }
+                            .foregroundColor(p.textOnPill)
+                            .padding(.horizontal, 9)
+                            .frame(height: 26)
+                            .background(UnevenRoundedRectangle(topLeadingRadius: 13, bottomLeadingRadius: 13, bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous).fill(p.primary))
+                        } else {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.white.opacity(0.75))
+                                .padding(6)
+                                .background(Color.white.opacity(0.08), in: Circle())
+                        }
                     }
                     .buttonStyle(.plain)
                 }
                 Image(systemName: "cpu.fill")
-                    .foregroundColor(Color(hex: "#38BDF8"))
-                Text("Positron")
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
+                    .foregroundColor(isLcars ? p.primary : Color(hex: "#38BDF8"))
+                Text(isLcars ? "POSITRON" : "Positron")
+                    .font(isLcars ? .lcars(size: 15, weight: .bold) : .system(size: 16, weight: .bold, design: .rounded))
+                    .foregroundColor(isLcars ? p.primary : .white)
                 Spacer()
                 Button {
+                    if isLcars { LCARSSoundEngine.shared.play(.scan) }
                     Task { await store.refresh(forceQuotaRefresh: true) }
                 } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.7))
+                        .foregroundColor(isLcars ? p.secondary : .white.opacity(0.7))
                         .rotationEffect(.degrees(store.isRefreshing ? 360 : 0))
                 }
                 .buttonStyle(.plain)
@@ -145,6 +163,10 @@ public struct PositronMainView: View {
             }
             .padding(.horizontal, 14)
             .padding(.top, 16)
+            if isLcars {
+                LCARSSegmentedRule(palette: p, height: 3, label: "ENG // POSITRON", rightEndCap: true)
+                    .padding(.horizontal, 14)
+            }
 
             // Connection pill
             Button {

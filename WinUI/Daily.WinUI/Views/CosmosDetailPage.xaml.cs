@@ -188,6 +188,10 @@ namespace Daily_WinUI.Views
                 if (moon != null) SelectTarget(moon, centerCamera: false);
             }
 
+            Daily_WinUI.Services.SkinManager.SkinChanged -= OnSkinChanged;
+            Daily_WinUI.Services.SkinManager.SkinChanged += OnSkinChanged;
+            ApplyLcarsChrome();
+
             ApplyPaletteToChrome();
             InitializeOptionalTabletSensors();
             UpdateResponsiveDeckLayout(RootLayout.ActualWidth);
@@ -199,8 +203,75 @@ namespace Daily_WinUI.Views
 
         private void CosmosDetailPage_Unloaded(object sender, RoutedEventArgs e)
         {
+            Daily_WinUI.Services.SkinManager.SkinChanged -= OnSkinChanged;
             StopOptionalTabletSensors();
             StopTimers();
+        }
+
+        private void OnSkinChanged(Daily_WinUI.Services.AppUiSkin _)
+        {
+            DispatcherQueue?.TryEnqueue(ApplyLcarsChrome);
+        }
+
+        private void ApplyLcarsChrome()
+        {
+            bool isLcars = Daily_WinUI.Services.SkinManager.IsLcars && !_isNightVision;
+            var p = Daily_WinUI.Services.SkinManager.CurrentPalette;
+            var lcarsFont = Daily_WinUI.Services.LcarsHubChromeHelper.TryGetLcarsFont();
+            Daily_WinUI.Services.LcarsHubChromeHelper.StyleBackButton(BackButton, BackIcon, isLcars, p);
+            Daily_WinUI.Services.LcarsHubChromeHelper.StyleHeaderTitle(TitleText, "ASTROMETRICS // SKY", "Cosmos Observatory", isLcars, p);
+            Daily_WinUI.Services.LcarsHubChromeHelper.ApplyRuleToHeaderGrid(HeaderBar, "ASTROMETRICS // SKY", isLcars, p);
+
+            if (HeaderBar != null)
+            {
+                HeaderBar.Background = isLcars
+                    ? new SolidColorBrush(Microsoft.UI.Colors.Black)
+                    : new SolidColorBrush(Color.FromArgb(0xCC, 0x06, 0x0A, 0x14));
+            }
+            if (HeaderEmblemBorder != null && HeaderIcon != null)
+            {
+                if (isLcars)
+                {
+                    HeaderEmblemBorder.Background = new SolidColorBrush(p.Primary);
+                    HeaderEmblemBorder.BorderThickness = new Thickness(0);
+                    HeaderEmblemBorder.CornerRadius = new CornerRadius(10, 3, 3, 10);
+                    HeaderIcon.Foreground = new SolidColorBrush(p.TextOnBar);
+                }
+                else
+                {
+                    HeaderEmblemBorder.Background = new SolidColorBrush(Color.FromArgb(0x24, 0x00, 0xE5, 0xFF));
+                    HeaderEmblemBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(0x55, 0x00, 0xE5, 0xFF));
+                    HeaderEmblemBorder.BorderThickness = new Thickness(1);
+                    HeaderEmblemBorder.CornerRadius = new CornerRadius(19);
+                    HeaderIcon.Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0x00, 0xE5, 0xFF));
+                }
+            }
+            if (LocationSubtitle != null)
+            {
+                LocationSubtitle.Foreground = isLcars
+                    ? new SolidColorBrush(p.TextMuted)
+                    : new SolidColorBrush(Color.FromArgb(0xAA, 0xFF, 0xFF, 0xFF));
+            }
+            if (SimulationBadge != null && SimulationBadgeText != null)
+            {
+                if (isLcars)
+                {
+                    SimulationBadge.Background = new SolidColorBrush(p.Secondary);
+                    SimulationBadge.BorderThickness = new Thickness(0);
+                    SimulationBadge.CornerRadius = new CornerRadius(4);
+                    SimulationBadgeText.Foreground = new SolidColorBrush(p.TextOnBar);
+                    if (lcarsFont != null) SimulationBadgeText.FontFamily = lcarsFont;
+                }
+                else
+                {
+                    SimulationBadge.Background = new SolidColorBrush(Color.FromArgb(0x26, 0x00, 0xE5, 0xFF));
+                    SimulationBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(0x55, 0x00, 0xE5, 0xFF));
+                    SimulationBadge.BorderThickness = new Thickness(1);
+                    SimulationBadge.CornerRadius = new CornerRadius(8);
+                    SimulationBadgeText.Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0x00, 0xE5, 0xFF));
+                    SimulationBadgeText.ClearValue(TextBlock.FontFamilyProperty);
+                }
+            }
         }
 
         public async Task RefreshFromTitleBarAsync()

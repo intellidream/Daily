@@ -369,11 +369,43 @@ namespace Daily_WinUI.Views
             }
 
             this.ActualThemeChanged += (s, e) => UpdateCurrentTimeIndicatorStroke();
+            this.Loaded += CalendarDetailPage_Loaded;
+            this.Unloaded += CalendarDetailPage_Unloaded;
 
             _calendarService = App.Current.Services.GetRequiredService<ICalendarService>();
             _httpClient = App.Current.Services.GetRequiredService<HttpClient>();
             Accounts.CollectionChanged += Accounts_CollectionChanged;
             _isInitialized = true;
+        }
+
+        private void CalendarDetailPage_Loaded(object sender, RoutedEventArgs e)
+        {
+            Daily_WinUI.Services.SkinManager.SkinChanged -= OnSkinChanged;
+            Daily_WinUI.Services.SkinManager.SkinChanged += OnSkinChanged;
+            ApplyLcarsChrome();
+        }
+
+        private void CalendarDetailPage_Unloaded(object sender, RoutedEventArgs e)
+        {
+            Daily_WinUI.Services.SkinManager.SkinChanged -= OnSkinChanged;
+        }
+
+        private void OnSkinChanged(Daily_WinUI.Services.AppUiSkin _)
+        {
+            DispatcherQueue?.TryEnqueue(ApplyLcarsChrome);
+        }
+
+        private void ApplyLcarsChrome()
+        {
+            bool isLcars = Daily_WinUI.Services.SkinManager.IsLcars;
+            var p = Daily_WinUI.Services.SkinManager.CurrentPalette;
+            Daily_WinUI.Services.LcarsHubChromeHelper.StyleRootGrid(RootGrid, isLcars, p);
+            Daily_WinUI.Services.LcarsHubChromeHelper.StyleHeaderTitle(CalendarTitleText, "CHRONOMETER // SCHEDULE", "Calendar & Tasks", isLcars, p);
+            Daily_WinUI.Services.LcarsHubChromeHelper.StyleHeaderSubtitle(CalendarSubtitleText, "CONNECTED SCHEDULES · CHRONOLOGICAL LOG", "Manage connected calendars and track daily appointments", isLcars, p);
+            Daily_WinUI.Services.LcarsHubChromeHelper.StyleBackButton(BackButton, BackButtonIcon, isLcars, p);
+            Daily_WinUI.Services.LcarsHubChromeHelper.StyleActionButton(PopOutButton, PopOutButtonIcon, p.Accent, isLcars, p);
+            Daily_WinUI.Services.LcarsHubChromeHelper.StyleSurfaceBorder(SidebarPanel, p.Secondary, isLcars, p, 12);
+            Daily_WinUI.Services.LcarsHubChromeHelper.ApplyRuleToHeaderGrid(HeaderBarGrid, "CHRONOMETER // SCHEDULE", isLcars, p);
         }
 
         private void UpdateCurrentTimeIndicatorStroke()

@@ -209,6 +209,10 @@ public sealed partial class PrismDetailPage : Page
         _prismService.DataChanged -= OnPrismServiceDataChanged;
         _prismService.DataChanged += OnPrismServiceDataChanged;
 
+        Daily_WinUI.Services.SkinManager.SkinChanged -= OnSkinChanged;
+        Daily_WinUI.Services.SkinManager.SkinChanged += OnSkinChanged;
+        ApplyLcarsChrome();
+
         await _prismService.EnsureLoadedAsync();
         UpdateSearchEngineBadge();
         await CheckSystemClipboardAsync();
@@ -230,11 +234,28 @@ public sealed partial class PrismDetailPage : Page
 
     private void PrismDetailPage_Unloaded(object sender, RoutedEventArgs e)
     {
+        Daily_WinUI.Services.SkinManager.SkinChanged -= OnSkinChanged;
         _sleepSweepTimer?.Stop();
         if (NavigationCacheMode != NavigationCacheMode.Required)
         {
             _prismService.DataChanged -= OnPrismServiceDataChanged;
         }
+    }
+
+    private void OnSkinChanged(Daily_WinUI.Services.AppUiSkin _)
+    {
+        DispatcherQueue?.TryEnqueue(ApplyLcarsChrome);
+    }
+
+    private void ApplyLcarsChrome()
+    {
+        bool isLcars = Daily_WinUI.Services.SkinManager.IsLcars;
+        var p = Daily_WinUI.Services.SkinManager.CurrentPalette;
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleRootGrid(RootGrid, isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleActionButton(TabScrollLeftButton, null, p.Secondary, isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleActionButton(TabScrollRightButton, null, p.Secondary, isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleActionButton(NewTabButton, null, p.Primary, isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.ApplyRuleToHeaderGrid(HorizontalTabStripRow, "HOLO-VIEWER // PRISM", isLcars, p);
     }
 
     private void PrismDetailPage_SizeChanged(object sender, SizeChangedEventArgs e)

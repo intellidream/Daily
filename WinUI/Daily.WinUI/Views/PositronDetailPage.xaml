@@ -9,7 +9,7 @@
     mc:Ignorable="d"
     Background="Transparent">
 
-    <Grid Padding="20,14,20,76" ColumnSpacing="14">
+    <Grid x:Name="RootGrid" Padding="20,14,20,76" ColumnSpacing="14">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="260" />
             <ColumnDefinition Width="*" />
@@ -17,7 +17,7 @@
         </Grid.ColumnDefinitions>
 
         <!-- LEFT RAIL: Node, Project & Mission History -->
-        <Border Grid.Column="0" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="14">
+        <Border x:Name="LeftRailBorder" Grid.Column="0" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="14">
             <Grid RowSpacing="10">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -27,10 +27,10 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <Grid Grid.Row="0">
+                <Grid x:Name="PositronHeaderGrid" Grid.Row="0">
                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                        <FontIcon Glyph="&#xE756;" FontFamily="Segoe Fluent Icons" FontSize="16" Foreground="#FF818CF8" />
-                        <TextBlock Text="Positron" FontSize="17" FontWeight="Bold" Foreground="{ThemeResource AppFgColorBrush}" />
+                        <FontIcon x:Name="PositronIconGlyph" Glyph="&#xE756;" FontFamily="Segoe Fluent Icons" FontSize="16" Foreground="#FF818CF8" />
+                        <TextBlock x:Name="PositronTitleText" Text="Positron" FontSize="17" FontWeight="Bold" Foreground="{ThemeResource AppFgColorBrush}" />
                     </StackPanel>
                     <Button Click="RefreshButton_Click" HorizontalAlignment="Right" Padding="6" CornerRadius="8" Background="Transparent" ToolTipService.ToolTip="Refresh">
                         <FontIcon Glyph="&#xE72C;" FontFamily="Segoe Fluent Icons" FontSize="13" />

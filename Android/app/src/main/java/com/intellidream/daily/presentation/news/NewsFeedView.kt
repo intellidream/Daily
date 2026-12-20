@@ -88,6 +88,11 @@ import androidx.compose.ui.unit.sp
 import com.intellidream.daily.database.NewsRepository
 import com.intellidream.daily.designsystem.DailyAsyncImage
 import com.intellidream.daily.designsystem.GlassCard
+import com.intellidream.daily.designsystem.LcarsFontFamily
+import com.intellidream.daily.designsystem.LcarsSegmentedRule
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.ThemeColors
 import com.intellidream.daily.model.AppSettings
 import com.intellidream.daily.model.FeedCategory
@@ -236,7 +241,14 @@ fun NewsFeedView(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val isLcars = LocalDailySkin.current.isLcars
+    val p = LocalLcarsPalette.current
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(if (isLcars) Modifier.background(Color.Black) else Modifier)
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -576,174 +588,246 @@ private fun NewsHeaderBar(
 ) {
     var showCategoryMenu by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
+    val isLcars = LocalDailySkin.current.isLcars
+    val p = LocalLcarsPalette.current
 
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(if (isLcars) 6.dp else 0.dp)
     ) {
-        // Back Button (exact Health Hub 36dp circular glass pill)
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.08f))
-                .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                .clickable {
-                    if (isSearchExpanded) {
-                        onSearchExpandedChange(false)
-                        onSearchQueryChange("")
-                        focusManager.clearFocus()
-                    } else {
-                        onNavigateBack()
-                    }
-                },
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (isLcars) 6.dp else 8.dp)
         ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                contentDescription = "Back",
-                tint = Color.White,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-
-        // Expanding Search Field
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(36.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.06f))
-                .border(
-                    width = 1.dp,
-                    color = if (isSearchExpanded) ThemeColors.accentCyan else Color.White.copy(alpha = 0.10f),
-                    shape = CircleShape
-                )
-                .padding(horizontal = 10.dp),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = null,
-                    tint = if (isSearchExpanded) ThemeColors.accentCyan else ThemeColors.textMuted,
-                    modifier = Modifier.size(15.dp)
-                )
-
-                BasicTextField(
-                    value = searchQuery,
-                    onValueChange = {
-                        onSearchQueryChange(it)
-                        onSearchExpandedChange(true)
-                    },
-                    singleLine = true,
-                    textStyle = TextStyle(
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Normal
-                    ),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    cursorBrush = SolidColor(ThemeColors.accentCyan),
-                    modifier = Modifier
-                        .weight(1f)
-                        .onFocusChanged { focusState ->
-                            if (focusState.isFocused) {
-                                onSearchExpandedChange(true)
-                            }
-                        },
-                    decorationBox = { innerTextField ->
-                        if (searchQuery.isEmpty()) {
-                            Text(
-                                text = "Search articles...",
-                                color = ThemeColors.textMuted,
-                                fontSize = 13.sp
-                            )
-                        }
-                        innerTextField()
-                    }
-                )
-
-                if (searchQuery.isNotEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .size(20.dp)
-                            .clip(CircleShape)
-                            .clickable { onSearchQueryChange("") },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Clear,
-                            contentDescription = "Clear",
-                            tint = ThemeColors.textMuted,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
+            // Back Button
+            if (isLcars) {
+                val backShape = remember {
+                    RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp, topEnd = 3.dp, bottomEnd = 3.dp)
                 }
-            }
-        }
-
-        // Right Actions: Manage Feeds & Category Menu, or Cancel when search expanded
-        if (isSearchExpanded) {
-            Text(
-                text = "Cancel",
-                color = ThemeColors.accentCyan,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .clickable {
-                        onSearchExpandedChange(false)
-                        onSearchQueryChange("")
-                        focusManager.clearFocus()
-                    }
-                    .padding(horizontal = 6.dp, vertical = 6.dp)
-            )
-        } else {
-            // Personal Media Diet Button
-            MediaDietHeaderButton(
-                snapshot = mediaDietSnapshot,
-                onClick = onOpenMediaDiet
-            )
-
-            // Manage Feeds Button (exact 36dp Health Hub parity)
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                    .clickable(onClick = onOpenManageFeeds),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Tune,
-                    contentDescription = "Manage Feeds",
-                    tint = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-
-            // Category Selector Menu (exact 36dp Health Hub parity)
-            Box {
+                Row(
+                    modifier = Modifier
+                        .height(32.dp)
+                        .clip(backShape)
+                        .background(p.primary)
+                        .clickable {
+                            LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.BACK)
+                            if (isSearchExpanded) {
+                                onSearchExpandedChange(false)
+                                onSearchQueryChange("")
+                                focusManager.clearFocus()
+                            } else {
+                                onNavigateBack()
+                            }
+                        }
+                        .padding(horizontal = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = "Back",
+                        tint = p.textOnPill,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "BACK",
+                        color = p.textOnPill,
+                        fontFamily = LcarsFontFamily,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            } else {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(ThemeColors.accentCyan.copy(alpha = 0.15f))
-                        .border(1.dp, ThemeColors.accentCyan.copy(alpha = 0.30f), CircleShape)
-                        .clickable { showCategoryMenu = true },
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                        .clickable {
+                            if (isSearchExpanded) {
+                                onSearchExpandedChange(false)
+                                onSearchQueryChange("")
+                                focusManager.clearFocus()
+                            } else {
+                                onNavigateBack()
+                            }
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = categoryIcon(selectedCategory),
-                        contentDescription = "Category",
-                        tint = ThemeColors.accentCyan,
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = "Back",
+                        tint = Color.White,
                         modifier = Modifier.size(18.dp)
                     )
+                }
+            }
+
+            // Expanding Search Field
+            val searchShape = if (isLcars) RoundedCornerShape(6.dp) else CircleShape
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(if (isLcars) 32.dp else 36.dp)
+                    .clip(searchShape)
+                    .background(if (isLcars) p.surfaceElevated else Color.White.copy(alpha = 0.06f))
+                    .border(
+                        width = 1.dp,
+                        color = if (isLcars) {
+                            if (isSearchExpanded) p.primary else p.secondary.copy(alpha = 0.4f)
+                        } else {
+                            if (isSearchExpanded) ThemeColors.accentCyan else Color.White.copy(alpha = 0.10f)
+                        },
+                        shape = searchShape
+                    )
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = if (isLcars) p.primary else (if (isSearchExpanded) ThemeColors.accentCyan else ThemeColors.textMuted),
+                        modifier = Modifier.size(15.dp)
+                    )
+
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = {
+                            onSearchQueryChange(it)
+                            onSearchExpandedChange(true)
+                        },
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            color = if (isLcars) p.textPrimary else Color.White,
+                            fontFamily = if (isLcars) LcarsFontFamily else null,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Normal
+                        ),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        cursorBrush = SolidColor(if (isLcars) p.primary else ThemeColors.accentCyan),
+                        modifier = Modifier
+                            .weight(1f)
+                            .onFocusChanged { focusState ->
+                                if (focusState.isFocused) {
+                                    onSearchExpandedChange(true)
+                                }
+                            },
+                        decorationBox = { innerTextField ->
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = if (isLcars) "SEARCH SUBSPACE..." else "Search articles...",
+                                    fontFamily = if (isLcars) LcarsFontFamily else null,
+                                    color = if (isLcars) p.textMuted else ThemeColors.textMuted,
+                                    fontSize = 13.sp
+                                )
+                            }
+                            innerTextField()
+                        }
+                    )
+
+                    if (searchQuery.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                                    onSearchQueryChange("")
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Clear,
+                                contentDescription = "Clear",
+                                tint = if (isLcars) p.textMuted else ThemeColors.textMuted,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Right Actions: Manage Feeds & Category Menu, or Cancel when search expanded
+            if (isSearchExpanded) {
+                Text(
+                    text = if (isLcars) "CANCEL" else "Cancel",
+                    fontFamily = if (isLcars) LcarsFontFamily else null,
+                    color = if (isLcars) p.primary else ThemeColors.accentCyan,
+                    fontSize = 13.sp,
+                    fontWeight = if (isLcars) FontWeight.Bold else FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clickable {
+                            if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.BACK)
+                            onSearchExpandedChange(false)
+                            onSearchQueryChange("")
+                            focusManager.clearFocus()
+                        }
+                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                )
+            } else {
+                // Personal Media Diet Button
+                MediaDietHeaderButton(
+                    snapshot = mediaDietSnapshot,
+                    onClick = {
+                        if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                        onOpenMediaDiet()
+                    }
+                )
+
+                // Manage Feeds Button
+                Box(
+                    modifier = Modifier
+                        .size(if (isLcars) 32.dp else 36.dp)
+                        .clip(
+                            if (isLcars) RoundedCornerShape(4.dp) else CircleShape
+                        )
+                        .background(if (isLcars) p.tertiary else Color.White.copy(alpha = 0.08f))
+                        .then(if (isLcars) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape))
+                        .clickable {
+                            if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                            onOpenManageFeeds()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = "Manage Feeds",
+                        tint = if (isLcars) p.textOnPill else Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
+                // Category Selector Menu
+                Box {
+                    Box(
+                        modifier = Modifier
+                            .size(if (isLcars) 32.dp else 36.dp)
+                            .clip(
+                                if (isLcars) RoundedCornerShape(topStart = 3.dp, bottomStart = 3.dp, topEnd = 16.dp, bottomEnd = 16.dp)
+                                else CircleShape
+                            )
+                            .background(if (isLcars) p.secondary else ThemeColors.accentCyan.copy(alpha = 0.15f))
+                            .then(if (isLcars) Modifier else Modifier.border(1.dp, ThemeColors.accentCyan.copy(alpha = 0.30f), CircleShape))
+                            .clickable {
+                                if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                                showCategoryMenu = true
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = categoryIcon(selectedCategory),
+                            contentDescription = "Category",
+                            tint = if (isLcars) p.textOnPill else ThemeColors.accentCyan,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
 
                 DropdownMenu(
@@ -795,6 +879,15 @@ private fun NewsHeaderBar(
                     }
                 }
             }
+        }
+        if (isLcars) {
+            LcarsSegmentedRule(
+                palette = p,
+                height = 14.dp,
+                label = "SUBSPACE // NEWSFEED",
+                rightEndCap = true,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

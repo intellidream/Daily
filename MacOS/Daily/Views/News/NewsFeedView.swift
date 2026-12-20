@@ -253,97 +253,143 @@ public struct NewsFeedView: View {
     // MARK: - Header Bar
     
     private var headerBar: some View {
-        HStack(alignment: .center, spacing: 8) {
-            // Left Back Button
-            Button {
-                if isSearchFocused {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-                        isSearchFocused = false
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(spacing: isLcars ? 6 : 0) {
+            HStack(alignment: .center, spacing: isLcars ? 6 : 8) {
+                // Left Back Button
+                Button {
+                    if isLcars { LCARSSoundEngine.shared.play(.back) }
+                    if isSearchFocused {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
+                            isSearchFocused = false
+                        }
+                    } else {
+                        onNavigateBack?()
                     }
-                } else {
-                    onNavigateBack?()
-                }
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(.white)
-                    .frame(width: 36, height: 36)
-                    .background(
-                        Circle().fill(Color.white.opacity(0.08))
-                            .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
-                    )
-            }
-            .buttonStyle(.plain)
-            
-            // Expanding Search Field in the Header
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(isSearchFocused ? ThemeColors.accentCyan : ThemeColors.fgMutedDark)
-                
-                TextField("Search articles...", text: $searchQuery)
-                    .font(.system(size: 13, weight: .regular))
-                    .foregroundColor(.white)
-                    .focused($isSearchFocused)
-                    .autocorrectionDisabled()
-                
-                if !searchQuery.isEmpty {
-                    Button {
-                        searchQuery = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 13))
-                            .foregroundColor(ThemeColors.fgMutedDark)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 36)
-            .background(
-                Capsule()
-                    .fill(Color.white.opacity(0.06))
-                    .overlay(Capsule().strokeBorder(isSearchFocused ? ThemeColors.accentCyan : Color.white.opacity(0.1), lineWidth: 1))
-            )
-            .animation(.spring(response: 0.3, dampingFraction: 0.75), value: isSearchFocused)
-            
-            // Right Actions
-            if isSearchFocused {
-                Button("Cancel") {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-                        isSearchFocused = false
-                        searchQuery = ""
-                    }
-                }
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(ThemeColors.accentCyan)
-                .transition(.opacity.combined(with: .scale(scale: 0.9)))
-            } else {
-                HStack(spacing: 8) {
-                    // Personal Media Diet Balance Ring
-                    MediaDietHeaderButton(snapshot: dietStore.currentSnapshot) {
-                        showMediaDietSheet = true
-                    }
-
-                    // Manage Feeds Button (where Refresh button used to be)
-                    Button {
-                        showManageFeedsSheet = true
-                    } label: {
-                        Image(systemName: "slider.horizontal.3")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.85))
+                } label: {
+                    if isLcars {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 11, weight: .black))
+                            Text("BACK")
+                                .font(.lcars(size: 11.5, weight: .bold))
+                        }
+                        .foregroundColor(p.textOnPill)
+                        .padding(.horizontal, 11)
+                        .frame(height: 32)
+                        .background(
+                            UnevenRoundedRectangle(topLeadingRadius: 15, bottomLeadingRadius: 15, bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous)
+                                .fill(p.primary)
+                        )
+                    } else {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(.white)
                             .frame(width: 36, height: 36)
                             .background(
                                 Circle().fill(Color.white.opacity(0.08))
                                     .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
                             )
                     }
-                    .buttonStyle(.plain)
-                    
-                    // Category Selector Menu Button
-                    categorySelectorMenu
                 }
-                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                .buttonStyle(.plain)
+                
+                // Expanding Search Field in the Header
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(isLcars ? p.primary : (isSearchFocused ? ThemeColors.accentCyan : ThemeColors.fgMutedDark))
+                    
+                    TextField(isLcars ? "SEARCH SUBSPACE..." : "Search articles...", text: $searchQuery)
+                        .font(isLcars ? .lcars(size: 12.5, weight: .semibold) : .system(size: 13, weight: .regular))
+                        .foregroundColor(isLcars ? p.textPrimary : .white)
+                        .focused($isSearchFocused)
+                        .autocorrectionDisabled()
+                    
+                    if !searchQuery.isEmpty {
+                        Button {
+                            if isLcars { LCARSSoundEngine.shared.play(.tap) }
+                            searchQuery = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 13))
+                                .foregroundColor(isLcars ? p.textMuted : ThemeColors.fgMutedDark)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .frame(height: isLcars ? 32 : 36)
+                .background {
+                    if isLcars {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(p.surfaceElevated)
+                            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(isSearchFocused ? p.primary : p.secondary.opacity(0.4), lineWidth: 1))
+                    } else {
+                        Capsule()
+                            .fill(Color.white.opacity(0.06))
+                            .overlay(Capsule().strokeBorder(isSearchFocused ? ThemeColors.accentCyan : Color.white.opacity(0.1), lineWidth: 1))
+                    }
+                }
+                .animation(.spring(response: 0.3, dampingFraction: 0.75), value: isSearchFocused)
+                
+                // Right Actions
+                if isSearchFocused {
+                    Button(isLcars ? "CANCEL" : "Cancel") {
+                        if isLcars { LCARSSoundEngine.shared.play(.back) }
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
+                            isSearchFocused = false
+                            searchQuery = ""
+                        }
+                    }
+                    .font(isLcars ? .lcars(size: 12, weight: .bold) : .system(size: 13, weight: .semibold))
+                    .foregroundColor(isLcars ? p.primary : ThemeColors.accentCyan)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                } else {
+                    HStack(spacing: isLcars ? 4 : 8) {
+                        // Personal Media Diet Balance Ring
+                        MediaDietHeaderButton(snapshot: dietStore.currentSnapshot) {
+                            if isLcars { LCARSSoundEngine.shared.play(.tap) }
+                            showMediaDietSheet = true
+                        }
+
+                        // Manage Feeds Button
+                        Button {
+                            if isLcars { LCARSSoundEngine.shared.play(.tap) }
+                            showManageFeedsSheet = true
+                        } label: {
+                            if isLcars {
+                                Image(systemName: "slider.horizontal.3")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundColor(p.textOnPill)
+                                    .frame(width: 34, height: 32)
+                                    .background(
+                                        UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 3, bottomTrailingRadius: 15, topTrailingRadius: 15, style: .continuous)
+                                            .fill(p.tertiary)
+                                    )
+                            } else {
+                                Image(systemName: "slider.horizontal.3")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundColor(.white.opacity(0.85))
+                                    .frame(width: 36, height: 36)
+                                    .background(
+                                        Circle().fill(Color.white.opacity(0.08))
+                                            .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                                    )
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        
+                        // Category Selector Menu Button
+                        categorySelectorMenu
+                    }
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                }
+            }
+            if isLcars {
+                LCARSSegmentedRule(palette: p, height: 3, label: "SUBSPACE // NEWSFEED", rightEndCap: true)
             }
         }
     }
@@ -402,55 +448,71 @@ public struct NewsFeedView: View {
     }
 
     private func subTabRow(compact: Bool) -> some View {
-        HStack(spacing: compact ? 4 : 6) {
-            ForEach(NewsSubTab.allCases) { tab in
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        let lcarsTabShape = UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 12, bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous)
+        return HStack(spacing: isLcars ? 4 : (compact ? 4 : 6)) {
+            ForEach(Array(NewsSubTab.allCases.enumerated()), id: \.element.id) { idx, tab in
                 let isSelected = activeSubTab == tab
+                let tabColor = p.pillColor(forIndex: idx)
                 Button {
+                    if isLcars { LCARSSoundEngine.shared.play(.tab) }
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
                         activeSubTab = tab
                     }
                 } label: {
                     HStack(spacing: compact ? 4 : 6) {
-                        Text(compact ? tab.compactLabel : tab.rawValue)
-                            .font(.system(size: compact ? 12 : 13, weight: .semibold))
+                        Text(isLcars ? (compact ? tab.compactLabel : tab.rawValue).uppercased() : (compact ? tab.compactLabel : tab.rawValue))
+                            .font(isLcars ? .lcars(size: compact ? 11.5 : 12.5, weight: .bold) : .system(size: compact ? 12 : 13, weight: .semibold))
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                         
                         // Badge count
                         if tab == .perspectives && !multiSourceClusters.isEmpty {
                             Text("\(multiSourceClusters.count)")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(.white)
+                                .font(isLcars ? .lcarsNumeric(size: 10, weight: .bold) : .system(size: 10, weight: .bold))
+                                .foregroundColor(isLcars ? p.textOnPill : .white)
                                 .padding(.horizontal, compact ? 5 : 6)
                                 .padding(.vertical, 2)
-                                .background(Capsule().fill(ThemeColors.accentPurple))
+                                .background(Capsule().fill(isLcars ? Color.black.opacity(0.25) : ThemeColors.accentPurple))
                                 .fixedSize(horizontal: true, vertical: false)
                         } else if tab == .readLater && !savedService.readLaterArticles.isEmpty {
                             Text("\(savedService.readLaterArticles.count)")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(.white)
+                                .font(isLcars ? .lcarsNumeric(size: 10, weight: .bold) : .system(size: 10, weight: .bold))
+                                .foregroundColor(isLcars ? p.textOnPill : .white)
                                 .padding(.horizontal, compact ? 5 : 6)
                                 .padding(.vertical, 2)
-                                .background(Capsule().fill(ThemeColors.accentCyan))
+                                .background(Capsule().fill(isLcars ? Color.black.opacity(0.25) : ThemeColors.accentCyan))
                                 .fixedSize(horizontal: true, vertical: false)
                         } else if tab == .favorites && !savedService.favoriteArticles.isEmpty {
                             Text("\(savedService.favoriteArticles.count)")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(.white)
+                                .font(isLcars ? .lcarsNumeric(size: 10, weight: .bold) : .system(size: 10, weight: .bold))
+                                .foregroundColor(isLcars ? p.textOnPill : .white)
                                 .padding(.horizontal, compact ? 5 : 6)
                                 .padding(.vertical, 2)
-                                .background(Capsule().fill(Color(red: 1.0, green: 0.8, blue: 0.2)))
+                                .background(Capsule().fill(isLcars ? Color.black.opacity(0.25) : Color(red: 1.0, green: 0.8, blue: 0.2)))
                                 .fixedSize(horizontal: true, vertical: false)
                         }
                     }
-                    .foregroundColor(isSelected ? .white : .white.opacity(0.6))
+                    .foregroundColor(isLcars ? (isSelected ? p.textOnPill : p.textPrimary) : (isSelected ? .white : .white.opacity(0.6)))
                     .padding(.horizontal, compact ? 8 : 10)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
-                    .background(
-                        Capsule()
-                            .fill(isSelected ? Color.white.opacity(0.15) : Color.clear)
-                    )
+                    .background {
+                        if isLcars {
+                            lcarsTabShape
+                                .fill(isSelected ? tabColor : p.surfaceElevated)
+                                .overlay(alignment: .leading) {
+                                    if !isSelected {
+                                        lcarsTabShape.fill(tabColor).frame(width: 4)
+                                    }
+                                }
+                        } else {
+                            Capsule()
+                                .fill(isSelected ? Color.white.opacity(0.15) : Color.clear)
+                        }
+                    }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

@@ -690,7 +690,7 @@
             </Grid.RowDefinitions>
 
             <!-- Fixed TopBar Row: back button and action buttons -->
-            <Grid Grid.Row="0" Padding="20,0" VerticalAlignment="Center">
+            <Grid x:Name="ReaderHeaderGrid" Grid.Row="0" Padding="20,0" VerticalAlignment="Center">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>

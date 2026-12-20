@@ -211,6 +211,7 @@ public struct CosmosDetailView: View {
     @ObservedObject private var liveService = CosmosLiveService.shared
     @ObservedObject private var motionService = CosmosMotionService.shared
     @ObservedObject private var syncService = CosmosSyncService.shared
+    @ObservedObject private var settingsService = SettingsService.shared
 
     public var onNavigateBack: (() -> Void)? = nil
     public var onNavigateToWeather: (() -> Void)? = nil
@@ -561,18 +562,40 @@ public struct CosmosDetailView: View {
     private func topHUDBar(isSplitActive: Bool, canToggleSplit: Bool, viewportWidth: CGFloat = 800) -> some View {
         let p = vm.palette
         let isCompact = viewportWidth < 520
-        HStack(alignment: .center, spacing: isCompact ? 6 : 8) {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars && !vm.isNightVisionMode
+        let lp = LCARSPalette.forSkin(skin)
+        VStack(spacing: isLcars ? 4 : 0) {
+        HStack(alignment: .center, spacing: isCompact ? 5 : 8) {
             if let onNavigateBack = onNavigateBack {
                 Button {
-                    triggerHaptic()
+                    if isLcars { LCARSSoundEngine.shared.play(.back) } else { triggerHaptic() }
                     onNavigateBack()
                 } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(p.fgPrimary)
-                        .frame(width: 34, height: 34)
-                        .background(Circle().fill(p.pillBackground))
-                        .overlay(Circle().strokeBorder(p.border, lineWidth: 1))
+                    if isLcars {
+                        HStack(spacing: 3) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 11, weight: .black))
+                            if !isCompact {
+                                Text("BACK")
+                                    .font(.lcars(size: 11, weight: .bold))
+                            }
+                        }
+                        .foregroundColor(lp.textOnPill)
+                        .padding(.horizontal, isCompact ? 9 : 11)
+                        .frame(height: 32)
+                        .background(
+                            UnevenRoundedRectangle(topLeadingRadius: 15, bottomLeadingRadius: 15, bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous)
+                                .fill(lp.primary)
+                        )
+                    } else {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(p.fgPrimary)
+                            .frame(width: 34, height: 34)
+                            .background(Circle().fill(p.pillBackground))
+                            .overlay(Circle().strokeBorder(p.border, lineWidth: 1))
+                    }
                 }
                 .buttonStyle(.plain)
                 .help("Back to Dashboard")
@@ -580,10 +603,23 @@ public struct CosmosDetailView: View {
 
             if let onNavigateToWeather = onNavigateToWeather {
                 Button {
-                    triggerHaptic()
+                    if isLcars { LCARSSoundEngine.shared.play(.tap) } else { triggerHaptic() }
                     onNavigateToWeather()
                 } label: {
-                    if isCompact {
+                    if isLcars {
+                        HStack(spacing: 4) {
+                            Image(systemName: "cloud.sun.fill")
+                                .font(.system(size: 11, weight: .bold))
+                            if !isCompact {
+                                Text("MET")
+                                    .font(.lcars(size: 11, weight: .bold))
+                            }
+                        }
+                        .foregroundColor(lp.textOnPill)
+                        .padding(.horizontal, isCompact ? 9 : 10)
+                        .frame(height: 32)
+                        .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(lp.secondary))
+                    } else if isCompact {
                         Image(systemName: "cloud.sun.fill")
                             .font(.system(size: 13, weight: .bold))
                             .foregroundColor(p.accent)
@@ -717,7 +753,7 @@ public struct CosmosDetailView: View {
 
                 // Search Catalog Button
                 Button {
-                    triggerHaptic()
+                    if isLcars { LCARSSoundEngine.shared.play(.tap) } else { triggerHaptic() }
                     showingSearchSheet = true
                 } label: {
                     Image(systemName: "magnifyingglass")
@@ -730,6 +766,10 @@ public struct CosmosDetailView: View {
                 .buttonStyle(.plain)
                 .help("Search Stars, Planets & Deep-Sky Catalog")
             }
+        }
+        if isLcars {
+            LCARSSegmentedRule(palette: lp, height: 3, label: "ASTROMETRICS // SKY", rightEndCap: true)
+        }
         }
         .padding(.horizontal, 16)
         .padding(.top, 12)

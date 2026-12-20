@@ -52,9 +52,15 @@ public struct PositronMainView: View {
     // MARK: - Compact iPhone Layout
 
     private var compactPhoneLayout: some View {
-        NavigationStack {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    if isLcars {
+                        LCARSSegmentedRule(palette: p, height: 3, label: "ENGINEERING // POSITRON", rightEndCap: true)
+                    }
                     headerCard
                     quotaCard
                     if let err = store.lastError, !err.isEmpty {
@@ -65,27 +71,46 @@ public struct PositronMainView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 100)
             }
-            .background(Color.clear)
-            .navigationTitle("Positron")
+            .background(isLcars ? Color.black : Color.clear)
+            .navigationTitle(isLcars ? "POSITRON" : "Positron")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if let onNavigateBack {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button { onNavigateBack() } label: {
-                            Image(systemName: "chevron.left")
+                        Button {
+                            if isLcars { LCARSSoundEngine.shared.play(.back) }
+                            onNavigateBack()
+                        } label: {
+                            if isLcars {
+                                HStack(spacing: 3) {
+                                    Image(systemName: "chevron.left").font(.system(size: 11, weight: .black))
+                                    Text("BACK").font(.lcars(size: 11, weight: .bold))
+                                }
+                                .foregroundColor(p.textOnPill)
+                                .padding(.horizontal, 9)
+                                .frame(height: 28)
+                                .background(UnevenRoundedRectangle(topLeadingRadius: 14, bottomLeadingRadius: 14, bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous).fill(p.primary))
+                            } else {
+                                Image(systemName: "chevron.left")
+                            }
                         }
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     HStack(spacing: 12) {
                         Button {
+                            if isLcars { LCARSSoundEngine.shared.play(.scan) }
                             Task { await store.refresh(forceQuotaRefresh: true) }
                         } label: {
                             Image(systemName: "arrow.clockwise")
+                                .foregroundColor(isLcars ? p.secondary : .white)
                         }
-                        Button { showComposerSheet = true } label: {
+                        Button {
+                            if isLcars { LCARSSoundEngine.shared.play(.tap) }
+                            showComposerSheet = true
+                        } label: {
                             Image(systemName: "plus.circle.fill")
-                                .foregroundColor(ThemeColors.accentCyan)
+                                .foregroundColor(isLcars ? p.primary : ThemeColors.accentCyan)
                         }
                     }
                 }
@@ -143,46 +168,74 @@ public struct PositronMainView: View {
     // MARK: - Shared Cards
 
     private var headerCard: some View {
-        HStack(spacing: 10) {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return HStack(spacing: 10) {
             Circle()
                 .fill(statusDotColor)
                 .frame(width: 9, height: 9)
             VStack(alignment: .leading, spacing: 2) {
-                Text(nodeTitle)
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(.white)
-                Text(modeSubtitle)
-                    .font(.system(size: 11))
-                    .foregroundColor(.white.opacity(0.65))
+                Text(isLcars ? nodeTitle.uppercased() : nodeTitle)
+                    .font(isLcars ? .lcars(size: 13.5, weight: .bold) : .system(size: 14, weight: .bold))
+                    .foregroundColor(isLcars ? p.primary : .white)
+                Text(isLcars ? modeSubtitle.uppercased() : modeSubtitle)
+                    .font(isLcars ? .lcars(size: 10.5, weight: .medium) : .system(size: 11))
+                    .foregroundColor(isLcars ? p.textMuted : .white.opacity(0.65))
             }
             Spacer()
             Button {
+                if isLcars { LCARSSoundEngine.shared.play(.engage) }
                 autoStartVoiceOnSheet = true
                 showComposerSheet = true
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "mic.fill")
-                    Text("Prompt")
+                    Text(isLcars ? "PROMPT" : "Prompt")
                 }
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(.black)
+                .font(isLcars ? .lcars(size: 12, weight: .bold) : .system(size: 12, weight: .bold))
+                .foregroundColor(isLcars ? p.textOnPill : .black)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
-                .background(Capsule().fill(ThemeColors.accentCyan))
+                .background(
+                    isLcars
+                        ? AnyShape(UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 3, bottomTrailingRadius: 14, topTrailingRadius: 14, style: .continuous)).fill(p.primary)
+                        : AnyShape(Capsule()).fill(ThemeColors.accentCyan)
+                )
             }
             .buttonStyle(.plain)
         }
         .padding(14)
-        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+        .padding(.leading, isLcars ? 4 : 0)
+        .background {
+            if isLcars {
+                UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 2, bottomTrailingRadius: 12, topTrailingRadius: 12, style: .continuous)
+                    .fill(p.surfaceElevated)
+            } else {
+                RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.08))
+            }
+        }
+        .overlay(alignment: .leading) {
+            if isLcars {
+                Rectangle().fill(p.primary).frame(width: 4)
+            }
+        }
+        .overlay {
+            if !isLcars {
+                RoundedRectangle(cornerRadius: 16).strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+            }
+        }
     }
 
     private var quotaCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("MODEL QUOTAS")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(ThemeColors.accentCyan)
+                    .font(isLcars ? .lcars(size: 11, weight: .bold) : .system(size: 10, weight: .bold))
+                    .foregroundColor(isLcars ? p.secondary : ThemeColors.accentCyan)
                 Spacer()
                 if store.isRefreshing {
                     ProgressView().scaleEffect(0.7)
@@ -192,23 +245,36 @@ public struct PositronMainView: View {
             if let q = store.quotas {
                 HStack(spacing: 10) {
                     if let g5 = q.geminiFiveHourPct {
-                        quotaGauge(label: "Gemini 5h", pct: g5, color: ThemeColors.accentCyan)
+                        quotaGauge(label: "Gemini 5h", pct: g5, color: isLcars ? p.primary : ThemeColors.accentCyan)
                     }
                     if let gw = q.geminiWeeklyPct {
-                        quotaGauge(label: "Weekly", pct: gw, color: Color(hex: "#818CF8"))
+                        quotaGauge(label: "Weekly", pct: gw, color: isLcars ? p.tertiary : Color(hex: "#818CF8"))
                     }
                     if let tp = q.thirdPartyFiveHourPct {
-                        quotaGauge(label: "Claude/GPT", pct: tp, color: Color(hex: "#34D399"))
+                        quotaGauge(label: "Claude/GPT", pct: tp, color: isLcars ? p.accentInfo : Color(hex: "#34D399"))
                     }
                 }
             } else {
                 Text("No quota snapshot cached yet. Connect your Mac node to sync.")
                     .font(.system(size: 12))
-                    .foregroundColor(.white.opacity(0.55))
+                    .foregroundColor(isLcars ? p.textMuted : .white.opacity(0.55))
             }
         }
         .padding(14)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16))
+        .padding(.leading, isLcars ? 4 : 0)
+        .background {
+            if isLcars {
+                UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 2, bottomTrailingRadius: 12, topTrailingRadius: 12, style: .continuous)
+                    .fill(p.surfaceElevated)
+            } else {
+                RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.06))
+            }
+        }
+        .overlay(alignment: .leading) {
+            if isLcars {
+                Rectangle().fill(p.secondary).frame(width: 4)
+            }
+        }
     }
 
     private func quotaGauge(label: String, pct: Int, color: Color) -> some View {

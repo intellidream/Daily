@@ -31,7 +31,7 @@
         <KeyboardAccelerator Key="H" Modifiers="Control" Invoked="OpenHistory_AcceleratorInvoked" />
     </Page.KeyboardAccelerators>
 
-    <Grid Background="Transparent" PointerPressed="PrismRootGrid_PointerPressed">
+    <Grid x:Name="RootGrid" Background="Transparent" PointerPressed="PrismRootGrid_PointerPressed">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
