@@ -62,6 +62,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.intellidream.daily.database.TagdosRepository
+import com.intellidream.daily.designsystem.LcarsFontFamily
+import com.intellidream.daily.designsystem.LcarsSegmentedRule
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.ThemeColors
 import com.intellidream.daily.model.TagDoStream
 import com.intellidream.daily.model.TagdosParser
@@ -259,10 +264,13 @@ fun TagdosImportTasksSheet(
     val selectedCount = selectedDraftsOrdered.size
     val offListSelectedCount = offListSelected.size
 
+    val isLcarsSheet = LocalDailySkin.current.isLcars
+    val lpSheet = LocalLcarsPalette.current
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xFF060E1E),
+        containerColor = if (isLcarsSheet) Color.Black else Color(0xFF060E1E),
         dragHandle = null
     ) {
         Column(
@@ -278,17 +286,27 @@ fun TagdosImportTasksSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onDismiss) {
-                    Text("Cancel", color = Color.White.copy(alpha = 0.7f))
+                TextButton(onClick = {
+                    if (isLcarsSheet) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.BACK)
+                    onDismiss()
+                }) {
+                    Text(
+                        if (isLcarsSheet) "CANCEL" else "Cancel",
+                        color = if (isLcarsSheet) lpSheet.tertiary else Color.White.copy(alpha = 0.7f),
+                        fontFamily = if (isLcarsSheet) LcarsFontFamily else null,
+                        fontWeight = if (isLcarsSheet) FontWeight.Bold else FontWeight.Normal
+                    )
                 }
                 Text(
-                    text = "Import Tasks",
+                    text = if (isLcarsSheet) "IMPORT TASKS" else "Import Tasks",
                     fontSize = 17.sp,
+                    fontFamily = if (isLcarsSheet) LcarsFontFamily else null,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = if (isLcarsSheet) lpSheet.primary else Color.White
                 )
                 Button(
                     onClick = {
+                        if (isLcarsSheet) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.CONFIRM)
                         val chosen = selectedDraftsOrdered
                         if (chosen.isNotEmpty()) {
                             val batchItems = chosen.map { draft ->
@@ -322,16 +340,26 @@ fun TagdosImportTasksSheet(
                         }
                     },
                     enabled = selectedCount > 0,
-                    colors = ButtonDefaults.buttonColors(containerColor = ThemeColors.accentCyan),
-                    shape = CircleShape
+                    colors = ButtonDefaults.buttonColors(containerColor = if (isLcarsSheet) lpSheet.primary else ThemeColors.accentCyan),
+                    shape = if (isLcarsSheet) RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 16.dp, bottomEnd = 16.dp) else CircleShape
                 ) {
                     Text(
-                        text = "Import ($selectedCount)",
-                        color = Color.Black,
+                        text = if (isLcarsSheet) "IMPORT ($selectedCount)" else "Import ($selectedCount)",
+                        color = if (isLcarsSheet) lpSheet.textOnPill else Color.Black,
+                        fontFamily = if (isLcarsSheet) LcarsFontFamily else null,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp
                     )
                 }
+            }
+            if (isLcarsSheet) {
+                LcarsSegmentedRule(
+                    palette = lpSheet,
+                    height = 14.dp,
+                    label = "EXTERNAL TASKS // IMPORT",
+                    rightEndCap = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             Column(
@@ -345,22 +373,38 @@ fun TagdosImportTasksSheet(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ExternalTaskProvider.entries.forEach { provider ->
+                    ExternalTaskProvider.entries.forEachIndexed { idx, provider ->
                         val isSelected = selectedProvider == provider
+                        val pColor = if (isLcarsSheet) lpSheet.pillColor(idx) else ThemeColors.accentPurple
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (isSelected) ThemeColors.accentPurple.copy(alpha = 0.38f)
-                                    else Color.White.copy(alpha = 0.06f)
+                                .clip(
+                                    if (isLcarsSheet) RoundedCornerShape(
+                                        topStart = if (idx == 0) 16.dp else 4.dp,
+                                        bottomStart = if (idx == 0) 16.dp else 4.dp,
+                                        topEnd = if (idx == 0) 4.dp else 16.dp,
+                                        bottomEnd = if (idx == 0) 4.dp else 16.dp
+                                    ) else RoundedCornerShape(12.dp)
                                 )
-                                .border(
-                                    1.dp,
-                                    if (isSelected) ThemeColors.accentPurple else Color.White.copy(alpha = 0.12f),
-                                    RoundedCornerShape(12.dp)
+                                .background(
+                                    if (isLcarsSheet) {
+                                        if (isSelected) pColor else lpSheet.surfaceElevated
+                                    } else {
+                                        if (isSelected) ThemeColors.accentPurple.copy(alpha = 0.38f)
+                                        else Color.White.copy(alpha = 0.06f)
+                                    }
+                                )
+                                .then(
+                                    if (isLcarsSheet) Modifier
+                                    else Modifier.border(
+                                        1.dp,
+                                        if (isSelected) ThemeColors.accentPurple else Color.White.copy(alpha = 0.12f),
+                                        RoundedCornerShape(12.dp)
+                                    )
                                 )
                                 .clickable {
+                                    if (isLcarsSheet) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAB)
                                     selectedProvider = provider
                                     errorMessage = null
                                     needsReauth = false
@@ -377,10 +421,12 @@ fun TagdosImportTasksSheet(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = provider.displayName,
+                                text = if (isLcarsSheet) provider.displayName.uppercase() else provider.displayName,
                                 fontSize = 12.5.sp,
+                                fontFamily = if (isLcarsSheet) LcarsFontFamily else null,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isSelected) Color.White else Color.White.copy(alpha = 0.65f)
+                                color = if (isSelected) (if (isLcarsSheet) lpSheet.textOnPill else Color.White)
+                                        else (if (isLcarsSheet) lpSheet.textPrimary else Color.White.copy(alpha = 0.65f))
                             )
                         }
                     }

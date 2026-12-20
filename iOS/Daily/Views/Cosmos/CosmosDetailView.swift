@@ -1009,21 +1009,25 @@ public struct CosmosDetailView: View {
                 Spacer(minLength: 2)
 
                 if !isSplitActive {
+                    let skin = settingsService.settings.uiSkin
+                    let lcarsActive = skin.isLcars && !vm.isNightVisionMode
+                    let lp = LCARSPalette.forSkin(skin)
                     Button {
+                        if lcarsActive { LCARSSoundEngine.shared.play(.tap) }
                         triggerHaptic()
                         showingDrawer = true
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "sparkles")
                                 .font(.system(size: 10))
-                            Text(isCompactPhone ? "\(vm.stargazingScore)" : "Tonight (\(vm.stargazingScore))")
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                            Text(isCompactPhone ? "\(vm.stargazingScore)" : (lcarsActive ? "TONIGHT (\(vm.stargazingScore))" : "Tonight (\(vm.stargazingScore))"))
+                                .font(lcarsActive ? .lcars(size: 11, weight: .bold) : .system(size: 11, weight: .bold, design: .rounded))
                                 .lineLimit(1)
                         }
-                        .foregroundColor(p.accent)
+                        .foregroundColor(lcarsActive ? lp.textOnPill : p.accent)
                         .padding(.horizontal, isCompactPhone ? 9 : 11)
                         .padding(.vertical, 6)
-                        .background(Capsule().fill(p.pillBackground))
+                        .background(Capsule().fill(lcarsActive ? lp.primary : p.pillBackground))
                     }
                     .buttonStyle(.plain)
                 }
@@ -1803,12 +1807,18 @@ public struct CosmosDetailView: View {
     @ViewBuilder
     private var observatorySideDeck: some View {
         let p = vm.palette
+        let skin = settingsService.settings.uiSkin
+        let lcarsActive = skin.isLcars && !vm.isNightVisionMode
+        let lp = LCARSPalette.forSkin(skin)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if lcarsActive {
+                    LCARSSegmentedRule(palette: lp, height: 3, label: "ASTROMETRICS // TONIGHT", rightEndCap: true)
+                }
                 HStack {
-                    Label("Observatory Deck", systemImage: "moon.stars.fill")
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
-                        .foregroundColor(p.accent)
+                    Label(lcarsActive ? "OBSERVATORY DECK" : "Observatory Deck", systemImage: "moon.stars.fill")
+                        .font(lcarsActive ? .lcars(size: 15, weight: .bold) : .system(size: 15, weight: .bold, design: .rounded))
+                        .foregroundColor(lcarsActive ? lp.primary : p.accent)
                     Spacer()
                     provenancePill(vm.stargazingConditions.provenance)
                 }
@@ -1817,30 +1827,34 @@ public struct CosmosDetailView: View {
             }
             .padding(16)
         }
+        .background(lcarsActive ? Color.black : Color.clear)
     }
 
     @ViewBuilder
     private var observatoryTelemetryContent: some View {
         let p = vm.palette
         let cond = vm.stargazingConditions
+        let skin = settingsService.settings.uiSkin
+        let lcarsActive = skin.isLcars && !vm.isNightVisionMode
+        let lp = LCARSPalette.forSkin(skin)
 
         // 1. Stargazing Score + Dark Window + Multi-Altitude Cloud Breakdown
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("TONIGHT'S SKY SCORE")
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .foregroundColor(p.fgMuted)
+                        .font(lcarsActive ? .lcars(size: 10, weight: .bold) : .system(size: 9, weight: .bold, design: .monospaced))
+                        .foregroundColor(lcarsActive ? lp.secondary : p.fgMuted)
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text("\(vm.stargazingScore)")
-                            .font(.system(size: 36, weight: .bold, design: .rounded))
-                            .foregroundColor(p.fgPrimary)
-                        Text("/ 100 · \(vm.stargazingVerdict)")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(lcarsActive ? .lcarsNumeric(size: 36, weight: .bold) : .system(size: 36, weight: .bold, design: .rounded))
+                            .foregroundColor(lcarsActive ? lp.primary : p.fgPrimary)
+                        Text("/ 100 · \(lcarsActive ? vm.stargazingVerdict.uppercased() : vm.stargazingVerdict)")
+                            .font(lcarsActive ? .lcars(size: 12, weight: .bold) : .system(size: 12, weight: .semibold))
                             .foregroundColor(
                                 vm.isNightVisionMode
                                     ? p.primaryRed
-                                    : (vm.stargazingScore >= 75 ? p.positive : (vm.stargazingScore >= 50 ? p.accent : (vm.stargazingScore >= 30 ? Color(hex: "#FFB300") : p.accentSecondary)))
+                                    : (lcarsActive ? lp.accentInfo : (vm.stargazingScore >= 75 ? p.positive : (vm.stargazingScore >= 50 ? p.accent : (vm.stargazingScore >= 30 ? Color(hex: "#FFB300") : p.accentSecondary))))
                             )
                     }
                 }
@@ -2363,26 +2377,40 @@ public struct CosmosDetailView: View {
     @ViewBuilder
     private var tonightsBestSheet: some View {
         let p = vm.palette
+        let skin = settingsService.settings.uiSkin
+        let lcarsActive = skin.isLcars && !vm.isNightVisionMode
+        let lp = LCARSPalette.forSkin(skin)
         NavigationStack {
             ZStack {
-                LinearGradient(colors: [p.sheetBackgroundTop, p.sheetBackgroundBottom], startPoint: .top, endPoint: .bottom)
-                    .ignoresSafeArea()
+                if lcarsActive {
+                    Color.black.ignoresSafeArea()
+                } else {
+                    LinearGradient(colors: [p.sheetBackgroundTop, p.sheetBackgroundBottom], startPoint: .top, endPoint: .bottom)
+                        .ignoresSafeArea()
+                }
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
+                        if lcarsActive {
+                            LCARSSegmentedRule(palette: lp, height: 3, label: "ASTROMETRICS // TONIGHT'S SKY", rightEndCap: true)
+                        }
                         observatoryTelemetryContent
                     }
                     .padding(16)
                 }
             }
-            .navigationTitle("Tonight's Sky Observatory")
+            .navigationTitle(lcarsActive ? "TONIGHT'S SKY" : "Tonight's Sky Observatory")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { showingDrawer = false }
-                        .foregroundColor(p.accent)
+                    Button(lcarsActive ? "DONE" : "Done") {
+                        if lcarsActive { LCARSSoundEngine.shared.play(.back) }
+                        showingDrawer = false
+                    }
+                    .font(lcarsActive ? .lcars(size: 12, weight: .bold) : nil)
+                    .foregroundColor(lcarsActive ? lp.primary : p.accent)
                 }
             }
         }

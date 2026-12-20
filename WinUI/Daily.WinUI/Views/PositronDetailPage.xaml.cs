@@ -93,7 +93,36 @@ public sealed partial class PositronDetailPage : Page
         var p = Daily_WinUI.Services.SkinManager.CurrentPalette;
         Daily_WinUI.Services.LcarsHubChromeHelper.StyleRootGrid(RootGrid, isLcars, p);
         Daily_WinUI.Services.LcarsHubChromeHelper.StyleSurfaceBorder(LeftRailBorder, p.Primary, isLcars, p, 16);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleSurfaceBorder(QuotaStripBorder, p.Secondary, isLcars, p, 16);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleSurfaceBorder(TranscriptBorder, p.Info, isLcars, p, 16);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleSurfaceBorder(ComposerBorder, p.Primary, isLcars, p, 16);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleSurfaceBorder(DiffDrawer, p.Accent, isLcars, p, 16);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleSurfaceBorder(ApprovalBanner, p.Alert, isLcars, p, 14);
         Daily_WinUI.Services.LcarsHubChromeHelper.StyleHeaderTitle(PositronTitleText, "ENG // POSITRON", "Positron", isLcars, p);
+        if (SendButton != null)
+        {
+            SendButton.Background = isLcars
+                ? new Microsoft.UI.Xaml.Media.SolidColorBrush(p.Primary)
+                : new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x81, 0x8C, 0xF8));
+            SendButton.Foreground = isLcars
+                ? new Microsoft.UI.Xaml.Media.SolidColorBrush(p.TextOnBar)
+                : new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White);
+            SendButton.Content = isLcars ? "DISPATCH" : "Send";
+            if (isLcars && Daily_WinUI.Services.LcarsHubChromeHelper.TryGetLcarsFont() is { } lf)
+                SendButton.FontFamily = lf;
+        }
+        if (ApproveButton != null)
+        {
+            ApproveButton.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(isLcars ? p.Info : Windows.UI.Color.FromArgb(0xFF, 0x34, 0xD3, 0x99));
+            ApproveButton.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(isLcars ? p.TextOnBar : Microsoft.UI.Colors.Black);
+            ApproveButton.Content = isLcars ? "APPROVE" : "Approve";
+        }
+        if (DenyButton != null)
+        {
+            DenyButton.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(isLcars ? p.Alert : Windows.UI.Color.FromArgb(0x33, 0xF8, 0x71, 0x71));
+            DenyButton.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(isLcars ? p.TextOnBar : Windows.UI.Color.FromArgb(0xFF, 0xF8, 0x71, 0x71));
+            DenyButton.Content = isLcars ? "DENY" : "Deny";
+        }
         if (PositronIconGlyph != null)
         {
             PositronIconGlyph.Foreground = isLcars

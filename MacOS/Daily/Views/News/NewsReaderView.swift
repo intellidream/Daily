@@ -73,9 +73,11 @@ public struct NewsReaderView: View {
     }
     
     public var body: some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
         ZStack {
-            // Background Canvas matching Liquid Glass theme
-            Color(hex: isDark ? "#1A1423" : "#EDE5D9")
+            // Background Canvas matching active skin
+            (isLcars ? Color.black : Color(hex: isDark ? "#1A1423" : "#EDE5D9"))
                 .ignoresSafeArea()
             
             VStack(spacing: 0) {
@@ -175,6 +177,10 @@ public struct NewsReaderView: View {
     }
     
     private var readerToolbar: some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(spacing: isLcars ? 4 : 0) {
         HStack(spacing: 10) {
             // Dismiss / Back Button or Traffic lights spacer
             if isInSeparateWindow {
@@ -182,23 +188,36 @@ public struct NewsReaderView: View {
                     .frame(width: 68) // Clearance for macOS traffic light buttons
             } else {
                 Button {
+                    if isLcars { LCARSSoundEngine.shared.play(.back) }
                     onDismiss()
                 } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 12.5, weight: .bold))
-                        Text("Stories")
-                            .font(.system(size: 13, weight: .semibold))
-                            .lineLimit(1)
+                    if isLcars {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.left").font(.system(size: 11, weight: .black))
+                            Text("STORIES").font(.lcars(size: 11, weight: .bold))
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+                        .foregroundColor(p.textOnPill)
+                        .padding(.horizontal, 10)
+                        .frame(height: 28)
+                        .background(UnevenRoundedRectangle(topLeadingRadius: 14, bottomLeadingRadius: 14, bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous).fill(p.primary))
+                    } else {
+                        HStack(spacing: 5) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 12.5, weight: .bold))
+                            Text("Stories")
+                                .font(.system(size: 13, weight: .semibold))
+                                .lineLimit(1)
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+                        .foregroundColor(.white.opacity(0.92))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(
+                            Capsule().fill(Color.white.opacity(0.08))
+                                .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                        )
                     }
-                    .fixedSize(horizontal: true, vertical: false)
-                    .foregroundColor(.white.opacity(0.92))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(
-                        Capsule().fill(Color.white.opacity(0.08))
-                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
-                    )
                 }
                 .buttonStyle(.plain)
                 .layoutPriority(3)
@@ -366,11 +385,21 @@ public struct NewsReaderView: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, isInSeparateWindow ? 18 : 12)
-        .padding(.bottom, 12)
-        .background(
-            Color.black.opacity(0.4)
-                .background(.ultraThinMaterial)
-        )
+        .padding(.bottom, isLcars ? 8 : 12)
+        if isLcars {
+            LCARSSegmentedRule(palette: p, height: 3, label: "SUBSPACE // READER", rightEndCap: true)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 4)
+        }
+        }
+        .background {
+            if isLcars {
+                Color.black
+            } else {
+                Color.black.opacity(0.4)
+                    .background(.ultraThinMaterial)
+            }
+        }
         .overlay(alignment: .bottom) {
             Divider().background(Color.white.opacity(0.1))
         }

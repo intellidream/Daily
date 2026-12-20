@@ -7,6 +7,7 @@ struct TagdosImportTasksSheet: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var store = TagdosStore.shared
     @ObservedObject private var externalService = TagdosExternalTasksService.shared
+    @ObservedObject private var settingsService = SettingsService.shared
 
     let initialStreamId: UUID?
     let onImported: (UUID) -> Void
@@ -83,12 +84,18 @@ struct TagdosImportTasksSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return NavigationStack {
             ZStack {
-                Color(hex: "060E1E").ignoresSafeArea()
+                (isLcars ? Color.black : Color(hex: "060E1E")).ignoresSafeArea()
 
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 16) {
+                        if isLcars {
+                            LCARSSegmentedRule(palette: p, height: 3, label: "EXTERNAL TASKS // IMPORT", rightEndCap: true)
+                        }
                         providerSelectorSection
                         accountSection
                         if selectedAccount != nil {
@@ -102,24 +109,50 @@ struct TagdosImportTasksSheet: View {
                     .padding(.bottom, 24)
                 }
             }
-            .navigationTitle("Import Tasks")
+            .navigationTitle(isLcars ? "IMPORT TASKS" : "Import Tasks")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                        .buttonStyle(.plain)
-                        .foregroundColor(Color.white.opacity(0.75))
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Import (\(selectedCount))") {
-                        performImport()
+                    Button {
+                        if isLcars { LCARSSoundEngine.shared.play(.back) }
+                        dismiss()
+                    } label: {
+                        if isLcars {
+                            Text("CANCEL")
+                                .font(.lcars(size: 11, weight: .bold))
+                                .foregroundColor(p.textOnPill)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(p.tertiary, in: Capsule())
+                        } else {
+                            Text("Cancel").foregroundColor(Color.white.opacity(0.75))
+                        }
                     }
                     .buttonStyle(.plain)
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
-                    .foregroundColor(selectedCount > 0 ? ThemeColors.accentCyan : Color.white.opacity(0.35))
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        if isLcars { LCARSSoundEngine.shared.play(.confirm) }
+                        performImport()
+                    } label: {
+                        if isLcars {
+                            Text("IMPORT (\(selectedCount))")
+                                .font(.lcars(size: 11, weight: .bold))
+                                .foregroundColor(selectedCount > 0 ? p.textOnPill : p.textMuted)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 5)
+                                .background(selectedCount > 0 ? p.primary : Color.white.opacity(0.1), in: Capsule())
+                        } else {
+                            Text("Import (\(selectedCount))")
+                                .font(.system(size: 13, weight: .bold, design: .rounded))
+                                .foregroundColor(selectedCount > 0 ? ThemeColors.accentCyan : Color.white.opacity(0.35))
+                        }
+                    }
+                    .buttonStyle(.plain)
                     .disabled(selectedCount == 0)
                 }
             }
         }
+        .preferredColorScheme(isLcars ? .dark : nil)
         .frame(minWidth: 560, idealWidth: 640, maxWidth: 760, minHeight: 540, idealHeight: 660, maxHeight: 800)
         .task {
             if defaultTargetChoice == nil, let streamId = initialStreamId ?? store.streams.first?.id {
@@ -152,29 +185,43 @@ struct TagdosImportTasksSheet: View {
     // MARK: - Provider Selector
 
     private var providerSelectorSection: some View {
-        HStack(spacing: 8) {
-            ForEach(ExternalTaskProvider.allCases) { provider in
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return HStack(spacing: 8) {
+            ForEach(Array(ExternalTaskProvider.allCases.enumerated()), id: \.element.id) { idx, provider in
                 let isSelected = selectedProvider == provider
+                let activeColor = isLcars ? p.pillColor(forIndex: idx) : ThemeColors.accentPurple
                 Button {
+                    if isLcars { LCARSSoundEngine.shared.play(.tab) }
                     selectedProvider = provider
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: provider == .microsoftToDo ? "checklist.checked" : "checkmark.circle.badge.questionmark")
                             .font(.system(size: 13, weight: .bold))
-                        Text(provider.displayName)
-                            .font(.system(size: 12.5, weight: .bold, design: .rounded))
+                        Text(isLcars ? provider.displayName.uppercased() : provider.displayName)
+                            .font(isLcars ? .lcars(size: 12, weight: .bold) : .system(size: 12.5, weight: .bold, design: .rounded))
                     }
-                    .foregroundColor(isSelected ? .white : Color.white.opacity(0.65))
+                    .foregroundColor(isSelected ? (isLcars ? p.textOnPill : .white) : (isLcars ? p.textPrimary : Color.white.opacity(0.65)))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
                     .background(
-                        RoundedRectangle(cornerRadius: 12)
-                            .fill(isSelected ? ThemeColors.accentPurple.opacity(0.38) : Color.white.opacity(0.06))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12)
-                                    .strokeBorder(isSelected ? ThemeColors.accentPurple : Color.white.opacity(0.12), lineWidth: 1)
-                            )
+                        isLcars
+                            ? AnyShape(UnevenRoundedRectangle(
+                                topLeadingRadius: idx == 0 ? 18 : 4,
+                                bottomLeadingRadius: idx == 0 ? 18 : 4,
+                                bottomTrailingRadius: idx == 0 ? 4 : 18,
+                                topTrailingRadius: idx == 0 ? 4 : 18,
+                                style: .continuous
+                            )).fill(isSelected ? activeColor : p.surfaceElevated)
+                            : AnyShape(RoundedRectangle(cornerRadius: 12)).fill(isSelected ? activeColor.opacity(0.38) : Color.white.opacity(0.06))
                     )
+                    .overlay {
+                        if !isLcars {
+                            RoundedRectangle(cornerRadius: 12)
+                                .strokeBorder(isSelected ? ThemeColors.accentPurple : Color.white.opacity(0.12), lineWidth: 1)
+                        }
+                    }
                 }
                 .buttonStyle(.plain)
             }

@@ -2852,16 +2852,27 @@ namespace Daily_WinUI.Views
             var visibleKeys = new List<string>();
             bool isBusy = false;
 
+            bool isLcarsImport = Daily_WinUI.Services.SkinManager.IsLcars;
+            var lpImport = Daily_WinUI.Services.SkinManager.CurrentPalette;
             var dialog = new ContentDialog
             {
-                Title = "Import Tasks to TagDoS",
-                PrimaryButtonText = "Import Selected",
-                CloseButtonText = "Cancel",
+                Title = isLcarsImport ? "EXTERNAL TASKS // IMPORT" : "Import Tasks to TagDoS",
+                PrimaryButtonText = isLcarsImport ? "IMPORT SELECTED" : "Import Selected",
+                CloseButtonText = isLcarsImport ? "CANCEL" : "Cancel",
                 DefaultButton = ContentDialogButton.Primary,
                 IsPrimaryButtonEnabled = false,
                 XamlRoot = this.XamlRoot
             };
             dialog.Resources["ContentDialogMaxWidth"] = 780.0;
+            if (isLcarsImport)
+            {
+                dialog.Background = new SolidColorBrush(lpImport.Canvas);
+                dialog.BorderBrush = new SolidColorBrush(lpImport.Primary);
+                dialog.BorderThickness = new Thickness(2);
+                dialog.RequestedTheme = ElementTheme.Dark;
+                dialog.Resources["AccentButtonBackground"] = new SolidColorBrush(lpImport.Primary);
+                dialog.Resources["AccentButtonForeground"] = new SolidColorBrush(lpImport.TextOnBar);
+            }
 
             List<WinUiImportDraft> GetSelectedDraftsOrdered()
             {

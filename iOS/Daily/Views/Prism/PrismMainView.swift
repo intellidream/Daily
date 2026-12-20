@@ -1888,45 +1888,53 @@ public struct PrismMainView: View {
     }
 
     private func prismStartPageView(isWideLayout: Bool) -> some View {
-        ScrollView(.vertical, showsIndicators: false) {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 22) {
+                if isLcars {
+                    LCARSSegmentedRule(palette: p, height: 3, label: "PRISM // NEW TAB", rightEndCap: true)
+                }
                 if let candidate = prismStore.clipboardCandidateUrl {
                     HStack(spacing: 10) {
                         Image(systemName: "doc.on.clipboard.fill")
-                            .foregroundColor(ThemeColors.accentCyan)
+                            .foregroundColor(isLcars ? p.primary : ThemeColors.accentCyan)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Copied Link Detected")
-                                .font(.system(size: 12.5, weight: .bold))
-                                .foregroundColor(.white)
+                            Text(isLcars ? "COPIED LINK DETECTED" : "Copied Link Detected")
+                                .font(isLcars ? .lcars(size: 12.5, weight: .bold) : .system(size: 12.5, weight: .bold))
+                                .foregroundColor(isLcars ? p.textPrimary : .white)
                             Text(candidate)
                                 .font(.system(size: 11))
-                                .foregroundColor(ThemeColors.fgMutedDark)
+                                .foregroundColor(isLcars ? p.textMuted : ThemeColors.fgMutedDark)
                                 .lineLimit(1)
                         }
                         Spacer()
-                        Button("Open") {
+                        Button(isLcars ? "OPEN" : "Open") {
+                            if isLcars { LCARSSoundEngine.shared.play(.engage) }
                             let target = candidate
                             prismStore.dismissClipboardCandidate()
                             engine.loadOmniboxInput(target)
                         }
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(.black)
+                        .font(isLcars ? .lcars(size: 11.5, weight: .bold) : .system(size: 12, weight: .bold))
+                        .foregroundColor(isLcars ? p.textOnPill : .black)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .background(ThemeColors.accentCyan, in: Capsule())
+                        .background(isLcars ? p.primary : ThemeColors.accentCyan, in: Capsule())
                         .buttonStyle(.plain)
 
-                        Button("Clip") {
+                        Button(isLcars ? "CLIP" : "Clip") {
+                            if isLcars { LCARSSoundEngine.shared.play(.confirm) }
                             let target = candidate
                             prismStore.dismissClipboardCandidate()
                             prismStore.saveLinkClip(url: target, title: PrismSearchEngine.extractCleanDomain(from: target))
                             engine.showToast("Saved Clipboard Link")
                         }
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.white)
+                        .font(isLcars ? .lcars(size: 11.5, weight: .bold) : .system(size: 12, weight: .semibold))
+                        .foregroundColor(isLcars ? p.textOnPill : .white)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(Color.white.opacity(0.10), in: Capsule())
+                        .background(isLcars ? p.secondary : Color.white.opacity(0.10), in: Capsule())
                         .buttonStyle(.plain)
 
                         Button {
@@ -1934,30 +1942,55 @@ public struct PrismMainView: View {
                         } label: {
                             Image(systemName: "xmark")
                                 .font(.system(size: 11, weight: .bold))
-                                .foregroundColor(ThemeColors.fgMutedDark)
+                                .foregroundColor(isLcars ? p.textMuted : ThemeColors.fgMutedDark)
                         }
                         .buttonStyle(.plain)
                     }
                     .padding(14)
-                    .background(ThemeColors.accentCyan.opacity(0.10), in: RoundedRectangle(cornerRadius: 16))
-                    .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(ThemeColors.accentCyan.opacity(0.30), lineWidth: 1))
+                    .padding(.leading, isLcars ? 4 : 0)
+                    .background {
+                        if isLcars {
+                            UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 2, bottomTrailingRadius: 12, topTrailingRadius: 12, style: .continuous)
+                                .fill(p.surfaceElevated)
+                        } else {
+                            RoundedRectangle(cornerRadius: 16).fill(ThemeColors.accentCyan.opacity(0.10))
+                        }
+                    }
+                    .overlay(alignment: .leading) {
+                        if isLcars {
+                            Rectangle().fill(p.primary).frame(width: 4)
+                        }
+                    }
+                    .overlay {
+                        if !isLcars {
+                            RoundedRectangle(cornerRadius: 16).strokeBorder(ThemeColors.accentCyan.opacity(0.30), lineWidth: 1)
+                        }
+                    }
                 }
 
                 // Speed Dial
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
-                        Label("Pinned Speed Dial", systemImage: "pin.fill")
-                            .font(.system(size: 14, weight: .bold, design: .rounded))
-                            .foregroundColor(.white)
+                        Label(isLcars ? "PINNED SPEED DIAL" : "Pinned Speed Dial", systemImage: "pin.fill")
+                            .font(isLcars ? .lcars(size: 14, weight: .bold) : .system(size: 14, weight: .bold, design: .rounded))
+                            .foregroundColor(isLcars ? p.secondary : .white)
                         Spacer()
                         Button {
+                            if isLcars { LCARSSoundEngine.shared.play(.tap) }
                             newPinTitle = ""
                             newPinUrl = ""
                             showingAddPinSheet = true
                         } label: {
-                            Label("Add", systemImage: "plus")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(ThemeColors.accentCyan)
+                            Label(isLcars ? "ADD" : "Add", systemImage: "plus")
+                                .font(isLcars ? .lcars(size: 11.5, weight: .bold) : .system(size: 12, weight: .semibold))
+                                .foregroundColor(isLcars ? p.textOnPill : ThemeColors.accentCyan)
+                                .padding(.horizontal, isLcars ? 10 : 0)
+                                .padding(.vertical, isLcars ? 4 : 0)
+                                .background {
+                                    if isLcars {
+                                        Capsule().fill(p.primary)
+                                    }
+                                }
                         }
                         .buttonStyle(.plain)
                     }
@@ -2257,43 +2290,56 @@ public struct PrismMainView: View {
     }
 
     private var addPinnedSiteSheet: some View {
-        NavigationStack {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return NavigationStack {
             VStack(alignment: .leading, spacing: 14) {
+                if isLcars {
+                    LCARSSegmentedRule(palette: p, height: 3, label: "SPEED DIAL // PIN", rightEndCap: true)
+                }
                 TextField("Title (e.g. Hacker News)", text: $newPinTitle)
                     .padding(12)
-                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-                    .foregroundColor(.white)
+                    .background(isLcars ? p.surfaceElevated : Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                    .foregroundColor(isLcars ? p.textPrimary : .white)
 
                 TextField("URL (e.g. news.ycombinator.com)", text: $newPinUrl)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .keyboardType(.URL)
                     .padding(12)
-                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-                    .foregroundColor(.white)
+                    .background(isLcars ? p.surfaceElevated : Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                    .foregroundColor(isLcars ? p.textPrimary : .white)
 
                 Spacer()
             }
             .padding(20)
-            .background(ThemeColors.panelElevated.ignoresSafeArea())
-            .navigationTitle("Pin to Speed Dial")
+            .background((isLcars ? Color.black : ThemeColors.panelElevated).ignoresSafeArea())
+            .navigationTitle(isLcars ? "PIN TO SPEED DIAL" : "Pin to Speed Dial")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { showingAddPinSheet = false }
+                    Button(isLcars ? "CANCEL" : "Cancel") {
+                        if isLcars { LCARSSoundEngine.shared.play(.back) }
+                        showingAddPinSheet = false
+                    }
+                    .foregroundColor(isLcars ? p.tertiary : nil)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Pin") {
+                    Button(isLcars ? "PIN" : "Pin") {
+                        if isLcars { LCARSSoundEngine.shared.play(.confirm) }
                         if let resolved = PrismSearchEngine.resolveOmniboxInput(newPinUrl) {
                             prismStore.togglePinSite(title: newPinTitle, url: resolved.absoluteString)
                         }
                         showingAddPinSheet = false
                     }
                     .bold()
+                    .foregroundColor(isLcars ? p.primary : nil)
                     .disabled(newPinUrl.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
         }
+        .preferredColorScheme(isLcars ? .dark : nil)
         .presentationDetents([.medium])
     }
 
@@ -2372,6 +2418,9 @@ public struct PrismMainView: View {
     }
 
     private var iosHistorySheet: some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
         let q = historySearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let filteredHistory = prismStore.historyEntries.filter { entry in
             guard !q.isEmpty else { return true }
@@ -2379,38 +2428,44 @@ public struct PrismMainView: View {
         }
         return NavigationStack {
             VStack(spacing: 0) {
+                if isLcars {
+                    LCARSSegmentedRule(palette: p, height: 3, label: "ARCHIVE // BROWSING LOG", rightEndCap: true)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 8)
+                }
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 13))
-                        .foregroundColor(ThemeColors.fgMutedDark)
+                        .foregroundColor(isLcars ? p.secondary : ThemeColors.fgMutedDark)
                     TextField("Search local history...", text: $historySearchQuery)
                         .font(.system(size: 13.5))
-                        .foregroundColor(.white)
+                        .foregroundColor(isLcars ? p.textPrimary : .white)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
-                .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+                .background(isLcars ? p.surfaceElevated : Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
 
-                Divider().background(Color.white.opacity(0.10))
+                Rectangle().fill(isLcars ? p.primary.opacity(0.35) : Color.white.opacity(0.10)).frame(height: 1)
 
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(alignment: .leading, spacing: 10) {
                         if !prismStore.recentlyClosedTabs.isEmpty && q.isEmpty {
                             HStack {
-                                Text("Recently Closed Tabs")
-                                    .font(.system(size: 11.5, weight: .bold))
-                                    .foregroundColor(ThemeColors.accentCyan)
+                                Text(isLcars ? "RECENTLY CLOSED TABS" : "Recently Closed Tabs")
+                                    .font(isLcars ? .lcars(size: 11.5, weight: .bold) : .system(size: 11.5, weight: .bold))
+                                    .foregroundColor(isLcars ? p.secondary : ThemeColors.accentCyan)
                                 Spacer()
-                                Button("Clear") {
+                                Button(isLcars ? "CLEAR" : "Clear") {
+                                    if isLcars { LCARSSoundEngine.shared.play(.alert) }
                                     prismStore.clearRecentlyClosedTabs()
                                     engine.showToast("Cleared Recently Closed Tabs")
                                 }
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundColor(.red.opacity(0.9))
+                                .font(isLcars ? .lcars(size: 11.5, weight: .bold) : .system(size: 11.5, weight: .semibold))
+                                .foregroundColor((isLcars ? p.alert : .red).opacity(0.9))
                                 .buttonStyle(.plain)
                             }
 
@@ -2418,6 +2473,7 @@ public struct PrismMainView: View {
                                 HStack(spacing: 6) {
                                     ForEach(prismStore.recentlyClosedTabs) { closed in
                                         Button {
+                                            if isLcars { LCARSSoundEngine.shared.play(.tap) }
                                             if let tab = prismStore.reopenClosedTab(closed.id) {
                                                 omniboxText = tab.url
                                             }
@@ -2426,34 +2482,34 @@ public struct PrismMainView: View {
                                             HStack(spacing: 5) {
                                                 Image(systemName: "arrow.uturn.backward.circle.fill")
                                                     .font(.system(size: 12))
-                                                    .foregroundColor(ThemeColors.accentCyan)
+                                                    .foregroundColor(isLcars ? p.primary : ThemeColors.accentCyan)
                                                 Text(closed.title)
                                                     .font(.system(size: 12, weight: .medium))
-                                                    .foregroundColor(.white)
+                                                    .foregroundColor(isLcars ? p.textPrimary : .white)
                                                     .lineLimit(1)
                                             }
                                             .padding(.horizontal, 10)
                                             .padding(.vertical, 6)
-                                            .background(Color.white.opacity(0.07), in: Capsule())
+                                            .background(isLcars ? p.surfaceElevated : Color.white.opacity(0.07), in: Capsule())
                                         }
                                         .buttonStyle(.plain)
                                     }
                                 }
                             }
-                            Divider().background(Color.white.opacity(0.08)).padding(.vertical, 4)
+                            Rectangle().fill(isLcars ? p.secondary.opacity(0.28) : Color.white.opacity(0.08)).frame(height: 1).padding(.vertical, 4)
                         }
 
                         if filteredHistory.isEmpty {
                             VStack(spacing: 8) {
                                 Image(systemName: "clock")
                                     .font(.system(size: 28))
-                                    .foregroundColor(ThemeColors.fgMutedDark)
-                                Text("No local history entries")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(.white)
+                                    .foregroundColor(isLcars ? p.textMuted : ThemeColors.fgMutedDark)
+                                Text(isLcars ? "NO LOCAL HISTORY ENTRIES" : "No local history entries")
+                                    .font(isLcars ? .lcars(size: 14, weight: .bold) : .system(size: 14, weight: .semibold))
+                                    .foregroundColor(isLcars ? p.textPrimary : .white)
                                 Text("Visited non-private sites stay locally on this iPhone (0 Supabase egress).")
                                     .font(.system(size: 12))
-                                    .foregroundColor(ThemeColors.fgMutedDark)
+                                    .foregroundColor(isLcars ? p.textMuted : ThemeColors.fgMutedDark)
                                     .multilineTextAlignment(.center)
                             }
                             .frame(maxWidth: .infinity)
@@ -2462,25 +2518,26 @@ public struct PrismMainView: View {
                             ForEach(filteredHistory) { entry in
                                 HStack(spacing: 10) {
                                     Button {
+                                        if isLcars { LCARSSoundEngine.shared.play(.tap) }
                                         _ = prismStore.openNewTab(url: entry.url, title: entry.title)
                                         omniboxText = entry.url
                                         showHistorySheet = false
                                     } label: {
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(entry.title)
-                                                .font(.system(size: 13, weight: .semibold))
-                                                .foregroundColor(.white)
+                                                .font(isLcars ? .lcars(size: 13, weight: .bold) : .system(size: 13, weight: .semibold))
+                                                .foregroundColor(isLcars ? p.textPrimary : .white)
                                                 .lineLimit(1)
                                             HStack(spacing: 6) {
                                                 Text(entry.domain)
-                                                    .foregroundColor(ThemeColors.accentCyan)
+                                                    .foregroundColor(isLcars ? p.accentInfo : ThemeColors.accentCyan)
                                                 if entry.visitCount > 1 {
                                                     Text("· \(entry.visitCount)×")
                                                 }
                                                 Text("· \(entry.lastVisitedAt.formatted(date: .abbreviated, time: .shortened))")
                                             }
                                             .font(.system(size: 11))
-                                            .foregroundColor(ThemeColors.fgMutedDark)
+                                            .foregroundColor(isLcars ? p.textMuted : ThemeColors.fgMutedDark)
                                             .lineLimit(1)
                                         }
                                         Spacer()
@@ -2488,38 +2545,53 @@ public struct PrismMainView: View {
                                     .buttonStyle(.plain)
 
                                     Button {
+                                        if isLcars { LCARSSoundEngine.shared.play(.confirm) }
                                         _ = prismStore.saveLinkClip(url: entry.url, title: entry.title)
                                         engine.showToast("Saved Link to Vault")
                                     } label: {
                                         Image(systemName: "bookmark")
                                             .font(.system(size: 13))
-                                            .foregroundColor(ThemeColors.accentCyan)
+                                            .foregroundColor(isLcars ? p.primary : ThemeColors.accentCyan)
                                     }
                                     .buttonStyle(.plain)
 
                                     Button {
+                                        if isLcars { LCARSSoundEngine.shared.play(.alert) }
                                         prismStore.deleteHistoryEntry(entry.id)
                                     } label: {
                                         Image(systemName: "trash")
                                             .font(.system(size: 13))
-                                            .foregroundColor(.white.opacity(0.45))
+                                            .foregroundColor((isLcars ? p.alert : .white).opacity(isLcars ? 0.85 : 0.45))
                                     }
                                     .buttonStyle(.plain)
                                 }
                                 .padding(10)
-                                .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
+                                .padding(.leading, isLcars ? 4 : 0)
+                                .background {
+                                    if isLcars {
+                                        UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 2, bottomTrailingRadius: 10, topTrailingRadius: 10, style: .continuous)
+                                            .fill(p.surfaceElevated)
+                                    } else {
+                                        RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.05))
+                                    }
+                                }
+                                .overlay(alignment: .leading) {
+                                    if isLcars {
+                                        Rectangle().fill(p.secondary).frame(width: 4)
+                                    }
+                                }
                             }
                         }
                     }
                     .padding(16)
                 }
             }
-            .background(ThemeColors.panelSurface.ignoresSafeArea())
-            .navigationTitle("Prism History")
+            .background((isLcars ? Color.black : ThemeColors.panelSurface).ignoresSafeArea())
+            .navigationTitle(isLcars ? "PRISM // HISTORY" : "Prism History")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Menu("Clear") {
+                    Menu {
                         ForEach(PrismHistoryClearRange.allCases) { range in
                             Button("Clear \(range.rawValue)", role: .destructive) {
                                 prismStore.clearHistory(range)
@@ -2533,14 +2605,33 @@ public struct PrismMainView: View {
                                 engine.showToast("Cleared Recently Closed Tabs")
                             }
                         }
+                    } label: {
+                        Text(isLcars ? "CLEAR" : "Clear")
+                            .font(isLcars ? .lcars(size: 11, weight: .bold) : nil)
+                            .foregroundColor(isLcars ? p.alert : nil)
                     }
                     .disabled(prismStore.historyEntries.isEmpty && prismStore.recentlyClosedTabs.isEmpty)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { showHistorySheet = false }
+                    Button {
+                        if isLcars { LCARSSoundEngine.shared.play(.back) }
+                        showHistorySheet = false
+                    } label: {
+                        if isLcars {
+                            Text("DONE")
+                                .font(.lcars(size: 11, weight: .bold))
+                                .foregroundColor(p.textOnPill)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 5)
+                                .background(p.primary, in: Capsule())
+                        } else {
+                            Text("Done")
+                        }
+                    }
                 }
             }
         }
+        .preferredColorScheme(isLcars ? .dark : nil)
         .presentationDetents([.large])
     }
 }

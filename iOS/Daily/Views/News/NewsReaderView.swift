@@ -71,9 +71,11 @@ public struct NewsReaderView: View {
     }
     
     public var body: some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
         ZStack {
-            // Background Canvas matching Liquid Glass theme
-            Color(hex: isDark ? "#1A1423" : "#EDE5D9")
+            // Background Canvas matching active skin
+            (isLcars ? Color.black : Color(hex: isDark ? "#1A1423" : "#EDE5D9"))
                 .ignoresSafeArea()
             
             VStack(spacing: 0) {
@@ -177,14 +179,30 @@ public struct NewsReaderView: View {
     }
     
     private var readerToolbar: some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(spacing: isLcars ? 4 : 0) {
         HStack(spacing: 10) {
             // Dismiss Button
             Button {
+                if isLcars { LCARSSoundEngine.shared.play(.back) }
                 onDismiss()
             } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 24))
-                    .foregroundColor(.white.opacity(0.8))
+                if isLcars {
+                    HStack(spacing: 3) {
+                        Image(systemName: "chevron.left").font(.system(size: 11, weight: .black))
+                        Text("BACK").font(.lcars(size: 11, weight: .bold))
+                    }
+                    .foregroundColor(p.textOnPill)
+                    .padding(.horizontal, 10)
+                    .frame(height: 30)
+                    .background(UnevenRoundedRectangle(topLeadingRadius: 15, bottomLeadingRadius: 15, bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous).fill(p.primary))
+                } else {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 24))
+                        .foregroundColor(.white.opacity(0.8))
+                }
             }
             .buttonStyle(.plain)
             .layoutPriority(3)
@@ -210,9 +228,9 @@ public struct NewsReaderView: View {
                     showSourceSheet = true
                     triggerHaptic()
                 } label: {
-                    Text(currentArticle.publicationName ?? currentOutletProfile.name)
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
+                    Text(isLcars ? (currentArticle.publicationName ?? currentOutletProfile.name).uppercased() : (currentArticle.publicationName ?? currentOutletProfile.name))
+                        .font(isLcars ? .lcars(size: 12.5, weight: .bold) : .system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundColor(isLcars ? p.primary : .white)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
@@ -302,11 +320,21 @@ public struct NewsReaderView: View {
             .layoutPriority(3)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(
-            Color.black.opacity(0.4)
-                .background(.ultraThinMaterial)
-        )
+        .padding(.vertical, isLcars ? 8 : 12)
+        if isLcars {
+            LCARSSegmentedRule(palette: p, height: 3, label: "SUBSPACE // READER", rightEndCap: true)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 4)
+        }
+        }
+        .background {
+            if isLcars {
+                Color.black
+            } else {
+                Color.black.opacity(0.4)
+                    .background(.ultraThinMaterial)
+            }
+        }
         .overlay(alignment: .bottom) {
             Divider().background(Color.white.opacity(0.1))
         }

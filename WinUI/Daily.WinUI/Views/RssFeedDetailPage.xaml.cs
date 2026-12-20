@@ -177,11 +177,20 @@ public sealed partial class RssFeedDetailPage : Page
     {
         DispatcherQueue?.TryEnqueue(() =>
         {
+            bool isLcars = Daily_WinUI.Services.SkinManager.IsLcars;
+            var p = Daily_WinUI.Services.SkinManager.CurrentPalette;
+            Daily_WinUI.Services.LcarsHubChromeHelper.StyleRootGrid(ReaderViewContainer, isLcars, p);
             Daily_WinUI.Services.LcarsHubChromeHelper.ApplyRuleToHeaderGrid(
                 ReaderHeaderGrid,
-                "SUBSPACE // NEWSFEED",
-                Daily_WinUI.Services.SkinManager.IsLcars,
-                Daily_WinUI.Services.SkinManager.CurrentPalette);
+                "SUBSPACE // READER",
+                isLcars,
+                p);
+            UpdateWebViewBackground();
+            if (_currentRenderedArticle != null && ReaderViewContainer.Visibility == Visibility.Visible)
+            {
+                string html = GenerateReaderHtml(_currentRenderedArticle);
+                ReaderWebView.NavigateToString(html);
+            }
         });
     }
 

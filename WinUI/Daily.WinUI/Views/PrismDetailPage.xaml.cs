@@ -256,6 +256,33 @@ public sealed partial class PrismDetailPage : Page
         Daily_WinUI.Services.LcarsHubChromeHelper.StyleActionButton(TabScrollRightButton, null, p.Secondary, isLcars, p);
         Daily_WinUI.Services.LcarsHubChromeHelper.StyleActionButton(NewTabButton, null, p.Primary, isLcars, p);
         Daily_WinUI.Services.LcarsHubChromeHelper.ApplyRuleToHeaderGrid(HorizontalTabStripRow, "HOLO-VIEWER // PRISM", isLcars, p);
+        if (StartPageContainer != null)
+        {
+            if (isLcars)
+                StartPageContainer.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(p.Canvas);
+            else
+                StartPageContainer.ClearValue(Control.BackgroundProperty);
+        }
+        if (VaultPaneGrid != null)
+        {
+            if (isLcars)
+                VaultPaneGrid.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(p.Canvas);
+            else
+                VaultPaneGrid.ClearValue(Panel.BackgroundProperty);
+        }
+        if (VaultBulkActionBar != null)
+            Daily_WinUI.Services.LcarsHubChromeHelper.StyleSurfaceBorder(VaultBulkActionBar, p.Primary, isLcars, p, 10);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleActionButton(VaultScopeAllBtn, isLcars ? "ALL" : "All", p.Primary, isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleActionButton(VaultScopeUnfiledBtn, isLcars ? "UNFILED" : "Unfiled", p.Secondary, isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleActionButton(VaultNewFolderBtn, isLcars ? "+ FOLDER" : "+ Folder", p.Info, isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleActionButton(VaultSelectModeBtn, isLcars ? "SELECT" : "Select", p.Accent, isLcars, p);
+        if (StudioVaultTabLabel != null)
+        {
+            StudioVaultTabLabel.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(
+                isLcars ? p.Secondary : Windows.UI.Color.FromArgb(0xFF, 0x94, 0xA3, 0xB8));
+            if (isLcars && Daily_WinUI.Services.LcarsHubChromeHelper.TryGetLcarsFont() is { } lf)
+                StudioVaultTabLabel.FontFamily = lf;
+        }
     }
 
     private void PrismDetailPage_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -4060,13 +4087,22 @@ public sealed partial class PrismDetailPage : Page
         rootPanel.Children.Add(closedPanel);
         rootPanel.Children.Add(new ScrollViewer { MaxHeight = 360, Content = entriesPanel });
 
+        bool isLcarsHist = Daily_WinUI.Services.SkinManager.IsLcars;
+        var lpHist = Daily_WinUI.Services.SkinManager.CurrentPalette;
         dialog = new ContentDialog
         {
-            Title = "Browsing History & Closed Tabs",
+            Title = isLcarsHist ? "ARCHIVE // BROWSING LOG" : "Browsing History & Closed Tabs",
             Content = rootPanel,
-            CloseButtonText = "Close",
+            CloseButtonText = isLcarsHist ? "CLOSE" : "Close",
             XamlRoot = XamlRoot
         };
+        if (isLcarsHist)
+        {
+            dialog.Background = new SolidColorBrush(lpHist.Canvas);
+            dialog.BorderBrush = new SolidColorBrush(lpHist.Primary);
+            dialog.BorderThickness = new Thickness(2);
+            dialog.RequestedTheme = ElementTheme.Dark;
+        }
 
         await dialog.ShowAsync();
     }
@@ -4329,13 +4365,22 @@ public sealed partial class PrismDetailPage : Page
         rootPanel.Children.Add(bulkRow);
         rootPanel.Children.Add(new ScrollViewer { MaxHeight = 360, Content = listPanel });
 
+        bool isLcarsTrash = Daily_WinUI.Services.SkinManager.IsLcars;
+        var lpTrash = Daily_WinUI.Services.SkinManager.CurrentPalette;
         dialog = new ContentDialog
         {
-            Title = "Vault Trash",
+            Title = isLcarsTrash ? "VAULT // TRASH" : "Vault Trash",
             Content = rootPanel,
-            CloseButtonText = "Close",
+            CloseButtonText = isLcarsTrash ? "CLOSE" : "Close",
             XamlRoot = XamlRoot
         };
+        if (isLcarsTrash)
+        {
+            dialog.Background = new SolidColorBrush(lpTrash.Canvas);
+            dialog.BorderBrush = new SolidColorBrush(lpTrash.Primary);
+            dialog.BorderThickness = new Thickness(2);
+            dialog.RequestedTheme = ElementTheme.Dark;
+        }
 
         await dialog.ShowAsync();
     }

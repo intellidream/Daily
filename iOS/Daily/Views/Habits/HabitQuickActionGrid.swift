@@ -173,7 +173,7 @@ public struct HabitQuickActionGrid: View {
                 VStack(spacing: 10) {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                         ForEach(SmokePreset.defaults) { preset in
-                            let railColor = isLcars ? p.alert : Color(hex: preset.colorHex)
+                            let railColor = Color(hex: preset.colorHex)
                             Button {
                                 if isLcars { LCARSSoundEngine.shared.play(.alert) }
                                 triggerHaptic()

@@ -129,12 +129,21 @@ public struct PrismSideStudioPane: View {
     }
 
     public var body: some View {
-        VStack(spacing: 0) {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(spacing: 0) {
             headerSwitcher
 
             coPilotActionsStrip
 
-            Divider().background(Color.white.opacity(0.10))
+            if isLcars {
+                LCARSSegmentedRule(palette: p, height: 3, label: activeStudioTab == .copilot ? "SCIENCE // CO-PILOT" : "DATA // VAULT", rightEndCap: true)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 6)
+            } else {
+                Divider().background(Color.white.opacity(0.10))
+            }
 
             if activeStudioTab == .copilot {
                 coPilotBody
@@ -142,7 +151,7 @@ public struct PrismSideStudioPane: View {
                 vaultBody
             }
         }
-        .background(ThemeColors.panelSurface.opacity(0.88))
+        .background(isLcars ? Color.black : ThemeColors.panelSurface.opacity(0.88))
         .onAppear {
             Task { @MainActor in
                 await prismStore.syncWithSupabase()
@@ -300,8 +309,13 @@ public struct PrismSideStudioPane: View {
     }
 
     private func studioTabButton(tab: PrismStudioTab, icon: String, badge: Int?) -> some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
         let isSelected = (activeStudioTab == tab)
+        let tabColor = tab == .copilot ? p.primary : p.secondary
         return Button {
+            if isLcars { LCARSSoundEngine.shared.play(.tab) }
             withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
                 activeStudioTab = tab
             }
@@ -310,46 +324,57 @@ public struct PrismSideStudioPane: View {
                 HStack(spacing: 4) {
                     Image(systemName: icon)
                         .font(.system(size: 11, weight: .semibold))
-                    Text(tab.rawValue)
-                        .font(.system(size: 11.5, weight: .semibold))
+                    Text(isLcars ? tab.rawValue.uppercased() : tab.rawValue)
+                        .font(isLcars ? .lcars(size: 11, weight: .bold) : .system(size: 11.5, weight: .semibold))
                         .lineLimit(1)
                     if let badge = badge, badge > 0 {
                         Text("\(badge)")
-                            .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                            .font(isLcars ? .lcarsNumeric(size: 9.5, weight: .bold) : .system(size: 9.5, weight: .bold, design: .rounded))
                             .lineLimit(1)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
-                            .background(Color.white.opacity(isSelected ? 0.22 : 0.10), in: Capsule())
+                            .background((isLcars && isSelected ? Color.black.opacity(0.22) : Color.white.opacity(isSelected ? 0.22 : 0.10)), in: Capsule())
                     }
                 }
                 .fixedSize(horizontal: true, vertical: false)
 
                 HStack(spacing: 4) {
-                    Text(tab.rawValue)
-                        .font(.system(size: 11.5, weight: .semibold))
+                    Text(isLcars ? tab.rawValue.uppercased() : tab.rawValue)
+                        .font(isLcars ? .lcars(size: 11, weight: .bold) : .system(size: 11.5, weight: .semibold))
                         .lineLimit(1)
                     if let badge = badge, badge > 0 {
                         Text("\(badge)")
-                            .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                            .font(isLcars ? .lcarsNumeric(size: 9.5, weight: .bold) : .system(size: 9.5, weight: .bold, design: .rounded))
                             .lineLimit(1)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
-                            .background(Color.white.opacity(isSelected ? 0.22 : 0.10), in: Capsule())
+                            .background((isLcars && isSelected ? Color.black.opacity(0.22) : Color.white.opacity(isSelected ? 0.22 : 0.10)), in: Capsule())
                     }
                 }
                 .fixedSize(horizontal: true, vertical: false)
             }
-            .foregroundColor(isSelected ? .white : .white.opacity(0.65))
+            .foregroundColor(isSelected ? (isLcars ? p.textOnPill : .white) : (isLcars ? p.textPrimary : .white.opacity(0.65)))
             .padding(.horizontal, 9)
             .frame(height: 28)
             .background {
                 if isSelected {
-                    Capsule()
-                        .fill(LinearGradient(
-                            colors: [ThemeColors.accentBlue.opacity(0.75), ThemeColors.accentCyan.opacity(0.45)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ))
+                    if isLcars {
+                        UnevenRoundedRectangle(
+                            topLeadingRadius: tab == .copilot ? 14 : 4,
+                            bottomLeadingRadius: tab == .copilot ? 14 : 4,
+                            bottomTrailingRadius: tab == .copilot ? 4 : 14,
+                            topTrailingRadius: tab == .copilot ? 4 : 14,
+                            style: .continuous
+                        )
+                        .fill(tabColor)
+                    } else {
+                        Capsule()
+                            .fill(LinearGradient(
+                                colors: [ThemeColors.accentBlue.opacity(0.75), ThemeColors.accentCyan.opacity(0.45)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ))
+                    }
                 }
             }
         }
@@ -1500,6 +1525,7 @@ public struct PrismVaultTrashSheet: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject public var engine: PrismWebEngineModel
     @ObservedObject private var prismStore = PrismStore.shared
+    @ObservedObject private var settingsService = SettingsService.shared
 
     @State private var trashFilterTab: String = "all"
     @State private var trashMultiSelect: Bool = false
@@ -1518,11 +1544,15 @@ public struct PrismVaultTrashSheet: View {
         let showFolders = (trashFilterTab == "all" || trashFilterTab == "folders")
         let showPins = (trashFilterTab == "all" || trashFilterTab == "pins")
 
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Label("Vault Trash", systemImage: "trash")
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
+                Label(isLcars ? "VAULT // TRASH" : "Vault Trash", systemImage: "trash")
+                    .font(isLcars ? .lcars(size: 15, weight: .bold) : .system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundColor(isLcars ? p.primary : .white)
 
                 if prismStore.isLoadingTrash {
                     ProgressView().controlSize(.small)

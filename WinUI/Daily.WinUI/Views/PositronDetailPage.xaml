@@ -83,7 +83,7 @@
             </Grid.RowDefinitions>
 
             <!-- Quota Cockpit Strip -->
-            <Border Grid.Row="0" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="14,10">
+            <Border x:Name="QuotaStripBorder" Grid.Row="0" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="14,10">
                 <Grid ColumnSpacing="16">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -127,14 +127,14 @@
                     <TextBlock x:Name="ApprovalTitleText" Text="Approval required" FontSize="13.5" FontWeight="Bold" Foreground="#FFFBBF24" />
                     <TextBlock x:Name="ApprovalCommandText" Text="" FontFamily="Consolas" FontSize="11.5" TextWrapping="Wrap" MaxLines="4" />
                     <StackPanel Orientation="Horizontal" Spacing="10">
-                        <Button Content="Approve" Click="ApproveButton_Click" Background="#FF34D399" Foreground="Black" FontWeight="Bold" CornerRadius="10" Padding="14,6" />
-                        <Button Content="Deny" Click="DenyButton_Click" Background="#33F87171" Foreground="#FFF87171" FontWeight="Bold" CornerRadius="10" Padding="14,6" />
+                        <Button x:Name="ApproveButton" Content="Approve" Click="ApproveButton_Click" Background="#FF34D399" Foreground="Black" FontWeight="Bold" CornerRadius="10" Padding="14,6" />
+                        <Button x:Name="DenyButton" Content="Deny" Click="DenyButton_Click" Background="#33F87171" Foreground="#FFF87171" FontWeight="Bold" CornerRadius="10" Padding="14,6" />
                     </StackPanel>
                 </StackPanel>
             </Border>
 
             <!-- Active Mission Transcript -->
-            <Border Grid.Row="3" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="16">
+            <Border x:Name="TranscriptBorder" Grid.Row="3" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="16">
                 <Grid RowSpacing="10">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -173,7 +173,7 @@
             </Border>
 
             <!-- Prompt Composer -->
-            <Border Grid.Row="4" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="12">
+            <Border x:Name="ComposerBorder" Grid.Row="4" Background="{ThemeResource AppGlassColorBrush}" BorderBrush="{ThemeResource AppGlassBorderColorBrush}" BorderThickness="1" CornerRadius="16" Padding="12">
                 <Grid RowSpacing="8">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />

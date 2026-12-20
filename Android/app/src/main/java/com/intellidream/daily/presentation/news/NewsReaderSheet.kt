@@ -95,6 +95,11 @@ import androidx.compose.ui.window.DialogProperties
 import kotlin.math.roundToInt
 import com.intellidream.daily.database.NewsRepository
 import com.intellidream.daily.designsystem.DailyAsyncImage
+import com.intellidream.daily.designsystem.LcarsFontFamily
+import com.intellidream.daily.designsystem.LcarsSegmentedRule
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.ThemeColors
 import com.intellidream.daily.model.ArticleFramingAnalyzer
 import com.intellidream.daily.model.MediaIntelligenceRegistry
@@ -209,6 +214,10 @@ fun NewsReaderSheet(
             val configuration = androidx.compose.ui.platform.LocalConfiguration.current
             val isFoldable = configuration.screenWidthDp >= 600
 
+            val isLcarsReader = LocalDailySkin.current.isLcars
+            val lpReader = LocalLcarsPalette.current
+            val sheetShape = RoundedCornerShape(topStart = if (isLcarsReader) 16.dp else 24.dp, topEnd = if (isLcarsReader) 16.dp else 24.dp)
+
             // Sheet Card (iOS page sheet style: 95% height, rounded top corners; expands to 1060dp on RADAR when Perspectives split is open)
             Box(
                 modifier = Modifier
@@ -221,8 +230,9 @@ fun NewsReaderSheet(
                     .fillMaxHeight(0.95f)
                     .align(Alignment.BottomCenter)
                     .offset { IntOffset(0, currentOffset.roundToInt()) }
-                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                    .background(Color(if (isDark) 0xFF1A1423 else 0xFFEDE5D9))
+                    .clip(sheetShape)
+                    .background(if (isLcarsReader) Color.Black else Color(if (isDark) 0xFF1A1423 else 0xFFEDE5D9))
+                    .then(if (isLcarsReader) Modifier.border(1.dp, lpReader.primary.copy(alpha = 0.45f), sheetShape) else Modifier)
                     .navigationBarsPadding()
             ) {
                 Column(
@@ -586,24 +596,50 @@ private fun ReaderTopToolbar(
         com.intellidream.daily.model.extractSubstackFeedUrl(article) ?: article.substackPublicationSlug
     } else null
 
+    val isLcarsBar = LocalDailySkin.current.isLcars
+    val lpBar = LocalLcarsPalette.current
+
+    Column(modifier = Modifier.fillMaxWidth()) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.40f))
-            .border(width = 0.5.dp, color = Color.White.copy(alpha = 0.12f), shape = RoundedCornerShape(0.dp))
+            .background(if (isLcarsBar) Color.Black else Color.Black.copy(alpha = 0.40f))
+            .then(
+                if (isLcarsBar) Modifier
+                else Modifier.border(width = 0.5.dp, color = Color.White.copy(alpha = 0.12f), shape = RoundedCornerShape(0.dp))
+            )
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Dismiss Button
-        ReaderActionButton(
-            onClick = onDismiss,
-            icon = Icons.Rounded.Close,
-            contentDescription = "Dismiss",
-            backgroundColor = Color.White.copy(alpha = 0.10f),
-            iconTint = Color.White,
-            iconSize = 18.dp
-        )
+        if (isLcarsBar) {
+            Row(
+                modifier = Modifier
+                    .height(30.dp)
+                    .clip(RoundedCornerShape(topStart = 15.dp, bottomStart = 15.dp, topEnd = 3.dp, bottomEnd = 3.dp))
+                    .background(lpBar.primary)
+                    .clickable {
+                        LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.BACK)
+                        onDismiss()
+                    }
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = lpBar.textOnPill, modifier = Modifier.size(14.dp))
+                Text("CLOSE", color = lpBar.textOnPill, fontFamily = LcarsFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+        } else {
+            ReaderActionButton(
+                onClick = onDismiss,
+                icon = Icons.Rounded.Close,
+                contentDescription = "Dismiss",
+                backgroundColor = Color.White.copy(alpha = 0.10f),
+                iconTint = Color.White,
+                iconSize = 18.dp
+            )
+        }
 
         // Publication Title + Source Transparency Micro-Badge (single non-collapsing row)
         val isWideBar = LocalConfigurationIsFoldable()
@@ -921,7 +957,17 @@ private fun ReaderTopToolbar(
             }
         }
     }
-}
+    }
+    if (isLcarsBar) {
+        LcarsSegmentedRule(
+            palette = lpBar,
+            height = 14.dp,
+            label = "SUBSPACE // READER",
+            rightEndCap = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+    }
 }
 
 @Composable

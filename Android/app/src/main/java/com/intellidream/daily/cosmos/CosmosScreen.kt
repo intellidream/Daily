@@ -6,6 +6,11 @@ import android.content.Intent
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.provider.CalendarContract
+import com.intellidream.daily.designsystem.LcarsFontFamily
+import com.intellidream.daily.designsystem.LcarsSegmentedRule
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -986,20 +991,26 @@ private fun InteractiveSkyPaneContent(
                 Spacer(modifier = Modifier.weight(1f))
 
                 if (!isSplitActive) {
+                    val lcarsActive = LocalDailySkin.current.isLcars && !state.isNightVisionMode
+                    val lp = LocalLcarsPalette.current
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(palette.pillBg)
-                            .border(1.dp, palette.border, CircleShape)
-                            .clickable { onOpenTonightDrawer() }
+                            .background(if (lcarsActive) lp.primary else palette.pillBg)
+                            .then(if (lcarsActive) Modifier else Modifier.border(1.dp, palette.border, CircleShape))
+                            .clickable {
+                                if (lcarsActive) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                                onOpenTonightDrawer()
+                            }
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = palette.accent, modifier = Modifier.size(12.dp))
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = if (lcarsActive) lp.textOnPill else palette.accent, modifier = Modifier.size(12.dp))
                         Text(
-                            text = "Tonight (${state.conditions?.score ?: "--"})",
-                            color = palette.accent,
+                            text = if (lcarsActive) "TONIGHT (${state.conditions?.score ?: "--"})" else "Tonight (${state.conditions?.score ?: "--"})",
+                            color = if (lcarsActive) lp.textOnPill else palette.accent,
+                            fontFamily = if (lcarsActive) LcarsFontFamily else null,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
@@ -3184,6 +3195,8 @@ private fun CosmosTonightsBestModal(
     onSchedulePass: (SatellitePass) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val lcarsActiveModal = LocalDailySkin.current.isLcars && !state.isNightVisionMode
+    val lpModal = LocalLcarsPalette.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -3196,12 +3209,21 @@ private fun CosmosTonightsBestModal(
                 .fillMaxWidth()
                 .fillMaxHeight(0.82f)
                 .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .background(palette.bgDeck)
-                .border(1.dp, palette.border, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .background(if (lcarsActiveModal) Color.Black else palette.bgDeck)
+                .border(if (lcarsActiveModal) 2.dp else 1.dp, if (lcarsActiveModal) lpModal.primary else palette.border, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
                 .clickable(enabled = false) {}
                 .navigationBarsPadding()
                 .padding(16.dp)
         ) {
+            if (lcarsActiveModal) {
+                LcarsSegmentedRule(
+                    palette = lpModal,
+                    height = 14.dp,
+                    label = "ASTROMETRICS // TONIGHT'S SKY",
+                    rightEndCap = true,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -3209,11 +3231,25 @@ private fun CosmosTonightsBestModal(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Tonight's Observatory Briefing", color = palette.fgPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Icon(Icons.Rounded.Close, contentDescription = "Close Briefing", tint = palette.fgMuted, modifier = Modifier.clickable { onDismiss() })
+                Text(
+                    if (lcarsActiveModal) "TONIGHT'S OBSERVATORY BRIEFING" else "Tonight's Observatory Briefing",
+                    color = if (lcarsActiveModal) lpModal.primary else palette.fgPrimary,
+                    fontFamily = if (lcarsActiveModal) LcarsFontFamily else null,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Icon(
+                    Icons.Rounded.Close,
+                    contentDescription = "Close Briefing",
+                    tint = if (lcarsActiveModal) lpModal.tertiary else palette.fgMuted,
+                    modifier = Modifier.clickable {
+                        if (lcarsActiveModal) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.BACK)
+                        onDismiss()
+                    }
+                )
             }
 
-            HorizontalDivider(color = palette.border)
+            HorizontalDivider(color = if (lcarsActiveModal) lpModal.primary.copy(alpha = 0.45f) else palette.border)
             Spacer(Modifier.height(10.dp))
 
             Column(

@@ -39,24 +39,29 @@ public struct PositronMainView: View {
     }
 
     public var body: some View {
-        HStack(spacing: 0) {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return HStack(spacing: 0) {
             missionRail
                 .frame(width: 256)
-                .background(Color.black.opacity(0.22))
+                .background(isLcars ? Color.black : Color.black.opacity(0.22))
                 .overlay(alignment: .trailing) {
-                    Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1)
+                    Rectangle().fill(isLcars ? p.primary.opacity(0.45) : Color.white.opacity(0.08)).frame(width: isLcars ? 2 : 1)
                 }
 
             centerCanvas
                 .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+                .background(isLcars ? Color.black : Color.clear)
 
             if showInspector {
-                Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1)
+                Rectangle().fill(isLcars ? p.secondary.opacity(0.45) : Color.white.opacity(0.08)).frame(width: isLcars ? 2 : 1)
                 auxiliaryDrawer
                     .frame(width: 310)
-                    .background(Color.black.opacity(0.18))
+                    .background(isLcars ? Color.black : Color.black.opacity(0.18))
             }
         }
+        .background(isLcars ? Color.black : Color.clear)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .sheet(isPresented: $showSetupSheet) {
             PositronSetupSheet()
@@ -193,25 +198,30 @@ public struct PositronMainView: View {
             .padding(.horizontal, 12)
 
             Button {
+                if isLcars { LCARSSoundEngine.shared.play(.engage) }
                 isCreatingNew = true
                 store.selectedMissionId = nil
                 store.disconnectStream()
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "plus.circle.fill")
-                    Text("New Mission")
-                        .font(.system(size: 12, weight: .semibold))
+                    Text(isLcars ? "NEW MISSION" : "New Mission")
+                        .font(isLcars ? .lcars(size: 12, weight: .bold) : .system(size: 12, weight: .semibold))
                     Spacer()
                 }
-                .foregroundColor(.black)
+                .foregroundColor(isLcars ? p.textOnPill : .black)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(ThemeColors.accentCyan, in: RoundedRectangle(cornerRadius: 10))
+                .background(
+                    isLcars
+                        ? AnyShape(UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 3, bottomTrailingRadius: 14, topTrailingRadius: 14, style: .continuous)).fill(p.primary)
+                        : AnyShape(RoundedRectangle(cornerRadius: 10)).fill(ThemeColors.accentCyan)
+                )
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 12)
 
-            Divider().background(Color.white.opacity(0.08)).padding(.horizontal, 12)
+            Rectangle().fill(isLcars ? p.primary.opacity(0.35) : Color.white.opacity(0.08)).frame(height: 1).padding(.horizontal, 12)
 
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: 6) {
@@ -240,8 +250,13 @@ public struct PositronMainView: View {
     }
 
     private func missionRow(_ ms: PositronMission) -> some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
         let isSelected = !isCreatingNew && store.selectedMissionId == ms.id
+        let sColor = statusColor(ms.status, isLcars: isLcars, palette: p)
         return Button {
+            if isLcars { LCARSSoundEngine.shared.play(.tap) }
             isCreatingNew = false
             store.selectedMissionId = ms.id
         } label: {
@@ -249,35 +264,53 @@ public struct PositronMainView: View {
                 HStack(spacing: 6) {
                     Image(systemName: ms.status.iconName)
                         .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(statusColor(ms.status))
+                        .foregroundColor(sColor)
                     Text(masked(ms.displayTitle, label: "Mission ••••"))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.white)
+                        .font(isLcars ? .lcars(size: 12, weight: .bold) : .system(size: 12, weight: .semibold))
+                        .foregroundColor(isLcars ? p.textPrimary : .white)
                         .lineLimit(1)
                 }
                 HStack(spacing: 6) {
                     Text(masked(ms.projectSlug, label: "repo"))
                         .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .foregroundColor(ThemeColors.accentCyan.opacity(0.9))
+                        .foregroundColor((isLcars ? p.accentInfo : ThemeColors.accentCyan).opacity(0.9))
                     if let branch = ms.worktreeBranch, !branch.isEmpty {
                         Text(branch.replacingOccurrences(of: "positron/", with: ""))
                             .font(.system(size: 9, design: .monospaced))
-                            .foregroundColor(.white.opacity(0.45))
+                            .foregroundColor(isLcars ? p.textMuted : .white.opacity(0.45))
                             .lineLimit(1)
                     }
                     Spacer()
                 }
             }
             .padding(10)
+            .padding(.leading, isLcars ? 4 : 0)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(isSelected ? ThemeColors.accentCyan.opacity(0.18) : Color.white.opacity(0.04))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(isSelected ? ThemeColors.accentCyan.opacity(0.45) : Color.clear, lineWidth: 1)
-            )
+            .background {
+                if isLcars {
+                    UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 2, bottomTrailingRadius: 10, topTrailingRadius: 10, style: .continuous)
+                        .fill(isSelected ? sColor.opacity(0.18) : p.surfaceElevated)
+                } else {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(isSelected ? ThemeColors.accentCyan.opacity(0.18) : Color.white.opacity(0.04))
+                }
+            }
+            .overlay(alignment: .leading) {
+                if isLcars {
+                    Rectangle().fill(sColor).frame(width: 4)
+                }
+            }
+            .overlay {
+                if isLcars {
+                    if isSelected {
+                        UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 2, bottomTrailingRadius: 10, topTrailingRadius: 10, style: .continuous)
+                            .strokeBorder(sColor.opacity(0.7), lineWidth: 1.5)
+                    }
+                } else {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(isSelected ? ThemeColors.accentCyan.opacity(0.45) : Color.clear, lineWidth: 1)
+                }
+            }
         }
         .buttonStyle(.plain)
     }
@@ -285,13 +318,16 @@ public struct PositronMainView: View {
     // MARK: - Center Canvas
 
     private var centerCanvas: some View {
-        VStack(spacing: 0) {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(spacing: 0) {
             quotaHeaderStrip
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-                .background(Color.white.opacity(0.03))
+                .background(isLcars ? Color.black : Color.white.opacity(0.03))
                 .overlay(alignment: .bottom) {
-                    Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+                    Rectangle().fill(isLcars ? p.secondary.opacity(0.45) : Color.white.opacity(0.08)).frame(height: isLcars ? 2 : 1)
                 }
 
             ScrollView(.vertical, showsIndicators: true) {
@@ -299,24 +335,24 @@ public struct PositronMainView: View {
                     if let err = store.lastError, !err.isEmpty {
                         HStack(spacing: 8) {
                             Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundColor(.orange)
+                                .foregroundColor(isLcars ? p.alert : .orange)
                             Text(err)
                                 .font(.system(size: 12))
-                                .foregroundColor(.white.opacity(0.9))
+                                .foregroundColor(isLcars ? p.textPrimary : .white.opacity(0.9))
                             Spacer()
                             Button("Setup") { showSetupSheet = true }
                                 .buttonStyle(.plain)
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundColor(ThemeColors.accentCyan)
+                                .font(isLcars ? .lcars(size: 11, weight: .bold) : .system(size: 11, weight: .bold))
+                                .foregroundColor(isLcars ? p.primary : ThemeColors.accentCyan)
                         }
                         .padding(10)
-                        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                        .background((isLcars ? p.alert : Color.orange).opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
                     }
 
                     if let actionFeedback {
                         Text(actionFeedback)
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(.green)
+                            .foregroundColor(isLcars ? p.success : .green)
                     }
 
                     if !isCreatingNew, let ms = store.selectedMission {
@@ -329,29 +365,32 @@ public struct PositronMainView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            Divider().background(Color.white.opacity(0.08))
+            Rectangle().fill(isLcars ? p.primary.opacity(0.45) : Color.white.opacity(0.08)).frame(height: isLcars ? 2 : 1)
             promptComposer
                 .padding(14)
-                .background(Color.black.opacity(0.20))
+                .background(isLcars ? Color.black : Color.black.opacity(0.20))
         }
     }
 
     private var quotaHeaderStrip: some View {
-        HStack(spacing: 12) {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return HStack(spacing: 12) {
             if let q = store.quotas {
                 if let g5 = q.geminiFiveHourPct {
-                    miniQuotaPill(label: "Gemini 5h", pct: g5, color: ThemeColors.accentCyan)
+                    miniQuotaPill(label: isLcars ? "GEMINI 5H" : "Gemini 5h", pct: g5, color: isLcars ? p.primary : ThemeColors.accentCyan)
                 }
                 if let gw = q.geminiWeeklyPct {
-                    miniQuotaPill(label: "Gemini Wk", pct: gw, color: Color(hex: "#818CF8"))
+                    miniQuotaPill(label: isLcars ? "GEMINI WK" : "Gemini Wk", pct: gw, color: isLcars ? p.secondary : Color(hex: "#818CF8"))
                 }
                 if let tp = q.thirdPartyFiveHourPct {
-                    miniQuotaPill(label: "Claude/GPT", pct: tp, color: Color(hex: "#34D399"))
+                    miniQuotaPill(label: isLcars ? "CLAUDE/GPT" : "Claude/GPT", pct: tp, color: isLcars ? p.accentInfo : Color(hex: "#34D399"))
                 }
             } else {
-                Text("Connect daemon to load live quotas")
-                    .font(.system(size: 11))
-                    .foregroundColor(.white.opacity(0.5))
+                Text(isLcars ? "CONNECT DAEMON TO LOAD LIVE QUOTAS" : "Connect daemon to load live quotas")
+                    .font(isLcars ? .lcars(size: 11, weight: .medium) : .system(size: 11))
+                    .foregroundColor(isLcars ? p.textMuted : .white.opacity(0.5))
             }
             Spacer()
             if settingsService.settings.isLoreenVeilActiveForTagdos || settingsService.settings.isLoreenVeilActiveForNotes {
@@ -360,17 +399,18 @@ public struct PositronMainView: View {
                 } label: {
                     Image(systemName: isVeilPeeking ? "eye.fill" : "eye.slash.fill")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(isVeilPeeking ? ThemeColors.accentCyan : .orange)
+                        .foregroundColor(isVeilPeeking ? (isLcars ? p.accentInfo : ThemeColors.accentCyan) : (isLcars ? p.primary : .orange))
                 }
                 .buttonStyle(.plain)
                 .help("Temporarily peek behind Loreen Veil")
             }
             Button {
+                if isLcars { LCARSSoundEngine.shared.play(.tap) }
                 withAnimation(.easeInOut(duration: 0.2)) { showInspector.toggle() }
             } label: {
                 Image(systemName: "sidebar.right")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(showInspector ? ThemeColors.accentCyan : .white.opacity(0.6))
+                    .foregroundColor(showInspector ? (isLcars ? p.primary : ThemeColors.accentCyan) : .white.opacity(0.6))
             }
             .buttonStyle(.plain)
             .help("Toggle Diff & Quotas Drawer")
@@ -378,9 +418,10 @@ public struct PositronMainView: View {
     }
 
     private func miniQuotaPill(label: String, pct: Int, color: Color) -> some View {
-        HStack(spacing: 6) {
+        let isLcars = settingsService.settings.uiSkin.isLcars
+        return HStack(spacing: 6) {
             Text(label)
-                .font(.system(size: 10, weight: .semibold))
+                .font(isLcars ? .lcars(size: 10, weight: .bold) : .system(size: 10, weight: .semibold))
                 .foregroundColor(.white.opacity(0.75))
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
@@ -391,71 +432,107 @@ public struct PositronMainView: View {
             }
             .frame(width: 48, height: 6)
             Text("\(pct)%")
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .font(isLcars ? .lcarsNumeric(size: 10, weight: .bold) : .system(size: 10, weight: .bold, design: .monospaced))
                 .foregroundColor(.white)
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 5)
-        .background(Color.white.opacity(0.06), in: Capsule())
+        .background(isLcars ? color.opacity(0.14) : Color.white.opacity(0.06), in: Capsule())
     }
 
     private var emptyComposerCanvas: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(alignment: .leading, spacing: 14) {
+            if isLcars {
+                LCARSSegmentedRule(palette: p, height: 3, label: "MISSION CONTROL // DISPATCH", rightEndCap: true)
+            }
             HStack(spacing: 10) {
                 Image(systemName: "cpu.fill")
                     .font(.system(size: 26))
-                    .foregroundStyle(LinearGradient(colors: [ThemeColors.accentCyan, Color(hex: "#818CF8")], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .foregroundStyle(
+                        isLcars
+                            ? AnyShapeStyle(p.primary)
+                            : AnyShapeStyle(LinearGradient(colors: [ThemeColors.accentCyan, Color(hex: "#818CF8")], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    )
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Positron Mission Control")
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
-                    Text("Isolated Git worktrees · Live streaming · Zero Supabase egress")
-                        .font(.system(size: 12))
-                        .foregroundColor(.white.opacity(0.6))
+                    Text(isLcars ? "POSITRON MISSION CONTROL" : "Positron Mission Control")
+                        .font(isLcars ? .lcars(size: 20, weight: .bold) : .system(size: 20, weight: .bold, design: .rounded))
+                        .foregroundColor(isLcars ? p.primary : .white)
+                    Text(isLcars ? "ISOLATED GIT WORKTREES · LIVE STREAMING · ZERO SUPABASE EGRESS" : "Isolated Git worktrees · Live streaming · Zero Supabase egress")
+                        .font(isLcars ? .lcars(size: 11, weight: .medium) : .system(size: 12))
+                        .foregroundColor(isLcars ? p.textMuted : .white.opacity(0.6))
                 }
             }
-            .padding(.top, 28)
+            .padding(.top, isLcars ? 12 : 28)
 
             HStack(spacing: 10) {
-                quickSuggestion("Inspect build health", prompt: "Inspect the current branch status and summarize any pending build or test risks.")
-                quickSuggestion("Review recent changes", prompt: "Summarize the last 5 git commits and flag any potential regressions.")
-                quickSuggestion("Plan next refactor", prompt: "Propose a lean refactoring plan without editing any files.")
+                quickSuggestion("Inspect build health", prompt: "Inspect the current branch status and summarize any pending build or test risks.", index: 0)
+                quickSuggestion("Review recent changes", prompt: "Summarize the last 5 git commits and flag any potential regressions.", index: 1)
+                quickSuggestion("Plan next refactor", prompt: "Propose a lean refactoring plan without editing any files.", index: 2)
             }
         }
     }
 
-    private func quickSuggestion(_ title: String, prompt: String) -> some View {
-        Button {
+    private func quickSuggestion(_ title: String, prompt: String, index: Int = 0) -> some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        let accent = p.pillColor(forIndex: index)
+        return Button {
+            if isLcars { LCARSSoundEngine.shared.play(.tap) }
             promptDraft = prompt
             if title.contains("Plan") { selectedMode = .plan }
         } label: {
-            Text(title)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.white.opacity(0.85))
+            Text(isLcars ? title.uppercased() : title)
+                .font(isLcars ? .lcars(size: 11.5, weight: .bold) : .system(size: 12, weight: .semibold))
+                .foregroundColor(isLcars ? p.textPrimary : .white.opacity(0.85))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
-                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+                .padding(.leading, isLcars ? 4 : 0)
+                .background {
+                    if isLcars {
+                        UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 2, bottomTrailingRadius: 10, topTrailingRadius: 10, style: .continuous)
+                            .fill(p.surfaceElevated)
+                    } else {
+                        RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.06))
+                    }
+                }
+                .overlay(alignment: .leading) {
+                    if isLcars {
+                        Rectangle().fill(accent).frame(width: 4)
+                    }
+                }
+                .overlay {
+                    if !isLcars {
+                        RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.1), lineWidth: 1)
+                    }
+                }
         }
         .buttonStyle(.plain)
     }
 
     @ViewBuilder
     private func missionDetailCanvas(_ ms: PositronMission) -> some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        let sColor = statusColor(ms.status, isLcars: isLcars, palette: p)
         VStack(alignment: .leading, spacing: 14) {
             // Mission header
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         Text(masked(ms.displayTitle, label: "Hidden Mission"))
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundColor(.white)
-                        Text(ms.status.displayName)
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(statusColor(ms.status))
+                            .font(isLcars ? .lcars(size: 17, weight: .bold) : .system(size: 17, weight: .bold))
+                            .foregroundColor(isLcars ? p.primary : .white)
+                        Text(isLcars ? ms.status.displayName.uppercased() : ms.status.displayName)
+                            .font(isLcars ? .lcars(size: 10, weight: .bold) : .system(size: 10, weight: .bold))
+                            .foregroundColor(isLcars ? p.textOnPill : sColor)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
-                            .background(statusColor(ms.status).opacity(0.16), in: Capsule())
+                            .background((isLcars ? sColor : sColor.opacity(0.16)), in: Capsule())
                     }
                     HStack(spacing: 10) {
                         Label(masked(ms.projectSlug, label: "repo"), systemImage: "folder.fill")
@@ -833,6 +910,9 @@ public struct PositronMainView: View {
             }
 
             HStack(alignment: .bottom, spacing: 10) {
+                let skin = settingsService.settings.uiSkin
+                let isLcars = skin.isLcars
+                let p = LCARSPalette.forSkin(skin)
                 TextField(
                     isCreatingNew ? "Describe a coding task…" : "Send a follow-up prompt…",
                     text: $promptDraft,
@@ -840,15 +920,21 @@ public struct PositronMainView: View {
                 )
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
-                .foregroundColor(.white)
+                .foregroundColor(isLcars ? p.textPrimary : .white)
                 .lineLimit(1...5)
                 .padding(10)
-                .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+                .background(isLcars ? p.surfaceElevated : Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+                .overlay {
+                    if isLcars {
+                        RoundedRectangle(cornerRadius: 10).strokeBorder(p.primary.opacity(0.55), lineWidth: 1.5)
+                    }
+                }
                 .onSubmit {
                     submitPrompt()
                 }
 
                 Button {
+                    if isLcars { LCARSSoundEngine.shared.play(.engage) }
                     submitPrompt()
                 } label: {
                     HStack(spacing: 5) {
@@ -858,13 +944,17 @@ public struct PositronMainView: View {
                             Image(systemName: "arrow.up.circle.fill")
                                 .font(.system(size: 16))
                         }
-                        Text(isCreatingNew ? "Launch" : "Send")
-                            .font(.system(size: 12, weight: .bold))
+                        Text(isLcars ? (isCreatingNew ? "LAUNCH" : "SEND") : (isCreatingNew ? "Launch" : "Send"))
+                            .font(isLcars ? .lcars(size: 12, weight: .bold) : .system(size: 12, weight: .bold))
                     }
-                    .foregroundColor(.black)
+                    .foregroundColor(isLcars ? p.textOnPill : .black)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 9)
-                    .background(Capsule().fill(ThemeColors.accentCyan))
+                    .background(
+                        isLcars
+                            ? AnyShape(UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 3, bottomTrailingRadius: 14, topTrailingRadius: 14, style: .continuous)).fill(p.primary)
+                            : AnyShape(Capsule()).fill(ThemeColors.accentCyan)
+                    )
                 }
                 .buttonStyle(.plain)
                 .disabled(store.isSending || promptDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -1118,7 +1208,17 @@ public struct PositronMainView: View {
         return String(format: "%d:%02d", total / 60, total % 60)
     }
 
-    private func statusColor(_ status: PositronMissionStatus) -> Color {
+    private func statusColor(_ status: PositronMissionStatus, isLcars: Bool = false, palette: LCARSPalette? = nil) -> Color {
+        if isLcars, let palette {
+            switch status {
+            case .queued: return palette.textMuted
+            case .running: return palette.accentInfo
+            case .awaitingApproval: return palette.primary
+            case .completed: return palette.success
+            case .failed: return palette.alert
+            case .cancelled: return palette.textMuted
+            }
+        }
         switch status {
         case .queued: return .gray
         case .running: return ThemeColors.accentCyan

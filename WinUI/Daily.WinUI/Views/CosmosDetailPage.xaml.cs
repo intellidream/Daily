@@ -221,6 +221,14 @@ namespace Daily_WinUI.Views
             Daily_WinUI.Services.LcarsHubChromeHelper.StyleBackButton(BackButton, BackIcon, isLcars, p);
             Daily_WinUI.Services.LcarsHubChromeHelper.StyleHeaderTitle(TitleText, "ASTROMETRICS // SKY", "Cosmos Observatory", isLcars, p);
             Daily_WinUI.Services.LcarsHubChromeHelper.ApplyRuleToHeaderGrid(HeaderBar, "ASTROMETRICS // SKY", isLcars, p);
+            if (StargazingDeckCard != null)
+                Daily_WinUI.Services.LcarsHubChromeHelper.StyleSurfaceBorder(StargazingDeckCard, p.Primary, isLcars, p, 16);
+            if (IssDeckCard != null)
+                Daily_WinUI.Services.LcarsHubChromeHelper.StyleSurfaceBorder(IssDeckCard, p.Info, isLcars, p, 16);
+            if (DeckScoreValueText != null && lcarsFont != null && isLcars)
+                DeckScoreValueText.FontFamily = lcarsFont;
+            else if (DeckScoreValueText != null)
+                DeckScoreValueText.ClearValue(TextBlock.FontFamilyProperty);
 
             if (HeaderBar != null)
             {

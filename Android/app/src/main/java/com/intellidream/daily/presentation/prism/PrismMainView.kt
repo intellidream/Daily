@@ -197,6 +197,11 @@ import com.intellidream.daily.model.PrismTabState
 import com.intellidream.daily.database.NewsRepository
 import com.intellidream.daily.database.PrismRepository
 import com.intellidream.daily.database.TagdosRepository
+import com.intellidream.daily.designsystem.LcarsFontFamily
+import com.intellidream.daily.designsystem.LcarsSegmentedRule
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.ThemeColors
 import com.intellidream.daily.model.AppSettings
 import com.intellidream.daily.model.FeedCategory
@@ -1800,7 +1805,7 @@ fun PrismMainView(
         ModalBottomSheet(
             onDismissRequest = { showStudioSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
-            containerColor = ThemeColors.panelSurface
+            containerColor = if (LocalDailySkin.current.isLcars) Color.Black else ThemeColors.panelSurface
         ) {
             PrismStudioContent(
                 activeTab = activeStudioPaneTab,
@@ -2026,9 +2031,11 @@ fun PrismMainView(
                     it.url.contains(q, ignoreCase = true)
             }
         }
+        val isLcarsHist = LocalDailySkin.current.isLcars
+        val lpHist = LocalLcarsPalette.current
         ModalBottomSheet(
             onDismissRequest = { showHistorySheet = false },
-            containerColor = ThemeColors.panelSurface
+            containerColor = if (isLcarsHist) Color.Black else ThemeColors.panelSurface
         ) {
             Column(
                 modifier = Modifier
@@ -2044,17 +2051,27 @@ fun PrismMainView(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.History, null, tint = ThemeColors.accentCyan, modifier = Modifier.size(18.dp))
-                        Text("Prism History", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Rounded.History, null, tint = if (isLcarsHist) lpHist.primary else ThemeColors.accentCyan, modifier = Modifier.size(18.dp))
+                        Text(
+                            if (isLcarsHist) "PRISM // HISTORY" else "Prism History",
+                            color = if (isLcarsHist) lpHist.primary else Color.White,
+                            fontFamily = if (isLcarsHist) LcarsFontFamily else null,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                     Box {
                         val canClear = historyEntries.isNotEmpty() || recentlyClosedTabs.isNotEmpty()
                         Text(
-                            "Clear",
-                            color = if (!canClear) Color.White.opacityCompat(0.35f) else Color(0xFFEF4444),
+                            if (isLcarsHist) "CLEAR" else "Clear",
+                            color = if (!canClear) Color.White.opacityCompat(0.35f) else (if (isLcarsHist) lpHist.alert else Color(0xFFEF4444)),
+                            fontFamily = if (isLcarsHist) LcarsFontFamily else null,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clickable(enabled = canClear) { showClearMenu = true }
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable(enabled = canClear) {
+                                if (isLcarsHist) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                                showClearMenu = true
+                            }
                         )
                         DropdownMenu(expanded = showClearMenu, onDismissRequest = { showClearMenu = false }) {
                             PrismHistoryClearRange.entries.forEach { range ->
@@ -3404,33 +3421,57 @@ private fun PrismStartPage(
     onDeletePin: (String) -> Unit,
     onOpenAllClips: () -> Unit
 ) {
+    val isLcarsStart = LocalDailySkin.current.isLcars
+    val lpStart = LocalLcarsPalette.current
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .then(if (isLcarsStart) Modifier.background(Color.Black) else Modifier)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 16.dp)
             .padding(bottom = if (isWide) 24.dp else 86.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
+        if (isLcarsStart) {
+            LcarsSegmentedRule(
+                palette = lpStart,
+                height = 14.dp,
+                label = "PRISM // NEW TAB",
+                rightEndCap = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
         if (!clipboardCandidate.isNullOrBlank()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(ThemeColors.accentCyan.copy(alpha = 0.10f))
-                    .border(1.dp, ThemeColors.accentCyan.copy(alpha = 0.30f), RoundedCornerShape(16.dp))
+                    .clip(
+                        if (isLcarsStart) RoundedCornerShape(topStart = 2.dp, bottomStart = 2.dp, topEnd = 12.dp, bottomEnd = 12.dp)
+                        else RoundedCornerShape(16.dp)
+                    )
+                    .background(if (isLcarsStart) lpStart.surfaceElevated else ThemeColors.accentCyan.copy(alpha = 0.10f))
+                    .then(
+                        if (isLcarsStart) Modifier
+                        else Modifier.border(1.dp, ThemeColors.accentCyan.copy(alpha = 0.30f), RoundedCornerShape(16.dp))
+                    )
                     .padding(14.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Rounded.ContentPaste, null, tint = ThemeColors.accentCyan, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.ContentPaste, null, tint = if (isLcarsStart) lpStart.primary else ThemeColors.accentCyan, modifier = Modifier.size(18.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Copied Link Detected", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                    Text(clipboardCandidate, color = ThemeColors.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (isLcarsStart) "COPIED LINK DETECTED" else "Copied Link Detected",
+                        color = if (isLcarsStart) lpStart.textPrimary else Color.White,
+                        fontFamily = if (isLcarsStart) LcarsFontFamily else null,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(clipboardCandidate, color = if (isLcarsStart) lpStart.textMuted else ThemeColors.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                PrismPillChip("Open", ThemeColors.accentCyan, Color.Black) { onOpenUrl(clipboardCandidate) }
-                PrismPillChip("Clip", Color.White.copy(alpha = 0.12f), Color.White) { onSaveClipboard(clipboardCandidate) }
-                Icon(Icons.Rounded.Close, null, tint = ThemeColors.textSecondary, modifier = Modifier.size(16.dp).clickable(onClick = onDismissClipboard))
+                PrismPillChip(if (isLcarsStart) "OPEN" else "Open", if (isLcarsStart) lpStart.primary else ThemeColors.accentCyan, if (isLcarsStart) lpStart.textOnPill else Color.Black) { onOpenUrl(clipboardCandidate) }
+                PrismPillChip(if (isLcarsStart) "CLIP" else "Clip", if (isLcarsStart) lpStart.secondary else Color.White.copy(alpha = 0.12f), if (isLcarsStart) lpStart.textOnPill else Color.White) { onSaveClipboard(clipboardCandidate) }
+                Icon(Icons.Rounded.Close, null, tint = if (isLcarsStart) lpStart.textMuted else ThemeColors.textSecondary, modifier = Modifier.size(16.dp).clickable(onClick = onDismissClipboard))
             }
         }
 
@@ -3439,8 +3480,21 @@ private fun PrismStartPage(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Pinned Speed Dial", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text("+ Add", color = ThemeColors.accentCyan, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onAddPinClick))
+            Text(
+                if (isLcarsStart) "PINNED SPEED DIAL" else "Pinned Speed Dial",
+                color = if (isLcarsStart) lpStart.secondary else Color.White,
+                fontFamily = if (isLcarsStart) LcarsFontFamily else null,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                if (isLcarsStart) "+ ADD" else "+ Add",
+                color = if (isLcarsStart) lpStart.primary else ThemeColors.accentCyan,
+                fontFamily = if (isLcarsStart) LcarsFontFamily else null,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable(onClick = onAddPinClick)
+            )
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -3570,53 +3624,101 @@ private fun PrismStudioContent(
     val headerTrashedPins by prismRepository.trashedPinnedSites.collectAsState()
     val headerTotalTrashedCount = headerTrashedClips.size + headerTrashedFolders.size + headerTrashedPins.size
 
-    Column(modifier = modifier.background(ThemeColors.panelSurface)) {
+    val isLcarsStudio = LocalDailySkin.current.isLcars
+    val lpStudio = LocalLcarsPalette.current
+    Column(modifier = modifier.background(if (isLcarsStudio) Color.Black else ThemeColors.panelSurface)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
-                modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.06f)).padding(3.dp),
+                modifier = Modifier
+                    .clip(if (isLcarsStudio) RoundedCornerShape(15.dp) else CircleShape)
+                    .background(if (isLcarsStudio) Color.Black else Color.White.copy(alpha = 0.06f))
+                    .padding(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
                     modifier = Modifier
                         .height(30.dp)
-                        .clip(CircleShape)
-                        .background(if (activeTab == 0) ThemeColors.accentBlue else Color.Transparent)
-                        .clickable { onSelectTab(0) }
+                        .clip(
+                            if (isLcarsStudio) RoundedCornerShape(topStart = 15.dp, bottomStart = 15.dp, topEnd = 4.dp, bottomEnd = 4.dp)
+                            else CircleShape
+                        )
+                        .background(
+                            if (activeTab == 0) (if (isLcarsStudio) lpStudio.primary else ThemeColors.accentBlue)
+                            else (if (isLcarsStudio) lpStudio.surfaceElevated else Color.Transparent)
+                        )
+                        .clickable {
+                            if (isLcarsStudio) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAB)
+                            onSelectTab(0)
+                        }
                         .padding(horizontal = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(12.dp))
-                    Text("Co-Pilot", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    Icon(
+                        Icons.Rounded.AutoAwesome,
+                        null,
+                        tint = if (isLcarsStudio) (if (activeTab == 0) lpStudio.textOnPill else lpStudio.textPrimary) else Color.White,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        if (isLcarsStudio) "CO-PILOT" else "Co-Pilot",
+                        color = if (isLcarsStudio) (if (activeTab == 0) lpStudio.textOnPill else lpStudio.textPrimary) else Color.White,
+                        fontFamily = if (isLcarsStudio) LcarsFontFamily else null,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
 
                 Row(
                     modifier = Modifier
                         .height(30.dp)
-                        .clip(CircleShape)
-                        .background(if (activeTab == 1) ThemeColors.accentBlue else Color.Transparent)
-                        .clickable { onSelectTab(1) }
+                        .clip(
+                            if (isLcarsStudio) RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 15.dp, bottomEnd = 15.dp)
+                            else CircleShape
+                        )
+                        .background(
+                            if (activeTab == 1) (if (isLcarsStudio) lpStudio.secondary else ThemeColors.accentBlue)
+                            else (if (isLcarsStudio) lpStudio.surfaceElevated else Color.Transparent)
+                        )
+                        .clickable {
+                            if (isLcarsStudio) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAB)
+                            onSelectTab(1)
+                        }
                         .padding(horizontal = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Vault", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    Text(
+                        if (isLcarsStudio) "VAULT" else "Vault",
+                        color = if (isLcarsStudio) (if (activeTab == 1) lpStudio.textOnPill else lpStudio.textPrimary) else Color.White,
+                        fontFamily = if (isLcarsStudio) LcarsFontFamily else null,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                     if (clips.isNotEmpty()) {
                         Text(
                             "${clips.size}",
-                            color = Color.White,
+                            color = if (isLcarsStudio && activeTab == 1) lpStudio.textOnPill else Color.White,
+                            fontFamily = if (isLcarsStudio) LcarsFontFamily else null,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             softWrap = false,
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = if (activeTab == 1) 0.22f else 0.12f))
+                                .background(
+                                    if (isLcarsStudio && activeTab == 1) Color.Black.copy(alpha = 0.22f)
+                                    else Color.White.copy(alpha = if (activeTab == 1) 0.22f else 0.12f)
+                                )
                                 .padding(horizontal = 5.dp, vertical = 1.dp)
                         )
                     }
@@ -3697,7 +3799,17 @@ private fun PrismStudioContent(
             }
         }
 
-        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+        if (isLcarsStudio) {
+            LcarsSegmentedRule(
+                palette = lpStudio,
+                height = 14.dp,
+                label = if (activeTab == 0) "SCIENCE // CO-PILOT" else "DATA // VAULT",
+                rightEndCap = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+            )
+        } else {
+            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+        }
 
         if (activeTab == 0) {
             Row(
@@ -5066,9 +5178,11 @@ private fun AndroidVaultTrashSheet(
         prismRepository.loadRemoteTrash()
     }
 
+    val isLcarsTrash = LocalDailySkin.current.isLcars
+    val lpTrash = LocalLcarsPalette.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = ThemeColors.panelSurface
+        containerColor = if (isLcarsTrash) Color.Black else ThemeColors.panelSurface
     ) {
         Column(
             modifier = Modifier
@@ -5078,6 +5192,15 @@ private fun AndroidVaultTrashSheet(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (isLcarsTrash) {
+                LcarsSegmentedRule(
+                    palette = lpTrash,
+                    height = 14.dp,
+                    label = "VAULT // TRASH ARCHIVE",
+                    rightEndCap = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

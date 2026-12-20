@@ -553,10 +553,10 @@ fun PositronMainView(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                QuotaBarColumn("Gemini 5h", quotas?.geminiFiveHourPct, PositronAccent, Modifier.weight(1f))
-                QuotaBarColumn("Gemini 7d", quotas?.geminiWeeklyPct, PositronGreen, Modifier.weight(1f))
+                QuotaBarColumn("Gemini 5h", quotas?.geminiFiveHourPct, if (isLcarsPos) lpPos.primary else PositronAccent, Modifier.weight(1f))
+                QuotaBarColumn("Gemini 7d", quotas?.geminiWeeklyPct, if (isLcarsPos) lpPos.secondary else PositronGreen, Modifier.weight(1f))
                 if (quotas?.thirdPartyFiveHourPct != null || isWide) {
-                    QuotaBarColumn("3P 5h", quotas?.thirdPartyFiveHourPct, PositronAmber, Modifier.weight(1f))
+                    QuotaBarColumn("3P 5h", quotas?.thirdPartyFiveHourPct, if (isLcarsPos) lpPos.accentInfo else PositronAmber, Modifier.weight(1f))
                 }
             }
         }
@@ -614,8 +614,9 @@ fun PositronMainView(
                     }
                     item(key = "missions_header") {
                         Text(
-                            text = "MISSIONS (${missions.size})",
-                            color = ThemeColors.textMuted,
+                            text = if (isLcarsPos) "MISSIONS // LOG (${missions.size})" else "MISSIONS (${missions.size})",
+                            color = if (isLcarsPos) lpPos.secondary else ThemeColors.textMuted,
+                            fontFamily = if (isLcarsPos) LcarsFontFamily else null,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(top = 4.dp)
@@ -689,9 +690,10 @@ fun PositronMainView(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White.copy(alpha = 0.10f))
-                            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                            .background(if (isLcarsPos) lpPos.secondary.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f))
+                            .border(1.dp, if (isLcarsPos) lpPos.secondary.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
                             .clickable {
+                                if (isLcarsPos) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
                                 voiceController.speechLocale =
                                     if (voiceController.speechLocale == AndroidSpeechLocale.ROMANIAN) {
                                         AndroidSpeechLocale.ENGLISH
@@ -703,7 +705,8 @@ fun PositronMainView(
                     ) {
                         Text(
                             text = voiceController.speechLocale.label,
-                            color = PositronAccent,
+                            color = if (isLcarsPos) lpPos.secondary else PositronAccent,
+                            fontFamily = if (isLcarsPos) LcarsFontFamily else null,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -714,50 +717,57 @@ fun PositronMainView(
                         onValueChange = { promptText = it },
                         placeholder = {
                             Text(
-                                "Ask Positron to build, fix, or explain…",
-                                color = ThemeColors.textMuted,
+                                if (isLcarsPos) "DIRECTIVE // BUILD, FIX, OR EXPLAIN…" else "Ask Positron to build, fix, or explain…",
+                                color = if (isLcarsPos) lpPos.textMuted else ThemeColors.textMuted,
                                 fontSize = 13.sp
                             )
                         },
                         maxLines = 4,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = PositronAccent.copy(alpha = 0.6f),
-                            unfocusedBorderColor = Color.White.copy(alpha = 0.14f),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            cursorColor = PositronAccent
+                            focusedBorderColor = if (isLcarsPos) lpPos.primary else PositronAccent.copy(alpha = 0.6f),
+                            unfocusedBorderColor = if (isLcarsPos) lpPos.primary.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.14f),
+                            focusedTextColor = if (isLcarsPos) lpPos.textPrimary else Color.White,
+                            unfocusedTextColor = if (isLcarsPos) lpPos.textPrimary else Color.White,
+                            cursorColor = if (isLcarsPos) lpPos.primary else PositronAccent
                         ),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(if (isLcarsPos) 10.dp else 14.dp),
                         modifier = Modifier.weight(1f)
                     )
 
                     val micBg by animateColorAsState(
-                        if (voiceController.isRecording) PositronRed else Color.White.copy(alpha = 0.12f),
+                        if (voiceController.isRecording) (if (isLcarsPos) lpPos.alert else PositronRed)
+                        else (if (isLcarsPos) lpPos.tertiary.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.12f)),
                         label = "micBg"
                     )
                     IconButton(
-                        onClick = toggleVoiceDictation,
+                        onClick = {
+                            if (isLcarsPos) LcarsSoundEngine.play(if (voiceController.isRecording) LcarsSoundEngine.SoundEffect.BACK else LcarsSoundEngine.SoundEffect.SCAN)
+                            toggleVoiceDictation()
+                        },
                         modifier = Modifier
                             .size(42.dp)
-                            .clip(CircleShape)
+                            .clip(if (isLcarsPos) RoundedCornerShape(10.dp) else CircleShape)
                             .background(micBg)
                     ) {
                         Icon(
                             imageVector = if (voiceController.isRecording) Icons.Rounded.Stop else Icons.Rounded.Mic,
                             contentDescription = "Voice Dictation",
-                            tint = Color.White,
+                            tint = if (isLcarsPos && !voiceController.isRecording) lpPos.tertiary else Color.White,
                             modifier = Modifier.size(20.dp)
                         )
                     }
 
                     IconButton(
-                        onClick = dispatchNow,
+                        onClick = {
+                            if (isLcarsPos) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.ENGAGE)
+                            dispatchNow()
+                        },
                         enabled = promptText.isNotBlank() && !isDispatching,
                         modifier = Modifier
                             .size(42.dp)
-                            .clip(CircleShape)
+                            .clip(if (isLcarsPos) RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 21.dp, bottomEnd = 21.dp) else CircleShape)
                             .background(
-                                if (promptText.isNotBlank() && !isDispatching) PositronAccent
+                                if (promptText.isNotBlank() && !isDispatching) (if (isLcarsPos) lpPos.primary else PositronAccent)
                                 else Color.White.copy(alpha = 0.10f)
                             )
                     ) {
@@ -765,13 +775,13 @@ fun PositronMainView(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(16.dp),
                                 strokeWidth = 2.dp,
-                                color = Color.White
+                                color = if (isLcarsPos) lpPos.textOnPill else Color.White
                             )
                         } else {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.Send,
                                 contentDescription = "Send Mission",
-                                tint = Color.White,
+                                tint = if (isLcarsPos && promptText.isNotBlank()) lpPos.textOnPill else Color.White,
                                 modifier = Modifier.size(19.dp)
                             )
                         }
@@ -818,6 +828,8 @@ private fun ApprovalCard(
     onDeny: () -> Unit
 ) {
     val approval = mission.pendingApproval ?: return
+    val isLcars = LocalDailySkin.current.isLcars
+    val lp = LocalLcarsPalette.current
     GlassCard(
         cornerRadius = 16.dp,
         padding = 14.dp
@@ -827,12 +839,13 @@ private fun ApprovalCard(
                 Icon(
                     imageVector = Icons.Rounded.WarningAmber,
                     contentDescription = null,
-                    tint = PositronAmber,
+                    tint = if (isLcars) lp.primary else PositronAmber,
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = approval.title,
-                    color = PositronAmber,
+                    text = if (isLcars) approval.title.uppercase() else approval.title,
+                    color = if (isLcars) lp.primary else PositronAmber,
+                    fontFamily = if (isLcars) LcarsFontFamily else null,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
@@ -841,7 +854,7 @@ private fun ApprovalCard(
             approval.commandPreview?.takeIf { it.isNotBlank() }?.let { cmd ->
                 Text(
                     text = cmd,
-                    color = Color.White,
+                    color = if (isLcars) lp.accentInfo else Color.White,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.5.sp,
                     maxLines = 4,
@@ -849,28 +862,36 @@ private fun ApprovalCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color.Black.copy(alpha = 0.35f))
+                        .background(Color.Black.copy(alpha = if (isLcars) 0.85f else 0.35f))
                         .padding(10.dp)
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
-                    onClick = onApprove,
-                    colors = ButtonDefaults.buttonColors(containerColor = PositronGreen),
+                    onClick = {
+                        if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.CONFIRM)
+                        onApprove()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = if (isLcars) lp.success else PositronGreen),
+                    shape = if (isLcars) RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp, topEnd = 4.dp, bottomEnd = 4.dp) else ButtonDefaults.shape,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.Black)
+                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp), tint = if (isLcars) lp.textOnPill else Color.Black)
                     Spacer(Modifier.width(6.dp))
-                    Text("Approve", color = Color.Black, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(if (isLcars) "APPROVE" else "Approve", color = if (isLcars) lp.textOnPill else Color.Black, fontFamily = if (isLcars) LcarsFontFamily else null, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
                 Button(
-                    onClick = onDeny,
-                    colors = ButtonDefaults.buttonColors(containerColor = PositronRed.copy(alpha = 0.25f)),
+                    onClick = {
+                        if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.ALERT)
+                        onDeny()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = if (isLcars) lp.alert else PositronRed.copy(alpha = 0.25f)),
+                    shape = if (isLcars) RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 18.dp, bottomEnd = 18.dp) else ButtonDefaults.shape,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp), tint = PositronRed)
+                    Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp), tint = if (isLcars) lp.textOnPill else PositronRed)
                     Spacer(Modifier.width(6.dp))
-                    Text("Deny", color = PositronRed, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(if (isLcars) "DENY" else "Deny", color = if (isLcars) lp.textOnPill else PositronRed, fontFamily = if (isLcars) LcarsFontFamily else null, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }
@@ -902,49 +923,112 @@ private fun MissionRowItem(
     isVeiled: Boolean,
     onClick: () -> Unit
 ) {
-    val statusColor = when (mission.status) {
-        PositronMissionStatus.AWAITING_APPROVAL -> PositronAmber
-        PositronMissionStatus.RUNNING, PositronMissionStatus.QUEUED -> PositronAccent
-        PositronMissionStatus.COMPLETED -> PositronGreen
-        PositronMissionStatus.FAILED -> PositronRed
-        PositronMissionStatus.CANCELLED -> Color.Gray
+    val isLcars = LocalDailySkin.current.isLcars
+    val lp = LocalLcarsPalette.current
+    val statusColor = if (isLcars) {
+        when (mission.status) {
+            PositronMissionStatus.AWAITING_APPROVAL -> lp.primary
+            PositronMissionStatus.RUNNING, PositronMissionStatus.QUEUED -> lp.accentInfo
+            PositronMissionStatus.COMPLETED -> lp.success
+            PositronMissionStatus.FAILED -> lp.alert
+            PositronMissionStatus.CANCELLED -> lp.textMuted
+        }
+    } else {
+        when (mission.status) {
+            PositronMissionStatus.AWAITING_APPROVAL -> PositronAmber
+            PositronMissionStatus.RUNNING, PositronMissionStatus.QUEUED -> PositronAccent
+            PositronMissionStatus.COMPLETED -> PositronGreen
+            PositronMissionStatus.FAILED -> PositronRed
+            PositronMissionStatus.CANCELLED -> Color.Gray
+        }
     }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (isSelected) PositronAccent.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.06f))
-            .border(
-                1.dp,
-                if (isSelected) PositronAccent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.10f),
-                RoundedCornerShape(14.dp)
+            .clip(
+                if (isLcars) RoundedCornerShape(topStart = 2.dp, bottomStart = 2.dp, topEnd = 12.dp, bottomEnd = 12.dp)
+                else RoundedCornerShape(14.dp)
             )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+            .background(
+                if (isLcars) {
+                    if (isSelected) statusColor.copy(alpha = 0.18f) else lp.surfaceElevated
+                } else {
+                    if (isSelected) PositronAccent.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.06f)
+                }
+            )
+            .then(
+                if (isLcars && isSelected) Modifier.border(
+                    1.5.dp,
+                    statusColor.copy(alpha = 0.75f),
+                    RoundedCornerShape(topStart = 2.dp, bottomStart = 2.dp, topEnd = 12.dp, bottomEnd = 12.dp)
+                ) else if (!isLcars) Modifier.border(
+                    1.dp,
+                    if (isSelected) PositronAccent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.10f),
+                    RoundedCornerShape(14.dp)
+                ) else Modifier
+            )
+            .clickable {
+                if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                onClick()
+            },
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
+        if (isLcars) {
+            Box(
+                modifier = Modifier
+                    .width(5.dp)
+                    .height(54.dp)
+                    .background(statusColor)
+            )
+        }
+        Row(
             modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(statusColor)
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = if (isVeiled) "Mission ••••" else mission.displayTitle,
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = "${if (isVeiled) "repo" else mission.projectSlug} · ${mission.provider} · ${mission.status.displayName}",
-                color = ThemeColors.textSecondary,
-                fontSize = 11.sp,
-                maxLines = 1
-            )
+                .weight(1f)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (!isLcars) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(statusColor)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isVeiled) "Mission ••••" else mission.displayTitle,
+                    color = if (isLcars) lp.textPrimary else Color.White,
+                    fontFamily = if (isLcars) LcarsFontFamily else null,
+                    fontSize = 13.sp,
+                    fontWeight = if (isLcars) FontWeight.Bold else FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${if (isVeiled) "repo" else mission.projectSlug} · ${mission.provider} · ${if (isLcars) mission.status.displayName.uppercase() else mission.status.displayName}",
+                    color = if (isLcars) lp.textMuted else ThemeColors.textSecondary,
+                    fontSize = 11.sp,
+                    maxLines = 1
+                )
+            }
+            if (isLcars) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(statusColor)
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = mission.status.displayName.uppercase(),
+                        color = lp.textOnPill,
+                        fontFamily = LcarsFontFamily,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
         }
     }
 }
@@ -1143,12 +1227,17 @@ private fun SelectorPill(
     dotColor: Color? = null,
     onClick: () -> Unit
 ) {
+    val isLcars = LocalDailySkin.current.isLcars
+    val lp = LocalLcarsPalette.current
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(Color.White.copy(alpha = 0.08f))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
-            .clickable(onClick = onClick)
+            .clip(RoundedCornerShape(if (isLcars) 8.dp else 50.dp))
+            .background(if (isLcars) lp.surfaceElevated else Color.White.copy(alpha = 0.08f))
+            .border(1.dp, if (isLcars) lp.primary.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.14f), RoundedCornerShape(if (isLcars) 8.dp else 50.dp))
+            .clickable {
+                if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                onClick()
+            }
             .padding(horizontal = 11.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1157,9 +1246,16 @@ private fun SelectorPill(
             Box(Modifier.size(7.dp).clip(CircleShape).background(dotColor))
         }
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = PositronAccent, modifier = Modifier.size(13.dp))
+            Icon(icon, contentDescription = null, tint = if (isLcars) lp.primary else PositronAccent, modifier = Modifier.size(13.dp))
         }
-        Text(label, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(
+            if (isLcars) label.uppercase() else label,
+            color = if (isLcars) lp.textPrimary else Color.White,
+            fontFamily = if (isLcars) LcarsFontFamily else null,
+            fontSize = 11.5.sp,
+            fontWeight = if (isLcars) FontWeight.Bold else FontWeight.SemiBold,
+            maxLines = 1
+        )
     }
 }
 
