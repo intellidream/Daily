@@ -11,6 +11,7 @@ public struct SmartBriefingOverlayView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var briefingService = SmartBriefingService.shared
     @ObservedObject private var authService = AuthService.shared
+    @ObservedObject private var settingsService = SettingsService.shared
 
     @State private var record: SmartBriefingRecord? = nil
     @State private var revealedGlobalWordIndex: Int = 0
@@ -156,41 +157,73 @@ public struct SmartBriefingOverlayView: View {
     private var navigationActionBar: some View {
         let slot = record?.slot ?? BriefingTimeSlot.current()
         let firstName = authService.currentUser?.firstName ?? "Mihai"
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
 
-        return HStack(alignment: .center) {
-            Spacer()
-
-            // Diurnal Greeting Status Pill (Warm & Non-technical)
-            HStack(spacing: 6) {
-                Image(systemName: slot.systemImage)
-                    .font(.system(size: 12.5, weight: .bold))
-                    .foregroundColor(ThemeColors.accentCyan)
-
-                Text(slot.diurnalGreeting(for: firstName))
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.95))
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .background(
-                Capsule()
-                    .fill(ThemeColors.panelSurface.opacity(0.85))
-            )
-            .overlay(
-                Capsule()
-                    .stroke(
-                        LinearGradient(
-                            colors: [ThemeColors.accentCyan.opacity(0.45), Color.white.opacity(0.18)],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        ),
-                        lineWidth: 1
+        if isLcars {
+            return AnyView(
+                VStack(spacing: 8) {
+                    LCARSSegmentedRule(
+                        palette: p,
+                        height: 14,
+                        label: "CAPTAIN'S LOG // \(LCARSStardate.string())",
+                        rightEndCap: true
                     )
+                    HStack {
+                        HStack(spacing: 6) {
+                            Image(systemName: slot.systemImage)
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(p.primary)
+                            Text(slot.diurnalGreeting(for: firstName).uppercased())
+                                .font(.lcars(size: 14, weight: .bold))
+                                .foregroundColor(p.textBright)
+                        }
+                        Spacer()
+                        Text("TACTICAL BRIEFING")
+                            .font(.lcarsNumeric(size: 11, weight: .bold))
+                            .foregroundColor(p.secondary)
+                    }
+                }
             )
-            .shadow(color: Color.black.opacity(0.2), radius: 6, x: 0, y: 2)
-
-            Spacer()
         }
+
+        return AnyView(
+            HStack(alignment: .center) {
+                Spacer()
+
+                // Diurnal Greeting Status Pill (Warm & Non-technical)
+                HStack(spacing: 6) {
+                    Image(systemName: slot.systemImage)
+                        .font(.system(size: 12.5, weight: .bold))
+                        .foregroundColor(ThemeColors.accentCyan)
+
+                    Text(slot.diurnalGreeting(for: firstName))
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundColor(.white.opacity(0.95))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(
+                    Capsule()
+                        .fill(ThemeColors.panelSurface.opacity(0.85))
+                )
+                .overlay(
+                    Capsule()
+                        .stroke(
+                            LinearGradient(
+                                colors: [ThemeColors.accentCyan.opacity(0.45), Color.white.opacity(0.18)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            ),
+                            lineWidth: 1
+                        )
+                )
+                .shadow(color: Color.black.opacity(0.2), radius: 6, x: 0, y: 2)
+
+                Spacer()
+            }
+        )
     }
 
     // MARK: - Pre-arranged Card View
@@ -218,106 +251,131 @@ public struct SmartBriefingOverlayView: View {
             }
         }()
 
-        return VStack(alignment: .leading, spacing: 10) {
-            // Card Header: Category Icon + Title + Suggestive Contextual Metric Badge
-            HStack(alignment: .center, spacing: 9) {
-                Image(systemName: item.icon)
-                    .font(.system(size: 12.5, weight: .bold))
-                    .foregroundColor(item.iconColor)
-                    .frame(width: 26, height: 26)
-                    .background(item.iconColor.opacity(0.16))
-                    .clipShape(Circle())
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        let lcarsSpineColor = isCurrentlyTyping ? p.primary : p.pillColor(forIndex: index)
 
-                Text(item.title)
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
+        return HStack(spacing: 0) {
+            if isLcars {
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(lcarsSpineColor)
+                    .frame(width: 4)
+                    .padding(.vertical, 6)
+                    .padding(.leading, 4)
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                // Card Header: Category Icon + Title + Suggestive Contextual Metric Badge
+                HStack(alignment: .center, spacing: 9) {
+                    Image(systemName: item.icon)
+                        .font(.system(size: 12.5, weight: .bold))
+                        .foregroundColor(isLcars ? lcarsSpineColor : item.iconColor)
+                        .frame(width: 26, height: 26)
+                        .background((isLcars ? lcarsSpineColor : item.iconColor).opacity(0.16))
+                        .clipShape(Circle())
 
-                Spacer()
+                    Text(isLcars ? item.title.uppercased() : item.title)
+                        .font(isLcars ? .lcars(size: 15, weight: .bold) : .system(size: 14, weight: .bold, design: .rounded))
+                        .foregroundColor(isLcars ? p.textBright : .white)
 
-                if let badge = item.badgeText {
-                    HStack(spacing: 4) {
-                        Circle()
-                            .fill(item.badgeColor)
-                            .frame(width: 4, height: 4)
+                    Spacer()
 
-                        Text(badge)
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .foregroundColor(item.badgeColor)
+                    if let badge = item.badgeText {
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(isLcars ? p.textOnPill : item.badgeColor)
+                                .frame(width: 4, height: 4)
+
+                            Text(isLcars ? badge.uppercased() : badge)
+                                .font(isLcars ? .lcarsNumeric(size: 11, weight: .bold) : .system(size: 11, weight: .semibold, design: .rounded))
+                                .foregroundColor(isLcars ? p.textOnPill : item.badgeColor)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3.5)
+                        .background(
+                            Capsule()
+                                .fill(isLcars ? lcarsSpineColor : item.badgeColor.opacity(0.12))
+                        )
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(isLcars ? Color.clear : item.badgeColor.opacity(0.28), lineWidth: 0.8)
+                        )
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3.5)
-                    .background(
-                        Capsule()
-                            .fill(item.badgeColor.opacity(0.12))
+                }
+
+                Divider()
+                    .background(isLcars ? p.borderSubtle : Color.white.opacity(0.08))
+
+                // Body: Progressive Word Fading with Pre-reserved Geometry
+                ZStack(alignment: .topLeading) {
+                    // Invisible placeholder reserving exact typography layout
+                    Text(item.text)
+                        .font(.system(size: 14.5, weight: .regular, design: .rounded))
+                        .lineSpacing(4)
+                        .foregroundColor(.clear)
+                        .accessibilityHidden(true)
+
+                    // Rendered animated progressive word text
+                    (
+                        Text(visibleText)
+                            .font(.system(size: 14.5, weight: .regular, design: .rounded))
+                            .foregroundColor(isLcars ? p.textPrimary : Color.white.opacity(0.92))
+                        +
+                        Text(isCurrentlyTyping ? (isLcars ? " ▮" : " ✨") : "")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(isLcars ? p.primary : ThemeColors.accentCyan)
                     )
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(item.badgeColor.opacity(0.28), lineWidth: 0.8)
-                    )
+                    .lineSpacing(4)
+                    .animation(.easeOut(duration: 0.12), value: revealedGlobalWordIndex)
                 }
             }
-
-            Divider()
-                .background(Color.white.opacity(0.08))
-
-            // Body: Progressive Word Fading with Pre-reserved Geometry
-            ZStack(alignment: .topLeading) {
-                // Invisible placeholder reserving exact typography layout
-                Text(item.text)
-                    .font(.system(size: 14.5, weight: .regular, design: .rounded))
-                    .lineSpacing(4)
-                    .foregroundColor(.clear)
-                    .accessibilityHidden(true)
-
-                // Rendered animated progressive word text
-                (
-                    Text(visibleText)
-                        .font(.system(size: 14.5, weight: .regular, design: .rounded))
-                        .foregroundColor(Color.white.opacity(0.92))
-                    +
-                    Text(isCurrentlyTyping ? " ✨" : "")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(ThemeColors.accentCyan)
-                )
-                .lineSpacing(4)
-                .animation(.easeOut(duration: 0.12), value: revealedGlobalWordIndex)
+            .padding(15)
+        }
+        .background {
+            if isLcars {
+                UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: 16, bottomTrailingRadius: 4, topTrailingRadius: 4)
+                    .fill(p.surface)
+            } else {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(ThemeColors.panelSurface.opacity(isCurrentlyTyping ? 0.88 : 0.72))
             }
         }
-        .padding(15)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(ThemeColors.panelSurface.opacity(isCurrentlyTyping ? 0.88 : 0.72))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(
-                    isCurrentlyTyping
-                        ? LinearGradient(
-                            colors: [
-                                ThemeColors.accentCyan,
-                                ThemeColors.accentBlue.opacity(0.85),
-                                ThemeColors.accentCyan
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                        : LinearGradient(
-                            colors: [Color.white.opacity(0.16), Color.white.opacity(0.06)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                    lineWidth: isCurrentlyTyping ? 1.6 : 0.8
-                )
-        )
+        .overlay {
+            if isLcars {
+                UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: 16, bottomTrailingRadius: 4, topTrailingRadius: 4)
+                    .stroke(isCurrentlyTyping ? p.primary : p.borderSubtle, lineWidth: isCurrentlyTyping ? 1.5 : 0.8)
+            } else {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(
+                        isCurrentlyTyping
+                            ? LinearGradient(
+                                colors: [
+                                    ThemeColors.accentCyan,
+                                    ThemeColors.accentBlue.opacity(0.85),
+                                    ThemeColors.accentCyan
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                            : LinearGradient(
+                                colors: [Color.white.opacity(0.16), Color.white.opacity(0.06)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                        lineWidth: isCurrentlyTyping ? 1.6 : 0.8
+                    )
+            }
+        }
         .shadow(
-            color: isCurrentlyTyping ? ThemeColors.accentCyan.opacity(0.4) : Color.black.opacity(0.16),
-            radius: isCurrentlyTyping ? 12 : 6,
+            color: isLcars ? .clear : (isCurrentlyTyping ? ThemeColors.accentCyan.opacity(0.4) : Color.black.opacity(0.16)),
+            radius: isLcars ? 0 : (isCurrentlyTyping ? 12 : 6),
             x: 0,
-            y: isCurrentlyTyping ? 2 : 3
+            y: isLcars ? 0 : (isCurrentlyTyping ? 2 : 3)
         )
         .animation(.easeInOut(duration: 0.25), value: isCurrentlyTyping)
         .contentShape(Rectangle())
         .onTapGesture {
+            LCARSSoundEngine.shared.play(.tap)
             completeInstantly(totalWords: totalWords, cardCount: cardCount)
         }
     }
@@ -327,8 +385,12 @@ public struct SmartBriefingOverlayView: View {
     private func bottomDoneButton(for slot: BriefingTimeSlot) -> some View {
         let wish = record?.narrative.closingWish ?? slot.defaultClosingWish
         let icon = record?.narrative.closingIcon ?? slot.defaultClosingIcon
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
 
         return Button {
+            LCARSSoundEngine.shared.play(.confirm)
             triggerHaptic()
             briefingService.markBriefingAsRead()
             briefingService.isBriefingPresented = false
@@ -337,39 +399,45 @@ public struct SmartBriefingOverlayView: View {
             HStack(spacing: 10) {
                 Image(systemName: icon)
                     .font(.system(size: 17, weight: .bold))
-                    .foregroundColor(ThemeColors.accentCyan)
+                    .foregroundColor(isLcars ? p.textOnPill : ThemeColors.accentCyan)
 
-                Text(wish)
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
+                Text(isLcars ? wish.uppercased() : wish)
+                    .font(isLcars ? .lcars(size: 16, weight: .bold) : .system(size: 16, weight: .bold, design: .rounded))
+                    .foregroundColor(isLcars ? p.textOnPill : .white)
             }
             .frame(maxWidth: .infinity)
             .frame(height: 52)
-            .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                ThemeColors.accentBlue.opacity(0.85),
-                                ThemeColors.accentCyan.opacity(0.65)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
+            .background {
+                if isLcars {
+                    Capsule().fill(p.primary)
+                } else {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    ThemeColors.accentBlue.opacity(0.85),
+                                    ThemeColors.accentCyan.opacity(0.65)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
                         )
-                    )
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(
-                        LinearGradient(
-                            colors: [Color.white.opacity(0.6), ThemeColors.accentCyan.opacity(0.4)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1.2
-                    )
-            )
-            .shadow(color: ThemeColors.accentCyan.opacity(0.35), radius: 14, x: 0, y: 6)
+                }
+            }
+            .overlay {
+                if !isLcars {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.6), ThemeColors.accentCyan.opacity(0.4)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1.2
+                        )
+                }
+            }
+            .shadow(color: isLcars ? .clear : ThemeColors.accentCyan.opacity(0.35), radius: isLcars ? 0 : 14, x: 0, y: isLcars ? 0 : 6)
         }
         .buttonStyle(.plain)
     }
@@ -647,10 +715,13 @@ public struct SmartBriefingOverlayView: View {
     // MARK: - Aurora Background
 
     private var auroraBackdrop: some View {
+        if settingsService.settings.uiSkin.isLcars {
+            return AnyView(Color.black)
+        }
         let slot = record?.slot ?? BriefingTimeSlot.current()
         let colors = slot.auraGradientHex.compactMap { Color(hex: $0) }
 
-        return ZStack {
+        return AnyView(ZStack {
             Color(hex: "03060C")
 
             RadialGradient(
@@ -667,7 +738,7 @@ public struct SmartBriefingOverlayView: View {
             Rectangle()
                 .fill(.ultraThinMaterial)
                 .opacity(0.65)
-        }
+        })
     }
 
     private func triggerHaptic() {

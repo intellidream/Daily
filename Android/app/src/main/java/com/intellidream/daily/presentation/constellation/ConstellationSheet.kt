@@ -78,6 +78,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.intellidream.daily.database.PrismRepository
+import com.intellidream.daily.designsystem.LcarsFontFamily
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LcarsStardate
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.NavigationTab
 import com.intellidream.daily.designsystem.ThemeColors
 import com.intellidream.daily.model.AppSettings
@@ -136,11 +141,34 @@ fun ConstellationSheet(
     }
     val activeTab = remember(prismRepository) { prismRepository.activeTab() }
 
+    val isLcars = LocalDailySkin.current.isLcars
+    val palette = LocalLcarsPalette.current
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ThemeColors.panelSurface,
-        contentColor = Color.White
+        containerColor = if (isLcars) Color.Black else ThemeColors.panelSurface,
+        contentColor = if (isLcars) palette.textBright else Color.White,
+        dragHandle = {
+            if (isLcars) {
+                Row(
+                    modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(modifier = Modifier.width(36.dp).height(6.dp).clip(CircleShape).background(palette.primary))
+                    Box(modifier = Modifier.width(18.dp).height(6.dp).clip(CircleShape).background(palette.secondary))
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .padding(vertical = 12.dp)
+                        .width(32.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.35f))
+                )
+            }
+        }
     ) {
         Column(
             modifier = Modifier
@@ -150,6 +178,53 @@ fun ConstellationSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (isLcars) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1.6f)
+                            .height(16.dp)
+                            .clip(CircleShape)
+                            .background(palette.primary)
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text(
+                            text = "SUBSPACE MESH",
+                            color = palette.textOnPill,
+                            fontFamily = LcarsFontFamily,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    Box(modifier = Modifier.weight(0.4f).height(16.dp).clip(CircleShape).background(palette.tertiary))
+                    Box(
+                        modifier = Modifier
+                            .weight(1.0f)
+                            .height(16.dp)
+                            .clip(CircleShape)
+                            .background(palette.secondary)
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.CenterEnd
+                    ) {
+                        Text(
+                            text = LcarsStardate.currentString(),
+                            color = palette.textOnPill,
+                            fontFamily = LcarsFontFamily,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
             // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -158,31 +233,38 @@ fun ConstellationSheet(
                 Icon(
                     imageVector = Icons.Rounded.Devices,
                     contentDescription = null,
-                    tint = ThemeColors.accentCyan,
+                    tint = if (isLcars) palette.primary else ThemeColors.accentCyan,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Orbit Constellation",
+                        text = if (isLcars) "ORBIT CONSTELLATION // MESH" else "Orbit Constellation",
+                        fontFamily = if (isLcars) LcarsFontFamily else null,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = if (isLcars) palette.textBright else Color.White
                     )
                     Text(
-                        text = if (isConnected) "Mesh Live · ${devices.count { it.isOnline }} online" else "Connecting to Mesh...",
+                        text = if (isConnected) {
+                            if (isLcars) "MESH LIVE · ${devices.count { it.isOnline }} ONLINE" else "Mesh Live · ${devices.count { it.isOnline }} online"
+                        } else {
+                            if (isLcars) "LINKING TO MESH..." else "Connecting to Mesh..."
+                        },
+                        fontFamily = if (isLcars) LcarsFontFamily else null,
                         fontSize = 11.5.sp,
-                        color = Color.White.copy(alpha = 0.65f)
+                        color = if (isLcars) palette.secondary else Color.White.copy(alpha = 0.65f)
                     )
                 }
                 IconButton(onClick = {
+                    if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.SCAN)
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     scope.launch { constellationService.refreshFleetAndDrops() }
                 }) {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = "Refresh",
-                        tint = ThemeColors.accentCyan
+                        tint = if (isLcars) palette.primary else ThemeColors.accentCyan
                     )
                 }
             }

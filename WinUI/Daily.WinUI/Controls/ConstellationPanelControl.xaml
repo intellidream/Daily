@@ -6,7 +6,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-    <Border Width="400" MaxHeight="580"
+    <Border x:Name="RootPanelBorder" Width="400" MaxHeight="580"
             Background="{ThemeResource CapsuleBackgroundBrush}"
             BorderBrush="{ThemeResource CapsuleBorderBrush}"
             BorderThickness="1"
@@ -15,19 +15,36 @@
         <Grid RowSpacing="10">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
+            <!-- LCARS Segmented Header (hidden in Liquid Glass) -->
+            <Grid x:Name="LcarsMeshHeader" Grid.Row="0" Visibility="Collapsed" ColumnSpacing="4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.6*"/>
+                    <ColumnDefinition Width="0.4*"/>
+                    <ColumnDefinition Width="1.0*"/>
+                </Grid.ColumnDefinitions>
+                <Border x:Name="LcarsMeshBarLeft" Grid.Column="0" Height="14" CornerRadius="7" Padding="8,0">
+                    <TextBlock Text="SUBSPACE MESH" FontSize="9" FontWeight="Bold" Foreground="Black" VerticalAlignment="Center"/>
+                </Border>
+                <Border x:Name="LcarsMeshBarMid" Grid.Column="1" Height="14" CornerRadius="7"/>
+                <Border x:Name="LcarsMeshBarRight" Grid.Column="2" Height="14" CornerRadius="7" Padding="8,0">
+                    <TextBlock x:Name="LcarsMeshStardateText" Text="SD 00000.0" FontSize="9" FontWeight="Bold" Foreground="Black" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                </Border>
+            </Grid>
+
             <!-- Fixed Header -->
-            <Grid Grid.Row="0">
+            <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <FontIcon Grid.Column="0" Glyph="&#xE701;" FontFamily="Segoe Fluent Icons" FontSize="15" Foreground="#FF00E5FF" Margin="0,0,8,0"/>
+                <FontIcon x:Name="MeshHeaderIcon" Grid.Column="0" Glyph="&#xE701;" FontFamily="Segoe Fluent Icons" FontSize="15" Foreground="#FF00E5FF" Margin="0,0,8,0"/>
                 <StackPanel Grid.Column="1">
-                    <TextBlock Text="Orbit Constellation" FontSize="14" FontWeight="Bold" Foreground="{ThemeResource AppFgColorBrush}"/>
+                    <TextBlock x:Name="MeshTitleText" Text="Orbit Constellation" FontSize="14" FontWeight="Bold" Foreground="{ThemeResource AppFgColorBrush}"/>
                     <TextBlock x:Name="MeshStatusText" Text="Connecting to Mesh..." FontSize="11" Opacity="0.7" Foreground="{ThemeResource AppFgColorBrush}"/>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5">
@@ -43,7 +60,7 @@
                 </StackPanel>
             </Grid>
 
-            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Spacing="10" Padding="0,0,4,0">
 
             <!-- Inline Feedback Banner -->

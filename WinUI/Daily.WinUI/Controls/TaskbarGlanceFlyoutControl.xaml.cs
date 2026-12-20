@@ -55,6 +55,9 @@ namespace Daily_WinUI.Controls
             ResolveServices();
             Daily_WinUI.Services.SettingsService.SettingsChanged -= OnLoreenSettingsChanged;
             Daily_WinUI.Services.SettingsService.SettingsChanged += OnLoreenSettingsChanged;
+            Daily_WinUI.Services.SkinManager.SkinChanged -= OnGlanceSkinChanged;
+            Daily_WinUI.Services.SkinManager.SkinChanged += OnGlanceSkinChanged;
+            ApplyGlanceSkinStyling();
             UpdateLoreenGlanceButton(Daily_WinUI.Services.SettingsService.Load());
             UpdateGlanceConstellationSummary();
             _ = LoadTelemetryAsync(forceRemoteHealth: true);
@@ -63,9 +66,57 @@ namespace Daily_WinUI.Controls
         private void TaskbarGlanceFlyoutControl_Unloaded(object sender, RoutedEventArgs e)
         {
             Daily_WinUI.Services.SettingsService.SettingsChanged -= OnLoreenSettingsChanged;
+            Daily_WinUI.Services.SkinManager.SkinChanged -= OnGlanceSkinChanged;
             if (_constellationService != null)
             {
                 _constellationService.StateChanged -= OnGlanceConstellationStateChanged;
+            }
+        }
+
+        private void OnGlanceSkinChanged(AppUiSkin _)
+        {
+            DispatcherQueue?.TryEnqueue(ApplyGlanceSkinStyling);
+        }
+
+        private void ApplyGlanceSkinStyling()
+        {
+            if (GlanceRootBorder == null) return;
+            bool isLcars = Daily_WinUI.Services.SkinManager.IsLcars;
+            if (isLcars)
+            {
+                var p = Daily_WinUI.Services.SkinManager.CurrentPalette;
+                GlanceRootBorder.Background = new SolidColorBrush(Colors.Black);
+                GlanceRootBorder.BorderBrush = new SolidColorBrush(p.Primary);
+                LcarsGlanceHeader.Visibility = Visibility.Visible;
+                LcarsGlanceBarLeft.Background = new SolidColorBrush(p.Primary);
+                LcarsGlanceBarMid.Background = new SolidColorBrush(p.Accent);
+                LcarsGlanceBarRight.Background = new SolidColorBrush(p.Secondary);
+                LcarsGlanceStardateText.Text = $"SD {LcarsStardate.NowString()}";
+                GlanceOrbitIcon.Visibility = Visibility.Collapsed;
+                GlanceTitleText.Text = "DAYONE GLANCE";
+                GlanceTitleText.Foreground = new SolidColorBrush(p.Primary);
+                OpenFullAppButton.Background = new SolidColorBrush(p.Primary);
+                OpenFullAppButton.BorderBrush = new SolidColorBrush(p.Primary);
+                OpenFullAppText.Text = "FULL APP";
+                OpenFullAppText.Foreground = new SolidColorBrush(Colors.Black);
+                OpenFullAppIcon.Foreground = new SolidColorBrush(Colors.Black);
+            }
+            else
+            {
+                LcarsGlanceHeader.Visibility = Visibility.Collapsed;
+                if (Application.Current.Resources.TryGetValue("CapsuleBackgroundBrush", out var bg) && bg is Brush bgBrush)
+                    GlanceRootBorder.Background = bgBrush;
+                if (Application.Current.Resources.TryGetValue("CapsuleBorderBrush", out var br) && br is Brush brBrush)
+                    GlanceRootBorder.BorderBrush = brBrush;
+                GlanceOrbitIcon.Visibility = Visibility.Visible;
+                GlanceTitleText.Text = "DayOne Glance";
+                if (Application.Current.Resources.TryGetValue("AppFgColorBrush", out var fg) && fg is Brush fgBrush)
+                    GlanceTitleText.Foreground = fgBrush;
+                OpenFullAppButton.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x26, 0x00, 0xE5, 0xFF));
+                OpenFullAppButton.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x4D, 0x00, 0xE5, 0xFF));
+                OpenFullAppText.Text = "Full App";
+                OpenFullAppText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x00, 0xE5, 0xFF));
+                OpenFullAppIcon.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x00, 0xE5, 0xFF));
             }
         }
 

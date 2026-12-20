@@ -41,6 +41,9 @@ public sealed partial class ConstellationPanelControl : UserControl
             _constellation.StateChanged -= OnConstellationStateChanged;
             _constellation.StateChanged += OnConstellationStateChanged;
         }
+        Daily_WinUI.Services.SkinManager.SkinChanged -= OnSkinChanged;
+        Daily_WinUI.Services.SkinManager.SkinChanged += OnSkinChanged;
+        ApplySkinStyling();
         RefreshUI();
     }
 
@@ -49,6 +52,47 @@ public sealed partial class ConstellationPanelControl : UserControl
         if (_constellation != null)
         {
             _constellation.StateChanged -= OnConstellationStateChanged;
+        }
+        Daily_WinUI.Services.SkinManager.SkinChanged -= OnSkinChanged;
+    }
+
+    private void OnSkinChanged(AppUiSkin _)
+    {
+        DispatcherQueue?.TryEnqueue(() =>
+        {
+            ApplySkinStyling();
+            RefreshUI();
+        });
+    }
+
+    private void ApplySkinStyling()
+    {
+        bool isLcars = Daily_WinUI.Services.SkinManager.IsLcars;
+        if (isLcars)
+        {
+            var p = Daily_WinUI.Services.SkinManager.CurrentPalette;
+            RootPanelBorder.Background = new SolidColorBrush(Colors.Black);
+            RootPanelBorder.BorderBrush = new SolidColorBrush(p.Primary);
+            LcarsMeshHeader.Visibility = Visibility.Visible;
+            LcarsMeshBarLeft.Background = new SolidColorBrush(p.Primary);
+            LcarsMeshBarMid.Background = new SolidColorBrush(p.Accent);
+            LcarsMeshBarRight.Background = new SolidColorBrush(p.Secondary);
+            LcarsMeshStardateText.Text = $"SD {LcarsStardate.NowString()}";
+            MeshTitleText.Text = "ORBIT CONSTELLATION // MESH";
+            MeshTitleText.Foreground = new SolidColorBrush(p.TextPrimary);
+            MeshHeaderIcon.Foreground = new SolidColorBrush(p.Primary);
+        }
+        else
+        {
+            LcarsMeshHeader.Visibility = Visibility.Collapsed;
+            if (Application.Current.Resources.TryGetValue("CapsuleBackgroundBrush", out var bg) && bg is Brush bgBrush)
+                RootPanelBorder.Background = bgBrush;
+            if (Application.Current.Resources.TryGetValue("CapsuleBorderBrush", out var br) && br is Brush brBrush)
+                RootPanelBorder.BorderBrush = brBrush;
+            MeshTitleText.Text = "Orbit Constellation";
+            if (Application.Current.Resources.TryGetValue("AppFgColorBrush", out var fg) && fg is Brush fgBrush)
+                MeshTitleText.Foreground = fgBrush;
+            MeshHeaderIcon.Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0x00, 0xE5, 0xFF));
         }
     }
 
@@ -122,42 +166,61 @@ public sealed partial class ConstellationPanelControl : UserControl
         BeamTabBtn.Visibility = hasBeamableTab ? Visibility.Visible : Visibility.Collapsed;
 
         // Fleet list
+        bool isLcars = Daily_WinUI.Services.SkinManager.IsLcars;
+        var lcarsPalette = Daily_WinUI.Services.SkinManager.CurrentPalette;
         FleetListPanel.Children.Clear();
         foreach (var dev in _constellation.Devices)
         {
             bool isSelected = string.Equals(_selectedTargetKey, dev.DeviceKey, StringComparison.OrdinalIgnoreCase);
             var border = new Border
             {
-                CornerRadius = new CornerRadius(10),
+                CornerRadius = isLcars ? new CornerRadius(12, 4, 4, 12) : new CornerRadius(10),
                 Padding = new Thickness(9),
-                Background = new SolidColorBrush(isSelected ? Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF)),
-                BorderBrush = new SolidColorBrush(isSelected ? Color.FromArgb(0x88, 0x00, 0xE5, 0xFF) : Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF)),
-                BorderThickness = new Thickness(1)
+                Background = isLcars
+                    ? new SolidColorBrush(isSelected ? lcarsPalette.SurfaceElevated : lcarsPalette.Surface)
+                    : new SolidColorBrush(isSelected ? Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF)),
+                BorderBrush = isLcars
+                    ? new SolidColorBrush(isSelected ? lcarsPalette.Primary : Color.FromArgb(0x55, lcarsPalette.Primary.R, lcarsPalette.Primary.G, lcarsPalette.Primary.B))
+                    : new SolidColorBrush(isSelected ? Color.FromArgb(0x88, 0x00, 0xE5, 0xFF) : Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF)),
+                BorderThickness = new Thickness(isLcars ? (isSelected ? 1.5 : 1) : 1)
             };
 
             var row = new Grid { ColumnSpacing = 8 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            if (isLcars)
+            {
+                var spine = new Border
+                {
+                    Width = 4,
+                    CornerRadius = new CornerRadius(2),
+                    Background = new SolidColorBrush(isSelected ? lcarsPalette.Primary : (dev.IsOnline ? Color.FromArgb(0xFF, 0x34, 0xD3, 0x99) : lcarsPalette.Alert))
+                };
+                Grid.SetColumn(spine, 0);
+                row.Children.Add(spine);
+            }
 
             var icon = new FontIcon
             {
                 Glyph = dev.Platform.FluentGlyph(),
                 FontFamily = new FontFamily("Segoe Fluent Icons"),
                 FontSize = 15,
-                Foreground = new SolidColorBrush(dev.IsOnline ? Colors.White : Color.FromArgb(0x70, 0xFF, 0xFF, 0xFF)),
+                Foreground = new SolidColorBrush(dev.IsOnline ? (isLcars ? lcarsPalette.TextPrimary : Colors.White) : Color.FromArgb(0x70, 0xFF, 0xFF, 0xFF)),
                 VerticalAlignment = VerticalAlignment.Center
             };
-            Grid.SetColumn(icon, 0);
+            Grid.SetColumn(icon, 1);
             row.Children.Add(icon);
 
             var info = new StackPanel { Spacing = 1 };
             var nameText = new TextBlock
             {
-                Text = dev.IsLocalDevice ? $"{dev.DisplayName} (This)" : dev.DisplayName,
+                Text = isLcars ? (dev.IsLocalDevice ? $"{dev.DisplayName.ToUpperInvariant()} *" : dev.DisplayName.ToUpperInvariant()) : (dev.IsLocalDevice ? $"{dev.DisplayName} (This)" : dev.DisplayName),
                 FontSize = 12,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(Colors.White),
+                Foreground = new SolidColorBrush(isLcars ? lcarsPalette.TextPrimary : Colors.White),
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
             string sub = dev.IsOnline ? dev.State.DisplayLabel() : "Offline";
@@ -167,12 +230,12 @@ public sealed partial class ConstellationPanelControl : UserControl
             {
                 Text = sub,
                 FontSize = 10.5,
-                Foreground = new SolidColorBrush(dev.IsOnline ? Color.FromArgb(0xAA, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x80, 0x8E, 0x8E, 0x93)),
+                Foreground = new SolidColorBrush(dev.IsOnline ? (isLcars ? lcarsPalette.Secondary : Color.FromArgb(0xAA, 0xFF, 0xFF, 0xFF)) : Color.FromArgb(0x80, 0x8E, 0x8E, 0x93)),
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
             info.Children.Add(nameText);
             info.Children.Add(subText);
-            Grid.SetColumn(info, 1);
+            Grid.SetColumn(info, 2);
             row.Children.Add(info);
 
             if (dev.BatteryPct.HasValue)
@@ -182,10 +245,10 @@ public sealed partial class ConstellationPanelControl : UserControl
                     Text = dev.BatteryState == OrbitBatteryState.Charging ? $"⚡{dev.BatteryPct}%" : $"{dev.BatteryPct}%",
                     FontSize = 11,
                     FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                    Foreground = new SolidColorBrush(dev.BatteryPct <= 15 ? Color.FromArgb(0xFF, 0xFF, 0x45, 0x3A) : Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF)),
+                    Foreground = new SolidColorBrush(dev.BatteryPct <= 15 ? (isLcars ? lcarsPalette.Alert : Color.FromArgb(0xFF, 0xFF, 0x45, 0x3A)) : (isLcars ? lcarsPalette.TextPrimary : Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF))),
                     VerticalAlignment = VerticalAlignment.Center
                 };
-                Grid.SetColumn(batText, 2);
+                Grid.SetColumn(batText, 3);
                 row.Children.Add(batText);
             }
 
@@ -195,6 +258,7 @@ public sealed partial class ConstellationPanelControl : UserControl
                 string key = dev.DeviceKey;
                 border.Tapped += (_, _) =>
                 {
+                    LcarsSoundEngine.Play(LcarsSoundEffect.Scan);
                     _selectedTargetKey = string.Equals(_selectedTargetKey, key, StringComparison.OrdinalIgnoreCase) ? null : key;
                     RefreshUI();
                 };

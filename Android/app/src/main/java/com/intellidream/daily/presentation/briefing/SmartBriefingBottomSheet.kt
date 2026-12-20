@@ -79,6 +79,11 @@ import com.intellidream.daily.database.HabitsRepository
 import com.intellidream.daily.database.NewsRepository
 import com.intellidream.daily.database.SmartLedgerRepository
 import com.intellidream.daily.database.TagdosRepository
+import com.intellidream.daily.designsystem.LcarsFontFamily
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LcarsStardate
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.ThemeColors
 import com.intellidream.daily.health.HealthDataRepository
 import com.intellidream.daily.model.AppSettings
@@ -113,6 +118,8 @@ fun SmartBriefingBottomSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isLcars = LocalDailySkin.current.isLcars
+    val palette = LocalLcarsPalette.current
 
     ModalBottomSheet(
         onDismissRequest = {
@@ -121,8 +128,8 @@ fun SmartBriefingBottomSheet(
         },
         sheetState = sheetState,
         sheetMaxWidth = 700.dp,
-        containerColor = Color(0xFF070E1A),
-        contentColor = Color.White,
+        containerColor = if (isLcars) Color.Black else Color(0xFF070E1A),
+        contentColor = if (isLcars) palette.textBright else Color.White,
         tonalElevation = 0.dp,
         dragHandle = {
             Box(
@@ -131,13 +138,20 @@ fun SmartBriefingBottomSheet(
                     .padding(top = 10.dp, bottom = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .width(48.dp)
-                        .height(5.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.35f))
-                )
+                if (isLcars) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(modifier = Modifier.width(36.dp).height(6.dp).clip(CircleShape).background(palette.primary))
+                        Box(modifier = Modifier.width(18.dp).height(6.dp).clip(CircleShape).background(palette.secondary))
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .width(48.dp)
+                            .height(5.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.35f))
+                    )
+                }
             }
         },
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -274,19 +288,26 @@ fun SmartBriefingContent(
         repository.markBriefingAsRead()
     }
 
+    val isLcars = LocalDailySkin.current.isLcars
+    val palette = LocalLcarsPalette.current
+
     Box(
         modifier = modifier
             .then(
                 if (applyBackground) {
-                    Modifier.background(
-                        Brush.verticalGradient(
-                            listOf(
-                                ThemeColors.panelSurface,
-                                ThemeColors.panelCanvas,
-                                Color.Black
+                    if (isLcars) {
+                        Modifier.background(Color.Black)
+                    } else {
+                        Modifier.background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    ThemeColors.panelSurface,
+                                    ThemeColors.panelCanvas,
+                                    Color.Black
+                                )
                             )
                         )
-                    )
+                    }
                 } else {
                     Modifier
                 }
@@ -295,6 +316,55 @@ fun SmartBriefingContent(
         Column(
             modifier = Modifier.fillMaxSize()
         ) {
+            if (isLcars && showHeader) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = horizontalPadding, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1.6f)
+                            .height(16.dp)
+                            .clip(CircleShape)
+                            .background(palette.primary)
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text(
+                            text = "CAPTAIN'S LOG",
+                            color = palette.textOnPill,
+                            fontFamily = LcarsFontFamily,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    Box(modifier = Modifier.weight(0.4f).height(16.dp).clip(CircleShape).background(palette.tertiary))
+                    Box(
+                        modifier = Modifier
+                            .weight(1.0f)
+                            .height(16.dp)
+                            .clip(CircleShape)
+                            .background(palette.secondary)
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.CenterEnd
+                    ) {
+                        Text(
+                            text = LcarsStardate.currentString(),
+                            color = palette.textOnPill,
+                            fontFamily = LcarsFontFamily,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
             // 1. Navigation Action Bar with Diurnal Greeting Status Pill (hidden in foldable mode where FoldableDetailHeader is used)
             if (showHeader) {
                 Row(
@@ -509,12 +579,17 @@ fun SmartBriefingContent(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .shadow(10.dp, RoundedCornerShape(18.dp))
-                                    .clip(RoundedCornerShape(18.dp))
+                                    .then(if (!isLcars) Modifier.shadow(10.dp, RoundedCornerShape(18.dp)) else Modifier)
+                                    .clip(if (isLcars) CircleShape else RoundedCornerShape(18.dp))
                                     .background(
-                                        Brush.horizontalGradient(auraColors)
+                                        if (isLcars) {
+                                            Brush.horizontalGradient(listOf(palette.primary, palette.primary))
+                                        } else {
+                                            Brush.horizontalGradient(auraColors)
+                                        }
                                     )
                                     .clickable {
+                                        if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.CONFIRM)
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         repository.stopSpeech()
                                         repository.markBriefingAsRead()
@@ -530,14 +605,15 @@ fun SmartBriefingContent(
                                     Icon(
                                         imageVector = buttonIcon,
                                         contentDescription = null,
-                                        tint = Color.White,
+                                        tint = if (isLcars) palette.textOnPill else Color.White,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
-                                        text = wish,
+                                        text = if (isLcars) wish.uppercase() else wish,
+                                        fontFamily = if (isLcars) LcarsFontFamily else null,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color.White
+                                        color = if (isLcars) palette.textOnPill else Color.White
                                     )
                                 }
                             }
@@ -601,20 +677,35 @@ private fun BriefingCard(
         label = "borderGlow"
     )
 
+    val isLcars = LocalDailySkin.current.isLcars
+    val palette = LocalLcarsPalette.current
+    val lcarsShape = remember { RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp, topEnd = 4.dp, bottomEnd = 4.dp) }
+    val lcarsSpine = if (isCurrentlyTyping) palette.primary else palette.pillColor(index)
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(
-                elevation = if (isCurrentlyTyping) 12.dp else 4.dp,
-                shape = RoundedCornerShape(18.dp),
-                ambientColor = Color.Black.copy(alpha = 0.40f),
-                spotColor = if (isCurrentlyTyping) ThemeColors.accentCyan.copy(alpha = 0.35f) else Color.Transparent
+            .then(
+                if (!isLcars) {
+                    Modifier.shadow(
+                        elevation = if (isCurrentlyTyping) 12.dp else 4.dp,
+                        shape = RoundedCornerShape(18.dp),
+                        ambientColor = Color.Black.copy(alpha = 0.40f),
+                        spotColor = if (isCurrentlyTyping) ThemeColors.accentCyan.copy(alpha = 0.35f) else Color.Transparent
+                    )
+                } else Modifier
             )
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFF080F1E).copy(alpha = if (isCurrentlyTyping) 0.88f else 0.72f))
+            .clip(if (isLcars) lcarsShape else RoundedCornerShape(18.dp))
+            .background(
+                if (isLcars) palette.surface
+                else Color(0xFF080F1E).copy(alpha = if (isCurrentlyTyping) 0.88f else 0.72f)
+            )
             .border(
                 width = if (isCurrentlyTyping) 1.6.dp else 0.8.dp,
-                brush = if (isCurrentlyTyping) {
+                brush = if (isLcars) {
+                    val bCol = if (isCurrentlyTyping) palette.primary else palette.borderSubtle
+                    Brush.linearGradient(listOf(bCol, bCol))
+                } else if (isCurrentlyTyping) {
                     Brush.linearGradient(
                         listOf(
                             ThemeColors.accentCyan.copy(alpha = borderAlpha),
@@ -627,11 +718,21 @@ private fun BriefingCard(
                         listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.06f))
                     )
                 },
-                shape = RoundedCornerShape(18.dp)
+                shape = if (isLcars) lcarsShape else RoundedCornerShape(18.dp)
             )
-            .padding(15.dp)
+            .padding(start = if (isLcars) 11.dp else 15.dp, end = 15.dp, top = 15.dp, bottom = 15.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(if (isLcars) 10.dp else 0.dp)) {
+            if (isLcars) {
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(lcarsSpine)
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
             // Header: Category Icon + Title + Suggestive Contextual Metric Badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -710,13 +811,14 @@ private fun BriefingCard(
                 )
                 if (isCurrentlyTyping) {
                     Text(
-                        text = " ✨",
-                        color = ThemeColors.accentCyan,
+                        text = if (isLcars) " ▮" else " ✨",
+                        color = if (isLcars) palette.primary else ThemeColors.accentCyan,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
             }
+        }
         }
     }
 }

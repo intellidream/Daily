@@ -48,6 +48,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.intellidream.daily.database.PrismRepository
+import com.intellidream.daily.designsystem.LcarsFontFamily
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.ThemeColors
 import com.intellidream.daily.network.OrbitConstellationService
 import kotlin.math.roundToInt
@@ -67,6 +71,8 @@ fun ConstellationHandoffBanner(
     val currentUrl = prismRepository.activeTab()?.url
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val isLcars = LocalDailySkin.current.isLcars
+    val palette = LocalLcarsPalette.current
     val dismissThresholdPx = with(LocalDensity.current) { 24.dp.toPx() }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
 
@@ -89,32 +95,35 @@ fun ConstellationHandoffBanner(
             Row(
                 modifier = Modifier
                     .heightIn(min = 44.dp)
-                    .shadow(10.dp, CircleShape)
+                    .then(if (!isLcars) Modifier.shadow(10.dp, CircleShape) else Modifier)
                     .clip(CircleShape)
-                    .background(ThemeColors.panelCanvas.copy(alpha = 0.88f))
-                    .border(1.5.dp, Color(0xFFFF9F0A), CircleShape)
+                    .background(if (isLcars) Color.Black else ThemeColors.panelCanvas.copy(alpha = 0.88f))
+                    .border(1.5.dp, if (isLcars) palette.alert else Color(0xFFFF9F0A), CircleShape)
                     .padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Ringing from ${ringAlert?.sourceDeviceName}",
-                    color = Color.White,
+                    text = if (isLcars) "RINGING · ${ringAlert?.sourceDeviceName?.uppercase()}" else "Ringing from ${ringAlert?.sourceDeviceName}",
+                    color = if (isLcars) palette.textBright else Color.White,
+                    fontFamily = if (isLcars) LcarsFontFamily else null,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = if (isLcars) FontWeight.Bold else FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 190.dp)
                 )
                 Text(
-                    text = "Stop",
-                    color = Color.Black,
+                    text = if (isLcars) "STOP" else "Stop",
+                    color = if (isLcars) palette.textOnPill else Color.Black,
+                    fontFamily = if (isLcars) LcarsFontFamily else null,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(Color(0xFFFF9F0A))
+                        .background(if (isLcars) palette.alert else Color(0xFFFF9F0A))
                         .clickable {
+                            if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.BACK)
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             constellationService.stopFindRing()
                         }
@@ -126,10 +135,10 @@ fun ConstellationHandoffBanner(
             Row(
                 modifier = Modifier
                     .heightIn(min = 44.dp)
-                    .shadow(10.dp, CircleShape)
+                    .then(if (!isLcars) Modifier.shadow(10.dp, CircleShape) else Modifier)
                     .clip(CircleShape)
-                    .background(ThemeColors.panelCanvas.copy(alpha = 0.88f))
-                    .border(1.5.dp, ThemeColors.accentCyan.copy(alpha = 0.72f), CircleShape)
+                    .background(if (isLcars) Color.Black else ThemeColors.panelCanvas.copy(alpha = 0.88f))
+                    .border(1.5.dp, if (isLcars) palette.primary else ThemeColors.accentCyan.copy(alpha = 0.72f), CircleShape)
                     .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -137,27 +146,30 @@ fun ConstellationHandoffBanner(
                 Icon(
                     imageVector = Icons.Rounded.Videocam,
                     contentDescription = null,
-                    tint = ThemeColors.accentCyan,
+                    tint = if (isLcars) palette.primary else ThemeColors.accentCyan,
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = "${inv.sourceDeviceName} wants to share camera",
-                    color = Color.White,
+                    text = if (isLcars) "CAMERA · ${inv.sourceDeviceName.uppercase()}" else "${inv.sourceDeviceName} wants to share camera",
+                    color = if (isLcars) palette.textBright else Color.White,
+                    fontFamily = if (isLcars) LcarsFontFamily else null,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = if (isLcars) FontWeight.Bold else FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 175.dp)
                 )
                 Text(
-                    text = "Accept",
-                    color = Color.Black,
+                    text = if (isLcars) "ACCEPT" else "Accept",
+                    color = if (isLcars) palette.textOnPill else Color.Black,
+                    fontFamily = if (isLcars) LcarsFontFamily else null,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(Color(0xFF34C759))
+                        .background(if (isLcars) palette.success else Color(0xFF34C759))
                         .clickable {
+                            if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.CONFIRM)
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             scope.launch { constellationService.acceptCameraShare(inv) }
                         }
@@ -168,13 +180,14 @@ fun ConstellationHandoffBanner(
                     modifier = Modifier
                         .size(30.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.14f))
+                        .background(if (isLcars) palette.alert else Color.White.copy(alpha = 0.14f))
                         .clickable {
+                            if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.BACK)
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             scope.launch { constellationService.declineCameraShare(inv) }
                         }
                 ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Decline", tint = Color.White, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Rounded.Close, contentDescription = "Decline", tint = if (isLcars) palette.textOnPill else Color.White, modifier = Modifier.size(14.dp))
                 }
             }
         } else if (toast != null) {
@@ -196,20 +209,21 @@ fun ConstellationHandoffBanner(
                         }
                     }
                     .heightIn(min = 44.dp)
-                    .shadow(10.dp, CircleShape)
+                    .then(if (!isLcars) Modifier.shadow(10.dp, CircleShape) else Modifier)
                     .clip(CircleShape)
-                    .background(ThemeColors.panelCanvas.copy(alpha = 0.85f))
-                    .border(1.dp, ThemeColors.accentCyan.copy(alpha = 0.40f), CircleShape)
+                    .background(if (isLcars) Color.Black else ThemeColors.panelCanvas.copy(alpha = 0.85f))
+                    .border(if (isLcars) 1.5.dp else 1.dp, if (isLcars) palette.primary else ThemeColors.accentCyan.copy(alpha = 0.40f), CircleShape)
                     .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Icon(Icons.Rounded.Devices, contentDescription = null, tint = ThemeColors.accentCyan, modifier = Modifier.size(15.dp))
+                Icon(Icons.Rounded.Devices, contentDescription = null, tint = if (isLcars) palette.primary else ThemeColors.accentCyan, modifier = Modifier.size(15.dp))
                 Text(
-                    text = toast ?: "",
-                    color = Color.White,
+                    text = if (isLcars) (toast ?: "").uppercase() else (toast ?: ""),
+                    color = if (isLcars) palette.textBright else Color.White,
+                    fontFamily = if (isLcars) LcarsFontFamily else null,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = if (isLcars) FontWeight.Bold else FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 220.dp)
@@ -262,10 +276,10 @@ fun ConstellationHandoffBanner(
                         }
                     }
                     .heightIn(min = 44.dp)
-                    .shadow(10.dp, CircleShape)
+                    .then(if (!isLcars) Modifier.shadow(10.dp, CircleShape) else Modifier)
                     .clip(CircleShape)
-                    .background(ThemeColors.panelCanvas.copy(alpha = 0.83f))
-                    .border(1.dp, ThemeColors.accentBlue.copy(alpha = 0.42f), CircleShape)
+                    .background(if (isLcars) Color.Black else ThemeColors.panelCanvas.copy(alpha = 0.83f))
+                    .border(if (isLcars) 1.5.dp else 1.dp, if (isLcars) palette.secondary else ThemeColors.accentBlue.copy(alpha = 0.42f), CircleShape)
                     .padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -275,6 +289,7 @@ fun ConstellationHandoffBanner(
                         .heightIn(min = 40.dp)
                         .clip(CircleShape)
                         .clickable {
+                            if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.SCAN)
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onOpenPrismUrl(url, handoff.title)
                         }
@@ -282,17 +297,18 @@ fun ConstellationHandoffBanner(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(Icons.Rounded.Devices, contentDescription = null, tint = ThemeColors.accentBlue, modifier = Modifier.size(15.dp))
+                    Icon(Icons.Rounded.Devices, contentDescription = null, tint = if (isLcars) palette.secondary else ThemeColors.accentBlue, modifier = Modifier.size(15.dp))
                     Text(
-                        text = "${c.displayName}: ${handoff.title}",
-                        color = Color.White,
+                        text = if (isLcars) "DROP · ${c.displayName.uppercase()}: ${handoff.title.uppercase()}" else "${c.displayName}: ${handoff.title}",
+                        color = if (isLcars) palette.textBright else Color.White,
+                        fontFamily = if (isLcars) LcarsFontFamily else null,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = if (isLcars) FontWeight.Bold else FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.widthIn(max = 205.dp)
                     )
-                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = ThemeColors.accentCyan, modifier = Modifier.size(14.dp))
+                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = if (isLcars) palette.primary else ThemeColors.accentCyan, modifier = Modifier.size(14.dp))
                 }
                 Box(
                     contentAlignment = Alignment.Center,

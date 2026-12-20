@@ -264,7 +264,7 @@ public struct MenuBarCompanionView: View {
             Button {
                 openFullApp(.weather)
             } label: {
-                GlassCard(cornerRadius: 14, padding: 10) {
+                GlassCard(cornerRadius: 14, padding: 10, panelCode: "01-MET") {
                     HStack(spacing: 8) {
                         let icon = WeatherConditionHelper.sfSymbol(for: weatherService.currentWeather?.weather.first?.icon ?? "")
                         Image(systemName: icon)
@@ -273,8 +273,8 @@ public struct MenuBarCompanionView: View {
                         
                         VStack(alignment: .leading, spacing: 2) {
                             Text(weatherService.currentWeather != nil ? "\(Int(round(weatherService.currentWeather!.main.temp)))°" : "--°")
-                                .font(.system(size: 18, weight: .bold, design: .rounded))
-                                .foregroundColor(.white)
+                                .font(settingsService.settings.uiSkin.isLcars ? .lcarsNumeric(size: 20, weight: .bold) : .system(size: 18, weight: .bold, design: .rounded))
+                                .foregroundColor(settingsService.settings.uiSkin.isLcars ? ThemeColors.lcarsPalette.textBright : .white)
                             
                             Text(weatherService.currentLocationName.isEmpty ? "Weather" : weatherService.currentLocationName)
                                 .font(.system(size: 11, weight: .medium))
@@ -292,7 +292,7 @@ public struct MenuBarCompanionView: View {
             Button {
                 openFullApp(.health)
             } label: {
-                GlassCard(cornerRadius: 14, padding: 10) {
+                GlassCard(cornerRadius: 14, padding: 10, panelCode: "04-BIO") {
                     HStack(spacing: 8) {
                         Image(systemName: "heart.fill")
                             .font(.system(size: 20))
@@ -301,8 +301,8 @@ public struct MenuBarCompanionView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 3) {
                                 Text(healthService.latestBpm != nil ? "\(Int(round(healthService.latestBpm!)))" : (healthService.restingBpm > 0 ? "\(Int(round(healthService.restingBpm)))" : "--"))
-                                    .font(.system(size: 18, weight: .bold, design: .rounded))
-                                    .foregroundColor(.white)
+                                    .font(settingsService.settings.uiSkin.isLcars ? .lcarsNumeric(size: 20, weight: .bold) : .system(size: 18, weight: .bold, design: .rounded))
+                                    .foregroundColor(settingsService.settings.uiSkin.isLcars ? ThemeColors.lcarsPalette.textBright : .white)
                                 Text("bpm")
                                     .font(.system(size: 10, weight: .medium))
                                     .foregroundColor(ThemeColors.fgMutedDark)
@@ -329,30 +329,33 @@ public struct MenuBarCompanionView: View {
     @ViewBuilder
     private var constellationQuickRow: some View {
         let onlineDevices = constellation.devices.filter(\.isOnline)
-        GlassCard(cornerRadius: 14, padding: 11) {
+        let isLcars = settingsService.settings.uiSkin.isLcars
+        let p = ThemeColors.lcarsPalette
+        GlassCard(cornerRadius: 14, padding: 11, panelCode: "00-MSH") {
             VStack(spacing: 8) {
                 HStack(spacing: 8) {
                     Image(systemName: "dot.radiowaves.left.and.right")
                         .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(constellation.isConnected ? ThemeColors.accentCyan : .white.opacity(0.6))
+                        .foregroundColor(constellation.isConnected ? (isLcars ? p.primary : ThemeColors.accentCyan) : .white.opacity(0.6))
 
-                    Text("Constellation · \(onlineDevices.count) live")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.white)
+                    Text(isLcars ? "SUBSPACE MESH · \(onlineDevices.count) LIVE" : "Constellation · \(onlineDevices.count) live")
+                        .font(isLcars ? .lcars(size: 13, weight: .bold) : .system(size: 12, weight: .semibold))
+                        .foregroundColor(isLcars ? p.textBright : .white)
 
                     Spacer()
 
                     Button {
+                        LCARSSoundEngine.shared.play(.scan)
                         triggerHaptic()
                         let nextVeil = !settingsService.settings.loreenVeilEnabled
                         Task { await constellation.broadcastLoreenVeilAll(enabled: nextVeil) }
                     } label: {
-                        Text(settingsService.settings.loreenVeilEnabled ? "Unveil All" : "Veil All")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundColor(ThemeColors.accentCyan)
+                        Text(isLcars ? (settingsService.settings.loreenVeilEnabled ? "UNVEIL" : "VEIL ALL") : (settingsService.settings.loreenVeilEnabled ? "Unveil All" : "Veil All"))
+                            .font(isLcars ? .lcars(size: 10.5, weight: .bold) : .system(size: 10.5, weight: .semibold))
+                            .foregroundColor(isLcars ? p.textOnPill : ThemeColors.accentCyan)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
-                            .background(ThemeColors.accentCyan.opacity(0.14), in: Capsule())
+                            .background(isLcars ? p.primary : ThemeColors.accentCyan.opacity(0.14), in: Capsule())
                     }
                     .buttonStyle(.plain)
 
@@ -435,21 +438,23 @@ public struct MenuBarCompanionView: View {
     // MARK: - 2. Hydration Card (Bubbles: 100 Coffee, 150 Water, 300 Water)
     @ViewBuilder
     private var waterIntakeCard: some View {
-        GlassCard(cornerRadius: 14, padding: 12) {
+        let isLcars = settingsService.settings.uiSkin.isLcars
+        let p = ThemeColors.lcarsPalette
+        GlassCard(cornerRadius: 14, padding: 12, panelCode: "06-H2O") {
             VStack(spacing: 10) {
                 HStack {
                     HStack(spacing: 6) {
                         Image(systemName: "drop.fill")
                             .foregroundColor(ThemeColors.accentCyan)
-                        Text("Water & Hydration")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(.white)
+                        Text(isLcars ? "WATER & HYDRATION" : "Water & Hydration")
+                            .font(isLcars ? .lcars(size: 13.5, weight: .bold) : .system(size: 13, weight: .semibold))
+                            .foregroundColor(isLcars ? p.textBright : .white)
                     }
                     
                     Spacer()
                     
                     Text("\(Int(round(habitsService.waterTotalToday))) / \(Int(round(habitsService.waterGoal))) ml")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .font(isLcars ? .lcarsNumeric(size: 12.5, weight: .bold) : .system(size: 12, weight: .bold, design: .rounded))
                         .foregroundColor(ThemeColors.accentCyan)
                 }
                 
@@ -543,15 +548,15 @@ public struct MenuBarCompanionView: View {
     // MARK: - 3. Smokes & Tobacco Card (Dedicated Tile: Cig & Heat)
     @ViewBuilder
     private var smokesIntakeCard: some View {
-        GlassCard(cornerRadius: 14, padding: 12) {
+        GlassCard(cornerRadius: 14, padding: 12, panelCode: "06-SMK") {
             VStack(spacing: 10) {
                 HStack {
                     HStack(spacing: 6) {
                         Image(systemName: "flame.fill")
                             .foregroundColor(Color(hex: "#EF4444"))
-                        Text("Smokes")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(.white)
+                        Text(settingsService.settings.uiSkin.isLcars ? "SMOKES" : "Smokes")
+                            .font(settingsService.settings.uiSkin.isLcars ? .lcars(size: 13.5, weight: .bold) : .system(size: 13, weight: .semibold))
+                            .foregroundColor(settingsService.settings.uiSkin.isLcars ? ThemeColors.lcarsPalette.textBright : .white)
                     }
                     
                     Spacer()
@@ -641,14 +646,14 @@ public struct MenuBarCompanionView: View {
     // MARK: - 4. TagDoS Quick Entry (Dual Mode: Note vs TagDo)
     @ViewBuilder
     private var tagdosQuickEntryCard: some View {
-        GlassCard(cornerRadius: 14, padding: 12) {
+        GlassCard(cornerRadius: 14, padding: 12, panelCode: "08-OPS") {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Image(systemName: "checklist")
                         .foregroundColor(ThemeColors.accentGreen)
-                    Text("TagDoS Quick Entry")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.white)
+                    Text(settingsService.settings.uiSkin.isLcars ? "TAGDOS QUICK ENTRY" : "TagDoS Quick Entry")
+                        .font(settingsService.settings.uiSkin.isLcars ? .lcars(size: 13.5, weight: .bold) : .system(size: 13, weight: .semibold))
+                        .foregroundColor(settingsService.settings.uiSkin.isLcars ? ThemeColors.lcarsPalette.textBright : .white)
                     
                     Spacer()
                     
@@ -769,15 +774,15 @@ public struct MenuBarCompanionView: View {
         Button {
             openFullApp(.cosmos)
         } label: {
-            GlassCard(cornerRadius: 14, padding: 10) {
+            GlassCard(cornerRadius: 14, padding: 10, panelCode: "02-AST") {
                 HStack(spacing: 10) {
                     Image(systemName: moon.quarter.sfSymbol)
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundColor(ThemeColors.accentCyan)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Cosmos • Night Sky")
-                            .font(.system(size: 12.5, weight: .semibold))
+                        Text(settingsService.settings.uiSkin.isLcars ? "COSMOS • NIGHT SKY" : "Cosmos • Night Sky")
+                            .font(settingsService.settings.uiSkin.isLcars ? .lcars(size: 13, weight: .bold) : .system(size: 12.5, weight: .semibold))
                             .foregroundColor(.white)
                         Text("\(moon.quarter.displayName) (\(moon.illuminationPercent)%) • \(visibleCount) planets up")
                             .font(.system(size: 10.5, weight: .medium))
@@ -843,8 +848,10 @@ public struct MenuBarCompanionView: View {
     // MARK: - 6. Exit App Button
     @ViewBuilder
     private var exitAppButton: some View {
+        let isLcars = settingsService.settings.uiSkin.isLcars
+        let p = ThemeColors.lcarsPalette
         Button {
-            triggerHaptic()
+            LCARSSoundEngine.shared.play(.alert)
             if let onExitApp = onExitApp {
                 onExitApp()
             } else {
@@ -857,23 +864,23 @@ public struct MenuBarCompanionView: View {
             HStack(spacing: 6) {
                 Image(systemName: "power")
                     .font(.system(size: 11, weight: .semibold))
-                Text("Exit DayOne")
-                    .font(.system(size: 11, weight: .medium))
+                Text(isLcars ? "EXIT DAYONE" : "Exit DayOne")
+                    .font(isLcars ? .lcars(size: 12, weight: .bold) : .system(size: 11, weight: .medium))
             }
-            .foregroundColor(isExitHovered ? Color.red.opacity(0.95) : ThemeColors.fgMutedDark)
+            .foregroundColor(isLcars ? p.textOnPill : (isExitHovered ? Color.red.opacity(0.95) : ThemeColors.fgMutedDark))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 7)
             .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(isExitHovered ? Color.red.opacity(0.12) : Color.white.opacity(0.04))
+                RoundedRectangle(cornerRadius: isLcars ? 16 : 8)
+                    .fill(isLcars ? (isExitHovered ? p.alert : p.alert.opacity(0.88)) : (isExitHovered ? Color.red.opacity(0.12) : Color.white.opacity(0.04)))
             )
             .overlay {
-                if isExitHovered {
+                if isExitHovered && !isLcars {
                     RoundedRectangle(cornerRadius: 8)
                         .strokeBorder(Color.red.opacity(0.25), lineWidth: 1)
                 }
             }
-            .contentShape(RoundedRectangle(cornerRadius: 8))
+            .contentShape(RoundedRectangle(cornerRadius: isLcars ? 16 : 8))
         }
         .buttonStyle(.plain)
         .onHover { hovering in
@@ -886,7 +893,8 @@ public struct MenuBarCompanionView: View {
     private func submitTagdosEntry() {
         let trimmed = quickEntryText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        triggerHaptic()
+        LCARSSoundEngine.shared.play(.confirm)
+        NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
         
         switch tagdosMode {
         case .note:

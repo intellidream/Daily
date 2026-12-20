@@ -112,6 +112,7 @@ import com.google.android.horologist.compose.layout.rememberResponsiveColumnStat
 import com.intellidream.daily.wearos.data.WatchConstellationRepository
 import com.intellidream.daily.wearos.data.WearOrbitDeviceUi
 import com.intellidream.daily.wearos.data.WearOrbitDropUi
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
 import com.intellidream.daily.wearos.util.SoundAndHapticFeedback
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -122,6 +123,7 @@ import kotlinx.coroutines.launch
 fun ConstellationScreen(isPageActive: Boolean = true) {
     val context = LocalContext.current
     val view = LocalView.current
+    val tokens = LocalWearSkin.current
     val repo = remember { WatchConstellationRepository.getInstance(context) }
 
     val devices by repo.devices.collectAsState()
@@ -165,27 +167,61 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
             modifier = Modifier.fillMaxSize()
         ) {
             item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(if (isConnected) Color(0xFF00E676) else Color(0xFFFF9F0A))
-                    )
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        text = "CONSTELLATION",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF00E5FF),
-                        letterSpacing = 0.6.sp,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                if (tokens.isLcars) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.fillMaxWidth(0.76f).padding(top = 4.dp, bottom = 2.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(16.dp)
+                                .clip(tokens.chipShape)
+                                .background(tokens.primary)
+                                .padding(horizontal = 8.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            Text(
+                                text = "SUBSPACE MESH",
+                                fontFamily = tokens.titleFont,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = tokens.textOnBar,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(if (isConnected) tokens.highlight else tokens.alert)
+                        )
+                    }
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(if (isConnected) Color(0xFF00E676) else Color(0xFFFF9F0A))
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = "CONSTELLATION",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF00E5FF),
+                            letterSpacing = 0.6.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
 
@@ -196,13 +232,15 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
                 ) {
                     Button(
                         onClick = {
-                            SoundAndHapticFeedback.playClick(context, view)
+                            if (tokens.isLcars) SoundAndHapticFeedback.playLcarsChirp(context, view, cue = SoundAndHapticFeedback.LcarsCue.TAP)
+                            else SoundAndHapticFeedback.playClick(context, view)
                             scope.launch { repo.broadcastLoreenVeilAll(!globalVeilOn) }
                         },
                         colors = ButtonDefaults.buttonColors(
-                            backgroundColor = Color(0x2800E5FF),
-                            contentColor = Color(0xFF00E5FF)
+                            backgroundColor = if (tokens.isLcars) tokens.primary else Color(0x2800E5FF),
+                            contentColor = if (tokens.isLcars) tokens.textOnBar else Color(0xFF00E5FF)
                         ),
+                        shape = tokens.chipShape,
                         modifier = Modifier.height(34.dp)
                     ) {
                         Row(
@@ -216,9 +254,10 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = if (globalVeilOn) "Unveil" else "Veil All",
+                                text = if (tokens.isLcars) (if (globalVeilOn) "UNVEIL" else "VEIL") else (if (globalVeilOn) "Unveil" else "Veil All"),
+                                fontFamily = tokens.titleFont,
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 softWrap = false
                             )
@@ -227,13 +266,14 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
 
                     Button(
                         onClick = {
-                            SoundAndHapticFeedback.playClick(context, view)
+                            if (tokens.isLcars) SoundAndHapticFeedback.playLcarsChirp(context, view, cue = SoundAndHapticFeedback.LcarsCue.ENGAGE)
+                            else SoundAndHapticFeedback.playClick(context, view)
                             val next = breathingPhase == null
                             scope.launch { repo.sendSyncedBreathing(active = next) }
                         },
                         colors = ButtonDefaults.buttonColors(
-                            backgroundColor = if (breathingPhase != null) Color(0xFF00E5FF) else Color(0xFF1A2234),
-                            contentColor = if (breathingPhase != null) Color.Black else Color(0xFF00E5FF)
+                            backgroundColor = if (tokens.isLcars) (if (breathingPhase != null) tokens.highlight else tokens.secondary) else (if (breathingPhase != null) Color(0xFF00E5FF) else Color(0xFF1A2234)),
+                            contentColor = if (tokens.isLcars) tokens.textOnBar else (if (breathingPhase != null) Color.Black else Color(0xFF00E5FF))
                         ),
                         modifier = Modifier.size(34.dp)
                     ) {
@@ -246,12 +286,13 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
 
                     Button(
                         onClick = {
-                            SoundAndHapticFeedback.playClick(context, view)
+                            if (tokens.isLcars) SoundAndHapticFeedback.playLcarsChirp(context, view, cue = SoundAndHapticFeedback.LcarsCue.TAB)
+                            else SoundAndHapticFeedback.playClick(context, view)
                             repo.refreshNow()
                         },
                         colors = ButtonDefaults.buttonColors(
-                            backgroundColor = Color(0xFF1A2234),
-                            contentColor = Color.White
+                            backgroundColor = if (tokens.isLcars) tokens.accent else Color(0xFF1A2234),
+                            contentColor = if (tokens.isLcars) tokens.textOnBar else Color.White
                         ),
                         modifier = Modifier.size(34.dp)
                     ) {
@@ -361,41 +402,53 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth(0.92f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFF141B2B))
+                            .clip(tokens.cardShape)
+                            .background(if (tokens.isLcars) tokens.surface else Color(0xFF141B2B))
                             .border(
                                 1.dp,
-                                if (dev.isOnline) Color(0xFF00E5FF).copy(alpha = 0.28f) else Color.White.copy(alpha = 0.08f),
-                                RoundedCornerShape(14.dp)
+                                if (tokens.isLcars) (if (dev.isOnline) tokens.primary.copy(alpha = 0.45f) else tokens.border)
+                                else (if (dev.isOnline) Color(0xFF00E5FF).copy(alpha = 0.28f) else Color.White.copy(alpha = 0.08f)),
+                                tokens.cardShape
                             )
                             .clickable(enabled = !dev.isLocal) {
-                                SoundAndHapticFeedback.playClick(context, view)
+                                if (tokens.isLcars) SoundAndHapticFeedback.playLcarsChirp(context, view, cue = SoundAndHapticFeedback.LcarsCue.TAP)
+                                else SoundAndHapticFeedback.playClick(context, view)
                                 repo.recordLastControlledDevice(dev)
                                 selectedTarget = dev
                             }
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (tokens.isLcars) {
+                            Box(
+                                modifier = Modifier
+                                    .width(4.dp)
+                                    .height(26.dp)
+                                    .background(if (dev.isOnline) tokens.primary else tokens.alert)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                        }
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = if (dev.isOnline) Color(0xFF00E5FF) else Color.Gray,
+                            tint = if (dev.isOnline) (if (tokens.isLcars) tokens.highlight else Color(0xFF00E5FF)) else Color.Gray,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.width(7.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = dev.displayName,
+                                fontFamily = tokens.titleFont,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
+                                fontWeight = if (tokens.isLcars) FontWeight.Bold else FontWeight.SemiBold,
+                                color = if (tokens.isLcars) tokens.textPrimary else Color.White,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = dev.subtitle,
                                 fontSize = 10.sp,
-                                color = if (dev.isOnline) Color(0xFF00E676) else Color.Gray,
+                                color = if (dev.isOnline) (if (tokens.isLcars) tokens.secondary else Color(0xFF00E676)) else Color.Gray,
                                 maxLines = 2,
                                 lineHeight = 12.sp,
                                 overflow = TextOverflow.Ellipsis
@@ -405,9 +458,10 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
                             Spacer(Modifier.width(4.dp))
                             Text(
                                 text = bat,
+                                fontFamily = tokens.titleFont,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (dev.isLowBattery) Color(0xFFFF453A) else Color.White.copy(alpha = 0.75f),
+                                color = if (dev.isLowBattery) (if (tokens.isLcars) tokens.alert else Color(0xFFFF453A)) else (if (tokens.isLcars) tokens.textPrimary else Color.White.copy(alpha = 0.75f)),
                                 maxLines = 1,
                                 softWrap = false
                             )

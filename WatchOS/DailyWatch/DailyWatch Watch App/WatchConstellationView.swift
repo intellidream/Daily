@@ -31,27 +31,29 @@ struct WatchConstellationView: View {
                 // Top Action Bar
                 HStack(spacing: 6) {
                     Button {
+                        theme.playFeedback(.click)
                         Task { await store.broadcastLoreenVeilAll(enabled: !store.globalLoreenVeilOn) }
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: store.globalLoreenVeilOn ? "eye.slash.fill" : "eye.fill")
                                 .font(.system(size: 12, weight: .semibold))
-                            Text(store.globalLoreenVeilOn ? "Unveil" : "Veil All")
-                                .font(.system(size: 11, weight: .semibold))
+                            Text(theme.isLCARS ? (store.globalLoreenVeilOn ? "UNVEIL" : "VEIL") : (store.globalLoreenVeilOn ? "Unveil" : "Veil All"))
+                                .font(theme.isLCARS ? WatchLCARSFontRegistry.condensed(size: 12, weight: .bold) : .system(size: 11, weight: .semibold))
                                 .lineLimit(1)
                                 .fixedSize(horizontal: true, vertical: false)
                         }
-                        .foregroundColor(Color(hex: "#00E5FF"))
+                        .foregroundColor(theme.isLCARS ? theme.palette.textOnBar : Color(hex: "#00E5FF"))
                         .padding(.horizontal, 12)
                         .frame(height: 34)
-                        .background(Color(hex: "#00E5FF").opacity(0.16), in: Capsule())
+                        .background(theme.isLCARS ? theme.palette.primary : Color(hex: "#00E5FF").opacity(0.16), in: Capsule())
                         .overlay(
-                            Capsule().stroke(Color(hex: "#00E5FF").opacity(0.28), lineWidth: 1)
+                            Capsule().stroke(theme.isLCARS ? Color.clear : Color(hex: "#00E5FF").opacity(0.28), lineWidth: 1)
                         )
                     }
                     .buttonStyle(.plain)
 
                     Button {
+                        theme.playFeedback(.start)
                         WKInterfaceDevice.current().play(.click)
                         let next = store.activeBreathingPhase == nil
                         Task { await store.sendSyncedBreathing(active: next) }
@@ -59,26 +61,32 @@ struct WatchConstellationView: View {
                         let breathing = store.activeBreathingPhase != nil
                         Image(systemName: "wind")
                             .font(.system(size: 13, weight: .bold))
-                            .foregroundColor(breathing ? .black : Color(hex: "#00E5FF"))
+                            .foregroundColor(theme.isLCARS ? theme.palette.textOnBar : (breathing ? .black : Color(hex: "#00E5FF")))
                             .frame(width: 34, height: 34)
-                            .background(breathing ? Color(hex: "#00E5FF") : Color(hex: "#1A2234"), in: Circle())
+                            .background(
+                                theme.isLCARS
+                                    ? (breathing ? theme.palette.highlight : theme.palette.secondary)
+                                    : (breathing ? Color(hex: "#00E5FF") : Color(hex: "#1A2234")),
+                                in: Circle()
+                            )
                             .overlay(
-                                Circle().stroke(Color(hex: "#00E5FF").opacity(breathing ? 0.8 : 0.25), lineWidth: 1)
+                                Circle().stroke(theme.isLCARS ? Color.clear : Color(hex: "#00E5FF").opacity(breathing ? 0.8 : 0.25), lineWidth: 1)
                             )
                     }
                     .buttonStyle(.plain)
 
                     Button {
+                        theme.playFeedback(.click)
                         WKInterfaceDevice.current().play(.click)
                         store.refreshNow()
                     } label: {
                         Image(systemName: "arrow.clockwise")
                             .font(.system(size: 13, weight: .bold))
-                            .foregroundColor(.white)
+                            .foregroundColor(theme.isLCARS ? theme.palette.textOnBar : .white)
                             .frame(width: 34, height: 34)
-                            .background(Color(hex: "#1A2234"), in: Circle())
+                            .background(theme.isLCARS ? theme.palette.accent : Color(hex: "#1A2234"), in: Circle())
                             .overlay(
-                                Circle().stroke(Color.white.opacity(0.08), lineWidth: 1)
+                                Circle().stroke(theme.isLCARS ? Color.clear : Color.white.opacity(0.08), lineWidth: 1)
                             )
                     }
                     .buttonStyle(.plain)
@@ -229,20 +237,27 @@ struct WatchConstellationView: View {
 
     @ViewBuilder
     private func fleetCard(_ device: WatchOrbitDevice) -> some View {
+        let p = theme.palette
+        let isLcars = theme.isLCARS
         let cardContent = HStack(spacing: 8) {
+            if isLcars {
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(device.isOnline ? p.primary : p.alert)
+                    .frame(width: 4, height: 28)
+            }
             Image(systemName: device.sfSymbol)
                 .font(.system(size: 15, weight: .medium))
-                .foregroundColor(device.isOnline ? Color(hex: "#00E5FF") : .gray)
+                .foregroundColor(device.isOnline ? (isLcars ? p.highlight : Color(hex: "#00E5FF")) : .gray)
                 .frame(width: 20)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(device.isLocal ? "\(device.displayName) (This)" : device.displayName)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.white)
+                Text(isLcars ? (device.isLocal ? "\(device.displayName.uppercased()) *" : device.displayName.uppercased()) : (device.isLocal ? "\(device.displayName) (This)" : device.displayName))
+                    .font(isLcars ? WatchLCARSFontRegistry.condensed(size: 13, weight: .bold) : .system(size: 12, weight: .semibold))
+                    .foregroundColor(isLcars ? p.textPrimary : .white)
                     .lineLimit(1)
                 Text(device.isOnline ? "\(device.state.capitalized)\(device.activeModule.map { " · \($0.capitalized)" } ?? "")" : "Offline")
                     .font(.system(size: 10))
-                    .foregroundColor(device.isOnline ? Color(hex: "#00E676") : .gray)
+                    .foregroundColor(device.isOnline ? (isLcars ? p.secondary : Color(hex: "#00E676")) : .gray)
                     .lineLimit(2)
             }
 
@@ -251,25 +266,27 @@ struct WatchConstellationView: View {
             if device.loreenVeil {
                 Image(systemName: "eye.slash.fill")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundColor(Color(hex: "#00E5FF"))
+                    .foregroundColor(isLcars ? p.primary : Color(hex: "#00E5FF"))
             }
 
             if let bat = device.batteryPct {
                 let batLabel = device.batteryState == "charging" ? "⚡\(bat)%" : "\(bat)%"
                 Text(batLabel)
-                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
-                    .foregroundColor(bat <= 15 ? Color(hex: "#FF453A") : .white.opacity(0.75))
+                    .font(isLcars ? WatchLCARSFontRegistry.condensed(size: 12, weight: .bold) : .system(size: 10.5, weight: .bold, design: .rounded))
+                    .foregroundColor(bat <= 15 ? (isLcars ? p.alert : Color(hex: "#FF453A")) : (isLcars ? p.textPrimary : .white.opacity(0.75)))
                     .lineLimit(1)
             }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(hex: "#141B2B"), in: RoundedRectangle(cornerRadius: 14))
+        .background(isLcars ? p.surface : Color(hex: "#141B2B"), in: RoundedRectangle(cornerRadius: isLcars ? 10 : 14))
         .overlay(
-            RoundedRectangle(cornerRadius: 14)
+            RoundedRectangle(cornerRadius: isLcars ? 10 : 14)
                 .stroke(
-                    device.isOnline ? Color(hex: "#00E5FF").opacity(0.28) : Color.white.opacity(0.08),
+                    isLcars
+                        ? (device.isOnline ? p.primary.opacity(0.45) : p.textMuted.opacity(0.25))
+                        : (device.isOnline ? Color(hex: "#00E5FF").opacity(0.28) : Color.white.opacity(0.08)),
                     lineWidth: 1
                 )
         )
@@ -278,6 +295,7 @@ struct WatchConstellationView: View {
             cardContent
         } else {
             Button {
+                theme.playFeedback(.click)
                 WKInterfaceDevice.current().play(.click)
                 store.recordLastControlledDevice(device)
                 selectedTarget = device

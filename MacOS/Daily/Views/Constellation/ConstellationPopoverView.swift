@@ -20,8 +20,19 @@ public struct ConstellationPopoverView: View {
     }
 
     public var body: some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
         ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: 12) {
+                if isLcars {
+                    LCARSSegmentedRule(
+                        palette: p,
+                        height: 12,
+                        label: "SUBSPACE MESH · \(LCARSStardate.string())",
+                        rightEndCap: true
+                    )
+                }
                 headerSection
                 if let invite = constellation.pendingCameraInvite {
                     HStack(spacing: 8) {
@@ -74,8 +85,15 @@ public struct ConstellationPopoverView: View {
         }
         .frame(width: 420)
         .frame(maxHeight: 590)
-        .background(Color(nsColor: .windowBackgroundColor).opacity(0.65))
-        .background(.ultraThinMaterial)
+        .background {
+            if isLcars {
+                Color.black
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(p.borderSubtle, lineWidth: 1))
+            } else {
+                Color(nsColor: .windowBackgroundColor).opacity(0.65)
+                    .background(.ultraThinMaterial)
+            }
+        }
         .onAppear {
             refreshBeamableTab()
         }
@@ -155,18 +173,21 @@ public struct ConstellationPopoverView: View {
     }
 
     private var headerSection: some View {
-        HStack(spacing: 8) {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return HStack(spacing: 8) {
             Image(systemName: "dot.radiowaves.left.and.right")
                 .font(.system(size: 14, weight: .bold))
-                .foregroundColor(ThemeColors.accentCyan)
+                .foregroundColor(isLcars ? p.primary : ThemeColors.accentCyan)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text("Orbit Constellation")
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
-                Text(constellation.isConnected ? "Presence Mesh Live · \(onlineCount) online" : "Connecting to Mesh...")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.white.opacity(0.62))
+                Text(isLcars ? "ORBIT CONSTELLATION // MESH" : "Orbit Constellation")
+                    .font(isLcars ? .lcars(size: 15, weight: .bold) : .system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundColor(isLcars ? p.textBright : .white)
+                Text(constellation.isConnected ? (isLcars ? "MESH LIVE · \(onlineCount) ONLINE" : "Presence Mesh Live · \(onlineCount) online") : (isLcars ? "LINKING TO MESH..." : "Connecting to Mesh..."))
+                    .font(isLcars ? .lcarsNumeric(size: 11, weight: .medium) : .system(size: 11, weight: .medium))
+                    .foregroundColor(isLcars ? p.secondary : .white.opacity(0.62))
             }
 
             Spacer()
@@ -335,10 +356,12 @@ public struct ConstellationPopoverView: View {
     }
 
     private var fleetListSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("FLEET PRESENCE")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundColor(.white.opacity(0.5))
+        let isLcars = settingsService.settings.uiSkin.isLcars
+        let p = ThemeColors.lcarsPalette
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(isLcars ? "SUBSPACE FLEET NODES" : "FLEET PRESENCE")
+                .font(isLcars ? .lcars(size: 11, weight: .bold) : .system(size: 10, weight: .bold))
+                .foregroundColor(isLcars ? p.secondary : .white.opacity(0.5))
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 6) {
@@ -353,17 +376,25 @@ public struct ConstellationPopoverView: View {
 
     private func deviceRow(_ device: OrbitConstellationDevice) -> some View {
         let isSelected = selectedTargetKey == device.deviceKey
+        let isLcars = settingsService.settings.uiSkin.isLcars
+        let p = ThemeColors.lcarsPalette
+        let statusCol = stateColor(device.state, online: device.isOnline)
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
+                if isLcars {
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(isSelected ? p.primary : statusCol)
+                        .frame(width: 4, height: 28)
+                }
                 ZStack(alignment: .bottomTrailing) {
                     Image(systemName: device.platform.sfSymbolName)
                         .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(device.isOnline ? .white : .white.opacity(0.45))
+                        .foregroundColor(device.isOnline ? (isLcars ? p.textBright : .white) : .white.opacity(0.45))
                         .frame(width: 28, height: 28)
-                        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                        .background(isLcars ? p.surfaceElevated : Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: isLcars ? 6 : 8))
 
                     Circle()
-                        .fill(stateColor(device.state, online: device.isOnline))
+                        .fill(statusCol)
                         .frame(width: 8, height: 8)
                         .overlay(Circle().stroke(Color.black.opacity(0.8), lineWidth: 1.5))
                         .offset(x: 2, y: 2)
@@ -371,17 +402,17 @@ public struct ConstellationPopoverView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {
-                        Text(device.displayName)
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundColor(.white)
+                        Text(isLcars ? device.displayName.uppercased() : device.displayName)
+                            .font(isLcars ? .lcars(size: 13.5, weight: .bold) : .system(size: 12.5, weight: .semibold))
+                            .foregroundColor(isLcars ? p.textBright : .white)
                             .lineLimit(1)
                         if device.isLocalDevice {
                             Text("THIS")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundColor(ThemeColors.accentCyan)
+                                .font(isLcars ? .lcars(size: 9, weight: .bold) : .system(size: 9, weight: .bold))
+                                .foregroundColor(isLcars ? p.textOnPill : ThemeColors.accentCyan)
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 1)
-                                .background(ThemeColors.accentCyan.opacity(0.16), in: Capsule())
+                                .background(isLcars ? p.primary : ThemeColors.accentCyan.opacity(0.16), in: Capsule())
                         }
                         if device.loreenVeil {
                             Image(systemName: "eye.slash.fill")
@@ -392,10 +423,10 @@ public struct ConstellationPopoverView: View {
 
                     HStack(spacing: 6) {
                         Text(device.isOnline ? device.state.displayLabel : "Offline")
-                            .foregroundColor(stateColor(device.state, online: device.isOnline))
+                            .foregroundColor(statusCol)
                         if let mod = device.activeModule, device.isOnline {
                             Text("· \(mod.capitalized)")
-                                .foregroundColor(.white.opacity(0.6))
+                                .foregroundColor(isLcars ? p.textMuted : .white.opacity(0.6))
                         }
                         if let handoff = device.handoff {
                             Text("· \(handoff.title)")
@@ -403,7 +434,7 @@ public struct ConstellationPopoverView: View {
                                 .lineLimit(1)
                         }
                     }
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(isLcars ? .lcarsNumeric(size: 10.5, weight: .medium) : .system(size: 10.5, weight: .medium))
                 }
 
                 Spacer()
@@ -413,11 +444,11 @@ public struct ConstellationPopoverView: View {
                         if device.batteryState == .charging {
                             Image(systemName: "bolt.fill")
                                 .font(.system(size: 9))
-                                .foregroundColor(.green)
+                                .foregroundColor(isLcars ? p.success : .green)
                         }
                         Text("\(bat)%")
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .foregroundColor(bat <= 15 ? .red : .white.opacity(0.75))
+                            .font(isLcars ? .lcarsNumeric(size: 11.5, weight: .bold) : .system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundColor(bat <= 15 ? (isLcars ? p.alert : .red) : (isLcars ? p.textPrimary : .white.opacity(0.75)))
                     }
                 }
             }
@@ -728,17 +759,27 @@ public struct ConstellationPopoverView: View {
             }
         }
         .padding(9)
-        .background(
-            RoundedRectangle(cornerRadius: 11)
-                .fill(isSelected ? Color.white.opacity(0.11) : Color.white.opacity(0.05))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 11)
-                        .strokeBorder(isSelected ? ThemeColors.accentCyan.opacity(0.45) : Color.white.opacity(0.08), lineWidth: 1)
-                )
-        )
+        .background {
+            if isLcars {
+                UnevenRoundedRectangle(topLeadingRadius: 14, bottomLeadingRadius: 14, bottomTrailingRadius: 4, topTrailingRadius: 4)
+                    .fill(isSelected ? p.surfaceElevated : p.surface)
+                    .overlay(
+                        UnevenRoundedRectangle(topLeadingRadius: 14, bottomLeadingRadius: 14, bottomTrailingRadius: 4, topTrailingRadius: 4)
+                            .strokeBorder(isSelected ? p.primary : p.borderSubtle, lineWidth: isSelected ? 1.5 : 1)
+                    )
+            } else {
+                RoundedRectangle(cornerRadius: 11)
+                    .fill(isSelected ? Color.white.opacity(0.11) : Color.white.opacity(0.05))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 11)
+                            .strokeBorder(isSelected ? ThemeColors.accentCyan.opacity(0.45) : Color.white.opacity(0.08), lineWidth: 1)
+                    )
+            }
+        }
         .contentShape(Rectangle())
         .onTapGesture {
             guard !device.isLocalDevice else { return }
+            LCARSSoundEngine.shared.play(.scan)
             withAnimation(.easeInOut(duration: 0.18)) {
                 selectedTargetKey = (selectedTargetKey == device.deviceKey) ? nil : device.deviceKey
             }
@@ -767,22 +808,29 @@ public struct ConstellationPopoverView: View {
     }
 
     private func remoteIconChip(_ systemImage: String, tint: Color = .white.opacity(0.9), help: String, action: @escaping () -> Void) -> some View {
-        Button {
+        let isLcars = settingsService.settings.uiSkin.isLcars
+        let p = ThemeColors.lcarsPalette
+        return Button {
+            LCARSSoundEngine.shared.play(.tap)
             NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
             action()
         } label: {
             Image(systemName: systemImage)
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(tint)
+                .foregroundColor(isLcars ? p.primary : tint)
                 .frame(width: 28, height: 24)
-                .background(Color.white.opacity(0.10), in: Capsule())
+                .background(isLcars ? p.surfaceElevated : Color.white.opacity(0.10), in: Capsule())
+                .overlay(Capsule().strokeBorder(isLcars ? p.primary.opacity(0.45) : Color.clear, lineWidth: 1))
         }
         .buttonStyle(.plain)
         .help(help)
     }
 
     private func remoteActionChip(_ title: String, icon: String? = nil, action: @escaping () -> Void) -> some View {
-        Button {
+        let isLcars = settingsService.settings.uiSkin.isLcars
+        let p = ThemeColors.lcarsPalette
+        return Button {
+            LCARSSoundEngine.shared.play(.engage)
             NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
             action()
         } label: {
@@ -791,14 +839,14 @@ public struct ConstellationPopoverView: View {
                     Image(systemName: icon)
                         .font(.system(size: 9.5, weight: .semibold))
                 }
-                Text(title)
-                    .font(.system(size: 10, weight: .semibold))
+                Text(isLcars ? title.uppercased() : title)
+                    .font(isLcars ? .lcars(size: 10.5, weight: .bold) : .system(size: 10, weight: .semibold))
                     .lineLimit(1)
             }
-            .foregroundColor(.white.opacity(0.9))
+            .foregroundColor(isLcars ? p.textOnPill : .white.opacity(0.9))
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(Color.white.opacity(0.10), in: Capsule())
+            .background(isLcars ? p.secondary : Color.white.opacity(0.10), in: Capsule())
         }
         .buttonStyle(.plain)
         .fixedSize(horizontal: true, vertical: false)

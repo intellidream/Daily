@@ -6,7 +6,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-    <Border Width="360" MaxHeight="600"
+    <Border x:Name="GlanceRootBorder" Width="360" MaxHeight="600"
             Background="{ThemeResource CapsuleBackgroundBrush}"
             BorderBrush="{ThemeResource CapsuleBorderBrush}"
             BorderThickness="1"
@@ -16,25 +16,42 @@
         
         <Grid>
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" /> <!-- LCARS Header -->
                 <RowDefinition Height="Auto" /> <!-- Header -->
                 <RowDefinition Height="*" />    <!-- Content Scroll -->
             </Grid.RowDefinitions>
 
+            <!-- LCARS Top Segmented Rule (hidden in Liquid Glass) -->
+            <Grid x:Name="LcarsGlanceHeader" Grid.Row="0" Visibility="Collapsed" ColumnSpacing="4" Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.5*" />
+                    <ColumnDefinition Width="0.4*" />
+                    <ColumnDefinition Width="1.0*" />
+                </Grid.ColumnDefinitions>
+                <Border x:Name="LcarsGlanceBarLeft" Grid.Column="0" Height="12" CornerRadius="6" Padding="8,0">
+                    <TextBlock Text="DAYONE GLANCE" FontSize="8.5" FontWeight="Bold" Foreground="Black" VerticalAlignment="Center" />
+                </Border>
+                <Border x:Name="LcarsGlanceBarMid" Grid.Column="1" Height="12" CornerRadius="6" />
+                <Border x:Name="LcarsGlanceBarRight" Grid.Column="2" Height="12" CornerRadius="6" Padding="8,0">
+                    <TextBlock x:Name="LcarsGlanceStardateText" Text="SD 00000.0" FontSize="8.5" FontWeight="Bold" Foreground="Black" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                </Border>
+            </Grid>
+
             <!-- Header -->
-            <Grid Grid.Row="0" Margin="0,0,0,12">
+            <Grid Grid.Row="1" Margin="0,0,0,12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <Image Grid.Column="0" Width="20" Height="20" VerticalAlignment="Center" Margin="0,0,8,0">
+                <Image x:Name="GlanceOrbitIcon" Grid.Column="0" Width="20" Height="20" VerticalAlignment="Center" Margin="0,0,8,0">
                     <Image.Source>
                         <BitmapImage UriSource="ms-appx:///Assets/OrbitIcon-Unplated-32.png" DecodePixelWidth="32" DecodePixelHeight="32"/>
                     </Image.Source>
                 </Image>
 
-                <TextBlock Grid.Column="1" Text="DayOne Glance" FontSize="14" FontWeight="Bold" FontFamily="Segoe UI Variable Display" Foreground="{ThemeResource AppFgColorBrush}" VerticalAlignment="Center"/>
+                <TextBlock x:Name="GlanceTitleText" Grid.Column="1" Text="DayOne Glance" FontSize="14" FontWeight="Bold" FontFamily="Segoe UI Variable Display" Foreground="{ThemeResource AppFgColorBrush}" VerticalAlignment="Center"/>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
                     <Button x:Name="LoreenVeilGlanceBtn" Click="LoreenVeilGlanceBtn_Click"
@@ -97,15 +114,15 @@
                             Background="#2600E5FF" BorderBrush="#4D00E5FF" BorderThickness="1"
                             CornerRadius="12" Padding="8,4" ToolTipService.ToolTip="Open DayOne Window">
                         <StackPanel Orientation="Horizontal" Spacing="4">
-                            <TextBlock Text="Full App" FontSize="11" FontWeight="SemiBold" Foreground="#FF00E5FF" VerticalAlignment="Center"/>
-                            <FontIcon Glyph="&#xE8A7;" FontFamily="Segoe Fluent Icons" FontSize="10" Foreground="#FF00E5FF" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="OpenFullAppText" Text="Full App" FontSize="11" FontWeight="SemiBold" Foreground="#FF00E5FF" VerticalAlignment="Center"/>
+                            <FontIcon x:Name="OpenFullAppIcon" Glyph="&#xE8A7;" FontFamily="Segoe Fluent Icons" FontSize="10" Foreground="#FF00E5FF" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                 </StackPanel>
             </Grid>
 
             <!-- Scrollable Content -->
-            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Spacing="12">
                     
                     <!-- 1. Weather & Vitals Quick Row (MacOS Parity) -->

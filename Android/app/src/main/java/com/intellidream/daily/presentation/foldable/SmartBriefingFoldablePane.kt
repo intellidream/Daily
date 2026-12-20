@@ -32,6 +32,8 @@ import com.intellidream.daily.database.HabitsRepository
 import com.intellidream.daily.database.NewsRepository
 import com.intellidream.daily.database.SmartLedgerRepository
 import com.intellidream.daily.database.TagdosRepository
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.ThemeColors
 import com.intellidream.daily.health.HealthDataRepository
 import com.intellidream.daily.model.AppSettings
@@ -65,32 +67,47 @@ fun SmartBriefingFoldablePane(
     val isSpeaking by repository.isSpeaking.collectAsState()
     val slot = activeBriefing?.slot ?: BriefingTimeSlot.current()
 
+    val isLcars = LocalDailySkin.current.isLcars
+    val palette = LocalLcarsPalette.current
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .shadow(
-                elevation = 16.dp,
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            .then(
+                if (!isLcars) {
+                    Modifier.shadow(
+                        elevation = 16.dp,
+                        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+                    )
+                } else Modifier
             )
             .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
             .background(
-                Brush.verticalGradient(
-                    listOf(
-                        ThemeColors.panelSurface,
-                        ThemeColors.panelCanvas,
-                        Color.Black
+                if (isLcars) {
+                    Brush.verticalGradient(listOf(Color.Black, Color.Black))
+                } else {
+                    Brush.verticalGradient(
+                        listOf(
+                            ThemeColors.panelSurface,
+                            ThemeColors.panelCanvas,
+                            Color.Black
+                        )
                     )
-                )
+                }
             )
             .border(
                 width = 1.dp,
-                brush = Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.22f),
-                        Color.White.copy(alpha = 0.06f),
-                        Color.Transparent
+                brush = if (isLcars) {
+                    Brush.verticalGradient(listOf(palette.primary, palette.borderSubtle, Color.Transparent))
+                } else {
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.22f),
+                            Color.White.copy(alpha = 0.06f),
+                            Color.Transparent
+                        )
                     )
-                ),
+                },
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
             )
     ) {

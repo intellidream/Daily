@@ -85,6 +85,10 @@ import com.intellidream.daily.database.SmartLedgerRepository
 import com.intellidream.daily.database.TagdosRepository
 import com.intellidream.daily.designsystem.GlassCard
 import com.intellidream.daily.designsystem.GlassIntensity
+import com.intellidream.daily.designsystem.LcarsFontFamily
+import com.intellidream.daily.designsystem.LcarsStardate
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.MonkeyMascotView
 import com.intellidream.daily.designsystem.MonkeySize
 import com.intellidream.daily.designsystem.NavigationTab
@@ -293,6 +297,9 @@ fun DailyFoldableCompanionPane(
         }
     }
 
+    val isLcars = LocalDailySkin.current.isLcars
+    val lcarsPalette = LocalLcarsPalette.current
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -300,6 +307,53 @@ fun DailyFoldableCompanionPane(
             .padding(top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        if (isLcars) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1.6f)
+                        .height(14.dp)
+                        .clip(CircleShape)
+                        .background(lcarsPalette.primary)
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Text(
+                        text = "CO-PILOT // TELEMETRY CONSOLE",
+                        color = lcarsPalette.textOnPill,
+                        fontFamily = LcarsFontFamily,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+                Box(modifier = Modifier.weight(0.35f).height(14.dp).clip(CircleShape).background(lcarsPalette.tertiary))
+                Box(
+                    modifier = Modifier
+                        .weight(0.95f)
+                        .height(14.dp)
+                        .clip(CircleShape)
+                        .background(lcarsPalette.secondary)
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    Text(
+                        text = LcarsStardate.currentString(),
+                        color = lcarsPalette.textOnPill,
+                        fontFamily = LcarsFontFamily,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
         // 1. Diurnal Intelligence Header (Isolated Collectors)
         CompanionHeaderSection(
             healthRepository = healthRepository,

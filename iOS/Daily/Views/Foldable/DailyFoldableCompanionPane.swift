@@ -249,56 +249,68 @@ public struct DailyFoldableCompanionPane: View {
     // MARK: - 1. Diurnal Header (1:1 Parity with Android)
     
     private var diurnalHeader: some View {
-        HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Image(systemName: slot.systemImage)
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(ThemeColors.accentCyan)
-                    
-                    Text(slot.displayName.uppercased())
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .tracking(1.0)
-                        .foregroundColor(ThemeColors.accentCyan)
-                }
-                
-                Text(diurnalWish)
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
-            
-            Spacer(minLength: 8)
-            
-            // Live Heart Rate Pill (tappable -> Health Hub)
-            Button(action: {
-                triggerHaptic()
-                onOpenHub(.health)
-            }) {
-                HStack(spacing: 6) {
-                    Image(systemName: "heart.fill")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(Color(hex: "#FF2D55"))
-                    
-                    Text(displayBpm > 0 ? "\(displayBpm) BPM" : "-- BPM")
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundColor(.white)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Color.white.opacity(0.07))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(Color.white.opacity(0.14), lineWidth: 1)
-                        )
+        let skin = SettingsService.shared.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(spacing: isLcars ? 8 : 0) {
+            if isLcars {
+                LCARSSegmentedRule(
+                    palette: p,
+                    height: 12,
+                    label: "CO-PILOT // TELEMETRY CONSOLE · \(LCARSStardate.string())",
+                    rightEndCap: true
                 )
             }
-            .buttonStyle(.plain)
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Image(systemName: slot.systemImage)
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(isLcars ? p.primary : ThemeColors.accentCyan)
+                        
+                        Text(slot.displayName.uppercased())
+                            .font(isLcars ? .lcars(size: 11.5, weight: .bold) : .system(size: 11, weight: .bold, design: .rounded))
+                            .tracking(1.0)
+                            .foregroundColor(isLcars ? p.primary : ThemeColors.accentCyan)
+                    }
+                    
+                    Text(isLcars ? diurnalWish.uppercased() : diurnalWish)
+                        .font(isLcars ? .lcars(size: 21, weight: .bold) : .system(size: 20, weight: .bold, design: .rounded))
+                        .foregroundColor(isLcars ? p.textBright : .white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+                
+                Spacer(minLength: 8)
+                
+                // Live Heart Rate Pill (tappable -> Health Hub)
+                Button(action: {
+                    LCARSSoundEngine.shared.play(.tap)
+                    triggerHaptic()
+                    onOpenHub(.health)
+                }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(isLcars ? p.textOnPill : Color(hex: "#FF2D55"))
+                        
+                        Text(displayBpm > 0 ? "\(displayBpm) BPM" : "-- BPM")
+                            .font(isLcars ? .lcarsNumeric(size: 13.5, weight: .bold) : .system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundColor(isLcars ? p.textOnPill : .white)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(
+                        isLcars
+                            ? AnyShapeStyle(p.secondary)
+                            : AnyShapeStyle(Color.white.opacity(0.08))
+                    )
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
         }
-        .frame(height: 56)
+        .frame(minHeight: 56)
     }
     
     // MARK: - 2. Concentric Recovery Rings & Mascot Hero Widget (1:1 Parity with Android)

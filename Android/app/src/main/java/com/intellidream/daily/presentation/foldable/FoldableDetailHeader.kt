@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.intellidream.daily.designsystem.LcarsFontFamily
 import com.intellidream.daily.designsystem.LcarsSoundEngine
 import com.intellidream.daily.designsystem.LocalDailySkin
 import com.intellidream.daily.designsystem.LocalLcarsPalette
@@ -122,6 +123,8 @@ fun FoldableDetailHeader(
     trailingContent: (@Composable () -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
+    val isLcars = LocalDailySkin.current.isLcars
+    val palette = LocalLcarsPalette.current
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     val animatedOffset by animateFloatAsState(dragOffsetY, label = "HeaderDragOffset")
 
@@ -157,13 +160,20 @@ fun FoldableDetailHeader(
                 .padding(vertical = 6.dp),
             contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .width(44.dp)
-                    .height(5.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.32f))
-            )
+            if (isLcars) {
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Box(modifier = Modifier.width(34.dp).height(6.dp).clip(CircleShape).background(palette.primary))
+                    Box(modifier = Modifier.width(18.dp).height(6.dp).clip(CircleShape).background(palette.secondary))
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .width(44.dp)
+                        .height(5.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.32f))
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -177,7 +187,16 @@ fun FoldableDetailHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f, fill = false)
             ) {
-                if (icon != null) {
+                if (isLcars) {
+                    Box(
+                        modifier = Modifier
+                            .width(6.dp)
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(palette.primary)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                } else if (icon != null) {
                     Box(
                         modifier = Modifier
                             .size(38.dp)
@@ -198,11 +217,12 @@ fun FoldableDetailHeader(
 
                 Column {
                     Text(
-                        text = title,
-                        color = Color.White,
-                        fontSize = 20.sp,
+                        text = if (isLcars) title.uppercase() else title,
+                        color = if (isLcars) palette.textBright else Color.White,
+                        fontFamily = if (isLcars) LcarsFontFamily else null,
+                        fontSize = if (isLcars) 22.sp else 20.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.3).sp
+                        letterSpacing = if (isLcars) 1.0.sp else (-0.3).sp
                     )
                     if (subtitle != null) {
                         Text(
@@ -226,9 +246,10 @@ fun FoldableDetailHeader(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                        .background(if (isLcars) palette.alert else Color.White.copy(alpha = 0.08f))
+                        .border(1.dp, if (isLcars) Color.Transparent else Color.White.copy(alpha = 0.12f), CircleShape)
                         .clickable {
+                            if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.BACK)
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onCloseClick()
                         },
@@ -237,7 +258,7 @@ fun FoldableDetailHeader(
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "Close pane",
-                        tint = Color.White,
+                        tint = if (isLcars) palette.textOnPill else Color.White,
                         modifier = Modifier.size(18.dp)
                     )
                 }

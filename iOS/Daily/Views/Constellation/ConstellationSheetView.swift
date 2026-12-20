@@ -27,18 +27,21 @@ public struct ConstellationSheetView: View {
     }
 
     private func triggerHaptic() {
+        LCARSSoundEngine.shared.play(.tap)
         if settingsService.settings.hapticsEnabled {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         }
     }
 
     private func triggerSuccessHaptic() {
+        LCARSSoundEngine.shared.play(.confirm)
         if settingsService.settings.hapticsEnabled {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         }
     }
 
     private func triggerWarningHaptic() {
+        LCARSSoundEngine.shared.play(.alert)
         if settingsService.settings.hapticsEnabled {
             UINotificationFeedbackGenerator().notificationOccurred(.warning)
         }
@@ -61,23 +64,38 @@ public struct ConstellationSheetView: View {
     }
 
     public var body: some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
         NavigationStack {
             ZStack {
-                LinearGradient(
-                    stops: [
-                        .init(color: ThemeColors.bgStop0, location: 0.0),
-                        .init(color: ThemeColors.bgStop2, location: 0.55),
-                        .init(color: ThemeColors.bgStop3, location: 1.0)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .ignoresSafeArea()
+                if isLcars {
+                    Color.black.ignoresSafeArea()
+                } else {
+                    LinearGradient(
+                        stops: [
+                            .init(color: ThemeColors.bgStop0, location: 0.0),
+                            .init(color: ThemeColors.bgStop2, location: 0.55),
+                            .init(color: ThemeColors.bgStop3, location: 1.0)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .ignoresSafeArea()
+                }
 
                 if horizontalSizeClass == .regular {
                     HStack(spacing: 16) {
                         ScrollView(.vertical, showsIndicators: false) {
                             VStack(alignment: .leading, spacing: 14) {
+                                if isLcars {
+                                    LCARSSegmentedRule(
+                                        palette: p,
+                                        height: 14,
+                                        label: "ORBIT CONSTELLATION // SUBSPACE MESH · \(LCARSStardate.string())",
+                                        rightEndCap: true
+                                    )
+                                }
                                 if let invite = constellation.pendingCameraInvite {
                                     cameraInviteCard(invite)
                                 }
@@ -95,7 +113,17 @@ public struct ConstellationSheetView: View {
                         }
                         .frame(maxWidth: .infinity)
 
-                        Divider().overlay(Color.white.opacity(0.1))
+                        if isLcars {
+                            VStack(spacing: 3) {
+                                RoundedRectangle(cornerRadius: 2).fill(p.primary)
+                                RoundedRectangle(cornerRadius: 2).fill(p.tertiary).frame(height: 64)
+                                RoundedRectangle(cornerRadius: 2).fill(p.secondary).frame(height: 28)
+                            }
+                            .frame(width: 4)
+                            .padding(.vertical, 18)
+                        } else {
+                            Divider().overlay(Color.white.opacity(0.1))
+                        }
 
                         ScrollView(.vertical, showsIndicators: false) {
                             VStack(alignment: .leading, spacing: 14) {
@@ -110,6 +138,14 @@ public struct ConstellationSheetView: View {
                 } else {
                     ScrollView(.vertical, showsIndicators: false) {
                         VStack(alignment: .leading, spacing: 14) {
+                            if isLcars {
+                                LCARSSegmentedRule(
+                                    palette: p,
+                                    height: 14,
+                                    label: "ORBIT CONSTELLATION // SUBSPACE MESH · \(LCARSStardate.string())",
+                                    rightEndCap: true
+                                )
+                            }
                             if let invite = constellation.pendingCameraInvite {
                                 cameraInviteCard(invite)
                             }
@@ -428,29 +464,39 @@ public struct ConstellationSheetView: View {
     }
 
     private var fleetListSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("FLEET PRESENCE")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(.white.opacity(0.55))
+                Text(isLcars ? "SUBSPACE FLEET NODES" : "FLEET PRESENCE")
+                    .font(isLcars ? .lcars(size: 12, weight: .bold) : .system(size: 11, weight: .bold))
+                    .foregroundColor(isLcars ? p.secondary : .white.opacity(0.55))
                 Spacer()
-                Text(constellation.isConnected ? "Mesh Live" : "Connecting...")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(constellation.isConnected ? .green : .orange)
+                Text(constellation.isConnected ? (isLcars ? "MESH LIVE" : "Mesh Live") : (isLcars ? "LINKING..." : "Connecting..."))
+                    .font(isLcars ? .lcars(size: 11, weight: .bold) : .system(size: 11, weight: .semibold))
+                    .foregroundColor(constellation.isConnected ? (isLcars ? p.success : .green) : (isLcars ? p.secondary : .orange))
             }
 
             ForEach(constellation.devices) { device in
                 let isSelected = selectedTargetKey == device.deviceKey
+                let statusCol = stateColor(device.state, online: device.isOnline)
                 HStack(spacing: 12) {
+                    if isLcars {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(isSelected ? p.primary : statusCol)
+                            .frame(width: 4)
+                            .frame(minHeight: 36)
+                    }
                     ZStack(alignment: .bottomTrailing) {
                         Image(systemName: device.platform.sfSymbolName)
                             .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(device.isOnline ? .white : .white.opacity(0.45))
+                            .foregroundColor(device.isOnline ? (isLcars ? p.textBright : .white) : .white.opacity(0.45))
                             .frame(width: 36, height: 36)
-                            .background(Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+                            .background(isLcars ? p.surfaceElevated : Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: isLcars ? 8 : 10))
 
                         Circle()
-                            .fill(stateColor(device.state, online: device.isOnline))
+                            .fill(statusCol)
                             .frame(width: 9, height: 9)
                             .overlay(Circle().stroke(Color.black.opacity(0.85), lineWidth: 1.5))
                             .offset(x: 2, y: 2)
@@ -458,17 +504,17 @@ public struct ConstellationSheetView: View {
 
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
-                            Text(device.displayName)
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundColor(.white)
+                            Text(isLcars ? device.displayName.uppercased() : device.displayName)
+                                .font(isLcars ? .lcars(size: 15, weight: .bold) : .system(size: 14, weight: .semibold))
+                                .foregroundColor(isLcars ? p.textBright : .white)
                                 .lineLimit(1)
                             if device.isLocalDevice {
                                 Text("THIS")
-                                    .font(.system(size: 9, weight: .bold))
-                                    .foregroundColor(ThemeColors.accentCyan)
+                                    .font(isLcars ? .lcars(size: 9.5, weight: .bold) : .system(size: 9, weight: .bold))
+                                    .foregroundColor(isLcars ? p.textOnPill : ThemeColors.accentCyan)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
-                                    .background(ThemeColors.accentCyan.opacity(0.16), in: Capsule())
+                                    .background(isLcars ? p.primary : ThemeColors.accentCyan.opacity(0.16), in: Capsule())
                             }
                             if device.loreenVeil {
                                 Image(systemName: "eye.slash.fill")
@@ -479,10 +525,10 @@ public struct ConstellationSheetView: View {
 
                         HStack(spacing: 6) {
                             Text(device.isOnline ? device.state.displayLabel : "Offline")
-                                .foregroundColor(stateColor(device.state, online: device.isOnline))
+                                .foregroundColor(statusCol)
                             if let mod = device.activeModule, device.isOnline {
                                 Text("· \(mod.capitalized)")
-                                    .foregroundColor(.white.opacity(0.65))
+                                    .foregroundColor(isLcars ? p.textMuted : .white.opacity(0.65))
                             }
                             if let handoff = device.handoff {
                                 Text("· \(handoff.title)")
@@ -490,7 +536,7 @@ public struct ConstellationSheetView: View {
                                     .lineLimit(1)
                             }
                         }
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(isLcars ? .lcarsNumeric(size: 11.5, weight: .medium) : .system(size: 11.5, weight: .medium))
                     }
 
                     Spacer()
@@ -500,26 +546,36 @@ public struct ConstellationSheetView: View {
                             if device.batteryState == .charging {
                                 Image(systemName: "bolt.fill")
                                     .font(.system(size: 10))
-                                    .foregroundColor(.green)
+                                    .foregroundColor(isLcars ? p.success : .green)
                             }
                             Text("\(bat)%")
-                                .font(.system(size: 12, weight: .bold, design: .rounded))
-                                .foregroundColor(bat <= 15 ? .red : .white.opacity(0.8))
+                                .font(isLcars ? .lcarsNumeric(size: 13, weight: .bold) : .system(size: 12, weight: .bold, design: .rounded))
+                                .foregroundColor(bat <= 15 ? (isLcars ? p.alert : .red) : (isLcars ? p.textPrimary : .white.opacity(0.8)))
                         }
                     }
                 }
                 .padding(12)
-                .background(
-                    RoundedRectangle(cornerRadius: 14)
-                        .fill(isSelected ? Color.white.opacity(0.12) : Color.white.opacity(0.06))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14)
-                                .strokeBorder(isSelected ? ThemeColors.accentCyan.opacity(0.5) : Color.white.opacity(0.08), lineWidth: 1)
-                        )
-                )
+                .background {
+                    if isLcars {
+                        UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: 16, bottomTrailingRadius: 4, topTrailingRadius: 4)
+                            .fill(isSelected ? p.surfaceElevated : p.surface)
+                            .overlay(
+                                UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: 16, bottomTrailingRadius: 4, topTrailingRadius: 4)
+                                    .strokeBorder(isSelected ? p.primary : p.borderSubtle, lineWidth: isSelected ? 1.5 : 1)
+                            )
+                    } else {
+                        RoundedRectangle(cornerRadius: 14)
+                            .fill(isSelected ? Color.white.opacity(0.12) : Color.white.opacity(0.06))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14)
+                                    .strokeBorder(isSelected ? ThemeColors.accentCyan.opacity(0.5) : Color.white.opacity(0.08), lineWidth: 1)
+                            )
+                    }
+                }
                 .contentShape(Rectangle())
                 .onTapGesture {
                     guard !device.isLocalDevice else { return }
+                    LCARSSoundEngine.shared.play(.scan)
                     triggerHaptic()
                     withAnimation(.easeInOut(duration: 0.18)) {
                         selectedTargetKey = (selectedTargetKey == device.deviceKey) ? nil : device.deviceKey
