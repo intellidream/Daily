@@ -272,10 +272,14 @@ public sealed partial class PrismDetailPage : Page
         }
         if (VaultBulkActionBar != null)
             Daily_WinUI.Services.LcarsHubChromeHelper.StyleSurfaceBorder(VaultBulkActionBar, p.Primary, isLcars, p, 10);
-        Daily_WinUI.Services.LcarsHubChromeHelper.StyleActionButton(VaultScopeAllBtn, isLcars ? "ALL" : "All", p.Primary, isLcars, p);
-        Daily_WinUI.Services.LcarsHubChromeHelper.StyleActionButton(VaultScopeUnfiledBtn, isLcars ? "UNFILED" : "Unfiled", p.Secondary, isLcars, p);
-        Daily_WinUI.Services.LcarsHubChromeHelper.StyleActionButton(VaultNewFolderBtn, isLcars ? "+ FOLDER" : "+ Folder", p.Info, isLcars, p);
-        Daily_WinUI.Services.LcarsHubChromeHelper.StyleActionButton(VaultSelectModeBtn, isLcars ? "SELECT" : "Select", p.Accent, isLcars, p);
+        if (VaultScopeAllBtn != null) VaultScopeAllBtn.Content = isLcars ? "ALL" : "All";
+        if (VaultScopeUnfiledBtn != null) VaultScopeUnfiledBtn.Content = isLcars ? "UNFILED" : "Unfiled";
+        if (VaultNewFolderBtn != null) VaultNewFolderBtn.Content = isLcars ? "+ FOLDER" : "+ Folder";
+        if (VaultSelectModeBtn != null) VaultSelectModeBtn.Content = isLcars ? "SELECT" : "Select";
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleActionButton(VaultScopeAllBtn, null, p.Primary, isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleActionButton(VaultScopeUnfiledBtn, null, p.Secondary, isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleActionButton(VaultNewFolderBtn, null, p.Info, isLcars, p);
+        Daily_WinUI.Services.LcarsHubChromeHelper.StyleActionButton(VaultSelectModeBtn, null, p.Accent, isLcars, p);
         if (StudioVaultTabLabel != null)
         {
             StudioVaultTabLabel.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(
