@@ -262,6 +262,9 @@ public struct RootView: View {
                         await FeedbackService.shared.refreshAdminStatus()
                     }
                 }
+                .onChange(of: selectedTab) { _, newTab in
+                    LCARSSoundEngine.shared.play(newTab == .dashboard ? .back : .tab)
+                }
                 .onChange(of: authService.isAuthenticated) { _, isAuth in
                     if isAuth {
                         Task { await FeedbackService.shared.refreshAdminStatus(force: true) }

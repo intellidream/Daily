@@ -3,6 +3,8 @@ package com.intellidream.daily.presentation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -376,15 +378,22 @@ private fun AccountSettingsCard(
             HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
             Spacer(modifier = Modifier.height(14.dp))
 
+            val skin = com.intellidream.daily.designsystem.LocalDailySkin.current
+            val palette = com.intellidream.daily.designsystem.LocalLcarsPalette.current
             GlassButton(
                 onClick = onSignOutClick,
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 10.dp,
-                paddingVertical = 10.dp
+                paddingVertical = 10.dp,
+                isDestructive = !isGuest
             ) {
                 Text(
                     text = if (isGuest) "Sign In with an Account" else "Sign Out",
-                    color = if (isGuest) ThemeColors.accentBlue else ThemeColors.error,
+                    color = if (skin.isLcars) {
+                        if (isGuest) palette.textPrimary else palette.textOnPill
+                    } else {
+                        if (isGuest) ThemeColors.accentBlue else ThemeColors.error
+                    },
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.fillMaxWidth(),
@@ -630,6 +639,39 @@ private fun AppearanceSettingsCard(
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp
                     )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.entries.forEach { cue ->
+                        val isAlert = cue == com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.ALERT
+                        Box(
+                            modifier = Modifier
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(if (isAlert) lcarsPalette.alert else lcarsPalette.surfaceElevated)
+                                .border(
+                                    1.dp,
+                                    if (isAlert) Color.Transparent else lcarsPalette.primary.copy(alpha = 0.45f),
+                                    androidx.compose.foundation.shape.CircleShape
+                                )
+                                .clickable {
+                                    com.intellidream.daily.designsystem.LcarsSoundEngine.play(cue, forcePreview = true)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = cue.name,
+                                color = if (isAlert) lcarsPalette.textOnPill else lcarsPalette.textPrimary,
+                                fontFamily = com.intellidream.daily.designsystem.LcarsFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                 }
             } else {
                 // Theme Picker

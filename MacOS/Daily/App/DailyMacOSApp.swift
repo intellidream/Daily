@@ -414,6 +414,9 @@ struct DailyMacOSApp: App {
 
         LoreenFontRegistry.registerIfNeeded()
         LCARSFontRegistry.registerIfNeeded()
+        if SettingsService.shared.settings.uiSkin.isLcars && SettingsService.shared.settings.lcarsSoundEffectsEnabled {
+            LCARSSoundEngine.shared.warmUpIfNeeded()
+        }
         // macOS operates in 100% remote consumer mode for health vitals
         // (no local HealthKit daemon on macOS; telemetry arrives via Supabase sync)
         HealthDataService.shared.localDataProvider = nil

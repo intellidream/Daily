@@ -35,6 +35,7 @@ fun GlassButton(
     paddingVertical: Dp = 10.dp,
     isDark: Boolean = true,
     enabled: Boolean = true,
+    isDestructive: Boolean = false,
     content: @Composable RowScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -52,10 +53,16 @@ fun GlassButton(
     )
 
     val surfaceModifier = if (isLcars) {
-        Modifier
-            .clip(CircleShape)
-            .background(palette.quaternary.copy(alpha = if (isPressed) 0.34f else 0.18f), CircleShape)
-            .border(1.5.dp, palette.quaternary, CircleShape)
+        if (isDestructive) {
+            Modifier
+                .clip(CircleShape)
+                .background(palette.alert.copy(alpha = if (isPressed) 0.72f else 1.0f), CircleShape)
+        } else {
+            Modifier
+                .clip(CircleShape)
+                .background(palette.quaternary.copy(alpha = if (isPressed) 0.34f else 0.18f), CircleShape)
+                .border(1.5.dp, palette.quaternary, CircleShape)
+        }
     } else {
         Modifier.liquidGlass(
             cornerRadius = cornerRadius,
@@ -75,7 +82,12 @@ fun GlassButton(
                 indication = null,
                 enabled = enabled
             ) {
-                if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                if (isLcars) {
+                    LcarsSoundEngine.play(
+                        if (isDestructive) LcarsSoundEngine.SoundEffect.ALERT
+                        else LcarsSoundEngine.SoundEffect.TAP
+                    )
+                }
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onClick()
             },

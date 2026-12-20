@@ -241,6 +241,7 @@ class MainActivity : ComponentActivity() {
                             smartBriefingRepository = smartBriefingRepository,
                             weatherRepository = weatherRepository,
                             onRefreshWeather = {
+                                LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.SCAN)
                                 scope.launch {
                                     weatherRepository.refreshWeather(
                                         force = true,
@@ -266,20 +267,36 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             selectedTab = selectedTab,
-                            onSelectTab = { selectedTab = it },
+                            onSelectTab = {
+                                LcarsSoundEngine.play(if (it == NavigationTab.Dashboard) LcarsSoundEngine.SoundEffect.BACK else LcarsSoundEngine.SoundEffect.TAB)
+                                selectedTab = it
+                            },
                             showSettings = showSettings,
-                            onSetShowSettings = { showSettings = it },
+                            onSetShowSettings = {
+                                LcarsSoundEngine.play(if (it) LcarsSoundEngine.SoundEffect.TAP else LcarsSoundEngine.SoundEffect.BACK)
+                                showSettings = it
+                            },
                             showCustomize = showCustomize,
-                            onSetShowCustomize = { showCustomize = it },
+                            onSetShowCustomize = {
+                                LcarsSoundEngine.play(if (it) LcarsSoundEngine.SoundEffect.TAP else LcarsSoundEngine.SoundEffect.BACK)
+                                showCustomize = it
+                            },
                             onSignOutClick = {
+                                LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.ALERT)
                                 scope.launch {
                                     settingsRepository.updateSettings { it.copy(isGuestMode = false) }
                                     authRepository.signOut()
                                     showSettings = false
                                 }
                             },
-                            onOpenCustomize = { showCustomize = true },
-                            onOpenSettings = { showSettings = true },
+                            onOpenCustomize = {
+                                LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                                showCustomize = true
+                            },
+                            onOpenSettings = {
+                                LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                                showSettings = true
+                            },
                             onUpdateSettings = { transform ->
                                 scope.launch { settingsRepository.updateSettings(transform) }
                             }
@@ -298,7 +315,10 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                                 "settings" -> {
-                                    BackHandler { showSettings = false }
+                                    BackHandler {
+                                        LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.BACK)
+                                        showSettings = false
+                                    }
                                     SettingsScreen(
                                         settings = settings,
                                         userProfile = authState.profile,
@@ -306,13 +326,17 @@ class MainActivity : ComponentActivity() {
                                             scope.launch { settingsRepository.updateSettings(transform) }
                                         },
                                         onSignOutClick = {
+                                            LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.ALERT)
                                             scope.launch {
                                                 settingsRepository.updateSettings { it.copy(isGuestMode = false) }
                                                 authRepository.signOut()
                                                 showSettings = false
                                             }
                                         },
-                                        onBackClick = { showSettings = false }
+                                        onBackClick = {
+                                            LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.BACK)
+                                            showSettings = false
+                                        }
                                     )
                                 }
                                 else -> {

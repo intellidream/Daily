@@ -95,7 +95,7 @@ struct AboutView: View {
                             }()
                             Button {
                                 theme.skin = option
-                                theme.playFeedback(.click, force: true)
+                                theme.playFeedback(option.isLCARS ? .start : .click, force: true)
                             } label: {
                                 Text(option.shortName)
                                     .font(option.isLCARS ? WatchLCARSFontRegistry.condensed(size: 12, weight: .bold) : .system(size: 10, weight: .semibold))
@@ -112,11 +112,23 @@ struct AboutView: View {
 
                     if theme.isLCARS {
                         Toggle(isOn: $theme.soundEnabled) {
-                            Text("LCARS Haptics")
+                            Text("LCARS Chirp")
                                 .font(WatchLCARSFontRegistry.condensed(size: 12, weight: .semibold))
                                 .foregroundColor(theme.palette.secondary)
                         }
                         .tint(theme.palette.primary)
+                        .padding(.horizontal, 4)
+
+                        Button {
+                            theme.playFeedback(.start, force: true)
+                        } label: {
+                            Text("Test Chirp")
+                                .font(WatchLCARSFontRegistry.condensed(size: 11, weight: .bold))
+                                .foregroundColor(.black)
+                                .frame(maxWidth: .infinity, minHeight: 28)
+                                .background(theme.palette.secondary, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
                         .padding(.horizontal, 4)
                     }
                 }
@@ -130,6 +142,7 @@ struct AboutView: View {
                 
                 // Unpair Button
                 Button(role: .destructive, action: {
+                    theme.playFeedback(.notification)
                     showUnpairConfirmation = true
                 }) {
                     HStack {

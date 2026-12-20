@@ -103,6 +103,29 @@ public struct AppearanceSettingsSection: View {
                             .background(lcarsPalette.secondary, in: Capsule())
                         }
                         .buttonStyle(.plain)
+                        
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(LCARSSoundEngine.SoundEffect.allCases, id: \.self) { cue in
+                                    Button {
+                                        LCARSSoundEngine.shared.play(cue, forcePreview: true)
+                                    } label: {
+                                        Text(cue.rawValue.uppercased())
+                                            .font(.lcars(size: 11, weight: .bold))
+                                            .foregroundColor(cue == .alert ? lcarsPalette.textOnPill : lcarsPalette.textPrimary)
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 5)
+                                            .background(
+                                                Capsule().fill(cue == .alert ? lcarsPalette.alert : lcarsPalette.surfaceElevated)
+                                            )
+                                            .overlay(
+                                                Capsule().strokeBorder(cue == .alert ? Color.clear : lcarsPalette.primary.opacity(0.45), lineWidth: 1)
+                                            )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 8) {

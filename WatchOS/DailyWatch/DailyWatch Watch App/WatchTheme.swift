@@ -2,6 +2,7 @@ import SwiftUI
 import Combine
 import CoreText
 import WatchKit
+import AVFoundation
 
 enum WatchUISkin: String, CaseIterable, Identifiable {
     case orbit
@@ -153,6 +154,106 @@ final class WatchThemeManager: ObservableObject {
     func playFeedback(_ type: WKHapticType = .click, force: Bool = false) {
         guard force || (isLCARS && soundEnabled) else { return }
         WKInterfaceDevice.current().play(type)
+        let cue: WatchLCARSSoundCue = {
+            switch type {
+            case .success: return .confirm
+            case .failure, .notification: return .alert
+            case .directionUp, .directionDown: return .tab
+            case .start: return .engage
+            default: return .tap
+            }
+        }()
+        WatchLCARSSoundEngine.shared.play(cue)
+    }
+}
+
+enum WatchLCARSSoundCue: CaseIterable {
+    case tap, tab, confirm, back, engage, alert
+}
+
+/// Pure-Swift synthesized LCARS PCM audio engine for watchOS (pairs with WKHapticType).
+@MainActor
+final class WatchLCARSSoundEngine {
+    static let shared = WatchLCARSSoundEngine()
+    private static let sampleRate: Double = 44_100.0
+    private var players: [WatchLCARSSoundCue: AVAudioPlayer] = [:]
+    private var lastPlayedAt: CFAbsoluteTime = 0
+    private var configured = false
+
+    private init() {}
+
+    func play(_ cue: WatchLCARSSoundCue) {
+        let now = CFAbsoluteTimeGetCurrent()
+        if (now - lastPlayedAt) < 0.070 { return }
+        lastPlayedAt = now
+
+        if !configured {
+            configured = true
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try? AVAudioSession.sharedInstance().setActive(true)
+        }
+
+        let player: AVAudioPlayer?
+        if let existing = players[cue] {
+            player = existing
+        } else {
+            let wav = Self.buildWav(for: cue)
+            player = try? AVAudioPlayer(data: wav, fileTypeHint: AVFileType.wav.rawValue)
+            player?.volume = 0.80
+            player?.prepareToPlay()
+            if let player { players[cue] = player }
+        }
+        player?.stop()
+        player?.currentTime = 0
+        player?.play()
+    }
+
+    private static func buildWav(for cue: WatchLCARSSoundCue) -> Data {
+        let segments: [(Double, Double, Double, Double)]
+        switch cue {
+        case .tap: segments = [(1396, 1568, 55, 0.54)]
+        case .tab: segments = [(1046, 1046, 38, 0.56), (0, 0, 10, 0), (1568, 1568, 48, 0.56)]
+        case .confirm: segments = [(987, 987, 48, 0.60), (0, 0, 12, 0), (1480, 1480, 64, 0.60)]
+        case .back: segments = [(1318, 1318, 36, 0.52), (0, 0, 10, 0), (880, 880, 56, 0.52)]
+        case .engage: segments = [(784, 784, 55, 0.62), (0, 0, 12, 0), (1175, 1175, 55, 0.62), (0, 0, 12, 0), (1568, 1568, 76, 0.62)]
+        case .alert: segments = [(587, 587, 65, 0.62), (0, 0, 30, 0), (440, 440, 85, 0.62)]
+        }
+
+        let leadIn = Int(0.015 * sampleRate)
+        let fade = Int(0.006 * sampleRate)
+        var samples = [Int16](repeating: 0, count: leadIn)
+        var phase = 0.0
+        for (sHz, eHz, ms, amp) in segments {
+            let count = max(1, Int((ms / 1000.0) * sampleRate))
+            if amp <= 0 {
+                samples.append(contentsOf: repeatElement(0, count: count))
+                phase = 0
+                continue
+            }
+            for i in 0..<count {
+                let t = Double(i) / Double(max(1, count - 1))
+                let freq = sHz + (eHz - sHz) * t
+                let env: Double
+                if i < fade { env = 0.5 * (1.0 - cos(.pi * Double(i) / Double(max(1, fade)))) }
+                else if i >= count - fade { env = 0.5 * (1.0 - cos(.pi * Double(count - 1 - i) / Double(max(1, fade)))) }
+                else { env = 1.0 }
+                let val = (sin(phase) * 0.86 + sin(phase * 2.0) * 0.14) * amp * env
+                samples.append(Int16(max(-1.0, min(1.0, val)) * Double(Int16.max)))
+                phase += (2.0 * .pi * freq) / sampleRate
+                if phase >= 2.0 * .pi { phase -= 2.0 * .pi }
+            }
+        }
+
+        let dataSize = UInt32(samples.count * 2)
+        var data = Data(capacity: 44 + Int(dataSize))
+        func le<T: FixedWidthInteger>(_ v: T) { var x = v.littleEndian; withUnsafeBytes(of: &x) { data.append(contentsOf: $0) } }
+        data.append(contentsOf: "RIFF".utf8); le(36 + dataSize)
+        data.append(contentsOf: "WAVE".utf8)
+        data.append(contentsOf: "fmt ".utf8); le(UInt32(16)); le(UInt16(1)); le(UInt16(1))
+        le(UInt32(sampleRate)); le(UInt32(sampleRate) * 2); le(UInt16(2)); le(UInt16(16))
+        data.append(contentsOf: "data".utf8); le(dataSize)
+        for s in samples { le(s) }
+        return data
     }
 }
 

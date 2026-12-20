@@ -101,7 +101,16 @@ public sealed partial class AppearanceSettingsPage : Page
 
     private void TestChirpButton_Click(object sender, RoutedEventArgs e)
     {
-        LcarsSoundEngine.Play(LcarsSoundEffect.Confirm, forcePreview: true);
+        LcarsSoundEngine.Play(LcarsSoundEffect.Engage, forcePreview: true);
+    }
+
+    private void PreviewCue_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string tag &&
+            Enum.TryParse<LcarsSoundEffect>(tag, ignoreCase: true, out var effect))
+        {
+            LcarsSoundEngine.Play(effect, forcePreview: true);
+        }
     }
 
     private void CloseToTraySwitch_Toggled(object sender, RoutedEventArgs e)

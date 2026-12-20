@@ -91,8 +91,20 @@ fun DailyWearApp(targetPage: Int = -1) {
                     pageCount = { 9 }
                 )
 
+                val currentView = androidx.compose.ui.platform.LocalView.current
                 LaunchedEffect(pagerState.currentPage) {
                     constellationRepo.keepAlive()
+                }
+                var lastPage by remember { mutableStateOf(pagerState.currentPage) }
+                LaunchedEffect(pagerState.currentPage) {
+                    if (pagerState.currentPage != lastPage) {
+                        lastPage = pagerState.currentPage
+                        com.intellidream.daily.wearos.util.SoundAndHapticFeedback.playLcarsChirp(
+                            context, currentView,
+                            cue = if (pagerState.currentPage == 0) com.intellidream.daily.wearos.util.SoundAndHapticFeedback.LcarsCue.BACK
+                                  else com.intellidream.daily.wearos.util.SoundAndHapticFeedback.LcarsCue.TAB
+                        )
+                    }
                 }
 
                 LaunchedEffect(targetPage) {

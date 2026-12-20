@@ -98,6 +98,14 @@
                         <Button Grid.Column="1" Content="Test Chirp" Click="TestChirpButton_Click" VerticalAlignment="Center" Margin="10,0,10,0" />
                         <ToggleSwitch Grid.Column="2" x:Name="LcarsSoundSwitch" IsOn="False" Toggled="LcarsSoundSwitch_Toggled" VerticalAlignment="Center" />
                     </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Button Content="TAP" Tag="Tap" Click="PreviewCue_Click" Padding="10,4" FontSize="11" />
+                        <Button Content="TAB" Tag="Tab" Click="PreviewCue_Click" Padding="10,4" FontSize="11" />
+                        <Button Content="CONFIRM" Tag="Confirm" Click="PreviewCue_Click" Padding="10,4" FontSize="11" />
+                        <Button Content="BACK" Tag="Back" Click="PreviewCue_Click" Padding="10,4" FontSize="11" />
+                        <Button Content="SCAN" Tag="Scan" Click="PreviewCue_Click" Padding="10,4" FontSize="11" />
+                        <Button Content="ALERT" Tag="Alert" Click="PreviewCue_Click" Padding="10,4" FontSize="11" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
 

@@ -66,7 +66,7 @@ public struct FloatingGlassCapsule: View {
     }
     
     private func triggerHaptic() {
-        LCARSSoundEngine.shared.play(.tap)
+        LCARSSoundEngine.shared.play(.tab)
         if settingsService.settings.hapticsEnabled {
             NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
         }

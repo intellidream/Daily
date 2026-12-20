@@ -335,6 +335,7 @@ public final class HabitsService: ObservableObject {
     }
 
     public func logWater(preset: WaterPreset, customAmount: Double? = nil, multiplier: Int = 1, customDrinkName: String? = nil) async {
+        LCARSSoundEngine.shared.play(.confirm)
         let safeMultiplier = max(1, multiplier)
         let baseAmount = customAmount ?? preset.defaultAmountMl
         let totalAmount = baseAmount * Double(safeMultiplier)
@@ -387,6 +388,7 @@ public final class HabitsService: ObservableObject {
     }
 
     public func logSmoke(preset: SmokePreset, customCount: Int? = nil, multiplier: Int = 1) async {
+        LCARSSoundEngine.shared.play(.alert)
         let safeMultiplier = max(1, multiplier)
         let baseCount = customCount ?? preset.defaultCount
         let totalCount = baseCount * safeMultiplier
@@ -444,6 +446,7 @@ public final class HabitsService: ObservableObject {
     }
 
     public func deleteLog(id: UUID) async {
+        LCARSSoundEngine.shared.play(.alert)
         let idString = id.uuidString
 
         // 1. Record persistent tombstone + in-flight delete guard synchronously before awaiting

@@ -56,7 +56,7 @@ public struct FloatingGlassCapsule: View {
     }
     
     private func triggerHaptic() {
-        LCARSSoundEngine.shared.play(.tap)
+        LCARSSoundEngine.shared.play(.tab)
         if settingsService.settings.hapticsEnabled {
             #if canImport(UIKit)
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()

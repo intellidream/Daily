@@ -256,6 +256,9 @@ struct DailyApp: App {
     public init() {
         LoreenFontRegistry.registerIfNeeded()
         LCARSFontRegistry.registerIfNeeded()
+        if SettingsService.shared.settings.uiSkin.isLcars && SettingsService.shared.settings.lcarsSoundEffectsEnabled {
+            LCARSSoundEngine.shared.warmUpIfNeeded()
+        }
         UNUserNotificationCenter.current().delegate = DailyNotificationDelegate.shared
 
         // Wire native Apple HealthKit provider into HealthDataService

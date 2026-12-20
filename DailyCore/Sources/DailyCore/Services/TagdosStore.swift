@@ -378,6 +378,7 @@ public final class TagdosStore: ObservableObject {
 
     public func togglePillCompletion(streamId: UUID, pillId: UUID) {
         guard let index = streams.firstIndex(where: { $0.id == streamId }) else { return }
+        LCARSSoundEngine.shared.play(.confirm)
         var updated = TagdosParser.shared.togglePillCompletion(in: streams[index], pillId: pillId)
         updated.activeMemos = streams[index].activeMemos
         updated.attachments = streams[index].attachments
@@ -411,6 +412,7 @@ public final class TagdosStore: ObservableObject {
 
     public func addPill(streamId: UUID, clusterIndex: Int, text: String) {
         guard let index = streams.firstIndex(where: { $0.id == streamId }) else { return }
+        LCARSSoundEngine.shared.play(.confirm)
         var updated = TagdosParser.shared.addPill(in: streams[index], clusterIndex: clusterIndex, text: text)
         updated.activeMemos = streams[index].activeMemos
         updated.attachments = streams[index].attachments
@@ -507,6 +509,7 @@ public final class TagdosStore: ObservableObject {
     public func deleteStream(streamId: UUID) {
         guard streams.count > 1,
               let removeIdx = streams.firstIndex(where: { $0.id == streamId }) else { return }
+        LCARSSoundEngine.shared.play(.alert)
 
         streams.remove(at: removeIdx)
         dirtyStreamIds.remove(streamId)
@@ -875,6 +878,7 @@ public final class TagdosStore: ObservableObject {
 
     public func togglePinQuickNote(id: UUID) {
         guard let index = quickNotes.firstIndex(where: { $0.id == id }) else { return }
+        LCARSSoundEngine.shared.play(.tap)
         quickNotes[index].isPinned.toggle()
         quickNotes[index].updatedAt = Date()
         // Sort pinned first
@@ -886,6 +890,7 @@ public final class TagdosStore: ObservableObject {
     }
 
     public func deleteQuickNote(id: UUID) {
+        LCARSSoundEngine.shared.play(.alert)
         quickNotes.removeAll { $0.id == id }
         lastPushedNoteSignatures.removeValue(forKey: id)
         save(triggerCloudSync: false)

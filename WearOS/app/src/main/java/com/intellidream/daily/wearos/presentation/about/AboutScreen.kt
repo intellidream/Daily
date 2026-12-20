@@ -319,7 +319,11 @@ fun AboutScreen(
                         .background(DailyWearColors.SmokeRedTonal)
                         .border(1.dp, DailyWearColors.SmokeRed.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
                         .clickable {
-                            SoundAndHapticFeedback.playClick(context, view)
+                            if (activeSkin.isLcars) {
+                                SoundAndHapticFeedback.playLcarsChirp(context, view, cue = SoundAndHapticFeedback.LcarsCue.ALERT)
+                            } else {
+                                SoundAndHapticFeedback.playClick(context, view)
+                            }
                             showUnpairDialog = true
                         },
                     contentAlignment = Alignment.Center

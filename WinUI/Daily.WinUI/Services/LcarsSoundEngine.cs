@@ -8,25 +8,29 @@ public enum LcarsSoundEffect
     Tap,
     Tab,
     Confirm,
+    Back,
+    Engage,
+    Scan,
     Alert
 }
 
 /// <summary>
-/// Pure C# synthesized LCARS-inspired UI chirps (16-bit 44.1 kHz mono PCM WAV).
-/// Zero external audio assets, zero copyright risk, zero network calls.
+/// Pure C# synthesized LCARS 7-cue console sound engine (16-bit 44.1 kHz mono PCM WAV).
+/// Zero external audio assets, zero copyright risk, zero network calls, 70ms debounce.
 /// Disabled by default until enabled locally in Appearance settings.
 /// </summary>
 public static class LcarsSoundEngine
 {
     private const int SampleRate = 44100;
     private const int LeadInSamples = 661; // ~15ms zero-sample lead-in for cold DAC wake
+    private const long DebounceMs = 70;
     private static readonly ConcurrentDictionary<LcarsSoundEffect, GCHandle> _pinnedWavs = new();
     private static readonly object _lock = new();
+    private static long _lastPlayedTicks;
 
     private const uint SND_ASYNC = 0x0001;
     private const uint SND_NODEFAULT = 0x0002;
     private const uint SND_MEMORY = 0x0004;
-    private const uint SND_NOSTOP = 0x0010;
 
     [DllImport("winmm.dll", SetLastError = true)]
     private static extern bool PlaySound(IntPtr pszSound, IntPtr hmod, uint fdwSound);
@@ -40,6 +44,11 @@ public static class LcarsSoundEngine
                 var settings = SettingsService.Load();
                 if (!settings.LcarsSoundEffectsEnabled || !AppUiSkinExtensions.Parse(settings.UiSkin).IsLcars())
                     return;
+
+                long nowTicks = Environment.TickCount64;
+                long prev = System.Threading.Interlocked.Read(ref _lastPlayedTicks);
+                if (nowTicks - prev < DebounceMs) return;
+                System.Threading.Interlocked.Exchange(ref _lastPlayedTicks, nowTicks);
             }
 
             IntPtr ptr = GetPinnedWavPointer(effect);
@@ -77,20 +86,22 @@ public static class LcarsSoundEngine
 
     private static byte[] BuildWavBytes(LcarsSoundEffect effect)
     {
-        (double freq, int durationMs, double gain)[] segments = effect switch
+        (double startHz, double endHz, int durationMs, double gain)[] segments = effect switch
         {
-            LcarsSoundEffect.Tap => new[] { (1320.0, 50, 0.55) },
-            LcarsSoundEffect.Tab => new[] { (1046.5, 42, 0.48), (1568.0, 48, 0.54) },
-            LcarsSoundEffect.Confirm => new[] { (1174.7, 50, 0.52), (1760.0, 68, 0.60) },
-            LcarsSoundEffect.Alert => new[] { (880.0, 72, 0.58), (659.3, 82, 0.58) },
-            _ => new[] { (1320.0, 50, 0.55) }
+            LcarsSoundEffect.Tap => new[] { (1396.0, 1568.0, 55, 0.54) },
+            LcarsSoundEffect.Tab => new[] { (1046.0, 1046.0, 38, 0.56), (0.0, 0.0, 10, 0.0), (1568.0, 1568.0, 48, 0.56) },
+            LcarsSoundEffect.Confirm => new[] { (987.0, 987.0, 48, 0.60), (0.0, 0.0, 12, 0.0), (1480.0, 1480.0, 64, 0.60) },
+            LcarsSoundEffect.Back => new[] { (1318.0, 1318.0, 36, 0.52), (0.0, 0.0, 10, 0.0), (880.0, 880.0, 56, 0.52) },
+            LcarsSoundEffect.Engage => new[] { (784.0, 784.0, 55, 0.62), (0.0, 0.0, 12, 0.0), (1175.0, 1175.0, 55, 0.62), (0.0, 0.0, 12, 0.0), (1568.0, 1568.0, 76, 0.62) },
+            LcarsSoundEffect.Scan => new[] { (1244.0, 1244.0, 36, 0.52), (0.0, 0.0, 14, 0.0), (1661.0, 1661.0, 46, 0.52) },
+            LcarsSoundEffect.Alert => new[] { (587.0, 587.0, 65, 0.62), (0.0, 0.0, 30, 0.0), (440.0, 440.0, 85, 0.62) },
+            _ => new[] { (1396.0, 1568.0, 55, 0.54) }
         };
 
         int totalBodySamples = 0;
         for (int i = 0; i < segments.Length; i++)
         {
-            totalBodySamples += (SampleRate * segments[i].durationMs) / 1000;
-            if (i < segments.Length - 1) totalBodySamples += (SampleRate * 18) / 1000;
+            totalBodySamples += Math.Max(1, (SampleRate * segments[i].durationMs) / 1000);
         }
 
         int totalSamples = LeadInSamples + totalBodySamples;
@@ -98,35 +109,40 @@ public static class LcarsSoundEngine
         using var ms = new MemoryStream(44 + dataSize);
         using var bw = new BinaryWriter(ms);
 
-        // RIFF / WAVE header
         bw.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));
         bw.Write(36 + dataSize);
         bw.Write(System.Text.Encoding.ASCII.GetBytes("WAVE"));
         bw.Write(System.Text.Encoding.ASCII.GetBytes("fmt "));
-        bw.Write(16); // PCM chunk size
-        bw.Write((short)1); // PCM format
-        bw.Write((short)1); // Mono
+        bw.Write(16);
+        bw.Write((short)1);
+        bw.Write((short)1);
         bw.Write(SampleRate);
-        bw.Write(SampleRate * 2); // Byte rate
-        bw.Write((short)2); // Block align
-        bw.Write((short)16); // Bits per sample
+        bw.Write(SampleRate * 2);
+        bw.Write((short)2);
+        bw.Write((short)16);
         bw.Write(System.Text.Encoding.ASCII.GetBytes("data"));
         bw.Write(dataSize);
 
-        // Cold-DAC wake silence
         for (int i = 0; i < LeadInSamples; i++) bw.Write((short)0);
 
         int fadeSamples = (SampleRate * 6) / 1000;
-        int gapSamples = (SampleRate * 18) / 1000;
+        double phase = 0.0;
 
-        for (int s = 0; s < segments.Length; s++)
+        foreach (var (startHz, endHz, durationMs, gain) in segments)
         {
-            var (freq, durationMs, gain) = segments[s];
-            int count = (SampleRate * durationMs) / 1000;
-            double twoPiF = 2.0 * Math.PI * freq / SampleRate;
+            int count = Math.Max(1, (SampleRate * durationMs) / 1000);
+            if (gain <= 0.0 || (startHz <= 0.0 && endHz <= 0.0))
+            {
+                for (int i = 0; i < count; i++) bw.Write((short)0);
+                phase = 0.0;
+                continue;
+            }
 
+            double denom = Math.Max(1, count - 1);
             for (int i = 0; i < count; i++)
             {
+                double t = i / denom;
+                double freq = startHz + (endHz - startHz) * t;
                 double env = 1.0;
                 if (i < fadeSamples)
                 {
@@ -134,18 +150,15 @@ public static class LcarsSoundEngine
                 }
                 else if (i >= count - fadeSamples)
                 {
-                    int rem = count - 1 - i;
+                    int rem = Math.Max(0, count - 1 - i);
                     env = 0.5 * (1.0 - Math.Cos(Math.PI * rem / fadeSamples));
                 }
 
-                double sample = Math.Sin(twoPiF * i) * gain * env;
+                double sample = (Math.Sin(phase) * 0.86 + Math.Sin(phase * 2.0) * 0.14) * gain * env;
                 short pcm = (short)Math.Clamp(Math.Round(sample * 32767.0), short.MinValue, short.MaxValue);
                 bw.Write(pcm);
-            }
-
-            if (s < segments.Length - 1)
-            {
-                for (int i = 0; i < gapSamples; i++) bw.Write((short)0);
+                phase += (2.0 * Math.PI * freq) / SampleRate;
+                if (phase >= 2.0 * Math.PI) phase -= 2.0 * Math.PI;
             }
         }
 

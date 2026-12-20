@@ -70,6 +70,7 @@ class DailyApp : Application() {
         com.intellidream.daily.presentation.loreen.LoreenCustomScriptStore.initialize(this)
         settingsRepository = SettingsRepository(this)
         appScope.launch {
+            com.intellidream.daily.designsystem.LcarsSoundEngine.initialize(this@DailyApp)
             com.intellidream.daily.presentation.loreen.LoreenCustomScriptStore.syncIfNeeded()
         }
         authRepository = AuthRepository(context = this)

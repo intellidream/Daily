@@ -200,6 +200,7 @@ struct WatchDashboardView: View {
                     .buttonStyle(.plain)
 
                     Button {
+                        theme.playFeedback(.success)
                         habitStore.logWater(amount: 150, type: "Small Water", dayOffset: 0)
                     } label: {
                         HStack(spacing: 3) {

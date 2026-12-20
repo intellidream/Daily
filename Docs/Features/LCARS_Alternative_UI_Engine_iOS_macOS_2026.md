@@ -95,3 +95,18 @@ Phase 1A introduces a unified, **100% local-only** Star Trek **LCARS**-inspired 
 ## 5. Next Phases (Roadmap)
 - **Phase 1B (Remaining 4 Platforms):** Port the exact `LCARSPalette` + `Antonio` + shell tokens to **Android** (`core-designsystem` + `drawWithCache` + `compose-stability.conf`), **WinUI 3** (`Themes/LcarsTheme.xaml` + `SkinManager` + `settings.json` local storage), **watchOS** (*Micro-LCARS* top strip + left card spine), and **Wear OS** (*Radial LCARS* concentric bezel collar + memoized `@Immutable` tokens).
 - **Phase 2 (Deep Surface Parity):** Migrate remaining inline dark-navy card fills in hubs without `GlassCard` (`TagDoS`, `Prism`, `Constellation`, `DailyFoldableCompanionPane`) plus optional `WidgetKit` / `Glance` / `Daily.WidgetsHost` LCARS styles.
+
+---
+
+## 6. Post-Deployment Polish (Logout Contrast & 7-Cue Sound Engine Across All 6 Apps)
+- **Logout / Destructive Button Contrast Fix:**
+  - `iOS` & `macOS` (`AccountSettingsSection.swift`): Observe `SettingsService.shared` and render `textOnPill` (`.black`) on the solid LCARS `.alert` capsule (`Sign Out`), preserving original colors in Liquid Glass.
+  - `Android` (`GlassButton.kt`, `SettingsScreen.kt`): Added `isDestructive: Boolean = false` parameter filling solid `palette.alert` with `palette.textOnPill` (`.black`) in LCARS mode.
+- **Complete 7-Cue Synthesized LCARS Console Audio (`tap`, `tab`, `confirm`, `back`, `engage`, `scan`, `alert`):**
+  - Standardized 44.1 kHz 16-bit mono PCM vocabulary (15ms DAC lead-in, 6ms raised-cosine Hann fades, warm sine + 14% 2nd harmonic, **70ms debounce**, polyphonic non-cutting playback):
+    - `DailyCore`: 2-voice round-robin `AVAudioPlayer` pool; pre-warmed at launch (`DailyApp`, `DailyMacOSApp`); wired into `HabitsService` (`logWater`/`logSmoke`/`deleteLog`), `TagdosStore` (`togglePillCompletion`/`addPill`/`togglePinQuickNote`/`deleteStream`/`deleteQuickNote`), `FloatingGlassCapsule`, `MacOSSidebarView`, both `RootView`s, and `DataSyncSettingsSection`. `LCARSEngineTests` **6/6 passed**.
+    - `Android`: 4-stream `SoundPool` preloaded into `cacheDir/lcars_sfx` (`DailyApp.onCreate`) with `AudioTrack` fallback; wired into `MainActivity`, `FloatingGlassCapsule`, and `SettingsScreen` (7-cue preview bar).
+    - `WinUI 3`: 7-cue `LcarsSoundEngine` (`PlaySoundW`) wired into `MainWindow` and `AppearanceSettingsPage` (cue preview bar).
+    - `watchOS`: `WatchLCARSSoundEngine` (synthesized WAV `AVAudioPlayer` paired with `WKHapticType`) wired into `ContentView`, `WatchDashboardView`, and `AboutView` (+ `Test Chirp`).
+    - `Wear OS`: 6-cue PCM `AudioTrack` (`MODE_STATIC`) wired into `DailyWearApp`, `QuickAddChip`, and `AboutScreen`.
+  - All 6 platforms keep audio **opt-in (default `OFF`)** and strictly local (**0 Supabase Egress**).

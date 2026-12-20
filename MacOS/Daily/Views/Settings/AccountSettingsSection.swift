@@ -3,6 +3,7 @@ import DailyCore
 
 public struct AccountSettingsSection: View {
     @ObservedObject private var authService = AuthService.shared
+    @ObservedObject private var settingsService = SettingsService.shared
     @State private var showSignOutConfirmation: Bool = false
     
     public init() {}
@@ -86,20 +87,28 @@ public struct AccountSettingsSection: View {
                     Button {
                         showSignOutConfirmation = true
                     } label: {
+                        let skin = settingsService.settings.uiSkin
+                        let p = LCARSPalette.forSkin(skin)
+                        let labelColor: Color = skin.isLcars
+                            ? (profile.provider == .guest ? p.textPrimary : p.textOnPill)
+                            : (profile.provider == .guest ? ThemeColors.accentBlue : ThemeColors.error)
                         HStack {
                             Image(systemName: "rectangle.portrait.and.arrow.right")
                             Text(profile.provider == .guest ? "Sign In with an Account" : "Sign Out")
                         }
-                        .foregroundColor(profile.provider == .guest ? ThemeColors.accentBlue : ThemeColors.error)
+                        .foregroundColor(labelColor)
                     }
                     .buttonStyle(GlassButtonStyle(variant: profile.provider == .guest ? .secondary : .destructive, cornerRadius: 10))
                     .confirmationDialog("Are you sure you want to sign out?", isPresented: $showSignOutConfirmation, titleVisibility: .visible) {
                         Button(profile.provider == .guest ? "Exit Guest Mode" : "Sign Out", role: .destructive) {
+                            LCARSSoundEngine.shared.play(.alert)
                             Task {
                                 await authService.signOut()
                             }
                         }
-                        Button("Cancel", role: .cancel) {}
+                        Button("Cancel", role: .cancel) {
+                            LCARSSoundEngine.shared.play(.back)
+                        }
                     }
                 }
             }

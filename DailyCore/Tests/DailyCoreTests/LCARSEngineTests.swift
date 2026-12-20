@@ -39,6 +39,7 @@ final class LCARSEngineTests: XCTestCase {
     }
     
     func testLCARSSoundEngineSynthesizesValidWavData() {
+        XCTAssertEqual(LCARSSoundEngine.SoundEffect.allCases.count, 7)
         for effect in LCARSSoundEngine.SoundEffect.allCases {
             let wav = LCARSSoundEngine.synthesizeWavData(for: effect)
             XCTAssertGreaterThan(wav.count, 44 + 100, "Expected non-empty PCM samples for \(effect)")

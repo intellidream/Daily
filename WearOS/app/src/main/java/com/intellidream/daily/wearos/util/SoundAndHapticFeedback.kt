@@ -1,7 +1,10 @@
 package com.intellidream.daily.wearos.util
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioTrack
 import android.media.ToneGenerator
 import android.os.Build
 import android.os.VibrationEffect
@@ -12,6 +15,11 @@ import android.view.View
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Provides gentle, subtle sound and tactile haptic feedback on WearOS,
@@ -60,10 +68,25 @@ object SoundAndHapticFeedback {
         playSuccess(context, view)
     }
 
+    enum class LcarsCue {
+        TAP, TAB, CONFIRM, BACK, ENGAGE, ALERT
+    }
+
+    private const val SAMPLE_RATE = 44_100
+    private const val DEBOUNCE_MS = 70L
+    private val pcmCache = ConcurrentHashMap<LcarsCue, ShortArray>()
+    private val lastChirpMs = AtomicLong(0L)
+
     /**
-     * Optional LCARS console chirp + subtle haptic tick (strictly local preference, default off).
+     * Optional synthesized LCARS console chirp + subtle haptic tick (strictly local preference, default off).
+     * Pure-Kotlin 16-bit 44.1 kHz PCM played off-main-thread via AudioTrack MODE_STATIC (zero external assets).
      */
-    fun playLcarsChirp(context: Context, view: View? = null, force: Boolean = false) {
+    fun playLcarsChirp(
+        context: Context,
+        view: View? = null,
+        force: Boolean = false,
+        cue: LcarsCue = LcarsCue.ENGAGE
+    ) {
         val prefs = context.getSharedPreferences(
             com.intellidream.daily.wearos.data.WatchSessionManager.PREFS_NAME,
             Context.MODE_PRIVATE
@@ -73,8 +96,79 @@ object SoundAndHapticFeedback {
             false
         )
         if (!force && !enabled) return
+        if (!force) {
+            val now = System.currentTimeMillis()
+            if (now - lastChirpMs.get() < DEBOUNCE_MS) return
+            lastChirpMs.set(now)
+        }
         playClick(context, view)
-        playTone(context, ToneGenerator.TONE_PROP_BEEP, durationMs = 45)
+        CoroutineScope(Dispatchers.Default).launch {
+            try {
+                val samples = pcmCache.getOrPut(cue) { synthesizePcm(cue) }
+                val attrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                val format = AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(SAMPLE_RATE)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(attrs)
+                    .setAudioFormat(format)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .setBufferSizeInBytes(samples.size * 2)
+                    .build()
+                track.write(samples, 0, samples.size)
+                track.setVolume(0.85f)
+                track.play()
+                val durationMs = ((samples.size.toDouble() / SAMPLE_RATE) * 1000.0).toLong() + 80L
+                Thread.sleep(durationMs)
+                track.stop()
+                track.release()
+            } catch (_: Throwable) {}
+        }
+    }
+
+    private fun synthesizePcm(cue: LcarsCue): ShortArray {
+        val segments: List<Triple<Double, Double, Double>> = when (cue) {
+            LcarsCue.TAP -> listOf(Triple(1396.0, 1568.0, 55.0))
+            LcarsCue.TAB -> listOf(Triple(1046.0, 1046.0, 38.0), Triple(0.0, 0.0, 10.0), Triple(1568.0, 1568.0, 48.0))
+            LcarsCue.CONFIRM -> listOf(Triple(987.0, 987.0, 48.0), Triple(0.0, 0.0, 12.0), Triple(1480.0, 1480.0, 64.0))
+            LcarsCue.BACK -> listOf(Triple(1318.0, 1318.0, 36.0), Triple(0.0, 0.0, 10.0), Triple(880.0, 880.0, 56.0))
+            LcarsCue.ENGAGE -> listOf(
+                Triple(784.0, 784.0, 55.0), Triple(0.0, 0.0, 12.0),
+                Triple(1175.0, 1175.0, 55.0), Triple(0.0, 0.0, 12.0),
+                Triple(1568.0, 1568.0, 76.0)
+            )
+            LcarsCue.ALERT -> listOf(Triple(587.0, 587.0, 65.0), Triple(0.0, 0.0, 30.0), Triple(440.0, 440.0, 85.0))
+        }
+        val leadIn = (0.015 * SAMPLE_RATE).toInt()
+        val fade = (0.006 * SAMPLE_RATE).toInt()
+        val body = segments.sumOf { ((it.third / 1000.0) * SAMPLE_RATE).toInt().coerceAtLeast(1) }
+        val out = ShortArray(leadIn + body)
+        var idx = leadIn
+        var phase = 0.0
+        for ((sHz, eHz, ms) in segments) {
+            val count = ((ms / 1000.0) * SAMPLE_RATE).toInt().coerceAtLeast(1)
+            if (sHz <= 0.0 && eHz <= 0.0) { idx += count; phase = 0.0; continue }
+            val denom = (count - 1).coerceAtLeast(1).toDouble()
+            for (i in 0 until count) {
+                val t = i / denom
+                val freq = sHz + (eHz - sHz) * t
+                val env = when {
+                    i < fade -> 0.5 * (1.0 - cos(PI * i / fade.coerceAtLeast(1)))
+                    i >= count - fade -> 0.5 * (1.0 - cos(PI * (count - 1 - i).coerceAtLeast(0) / fade.coerceAtLeast(1)))
+                    else -> 1.0
+                }
+                val s = (sin(phase) * 0.86 + sin(phase * 2.0) * 0.14) * 0.58 * env
+                out[idx++] = (s.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
+                phase += (2.0 * PI * freq) / SAMPLE_RATE
+                if (phase >= 2.0 * PI) phase -= 2.0 * PI
+            }
+        }
+        return out
     }
 
     /**

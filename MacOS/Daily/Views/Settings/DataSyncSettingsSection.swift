@@ -72,6 +72,7 @@ public struct DataSyncSettingsSection: View {
                 
                 // Sync Now Action
                 Button {
+                    LCARSSoundEngine.shared.play(.scan)
                     performManualSync()
                 } label: {
                     HStack {
@@ -223,6 +224,7 @@ public struct DataSyncSettingsSection: View {
                 .buttonStyle(GlassButtonStyle(variant: .plain, cornerRadius: 10))
                 .confirmationDialog("Reset all settings to factory defaults?", isPresented: $showResetConfirmation, titleVisibility: .visible) {
                     Button("Reset to Defaults", role: .destructive) {
+                        LCARSSoundEngine.shared.play(.alert)
                         settingsService.resetToDefaults()
                         syncStatusMessage = "Settings restored to defaults."
                     }

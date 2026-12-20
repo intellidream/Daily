@@ -103,6 +103,9 @@ public struct RootView: View {
                         }
                     }
                 }
+                .onChange(of: selectedTab) { _, newTab in
+                    LCARSSoundEngine.shared.play(newTab == .dashboard ? .back : .tab)
+                }
                 .transition(.asymmetric(
                     insertion: .opacity.combined(with: .scale(scale: 1.03)),
                     removal: .opacity.combined(with: .scale(scale: 0.97))
@@ -113,6 +116,7 @@ public struct RootView: View {
             ToolbarItem(placement: .navigation) {
                 HStack(spacing: 8) {
                     Button {
+                        LCARSSoundEngine.shared.play(.tap)
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                             isSidebarVisible.toggle()
                         }
@@ -135,6 +139,7 @@ public struct RootView: View {
 
                     // Orbit Constellation Mesh Popover Button
                     Button {
+                        LCARSSoundEngine.shared.play(.tap)
                         NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
                         isConstellationPopoverPresented.toggle()
                     } label: {
@@ -552,7 +557,7 @@ public struct RootView: View {
     }
     
     private func switchTab(_ tab: NavigationTab) {
-        LCARSSoundEngine.shared.play(.tap)
+        LCARSSoundEngine.shared.play(tab == .dashboard ? .back : .tab)
         withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
             selectedTab = tab
         }

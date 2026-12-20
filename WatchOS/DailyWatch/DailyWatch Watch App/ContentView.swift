@@ -67,7 +67,7 @@ struct ContentView: View {
                     WatchConstellationStore.shared.onAppActive(isConstellationTab: selectedTab == 6)
                 }
                 .onChange(of: selectedTab) { _, newTab in
-                    theme.playFeedback(.click)
+                    theme.playFeedback(newTab == 0 ? .directionDown : .directionUp)
                     WatchConstellationStore.shared.onAppActive(isConstellationTab: newTab == 6)
                     if newTab == 3 {
                         Task {

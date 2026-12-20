@@ -173,7 +173,7 @@ fun FloatingGlassCapsule(
                             indication = null
                         ) {
                             if (!isSelected) {
-                                if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAP)
+                                if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAB)
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onTabSelected(tab)
                             }

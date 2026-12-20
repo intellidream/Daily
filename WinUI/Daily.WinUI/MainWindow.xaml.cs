@@ -253,11 +253,13 @@ public sealed partial class MainWindow : Window
 
     private async void TitleBarRefresh_Click(object sender, RoutedEventArgs e)
     {
+        LcarsSoundEngine.Play(LcarsSoundEffect.Scan);
         await TriggerCurrentViewRefreshAsync();
     }
 
     private void TitleBarBriefing_Click(object sender, RoutedEventArgs e)
     {
+        LcarsSoundEngine.Play(LcarsSoundEffect.Engage);
         if (RootFrame.Content is MainPage mainPage)
             mainPage.ShowSmartBriefing();
     }
@@ -273,11 +275,13 @@ public sealed partial class MainWindow : Window
     {
         if (RootFrame.Content is MainPage mainPage)
         {
+            LcarsSoundEngine.Play(LcarsSoundEffect.Alert);
             // Authenticated → sign out
             await mainPage.HandleSignOutAsync();
         }
         else
         {
+            LcarsSoundEngine.Play(LcarsSoundEffect.Tap);
             // Not authenticated → navigate to login
             RootFrame.Navigate(typeof(Views.LoginPage));
         }
@@ -287,6 +291,7 @@ public sealed partial class MainWindow : Window
 
     internal void TitleBarSettings_Click(object sender, RoutedEventArgs e)
     {
+        LcarsSoundEngine.Play(LcarsSoundEffect.Tap);
         if (RootFrame.Content is MainPage mainPage)
             mainPage.OpenSettings();
     }

@@ -49,6 +49,8 @@ fun QuickAddChip(
     val borderColor = if (tokens.isLcars) tokens.primary else tokens.border
     val borderWidth = if (tokens.isLcars) 1.5.dp else 1.dp
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val view = androidx.compose.ui.platform.LocalView.current
     Box(
         modifier = modifier
             .fillMaxWidth(0.92f)
@@ -56,7 +58,15 @@ fun QuickAddChip(
             .clip(tokens.chipShape)
             .background(tokens.surface)
             .border(borderWidth, borderColor, tokens.chipShape)
-            .clickable { onClick() }
+            .clickable {
+                if (tokens.isLcars) {
+                    com.intellidream.daily.wearos.util.SoundAndHapticFeedback.playLcarsChirp(
+                        context, view,
+                        cue = com.intellidream.daily.wearos.util.SoundAndHapticFeedback.LcarsCue.TAP
+                    )
+                }
+                onClick()
+            }
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.CenterStart
     ) {
