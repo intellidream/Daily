@@ -55,6 +55,7 @@ import com.google.android.horologist.compose.layout.ScreenScaffold
 import com.google.android.horologist.compose.layout.rememberResponsiveColumnState
 import com.intellidream.daily.wearos.data.WatchPositronRepository
 import com.intellidream.daily.wearos.data.WearPositronMissionUi
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
 import com.intellidream.daily.wearos.util.SoundAndHapticFeedback
 import kotlinx.coroutines.launch
 
@@ -68,6 +69,11 @@ private val PositronRed = Color(0xFFF87171)
 fun PositronScreen(isPageActive: Boolean) {
     val context = LocalContext.current
     val view = LocalView.current
+    val skin = LocalWearSkin.current
+    val posTitle = remember(skin.isLcars) { if (skin.isLcars) "ENG // POSITRON" else "POSITRON" }
+    val posAccent = remember(skin.isLcars, skin.info) { if (skin.isLcars) skin.info else PositronIndigo }
+    val posCardShape = remember(skin.isLcars, skin.cardShape) { if (skin.isLcars) skin.cardShape else RoundedCornerShape(14.dp) }
+    val posCardBg = remember(skin.isLcars, skin.surface) { if (skin.isLcars) skin.surface else Color(0xFF1A2240) }
     val scope = rememberCoroutineScope()
     val repo = remember(context) { WatchPositronRepository.getInstance(context) }
     val state by repo.state.collectAsState()
@@ -120,15 +126,16 @@ fun PositronScreen(isPageActive: Boolean) {
                         Icon(
                             imageVector = Icons.Filled.Terminal,
                             contentDescription = null,
-                            tint = PositronIndigo,
+                            tint = posAccent,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = "POSITRON",
+                            text = posTitle,
+                            fontFamily = skin.titleFont,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = PositronIndigo,
+                            color = posAccent,
                             maxLines = 1,
                             softWrap = false
                         )
@@ -177,9 +184,9 @@ fun PositronScreen(isPageActive: Boolean) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth(0.94f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFF1A2240))
-                            .border(1.dp, PositronIndigo.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                            .clip(posCardShape)
+                            .background(posCardBg)
+                            .border(1.dp, posAccent.copy(alpha = 0.55f), posCardShape)
                             .padding(9.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {

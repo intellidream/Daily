@@ -67,6 +67,7 @@ import com.intellidream.daily.wearos.presentation.components.QuickAddChip
 import com.intellidream.daily.wearos.presentation.components.TemporalNavHeader
 import com.intellidream.daily.wearos.presentation.smokes.Smokes7DaysInlineCard
 import com.intellidream.daily.wearos.presentation.theme.DailyWearColors
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
 import com.intellidream.daily.wearos.util.SoundAndHapticFeedback
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.Dispatchers
@@ -90,6 +91,8 @@ fun SmokesScreen(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    val skin = LocalWearSkin.current
+    val smokesTitle = remember(skin.isLcars) { if (skin.isLcars) "AIR QUALITY // LOG" else "Smokes" }
     var dayOffset by remember { mutableIntStateOf(0) }
     val dailyGoal by sessionManager.smokesGoal.collectAsState()
 
@@ -212,15 +215,18 @@ fun SmokesScreen(
                     Icon(
                         imageVector = Icons.Filled.LocalFireDepartment,
                         contentDescription = null,
-                        tint = ringColor,
+                        tint = if (skin.isLcars) skin.alert else ringColor,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = "Smokes",
+                        text = smokesTitle,
+                        fontFamily = skin.titleFont,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,
-                        color = Color.White
+                        color = if (skin.isLcars) skin.alert else Color.White,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }

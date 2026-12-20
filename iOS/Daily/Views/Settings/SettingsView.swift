@@ -2,6 +2,7 @@ import SwiftUI
 import DailyCore
 
 public struct SettingsView: View {
+    @ObservedObject private var settingsService = SettingsService.shared
     public var onNavigateBack: (() -> Void)? = nil
 
     public init(onNavigateBack: (() -> Void)? = nil) {
@@ -13,37 +14,62 @@ public struct SettingsView: View {
             ScrollView {
                 VStack(spacing: 20) {
                     // Settings Header
-                    HStack(alignment: .center) {
-                        Button {
-                            onNavigateBack?()
-                        } label: {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundColor(.white)
-                                .frame(width: 36, height: 36)
-                                .background(
-                                    Circle().fill(Color.white.opacity(0.08))
-                                        .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
-                                )
+                    let skin = settingsService.settings.uiSkin
+                    let isLcars = skin.isLcars
+                    let p = LCARSPalette.forSkin(skin)
+                    VStack(spacing: isLcars ? 6 : 0) {
+                        HStack(alignment: .center) {
+                            Button {
+                                if isLcars { LCARSSoundEngine.shared.play(.back) }
+                                onNavigateBack?()
+                            } label: {
+                                if isLcars {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "chevron.left")
+                                            .font(.system(size: 11, weight: .black))
+                                        Text("BACK")
+                                            .font(.lcars(size: 11.5, weight: .bold))
+                                    }
+                                    .foregroundColor(p.textOnPill)
+                                    .padding(.horizontal, 11)
+                                    .frame(height: 32)
+                                    .background(
+                                        UnevenRoundedRectangle(topLeadingRadius: 15, bottomLeadingRadius: 15, bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous)
+                                            .fill(p.primary)
+                                    )
+                                } else {
+                                    Image(systemName: "chevron.left")
+                                        .font(.system(size: 14, weight: .bold))
+                                        .foregroundColor(.white)
+                                        .frame(width: 36, height: 36)
+                                        .background(
+                                            Circle().fill(Color.white.opacity(0.08))
+                                                .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                                        )
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            
+                            Spacer()
+                            
+                            VStack(spacing: 2) {
+                                Text(isLcars ? "SYSTEMS // CONFIG" : "Settings")
+                                    .font(isLcars ? .lcars(size: 17, weight: .bold) : .system(size: 18, weight: .bold, design: .rounded))
+                                    .foregroundColor(isLcars ? p.primary : .white)
+                                Text(isLcars ? "PREFERENCES · AUDIO · CLOUD LINK" : "Preferences & Cloud Sync")
+                                    .font(isLcars ? .lcars(size: 10.5, weight: .medium) : .system(size: 11, weight: .medium))
+                                    .foregroundColor(isLcars ? p.textMuted : ThemeColors.fgMutedDark)
+                            }
+                            
+                            Spacer()
+                            
+                            // Balanced placeholder for exact centering
+                            Color.clear
+                                .frame(width: isLcars ? 58 : 36, height: 36)
                         }
-                        .buttonStyle(.plain)
-                        
-                        Spacer()
-                        
-                        VStack(spacing: 2) {
-                            Text("Settings")
-                                .font(.system(size: 18, weight: .bold, design: .rounded))
-                                .foregroundColor(.white)
-                            Text("Preferences & Cloud Sync")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundColor(ThemeColors.fgMutedDark)
+                        if isLcars {
+                            LCARSSegmentedRule(palette: p, height: 3, label: "SYSTEMS // CONFIG", rightEndCap: true)
                         }
-                        
-                        Spacer()
-                        
-                        // Balanced placeholder for exact centering
-                        Color.clear
-                            .frame(width: 36, height: 36)
                     }
                     .padding(.horizontal, 4)
                     .padding(.top, 12)

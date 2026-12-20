@@ -46,6 +46,7 @@ import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.Text
 import com.intellidream.daily.wearos.data.WatchSmartLedgerRepository
 import com.intellidream.daily.wearos.data.WearLedgerItemData
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
 import kotlinx.coroutines.launch
 
 @Composable
@@ -54,6 +55,11 @@ fun SmartLedgerCard(
     isPageActive: Boolean = true
 ) {
     val context = LocalContext.current
+    val skin = LocalWearSkin.current
+    val cardShape = remember(skin.isLcars, skin.cardShape) { if (skin.isLcars) skin.cardShape else RoundedCornerShape(14.dp) }
+    val cardBg = remember(skin.isLcars, skin.surface) { if (skin.isLcars) skin.surface else Color(0xFF0F2018) }
+    val accentCol = remember(skin.isLcars, skin.secondary) { if (skin.isLcars) skin.secondary else Color(0xFF10B981) }
+    val borderCol = remember(skin.isLcars, skin.secondary) { if (skin.isLcars) skin.secondary else Color(0xFF10B981).copy(alpha = 0.35f) }
     val repository = remember { WatchSmartLedgerRepository.getInstance(context) }
     val scope = rememberCoroutineScope()
 
@@ -70,9 +76,9 @@ fun SmartLedgerCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF0F2018))
-            .border(1.dp, Color(0xFF10B981).copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+            .clip(cardShape)
+            .background(cardBg)
+            .border(1.dp, borderCol, cardShape)
             .padding(10.dp)
     ) {
         // Header
@@ -85,15 +91,16 @@ fun SmartLedgerCard(
                 Icon(
                     imageVector = Icons.Default.CreditCard,
                     contentDescription = null,
-                    tint = Color(0xFF10B981),
+                    tint = accentCol,
                     modifier = Modifier.size(12.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "SMART LEDGER",
+                    text = if (skin.isLcars) "LEDGER // TREASURY" else "SMART LEDGER",
+                    fontFamily = skin.titleFont,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF10B981)
+                    color = accentCol
                 )
             }
 

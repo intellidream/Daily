@@ -65,6 +65,7 @@ import com.intellidream.daily.wearos.data.TagDoQuickNote
 import com.intellidream.daily.wearos.data.WatchTagdosRepository
 import com.intellidream.daily.wearos.data.badgeColor
 import com.intellidream.daily.wearos.presentation.theme.DailyWearColors
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
 import com.intellidream.daily.wearos.util.SoundAndHapticFeedback
 import kotlinx.coroutines.launch
 
@@ -75,6 +76,10 @@ fun TagdosScreen(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    val skin = LocalWearSkin.current
+    val tagdosTitle = remember(skin.isLcars) { if (skin.isLcars) "TAGDOS // OPS" else "TagDoS" }
+    val pillShape = remember(skin.isLcars, skin.chipShape) { if (skin.isLcars) skin.chipShape else RoundedCornerShape(12.dp) }
+    val pillIdleBg = remember(skin.isLcars, skin.surface) { if (skin.isLcars) skin.surface else Color(0xFF141820) }
     val repository = remember { WatchTagdosRepository.getInstance(context) }
     val streams by repository.streams.collectAsState()
     val quickNotes by repository.quickNotes.collectAsState()
@@ -113,22 +118,25 @@ fun TagdosScreen(
                     Icon(
                         imageVector = Icons.Filled.FormatListBulleted,
                         contentDescription = null,
-                        tint = Color(0xFF00E5FF),
+                        tint = if (skin.isLcars) skin.accent else Color(0xFF00E5FF),
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = "TagDoS",
+                        text = tagdosTitle,
+                        fontFamily = skin.titleFont,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,
-                        color = Color.White
+                        color = if (skin.isLcars) skin.accent else Color.White,
+                        maxLines = 1,
+                        softWrap = false
                     )
                     if (isSyncing) {
                         Spacer(Modifier.width(6.dp))
                         CircularProgressIndicator(
                             modifier = Modifier.size(10.dp),
                             strokeWidth = 1.5.dp,
-                            indicatorColor = Color(0xFF00E5FF)
+                            indicatorColor = if (skin.isLcars) skin.accent else Color(0xFF00E5FF)
                         )
                     }
                 }
@@ -151,12 +159,12 @@ fun TagdosScreen(
 
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isSelected) stream.streamColor else Color(0xFF141820))
+                                .clip(pillShape)
+                                .background(if (isSelected) stream.streamColor else pillIdleBg)
                                 .border(
                                     1.dp,
-                                    if (isSelected) stream.streamColor else Color.White.copy(alpha = 0.08f),
-                                    RoundedCornerShape(12.dp)
+                                    if (isSelected) stream.streamColor else (if (skin.isLcars) skin.accent.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.08f)),
+                                    pillShape
                                 )
                                 .clickable {
                                     SoundAndHapticFeedback.playClick(context, view)

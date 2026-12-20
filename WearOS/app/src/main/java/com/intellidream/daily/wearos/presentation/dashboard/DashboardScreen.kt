@@ -63,6 +63,7 @@ import com.intellidream.daily.wearos.data.WatchTagdosRepository
 import com.intellidream.daily.wearos.data.WearOrbitDeviceUi
 import com.intellidream.daily.wearos.presentation.constellation.platformIcon
 import com.intellidream.daily.wearos.presentation.theme.DailyWearColors
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
 import com.intellidream.daily.wearos.util.SoundAndHapticFeedback
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -129,6 +130,17 @@ fun DashboardScreen(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    val skin = LocalWearSkin.current
+    val headerTitle = remember(skin.isLcars) { if (skin.isLcars) "DAYONE // CMD" else "DayOne" }
+    val dashCardShape = remember(skin.isLcars, skin.cardShape) { if (skin.isLcars) skin.cardShape else RoundedCornerShape(14.dp) }
+    val bubblesBg = remember(skin.isLcars, skin.surface) { if (skin.isLcars) skin.surface else Color(0xFF0D1B2A) }
+    val bubblesBorder = remember(skin.isLcars, skin.primary) { if (skin.isLcars) skin.primary else Color(0x3838BDF8) }
+    val smokesBorder = remember(skin.isLcars, skin.alert) { if (skin.isLcars) skin.alert else Color(0x38FF453A) }
+    val meshBorder = remember(skin.isLcars, skin.highlight) { if (skin.isLcars) skin.highlight else Color(0x4200E5FF) }
+    val tagdosBg = remember(skin.isLcars, skin.surface) { if (skin.isLcars) skin.surface else Color(0xFF141820) }
+    val tagdosBorder = remember(skin.isLcars, skin.accent) { if (skin.isLcars) skin.accent else Color(0x2900E5FF) }
+    val pulseBorder = remember(skin.isLcars, skin.secondary) { if (skin.isLcars) skin.secondary else Color(0x2EFF2D55) }
+    val orbitBorder = remember(skin.isLcars, skin.info) { if (skin.isLcars) skin.info else Color(0x2E10B981) }
     val columnState = rememberResponsiveColumnState(
         rotaryMode = ScalingLazyColumnState.RotaryMode.Scroll
     )
@@ -306,24 +318,26 @@ fun DashboardScreen(
                         Icon(
                             imageVector = Icons.Filled.AutoAwesome,
                             contentDescription = null,
-                            tint = Color(0xFF00E5FF),
+                            tint = if (skin.isLcars) skin.primary else Color(0xFF00E5FF),
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = "DayOne",
+                            text = headerTitle,
+                            fontFamily = skin.titleFont,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = if (skin.isLcars) skin.primary else Color.White,
                             maxLines = 1,
                             softWrap = false
                         )
                     }
                     Text(
                         text = orbitSummary.timeOfDay,
+                        fontFamily = skin.titleFont,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,
-                        color = Color.White.copy(alpha = 0.55f),
+                        color = if (skin.isLcars) skin.textMuted else Color.White.copy(alpha = 0.55f),
                         maxLines = 1,
                         softWrap = false
                     )
@@ -335,9 +349,9 @@ fun DashboardScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth(0.94f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF0D1B2A))
-                        .border(1.dp, Color(0x3838BDF8), RoundedCornerShape(14.dp))
+                        .clip(dashCardShape)
+                        .background(bubblesBg)
+                        .border(1.dp, bubblesBorder, dashCardShape)
                         .padding(horizontal = 9.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -803,9 +817,9 @@ fun DashboardScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth(0.94f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF141820))
-                        .border(1.dp, Color(0x2900E5FF), RoundedCornerShape(14.dp))
+                        .clip(dashCardShape)
+                        .background(tagdosBg)
+                        .border(1.dp, tagdosBorder, dashCardShape)
                         .clickable {
                             SoundAndHapticFeedback.playClick(context, view)
                             onNavigateToPage(3)
@@ -903,9 +917,9 @@ fun DashboardScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth(0.94f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF141820))
-                        .border(1.dp, Color(0x2EFF2D55), RoundedCornerShape(14.dp))
+                        .clip(dashCardShape)
+                        .background(tagdosBg)
+                        .border(1.dp, pulseBorder, dashCardShape)
                         .clickable {
                             SoundAndHapticFeedback.playClick(context, view)
                             onNavigateToPage(4)

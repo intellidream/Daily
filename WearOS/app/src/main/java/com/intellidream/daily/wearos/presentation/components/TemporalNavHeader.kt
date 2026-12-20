@@ -23,6 +23,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material.Text
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
+import java.util.Locale
 
 @Composable
 fun TemporalNavHeader(
@@ -34,14 +36,18 @@ fun TemporalNavHeader(
     modifier: Modifier = Modifier
 ) {
     val view = LocalView.current
+    val skin = LocalWearSkin.current
+    val barColor = if (skin.isLcars) skin.surface else Color(0xFF161A22)
+    val barBorder = if (skin.isLcars) skin.primary else Color.White.copy(alpha = 0.06f)
+    val effectiveAccent = if (skin.isLcars) skin.primary else accentColor
 
     Row(
         modifier = modifier
             .fillMaxWidth(0.92f)
             .height(34.dp)
-            .clip(RoundedCornerShape(17.dp))
-            .background(Color(0xFF161A22))
-            .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(17.dp))
+            .clip(skin.chipShape)
+            .background(barColor)
+            .border(1.dp, barBorder, skin.chipShape)
             .padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -50,7 +56,7 @@ fun TemporalNavHeader(
         Box(
             modifier = Modifier
                 .size(width = 34.dp, height = 28.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(skin.chipShape)
                 .clickable {
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     onPrevious()
@@ -59,7 +65,7 @@ fun TemporalNavHeader(
         ) {
             Text(
                 text = "‹",
-                color = accentColor,
+                color = effectiveAccent,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -67,11 +73,13 @@ fun TemporalNavHeader(
 
         // Centered Date / Week Label
         Text(
-            text = title,
-            color = Color.White,
+            text = if (skin.isLcars) title.uppercase(Locale.getDefault()) else title,
+            fontFamily = skin.titleFont,
+            color = if (skin.isLcars) skin.textPrimary else Color.White,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
+            maxLines = 1,
             modifier = Modifier.weight(1f)
         )
 
@@ -80,16 +88,16 @@ fun TemporalNavHeader(
             Box(
                 modifier = Modifier
                     .size(width = 34.dp, height = 28.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .clickable {
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    onNext()
-                },
+                    .clip(skin.chipShape)
+                    .clickable {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        onNext()
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "›",
-                    color = accentColor,
+                    color = effectiveAccent,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )

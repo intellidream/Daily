@@ -50,6 +50,7 @@ import com.intellidream.daily.wearos.data.WatchPulseRepository
 import com.intellidream.daily.wearos.data.WatchSessionManager
 import com.intellidream.daily.wearos.presentation.components.BreathingStudioDialog
 import com.intellidream.daily.wearos.presentation.components.WearBreathingProtocol
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
 import com.intellidream.daily.wearos.util.SoundAndHapticFeedback
 import kotlinx.coroutines.launch
 
@@ -60,6 +61,11 @@ fun PulseScreen(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    val skin = LocalWearSkin.current
+    val pulseTitle = remember(skin.isLcars) { if (skin.isLcars) "BIOMETRICS // PULSE" else "Pulse Studio" }
+    val pulseCardShape = remember(skin.isLcars, skin.cardShape) { if (skin.isLcars) skin.cardShape else RoundedCornerShape(16.dp) }
+    val pulseCardBg = remember(skin.isLcars, skin.surface) { if (skin.isLcars) skin.surface else Color(0xFF141820) }
+    val pulseBorder = remember(skin.isLcars, skin.primary) { if (skin.isLcars) skin.primary else Color(0xFFA855F7).copy(alpha = 0.25f) }
     val repository = remember { WatchPulseRepository.getInstance(context) }
     val sessionManager = remember { WatchSessionManager.getInstance(context) }
     val refreshTrigger by sessionManager.dataRefreshTrigger.collectAsState()
@@ -181,15 +187,16 @@ fun PulseScreen(
                     Icon(
                         imageVector = Icons.Filled.Favorite,
                         contentDescription = null,
-                        tint = Color(0xFFFF2D55),
+                        tint = if (skin.isLcars) skin.primary else Color(0xFFFF2D55),
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = "Pulse Studio",
+                        text = pulseTitle,
+                        fontFamily = skin.titleFont,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,
-                        color = Color.White,
+                        color = if (skin.isLcars) skin.primary else Color.White,
                         maxLines = 1,
                         softWrap = false
                     )
@@ -198,7 +205,7 @@ fun PulseScreen(
                         CircularProgressIndicator(
                             modifier = Modifier.size(10.dp),
                             strokeWidth = 1.5.dp,
-                            indicatorColor = Color(0xFFFF2D55)
+                            indicatorColor = if (skin.isLcars) skin.primary else Color(0xFFFF2D55)
                         )
                     }
                 }
@@ -209,9 +216,9 @@ fun PulseScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth(0.94f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF141820))
-                        .border(1.dp, Color(0xFFA855F7).copy(alpha = 0.25f), RoundedCornerShape(16.dp))
+                        .clip(pulseCardShape)
+                        .background(pulseCardBg)
+                        .border(1.dp, pulseBorder, pulseCardShape)
                         .padding(10.dp)
                 ) {
                     Row(

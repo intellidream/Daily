@@ -65,6 +65,7 @@ import com.intellidream.daily.wearos.presentation.components.GoalEditDialog
 import com.intellidream.daily.wearos.presentation.components.QuickAddChip
 import com.intellidream.daily.wearos.presentation.components.TemporalNavHeader
 import com.intellidream.daily.wearos.presentation.theme.DailyWearColors
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
 import com.intellidream.daily.wearos.util.SoundAndHapticFeedback
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.Dispatchers
@@ -88,6 +89,9 @@ fun BubblesScreen(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    val skin = LocalWearSkin.current
+    val bubblesTitle = remember(skin.isLcars) { if (skin.isLcars) "HYDRATION // BIO" else "Bubbles" }
+    val bubblesAccent = if (skin.isLcars) skin.primary else DailyWearColors.WaterCyan
     var dayOffset by remember { mutableIntStateOf(0) }
     val dailyGoal by sessionManager.bubblesGoal.collectAsState()
 
@@ -202,15 +206,18 @@ fun BubblesScreen(
                     Icon(
                         imageVector = Icons.Filled.WaterDrop,
                         contentDescription = null,
-                        tint = DailyWearColors.WaterCyan,
+                        tint = bubblesAccent,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = "Bubbles",
+                        text = bubblesTitle,
+                        fontFamily = skin.titleFont,
+                        color = if (skin.isLcars) skin.primary else Color.White,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,
-                        color = Color.White
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }

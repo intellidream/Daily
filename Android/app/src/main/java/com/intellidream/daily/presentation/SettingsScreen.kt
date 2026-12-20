@@ -90,6 +90,11 @@ import com.intellidream.daily.designsystem.DailyAsyncImage
 import com.intellidream.daily.designsystem.GlassButton
 import com.intellidream.daily.designsystem.GlassCard
 import com.intellidream.daily.designsystem.GlassIntensity
+import com.intellidream.daily.designsystem.LcarsFontFamily
+import com.intellidream.daily.designsystem.LcarsSegmentedRule
+import com.intellidream.daily.designsystem.LcarsSoundEngine
+import com.intellidream.daily.designsystem.LocalDailySkin
+import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.designsystem.ThemeColors
 import com.intellidream.daily.model.AppSettings
 import com.intellidream.daily.model.AppTheme
@@ -110,11 +115,16 @@ fun SettingsScreen(
     applyStatusBarsPadding: Boolean = true
 ) {
     val haptic = LocalHapticFeedback.current
+    val isLcars = LocalDailySkin.current.isLcars
+    val lp = LocalLcarsPalette.current
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(brush = ThemeColors.backgroundGradient)
+            .then(
+                if (isLcars) Modifier.background(Color.Black)
+                else Modifier.background(brush = ThemeColors.backgroundGradient)
+            )
     ) {
         Column(
             modifier = Modifier
@@ -122,37 +132,85 @@ fun SettingsScreen(
                 .then(if (applyStatusBarsPadding) Modifier.statusBarsPadding() else Modifier)
         ) {
             // Top Bar
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = horizontalPadding, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(if (isLcars) 6.dp else 0.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                        .clickable(onClick = onBackClick),
-                    contentAlignment = Alignment.Center
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                        contentDescription = "Back",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
+                    if (isLcars) {
+                        val backShape = remember {
+                            RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp, topEnd = 3.dp, bottomEnd = 3.dp)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .height(32.dp)
+                                .clip(backShape)
+                                .background(lp.primary)
+                                .clickable {
+                                    LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.BACK)
+                                    onBackClick()
+                                }
+                                .padding(horizontal = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                contentDescription = "Back",
+                                tint = lp.textOnPill,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "BACK",
+                                color = lp.textOnPill,
+                                fontFamily = LcarsFontFamily,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                                .clickable(onClick = onBackClick),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                contentDescription = "Back",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(14.dp))
+
+                    Text(
+                        text = if (isLcars) "SYSTEMS // CONFIG" else "Settings",
+                        fontFamily = if (isLcars) LcarsFontFamily else null,
+                        color = if (isLcars) lp.primary else Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
                     )
                 }
-
-                Spacer(modifier = Modifier.width(14.dp))
-
-                Text(
-                    text = "Settings",
-                    color = Color.White,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                if (isLcars) {
+                    LcarsSegmentedRule(
+                        palette = lp,
+                        height = 14.dp,
+                        label = "SYSTEMS // CONFIG",
+                        rightEndCap = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
 
             // Scrollable Content

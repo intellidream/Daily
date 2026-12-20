@@ -49,7 +49,9 @@ import com.google.android.horologist.compose.layout.ScalingLazyColumn
 import com.google.android.horologist.compose.layout.ScalingLazyColumnState
 import com.google.android.horologist.compose.layout.ScreenScaffold
 import com.google.android.horologist.compose.layout.rememberResponsiveColumnState
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
 import com.intellidream.daily.wearos.presentation.theme.SurfaceCard
+import com.intellidream.daily.wearos.presentation.theme.LocalWearSkin
 import com.intellidream.daily.wearos.presentation.theme.SurfaceCardBorder
 import com.intellidream.daily.wearos.presentation.theme.WaterCyan
 import androidx.compose.runtime.Immutable
@@ -90,6 +92,11 @@ fun OrbitHubScreen(
     )
 
     val context = LocalContext.current
+    val skin = LocalWearSkin.current
+    val orbitTitle = remember(skin.isLcars) { if (skin.isLcars) "ORBIT // TELEMETRY" else "Orbit Context" }
+    val orbitCardShape = remember(skin.isLcars, skin.cardShape) { if (skin.isLcars) skin.cardShape else RoundedCornerShape(14.dp) }
+    val orbitCardBg = remember(skin.isLcars, skin.surface) { if (skin.isLcars) skin.surface else Color(0xFF0D1B2A) }
+    val orbitCardBorder = remember(skin.isLcars, skin.primary) { if (skin.isLcars) skin.primary else Color(0x3300E5FF) }
     val sessionManager = remember { WatchSessionManager.getInstance(context) }
     val ledgerRepository = remember { WatchSmartLedgerRepository.getInstance(context) }
     val tagdosRepository = remember { WatchTagdosRepository.getInstance(context) }
@@ -282,15 +289,18 @@ fun OrbitHubScreen(
                     Icon(
                         imageVector = Icons.Default.Public,
                         contentDescription = "Orbit",
-                        tint = WaterCyan,
+                        tint = if (skin.isLcars) skin.primary else WaterCyan,
                         modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Orbit Context",
+                        text = orbitTitle,
+                        fontFamily = skin.titleFont,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = if (skin.isLcars) skin.primary else Color.White,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -300,9 +310,9 @@ fun OrbitHubScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF0D1B2A))
-                        .border(1.dp, Color(0x3300E5FF), RoundedCornerShape(14.dp))
+                        .clip(orbitCardShape)
+                        .background(orbitCardBg)
+                        .border(1.dp, orbitCardBorder, orbitCardShape)
                         .padding(10.dp)
                 ) {
                     Row(
