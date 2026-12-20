@@ -285,23 +285,35 @@ public struct HabitsMainView: View {
     // MARK: - Habit Switcher: Bubbles vs Smokes
     
     private var habitTypeSwitcher: some View {
-        HStack(spacing: 8) {
+        let skin = SettingsService.shared.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        return HStack(spacing: isLcars ? 4 : 8) {
             Button {
+                LCARSSoundEngine.shared.play(.tab)
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
                     habitsService.activeHabit = .water
                 }
             } label: {
+                let active = habitsService.activeHabit == .water
                 HStack(spacing: 6) {
                     Image(systemName: "drop.fill")
-                        .font(.system(size: 14, weight: .semibold))
-                    Text("Bubbles")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .font(.system(size: isLcars ? 13 : 14, weight: .semibold))
+                    Text(isLcars ? "BUBBLES" : "Bubbles")
+                        .font(isLcars ? .lcars(size: 13.5, weight: .bold) : .system(size: 13, weight: .bold, design: .rounded))
                 }
-                .foregroundColor(habitsService.activeHabit == .water ? .white : Color.white.opacity(0.6))
+                .foregroundColor(isLcars ? (active ? p.textOnPill : p.primary) : (active ? .white : Color.white.opacity(0.6)))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
                 .background {
-                    if habitsService.activeHabit == .water {
+                    if isLcars {
+                        UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: 16, bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous)
+                            .fill(active ? p.primary : p.surfaceElevated)
+                            .overlay(
+                                UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: 16, bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous)
+                                    .strokeBorder(active ? Color.clear : p.borderSubtle, lineWidth: 1)
+                            )
+                    } else if active {
                         Capsule()
                             .fill(
                                 LinearGradient(
@@ -320,21 +332,30 @@ public struct HabitsMainView: View {
             .buttonStyle(.plain)
             
             Button {
+                LCARSSoundEngine.shared.play(.tab)
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
                     habitsService.activeHabit = .smokes
                 }
             } label: {
+                let active = habitsService.activeHabit == .smokes
                 HStack(spacing: 6) {
                     Image(systemName: "flame.fill")
-                        .font(.system(size: 14, weight: .semibold))
-                    Text("Smokes")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .font(.system(size: isLcars ? 13 : 14, weight: .semibold))
+                    Text(isLcars ? "SMOKES" : "Smokes")
+                        .font(isLcars ? .lcars(size: 13.5, weight: .bold) : .system(size: 13, weight: .bold, design: .rounded))
                 }
-                .foregroundColor(habitsService.activeHabit == .smokes ? .white : Color.white.opacity(0.6))
+                .foregroundColor(isLcars ? (active ? p.textOnPill : p.alert) : (active ? .white : Color.white.opacity(0.6)))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
                 .background {
-                    if habitsService.activeHabit == .smokes {
+                    if isLcars {
+                        UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 3, bottomTrailingRadius: 16, topTrailingRadius: 16, style: .continuous)
+                            .fill(active ? p.alert : p.surfaceElevated)
+                            .overlay(
+                                UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 3, bottomTrailingRadius: 16, topTrailingRadius: 16, style: .continuous)
+                                    .strokeBorder(active ? Color.clear : p.borderSubtle, lineWidth: 1)
+                            )
+                    } else if active {
                         Capsule()
                             .fill(
                                 LinearGradient(

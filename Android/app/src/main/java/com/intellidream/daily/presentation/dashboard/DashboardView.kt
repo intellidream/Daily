@@ -2,6 +2,8 @@ package com.intellidream.daily.presentation.dashboard
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -266,6 +268,62 @@ fun DashboardView(
                 constellationOnlineCount = onlineConstellationCount,
                 constellationConnected = constellationConnected
             )
+
+            // LCARS Command Deck (strictly local toggle, zero extra Egress)
+            val isLcars = com.intellidream.daily.designsystem.LocalDailySkin.current.isLcars
+            if (isLcars && settings.lcarsCommandDeckEnabled) {
+                val p = com.intellidream.daily.designsystem.LocalLcarsPalette.current
+                val pillShape = remember { RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp, topEnd = 3.dp, bottomEnd = 3.dp) }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    @Composable
+                    fun deckPill(label: String, color: Color, onClick: () -> Unit) {
+                        Box(
+                            modifier = Modifier
+                                .background(color, pillShape)
+                                .clickable { onClick() }
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                color = p.textOnPill,
+                                fontFamily = com.intellidream.daily.designsystem.LcarsFontFamily,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                    deckPill("+250 ML", p.primary) {
+                        com.intellidream.daily.designsystem.LcarsSoundEngine.play(com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.CONFIRM)
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        habitsRepository.logWater(com.intellidream.daily.model.WaterPreset.GLASS, 1, 250.0)
+                    }
+                    deckPill("+1 SMOKE", p.alert) {
+                        com.intellidream.daily.designsystem.LcarsSoundEngine.play(com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.ALERT)
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        habitsRepository.logSmoke(com.intellidream.daily.model.SmokePreset.CIGARETTE, 1, 1)
+                    }
+                    deckPill("BRIEFING", p.secondary) {
+                        com.intellidream.daily.designsystem.LcarsSoundEngine.play(com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.SCAN)
+                        if (onBriefingClick != null) onBriefingClick() else showBriefingSheet = true
+                    }
+                    deckPill("MESH", p.tertiary) {
+                        com.intellidream.daily.designsystem.LcarsSoundEngine.play(com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.SCAN)
+                        onOpenConstellation?.invoke()
+                    }
+                    deckPill("TAGDOS", p.quaternary) {
+                        com.intellidream.daily.designsystem.LcarsSoundEngine.play(com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.TAP)
+                        onNavigateToTagdos()
+                    }
+                }
+            }
 
             // 2. Coalesced Rows with Foldable Dual-Column & Phone Layout Support
             if (isFoldableOrTablet) {

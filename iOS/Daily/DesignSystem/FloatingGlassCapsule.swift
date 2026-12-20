@@ -67,8 +67,12 @@ public struct FloatingGlassCapsule: View {
     public var body: some View {
         let skin = settingsService.settings.uiSkin
         let isLcars = skin.isLcars
+        let isDockedRail = isLcars && settingsService.settings.lcarsDockedRailEnabled
         let p = LCARSPalette.forSkin(skin)
         
+        if isDockedRail {
+            dockedPaddRail(p: p)
+        } else {
         HStack(spacing: isLcars ? 4 : 8) {
             if isLcars {
                 UnevenRoundedRectangle(
@@ -247,6 +251,75 @@ public struct FloatingGlassCapsule: View {
                     dragStartTab = nil
                 }
         )
+        }
+    }
+    
+    @ViewBuilder
+    private func dockedPaddRail(p: LCARSPalette) -> some View {
+        let tabs = NavigationTab.primaryTabs
+        VStack(spacing: 3) {
+            HStack(spacing: 3) {
+                Capsule().fill(p.primary).frame(width: 28, height: 3)
+                Rectangle().fill(p.secondary).frame(height: 3)
+                Rectangle().fill(p.tertiary).frame(width: 22, height: 3)
+                Capsule().fill(p.quaternary).frame(width: 14, height: 3)
+            }
+            .padding(.horizontal, 6)
+            
+            HStack(spacing: 3) {
+                ForEach(Array(tabs.enumerated()), id: \.element.id) { idx, tab in
+                    let isSelected = selectedTab == tab
+                    let isFirst = idx == 0
+                    let isLast = idx == tabs.count - 1
+                    let tabColor = p.pillColor(forIndex: idx)
+                    Button {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                            selectedTab = tab
+                        }
+                        triggerHaptic()
+                    } label: {
+                        VStack(spacing: 2) {
+                            Image(systemName: tab.iconName)
+                                .font(.system(size: 12, weight: .bold))
+                            Text("\(String(format: "%02d", idx + 1)) \(tab.rawValue.uppercased())")
+                                .font(.lcars(size: 9.5, weight: .bold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        }
+                        .foregroundColor(isSelected ? p.textOnPill : tabColor)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                        .padding(.horizontal, 2)
+                        .background {
+                            UnevenRoundedRectangle(
+                                topLeadingRadius: isFirst ? 12 : 2,
+                                bottomLeadingRadius: isFirst ? 12 : 2,
+                                bottomTrailingRadius: isLast ? 12 : 2,
+                                topTrailingRadius: isLast ? 12 : 2,
+                                style: .continuous
+                            )
+                            .fill(isSelected ? tabColor : p.surfaceElevated)
+                            .overlay(alignment: .bottom) {
+                                if !isSelected {
+                                    Rectangle()
+                                        .fill(tabColor)
+                                        .frame(height: 2)
+                                }
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 6)
+        }
+        .padding(.vertical, 5)
+        .background(Color.black)
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(p.primary.opacity(0.35), lineWidth: 1)
+        )
+        .padding(.horizontal, 6)
     }
 }
 

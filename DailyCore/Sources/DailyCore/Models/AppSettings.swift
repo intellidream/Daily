@@ -14,6 +14,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var lcarsSoundActionsEnabled: Bool = true
     public var lcarsSoundAlertsEnabled: Bool = true
     public var lcarsPanelCodesEnabled: Bool = true
+    public var lcarsCommandDeckEnabled: Bool = true
+    public var lcarsDockedRailEnabled: Bool = false
     
     // MARK: - Weather Preferences
     public var weatherAlwaysAutoLocation: Bool = false
@@ -103,6 +105,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case theme, glassIntensity, hapticsEnabled, uiSkin, lcarsSoundEffectsEnabled
         case lcarsSoundVolume, lcarsSoundNavEnabled, lcarsSoundActionsEnabled, lcarsSoundAlertsEnabled, lcarsPanelCodesEnabled
+        case lcarsCommandDeckEnabled, lcarsDockedRailEnabled
         case weatherAlwaysAutoLocation, weatherUnitSystem, weatherWindUnit, weatherPressureUnit, weatherShowSunrise, weatherShowHumidity
         case healthMockDataEnabled, healthSleepTargetHours
         case habitsWaterTargetLiters, habitsRemindersEnabled
@@ -129,6 +132,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.lcarsSoundActionsEnabled = try c.decodeIfPresent(Bool.self, forKey: .lcarsSoundActionsEnabled) ?? true
         self.lcarsSoundAlertsEnabled = try c.decodeIfPresent(Bool.self, forKey: .lcarsSoundAlertsEnabled) ?? true
         self.lcarsPanelCodesEnabled = try c.decodeIfPresent(Bool.self, forKey: .lcarsPanelCodesEnabled) ?? true
+        self.lcarsCommandDeckEnabled = try c.decodeIfPresent(Bool.self, forKey: .lcarsCommandDeckEnabled) ?? true
+        self.lcarsDockedRailEnabled = try c.decodeIfPresent(Bool.self, forKey: .lcarsDockedRailEnabled) ?? false
         self.weatherAlwaysAutoLocation = try c.decodeIfPresent(Bool.self, forKey: .weatherAlwaysAutoLocation) ?? false
         self.weatherUnitSystem = try c.decodeIfPresent(WeatherUnitSystem.self, forKey: .weatherUnitSystem) ?? .metric
         self.weatherWindUnit = try c.decodeIfPresent(String.self, forKey: .weatherWindUnit) ?? "m/s"
@@ -199,6 +204,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
         try c.encode(hapticsEnabled, forKey: .hapticsEnabled)
         try c.encode(uiSkin, forKey: .uiSkin)
         try c.encode(lcarsSoundEffectsEnabled, forKey: .lcarsSoundEffectsEnabled)
+        try c.encode(lcarsSoundVolume, forKey: .lcarsSoundVolume)
+        try c.encode(lcarsSoundNavEnabled, forKey: .lcarsSoundNavEnabled)
+        try c.encode(lcarsSoundActionsEnabled, forKey: .lcarsSoundActionsEnabled)
+        try c.encode(lcarsSoundAlertsEnabled, forKey: .lcarsSoundAlertsEnabled)
+        try c.encode(lcarsPanelCodesEnabled, forKey: .lcarsPanelCodesEnabled)
+        try c.encode(lcarsCommandDeckEnabled, forKey: .lcarsCommandDeckEnabled)
+        try c.encode(lcarsDockedRailEnabled, forKey: .lcarsDockedRailEnabled)
         try c.encode(weatherAlwaysAutoLocation, forKey: .weatherAlwaysAutoLocation)
         try c.encode(weatherUnitSystem, forKey: .weatherUnitSystem)
         try c.encode(weatherWindUnit, forKey: .weatherWindUnit)

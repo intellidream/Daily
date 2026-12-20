@@ -11,6 +11,8 @@ final class LCARSEngineTests: XCTestCase {
         let decoded = try JSONDecoder().decode(AppSettings.self, from: Data(legacyJSON.utf8))
         XCTAssertEqual(decoded.uiSkin, .liquidGlass)
         XCTAssertFalse(decoded.lcarsSoundEffectsEnabled)
+        XCTAssertTrue(decoded.lcarsCommandDeckEnabled)
+        XCTAssertFalse(decoded.lcarsDockedRailEnabled)
         XCTAssertEqual(decoded.glassIntensity, .high)
         
         // Round-trip for both LCARS presets
@@ -18,10 +20,20 @@ final class LCARSEngineTests: XCTestCase {
             var s = AppSettings()
             s.uiSkin = preset
             s.lcarsSoundEffectsEnabled = preset.isLcars
+            s.lcarsSoundVolume = 0.65
+            s.lcarsSoundNavEnabled = false
+            s.lcarsPanelCodesEnabled = false
+            s.lcarsCommandDeckEnabled = false
+            s.lcarsDockedRailEnabled = preset.isLcars
             let encoded = try JSONEncoder().encode(s)
             let roundTripped = try JSONDecoder().decode(AppSettings.self, from: encoded)
             XCTAssertEqual(roundTripped.uiSkin, preset)
             XCTAssertEqual(roundTripped.lcarsSoundEffectsEnabled, preset.isLcars)
+            XCTAssertEqual(roundTripped.lcarsSoundVolume, 0.65, accuracy: 0.001)
+            XCTAssertFalse(roundTripped.lcarsSoundNavEnabled)
+            XCTAssertFalse(roundTripped.lcarsPanelCodesEnabled)
+            XCTAssertFalse(roundTripped.lcarsCommandDeckEnabled)
+            XCTAssertEqual(roundTripped.lcarsDockedRailEnabled, preset.isLcars)
         }
     }
     

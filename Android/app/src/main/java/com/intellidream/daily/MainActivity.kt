@@ -205,7 +205,9 @@ class MainActivity : ComponentActivity() {
                 soundNavEnabled = settings.lcarsSoundNavEnabled,
                 soundActionsEnabled = settings.lcarsSoundActionsEnabled,
                 soundAlertsEnabled = settings.lcarsSoundAlertsEnabled,
-                panelCodesEnabled = settings.lcarsPanelCodesEnabled
+                panelCodesEnabled = settings.lcarsPanelCodesEnabled,
+                commandDeckEnabled = settings.lcarsCommandDeckEnabled,
+                dockedRailEnabled = settings.lcarsDockedRailEnabled
             ) {
             Crossfade(targetState = authState.isAuthenticatedOrGuest, label = "AuthCrossfade") { isAuthenticated ->
                 if (!isAuthenticated) {

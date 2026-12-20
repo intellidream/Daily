@@ -57,6 +57,61 @@ public struct DashboardView: View {
         }
     }
     
+    private var lcarsCommandDeckView: some View {
+        let p = LCARSPalette.forSkin(settingsService.settings.uiSkin)
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                lcarsDeckPill("+250 ML", icon: "drop.fill", color: p.primary, textColor: p.textOnPill) {
+                    LCARSSoundEngine.shared.play(.confirm)
+                    HabitsService.shared.logWater(amountMl: 250, drink: "Water")
+                }
+                lcarsDeckPill("+1 SMOKE", icon: "flame.fill", color: p.alert, textColor: p.textOnPill) {
+                    LCARSSoundEngine.shared.play(.alert)
+                    HabitsService.shared.logSmoke(type: "Cigarette")
+                }
+                lcarsDeckPill("BRIEFING", icon: "sparkles", color: p.secondary, textColor: p.textOnPill) {
+                    LCARSSoundEngine.shared.play(.scan)
+                    showingBriefingSheet = true
+                }
+                lcarsDeckPill("MESH", icon: "dot.radiowaves.left.and.right", color: p.tertiary, textColor: p.textOnPill) {
+                    LCARSSoundEngine.shared.play(.scan)
+                    Task { await OrbitConstellationService.shared.refreshFleetAndDrops() }
+                }
+                lcarsDeckPill("TAGDOS", icon: "checklist", color: p.quaternary, textColor: p.textOnPill) {
+                    LCARSSoundEngine.shared.play(.tap)
+                    onNavigateToTagdos()
+                }
+            }
+        }
+    }
+    
+    private func lcarsDeckPill(_ label: String, icon: String, color: Color, textColor: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 10.5, weight: .bold))
+                Text(label)
+                    .font(.lcars(size: 12, weight: .bold))
+                    .fixedSize(horizontal: true, vertical: false)
+                    .lineLimit(1)
+            }
+            .foregroundColor(textColor)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 7)
+            .background(
+                UnevenRoundedRectangle(
+                    topLeadingRadius: 14,
+                    bottomLeadingRadius: 14,
+                    bottomTrailingRadius: 3,
+                    topTrailingRadius: 3,
+                    style: .continuous
+                )
+                .fill(color)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+    
     public var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: 16) {
@@ -66,6 +121,10 @@ public struct DashboardView: View {
                     onCustomizeTapped: { showingCustomizeSheet = true },
                     onBriefingTapped: { showingBriefingSheet = true }
                 )
+                
+                if settingsService.settings.uiSkin.isLcars && settingsService.settings.lcarsCommandDeckEnabled {
+                    lcarsCommandDeckView
+                }
                 
                 // Native Coalesced Row-Grid Architecture (100% 120 FPS ProMotion stability)
                 let visibleWidgets = settingsService.settings.dashboardWidgets.filter {

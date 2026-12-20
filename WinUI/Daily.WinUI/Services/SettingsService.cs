@@ -38,6 +38,7 @@ public sealed class AppSettings
     public bool LcarsSoundActionsEnabled { get; set; } = true;
     public bool LcarsSoundAlertsEnabled { get; set; } = true;
     public bool LcarsPanelCodesEnabled { get; set; } = true;
+    public bool LcarsCommandDeckEnabled { get; set; } = true;
     public string UnitSystem { get; set; } = "metric";
     public string WindUnit { get; set; } = "m/s";
     public string PressureUnit { get; set; } = "hpa";

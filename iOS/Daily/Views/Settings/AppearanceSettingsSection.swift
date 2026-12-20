@@ -182,6 +182,42 @@ public struct AppearanceSettingsSection: View {
                             }
                         }
                         .tint(lcarsPalette.primary)
+                        
+                        Toggle(isOn: Binding(
+                            get: { settingsService.settings.lcarsCommandDeckEnabled },
+                            set: { enabled in
+                                settingsService.update { $0.lcarsCommandDeckEnabled = enabled }
+                                LCARSSoundEngine.shared.play(.tap)
+                            }
+                        )) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("LCARS COMMAND DECK")
+                                    .font(.lcars(size: 14, weight: .bold))
+                                    .foregroundColor(lcarsPalette.textPrimary)
+                                Text("Show quick-action pill strip below Dashboard header")
+                                    .font(.system(size: 11, weight: .regular))
+                                    .foregroundColor(lcarsPalette.textMuted)
+                            }
+                        }
+                        .tint(lcarsPalette.secondary)
+                        
+                        Toggle(isOn: Binding(
+                            get: { settingsService.settings.lcarsDockedRailEnabled },
+                            set: { enabled in
+                                settingsService.update { $0.lcarsDockedRailEnabled = enabled }
+                                LCARSSoundEngine.shared.play(.tab)
+                            }
+                        )) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("DOCKED PADD NAV RAIL")
+                                    .font(.lcars(size: 14, weight: .bold))
+                                    .foregroundColor(lcarsPalette.textPrimary)
+                                Text("Edge-to-edge segmented LCARS navigation rail instead of floating capsule")
+                                    .font(.system(size: 11, weight: .regular))
+                                    .foregroundColor(lcarsPalette.textMuted)
+                            }
+                        }
+                        .tint(lcarsPalette.tertiary)
                     }
                 } else {
                     // 1. Theme Picker (Liquid Glass only)

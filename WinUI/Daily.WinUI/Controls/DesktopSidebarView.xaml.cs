@@ -11,6 +11,7 @@ namespace Daily_WinUI.Controls
     public sealed partial class DesktopSidebarView : UserControl
     {
         private int _selectedTabIndex = 1;
+        private readonly string?[] _originalTabLabels = new string?[12];
 
         public event EventHandler<int>? TabSelected;
         public event EventHandler? CollapseRequested;
@@ -76,6 +77,72 @@ namespace Daily_WinUI.Controls
             var defaultFont = new FontFamily("Segoe UI Variable Text");
 
             var isLight = (this.ActualTheme == ElementTheme.Light);
+            if (SidebarRootBorder != null)
+            {
+                if (isLcars)
+                {
+                    SidebarRootBorder.Background = new SolidColorBrush(Colors.Black);
+                    SidebarRootBorder.BorderBrush = new SolidColorBrush(palette.Primary);
+                    SidebarRootBorder.BorderThickness = new Thickness(0, 0, 2, 0);
+                }
+                else
+                {
+                    SidebarRootBorder.ClearValue(Border.BackgroundProperty);
+                    SidebarRootBorder.ClearValue(Border.BorderBrushProperty);
+                    SidebarRootBorder.BorderThickness = new Thickness(0, 0, 1, 0);
+                }
+            }
+
+            if (LcarsSidebarTopBar != null)
+            {
+                LcarsSidebarTopBar.Visibility = isLcars ? Visibility.Visible : Visibility.Collapsed;
+                if (isLcars)
+                {
+                    LcarsTopCapLeft.Background = new SolidColorBrush(palette.Primary);
+                    LcarsTopCapMid.Background = new SolidColorBrush(palette.Secondary);
+                    LcarsTopCapRight.Background = new SolidColorBrush(palette.Accent);
+                }
+            }
+
+            if (SidebarOrbitIcon != null)
+            {
+                SidebarOrbitIcon.Visibility = isLcars ? Visibility.Collapsed : Visibility.Visible;
+            }
+
+            if (SidebarBrandText != null)
+            {
+                if (isLcars)
+                {
+                    SidebarBrandText.Text = $"DAYONE // {SkinManager.CurrentSkin.ShortLabel()}";
+                    SidebarBrandText.Foreground = new SolidColorBrush(palette.Primary);
+                    if (lcarsFont != null) SidebarBrandText.FontFamily = lcarsFont;
+                    SidebarBrandText.CharacterSpacing = 60;
+                }
+                else
+                {
+                    SidebarBrandText.Text = "DayOne";
+                    SidebarBrandText.ClearValue(TextBlock.ForegroundProperty);
+                    SidebarBrandText.FontFamily = new FontFamily("Segoe UI Variable Display");
+                    SidebarBrandText.CharacterSpacing = 0;
+                }
+            }
+
+            if (SidebarTopDivider != null)
+            {
+                SidebarTopDivider.Fill = isLcars
+                    ? new SolidColorBrush(Color.FromArgb(0x66, palette.Primary.R, palette.Primary.G, palette.Primary.B))
+                    : (Application.Current.Resources.TryGetValue("SidebarBorderBrush", out var sb) ? sb as Brush : new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF)));
+                SidebarTopDivider.Height = isLcars ? 2 : 1;
+            }
+
+            if (SidebarBottomDivider != null)
+            {
+                SidebarBottomDivider.Fill = isLcars
+                    ? new SolidColorBrush(Color.FromArgb(0x66, palette.Primary.R, palette.Primary.G, palette.Primary.B))
+                    : (Application.Current.Resources.TryGetValue("SidebarBorderBrush", out var sb2) ? sb2 as Brush : new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF)));
+                SidebarBottomDivider.Height = isLcars ? 2 : 1;
+            }
+
             var activeBg = isLcars
                 ? (Brush)new SolidColorBrush(palette.Primary)
                 : (Resources["SidebarActiveTabBrush"] as Brush ?? new SolidColorBrush(Color.FromArgb(0x40, 0x00, 0x78, 0xD4)));
@@ -109,14 +176,18 @@ namespace Daily_WinUI.Controls
 
                 if (item == null || icon == null || text == null) continue;
 
+                _originalTabLabels[i] ??= text.Text;
+                var baseLabel = _originalTabLabels[i] ?? text.Text;
+                text.Text = isLcars ? $"{i:D2}  {baseLabel.ToUpperInvariant()}" : baseLabel;
+
                 bool isActive = (i == _selectedTabIndex);
-                item.CornerRadius = new CornerRadius(isLcars ? 18 : 8);
+                item.CornerRadius = isLcars ? new CornerRadius(14, 3, 3, 14) : new CornerRadius(8);
                 text.FontFamily = isLcars && lcarsFont != null ? lcarsFont : defaultFont;
                 text.CharacterSpacing = isLcars ? 50 : 0;
 
                 if (isActive)
                 {
-                    item.Background = activeBg;
+                    item.Background = isLcars ? new SolidColorBrush(lcarsAccents[(i - 1) % lcarsAccents.Length]) : activeBg;
                     item.BorderThickness = new Thickness(0);
                     icon.Foreground = activeIconBrush;
                     text.Foreground = fgBrush;

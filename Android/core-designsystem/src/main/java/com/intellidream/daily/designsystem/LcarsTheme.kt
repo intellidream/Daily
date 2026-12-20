@@ -167,6 +167,8 @@ val LcarsFontFamily: FontFamily = FontFamily(
 
 val LocalDailySkin = staticCompositionLocalOf { AppUiSkin.LiquidGlass }
 val LocalLcarsPalette = staticCompositionLocalOf { LcarsPalette.Classic }
+val LocalLcarsCommandDeckEnabled = staticCompositionLocalOf { true }
+val LocalLcarsDockedRailEnabled = staticCompositionLocalOf { false }
 
 @Composable
 fun DailyTheme(
@@ -177,6 +179,8 @@ fun DailyTheme(
     soundActionsEnabled: Boolean = true,
     soundAlertsEnabled: Boolean = true,
     panelCodesEnabled: Boolean = true,
+    commandDeckEnabled: Boolean = true,
+    dockedRailEnabled: Boolean = false,
     content: @Composable () -> Unit
 ) {
     ActiveUiSkinCache.current = skin
@@ -186,10 +190,14 @@ fun DailyTheme(
     ActiveUiSkinCache.soundActionsEnabled = soundActionsEnabled
     ActiveUiSkinCache.soundAlertsEnabled = soundAlertsEnabled
     ActiveUiSkinCache.panelCodesEnabled = panelCodesEnabled
+    ActiveUiSkinCache.commandDeckEnabled = commandDeckEnabled
+    ActiveUiSkinCache.dockedRailEnabled = dockedRailEnabled
     val palette = LcarsPalette.forSkin(skin)
     CompositionLocalProvider(
         LocalDailySkin provides skin,
         LocalLcarsPalette provides palette,
+        LocalLcarsCommandDeckEnabled provides commandDeckEnabled,
+        LocalLcarsDockedRailEnabled provides dockedRailEnabled,
         content = content
     )
 }

@@ -743,6 +743,76 @@ private fun AppearanceSettingsCard(
 
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "LCARS COMMAND DECK",
+                            color = lcarsPalette.textPrimary,
+                            fontFamily = com.intellidream.daily.designsystem.LcarsFontFamily,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Show quick-action pill strip below Dashboard header",
+                            color = lcarsPalette.textMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Switch(
+                        checked = settings.lcarsCommandDeckEnabled,
+                        onCheckedChange = { enabled ->
+                            onUpdateSettings { s -> s.copy(lcarsCommandDeckEnabled = enabled) }
+                            com.intellidream.daily.designsystem.LcarsSoundEngine.play(
+                                com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.TAP
+                            )
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.Black,
+                            checkedTrackColor = lcarsPalette.primary
+                        )
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "DOCKED PADD NAV RAIL",
+                            color = lcarsPalette.textPrimary,
+                            fontFamily = com.intellidream.daily.designsystem.LcarsFontFamily,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Edge-to-edge segmented LCARS navigation rail instead of floating capsule",
+                            color = lcarsPalette.textMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Switch(
+                        checked = settings.lcarsDockedRailEnabled,
+                        onCheckedChange = { enabled ->
+                            onUpdateSettings { s -> s.copy(lcarsDockedRailEnabled = enabled) }
+                            com.intellidream.daily.designsystem.LcarsSoundEngine.play(
+                                com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.TAB
+                            )
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.Black,
+                            checkedTrackColor = lcarsPalette.tertiary
+                        )
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
                     modifier = Modifier
                         .clip(androidx.compose.foundation.shape.CircleShape)
                         .background(lcarsPalette.secondary)

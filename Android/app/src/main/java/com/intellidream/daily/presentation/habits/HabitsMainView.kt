@@ -304,22 +304,30 @@ fun HabitsMainView(
         Spacer(modifier = Modifier.height(16.dp))
 
         // Habit Switcher: Bubbles vs Smokes
+        val isLcars = com.intellidream.daily.designsystem.LocalDailySkin.current.isLcars
+        val p = com.intellidream.daily.designsystem.LocalLcarsPalette.current
+        val leftShape = remember { RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp, topEnd = 3.dp, bottomEnd = 3.dp) }
+        val rightShape = remember { RoundedCornerShape(topStart = 3.dp, bottomStart = 3.dp, topEnd = 16.dp, bottomEnd = 16.dp) }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.06f))
-                .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape)
+                .clip(if (isLcars) RoundedCornerShape(16.dp) else CircleShape)
+                .background(if (isLcars) Color.Black else Color.White.copy(alpha = 0.06f))
+                .border(1.dp, if (isLcars) Color.Transparent else Color.White.copy(alpha = 0.10f), CircleShape)
                 .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (isLcars) 4.dp else 8.dp)
         ) {
             val isWater = activeHabit == HabitType.WATER
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(CircleShape)
+                    .clip(if (isLcars) leftShape else CircleShape)
                     .then(
-                        if (isWater) {
+                        if (isLcars) {
+                            Modifier
+                                .background(if (isWater) p.primary else p.surfaceElevated)
+                                .border(1.dp, if (isWater) Color.Transparent else p.borderSubtle, leftShape)
+                        } else if (isWater) {
                             Modifier
                                 .background(
                                     Brush.horizontalGradient(
@@ -329,7 +337,10 @@ fun HabitsMainView(
                                 .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
                         } else Modifier
                     )
-                    .clickable { repository.switchHabit(HabitType.WATER) }
+                    .clickable {
+                        if (isLcars) com.intellidream.daily.designsystem.LcarsSoundEngine.play(com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.TAB)
+                        repository.switchHabit(HabitType.WATER)
+                    }
                     .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -340,14 +351,15 @@ fun HabitsMainView(
                     Icon(
                         imageVector = Icons.Rounded.WaterDrop,
                         contentDescription = null,
-                        tint = if (isWater) Color.White else Color.White.copy(alpha = 0.60f),
+                        tint = if (isLcars) (if (isWater) p.textOnPill else p.primary) else (if (isWater) Color.White else Color.White.copy(alpha = 0.60f)),
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Bubbles",
+                        text = if (isLcars) "BUBBLES" else "Bubbles",
+                        fontFamily = if (isLcars) com.intellidream.daily.designsystem.LcarsFontFamily else null,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isWater) Color.White else Color.White.copy(alpha = 0.60f)
+                        color = if (isLcars) (if (isWater) p.textOnPill else p.primary) else (if (isWater) Color.White else Color.White.copy(alpha = 0.60f))
                     )
                 }
             }
@@ -356,9 +368,13 @@ fun HabitsMainView(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(CircleShape)
+                    .clip(if (isLcars) rightShape else CircleShape)
                     .then(
-                        if (isSmokes) {
+                        if (isLcars) {
+                            Modifier
+                                .background(if (isSmokes) p.alert else p.surfaceElevated)
+                                .border(1.dp, if (isSmokes) Color.Transparent else p.borderSubtle, rightShape)
+                        } else if (isSmokes) {
                             Modifier
                                 .background(
                                     Brush.horizontalGradient(
@@ -368,7 +384,10 @@ fun HabitsMainView(
                                 .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
                         } else Modifier
                     )
-                    .clickable { repository.switchHabit(HabitType.SMOKES) }
+                    .clickable {
+                        if (isLcars) com.intellidream.daily.designsystem.LcarsSoundEngine.play(com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.TAB)
+                        repository.switchHabit(HabitType.SMOKES)
+                    }
                     .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -379,14 +398,15 @@ fun HabitsMainView(
                     Icon(
                         imageVector = Icons.Rounded.LocalFireDepartment,
                         contentDescription = null,
-                        tint = if (isSmokes) Color.White else Color.White.copy(alpha = 0.60f),
+                        tint = if (isLcars) (if (isSmokes) p.textOnPill else p.alert) else (if (isSmokes) Color.White else Color.White.copy(alpha = 0.60f)),
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Smokes",
+                        text = if (isLcars) "SMOKES" else "Smokes",
+                        fontFamily = if (isLcars) com.intellidream.daily.designsystem.LcarsFontFamily else null,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isSmokes) Color.White else Color.White.copy(alpha = 0.60f)
+                        color = if (isLcars) (if (isSmokes) p.textOnPill else p.alert) else (if (isSmokes) Color.White else Color.White.copy(alpha = 0.60f))
                     )
                 }
             }

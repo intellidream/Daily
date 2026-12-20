@@ -293,10 +293,15 @@ public struct MacOSSidebarView: View {
         } label: {
             if isLcars {
                 HStack(spacing: 8) {
+                    Text(String(format: "%02d", index + 1))
+                        .font(.lcarsNumeric(size: 11, weight: .bold))
+                        .foregroundColor(isSelected ? p.textOnPill.opacity(0.85) : pillColor)
+                        .frame(width: 18, alignment: .trailing)
+
                     Image(systemName: tab.iconName)
                         .font(.system(size: 12, weight: .bold))
                         .foregroundColor(isSelected ? p.textOnPill : pillColor)
-                        .frame(width: 20, alignment: .center)
+                        .frame(width: 18, alignment: .center)
                     
                     Text(tab.rawValue.uppercased())
                         .font(.lcars(size: 14, weight: .bold))

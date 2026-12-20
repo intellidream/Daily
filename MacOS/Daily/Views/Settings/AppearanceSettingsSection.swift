@@ -181,6 +181,24 @@ public struct AppearanceSettingsSection: View {
                             }
                         }
                         .tint(lcarsPalette.primary)
+                        
+                        Toggle(isOn: Binding(
+                            get: { settingsService.settings.lcarsCommandDeckEnabled },
+                            set: { enabled in
+                                settingsService.update { $0.lcarsCommandDeckEnabled = enabled }
+                                LCARSSoundEngine.shared.play(.tap)
+                            }
+                        )) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("LCARS COMMAND DECK")
+                                    .font(.lcars(size: 14, weight: .bold))
+                                    .foregroundColor(lcarsPalette.textPrimary)
+                                Text("Show quick-action pill strip below Dashboard header")
+                                    .font(.system(size: 11, weight: .regular))
+                                    .foregroundColor(lcarsPalette.textMuted)
+                            }
+                        }
+                        .tint(lcarsPalette.secondary)
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 8) {

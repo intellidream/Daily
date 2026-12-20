@@ -124,6 +124,18 @@
                         </StackPanel>
                         <ToggleSwitch Grid.Column="1" x:Name="LcarsPanelCodesSwitch" IsOn="True" Toggled="LcarsPanelCodesSwitch_Toggled" VerticalAlignment="Center" />
                     </Grid>
+                    <!-- LCARS Command Deck -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="LCARS Command Deck" FontWeight="SemiBold" FontSize="14" />
+                            <TextBlock Text="Show quick-action pill strip above the Dashboard grid." FontSize="12" Opacity="0.65" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="1" x:Name="LcarsCommandDeckSwitch" IsOn="True" Toggled="LcarsCommandDeckSwitch_Toggled" VerticalAlignment="Center" />
+                    </Grid>
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <Button Content="TAP" Tag="Tap" Click="PreviewCue_Click" Padding="10,4" FontSize="11" />
                         <Button Content="TAB" Tag="Tab" Click="PreviewCue_Click" Padding="10,4" FontSize="11" />

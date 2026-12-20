@@ -51,11 +51,15 @@ public sealed partial class MainPage : Page
         Loaded += MainPage_Loaded;
         FadeOutBriefingStoryboard.Completed += FadeOutBriefingStoryboard_Completed;
         SizeChanged += MainPage_SizeChanged;
+        Daily_WinUI.Services.SkinManager.SkinChanged += OnLcarsSkinChanged;
+        SettingsService.SettingsChanged += OnAppSettingsChanged;
         Unloaded += (_, _) => 
         {
             if (NavigationCacheMode != Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Required)
             {
                 WeatherBannerService.WeatherConditionChanged -= OnWeatherConditionChanged;
+                Daily_WinUI.Services.SkinManager.SkinChanged -= OnLcarsSkinChanged;
+                SettingsService.SettingsChanged -= OnAppSettingsChanged;
                 if (_authStateChangedHandler != null)
                 {
                     _authService.RemoveStateChangedListener(_authStateChangedHandler);
@@ -64,6 +68,7 @@ public sealed partial class MainPage : Page
                 if (Current == this) Current = null;
             }
         };
+        UpdateLcarsCommandDeckState();
         WeatherBannerService.WeatherConditionChanged += OnWeatherConditionChanged;
         if (WeatherBannerService.LastIconCode is { } code)
             OnWeatherConditionChanged(code);
@@ -105,6 +110,91 @@ public sealed partial class MainPage : Page
         {
             // TopBarBanner removed - using solid background instead
         });
+    }
+
+    private void OnLcarsSkinChanged(AppUiSkin _)
+    {
+        DispatcherQueue?.TryEnqueue(UpdateLcarsCommandDeckState);
+    }
+
+    private void OnAppSettingsChanged(AppSettings _)
+    {
+        DispatcherQueue?.TryEnqueue(UpdateLcarsCommandDeckState);
+    }
+
+    private void UpdateLcarsCommandDeckState()
+    {
+        if (LcarsCommandDeckBar == null) return;
+        var settings = SettingsService.Load();
+        bool showDeck = Daily_WinUI.Services.SkinManager.IsLcars && settings.LcarsCommandDeckEnabled;
+        LcarsCommandDeckBar.Visibility = showDeck ? Visibility.Visible : Visibility.Collapsed;
+        if (!showDeck) return;
+
+        var palette = Daily_WinUI.Services.SkinManager.CurrentPalette;
+        var lcarsFont = Application.Current.Resources.TryGetValue("LcarsFont", out var lf) ? lf as Microsoft.UI.Xaml.Media.FontFamily : null;
+        var onBar = new Microsoft.UI.Xaml.Media.SolidColorBrush(palette.TextOnBar);
+
+        LcarsCommandDeckBar.BorderBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(palette.Primary);
+        LcarsDeckHeaderCap.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(palette.Secondary);
+        LcarsDeckHeaderText.Foreground = onBar;
+        if (lcarsFont != null) LcarsDeckHeaderText.FontFamily = lcarsFont;
+
+        ApplyDeckButtonStyle(LcarsCmdWaterBtn, LcarsCmdWaterText, palette.Info, onBar, lcarsFont);
+        ApplyDeckButtonStyle(LcarsCmdBriefingBtn, LcarsCmdBriefingText, palette.Primary, onBar, lcarsFont);
+        ApplyDeckButtonStyle(LcarsCmdTagdosBtn, LcarsCmdTagdosText, palette.Accent, onBar, lcarsFont);
+        ApplyDeckButtonStyle(LcarsCmdHabitsBtn, LcarsCmdHabitsText, palette.Highlight, onBar, lcarsFont);
+    }
+
+    private static void ApplyDeckButtonStyle(Button btn, TextBlock label, Windows.UI.Color bgColor, Microsoft.UI.Xaml.Media.SolidColorBrush fgBrush, Microsoft.UI.Xaml.Media.FontFamily? lcarsFont)
+    {
+        btn.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(bgColor);
+        btn.Foreground = fgBrush;
+        label.Foreground = fgBrush;
+        if (lcarsFont != null) label.FontFamily = lcarsFont;
+    }
+
+    private async void LcarsCmdWater_Click(object sender, RoutedEventArgs e)
+    {
+        LcarsSoundEngine.Play(LcarsSoundEffect.Confirm);
+        try
+        {
+            var habitsService = App.Current.Services.GetService<Daily.Services.IHabitsService>();
+            if (habitsService != null)
+            {
+                await habitsService.AddLogAsync("water", 250, "ml", System.DateTime.Now, "{\"drink\":\"Water\"}");
+            }
+            if (LcarsCmdWaterText != null)
+            {
+                LcarsCmdWaterText.Text = "+250 OK";
+                await System.Threading.Tasks.Task.Delay(1200);
+                LcarsCmdWaterText.Text = "+250 ML";
+            }
+        }
+        catch { }
+    }
+
+    private void LcarsCmdBriefing_Click(object sender, RoutedEventArgs e)
+    {
+        LcarsSoundEngine.Play(LcarsSoundEffect.Confirm);
+        ShowSmartBriefing(isAutomatic: false);
+    }
+
+    private void LcarsCmdTagdos_Click(object sender, RoutedEventArgs e)
+    {
+        LcarsSoundEngine.Play(LcarsSoundEffect.Tab);
+        if (App.Current.MainWindow is MainWindow mw)
+        {
+            mw.NavigateToTab(3);
+        }
+    }
+
+    private void LcarsCmdHabits_Click(object sender, RoutedEventArgs e)
+    {
+        LcarsSoundEngine.Play(LcarsSoundEffect.Tab);
+        if (App.Current.MainWindow is MainWindow mw)
+        {
+            mw.NavigateToTab(5);
+        }
     }
 
     private async void MainPage_Loaded(object sender, RoutedEventArgs e)

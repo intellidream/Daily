@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -83,7 +85,18 @@ fun FloatingGlassCapsule(
     val haptic = LocalHapticFeedback.current
     val skin = LocalDailySkin.current
     val isLcars = skin.isLcars
+    val isDockedRail = isLcars && LocalLcarsDockedRailEnabled.current
     val palette = LocalLcarsPalette.current
+
+    if (isDockedRail) {
+        LcarsDockedPaddRail(
+            selectedTab = selectedTab,
+            onTabSelected = onTabSelected,
+            palette = palette,
+            modifier = modifier
+        )
+        return
+    }
 
     Box(
         modifier = modifier
@@ -224,6 +237,111 @@ fun FloatingGlassCapsule(
                         .height(32.dp)
                         .background(palette.tertiary, LcarsRightEndCapShape)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LcarsDockedPaddRail(
+    selectedTab: NavigationTab,
+    onTabSelected: (NavigationTab) -> Unit,
+    palette: LcarsPalette,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val tabs = NavigationTab.primaryTabs
+    val railShape = remember { RoundedCornerShape(14.dp) }
+    val firstCapShape = remember { RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp, topEnd = 2.dp, bottomEnd = 2.dp) }
+    val middleShape = remember { RoundedCornerShape(2.dp) }
+    val lastCapShape = remember { RoundedCornerShape(topStart = 2.dp, bottomStart = 2.dp, topEnd = 12.dp, bottomEnd = 12.dp) }
+
+    Column(
+        modifier = modifier
+            .widthIn(min = 280.dp, max = 330.dp)
+            .clip(railShape)
+            .background(Color.Black, railShape)
+            .border(1.dp, palette.primary.copy(alpha = 0.35f), railShape)
+            .padding(horizontal = 6.dp, vertical = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.width(26.dp).height(3.dp).background(palette.primary, CircleShape))
+            Box(Modifier.weight(1f).height(3.dp).background(palette.secondary))
+            Box(Modifier.width(22.dp).height(3.dp).background(palette.tertiary))
+            Box(Modifier.width(14.dp).height(3.dp).background(palette.quaternary, CircleShape))
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            tabs.forEachIndexed { idx, tab ->
+                val isSelected = selectedTab == tab
+                val tabColor = palette.pillColor(idx)
+                val segShape = when (idx) {
+                    0 -> firstCapShape
+                    tabs.lastIndex -> lastCapShape
+                    else -> middleShape
+                }
+                val code = remember(idx) { "0${idx + 1}" }
+                val upperName = remember(tab) { tab.displayName.uppercase() }
+                val interactionSource = remember { MutableInteractionSource() }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(segShape)
+                        .background(if (isSelected) tabColor else palette.surfaceElevated, segShape)
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null
+                        ) {
+                            if (!isSelected) {
+                                LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.TAB)
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onTabSelected(tab)
+                            }
+                        }
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp, horizontal = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = tab.displayName,
+                            tint = if (isSelected) palette.textOnPill else tabColor,
+                            modifier = Modifier.height(14.dp).width(14.dp)
+                        )
+                        Text(
+                            text = "$code $upperName",
+                            color = if (isSelected) palette.textOnPill else tabColor,
+                            fontFamily = LcarsFontFamily,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    if (!isSelected) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(2.dp)
+                                .background(tabColor)
+                        )
+                    }
+                }
             }
         }
     }

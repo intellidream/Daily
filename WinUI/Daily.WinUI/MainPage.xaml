@@ -190,6 +190,44 @@
             <!-- Scrollable content: widgets -->
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="20,16,20,76" Spacing="20">
+                    <!-- LCARS Command Deck Bar (shown only when LCARS skin + setting enabled) -->
+                    <Border x:Name="LcarsCommandDeckBar"
+                            Visibility="Collapsed"
+                            Background="#000000"
+                            BorderThickness="0,0,0,2"
+                            Padding="0,0,0,10"
+                            Margin="6,0,6,-4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Border x:Name="LcarsDeckHeaderCap"
+                                    CornerRadius="14,3,3,14"
+                                    Padding="12,7"
+                                    VerticalAlignment="Center">
+                                <TextBlock x:Name="LcarsDeckHeaderText"
+                                           Text="CMD DECK"
+                                           FontSize="12"
+                                           FontWeight="Bold"
+                                           CharacterSpacing="70"
+                                           VerticalAlignment="Center" />
+                            </Border>
+                            <Button x:Name="LcarsCmdWaterBtn" Click="LcarsCmdWater_Click"
+                                    BorderThickness="0" CornerRadius="4" Padding="12,7">
+                                <TextBlock x:Name="LcarsCmdWaterText" Text="+250 ML" FontSize="12" FontWeight="Bold" CharacterSpacing="50" />
+                            </Button>
+                            <Button x:Name="LcarsCmdBriefingBtn" Click="LcarsCmdBriefing_Click"
+                                    BorderThickness="0" CornerRadius="4" Padding="12,7">
+                                <TextBlock x:Name="LcarsCmdBriefingText" Text="BRIEFING" FontSize="12" FontWeight="Bold" CharacterSpacing="50" />
+                            </Button>
+                            <Button x:Name="LcarsCmdTagdosBtn" Click="LcarsCmdTagdos_Click"
+                                    BorderThickness="0" CornerRadius="4" Padding="12,7">
+                                <TextBlock x:Name="LcarsCmdTagdosText" Text="TAGDOS" FontSize="12" FontWeight="Bold" CharacterSpacing="50" />
+                            </Button>
+                            <Button x:Name="LcarsCmdHabitsBtn" Click="LcarsCmdHabits_Click"
+                                    BorderThickness="0" CornerRadius="4,14,14,4" Padding="12,7">
+                                <TextBlock x:Name="LcarsCmdHabitsText" Text="HABITS" FontSize="12" FontWeight="Bold" CharacterSpacing="50" />
+                            </Button>
+                        </StackPanel>
+                    </Border>
+
                     <!-- Dynamic Widget Grid -->
                     <local:DashboardGridView x:Name="WidgetGridView"
                               SelectionMode="None"

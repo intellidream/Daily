@@ -49,6 +49,12 @@ object ActiveUiSkinCache {
 
     @Volatile
     var panelCodesEnabled: Boolean = true
+
+    @Volatile
+    var commandDeckEnabled: Boolean = true
+
+    @Volatile
+    var dockedRailEnabled: Boolean = false
 }
 
 @Serializable
@@ -121,6 +127,8 @@ data class AppSettings(
     val lcarsSoundActionsEnabled: Boolean = true,
     val lcarsSoundAlertsEnabled: Boolean = true,
     val lcarsPanelCodesEnabled: Boolean = true,
+    val lcarsCommandDeckEnabled: Boolean = true,
+    val lcarsDockedRailEnabled: Boolean = false,
 
     // Weather Preferences
     val weatherAlwaysAutoLocation: Boolean = false,
