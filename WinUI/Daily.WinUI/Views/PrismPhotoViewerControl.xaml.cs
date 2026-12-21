@@ -203,7 +203,7 @@ public sealed partial class PrismPhotoViewerControl : UserControl
                 Id = $"vault:{clip.Id}",
                 Title = string.IsNullOrWhiteSpace(clip.Title) ? clip.Domain : clip.Title,
                 SourceLabel = $"Vault · {folderName}",
-                ModifiedAt = clip.CreatedAt,
+                ModifiedAt = clip.CreatedAtUtc,
                 Width = clip.ImageWidth,
                 Height = clip.ImageHeight,
                 RemoteUrl = clip.ResolvedLinkThumbnailUrl ?? clip.PreviewImageUrl,
