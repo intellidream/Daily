@@ -121,10 +121,12 @@ public struct PrismMainView: View {
                                 Button {
                                     Task { @MainActor in
                                         let data = await engine.fetchStandaloneImageData()
-                                        inspectedImageInput = PrismEphemeralImageInput(
-                                            title: engine.pageTitle.isEmpty ? "Image Preview" : engine.pageTitle,
-                                            initialData: data,
-                                            remoteUrl: engine.currentURLString
+                                        PrismWindowManager.shared.openImageEditorWindow(
+                                            input: PrismEphemeralImageInput(
+                                                title: engine.pageTitle.isEmpty ? "Image Preview" : engine.pageTitle,
+                                                initialData: data,
+                                                remoteUrl: engine.currentURLString
+                                            )
                                         )
                                     }
                                 } label: {
@@ -336,13 +338,10 @@ public struct PrismMainView: View {
         .sheet(isPresented: $showTrashSheet) {
             PrismVaultTrashSheet(engine: engine)
         }
-        .sheet(item: $inspectedImageInput) { input in
-            PrismEphemeralImageInspectorSheet(input: input)
-        }
         .onChange(of: engine.pendingInspectImageRequest?.id) { _, _ in
             if let req = engine.pendingInspectImageRequest {
                 engine.pendingInspectImageRequest = nil
-                inspectedImageInput = req
+                PrismWindowManager.shared.openImageEditorWindow(input: req)
             }
         }
         .background {

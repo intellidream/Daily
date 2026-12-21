@@ -69,6 +69,11 @@ public sealed partial class PrismPhotoViewerControl : UserControl
     private List<PhotoEntry> _displayedEntries = new();
 
     private int _lightboxIndex = -1;
+    private string? _lightboxItemId;
+    private bool _isSingleImageEditorMode;
+    private string _singleImageTitle = "Image Editor";
+    private FileSystemWatcher? _localFolderWatcher;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _watcherDebounceTimer;
     private byte[]? _originalBytes;
     private byte[]? _workingBytes;
     private double _zoomFactor = 1.0;
@@ -95,6 +100,7 @@ public sealed partial class PrismPhotoViewerControl : UserControl
         PopOutWindowBtn.Visibility = IsStandaloneWindow ? Visibility.Collapsed : Visibility.Visible;
         _prismService.DataChanged += OnPrismDataChanged;
         _isInitializing = false;
+        if (_isSingleImageEditorMode) return;
         RebuildVaultFolderOptions();
         UpdateSourceAndModeButtons();
         RefreshDisplayedPhotos();
@@ -103,9 +109,132 @@ public sealed partial class PrismPhotoViewerControl : UserControl
     private void PrismPhotoViewerControl_Unloaded(object sender, RoutedEventArgs e)
     {
         _prismService.DataChanged -= OnPrismDataChanged;
+        StopLocalFolderWatcher();
         ClearThumbCache();
         _originalBytes = null;
         _workingBytes = null;
+    }
+
+    private void StartLocalFolderWatcher(string folderPath)
+    {
+        StopLocalFolderWatcher();
+        try
+        {
+            _watcherDebounceTimer ??= DispatcherQueue?.CreateTimer();
+            if (_watcherDebounceTimer != null)
+            {
+                _watcherDebounceTimer.Interval = TimeSpan.FromMilliseconds(350);
+                _watcherDebounceTimer.IsRepeating = false;
+                _watcherDebounceTimer.Tick -= OnWatcherDebounceTick;
+                _watcherDebounceTimer.Tick += OnWatcherDebounceTick;
+            }
+            var watcher = new FileSystemWatcher(folderPath)
+            {
+                IncludeSubdirectories = false,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
+                EnableRaisingEvents = true
+            };
+            FileSystemEventHandler handler = (_, _) =>
+            {
+                DispatcherQueue?.TryEnqueue(() =>
+                {
+                    if (_watcherDebounceTimer != null)
+                    {
+                        _watcherDebounceTimer.Stop();
+                        _watcherDebounceTimer.Start();
+                    }
+                });
+            };
+            RenamedEventHandler renHandler = (_, _) => handler(this, new FileSystemEventArgs(WatcherChangeTypes.Renamed, folderPath, string.Empty));
+            watcher.Created += handler;
+            watcher.Deleted += handler;
+            watcher.Changed += handler;
+            watcher.Renamed += renHandler;
+            _localFolderWatcher = watcher;
+        }
+        catch { }
+    }
+
+    private void StopLocalFolderWatcher()
+    {
+        try
+        {
+            if (_watcherDebounceTimer != null)
+            {
+                _watcherDebounceTimer.Stop();
+                _watcherDebounceTimer.Tick -= OnWatcherDebounceTick;
+                _watcherDebounceTimer = null;
+            }
+            if (_localFolderWatcher != null)
+            {
+                _localFolderWatcher.EnableRaisingEvents = false;
+                _localFolderWatcher.Dispose();
+                _localFolderWatcher = null;
+            }
+        }
+        catch { }
+    }
+
+    private async void OnWatcherDebounceTick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
+    {
+        if (_localFolder != null && _sourceMode == PhotoSourceMode.LocalFolder)
+        {
+            await RescanCurrentLocalFolderAsync(preserveCache: true);
+        }
+    }
+
+    public async Task OpenSingleImageAsync(PrismSinglePhotoEditRequest req)
+    {
+        _isSingleImageEditorMode = true;
+        _singleImageTitle = string.IsNullOrWhiteSpace(req.Title) ? "Image Editor" : req.Title;
+        _lightboxItemId = "__single__";
+        _lightboxIndex = 0;
+
+        BrowseRootGrid.Visibility = Visibility.Collapsed;
+        LightboxRootGrid.Visibility = Visibility.Visible;
+        BackToGridBtn.Visibility = Visibility.Collapsed;
+        LightboxCounterText.Visibility = Visibility.Collapsed;
+        PrevPhotoBtn.Visibility = Visibility.Collapsed;
+        NextPhotoBtn.Visibility = Visibility.Collapsed;
+
+        _originalBytes = null;
+        _workingBytes = null;
+        _zoomFactor = 1.0;
+        ResetCropState();
+        ZoomResetBtn.Content = "100%";
+        InfoTitleText.Text = _singleImageTitle;
+        InfoDateText.Text = string.Empty;
+        InfoSourceText.Text = "Ephemeral Image Editor";
+        InfoStatusText.Text = string.Empty;
+        LightboxInfoBar.Visibility = _showInfoBar ? Visibility.Visible : Visibility.Collapsed;
+        LightboxLoadingRing.Visibility = Visibility.Visible;
+        LightboxLoadingRing.IsActive = true;
+
+        byte[]? bytes = req.Bytes;
+        if ((bytes == null || bytes.Length == 0) && !string.IsNullOrWhiteSpace(req.LocalPath) && File.Exists(req.LocalPath))
+        {
+            try { bytes = await File.ReadAllBytesAsync(req.LocalPath); } catch { }
+        }
+        if ((bytes == null || bytes.Length == 0) && !string.IsNullOrWhiteSpace(req.RemoteUrl))
+        {
+            try { bytes = await SharedHttp.GetByteArrayAsync(req.RemoteUrl); } catch { }
+        }
+
+        LightboxLoadingRing.IsActive = false;
+        LightboxLoadingRing.Visibility = Visibility.Collapsed;
+
+        if (bytes is { Length: > 0 })
+        {
+            _originalBytes = bytes;
+            _workingBytes = bytes;
+            InfoSizeText.Text = FormatBytes(bytes.Length);
+            await DisplayBytesAsync(bytes);
+        }
+        else
+        {
+            InfoStatusText.Text = "Unable to load image";
+        }
+        Focus(FocusState.Programmatic);
     }
 
     private void OnPrismDataChanged(object? sender, EventArgs e)
@@ -231,8 +360,28 @@ public sealed partial class PrismPhotoViewerControl : UserControl
             _ => filtered.OrderByDescending(p => p.ModifiedAt).ToList()
         };
 
-        CountSummaryText.Text = $"{_displayedEntries.Count} photo{(_displayedEntries.Count == 1 ? "" : "s")}";
-        LocalPathText.Text = (_sourceMode == PhotoSourceMode.LocalFolder && _localFolder != null) ? _localFolder.Path : string.Empty;
+        CountSummaryText.Text = $"{_displayedEntries.Count}";
+        string tipText = (_sourceMode == PhotoSourceMode.LocalFolder && _localFolder != null)
+            ? $"{_displayedEntries.Count} photo(s) • {_localFolder.Path}"
+            : $"{_displayedEntries.Count} photo(s)";
+        ToolTipService.SetToolTip(CountBadgeBorder, tipText);
+
+        // Keep active Lightbox ID stable across background refreshes
+        if (!_isSingleImageEditorMode && !string.IsNullOrEmpty(_lightboxItemId))
+        {
+            int newIdx = _displayedEntries.FindIndex(p => string.Equals(p.Id, _lightboxItemId, StringComparison.Ordinal));
+            if (newIdx >= 0)
+            {
+                _lightboxIndex = newIdx;
+                LightboxCounterText.Text = $"{newIdx + 1} / {_displayedEntries.Count}";
+                PrevPhotoBtn.IsEnabled = newIdx > 0;
+                NextPhotoBtn.IsEnabled = newIdx + 1 < _displayedEntries.Count;
+            }
+            else
+            {
+                CloseLightbox();
+            }
+        }
 
         EmptyStateText.Visibility = _displayedEntries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyStateText.Text = (_sourceMode == PhotoSourceMode.LocalFolder && _localFolder == null)
@@ -418,7 +567,8 @@ public sealed partial class PrismPhotoViewerControl : UserControl
             string? filePath = item.LocalPath;
             if (string.IsNullOrWhiteSpace(filePath) && item.VaultClip != null)
             {
-                filePath = await _prismService.ResolveClipImageLocalPathAsync(item.VaultClip).ConfigureAwait(false);
+                // Strictly local-cache lookup for thumbnails (0 extra Supabase egress!)
+                filePath = _prismService.GetCachedClipImagePath(item.VaultClip.Id);
             }
 
             byte[]? remoteBytes = null;
@@ -486,9 +636,15 @@ public sealed partial class PrismPhotoViewerControl : UserControl
     private async Task OpenLightboxAsync(int index)
     {
         if (index < 0 || index >= _displayedEntries.Count) return;
+        _isSingleImageEditorMode = false;
         _lightboxIndex = index;
         var item = _displayedEntries[index];
+        _lightboxItemId = item.Id;
 
+        BackToGridBtn.Visibility = Visibility.Visible;
+        LightboxCounterText.Visibility = Visibility.Visible;
+        PrevPhotoBtn.Visibility = Visibility.Visible;
+        NextPhotoBtn.Visibility = Visibility.Visible;
         BrowseRootGrid.Visibility = Visibility.Collapsed;
         LightboxRootGrid.Visibility = Visibility.Visible;
         LightboxImage.Source = null;
@@ -519,6 +675,10 @@ public sealed partial class PrismPhotoViewerControl : UserControl
             if (string.IsNullOrWhiteSpace(path) && item.VaultClip != null)
             {
                 path = await _prismService.ResolveClipImageLocalPathAsync(item.VaultClip);
+                if (!string.IsNullOrWhiteSpace(path) && _thumbCache.ContainsKey(item.Id))
+                {
+                    _thumbCache.Remove(item.Id);
+                }
             }
             if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
             {
@@ -531,7 +691,7 @@ public sealed partial class PrismPhotoViewerControl : UserControl
         }
         catch { }
 
-        if (_lightboxIndex != index) return;
+        if (_lightboxItemId != item.Id) return;
 
         LightboxLoadingRing.IsActive = false;
         LightboxLoadingRing.Visibility = Visibility.Collapsed;
@@ -620,13 +780,37 @@ public sealed partial class PrismPhotoViewerControl : UserControl
 
     private void CloseLightbox()
     {
+        if (_isSingleImageEditorMode) return;
         _lightboxIndex = -1;
+        _lightboxItemId = null;
         _originalBytes = null;
         _workingBytes = null;
         LightboxImage.Source = null;
         ResetCropState();
         LightboxRootGrid.Visibility = Visibility.Collapsed;
         BrowseRootGrid.Visibility = Visibility.Visible;
+    }
+
+    private void LightboxScroller_ViewChanged(object sender, ScrollViewerViewChangedEventArgs e)
+    {
+        _zoomFactor = LightboxScroller.ZoomFactor;
+        ZoomResetBtn.Content = $"{Math.Round(_zoomFactor * 100)}%";
+    }
+
+    private void LightboxScroller_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        LightboxCanvasHost.MinWidth = Math.Max(0, LightboxScroller.ViewportWidth);
+        LightboxCanvasHost.MinHeight = Math.Max(0, LightboxScroller.ViewportHeight);
+    }
+
+    private void LightboxScroller_PointerWheelChanged(object sender, PointerRoutedEventArgs e)
+    {
+        var props = e.GetCurrentPoint(LightboxScroller).Properties;
+        int delta = props.MouseWheelDelta;
+        if (delta == 0) return;
+        double factor = delta > 0 ? 1.12 : 0.89;
+        UpdateZoom(_zoomFactor * factor);
+        e.Handled = true;
     }
 
     // Event Handlers
@@ -669,26 +853,50 @@ public sealed partial class PrismPhotoViewerControl : UserControl
 
         _localFolder = folder;
         LocalFolderBtnLabel.Text = folder.Name;
-        ClearThumbCache();
-        ScanProgressRing.Visibility = Visibility.Visible;
-        ScanProgressRing.IsActive = true;
+        StartLocalFolderWatcher(folder.Path);
+        await RescanCurrentLocalFolderAsync(preserveCache: false);
+    }
 
+    private async Task RescanCurrentLocalFolderAsync(bool preserveCache)
+    {
+        var folder = _localFolder;
+        if (folder == null) return;
+        if (!preserveCache)
+        {
+            ClearThumbCache();
+            ScanProgressRing.Visibility = Visibility.Visible;
+            ScanProgressRing.IsActive = true;
+        }
+
+        var prevById = _localEntries.ToDictionary(p => p.Id, p => p.ModifiedAt, StringComparer.Ordinal);
         var files = await folder.GetFilesAsync();
         var entries = new List<PhotoEntry>();
+        var currentIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var f in files)
         {
             string ext = Path.GetExtension(f.Name);
             if (!SupportedExtensions.Contains(ext)) continue;
             var props = await f.GetBasicPropertiesAsync();
+            string id = $"local:{f.Path}";
+            currentIds.Add(id);
+            DateTime modUtc = props.DateModified.UtcDateTime;
+            if (preserveCache && prevById.TryGetValue(id, out var oldMod) && oldMod != modUtc)
+            {
+                _thumbCache.Remove(id);
+            }
             entries.Add(new PhotoEntry
             {
-                Id = $"local:{f.Path}",
+                Id = id,
                 Title = f.Name,
                 SourceLabel = folder.Name,
-                ModifiedAt = props.DateModified.UtcDateTime,
+                ModifiedAt = modUtc,
                 SizeBytes = (long)props.Size,
                 LocalPath = f.Path
             });
+        }
+        foreach (var stale in prevById.Keys.Where(k => !currentIds.Contains(k)).ToList())
+        {
+            _thumbCache.Remove(stale);
         }
 
         _localEntries = entries;
@@ -802,10 +1010,12 @@ public sealed partial class PrismPhotoViewerControl : UserControl
 
     private async void SaveCopy_Click(object sender, RoutedEventArgs e)
     {
-        if (_workingBytes == null || _lightboxIndex < 0 || _lightboxIndex >= _displayedEntries.Count) return;
+        if (_workingBytes == null) return;
         try
         {
-            var title = _displayedEntries[_lightboxIndex].Title;
+            var title = _isSingleImageEditorMode
+                ? _singleImageTitle
+                : (_lightboxIndex >= 0 && _lightboxIndex < _displayedEntries.Count ? _displayedEntries[_lightboxIndex].Title : "prism_photo");
             var picker = new FileSavePicker
             {
                 SuggestedFileName = Regex.Replace(string.IsNullOrWhiteSpace(title) ? "prism_photo" : Path.GetFileNameWithoutExtension(title), @"[^\w\-]+", "_"),

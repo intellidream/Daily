@@ -623,7 +623,7 @@ public struct PrismPhotoViewerViewIOS: View {
             // Top nav bar
             HStack(spacing: 8) {
                 Button { closeLightbox() } label: {
-                    Label("Grid", systemImage: "square.grid.2x2")
+                    Label("Back", systemImage: "chevron.left")
                         .font(.system(size: 11.5, weight: .semibold))
                 }
                 .buttonStyle(.bordered)

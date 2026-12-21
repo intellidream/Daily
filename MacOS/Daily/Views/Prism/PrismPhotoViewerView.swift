@@ -150,6 +150,10 @@ public final class PrismThumbnailCacheMac: @unchecked Sendable {
         cache.setObject(image, forKey: key as NSString, cost: max(1024, estBytes))
     }
 
+    public func remove(forKey key: String) {
+        cache.removeObject(forKey: key as NSString)
+    }
+
     public func clear() {
         cache.removeAllObjects()
     }
@@ -222,9 +226,56 @@ public struct PrismPhotoItemMac: Identifiable, Hashable, Sendable {
 
 // MARK: - Thumbnail View
 
+private final class PrismLocalFolderWatcher {
+    private var fileDescriptor: Int32 = -1
+    private var source: DispatchSourceFileSystemObject? = nil
+    private var debounceWork: DispatchWorkItem? = nil
+
+    func watch(url: URL, onChange: @escaping () -> Void) {
+        stop()
+        let fd = open(url.path, O_EVTONLY)
+        guard fd >= 0 else { return }
+        fileDescriptor = fd
+        let src = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: fd,
+            eventMask: [.write, .rename, .delete, .extend, .attrib],
+            queue: .main
+        )
+        src.setEventHandler { [weak self] in
+            self?.debounceWork?.cancel()
+            let work = DispatchWorkItem { onChange() }
+            self?.debounceWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.30, execute: work)
+        }
+        src.setCancelHandler { [fd] in
+            close(fd)
+        }
+        source = src
+        src.resume()
+    }
+
+    func stop() {
+        debounceWork?.cancel()
+        debounceWork = nil
+        if let src = source {
+            src.cancel()
+            source = nil
+            fileDescriptor = -1
+        } else if fileDescriptor >= 0 {
+            close(fileDescriptor)
+            fileDescriptor = -1
+        }
+    }
+
+    deinit {
+        stop()
+    }
+}
+
 private struct PrismPhotoThumbMac: View {
     let item: PrismPhotoItemMac
     let contentMode: ContentMode
+    var refreshToken: Int = 0
     @State private var image: NSImage? = nil
 
     var body: some View {
@@ -241,7 +292,7 @@ private struct PrismPhotoThumbMac: View {
             }
         }
         .clipped()
-        .task(id: item.id) {
+        .task(id: "\(item.id)|\(item.localURL?.path ?? "")|\(item.modifiedAt.timeIntervalSince1970)|\(refreshToken)") {
             if let cached = PrismThumbnailCacheMac.shared.image(forKey: item.id) {
                 image = cached
                 return
@@ -294,18 +345,21 @@ public struct PrismPhotoViewerView: View {
     @State private var searchQuery: String = ""
     @State private var showInfoBar: Bool = true
 
-    // Full-Window Lightbox State
-    @State private var activeLightboxIndex: Int? = nil
+    // Full-Window Lightbox State (tracked by stable ID so background additions never shift selection)
+    @State private var activeLightboxItemId: String? = nil
     @State private var baseCGImage: CGImage? = nil
     @State private var workingCGImage: CGImage? = nil
     @State private var activeLoadedByteSize: Int64? = nil
     @State private var isLoadingFullImage: Bool = false
     @State private var zoomScale: CGFloat = 1.0
+    @State private var gestureBaseZoom: CGFloat = 1.0
     @State private var isCroppingMode: Bool = false
     @State private var cropStartNorm: CGPoint? = nil
     @State private var cropEndNorm: CGPoint? = nil
     @State private var statusBanner: String? = nil
-    @State private var keyMonitor: Any? = nil
+    @State private var eventMonitor: Any? = nil
+    @State private var folderWatcher = PrismLocalFolderWatcher()
+    @State private var thumbRefreshToken: Int = 0
 
     public init(
         isStandaloneWindow: Bool = false,
@@ -380,6 +434,11 @@ public struct PrismPhotoViewerView: View {
         }
     }
 
+    private var activeLightboxIndex: Int? {
+        guard let id = activeLightboxItemId else { return nil }
+        return displayedItems.firstIndex(where: { $0.id == id })
+    }
+
     public var body: some View {
         ZStack {
             ThemeColors.panelCanvas.ignoresSafeArea()
@@ -388,6 +447,14 @@ public struct PrismPhotoViewerView: View {
                 fullWindowLightbox(index: idx, items: displayedItems)
             } else {
                 VStack(spacing: 0) {
+                    if isStandaloneWindow {
+                        standaloneTitlebarStrip(
+                            title: sourceMode == .localFolder ? (localFolderURL?.lastPathComponent ?? "Local Folder") : "Photo Viewer — Vault",
+                            countText: "\(displayedItems.count) photo\(displayedItems.count == 1 ? "" : "s")",
+                            pathText: sourceMode == .localFolder ? localFolderURL?.path : nil,
+                            isScanning: isScanningLocal
+                        )
+                    }
                     browseToolbar
                     Divider().background(Color.white.opacity(0.08))
                     browseBody
@@ -395,159 +462,181 @@ public struct PrismPhotoViewerView: View {
             }
         }
         .onAppear {
-            installKeyMonitor()
+            installEventMonitor()
         }
         .onDisappear {
-            removeKeyMonitor()
+            removeEventMonitor()
+            folderWatcher.stop()
             releaseLocalFolderSecurityScope()
             baseCGImage = nil
             workingCGImage = nil
         }
     }
 
+    private func standaloneTitlebarStrip(title: String, countText: String, pathText: String?, isScanning: Bool) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "photo.on.rectangle.angled")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(ThemeColors.accentCyan)
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(.white.opacity(0.92))
+                .lineLimit(1)
+            Text("• \(countText)")
+                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .foregroundColor(ThemeColors.fgMutedDark)
+            if let pathText, !pathText.isEmpty {
+                Text(pathText)
+                    .font(.system(size: 10.5))
+                    .foregroundColor(.white.opacity(0.42))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 8)
+            if isScanning {
+                ProgressView().controlSize(.mini)
+            }
+        }
+        .padding(.leading, 78)
+        .padding(.trailing, 14)
+        .frame(height: 28)
+        .background(ThemeColors.panelElevated.opacity(0.95))
+    }
+
     // MARK: - Browse Toolbar
 
     private var browseToolbar: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                // Source switcher
-                Picker("Source", selection: $sourceMode) {
-                    ForEach(PrismPhotoSourceMode.allCases) { mode in
-                        Text(mode.rawValue).tag(mode)
+        HStack(spacing: 8) {
+            // Source switcher (.labelsHidden prevents "Source" label squeezing into 2 columns!)
+            Picker("", selection: $sourceMode) {
+                ForEach(PrismPhotoSourceMode.allCases) { mode in
+                    Text(mode.rawValue).tag(mode)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .frame(width: 184)
+
+            if sourceMode == .vault {
+                Picker("", selection: $selectedVaultFolderScope) {
+                    Text("All Photos").tag("all")
+                    Text("Unfiled").tag("unfiled")
+                    ForEach(prismStore.folders) { folder in
+                        Text(folder.name).tag(folder.id.uuidString)
                     }
                 }
-                .pickerStyle(.segmented)
-                .frame(width: 196)
+                .labelsHidden()
+                .frame(maxWidth: 188)
+            } else {
+                Button {
+                    pickLocalFolder()
+                } label: {
+                    Label(localFolderURL?.lastPathComponent ?? "Choose Folder…", systemImage: "folder.badge.plus")
+                        .lineLimit(1)
+                }
+                .buttonStyle(.bordered)
+                .help(localFolderURL?.path ?? "Choose a local folder to browse")
+            }
 
-                if sourceMode == .vault {
-                    Picker("Folder", selection: $selectedVaultFolderScope) {
-                        Text("All Photos").tag("all")
-                        Text("Unfiled").tag("unfiled")
-                        ForEach(prismStore.folders) { folder in
-                            Text(folder.name).tag(folder.id.uuidString)
-                        }
+            if !isStandaloneWindow {
+                Text("\(displayedItems.count)")
+                    .font(.system(size: 10.5, weight: .bold).monospacedDigit())
+                    .foregroundColor(ThemeColors.accentCyan)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(ThemeColors.accentCyan.opacity(0.14), in: Capsule())
+                    .help(sourceMode == .localFolder ? (localFolderURL?.path ?? "Local Folder") : "\(displayedItems.count) photo(s) in Vault")
+                if isScanningLocal {
+                    ProgressView().controlSize(.mini)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            // Search filter
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11))
+                    .foregroundColor(.white.opacity(0.5))
+                TextField("Filter photos…", text: $searchQuery)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12))
+                    .foregroundColor(.white)
+                    .frame(width: 146)
+                if !searchQuery.isEmpty {
+                    Button { searchQuery = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 11))
+                            .foregroundColor(.white.opacity(0.45))
                     }
-                    .frame(maxWidth: 200)
-                } else {
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(Color.white.opacity(0.07), in: Capsule())
+
+            // Sort menu
+            Menu {
+                ForEach(PrismPhotoSortOption.allCases) { option in
                     Button {
-                        pickLocalFolder()
+                        sortOption = option
                     } label: {
-                        Label(localFolderURL?.lastPathComponent ?? "Choose Folder…", systemImage: "folder.badge.plus")
-                            .lineLimit(1)
-                    }
-                    .buttonStyle(.bordered)
-                }
-
-                Spacer(minLength: 8)
-
-                // Search filter
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 11))
-                        .foregroundColor(.white.opacity(0.5))
-                    TextField("Filter photos…", text: $searchQuery)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 12))
-                        .foregroundColor(.white)
-                        .frame(width: 150)
-                    if !searchQuery.isEmpty {
-                        Button { searchQuery = "" } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 11))
-                                .foregroundColor(.white.opacity(0.45))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .background(Color.white.opacity(0.07), in: Capsule())
-
-                // Sort menu
-                Menu {
-                    ForEach(PrismPhotoSortOption.allCases) { option in
-                        Button {
-                            sortOption = option
-                        } label: {
-                            HStack {
-                                Text(option.rawValue)
-                                if sortOption == option {
-                                    Image(systemName: "checkmark")
-                                }
+                        HStack {
+                            Text(option.rawValue)
+                            if sortOption == option {
+                                Image(systemName: "checkmark")
                             }
                         }
                     }
-                } label: {
-                    Label("Sort", systemImage: "arrow.up.arrow.down")
-                        .font(.system(size: 11.5, weight: .semibold))
                 }
-                .menuStyle(.borderlessButton)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .background(Color.white.opacity(0.07), in: Capsule())
+            } label: {
+                Label("Sort", systemImage: "arrow.up.arrow.down")
+                    .font(.system(size: 11.5, weight: .semibold))
+            }
+            .menuStyle(.borderlessButton)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(Color.white.opacity(0.07), in: Capsule())
 
-                // View mode selector
-                HStack(spacing: 2) {
-                    ForEach(PrismPhotoViewMode.allCases) { mode in
-                        Button {
-                            viewMode = mode
-                        } label: {
-                            Image(systemName: mode.iconName)
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundColor(viewMode == mode ? .black : .white.opacity(0.8))
-                                .frame(width: 28, height: 24)
-                                .background(
-                                    viewMode == mode ? ThemeColors.accentCyan : Color.clear,
-                                    in: RoundedRectangle(cornerRadius: 6)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .help(mode.rawValue)
-                    }
-                }
-                .padding(2)
-                .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
-
-                if !isStandaloneWindow, let onPopOutWindow {
-                    Button(action: onPopOutWindow) {
-                        Image(systemName: "macwindow.badge.plus")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.85))
-                            .frame(width: 28, height: 26)
-                            .background(Color.white.opacity(0.08), in: Circle())
+            // View mode selector
+            HStack(spacing: 2) {
+                ForEach(PrismPhotoViewMode.allCases) { mode in
+                    Button {
+                        viewMode = mode
+                    } label: {
+                        Image(systemName: mode.iconName)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(viewMode == mode ? .black : .white.opacity(0.8))
+                            .frame(width: 28, height: 24)
+                            .background(
+                                viewMode == mode ? ThemeColors.accentCyan : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 6)
+                            )
                     }
                     .buttonStyle(.plain)
-                    .help("Open Photo Viewer in Separate Window")
+                    .help(mode.rawValue)
                 }
             }
+            .padding(2)
+            .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
 
-            HStack(spacing: 8) {
-                Text("\(displayedItems.count) photo\(displayedItems.count == 1 ? "" : "s")")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(ThemeColors.fgMutedDark)
-
-                if sourceMode == .localFolder, let url = localFolderURL {
-                    Text(url.path)
-                        .font(.system(size: 10.5))
-                        .foregroundColor(.white.opacity(0.42))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+            if !isStandaloneWindow, let onPopOutWindow {
+                Button(action: onPopOutWindow) {
+                    Image(systemName: "macwindow.badge.plus")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.85))
+                        .frame(width: 28, height: 26)
+                        .background(Color.white.opacity(0.08), in: Circle())
                 }
-
-                Spacer()
-
-                if isScanningLocal {
-                    ProgressView().controlSize(.mini)
-                    Text("Scanning folder…")
-                        .font(.system(size: 10.5))
-                        .foregroundColor(ThemeColors.accentCyan)
-                }
+                .buttonStyle(.plain)
+                .help("Open Photo Viewer in Separate Window")
             }
         }
         .padding(.horizontal, 14)
-        .padding(.top, isStandaloneWindow ? 36 : 10)
-        .padding(.bottom, 10)
-        .background(ThemeColors.panelElevated.opacity(0.85))
+        .padding(.top, isStandaloneWindow ? 4 : 8)
+        .padding(.bottom, 8)
+        .background(ThemeColors.panelElevated.opacity(0.88))
     }
 
     // MARK: - Browse Body (Thumbnails / List / Details)
@@ -601,7 +690,7 @@ public struct PrismPhotoViewerView: View {
                                 openLightbox(at: index, in: items)
                             } label: {
                                 VStack(alignment: .leading, spacing: 6) {
-                                    PrismPhotoThumbMac(item: item, contentMode: .fill)
+                                    PrismPhotoThumbMac(item: item, contentMode: .fill, refreshToken: thumbRefreshToken)
                                         .frame(height: 126)
                                         .frame(maxWidth: .infinity)
                                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -638,7 +727,7 @@ public struct PrismPhotoViewerView: View {
                                 openLightbox(at: index, in: items)
                             } label: {
                                 HStack(spacing: 12) {
-                                    PrismPhotoThumbMac(item: item, contentMode: .fill)
+                                    PrismPhotoThumbMac(item: item, contentMode: .fill, refreshToken: thumbRefreshToken)
                                         .frame(width: 48, height: 48)
                                         .clipShape(RoundedRectangle(cornerRadius: 8))
                                     VStack(alignment: .leading, spacing: 2) {
@@ -699,7 +788,7 @@ public struct PrismPhotoViewerView: View {
                                     openLightbox(at: index, in: items)
                                 } label: {
                                     HStack(spacing: 10) {
-                                        PrismPhotoThumbMac(item: item, contentMode: .fill)
+                                        PrismPhotoThumbMac(item: item, contentMode: .fill, refreshToken: thumbRefreshToken)
                                             .frame(width: 36, height: 28)
                                             .clipShape(RoundedRectangle(cornerRadius: 5))
                                             .frame(width: 46, alignment: .leading)
@@ -747,96 +836,118 @@ public struct PrismPhotoViewerView: View {
         let canNext = index + 1 < items.count
 
         return VStack(spacing: 0) {
-            // Editor & Navigation Bar
+            if isStandaloneWindow {
+                standaloneTitlebarStrip(
+                    title: item.title,
+                    countText: "\(index + 1) / \(items.count)",
+                    pathText: item.sourceLabel,
+                    isScanning: false
+                )
+            }
+
+            // Editor & Navigation Bar (Left Back button & right Save Copy stay pinned; center tools scroll cleanly)
             HStack(spacing: 8) {
                 Button {
                     closeLightbox()
                 } label: {
-                    Label("Grid", systemImage: "square.grid.2x2")
+                    Label("Back", systemImage: "chevron.left")
                         .font(.system(size: 11.5, weight: .semibold))
                 }
                 .buttonStyle(.bordered)
-                .help("Back to Grid (Esc)")
+                .fixedSize(horizontal: true, vertical: false)
+                .help("Back to Photos List (Esc)")
 
-                Text("\(index + 1) / \(items.count)")
-                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                    .foregroundColor(.white.opacity(0.72))
-
-                Spacer(minLength: 4)
-
-                // Zoom
-                HStack(spacing: 3) {
-                    Button { zoomScale = max(0.25, zoomScale - 0.25) } label: {
-                        Image(systemName: "minus.magnifyingglass")
-                    }
-                    .help("Zoom Out (-)")
-                    Button("\(Int(round(zoomScale * 100)))%") { zoomScale = 1.0 }
-                        .help("Reset Zoom (0)")
-                    Button { zoomScale = min(5.0, zoomScale + 0.25) } label: {
-                        Image(systemName: "plus.magnifyingglass")
-                    }
-                    .help("Zoom In (+)")
+                if !isStandaloneWindow {
+                    Text("\(index + 1) / \(items.count)")
+                        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                        .foregroundColor(.white.opacity(0.72))
+                        .fixedSize(horizontal: true, vertical: false)
                 }
-                .buttonStyle(.bordered)
 
-                Divider().frame(height: 18)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        HStack(spacing: 3) {
+                            Button {
+                                zoomScale = max(0.25, zoomScale - 0.25)
+                                gestureBaseZoom = zoomScale
+                            } label: {
+                                Image(systemName: "minus.magnifyingglass")
+                            }
+                            .help("Zoom Out (-)")
+                            Button("\(Int(round(zoomScale * 100)))%") {
+                                zoomScale = 1.0
+                                gestureBaseZoom = 1.0
+                            }
+                            .help("Reset Zoom (0)")
+                            Button {
+                                zoomScale = min(6.0, zoomScale + 0.25)
+                                gestureBaseZoom = zoomScale
+                            } label: {
+                                Image(systemName: "plus.magnifyingglass")
+                            }
+                            .help("Zoom In (+)")
+                        }
+                        .buttonStyle(.bordered)
 
-                // Rotate / Flip / Crop
-                HStack(spacing: 3) {
-                    Button { applyRotate(clockwise: false) } label: {
-                        Image(systemName: "rotate.left")
+                        Divider().frame(height: 18)
+
+                        HStack(spacing: 3) {
+                            Button { applyRotate(clockwise: false) } label: {
+                                Image(systemName: "rotate.left")
+                            }
+                            .disabled(workingCGImage == nil)
+                            .help("Rotate Left 90° (L)")
+
+                            Button { applyRotate(clockwise: true) } label: {
+                                Image(systemName: "rotate.right")
+                            }
+                            .disabled(workingCGImage == nil)
+                            .help("Rotate Right 90° (R)")
+
+                            Button { applyFlip(horizontal: true) } label: {
+                                Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right")
+                            }
+                            .disabled(workingCGImage == nil)
+                            .help("Flip Horizontal (H)")
+
+                            Button { applyFlip(horizontal: false) } label: {
+                                Image(systemName: "arrow.up.and.down.righttriangle.up.righttriangle.down")
+                            }
+                            .disabled(workingCGImage == nil)
+                            .help("Flip Vertical (V)")
+
+                            Button {
+                                isCroppingMode.toggle()
+                                cropStartNorm = nil
+                                cropEndNorm = nil
+                            } label: {
+                                Image(systemName: "crop")
+                            }
+                            .tint(isCroppingMode ? ThemeColors.accentCyan : nil)
+                            .disabled(workingCGImage == nil)
+                            .help("Toggle Crop Mode")
+
+                            if let rect = currentNormalizedCropRect, rect.width > 0.03, rect.height > 0.03 {
+                                Button("Apply") { applyCrop(rect) }
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(Color(hex: "#10B981"))
+                            }
+
+                            Button("Reset") {
+                                workingCGImage = baseCGImage
+                                zoomScale = 1.0
+                                gestureBaseZoom = 1.0
+                                isCroppingMode = false
+                                cropStartNorm = nil
+                                cropEndNorm = nil
+                                statusBanner = "Restored original"
+                            }
+                            .disabled(baseCGImage == nil)
+                        }
+                        .buttonStyle(.bordered)
                     }
-                    .disabled(workingCGImage == nil)
-                    .help("Rotate Left 90° (L)")
-
-                    Button { applyRotate(clockwise: true) } label: {
-                        Image(systemName: "rotate.right")
-                    }
-                    .disabled(workingCGImage == nil)
-                    .help("Rotate Right 90° (R)")
-
-                    Button { applyFlip(horizontal: true) } label: {
-                        Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right")
-                    }
-                    .disabled(workingCGImage == nil)
-                    .help("Flip Horizontal (H)")
-
-                    Button { applyFlip(horizontal: false) } label: {
-                        Image(systemName: "arrow.up.and.down.righttriangle.up.righttriangle.down")
-                    }
-                    .disabled(workingCGImage == nil)
-                    .help("Flip Vertical (V)")
-
-                    Button {
-                        isCroppingMode.toggle()
-                        cropStartNorm = nil
-                        cropEndNorm = nil
-                    } label: {
-                        Image(systemName: "crop")
-                    }
-                    .tint(isCroppingMode ? ThemeColors.accentCyan : nil)
-                    .disabled(workingCGImage == nil)
-                    .help("Toggle Crop Mode")
-
-                    if let rect = currentNormalizedCropRect, rect.width > 0.03, rect.height > 0.03 {
-                        Button("Apply") { applyCrop(rect) }
-                            .buttonStyle(.borderedProminent)
-                            .tint(Color(hex: "#10B981"))
-                    }
-
-                    Button("Reset") {
-                        workingCGImage = baseCGImage
-                        zoomScale = 1.0
-                        isCroppingMode = false
-                        cropStartNorm = nil
-                        cropEndNorm = nil
-                        statusBanner = "Restored original"
-                    }
-                    .disabled(baseCGImage == nil)
+                    .frame(maxWidth: .infinity, alignment: .center)
                 }
-                .buttonStyle(.bordered)
-
-                Divider().frame(height: 18)
 
                 Button {
                     saveCopy(suggestedName: item.title)
@@ -845,6 +956,7 @@ public struct PrismPhotoViewerView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(ThemeColors.accentCyan)
+                .fixedSize(horizontal: true, vertical: false)
                 .disabled(workingCGImage == nil)
 
                 Button {
@@ -856,63 +968,89 @@ public struct PrismPhotoViewerView: View {
                 .help("Toggle Info Bar (I)")
             }
             .padding(.horizontal, 12)
-            .padding(.top, isStandaloneWindow ? 36 : 10)
-            .padding(.bottom, 10)
+            .padding(.top, isStandaloneWindow ? 4 : 8)
+            .padding(.bottom, 8)
             .background(ThemeColors.panelElevated)
 
             Divider().background(Color.white.opacity(0.08))
 
-            // Canvas with Prev/Next floating buttons
+            // Centered Canvas with Pinch/Scroll Zoom & Prev/Next Floating Arrows
             ZStack {
-                Color.black.opacity(0.88)
+                Color.black.opacity(0.90)
 
                 if let cg = workingCGImage {
                     let nsImg = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
-                    ScrollView([.horizontal, .vertical], showsIndicators: true) {
-                        GeometryReader { geo in
-                            ZStack {
-                                Image(nsImage: nsImg)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: geo.size.width, height: geo.size.height)
+                    GeometryReader { outerGeo in
+                        let availW = max(120, outerGeo.size.width - 120)
+                        let availH = max(120, outerGeo.size.height - 32)
+                        let imgAspect = CGFloat(cg.width) / max(1, CGFloat(cg.height))
+                        let boxAspect = availW / availH
+                        let fitW = imgAspect > boxAspect ? availW : (availH * imgAspect)
+                        let fitH = imgAspect > boxAspect ? (availW / imgAspect) : availH
+                        let scaledW = fitW * zoomScale
+                        let scaledH = fitH * zoomScale
 
-                                if let rect = currentNormalizedCropRect {
-                                    Rectangle()
-                                        .fill(ThemeColors.accentCyan.opacity(0.18))
-                                        .overlay(Rectangle().stroke(ThemeColors.accentCyan, lineWidth: 2))
-                                        .frame(width: rect.width * geo.size.width, height: rect.height * geo.size.height)
-                                        .position(
-                                            x: (rect.minX + rect.width / 2) * geo.size.width,
-                                            y: (rect.minY + rect.height / 2) * geo.size.height
-                                        )
+                        ScrollView([.horizontal, .vertical], showsIndicators: zoomScale > 1.02) {
+                            ZStack(alignment: .center) {
+                                ZStack {
+                                    Image(nsImage: nsImg)
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(width: scaledW, height: scaledH)
+
+                                    if let rect = currentNormalizedCropRect {
+                                        Rectangle()
+                                            .fill(ThemeColors.accentCyan.opacity(0.18))
+                                            .overlay(Rectangle().stroke(ThemeColors.accentCyan, lineWidth: 2))
+                                            .frame(width: rect.width * scaledW, height: rect.height * scaledH)
+                                            .position(
+                                                x: (rect.minX + rect.width / 2) * scaledW,
+                                                y: (rect.minY + rect.height / 2) * scaledH
+                                            )
+                                    }
                                 }
-                            }
-                            .contentShape(Rectangle())
-                            .gesture(
-                                DragGesture(minimumDistance: 2)
-                                    .onChanged { val in
-                                        guard isCroppingMode, geo.size.width > 0, geo.size.height > 0 else { return }
-                                        if cropStartNorm == nil {
-                                            cropStartNorm = CGPoint(
-                                                x: max(0, min(1, val.startLocation.x / geo.size.width)),
-                                                y: max(0, min(1, val.startLocation.y / geo.size.height))
+                                .frame(width: scaledW, height: scaledH)
+                                .contentShape(Rectangle())
+                                .onTapGesture(count: 2) {
+                                    withAnimation(.easeInOut(duration: 0.18)) {
+                                        let next: CGFloat = zoomScale > 1.25 ? 1.0 : 2.0
+                                        zoomScale = next
+                                        gestureBaseZoom = next
+                                    }
+                                }
+                                .gesture(
+                                    DragGesture(minimumDistance: 2)
+                                        .onChanged { val in
+                                            guard isCroppingMode, scaledW > 0, scaledH > 0 else { return }
+                                            if cropStartNorm == nil {
+                                                cropStartNorm = CGPoint(
+                                                    x: max(0, min(1, val.startLocation.x / scaledW)),
+                                                    y: max(0, min(1, val.startLocation.y / scaledH))
+                                                )
+                                            }
+                                            cropEndNorm = CGPoint(
+                                                x: max(0, min(1, val.location.x / scaledW)),
+                                                y: max(0, min(1, val.location.y / scaledH))
                                             )
                                         }
-                                        cropEndNorm = CGPoint(
-                                            x: max(0, min(1, val.location.x / geo.size.width)),
-                                            y: max(0, min(1, val.location.y / geo.size.height))
-                                        )
-                                    }
+                                )
+                            }
+                            .frame(
+                                width: max(outerGeo.size.width, scaledW + 32),
+                                height: max(outerGeo.size.height, scaledH + 32),
+                                alignment: .center
                             )
                         }
-                        .frame(width: max(320, 760 * zoomScale), height: max(240, 520 * zoomScale))
-                        .padding(16)
+                        .gesture(
+                            MagnificationGesture()
+                                .onChanged { val in
+                                    zoomScale = max(0.25, min(6.0, gestureBaseZoom * val))
+                                }
+                                .onEnded { _ in
+                                    gestureBaseZoom = zoomScale
+                                }
+                        )
                     }
-                    .gesture(
-                        MagnificationGesture().onChanged { val in
-                            zoomScale = max(0.25, min(5.0, val))
-                        }
-                    )
                 } else if isLoadingFullImage {
                     ProgressView("Loading photo…")
                         .tint(ThemeColors.accentCyan)
@@ -1005,43 +1143,51 @@ public struct PrismPhotoViewerView: View {
         workingCGImage = nil
         activeLoadedByteSize = target.fileSizeBytes
         zoomScale = 1.0
+        gestureBaseZoom = 1.0
         isCroppingMode = false
         cropStartNorm = nil
         cropEndNorm = nil
         statusBanner = nil
-        activeLightboxIndex = index
+        activeLightboxItemId = target.id
 
         Task {
             isLoadingFullImage = true
             let result = await loadFullCGImage(for: target)
             await MainActor.run {
-                if self.activeLightboxIndex == index {
+                if self.activeLightboxItemId == target.id {
                     self.baseCGImage = result.cg
                     self.workingCGImage = result.cg
                     self.activeLoadedByteSize = result.byteSize ?? target.fileSizeBytes
                     self.isLoadingFullImage = false
+                    if target.vaultClip != nil && result.didDownload {
+                        PrismThumbnailCacheMac.shared.remove(forKey: target.id)
+                        self.thumbRefreshToken += 1
+                    }
                 }
             }
         }
     }
 
     private func closeLightbox() {
-        activeLightboxIndex = nil
+        activeLightboxItemId = nil
         baseCGImage = nil
         workingCGImage = nil
         zoomScale = 1.0
+        gestureBaseZoom = 1.0
         isCroppingMode = false
         cropStartNorm = nil
         cropEndNorm = nil
     }
 
-    private func loadFullCGImage(for item: PrismPhotoItemMac) async -> (cg: CGImage?, byteSize: Int64?) {
+    private func loadFullCGImage(for item: PrismPhotoItemMac) async -> (cg: CGImage?, byteSize: Int64?, didDownload: Bool) {
         var data: Data? = nil
+        var didDownload = false
         if let url = item.localURL {
             data = try? Data(contentsOf: url)
         } else if let clip = item.vaultClip {
             if let downloaded = try? await PrismAttachmentManager.shared.downloadClipImage(for: clip) {
                 data = try? Data(contentsOf: downloaded)
+                didDownload = (data != nil)
             }
         }
         if data == nil, let remoteStr = item.remoteURL, let url = URL(string: remoteStr),
@@ -1057,9 +1203,9 @@ public struct PrismPhotoViewerView: View {
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceThumbnailMaxPixelSize: 3200
               ] as CFDictionary) else {
-            return (nil, nil)
+            return (nil, nil, didDownload)
         }
-        return (cg, Int64(data.count))
+        return (cg, Int64(data.count), didDownload)
     }
 
     private func applyRotate(clockwise: Bool) {
@@ -1085,6 +1231,7 @@ public struct PrismPhotoViewerView: View {
         cropStartNorm = nil
         cropEndNorm = nil
         zoomScale = 1.0
+        gestureBaseZoom = 1.0
         statusBanner = "Cropped to \(cropped.width) × \(cropped.height)"
     }
 
@@ -1106,9 +1253,13 @@ public struct PrismPhotoViewerView: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
         releaseLocalFolderSecurityScope()
+        folderWatcher.stop()
         isSecurityScopedAccessActive = url.startAccessingSecurityScopedResource()
         localFolderURL = url
-        scanLocalFolder(url)
+        scanLocalFolder(url, preserveCache: false)
+        folderWatcher.watch(url: url) {
+            scanLocalFolder(url, preserveCache: true)
+        }
     }
 
     private func releaseLocalFolderSecurityScope() {
@@ -1118,24 +1269,34 @@ public struct PrismPhotoViewerView: View {
         isSecurityScopedAccessActive = false
     }
 
-    private func scanLocalFolder(_ folderURL: URL) {
-        isScanningLocal = true
-        PrismThumbnailCacheMac.shared.clear()
+    private func scanLocalFolder(_ folderURL: URL, preserveCache: Bool) {
+        if !preserveCache {
+            isScanningLocal = true
+            PrismThumbnailCacheMac.shared.clear()
+        }
+        let existingKeys = Set(localItems.map(\.id))
+        let existingMtimes = Dictionary(uniqueKeysWithValues: localItems.map { ($0.id, $0.modifiedAt) })
         Task.detached(priority: .userInitiated) {
             let fm = FileManager.default
             let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey, .nameKey]
             let contents = (try? fm.contentsOfDirectory(at: folderURL, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
             var found: [PrismPhotoItemMac] = []
+            var changedKeys: [String] = []
             for fileUrl in contents {
                 guard PrismPhotoFileSupport.isSupportedImageURL(fileUrl) else { continue }
                 let vals = try? fileUrl.resourceValues(forKeys: Set(keys))
                 guard vals?.isRegularFile == true else { continue }
+                let itemId = "local:\(fileUrl.path)"
+                let mtime = vals?.contentModificationDate ?? Date.distantPast
+                if preserveCache, let prev = existingMtimes[itemId], prev != mtime {
+                    changedKeys.append(itemId)
+                }
                 let dims = PrismThumbnailCacheMac.readImageDimensions(url: fileUrl)
                 found.append(PrismPhotoItemMac(
-                    id: "local:\(fileUrl.path)",
+                    id: itemId,
                     title: vals?.name ?? fileUrl.lastPathComponent,
                     sourceLabel: folderURL.lastPathComponent,
-                    modifiedAt: vals?.contentModificationDate ?? Date.distantPast,
+                    modifiedAt: mtime,
                     fileSizeBytes: vals?.fileSize.map { Int64($0) },
                     width: dims.map { Int($0.width) },
                     height: dims.map { Int($0.height) },
@@ -1144,19 +1305,38 @@ public struct PrismPhotoViewerView: View {
                     vaultClip: nil
                 ))
             }
+            let newKeys = Set(found.map(\.id))
+            let removedKeys = existingKeys.subtracting(newKeys)
             await MainActor.run {
+                for key in removedKeys { PrismThumbnailCacheMac.shared.remove(forKey: key) }
+                for key in changedKeys { PrismThumbnailCacheMac.shared.remove(forKey: key) }
                 self.localItems = found
                 self.isScanningLocal = false
+                if !changedKeys.isEmpty {
+                    self.thumbRefreshToken += 1
+                }
             }
         }
     }
 
-    // MARK: - Keyboard Navigation (Lightbox)
+    // MARK: - Keyboard & Mouse-Wheel Navigation (Lightbox)
 
-    private func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+    private func installEventMonitor() {
+        guard eventMonitor == nil else { return }
+        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { event in
             guard let idx = activeLightboxIndex else { return event }
+            if event.type == .scrollWheel {
+                let isMouseWheel = !event.hasPreciseScrollingDeltas
+                let hasModifier = !event.modifierFlags.intersection([.command, .control, .option]).isEmpty
+                guard isMouseWheel || hasModifier else { return event }
+                let delta = event.scrollingDeltaY
+                guard abs(delta) > 0.01 else { return event }
+                let factor: CGFloat = delta > 0 ? 1.10 : 0.91
+                let next = max(0.25, min(6.0, zoomScale * factor))
+                zoomScale = next
+                gestureBaseZoom = next
+                return nil
+            }
             if let responder = NSApp.keyWindow?.firstResponder, responder is NSTextView || responder is NSTextField {
                 return event
             }
@@ -1175,13 +1355,13 @@ public struct PrismPhotoViewerView: View {
                 guard let ch = event.charactersIgnoringModifiers?.lowercased() else { return event }
                 switch ch {
                 case "+", "=":
-                    zoomScale = min(5.0, zoomScale + 0.25)
+                    zoomScale = min(6.0, zoomScale + 0.25); gestureBaseZoom = zoomScale
                     return nil
                 case "-":
-                    zoomScale = max(0.25, zoomScale - 0.25)
+                    zoomScale = max(0.25, zoomScale - 0.25); gestureBaseZoom = zoomScale
                     return nil
                 case "0":
-                    zoomScale = 1.0
+                    zoomScale = 1.0; gestureBaseZoom = 1.0
                     return nil
                 case "r":
                     applyRotate(clockwise: true)
@@ -1205,10 +1385,10 @@ public struct PrismPhotoViewerView: View {
         }
     }
 
-    private func removeKeyMonitor() {
-        if let monitor = keyMonitor {
+    private func removeEventMonitor() {
+        if let monitor = eventMonitor {
             NSEvent.removeMonitor(monitor)
-            keyMonitor = nil
+            eventMonitor = nil
         }
     }
 }

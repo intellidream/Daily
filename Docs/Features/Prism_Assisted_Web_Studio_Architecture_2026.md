@@ -346,6 +346,11 @@
   - **Full-Window Lightbox**: Left/Right folder navigation (`←`/`→` keyboard + buttons on macOS/Windows; horizontal swipe when zoomed out + buttons on iOS/Android), pinch/double-tap/scroll zoom, Rotate `±90°`, **Flip H/V**, interactive drag **Crop**, **Reset**, **`Save Copy`**, and toggleable **Metadata Info Bar** (title, pixel dimensions, byte size, date, source/folder).
 - **Memory-Bounded Downsampled Caching**:
   - macOS (`PrismThumbnailCacheMac`, `NSCache` ≤ `120` items / `40 MB`, `360px`), iOS (`PrismThumbnailCacheIOS`, `NSCache` ≤ `90` items / `30 MB`, `320px`), Android (`AndroidPhotoThumbCache`, `LruCache` ≤ `24 MB`, `inSampleSize` `320px`), WinUI (`BitmapImage.DecodePixelWidth = 320`, FIFO cache ≤ `80` items). Full-window bitmaps are released immediately upon navigating to the next image or exiting lightbox.
+- **Desktop Ergonomics & Live Folder Refresh Polish**:
+  - **Resizable & Maximizable Image Editor Windows**: Replaced fixed-size modal inspector sheets on macOS (`PrismWindowManager.openImageEditorWindow`) and Windows (`PrismImageEditorPage` in `DetailWindow`, reusing `PrismPhotoViewerControl.OpenSingleImageAsync`) with full resizable/maximizable windows supporting pinch/scroll-wheel zoom, double-click `100% ↔ 200%`, and keyboard shortcuts (`+`/`-`/`0`, `R`/`L`, `H`/`V`, `Esc`).
+  - **Compact Single-Row Toolbar & Titlebar Stats**: Applied `.labelsHidden()` to macOS `Source`/`Folder` pickers (preventing `"Source"` wrapping onto 2 columns), moved photo count & folder path into the standalone titlebar strip (or inline pill badge + tooltip when embedded), and added an unmistakable pinned **`← Back`** button in Lightbox across macOS, Windows, and iOS.
+  - **Centered Zoomable Lightbox & Auto-Refresh**: Reworked both macOS and WinUI Lightbox canvases to keep images centered horizontally and vertically at every zoom level (`0.25x`–`6.0x`), added physical mouse-wheel zoom (`NSEvent` monitor on macOS, `PointerWheelChanged` on WinUI) and additive pinch-to-zoom, switched active Lightbox tracking to stable item IDs, used zero-egress `GetCachedClipImagePath` for WinUI Vault thumbnails, and attached debounced local-folder watchers (`DispatchSource` on macOS, `FileSystemWatcher` on Windows) so newly added/removed images refresh automatically without clearing unchanged cached thumbnails.
+
 
 
 

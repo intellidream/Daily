@@ -4656,6 +4656,18 @@ public sealed partial class PrismDetailPage : Page
             return;
         }
 
+        if (App.Current?.MainWindow is MainWindow mw)
+        {
+            mw.OpenDetailWindow(typeof(PrismImageEditorPage), new PrismSinglePhotoEditRequest
+            {
+                Title = string.IsNullOrWhiteSpace(title) ? "Image Editor" : title,
+                Bytes = originalBytes,
+                LocalPath = localFilePath,
+                RemoteUrl = imageUrl
+            });
+            return;
+        }
+
         byte[] workingBytes = originalBytes;
         double zoomFactor = 1.0;
         bool isCropMode = false;

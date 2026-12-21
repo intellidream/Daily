@@ -1065,6 +1065,13 @@ public sealed class PrismService : IPrismService
         });
     }
 
+    public string? GetCachedClipImagePath(string clipId)
+    {
+        if (string.IsNullOrWhiteSpace(clipId)) return null;
+        string localFile = Path.Combine(_clipsImageFolder, $"{clipId}.jpg");
+        return File.Exists(localFile) ? localFile : null;
+    }
+
     public async Task<string?> ResolveClipImageLocalPathAsync(PrismClip clip, CancellationToken ct = default)
     {
         string localFile = Path.Combine(_clipsImageFolder, $"{clip.Id}.jpg");

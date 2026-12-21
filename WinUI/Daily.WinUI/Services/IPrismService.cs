@@ -59,6 +59,7 @@ public interface IPrismService
     Task ToggleFavoriteClipAsync(string clipId);
     Task DeleteClipAsync(string clipId);
     Task DeleteClipsAsync(IEnumerable<string> clipIds);
+    string? GetCachedClipImagePath(string clipId);
     Task<string?> ResolveClipImageLocalPathAsync(PrismClip clip, CancellationToken ct = default);
 
     IReadOnlyList<PrismFolder> ChildFolders(string? parentId);

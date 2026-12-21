@@ -163,9 +163,6 @@ public struct PrismSideStudioPane: View {
         .sheet(isPresented: $showFolderEditorSheet) {
             folderEditorSheet
         }
-        .sheet(item: $inspectedImageInput) { input in
-            PrismEphemeralImageInspectorSheet(input: input)
-        }
         .alert(
             "Delete Folder \"\(folderPendingDelete?.name ?? "")\"?",
             isPresented: Binding(
@@ -998,9 +995,11 @@ public struct PrismSideStudioPane: View {
                    let thumbUrlString = clip.resolvedLinkThumbnailUrl,
                    let thumbUrl = URL(string: thumbUrlString) {
                     Button {
-                        inspectedImageInput = PrismEphemeralImageInput(
-                            title: clip.title.isEmpty ? "Image Preview" : clip.title,
-                            remoteUrl: thumbUrlString
+                        PrismWindowManager.shared.openImageEditorWindow(
+                            input: PrismEphemeralImageInput(
+                                title: clip.title.isEmpty ? "Image Preview" : clip.title,
+                                remoteUrl: thumbUrlString
+                            )
                         )
                     } label: {
                         AsyncImage(url: thumbUrl) { phase in
@@ -1024,10 +1023,12 @@ public struct PrismSideStudioPane: View {
 
             if clip.clipType == .image {
                 PrismClipImageView(clip: clip) { data, remoteUrl in
-                    inspectedImageInput = PrismEphemeralImageInput(
-                        title: clip.title.isEmpty ? "Clipped Image" : clip.title,
-                        initialData: data,
-                        remoteUrl: remoteUrl
+                    PrismWindowManager.shared.openImageEditorWindow(
+                        input: PrismEphemeralImageInput(
+                            title: clip.title.isEmpty ? "Clipped Image" : clip.title,
+                            initialData: data,
+                            remoteUrl: remoteUrl
+                        )
                     )
                 }
                 if !clip.contentText.isEmpty {
@@ -1972,114 +1973,165 @@ public struct PrismEphemeralImageInput: Identifiable, Sendable {
 /// Edits remain strictly ephemeral unless the user explicitly chooses "Save Copy Locally..." — zero Vault duplicates!
 public struct PrismEphemeralImageInspectorSheet: View {
     public let input: PrismEphemeralImageInput
+    public let isStandaloneWindow: Bool
+    public let onClose: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
 
     @State private var baseCGImage: CGImage? = nil
     @State private var workingCGImage: CGImage? = nil
     @State private var isLoadingImage: Bool = true
     @State private var zoomScale: CGFloat = 1.0
+    @State private var gestureBaseZoom: CGFloat = 1.0
     @State private var isCroppingMode: Bool = false
     @State private var cropStartNorm: CGPoint? = nil
     @State private var cropEndNorm: CGPoint? = nil
     @State private var statusMessage: String? = nil
+    @State private var eventMonitor: Any? = nil
 
-    public init(input: PrismEphemeralImageInput) {
+    public init(
+        input: PrismEphemeralImageInput,
+        isStandaloneWindow: Bool = false,
+        onClose: (() -> Void)? = nil
+    ) {
         self.input = input
+        self.isStandaloneWindow = isStandaloneWindow
+        self.onClose = onClose
+    }
+
+    private func closeEditor() {
+        if let onClose {
+            onClose()
+        } else {
+            dismiss()
+        }
     }
 
     public var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Label(input.title, systemImage: "photo.artframe")
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-
-                Spacer()
-
-                HStack(spacing: 4) {
-                    Button { zoomScale = max(0.4, zoomScale - 0.25) } label: {
-                        Image(systemName: "minus.magnifyingglass")
+            if isStandaloneWindow {
+                HStack(spacing: 8) {
+                    Image(systemName: "photo.artframe")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(ThemeColors.accentCyan)
+                    Text(input.title)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.92))
+                        .lineLimit(1)
+                    if let cg = workingCGImage {
+                        Text("• \(cg.width) × \(cg.height) px")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundColor(.white.opacity(0.55))
                     }
-                    .buttonStyle(.bordered)
-                    .help("Zoom Out")
+                    Spacer()
+                }
+                .padding(.leading, 78)
+                .padding(.trailing, 14)
+                .frame(height: 28)
+                .background(ThemeColors.panelElevated.opacity(0.94))
+            }
 
-                    Button("\(Int(round(zoomScale * 100)))%") {
-                        zoomScale = 1.0
-                    }
-                    .buttonStyle(.bordered)
-                    .help("Reset Zoom (100%)")
-
-                    Button { zoomScale = min(5.0, zoomScale + 0.25) } label: {
-                        Image(systemName: "plus.magnifyingglass")
-                    }
-                    .buttonStyle(.bordered)
-                    .help("Zoom In")
+            HStack(spacing: 8) {
+                if !isStandaloneWindow {
+                    Label(input.title, systemImage: "photo.artframe")
+                        .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                        .frame(maxWidth: 200, alignment: .leading)
                 }
 
-                Divider().frame(height: 18)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        HStack(spacing: 4) {
+                            Button {
+                                zoomScale = max(0.25, zoomScale - 0.25)
+                                gestureBaseZoom = zoomScale
+                            } label: {
+                                Image(systemName: "minus.magnifyingglass")
+                            }
+                            .buttonStyle(.bordered)
+                            .help("Zoom Out (-)")
 
-                HStack(spacing: 4) {
-                    Button { rotateWorkingImage(clockwise: false) } label: {
-                        Image(systemName: "rotate.left")
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(workingCGImage == nil)
-                    .help("Rotate Left 90°")
+                            Button("\(Int(round(zoomScale * 100)))%") {
+                                zoomScale = 1.0
+                                gestureBaseZoom = 1.0
+                            }
+                            .buttonStyle(.bordered)
+                            .help("Reset Zoom (0)")
 
-                    Button { rotateWorkingImage(clockwise: true) } label: {
-                        Image(systemName: "rotate.right")
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(workingCGImage == nil)
-                    .help("Rotate Right 90°")
-
-                    Button { flipWorkingImage(horizontal: true) } label: {
-                        Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right")
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(workingCGImage == nil)
-                    .help("Flip Horizontal")
-
-                    Button { flipWorkingImage(horizontal: false) } label: {
-                        Image(systemName: "arrow.up.and.down.righttriangle.up.righttriangle.down")
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(workingCGImage == nil)
-                    .help("Flip Vertical")
-
-                    Button {
-                        isCroppingMode.toggle()
-                        cropStartNorm = nil
-                        cropEndNorm = nil
-                    } label: {
-                        Label(isCroppingMode ? "Cancel Crop" : "Crop", systemImage: "crop")
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(isCroppingMode ? ThemeColors.accentCyan : nil)
-                    .disabled(workingCGImage == nil)
-
-                    if let rect = currentNormalizedCropRect, rect.width > 0.03, rect.height > 0.03 {
-                        Button("Apply Crop") {
-                            applyNormalizedCrop(rect)
+                            Button {
+                                zoomScale = min(6.0, zoomScale + 0.25)
+                                gestureBaseZoom = zoomScale
+                            } label: {
+                                Image(systemName: "plus.magnifyingglass")
+                            }
+                            .buttonStyle(.bordered)
+                            .help("Zoom In (+)")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Color(hex: "#10B981"))
-                    }
 
-                    Button("Reset") {
-                        workingCGImage = baseCGImage
-                        zoomScale = 1.0
-                        isCroppingMode = false
-                        cropStartNorm = nil
-                        cropEndNorm = nil
-                        statusMessage = "Restored original view"
+                        Divider().frame(height: 18)
+
+                        HStack(spacing: 4) {
+                            Button { rotateWorkingImage(clockwise: false) } label: {
+                                Image(systemName: "rotate.left")
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(workingCGImage == nil)
+                            .help("Rotate Left 90° (L)")
+
+                            Button { rotateWorkingImage(clockwise: true) } label: {
+                                Image(systemName: "rotate.right")
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(workingCGImage == nil)
+                            .help("Rotate Right 90° (R)")
+
+                            Button { flipWorkingImage(horizontal: true) } label: {
+                                Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right")
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(workingCGImage == nil)
+                            .help("Flip Horizontal (H)")
+
+                            Button { flipWorkingImage(horizontal: false) } label: {
+                                Image(systemName: "arrow.up.and.down.righttriangle.up.righttriangle.down")
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(workingCGImage == nil)
+                            .help("Flip Vertical (V)")
+
+                            Button {
+                                isCroppingMode.toggle()
+                                cropStartNorm = nil
+                                cropEndNorm = nil
+                            } label: {
+                                Label(isCroppingMode ? "Cancel Crop" : "Crop", systemImage: "crop")
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(isCroppingMode ? ThemeColors.accentCyan : nil)
+                            .disabled(workingCGImage == nil)
+
+                            if let rect = currentNormalizedCropRect, rect.width > 0.03, rect.height > 0.03 {
+                                Button("Apply Crop") {
+                                    applyNormalizedCrop(rect)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(Color(hex: "#10B981"))
+                            }
+
+                            Button("Reset") {
+                                workingCGImage = baseCGImage
+                                zoomScale = 1.0
+                                gestureBaseZoom = 1.0
+                                isCroppingMode = false
+                                cropStartNorm = nil
+                                cropEndNorm = nil
+                                statusMessage = "Restored original view"
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(baseCGImage == nil)
+                        }
                     }
-                    .buttonStyle(.bordered)
-                    .disabled(baseCGImage == nil)
                 }
-
-                Spacer()
 
                 Button {
                     saveModifiedCopyLocally()
@@ -2088,11 +2140,14 @@ public struct PrismEphemeralImageInspectorSheet: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(ThemeColors.accentCyan)
+                .fixedSize(horizontal: true, vertical: false)
                 .disabled(workingCGImage == nil)
 
-                Button("Done") { dismiss() }
+                Button("Done") { closeEditor() }
+                    .fixedSize(horizontal: true, vertical: false)
             }
-            .padding(12)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
             .background(ThemeColors.panelElevated)
 
             Divider().background(Color.white.opacity(0.10))
@@ -2101,61 +2156,77 @@ public struct PrismEphemeralImageInspectorSheet: View {
                 ThemeColors.panelCanvas
                 if let cg = workingCGImage {
                     let nsImg = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
-                    ScrollView([.horizontal, .vertical], showsIndicators: true) {
-                        ZStack {
-                            GeometryReader { geo in
+                    GeometryReader { outerGeo in
+                        let availW = max(120, outerGeo.size.width - 32)
+                        let availH = max(120, outerGeo.size.height - 32)
+                        let imgAspect = CGFloat(cg.width) / max(1, CGFloat(cg.height))
+                        let boxAspect = availW / availH
+                        let fitW = imgAspect > boxAspect ? availW : (availH * imgAspect)
+                        let fitH = imgAspect > boxAspect ? (availW / imgAspect) : availH
+                        let scaledW = fitW * zoomScale
+                        let scaledH = fitH * zoomScale
+
+                        ScrollView([.horizontal, .vertical], showsIndicators: zoomScale > 1.02) {
+                            ZStack(alignment: .center) {
                                 ZStack {
                                     Image(nsImage: nsImg)
                                         .resizable()
                                         .scaledToFit()
-                                        .frame(width: geo.size.width, height: geo.size.height)
+                                        .frame(width: scaledW, height: scaledH)
 
                                     if let rect = currentNormalizedCropRect {
                                         Rectangle()
                                             .fill(ThemeColors.accentCyan.opacity(0.18))
                                             .overlay(Rectangle().stroke(ThemeColors.accentCyan, lineWidth: 2))
-                                            .frame(
-                                                width: rect.width * geo.size.width,
-                                                height: rect.height * geo.size.height
-                                            )
+                                            .frame(width: rect.width * scaledW, height: rect.height * scaledH)
                                             .position(
-                                                x: (rect.minX + rect.width / 2) * geo.size.width,
-                                                y: (rect.minY + rect.height / 2) * geo.size.height
+                                                x: (rect.minX + rect.width / 2) * scaledW,
+                                                y: (rect.minY + rect.height / 2) * scaledH
                                             )
                                     }
                                 }
+                                .frame(width: scaledW, height: scaledH)
                                 .contentShape(Rectangle())
+                                .onTapGesture(count: 2) {
+                                    withAnimation(.easeInOut(duration: 0.18)) {
+                                        let next: CGFloat = zoomScale > 1.25 ? 1.0 : 2.0
+                                        zoomScale = next
+                                        gestureBaseZoom = next
+                                    }
+                                }
                                 .gesture(
                                     DragGesture(minimumDistance: 2)
                                         .onChanged { val in
-                                            guard isCroppingMode, geo.size.width > 0, geo.size.height > 0 else { return }
+                                            guard isCroppingMode, scaledW > 0, scaledH > 0 else { return }
                                             if cropStartNorm == nil {
                                                 cropStartNorm = CGPoint(
-                                                    x: max(0, min(1, val.startLocation.x / geo.size.width)),
-                                                    y: max(0, min(1, val.startLocation.y / geo.size.height))
+                                                    x: max(0, min(1, val.startLocation.x / scaledW)),
+                                                    y: max(0, min(1, val.startLocation.y / scaledH))
                                                 )
                                             }
                                             cropEndNorm = CGPoint(
-                                                x: max(0, min(1, val.location.x / geo.size.width)),
-                                                y: max(0, min(1, val.location.y / geo.size.height))
+                                                x: max(0, min(1, val.location.x / scaledW)),
+                                                y: max(0, min(1, val.location.y / scaledH))
                                             )
                                         }
                                 )
                             }
-                            .aspectRatio(CGFloat(cg.width) / max(1, CGFloat(cg.height)), contentMode: .fit)
+                            .frame(
+                                width: max(outerGeo.size.width, scaledW + 32),
+                                height: max(outerGeo.size.height, scaledH + 32),
+                                alignment: .center
+                            )
                         }
-                        .frame(
-                            width: max(460, min(900, CGFloat(cg.width))) * zoomScale,
-                            height: max(320, min(640, CGFloat(cg.height))) * zoomScale
+                        .gesture(
+                            MagnificationGesture()
+                                .onChanged { val in
+                                    zoomScale = max(0.25, min(6.0, gestureBaseZoom * val))
+                                }
+                                .onEnded { _ in
+                                    gestureBaseZoom = zoomScale
+                                }
                         )
-                        .padding(24)
                     }
-                    .gesture(
-                        MagnificationGesture()
-                            .onChanged { val in
-                                zoomScale = max(0.4, min(5.0, val))
-                            }
-                    )
                 } else if isLoadingImage {
                     ProgressView("Loading full-resolution image...")
                         .tint(ThemeColors.accentCyan)
@@ -2167,7 +2238,7 @@ public struct PrismEphemeralImageInspectorSheet: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             HStack {
-                Text(statusMessage ?? "Ephemeral edits only — Vault remains unchanged unless you save a local file.")
+                Text(statusMessage ?? "Ephemeral edits only — mouse wheel / pinch zooms, Vault stays unchanged.")
                     .font(.system(size: 11))
                     .foregroundColor(ThemeColors.fgMutedDark)
                 Spacer()
@@ -2178,11 +2249,72 @@ public struct PrismEphemeralImageInspectorSheet: View {
                 }
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 8)
+            .padding(.vertical, 7)
             .background(ThemeColors.panelElevated)
         }
-        .frame(minWidth: 760, idealWidth: 920, minHeight: 580, idealHeight: 700)
-        .task { await loadInitialImage() }
+        .frame(
+            minWidth: 680,
+            idealWidth: isStandaloneWindow ? nil : 940,
+            maxWidth: isStandaloneWindow ? .infinity : nil,
+            minHeight: 500,
+            idealHeight: isStandaloneWindow ? nil : 700,
+            maxHeight: isStandaloneWindow ? .infinity : nil
+        )
+        .onAppear { installEditorEventMonitor() }
+        .onDisappear { removeEditorEventMonitor() }
+        .task(id: input.id) { await loadInitialImage() }
+    }
+
+    private func installEditorEventMonitor() {
+        guard eventMonitor == nil else { return }
+        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { event in
+            if event.type == .scrollWheel {
+                let isMouseWheel = !event.hasPreciseScrollingDeltas
+                let hasModifier = !event.modifierFlags.intersection([.command, .control, .option]).isEmpty
+                guard isMouseWheel || hasModifier else { return event }
+                let delta = event.scrollingDeltaY
+                guard abs(delta) > 0.01 else { return event }
+                let factor: CGFloat = delta > 0 ? 1.10 : 0.91
+                let next = max(0.25, min(6.0, zoomScale * factor))
+                zoomScale = next
+                gestureBaseZoom = next
+                return nil
+            }
+
+            if let responder = NSApp.keyWindow?.firstResponder, responder is NSTextView || responder is NSTextField {
+                return event
+            }
+            if event.keyCode == 53 { // Escape
+                closeEditor()
+                return nil
+            }
+            guard let ch = event.charactersIgnoringModifiers?.lowercased() else { return event }
+            switch ch {
+            case "+", "=":
+                zoomScale = min(6.0, zoomScale + 0.25); gestureBaseZoom = zoomScale; return nil
+            case "-":
+                zoomScale = max(0.25, zoomScale - 0.25); gestureBaseZoom = zoomScale; return nil
+            case "0":
+                zoomScale = 1.0; gestureBaseZoom = 1.0; return nil
+            case "r":
+                rotateWorkingImage(clockwise: true); return nil
+            case "l":
+                rotateWorkingImage(clockwise: false); return nil
+            case "h":
+                flipWorkingImage(horizontal: true); return nil
+            case "v":
+                flipWorkingImage(horizontal: false); return nil
+            default:
+                return event
+            }
+        }
+    }
+
+    private func removeEditorEventMonitor() {
+        if let m = eventMonitor {
+            NSEvent.removeMonitor(m)
+            eventMonitor = nil
+        }
     }
 
     private var currentNormalizedCropRect: CGRect? {

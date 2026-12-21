@@ -178,6 +178,7 @@ public sealed partial class DetailWindow : Window
         if (key.Contains("rss") || key.Contains("news")) return "News";
         if (key.Contains("calendar")) return "Calendar";
         if (key.Contains("photoviewer")) return "Photos";
+        if (key.Contains("imageeditor")) return "Image Editor";
         if (key.Contains("prism")) return "Prism";
         return "Detail";
     }
@@ -193,6 +194,7 @@ public sealed partial class DetailWindow : Window
         if (pageType == typeof(CalendarDetailPage)) return "Calendar";
         if (pageType == typeof(CosmosDetailPage)) return "Cosmos";
         if (pageType == typeof(PrismPhotoViewerPage)) return "Photos";
+        if (pageType == typeof(PrismImageEditorPage)) return "Image Editor";
         if (pageType == typeof(PrismDetailPage)) return "Prism";
         return "Detail";
     }
@@ -211,6 +213,7 @@ public sealed partial class DetailWindow : Window
             "Calendar" => "\uE787", // CalendarDetailPage top icon
             "Cosmos" => "\uE706",   // CosmosDetailPage top icon
             "Photos" => "\uEB9F",   // Photo Viewer
+            "Image Editor" => "\uE7A8", // Image Editor
             "Prism" => "\uE774",    // Prism Web Studio
             _ => "\uE706"
         };
