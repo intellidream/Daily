@@ -745,3 +745,66 @@ public enum PrismVaultToggleResult: Equatable, Sendable {
     case restoredAsNew
     case removed
 }
+
+// MARK: - Prism Photo Viewer Models & Local File Helpers
+
+public enum PrismPhotoSourceMode: String, CaseIterable, Identifiable, Sendable {
+    case vault = "Vault"
+    case localFolder = "Local Folder"
+
+    public var id: String { rawValue }
+}
+
+public enum PrismPhotoViewMode: String, CaseIterable, Identifiable, Sendable {
+    case thumbnails = "Thumbnails"
+    case list = "List"
+    case details = "Details"
+
+    public var id: String { rawValue }
+
+    public var iconName: String {
+        switch self {
+        case .thumbnails: return "square.grid.2x2"
+        case .list: return "list.bullet"
+        case .details: return "tablecells"
+        }
+    }
+}
+
+public enum PrismPhotoSortOption: String, CaseIterable, Identifiable, Sendable {
+    case dateNewest = "Newest"
+    case dateOldest = "Oldest"
+    case nameAsc = "Name A–Z"
+    case nameDesc = "Name Z–A"
+    case sizeLargest = "Size Largest"
+
+    public var id: String { rawValue }
+}
+
+public enum PrismPhotoFileSupport {
+    public static let supportedExtensions: Set<String> = [
+        "jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "bmp", "tiff", "tif", "avif"
+    ]
+
+    public static func isSupportedImageExtension(_ ext: String) -> Bool {
+        let normalized = ext.trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        return supportedExtensions.contains(normalized)
+    }
+
+    public static func isSupportedImageURL(_ url: URL) -> Bool {
+        isSupportedImageExtension(url.pathExtension)
+    }
+
+    public static func formatByteCount(_ bytes: Int64) -> String {
+        guard bytes >= 0 else { return "—" }
+        if bytes < 1024 { return "\(bytes) B" }
+        let kb = Double(bytes) / 1024.0
+        if kb < 1024.0 { return String(format: "%.0f KB", kb) }
+        let mb = kb / 1024.0
+        if mb < 1024.0 { return String(format: "%.1f MB", mb) }
+        let gb = mb / 1024.0
+        return String(format: "%.2f GB", gb)
+    }
+}

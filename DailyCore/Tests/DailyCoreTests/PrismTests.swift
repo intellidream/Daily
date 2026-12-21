@@ -387,4 +387,23 @@ final class PrismTests: XCTestCase {
             )
         }
     }
+
+    func testPhotoViewerFileSupportAndByteFormatting() {
+        XCTAssertTrue(PrismPhotoFileSupport.isSupportedImageExtension("jpg"))
+        XCTAssertTrue(PrismPhotoFileSupport.isSupportedImageExtension(".PNG"))
+        XCTAssertTrue(PrismPhotoFileSupport.isSupportedImageExtension("heic"))
+        XCTAssertTrue(PrismPhotoFileSupport.isSupportedImageExtension("webp"))
+        XCTAssertTrue(PrismPhotoFileSupport.isSupportedImageExtension("AVIF"))
+        XCTAssertFalse(PrismPhotoFileSupport.isSupportedImageExtension("pdf"))
+        XCTAssertFalse(PrismPhotoFileSupport.isSupportedImageExtension("mp4"))
+        XCTAssertFalse(PrismPhotoFileSupport.isSupportedImageExtension(""))
+
+        XCTAssertTrue(PrismPhotoFileSupport.isSupportedImageURL(URL(fileURLWithPath: "/tmp/sample.jpeg")))
+        XCTAssertFalse(PrismPhotoFileSupport.isSupportedImageURL(URL(fileURLWithPath: "/tmp/notes.txt")))
+
+        XCTAssertEqual(PrismPhotoFileSupport.formatByteCount(512), "512 B")
+        XCTAssertEqual(PrismPhotoFileSupport.formatByteCount(2048), "2 KB")
+        XCTAssertEqual(PrismPhotoFileSupport.formatByteCount(1_572_864), "1.5 MB")
+        XCTAssertEqual(PrismPhotoFileSupport.formatByteCount(2_147_483_648), "2.00 GB")
+    }
 }

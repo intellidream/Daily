@@ -1,0 +1,259 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="Daily_WinUI.Views.PrismPhotoViewerControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    IsTabStop="True"
+    KeyDown="RootControl_KeyDown">
+
+    <Grid Background="#FF090E1A">
+        <!-- Browse Mode -->
+        <Grid x:Name="BrowseRootGrid">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Browse Toolbar -->
+            <Border Grid.Row="0" Background="#EB0F172A" BorderBrush="#1AFFFFFF" BorderThickness="0,0,0,1" Padding="14,10">
+                <StackPanel Spacing="8">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Source Switcher -->
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <Button x:Name="SourceVaultBtn" Content="Vault" Click="SourceVaultBtn_Click" Height="30" Padding="12,0" CornerRadius="15" FontSize="11.5" FontWeight="SemiBold" />
+                            <Button x:Name="SourceLocalBtn" Content="Local Folder" Click="SourceLocalBtn_Click" Height="30" Padding="12,0" CornerRadius="15" FontSize="11.5" FontWeight="SemiBold" />
+                        </StackPanel>
+
+                        <!-- Folder Picker -->
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <ComboBox x:Name="VaultFolderCombo" MinWidth="150" Height="30" FontSize="11.5" SelectionChanged="VaultFolderCombo_SelectionChanged" />
+                            <Button x:Name="ChooseLocalFolderBtn" Visibility="Collapsed" Click="ChooseLocalFolderBtn_Click" Height="30" Padding="10,0" CornerRadius="15" Background="#1FFFFFFF" BorderThickness="0">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <FontIcon Glyph="&#xE838;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#FF00E5FF" />
+                                    <TextBlock x:Name="LocalFolderBtnLabel" Text="Choose Folder…" FontSize="11.5" Foreground="White" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+
+                        <!-- Search -->
+                        <TextBox x:Name="SearchFilterBox" Grid.Column="2" HorizontalAlignment="Right" Width="200" Height="30" PlaceholderText="Filter photos…" FontSize="11.5" TextChanged="SearchFilterBox_TextChanged" />
+
+                        <!-- Sort -->
+                        <ComboBox x:Name="SortCombo" Grid.Column="3" Width="126" Height="30" FontSize="11.5" SelectionChanged="SortCombo_SelectionChanged">
+                            <ComboBoxItem Content="Newest" Tag="newest" />
+                            <ComboBoxItem Content="Oldest" Tag="oldest" />
+                            <ComboBoxItem Content="Name A–Z" Tag="name_asc" />
+                            <ComboBoxItem Content="Name Z–A" Tag="name_desc" />
+                            <ComboBoxItem Content="Size Largest" Tag="size_desc" />
+                        </ComboBox>
+
+                        <!-- View Mode -->
+                        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                            <Button x:Name="ViewGridBtn" Click="ViewGridBtn_Click" Width="30" Height="30" Padding="0" CornerRadius="8" ToolTipService.ToolTip="Thumbnails">
+                                <FontIcon Glyph="&#xF0E2;" FontFamily="Segoe Fluent Icons" FontSize="12" />
+                            </Button>
+                            <Button x:Name="ViewListBtn" Click="ViewListBtn_Click" Width="30" Height="30" Padding="0" CornerRadius="8" ToolTipService.ToolTip="List">
+                                <FontIcon Glyph="&#xE8FD;" FontFamily="Segoe Fluent Icons" FontSize="12" />
+                            </Button>
+                            <Button x:Name="ViewDetailsBtn" Click="ViewDetailsBtn_Click" Width="30" Height="30" Padding="0" CornerRadius="8" ToolTipService.ToolTip="Details">
+                                <FontIcon Glyph="&#xE80A;" FontFamily="Segoe Fluent Icons" FontSize="12" />
+                            </Button>
+                        </StackPanel>
+
+                        <!-- Refresh -->
+                        <Button Grid.Column="5" Click="RefreshBtn_Click" Width="30" Height="30" Padding="0" CornerRadius="15" Background="#14FFFFFF" BorderThickness="0" ToolTipService.ToolTip="Refresh Photos">
+                            <FontIcon Glyph="&#xE72C;" FontFamily="Segoe Fluent Icons" FontSize="11.5" Foreground="White" />
+                        </Button>
+
+                        <!-- Pop Out Window -->
+                        <Button x:Name="PopOutWindowBtn" Grid.Column="6" Click="PopOutWindowBtn_Click" Width="30" Height="30" Padding="0" CornerRadius="15" Background="#14FFFFFF" BorderThickness="0" ToolTipService.ToolTip="Open Photo Viewer in Separate Window">
+                            <FontIcon Glyph="&#xE8A7;" FontFamily="Segoe Fluent Icons" FontSize="11.5" Foreground="#FF00E5FF" />
+                        </Button>
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <TextBlock x:Name="CountSummaryText" Text="0 photos" FontSize="11" Foreground="#99FFFFFF" />
+                        <TextBlock x:Name="LocalPathText" FontSize="10.5" Foreground="#66FFFFFF" TextTrimming="CharacterEllipsis" MaxWidth="600" />
+                        <ProgressRing x:Name="ScanProgressRing" IsActive="False" Visibility="Collapsed" Width="14" Height="14" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Browse Content -->
+            <Grid Grid.Row="1">
+                <TextBlock x:Name="EmptyStateText"
+                           Visibility="Collapsed"
+                           Text="No photos found."
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           FontSize="13.5"
+                           Foreground="#99FFFFFF" />
+
+                <!-- Thumbnails Grid -->
+                <ScrollViewer x:Name="ThumbnailsScroller" Visibility="Visible" VerticalScrollBarVisibility="Auto" Padding="14">
+                    <GridView x:Name="ThumbnailsGridView"
+                              SelectionMode="None"
+                              IsItemClickEnabled="True"
+                              ItemClick="PhotoItem_Click" />
+                </ScrollViewer>
+
+                <!-- List View -->
+                <ScrollViewer x:Name="ListScroller" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="12">
+                    <StackPanel x:Name="ListRowsPanel" Spacing="6" />
+                </ScrollViewer>
+
+                <!-- Details View -->
+                <Grid x:Name="DetailsRootGrid" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0" Background="#10FFFFFF" Padding="14,7" ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="48" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="160" />
+                            <ColumnDefinition Width="100" />
+                            <ColumnDefinition Width="80" />
+                            <ColumnDefinition Width="110" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Preview" FontSize="10.5" FontWeight="Bold" Foreground="#99FFFFFF" />
+                        <TextBlock Grid.Column="1" Text="Name" FontSize="10.5" FontWeight="Bold" Foreground="#99FFFFFF" />
+                        <TextBlock Grid.Column="2" Text="Source" FontSize="10.5" FontWeight="Bold" Foreground="#99FFFFFF" />
+                        <TextBlock Grid.Column="3" Text="Dimensions" FontSize="10.5" FontWeight="Bold" Foreground="#99FFFFFF" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="4" Text="Size" FontSize="10.5" FontWeight="Bold" Foreground="#99FFFFFF" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="5" Text="Modified" FontSize="10.5" FontWeight="Bold" Foreground="#99FFFFFF" HorizontalAlignment="Right" />
+                    </Grid>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="DetailsRowsPanel" Spacing="1" />
+                    </ScrollViewer>
+                </Grid>
+            </Grid>
+        </Grid>
+
+        <!-- Full-Window Single-Photo Lightbox & Editor -->
+        <Grid x:Name="LightboxRootGrid" Visibility="Collapsed" Background="#F504070D">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Lightbox Editing Bar -->
+            <Border Grid.Row="0" Background="#EB0F172A" BorderBrush="#1AFFFFFF" BorderThickness="0,0,0,1" Padding="12,8">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button Click="BackToGrid_Click" Height="30" Padding="10,0" CornerRadius="14" Background="#1FFFFFFF" BorderThickness="0">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <FontIcon Glyph="&#xE72B;" FontFamily="Segoe Fluent Icons" FontSize="11" Foreground="White" />
+                                <TextBlock Text="Grid" FontSize="11.5" FontWeight="SemiBold" Foreground="White" />
+                            </StackPanel>
+                        </Button>
+                        <TextBlock x:Name="LightboxCounterText" Text="1 / 1" FontSize="11.5" FontWeight="SemiBold" Foreground="#CCFFFFFF" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Button Content="-" Click="ZoomOut_Click" Height="28" Padding="9,0" CornerRadius="12" ToolTipService.ToolTip="Zoom Out (-)" />
+                        <Button x:Name="ZoomResetBtn" Content="100%" Click="ZoomReset_Click" Height="28" Padding="9,0" CornerRadius="12" ToolTipService.ToolTip="Reset Zoom (0)" />
+                        <Button Content="+" Click="ZoomIn_Click" Height="28" Padding="9,0" CornerRadius="12" ToolTipService.ToolTip="Zoom In (+)" />
+                        <Button Content="↺ -90°" Click="RotateLeft_Click" Height="28" Padding="9,0" CornerRadius="12" ToolTipService.ToolTip="Rotate Left (L)" />
+                        <Button Content="↻ +90°" Click="RotateRight_Click" Height="28" Padding="9,0" CornerRadius="12" ToolTipService.ToolTip="Rotate Right (R)" />
+                        <Button Content="⇄ Flip H" Click="FlipH_Click" Height="28" Padding="9,0" CornerRadius="12" ToolTipService.ToolTip="Flip Horizontal (H)" />
+                        <Button Content="⇅ Flip V" Click="FlipV_Click" Height="28" Padding="9,0" CornerRadius="12" ToolTipService.ToolTip="Flip Vertical (V)" />
+                        <Button x:Name="CropToggleBtn" Content="Crop" Click="CropToggle_Click" Height="28" Padding="9,0" CornerRadius="12" />
+                        <Button x:Name="ApplyCropBtn" Content="Apply Crop" Visibility="Collapsed" Click="ApplyCrop_Click" Height="28" Padding="10,0" CornerRadius="12" Background="#FF10B981" Foreground="Black" FontWeight="Bold" />
+                        <Button Content="Reset" Click="ResetEdits_Click" Height="28" Padding="9,0" CornerRadius="12" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Button Click="SaveCopy_Click" Height="30" Padding="12,0" CornerRadius="14" Background="#FF00E5FF" Foreground="Black" FontWeight="Bold" FontSize="11.5">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <FontIcon Glyph="&#xE74E;" FontFamily="Segoe Fluent Icons" FontSize="11.5" Foreground="Black" />
+                                <TextBlock Text="Save Copy" FontSize="11.5" FontWeight="Bold" Foreground="Black" />
+                            </StackPanel>
+                        </Button>
+                        <Button Click="ToggleInfoBar_Click" Width="30" Height="30" Padding="0" CornerRadius="15" ToolTipService.ToolTip="Toggle Info Bar (I)">
+                            <FontIcon Glyph="&#xE946;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#FF00E5FF" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Lightbox Image Canvas + Floating Arrows -->
+            <Grid Grid.Row="1">
+                <ScrollViewer x:Name="LightboxScroller"
+                              HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Auto"
+                              ZoomMode="Enabled"
+                              MinZoomFactor="0.25"
+                              MaxZoomFactor="5.0"
+                              HorizontalContentAlignment="Center"
+                              VerticalContentAlignment="Center">
+                    <Grid>
+                        <Image x:Name="LightboxImage" Stretch="Uniform" />
+                        <Canvas x:Name="LightboxCropCanvas"
+                                Visibility="Collapsed"
+                                Background="#01000000"
+                                PointerPressed="CropCanvas_PointerPressed"
+                                PointerMoved="CropCanvas_PointerMoved">
+                            <Rectangle x:Name="LightboxCropRect"
+                                       Visibility="Collapsed"
+                                       Stroke="#FF00E5FF"
+                                       StrokeThickness="2"
+                                       Fill="#2600E5FF" />
+                        </Canvas>
+                    </Grid>
+                </ScrollViewer>
+
+                <ProgressRing x:Name="LightboxLoadingRing" IsActive="False" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Width="36" Height="36" />
+
+                <Button x:Name="PrevPhotoBtn" Click="PrevPhoto_Click" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="14,0,0,0" Width="44" Height="64" CornerRadius="12" Background="#80000000" BorderThickness="0" ToolTipService.ToolTip="Previous Photo (Left Arrow)">
+                    <FontIcon Glyph="&#xE76B;" FontFamily="Segoe Fluent Icons" FontSize="18" Foreground="White" />
+                </Button>
+
+                <Button x:Name="NextPhotoBtn" Click="NextPhoto_Click" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0" Width="44" Height="64" CornerRadius="12" Background="#80000000" BorderThickness="0" ToolTipService.ToolTip="Next Photo (Right Arrow)">
+                    <FontIcon Glyph="&#xE76C;" FontFamily="Segoe Fluent Icons" FontSize="18" Foreground="White" />
+                </Button>
+            </Grid>
+
+            <!-- Info Bar -->
+            <Border x:Name="LightboxInfoBar" Grid.Row="2" Background="#EB0F172A" BorderBrush="#1AFFFFFF" BorderThickness="0,1,0,0" Padding="14,8">
+                <Grid ColumnSpacing="14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="InfoTitleText" Grid.Column="0" FontSize="11.5" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis" MaxWidth="280" />
+                    <TextBlock x:Name="InfoDimsText" Grid.Column="1" FontSize="11" Foreground="#B8FFFFFF" />
+                    <TextBlock x:Name="InfoSizeText" Grid.Column="2" FontSize="11" Foreground="#A6FFFFFF" />
+                    <TextBlock x:Name="InfoDateText" Grid.Column="3" FontSize="11" Foreground="#8CFFFFFF" />
+                    <TextBlock x:Name="InfoSourceText" Grid.Column="4" FontSize="11" Foreground="#8CFFFFFF" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="InfoStatusText" Grid.Column="5" FontSize="11" FontWeight="SemiBold" Foreground="#FF00E5FF" />
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

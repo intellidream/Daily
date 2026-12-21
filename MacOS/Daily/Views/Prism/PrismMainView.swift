@@ -36,6 +36,7 @@ public struct PrismMainView: View {
     @State private var historySearchQuery: String = ""
     @State private var draggingTabId: UUID? = nil
     @State private var inspectedImageInput: PrismEphemeralImageInput? = nil
+    @State private var isPhotoViewerTabActive: Bool = false
 
     public init(
         isInPopOutWindow: Bool = false,
@@ -116,7 +117,7 @@ public struct PrismMainView: View {
                         ZStack(alignment: .topTrailing) {
                             mainWebOrStartCanvas
 
-                            if engine.isStandaloneImagePage {
+                            if engine.isStandaloneImagePage && !isPhotoViewerTabActive {
                                 Button {
                                     Task { @MainActor in
                                         let data = await engine.fetchStandaloneImageData()
@@ -137,7 +138,18 @@ public struct PrismMainView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .padding(14)
-                                .help("Zoom, Rotate, Crop or Save Copy Locally (no Vault duplicate)")
+                                .help("Zoom, Rotate, Crop or Save Copy (no Vault duplicate)")
+                            }
+
+                            if isPhotoViewerTabActive {
+                                PrismPhotoViewerView(
+                                    isStandaloneWindow: false,
+                                    onPopOutWindow: {
+                                        PrismWindowManager.shared.openPhotoViewerWindow()
+                                    }
+                                )
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .background(ThemeColors.panelCanvas)
                             }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -327,6 +339,12 @@ public struct PrismMainView: View {
         .sheet(item: $inspectedImageInput) { input in
             PrismEphemeralImageInspectorSheet(input: input)
         }
+        .onChange(of: engine.pendingInspectImageRequest?.id) { _, _ in
+            if let req = engine.pendingInspectImageRequest {
+                engine.pendingInspectImageRequest = nil
+                inspectedImageInput = req
+            }
+        }
         .background {
             Group {
                 Button("") {
@@ -348,6 +366,7 @@ public struct PrismMainView: View {
                 .keyboardShortcut("l", modifiers: [.command])
 
                 Button("") {
+                    isPhotoViewerTabActive = false
                     prismStore.openNewTab()
                     omniboxText = ""
                     isOmniboxFocused = true
@@ -355,6 +374,7 @@ public struct PrismMainView: View {
                 .keyboardShortcut("t", modifiers: [.command])
 
                 Button("") {
+                    isPhotoViewerTabActive = false
                     prismStore.openNewTab(isPrivate: true)
                     omniboxText = ""
                     isOmniboxFocused = true
@@ -504,6 +524,7 @@ public struct PrismMainView: View {
             return
         }
         let finalUrl = resolved.absoluteString
+        isPhotoViewerTabActive = false
         let cleanTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines)
         prismStore.updateActiveTabMetadata(url: finalUrl, title: (cleanTitle?.isEmpty == false) ? cleanTitle : nil)
         engine.syncWithActiveTab(prismStore.activeTab)
@@ -821,6 +842,12 @@ public struct PrismMainView: View {
                         showTrashSheet = true
                     } label: {
                         Label("Vault Trash", systemImage: "trash")
+                    }
+
+                    Button {
+                        PrismWindowManager.shared.openPhotoViewerWindow()
+                    } label: {
+                        Label("Photo Viewer Window", systemImage: "photo.on.rectangle.angled")
                     }
 
                     if let lastClosed = prismStore.recentlyClosedTabs.first {
@@ -1188,11 +1215,49 @@ public struct PrismMainView: View {
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
+                        // Pinned Non-Closable Photo Viewer Tab (0 MB WebView RAM)
+                        Button {
+                            isPhotoViewerTabActive = true
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "photo.on.rectangle.angled")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundColor(isPhotoViewerTabActive ? .black : ThemeColors.accentCyan)
+                                Text("Photos")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundColor(isPhotoViewerTabActive ? .black : .white.opacity(0.88))
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .background(
+                                isPhotoViewerTabActive ? ThemeColors.accentCyan : Color.white.opacity(0.08),
+                                in: Capsule()
+                            )
+                            .overlay(
+                                Capsule().strokeBorder(
+                                    isPhotoViewerTabActive ? ThemeColors.accentCyan : ThemeColors.accentCyan.opacity(0.30),
+                                    lineWidth: 1
+                                )
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .help("Pinned Photo Viewer (Vault & Local Folders)")
+                        .contextMenu {
+                            Button {
+                                PrismWindowManager.shared.openPhotoViewerWindow()
+                            } label: {
+                                Label("Open Photo Viewer in Separate Window", systemImage: "macwindow.badge.plus")
+                            }
+                        }
+
                         ForEach(prismStore.tabs) { tab in
-                            let isActive = (prismStore.activeTabId == tab.id)
+                            let isActive = (!isPhotoViewerTabActive && prismStore.activeTabId == tab.id)
                             let matchingClip = prismStore.activeClip(matchingUrl: tab.url)
                             HStack(spacing: 6) {
                                 Button {
+                                    isPhotoViewerTabActive = false
                                     prismStore.selectTab(tab.id)
                                     if matchingClip != nil {
                                         prismStore.focusVaultClipIfPresent(forUrl: tab.url)
@@ -1304,6 +1369,7 @@ public struct PrismMainView: View {
                 }
 
                 Button {
+                    isPhotoViewerTabActive = false
                     prismStore.openNewTab()
                     omniboxText = ""
                     isOmniboxFocused = true
@@ -1318,6 +1384,7 @@ public struct PrismMainView: View {
                 .help("New Tab")
 
                 Button {
+                    isPhotoViewerTabActive = false
                     prismStore.openNewTab(isPrivate: true)
                     omniboxText = ""
                     isOmniboxFocused = true
@@ -1481,11 +1548,69 @@ public struct PrismMainView: View {
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(spacing: 4) {
+                        // Pinned Non-Closable Photo Viewer Row
+                        Button {
+                            isPhotoViewerTabActive = true
+                            if isFloating {
+                                withAnimation(.spring(response: 0.26, dampingFraction: 0.85)) {
+                                    isRetractableVerticalDrawerOpen = false
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "photo.on.rectangle.angled")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundColor(isPhotoViewerTabActive ? .black : ThemeColors.accentCyan)
+                                    .frame(width: 18)
+
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("Photos")
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundColor(isPhotoViewerTabActive ? .black : .white.opacity(0.90))
+                                        .lineLimit(1)
+                                    Text("Vault & Local")
+                                        .font(.system(size: 9.5))
+                                        .foregroundColor(isPhotoViewerTabActive ? .black.opacity(0.68) : .white.opacity(0.42))
+                                        .lineLimit(1)
+                                }
+
+                                Spacer(minLength: 4)
+
+                                Image(systemName: "pin.fill")
+                                    .font(.system(size: 8.5, weight: .bold))
+                                    .foregroundColor(isPhotoViewerTabActive ? .black.opacity(0.65) : ThemeColors.accentCyan.opacity(0.75))
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 7)
+                            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .background(
+                                isPhotoViewerTabActive ? ThemeColors.accentCyan : Color.white.opacity(0.06),
+                                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .strokeBorder(
+                                        isPhotoViewerTabActive ? ThemeColors.accentCyan : ThemeColors.accentCyan.opacity(0.28),
+                                        lineWidth: 1
+                                    )
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button {
+                                PrismWindowManager.shared.openPhotoViewerWindow()
+                            } label: {
+                                Label("Open Photo Viewer in Separate Window", systemImage: "macwindow.badge.plus")
+                            }
+                        }
+
                         ForEach(prismStore.tabs) { tab in
-                            let isActive = (prismStore.activeTabId == tab.id)
+                            let isActive = (!isPhotoViewerTabActive && prismStore.activeTabId == tab.id)
                             let matchingClip = prismStore.activeClip(matchingUrl: tab.url)
                             HStack(spacing: 8) {
                                 Button {
+                                    isPhotoViewerTabActive = false
                                     prismStore.selectTab(tab.id)
                                     if matchingClip != nil {
                                         prismStore.focusVaultClipIfPresent(forUrl: tab.url)
@@ -1603,6 +1728,7 @@ public struct PrismMainView: View {
             // Sidebar Footer: New Tab, Private Tab & Configurable Sleep Timeout
             HStack(spacing: 6) {
                 Button {
+                    isPhotoViewerTabActive = false
                     prismStore.openNewTab()
                     omniboxText = ""
                     isOmniboxFocused = true
@@ -1625,6 +1751,7 @@ public struct PrismMainView: View {
                 .buttonStyle(.plain)
 
                 Button {
+                    isPhotoViewerTabActive = false
                     prismStore.openNewTab(isPrivate: true)
                     omniboxText = ""
                     isOmniboxFocused = true

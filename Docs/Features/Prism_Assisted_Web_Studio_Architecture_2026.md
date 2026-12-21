@@ -325,4 +325,27 @@
 - **Overflow `⋯` Menu Organization**: Reorganized the main `⋯` menu across all 4 platforms to surface `New Tab` and `New Private Tab` in the top group, followed by `History`, `Vault Trash`, and `Reopen Closed Tab` in a dedicated middle group bounded cleanly by top and bottom dividers.
 - **iOS Multi-Select & Empty Trash Bar Fixes**: Wrapped the iOS Vault Multi-Select bar in a horizontal scroll container with `.lineLimit(1)` and `.fixedSize(horizontal: true, vertical: false)` so `Move (N)` never swells or wraps vertically between `Select All` and `Delete (N)`, and moved the `totalTrashedCount > 0` condition outside `ToolbarItemGroup(placement: .topBarLeading)` in `PrismVaultTrashSheetIOS` so iOS 26 Liquid Glass never renders an empty ghost pill when Trash is empty.
 
+---
+
+## 15. `Save Copy` Context Actions & Lightweight Cross-Platform Photo Viewer (`macOS`, `iOS`, `Android`, `WinUI 3`)
+
+### A. Unified `Save Copy` & Direct Web-Image Context Menu Actions
+- **Standardized Editor Labeling & Flip Transforms**: Renamed the ephemeral editor save button across all 4 platforms to **`Save Copy`** (`NSSavePanel` on macOS, `UIActivityViewController` on iOS, `MediaStore` `Pictures/DailyPrism` on Android, `FileSavePicker` initialized with the active host window HWND on Windows) and added **`Flip H`** / **`Flip V`** alongside Zoom, Rotate `±90°`, Crop, and Reset.
+- **Direct Right-Click / Long-Press `Save Copy` (Zero Vault Duplicates)**: Extracted reusable image-byte capture helpers (`captureImageData` on Apple, `captureImageBytes` on Android, `CaptureImageBytesAsync` on WinUI) shared by both Vault saving and **`Save Copy`** / **`Inspect / Edit Image`** directly inside image context menus across macOS (`PrismWKWebView.willOpenMenu`), iOS (`UIContextMenuConfiguration`), Android (long-press bottom sheet), and Windows (`CoreWebView2.ContextMenuRequested`).
+
+### B. Lightweight Photo Viewer Module (`Vault` + `Local Folder`)
+- **Shared Core Models (`DailyCore`)**: Added `PrismPhotoSourceMode`, `PrismPhotoViewMode`, `PrismPhotoSortOption`, and `PrismPhotoFileSupport` (supported extensions + human-readable byte formatter) with unit test coverage in `PrismTests`.
+- **Dual Folder Sources (`0 extra Supabase egress`)**:
+  - **Prism Vault Folders**: Browses active image clips and image-link clips (`All Photos`, `Unfiled`, or any `PrismFolder`), reading straight from local disk cache (`PrismAttachmentManager` / local clip cache) and downloading on demand only when opening an uncached photo.
+  - **Local Device Folders**: Uses security-scoped `NSOpenPanel` on macOS (`com.apple.security.files.user-selected.read-write`), `UIDocumentPickerViewController` on iOS, Android Storage Access Framework (`OpenDocumentTree` + `DocumentsContract`, zero extra Gradle dependencies), and WinUI `FolderPicker` with host-window HWND ownership on Windows.
+- **Pinned First Tab + Independent Desktop Window**:
+  - Anchored as a non-closable, pinned **`Photos`** tab at index `0` in both horizontal and vertical tab bars across macOS, iOS, Android, and Windows (`0 MB` browser engine RAM; live WebViews stay intact when switching to/from `Photos`).
+  - **Separate Independent Windows**: Added `PrismWindowManager.openPhotoViewerWindow()` on macOS and `PrismPhotoViewerPage` via `MainWindow.OpenDetailWindow(typeof(PrismPhotoViewerPage))` on Windows so users can pop Photo Viewer out independently of the Prism browser window.
+- **3 Browse Modes & Full-Window Lightbox**:
+  - **Thumbnails**, **List**, and **Details** views with quick search filtering and **Sort** (`Newest`, `Oldest`, `Name A–Z/Z–A`, `Size Largest`).
+  - **Full-Window Lightbox**: Left/Right folder navigation (`←`/`→` keyboard + buttons on macOS/Windows; horizontal swipe when zoomed out + buttons on iOS/Android), pinch/double-tap/scroll zoom, Rotate `±90°`, **Flip H/V**, interactive drag **Crop**, **Reset**, **`Save Copy`**, and toggleable **Metadata Info Bar** (title, pixel dimensions, byte size, date, source/folder).
+- **Memory-Bounded Downsampled Caching**:
+  - macOS (`PrismThumbnailCacheMac`, `NSCache` ≤ `120` items / `40 MB`, `360px`), iOS (`PrismThumbnailCacheIOS`, `NSCache` ≤ `90` items / `30 MB`, `320px`), Android (`AndroidPhotoThumbCache`, `LruCache` ≤ `24 MB`, `inSampleSize` `320px`), WinUI (`BitmapImage.DecodePixelWidth = 320`, FIFO cache ≤ `80` items). Full-window bitmaps are released immediately upon navigating to the next image or exiting lightbox.
+
+
 

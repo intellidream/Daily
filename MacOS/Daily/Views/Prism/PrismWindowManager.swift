@@ -8,8 +8,10 @@ public final class PrismWindowManager: NSObject, ObservableObject, NSWindowDeleg
     public static let shared = PrismWindowManager()
 
     @Published public private(set) var isPopOutWindowActive: Bool = false
+    @Published public private(set) var isPhotoViewerWindowActive: Bool = false
 
     private var popoutController: NSWindowController?
+    private var photoViewerController: NSWindowController?
 
     private override init() {
         super.init()
@@ -80,10 +82,64 @@ public final class PrismWindowManager: NSObject, ObservableObject, NSWindowDeleg
         isPopOutWindowActive = false
     }
 
+    public func openPhotoViewerWindow(
+        initialSource: PrismPhotoSourceMode = .vault,
+        initialFolderId: UUID? = nil
+    ) {
+        if let existing = photoViewerController?.window {
+            existing.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            isPhotoViewerWindowActive = true
+            return
+        }
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1140, height: 780),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        window.minSize = NSSize(width: 740, height: 520)
+        window.center()
+        window.title = "Prism — Photo Viewer"
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.titlebarSeparatorStyle = .none
+        window.isMovableByWindowBackground = true
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.backgroundColor = ActiveUISkinCache.current.isLcars ? .black : nil
+
+        let root = DailyThemedWindowHost {
+            LiquidGlassBackground {
+                PrismPhotoViewerView(
+                    isStandaloneWindow: true,
+                    initialSource: initialSource,
+                    initialFolderId: initialFolderId
+                )
+            }
+        }
+        .ignoresSafeArea(.all)
+
+        window.contentView = NSHostingView(rootView: root)
+
+        let controller = NSWindowController(window: window)
+        photoViewerController = controller
+        isPhotoViewerWindowActive = true
+        controller.showWindow(nil)
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
     public func windowWillClose(_ notification: Notification) {
-        if let closing = notification.object as? NSWindow, closing === popoutController?.window {
-            popoutController = nil
-            isPopOutWindowActive = false
+        if let closing = notification.object as? NSWindow {
+            if closing === popoutController?.window {
+                popoutController = nil
+                isPopOutWindowActive = false
+            } else if closing === photoViewerController?.window {
+                photoViewerController = nil
+                isPhotoViewerWindowActive = false
+            }
         }
     }
 }

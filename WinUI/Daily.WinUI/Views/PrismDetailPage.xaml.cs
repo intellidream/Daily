@@ -170,6 +170,7 @@ public sealed partial class PrismDetailPage : Page
     private bool? _studioFloatOverride;
     private bool _isRetractableVerticalDrawerOpen;
     private bool _isReaderModeActive;
+    private bool _isPhotoViewerTabActive;
     private bool _isLoadingWeb;
 
     private byte[]? _pendingCropPreviewPng;
@@ -840,6 +841,49 @@ public sealed partial class PrismDetailPage : Page
                 };
                 args.MenuItems.Insert(insertIndex++, saveImgItem);
 
+                var saveCopyItem = core.Environment.CreateContextMenuItem(
+                    "Save Copy",
+                    null,
+                    CoreWebView2ContextMenuItemKind.Command);
+                saveCopyItem.CustomItemSelected += async (_, _) =>
+                {
+                    var bytes = await CaptureImageBytesAsync(core, imgSrc);
+                    if (bytes == null || bytes.Length == 0)
+                    {
+                        DispatcherQueue?.TryEnqueue(() => ShowToast("Could not capture image copy"));
+                        return;
+                    }
+                    DispatcherQueue?.TryEnqueue(async () =>
+                    {
+                        try
+                        {
+                            var picker = new Windows.Storage.Pickers.FileSavePicker
+                            {
+                                SuggestedFileName = Regex.Replace(string.IsNullOrWhiteSpace(_currentPageTitle) ? "prism_image" : _currentPageTitle, @"[^\w\-]+", "_"),
+                                SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.PicturesLibrary
+                            };
+                            picker.FileTypeChoices.Add("PNG Image", new List<string> { ".png" });
+                            picker.FileTypeChoices.Add("JPEG Image", new List<string> { ".jpg" });
+                            var hwnd = GetHostWindowHandle();
+                            if (hwnd != IntPtr.Zero)
+                            {
+                                WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+                            }
+                            var file = await picker.PickSaveFileAsync();
+                            if (file != null)
+                            {
+                                await Windows.Storage.FileIO.WriteBytesAsync(file, bytes);
+                                ShowToast($"Saved Copy to {file.Name}");
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            ShowToast($"Save Copy failed: {ex.Message}");
+                        }
+                    });
+                };
+                args.MenuItems.Insert(insertIndex++, saveCopyItem);
+
                 var openImgTabItem = core.Environment.CreateContextMenuItem(
                     "Open Image in New Prism Tab",
                     null,
@@ -1247,9 +1291,113 @@ public sealed partial class PrismDetailPage : Page
         }
 
         Button? activePillButton = null;
+
+        // Pinned Non-Closable Photo Viewer Tab (index 0 in Horizontal & Vertical tab bars; 0 MB WebView2 RAM)
+        var hPhotoStack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
+        hPhotoStack.Children.Add(new FontIcon
+        {
+            Glyph = "\uEB9F",
+            FontFamily = new FontFamily("Segoe Fluent Icons"),
+            FontSize = 11,
+            Foreground = new SolidColorBrush(_isPhotoViewerTabActive ? Colors.Black : Color.FromArgb(255, 0, 229, 255))
+        });
+        hPhotoStack.Children.Add(new TextBlock
+        {
+            Text = "Photos",
+            FontSize = 11.5,
+            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+            Foreground = new SolidColorBrush(_isPhotoViewerTabActive ? Colors.Black : Colors.White),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        var hPhotoFlyout = new MenuFlyout();
+        var hPopOutItem = new MenuFlyoutItem { Text = "Open Photo Viewer in Separate Window" };
+        hPopOutItem.Click += OpenPhotoViewerWindow_Click;
+        hPhotoFlyout.Items.Add(hPopOutItem);
+        var hPhotoBtn = new Button
+        {
+            Content = hPhotoStack,
+            Height = 30,
+            Padding = new Thickness(11, 0, 11, 0),
+            CornerRadius = new CornerRadius(15),
+            CanDrag = false,
+            AllowDrop = false,
+            Background = new SolidColorBrush(_isPhotoViewerTabActive ? Color.FromArgb(255, 0, 229, 255) : Color.FromArgb(28, 255, 255, 255)),
+            BorderBrush = new SolidColorBrush(_isPhotoViewerTabActive ? Color.FromArgb(255, 0, 229, 255) : Color.FromArgb(72, 0, 229, 255)),
+            BorderThickness = new Thickness(1),
+            ContextFlyout = hPhotoFlyout
+        };
+        hPhotoBtn.Click += (_, _) => OpenPhotoViewerTab();
+        TabPillsPanel.Children.Add(hPhotoBtn);
+
+        var vPhotoGrid = new Grid { ColumnSpacing = 8 };
+        vPhotoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        vPhotoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        vPhotoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var vPhotoIcon = new FontIcon
+        {
+            Glyph = "\uEB9F",
+            FontFamily = new FontFamily("Segoe Fluent Icons"),
+            FontSize = 12,
+            Foreground = new SolidColorBrush(_isPhotoViewerTabActive ? Colors.Black : Color.FromArgb(255, 0, 229, 255)),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var vPhotoText = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+        vPhotoText.Children.Add(new TextBlock
+        {
+            Text = "Photos",
+            FontSize = 11.5,
+            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+            Foreground = new SolidColorBrush(_isPhotoViewerTabActive ? Colors.Black : Colors.White)
+        });
+        vPhotoText.Children.Add(new TextBlock
+        {
+            Text = "Vault & Local",
+            FontSize = 9.5,
+            Foreground = new SolidColorBrush(_isPhotoViewerTabActive ? Color.FromArgb(180, 0, 0, 0) : Color.FromArgb(120, 255, 255, 255))
+        });
+        var vPinIcon = new FontIcon
+        {
+            Glyph = "\uE718",
+            FontFamily = new FontFamily("Segoe Fluent Icons"),
+            FontSize = 9.5,
+            Foreground = new SolidColorBrush(_isPhotoViewerTabActive ? Color.FromArgb(170, 0, 0, 0) : Color.FromArgb(190, 0, 229, 255)),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(vPhotoIcon, 0);
+        Grid.SetColumn(vPhotoText, 1);
+        Grid.SetColumn(vPinIcon, 2);
+        vPhotoGrid.Children.Add(vPhotoIcon);
+        vPhotoGrid.Children.Add(vPhotoText);
+        vPhotoGrid.Children.Add(vPinIcon);
+        var vPhotoFlyout = new MenuFlyout();
+        var vPopOutItem = new MenuFlyoutItem { Text = "Open Photo Viewer in Separate Window" };
+        vPopOutItem.Click += OpenPhotoViewerWindow_Click;
+        vPhotoFlyout.Items.Add(vPopOutItem);
+        var vPhotoBtn = new Button
+        {
+            Content = vPhotoGrid,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Padding = new Thickness(9, 7, 9, 7),
+            CornerRadius = new CornerRadius(10),
+            CanDrag = false,
+            AllowDrop = false,
+            Background = new SolidColorBrush(_isPhotoViewerTabActive ? Color.FromArgb(255, 0, 229, 255) : Color.FromArgb(22, 255, 255, 255)),
+            BorderBrush = new SolidColorBrush(_isPhotoViewerTabActive ? Color.FromArgb(255, 0, 229, 255) : Color.FromArgb(72, 0, 229, 255)),
+            BorderThickness = new Thickness(1),
+            ContextFlyout = vPhotoFlyout
+        };
+        vPhotoBtn.Click += (_, _) =>
+        {
+            _isRetractableVerticalDrawerOpen = false;
+            ApplyLayoutState();
+            OpenPhotoViewerTab();
+        };
+        VerticalTabsListPanel.Children.Add(vPhotoBtn);
+
         foreach (var tab in tabs)
         {
-            bool isActive = tab.Id == activeId;
+            bool isActive = !_isPhotoViewerTabActive && tab.Id == activeId;
             bool isSavedInVault = _prismService.FindActiveClipMatchingUrl(tab.Url) != null;
 
             // 1. Horizontal Pill
@@ -1542,6 +1690,52 @@ public sealed partial class PrismDetailPage : Page
         }
     }
 
+    private void OpenPhotoViewerTab()
+    {
+        _isPhotoViewerTabActive = true;
+        _isReaderModeActive = false;
+        ReaderModeOverlay.Visibility = Visibility.Collapsed;
+        FloatingSelectionPill.Visibility = Visibility.Collapsed;
+        StandaloneImageInspectButton.Visibility = Visibility.Collapsed;
+        StartPageContainer.Visibility = Visibility.Collapsed;
+        foreach (var wv in _tabWebViews.Values)
+        {
+            wv.Visibility = Visibility.Collapsed;
+        }
+        EmbeddedPhotoViewer.Visibility = Visibility.Visible;
+        EmbeddedPhotoViewer.RefreshDisplayedPhotos();
+        RenderTabStrip();
+    }
+
+    private void EmbeddedPhotoViewer_PopOutRequested(object? sender, EventArgs e)
+    {
+        if (App.Current?.MainWindow is MainWindow mw)
+        {
+            mw.OpenDetailWindow(typeof(PrismPhotoViewerPage));
+        }
+    }
+
+    private void OpenPhotoViewerWindow_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.Current?.MainWindow is MainWindow mw)
+        {
+            mw.OpenDetailWindow(typeof(PrismPhotoViewerPage));
+        }
+    }
+
+    private IntPtr GetHostWindowHandle()
+    {
+        if (this.XamlRoot?.ContentIslandEnvironment?.AppWindowId is Microsoft.UI.WindowId winId && winId.Value != 0)
+        {
+            return Microsoft.UI.Win32Interop.GetWindowFromWindowId(winId);
+        }
+        if (App.Current?.MainWindow != null)
+        {
+            return WinRT.Interop.WindowNative.GetWindowHandle(App.Current.MainWindow);
+        }
+        return IntPtr.Zero;
+    }
+
     private async Task SyncViewportToActiveTabAsync()
     {
         var tab = _prismService.GetActiveTab();
@@ -1550,6 +1744,8 @@ public sealed partial class PrismDetailPage : Page
             return;
         }
 
+        _isPhotoViewerTabActive = false;
+        EmbeddedPhotoViewer.Visibility = Visibility.Collapsed;
         _isReaderModeActive = false;
         ReaderModeOverlay.Visibility = Visibility.Collapsed;
         FloatingSelectionPill.Visibility = Visibility.Collapsed;
@@ -1622,6 +1818,8 @@ public sealed partial class PrismDetailPage : Page
             return;
         }
 
+        _isPhotoViewerTabActive = false;
+        EmbeddedPhotoViewer.Visibility = Visibility.Collapsed;
         _isReaderModeActive = false;
         ReaderModeOverlay.Visibility = Visibility.Collapsed;
         _currentUrl = resolved;
@@ -2900,12 +3098,12 @@ public sealed partial class PrismDetailPage : Page
 
     // ── Vault Filter & Hierarchical Folder Management ───────────────────────
 
-    private async Task CaptureAndSaveImageToVaultAsync(CoreWebView2? core, string imgSrc, string title)
+    private async Task<byte[]?> CaptureImageBytesAsync(CoreWebView2? core, string imgSrc)
     {
         string trimmed = (imgSrc ?? string.Empty).Trim();
         if (string.IsNullOrEmpty(trimmed))
         {
-            return;
+            return null;
         }
 
         byte[]? bytes = null;
@@ -2935,6 +3133,29 @@ public sealed partial class PrismDetailPage : Page
             }
         }
 
+        if (bytes == null &&
+            (trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+             trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
+        {
+            try
+            {
+                bytes = await _imageInspectorHttpClient.GetByteArrayAsync(trimmed).ConfigureAwait(false);
+            }
+            catch { }
+        }
+
+        return bytes;
+    }
+
+    private async Task CaptureAndSaveImageToVaultAsync(CoreWebView2? core, string imgSrc, string title)
+    {
+        string trimmed = (imgSrc ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return;
+        }
+
+        byte[]? bytes = await CaptureImageBytesAsync(core, trimmed).ConfigureAwait(false);
         string? remoteRef = (trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             ? trimmed
             : null;
@@ -4497,7 +4718,7 @@ public sealed partial class PrismDetailPage : Page
             previewImage.Source = bmp;
         }
 
-        async Task<byte[]> TransformWorkingBytesAsync(BitmapRotation rotation, BitmapBounds? cropBounds)
+        async Task<byte[]> TransformWorkingBytesAsync(BitmapRotation rotation, BitmapBounds? cropBounds, BitmapFlip flip = BitmapFlip.None)
         {
             using var input = new InMemoryRandomAccessStream();
             await input.WriteAsync(workingBytes.AsBuffer());
@@ -4509,6 +4730,10 @@ public sealed partial class PrismDetailPage : Page
             if (rotation != BitmapRotation.None)
             {
                 encoder.BitmapTransform.Rotation = rotation;
+            }
+            if (flip != BitmapFlip.None)
+            {
+                encoder.BitmapTransform.Flip = flip;
             }
             if (cropBounds.HasValue)
             {
@@ -4614,6 +4839,20 @@ public sealed partial class PrismDetailPage : Page
             await LoadPreviewFromBytesAsync(workingBytes);
             UpdateZoomView(1.0);
         };
+        var flipHBtn = new Button { Content = "⇄ Flip H", CornerRadius = new CornerRadius(12) };
+        flipHBtn.Click += async (_, _) =>
+        {
+            workingBytes = await TransformWorkingBytesAsync(BitmapRotation.None, null, BitmapFlip.Horizontal);
+            await LoadPreviewFromBytesAsync(workingBytes);
+            UpdateZoomView(1.0);
+        };
+        var flipVBtn = new Button { Content = "⇅ Flip V", CornerRadius = new CornerRadius(12) };
+        flipVBtn.Click += async (_, _) =>
+        {
+            workingBytes = await TransformWorkingBytesAsync(BitmapRotation.None, null, BitmapFlip.Vertical);
+            await LoadPreviewFromBytesAsync(workingBytes);
+            UpdateZoomView(1.0);
+        };
         var resetImgBtn = new Button { Content = "Reset", CornerRadius = new CornerRadius(12) };
         resetImgBtn.Click += async (_, _) =>
         {
@@ -4623,7 +4862,7 @@ public sealed partial class PrismDetailPage : Page
         };
         var saveLocalBtn = new Button
         {
-            Content = "Save Locally…",
+            Content = "Save Copy",
             CornerRadius = new CornerRadius(12),
             Background = new SolidColorBrush(Color.FromArgb(255, 0, 229, 255)),
             Foreground = new SolidColorBrush(Colors.Black),
@@ -4640,16 +4879,16 @@ public sealed partial class PrismDetailPage : Page
                 };
                 picker.FileTypeChoices.Add("PNG Image", new List<string> { ".png" });
                 picker.FileTypeChoices.Add("JPEG Image", new List<string> { ".jpg" });
-                if (App.Current?.MainWindow != null)
+                var hwnd = GetHostWindowHandle();
+                if (hwnd != IntPtr.Zero)
                 {
-                    var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.Current.MainWindow);
                     WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
                 }
                 var file = await picker.PickSaveFileAsync();
                 if (file != null)
                 {
                     await Windows.Storage.FileIO.WriteBytesAsync(file, workingBytes);
-                    ShowToast($"Saved locally to {file.Name}");
+                    ShowToast($"Saved Copy to {file.Name}");
                 }
             }
             catch (Exception ex)
@@ -4664,6 +4903,8 @@ public sealed partial class PrismDetailPage : Page
         controlsBar.Children.Add(zoomInBtn);
         controlsBar.Children.Add(rotLeftBtn);
         controlsBar.Children.Add(rotRightBtn);
+        controlsBar.Children.Add(flipHBtn);
+        controlsBar.Children.Add(flipVBtn);
         controlsBar.Children.Add(toggleCropBtn);
         controlsBar.Children.Add(applyCropBtn);
         controlsBar.Children.Add(resetImgBtn);

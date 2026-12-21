@@ -2018,6 +2018,12 @@ public struct PrismEphemeralImageInspectorSheetIOS: View {
                             Button { rotateWorking(clockwise: true) } label: {
                                 Label("+90°", systemImage: "rotate.right")
                             }
+                            Button { flipWorking(horizontal: true) } label: {
+                                Label("Flip H", systemImage: "arrow.left.and.right.righttriangle.left.righttriangle.right")
+                            }
+                            Button { flipWorking(horizontal: false) } label: {
+                                Label("Flip V", systemImage: "arrow.up.and.down.righttriangle.up.righttriangle.down")
+                            }
                             Button {
                                 isCropping.toggle()
                                 cropStartNorm = nil
@@ -2052,7 +2058,7 @@ public struct PrismEphemeralImageInspectorSheetIOS: View {
                     Button {
                         shareOrSaveLocally()
                     } label: {
-                        Label("Save Locally", systemImage: "square.and.arrow.up")
+                        Label("Save Copy", systemImage: "square.and.arrow.up")
                     }
                     .disabled(workingImage == nil)
                 }
@@ -2086,57 +2092,37 @@ public struct PrismEphemeralImageInspectorSheetIOS: View {
     }
 
     private func normalizeOrientation(_ image: UIImage) -> UIImage {
-        guard image.imageOrientation != .up else { return image }
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: image.size, format: format).image { _ in
-            image.draw(in: CGRect(origin: .zero, size: image.size))
-        }
+        PrismUIImageTransforms.normalizeOrientation(image)
     }
 
     private func rotateWorking(clockwise: Bool) {
         guard let img = workingImage else { return }
-        let newSize = CGSize(width: img.size.height, height: img.size.width)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        let rotated = UIGraphicsImageRenderer(size: newSize, format: format).image { ctx in
-            ctx.cgContext.translateBy(x: newSize.width / 2, y: newSize.height / 2)
-            ctx.cgContext.rotate(by: clockwise ? .pi / 2 : -.pi / 2)
-            img.draw(in: CGRect(x: -img.size.width / 2, y: -img.size.height / 2, width: img.size.width, height: img.size.height))
-        }
-        workingImage = rotated
+        workingImage = PrismUIImageTransforms.rotate(img, clockwise: clockwise)
         cropStartNorm = nil
         cropEndNorm = nil
         statusBanner = clockwise ? "Rotated +90° (ephemeral)" : "Rotated -90° (ephemeral)"
     }
 
+    private func flipWorking(horizontal: Bool) {
+        guard let img = workingImage else { return }
+        workingImage = PrismUIImageTransforms.flip(img, horizontal: horizontal)
+        cropStartNorm = nil
+        cropEndNorm = nil
+        statusBanner = horizontal ? "Flipped Horizontal (ephemeral)" : "Flipped Vertical (ephemeral)"
+    }
+
     private func applyNormalizedCrop(_ rect: CGRect) {
-        guard let img = workingImage, let cg = img.cgImage else { return }
-        let pxRect = CGRect(
-            x: rect.minX * CGFloat(cg.width),
-            y: rect.minY * CGFloat(cg.height),
-            width: max(8, rect.width * CGFloat(cg.width)),
-            height: max(8, rect.height * CGFloat(cg.height))
-        ).integral
-        if let cropped = cg.cropping(to: pxRect) {
-            workingImage = UIImage(cgImage: cropped, scale: 1, orientation: .up)
-            isCropping = false
-            cropStartNorm = nil
-            cropEndNorm = nil
-            zoomScale = 1.0
-            statusBanner = "Cropped to \(cropped.width) × \(cropped.height)"
-        }
+        guard let img = workingImage, let cropped = PrismUIImageTransforms.crop(img, normalizedRect: rect) else { return }
+        workingImage = cropped
+        isCropping = false
+        cropStartNorm = nil
+        cropEndNorm = nil
+        zoomScale = 1.0
+        statusBanner = "Cropped"
     }
 
     private func shareOrSaveLocally() {
         guard let img = workingImage else { return }
-        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-              var topVC = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController else { return }
-        while let presented = topVC.presentedViewController {
-            topVC = presented
-        }
-        let ac = UIActivityViewController(activityItems: [img], applicationActivities: nil)
-        ac.popoverPresentationController?.sourceView = topVC.view
-        topVC.present(ac, animated: true)
+        PrismUIImageTransforms.presentShareOrSaveCopy(items: [img])
     }
 }

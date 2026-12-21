@@ -2034,6 +2034,20 @@ public struct PrismEphemeralImageInspectorSheet: View {
                     .disabled(workingCGImage == nil)
                     .help("Rotate Right 90°")
 
+                    Button { flipWorkingImage(horizontal: true) } label: {
+                        Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(workingCGImage == nil)
+                    .help("Flip Horizontal")
+
+                    Button { flipWorkingImage(horizontal: false) } label: {
+                        Image(systemName: "arrow.up.and.down.righttriangle.up.righttriangle.down")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(workingCGImage == nil)
+                    .help("Flip Vertical")
+
                     Button {
                         isCroppingMode.toggle()
                         cropStartNorm = nil
@@ -2070,7 +2084,7 @@ public struct PrismEphemeralImageInspectorSheet: View {
                 Button {
                     saveModifiedCopyLocally()
                 } label: {
-                    Label("Save Copy Locally...", systemImage: "square.and.arrow.down")
+                    Label("Save Copy", systemImage: "square.and.arrow.down")
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(ThemeColors.accentCyan)
@@ -2199,68 +2213,35 @@ public struct PrismEphemeralImageInspectorSheet: View {
     }
 
     private func rotateWorkingImage(clockwise: Bool) {
-        guard let cg = workingCGImage else { return }
-        let newW = cg.height
-        let newH = cg.width
-        let colorSpace = cg.colorSpace ?? CGColorSpaceCreateDeviceRGB()
-        guard let ctx = CGContext(
-            data: nil,
-            width: newW,
-            height: newH,
-            bitsPerComponent: 8,
-            bytesPerRow: 0,
-            space: colorSpace,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return }
-        ctx.translateBy(x: CGFloat(newW) / 2, y: CGFloat(newH) / 2)
-        ctx.rotate(by: clockwise ? -.pi / 2 : .pi / 2)
-        ctx.draw(cg, in: CGRect(x: -CGFloat(cg.width) / 2, y: -CGFloat(cg.height) / 2, width: CGFloat(cg.width), height: CGFloat(cg.height)))
-        if let rotated = ctx.makeImage() {
-            workingCGImage = rotated
-            cropStartNorm = nil
-            cropEndNorm = nil
-            statusMessage = clockwise ? "Rotated +90° (ephemeral)" : "Rotated -90° (ephemeral)"
-        }
+        guard let cg = workingCGImage, let rotated = PrismCGImageTransforms.rotate(cg, clockwise: clockwise) else { return }
+        workingCGImage = rotated
+        cropStartNorm = nil
+        cropEndNorm = nil
+        statusMessage = clockwise ? "Rotated +90° (ephemeral)" : "Rotated -90° (ephemeral)"
+    }
+
+    private func flipWorkingImage(horizontal: Bool) {
+        guard let cg = workingCGImage, let flipped = PrismCGImageTransforms.flip(cg, horizontal: horizontal) else { return }
+        workingCGImage = flipped
+        cropStartNorm = nil
+        cropEndNorm = nil
+        statusMessage = horizontal ? "Flipped Horizontal (ephemeral)" : "Flipped Vertical (ephemeral)"
     }
 
     private func applyNormalizedCrop(_ rect: CGRect) {
-        guard let cg = workingCGImage else { return }
-        let pxRect = CGRect(
-            x: rect.minX * CGFloat(cg.width),
-            y: rect.minY * CGFloat(cg.height),
-            width: max(8, rect.width * CGFloat(cg.width)),
-            height: max(8, rect.height * CGFloat(cg.height))
-        ).integral
-        if let cropped = cg.cropping(to: pxRect) {
-            workingCGImage = cropped
-            isCroppingMode = false
-            cropStartNorm = nil
-            cropEndNorm = nil
-            zoomScale = 1.0
-            statusMessage = "Cropped to \(cropped.width) × \(cropped.height) (ephemeral)"
-        }
+        guard let cg = workingCGImage, let cropped = PrismCGImageTransforms.crop(cg, normalizedRect: rect) else { return }
+        workingCGImage = cropped
+        isCroppingMode = false
+        cropStartNorm = nil
+        cropEndNorm = nil
+        zoomScale = 1.0
+        statusMessage = "Cropped to \(cropped.width) × \(cropped.height) (ephemeral)"
     }
 
     private func saveModifiedCopyLocally() {
         guard let cg = workingCGImage else { return }
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.png, .jpeg]
-        let cleanName = input.title
-            .replacingOccurrences(of: "/", with: "-")
-            .prefix(48)
-        panel.nameFieldStringValue = "\(cleanName.isEmpty ? "prism-image" : String(cleanName)).png"
-        panel.canCreateDirectories = true
-        if panel.runModal() == .OK, let destUrl = panel.url {
-            let rep = NSBitmapImageRep(cgImage: cg)
-            let isJpeg = ["jpg", "jpeg"].contains(destUrl.pathExtension.lowercased())
-            let fileData = rep.representation(
-                using: isJpeg ? .jpeg : .png,
-                properties: isJpeg ? [.compressionFactor: 0.92] : [:]
-            )
-            if let fileData {
-                try? fileData.write(to: destUrl)
-                statusMessage = "Saved copy to \(destUrl.lastPathComponent)"
-            }
+        if let fileName = PrismCGImageTransforms.saveCopyWithPanel(cg: cg, suggestedName: input.title) {
+            statusMessage = "Saved copy to \(fileName)"
         }
     }
 }

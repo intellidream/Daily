@@ -66,6 +66,7 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
 
     @Published public var pageZoom: CGFloat = 1.0
     @Published public var isStandaloneImagePage: Bool = false
+    @Published public var pendingInspectImageRequest: PrismEphemeralImageInput? = nil
 
     @Published public var toastMessage: String? = nil
 
@@ -700,10 +701,45 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
         }
     }
 
-    /// Captures any `data:`, `blob:`, authenticated same-site, or remote HTTP image directly into Prism Vault.
-    public func saveImageToVault(srcUrl: String, alt: String?, sourceWebView: WKWebView? = nil) async {
+    public func handleContextSaveImageCopy(at point: CGPoint, in webView: WKWebView) {
+        Task { @MainActor in
+            let hit = await resolveHitAtPoint(point, in: webView)
+            guard let imgSrc = hit.imageSrc, !imgSrc.isEmpty else {
+                showToast("Could not find image at cursor")
+                return
+            }
+            guard let data = await captureImageData(srcUrl: imgSrc, sourceWebView: webView), !data.isEmpty else {
+                showToast("Could not capture image copy")
+                return
+            }
+            let suggestedName = (hit.imageAlt?.isEmpty == false ? hit.imageAlt! : (URL(string: imgSrc)?.lastPathComponent ?? pageTitle))
+            if let savedName = PrismCGImageTransforms.saveRawDataCopyWithPanel(data: data, suggestedName: suggestedName) {
+                showToast("Saved Copy: \(savedName)")
+            }
+        }
+    }
+
+    public func handleContextInspectImage(at point: CGPoint, in webView: WKWebView) {
+        Task { @MainActor in
+            let hit = await resolveHitAtPoint(point, in: webView)
+            guard let imgSrc = hit.imageSrc, !imgSrc.isEmpty else {
+                showToast("Could not find image at cursor")
+                return
+            }
+            let data = await captureImageData(srcUrl: imgSrc, sourceWebView: webView)
+            let resolvedTitle = (hit.imageAlt?.isEmpty == false) ? (hit.imageAlt ?? "Web Image") : (pageTitle.isEmpty ? "Web Image" : pageTitle)
+            pendingInspectImageRequest = PrismEphemeralImageInput(
+                title: resolvedTitle,
+                initialData: data,
+                remoteUrl: imgSrc
+            )
+        }
+    }
+
+    /// Captures any `data:`, `blob:`, authenticated same-site, or remote HTTP image bytes without writing to Vault.
+    public func captureImageData(srcUrl: String, sourceWebView: WKWebView? = nil) async -> Data? {
         let trimmed = srcUrl.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty else { return nil }
 
         var capturedData: Data? = nil
 
@@ -766,7 +802,15 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
             }
         }
 
-        guard let finalBytes = capturedData, !finalBytes.isEmpty else {
+        return capturedData
+    }
+
+    /// Captures any `data:`, `blob:`, authenticated same-site, or remote HTTP image directly into Prism Vault.
+    public func saveImageToVault(srcUrl: String, alt: String?, sourceWebView: WKWebView? = nil) async {
+        let trimmed = srcUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        guard let finalBytes = await captureImageData(srcUrl: trimmed, sourceWebView: sourceWebView), !finalBytes.isEmpty else {
             showToast("Could not save protected image")
             return
         }
@@ -1272,6 +1316,8 @@ public final class PrismWKWebView: WKWebView {
                 customItems.append(.separator())
             }
             customItems.append(makeActionItem("Save Image to Prism Vault", symbol: "photo.badge.plus", selector: #selector(onPrismSaveImageVault(_:)), payload: hitValue))
+            customItems.append(makeActionItem("Save Copy", symbol: "square.and.arrow.down", selector: #selector(onPrismSaveImageCopy(_:)), payload: hitValue))
+            customItems.append(makeActionItem("Inspect / Edit Image", symbol: "crop.rotate", selector: #selector(onPrismInspectImage(_:)), payload: hitValue))
             customItems.append(makeActionItem("Open Image in New Tab", symbol: "plus.square.on.square", selector: #selector(onPrismOpenImageNewTab(_:)), payload: hitValue))
         }
 
@@ -1324,6 +1370,16 @@ public final class PrismWKWebView: WKWebView {
     @objc private func onPrismSaveImageVault(_ sender: NSMenuItem) {
         let pt = (sender.representedObject as? NSValue)?.pointValue ?? .zero
         engineDelegate?.handleContextSaveImageToVault(at: pt, in: self)
+    }
+
+    @objc private func onPrismSaveImageCopy(_ sender: NSMenuItem) {
+        let pt = (sender.representedObject as? NSValue)?.pointValue ?? .zero
+        engineDelegate?.handleContextSaveImageCopy(at: pt, in: self)
+    }
+
+    @objc private func onPrismInspectImage(_ sender: NSMenuItem) {
+        let pt = (sender.representedObject as? NSValue)?.pointValue ?? .zero
+        engineDelegate?.handleContextInspectImage(at: pt, in: self)
     }
 
     @objc private func onPrismOpenImageNewTab(_ sender: NSMenuItem) {

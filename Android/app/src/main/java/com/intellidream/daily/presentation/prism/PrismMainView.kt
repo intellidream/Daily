@@ -474,6 +474,7 @@ fun PrismMainView(
     var isOmniboxFocused by remember { mutableStateOf(false) }
     var pageZoomPercent by remember { mutableIntStateOf(100) }
     var inspectedImageRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var isPhotoViewerTabActive by remember { mutableStateOf(false) }
     var toastMessage by remember { mutableStateOf<String?>(null) }
 
     val savedTabUrlKeys = remember(clips) {
@@ -507,9 +508,9 @@ fun PrismMainView(
         }
     }
 
-    suspend fun captureAndSaveImageToVault(imgSrc: String, alt: String, sourceWebView: WebView?) {
+    suspend fun captureImageBytes(imgSrc: String, sourceWebView: WebView?): ByteArray? {
         val trimmed = imgSrc.trim()
-        if (trimmed.isEmpty()) return
+        if (trimmed.isEmpty()) return null
         var bytes: ByteArray? = if (trimmed.startsWith("data:image/", ignoreCase = true)) {
             decodeDataUrlBytes(trimmed)
         } else null
@@ -527,6 +528,26 @@ fun PrismMainView(
             }
         }
 
+        if (bytes == null && (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true))) {
+            bytes = withContext(Dispatchers.IO) {
+                runCatching {
+                    val conn = (java.net.URL(trimmed).openConnection() as java.net.HttpURLConnection).apply {
+                        connectTimeout = 8000
+                        readTimeout = 10000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "Mozilla/5.0 DailyPrism/1.0")
+                    }
+                    conn.inputStream.use { it.readBytes() }
+                }.getOrNull()
+            }
+        }
+        return bytes
+    }
+
+    suspend fun captureAndSaveImageToVault(imgSrc: String, alt: String, sourceWebView: WebView?) {
+        val trimmed = imgSrc.trim()
+        if (trimmed.isEmpty()) return
+        val bytes = captureImageBytes(trimmed, sourceWebView)
         val remoteRef = trimmed.takeIf { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
         val resolvedTitle = alt.ifBlank { pageTitle.ifBlank { "Web Image" } }
         prismRepository.saveImageClip(
@@ -705,6 +726,7 @@ fun PrismMainView(
             return
         }
         isReaderMode = false
+        isPhotoViewerTabActive = false
         selectionState = null
         currentUrl = resolved
         omniboxInput = resolved
@@ -782,6 +804,7 @@ fun PrismMainView(
     }
 
     fun selectTabWithVaultSync(tabId: String) {
+        isPhotoViewerTabActive = false
         val targetTab = tabs.firstOrNull { it.id == tabId }
         prismRepository.selectTab(tabId)
         if (targetTab != null && prismRepository.activeClipMatchingUrl(targetTab.url) != null) {
@@ -842,6 +865,8 @@ fun PrismMainView(
                         showTrashSheet = true
                         prismRepository.loadRemoteTrash()
                     },
+                    isPhotoViewerTabActive = isPhotoViewerTabActive,
+                    onOpenPhotoViewer = { isPhotoViewerTabActive = true },
                     canReopenClosedTab = recentlyClosedTabs.isNotEmpty(),
                     onReopenClosedTab = {
                         prismRepository.reopenLastClosedTab()?.let { tab ->
@@ -912,7 +937,7 @@ fun PrismMainView(
                     onToggleShield = ::toggleShieldForDomain,
                     onSelectTab = ::selectTabWithVaultSync,
                     onCloseTab = { prismRepository.closeTab(it) },
-                    onNewTab = { prismRepository.openNewTab(isPrivate = it) },
+                    onNewTab = { isPhotoViewerTabActive = false; prismRepository.openNewTab(isPrivate = it) },
                     onSaveBookmark = ::toggleSaveCurrentUrlInVaultAndroid,
                     onTogglePin = {
                         prismRepository.togglePinSite(pageTitle, currentUrl)
@@ -965,9 +990,11 @@ fun PrismMainView(
                                 savedTabUrlKeys = savedTabUrlKeys,
                                 isFloating = false,
                                 canPin = canPinVerticalTabs,
+                                isPhotoViewerTabActive = isPhotoViewerTabActive,
+                                onOpenPhotoViewer = { isPhotoViewerTabActive = true },
                                 onSelectTab = ::selectTabWithVaultSync,
                                 onCloseTab = { prismRepository.closeTab(it) },
-                                onNewTab = { priv -> prismRepository.openNewTab(isPrivate = priv) },
+                                onNewTab = { priv -> isPhotoViewerTabActive = false; prismRepository.openNewTab(isPrivate = priv) },
                                 onDuplicateTab = { prismRepository.duplicateTab(it) },
                                 onMoveTabByOffset = { id, delta -> prismRepository.moveTabByOffset(id, delta) },
                                 onCloseOtherTabs = { prismRepository.closeOtherTabs(it) },
@@ -993,6 +1020,13 @@ fun PrismMainView(
 
                         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                         when {
+                            isPhotoViewerTabActive -> {
+                                PrismPhotoViewerView(
+                                    prismRepository = prismRepository,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+
                             activeTab?.isStartPage != false -> {
                                 PrismStartPage(
                                     pinnedSites = pinnedSites,
@@ -1576,12 +1610,18 @@ fun PrismMainView(
                                 savedTabUrlKeys = savedTabUrlKeys,
                                 isFloating = true,
                                 canPin = canPinVerticalTabs,
+                                isPhotoViewerTabActive = isPhotoViewerTabActive,
+                                onOpenPhotoViewer = {
+                                    isPhotoViewerTabActive = true
+                                    isRetractableVerticalDrawerOpen = false
+                                },
                                 onSelectTab = {
                                     selectTabWithVaultSync(it)
                                     isRetractableVerticalDrawerOpen = false
                                 },
                                 onCloseTab = { prismRepository.closeTab(it) },
                                 onNewTab = { priv ->
+                                    isPhotoViewerTabActive = false
                                     prismRepository.openNewTab(isPrivate = priv)
                                     isRetractableVerticalDrawerOpen = false
                                 },
@@ -2002,6 +2042,17 @@ fun PrismMainView(
                             captureAndSaveImageToVault(imgSrc, pageTitle, currentActiveWebView())
                         }
                     }
+                    PrismContextSheetRow(Icons.Rounded.Download, "Save Copy", ThemeColors.accentCyan) {
+                        webContextTarget = null
+                        scope.launch {
+                            val raw = captureImageBytes(imgSrc, currentActiveWebView())
+                            val bmp = raw?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                            val saved = if (bmp != null) {
+                                withContext(Dispatchers.IO) { saveBitmapToGalleryAndroid(context, bmp, pageTitle.ifBlank { "prism_image" }) }
+                            } else false
+                            showToast(if (saved) "Saved Copy to Pictures/DailyPrism" else "Could not save image copy")
+                        }
+                    }
                     PrismContextSheetRow(Icons.Rounded.OpenInFull, "Open Image in New Tab", ThemeColors.accentCyan) {
                         webContextTarget = null
                         val selectNow = !settings.prismOpenNewTabsInBackground
@@ -2279,6 +2330,8 @@ private fun PrismTopBar(
     onOmniboxSubmit: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenTrash: () -> Unit,
+    isPhotoViewerTabActive: Boolean,
+    onOpenPhotoViewer: () -> Unit,
     canReopenClosedTab: Boolean,
     onReopenClosedTab: () -> Unit,
     currentUrl: String,
@@ -2580,8 +2633,29 @@ private fun PrismTopBar(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    item(key = "__pinned_photos_phone") {
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (isPhotoViewerTabActive) ThemeColors.accentCyan else Color.White.copy(alpha = 0.08f))
+                                .clickable(onClick = onOpenPhotoViewer)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Image, null, tint = if (isPhotoViewerTabActive) Color.Black else ThemeColors.accentCyan, modifier = Modifier.size(12.dp))
+                            Text(
+                                "Photos",
+                                color = if (isPhotoViewerTabActive) Color.Black else Color.White.copy(alpha = 0.9f),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                     itemsIndexed(tabs, key = { _, t -> t.id }) { tabIdx, tab ->
-                        val active = (tab.id == activeTabId)
+                        val active = (!isPhotoViewerTabActive && tab.id == activeTabId)
                         val isSavedInVault = remember(tab.url, savedTabUrlKeys) {
                             tab.url.trim().trimEnd('/').lowercase() in savedTabUrlKeys
                         }
@@ -2722,6 +2796,11 @@ private fun PrismTopBar(
                         leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) },
                         onClick = { onSetShowMoreMenu(false); onOpenTrash() }
                     )
+                    DropdownMenuItem(
+                        text = { Text("Photo Viewer") },
+                        leadingIcon = { Icon(Icons.Rounded.Image, null) },
+                        onClick = { onSetShowMoreMenu(false); onOpenPhotoViewer() }
+                    )
                     if (canReopenClosedTab) {
                         DropdownMenuItem(
                             text = { Text("Reopen Closed Tab") },
@@ -2838,8 +2917,29 @@ private fun PrismTopBar(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    item(key = "__pinned_photos_wide") {
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (isPhotoViewerTabActive) ThemeColors.accentCyan else Color.White.copy(alpha = 0.08f))
+                                .clickable(onClick = onOpenPhotoViewer)
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Image, null, tint = if (isPhotoViewerTabActive) Color.Black else ThemeColors.accentCyan, modifier = Modifier.size(12.dp))
+                            Text(
+                                "Photos",
+                                color = if (isPhotoViewerTabActive) Color.Black else Color.White.copy(alpha = 0.9f),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                     itemsIndexed(tabs, key = { _, t -> t.id }) { tabIdx, tab ->
-                        val active = (tab.id == activeTabId)
+                        val active = (!isPhotoViewerTabActive && tab.id == activeTabId)
                         val isSavedInVault = remember(tab.url, savedTabUrlKeys) {
                             tab.url.trim().trimEnd('/').lowercase() in savedTabUrlKeys
                         }
@@ -2977,6 +3077,8 @@ private fun PrismVerticalTabsSidebar(
     sleepTimeoutMinutes: Int,
     isFloating: Boolean,
     canPin: Boolean,
+    isPhotoViewerTabActive: Boolean,
+    onOpenPhotoViewer: () -> Unit,
     onSelectTab: (String) -> Unit,
     onCloseTab: (String) -> Unit,
     onNewTab: (Boolean) -> Unit,
@@ -3068,8 +3170,53 @@ private fun PrismVerticalTabsSidebar(
             contentPadding = PaddingValues(8.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
+            item(key = "__pinned_photos_vertical") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isPhotoViewerTabActive) ThemeColors.accentCyan else Color.White.copy(alpha = 0.06f))
+                        .border(
+                            1.dp,
+                            if (isPhotoViewerTabActive) ThemeColors.accentCyan else ThemeColors.accentCyan.copy(alpha = 0.28f),
+                            RoundedCornerShape(10.dp)
+                        )
+                        .clickable(onClick = onOpenPhotoViewer)
+                        .padding(horizontal = 9.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Rounded.Image,
+                        null,
+                        tint = if (isPhotoViewerTabActive) Color.Black else ThemeColors.accentCyan,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Photos",
+                            color = if (isPhotoViewerTabActive) Color.Black else Color.White.copy(alpha = 0.92f),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                        Text(
+                            "Vault & Local",
+                            color = if (isPhotoViewerTabActive) Color.Black.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.45f),
+                            fontSize = 9.5.sp,
+                            maxLines = 1
+                        )
+                    }
+                    Icon(
+                        Icons.Rounded.PushPin,
+                        null,
+                        tint = if (isPhotoViewerTabActive) Color.Black.copy(alpha = 0.65f) else ThemeColors.accentCyan.copy(alpha = 0.75f),
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
+            }
             itemsIndexed(tabs, key = { _, t -> t.id }) { tabIdx, tab ->
-                val active = (tab.id == activeTabId)
+                val active = (!isPhotoViewerTabActive && tab.id == activeTabId)
                 val isSavedInVault = remember(tab.url, savedTabUrlKeys) {
                     tab.url.trim().trimEnd('/').lowercase() in savedTabUrlKeys
                 }
@@ -5091,6 +5238,18 @@ private fun AndroidEphemeralImageInspectorDialog(
                 PrismPillChip("Rotate +90°", Color.White.copy(alpha = 0.08f), Color.White) {
                     rotateWorking(90f)
                 }
+                PrismPillChip("Flip H", Color.White.copy(alpha = 0.08f), Color.White) {
+                    val cur = workingBitmap ?: return@PrismPillChip
+                    val m = Matrix().apply { postScale(-1f, 1f) }
+                    workingBitmap = Bitmap.createBitmap(cur, 0, 0, cur.width, cur.height, m, true)
+                    zoomScale = 1f; panOffset = Offset.Zero; cropStartNorm = null; cropEndNorm = null
+                }
+                PrismPillChip("Flip V", Color.White.copy(alpha = 0.08f), Color.White) {
+                    val cur = workingBitmap ?: return@PrismPillChip
+                    val m = Matrix().apply { postScale(1f, -1f) }
+                    workingBitmap = Bitmap.createBitmap(cur, 0, 0, cur.width, cur.height, m, true)
+                    zoomScale = 1f; panOffset = Offset.Zero; cropStartNorm = null; cropEndNorm = null
+                }
                 PrismPillChip(
                     if (isCropMode) "Cancel Crop" else "Crop",
                     if (isCropMode) Color(0xFF10B981).copy(alpha = 0.24f) else Color.White.copy(alpha = 0.08f),
@@ -5117,13 +5276,13 @@ private fun AndroidEphemeralImageInspectorDialog(
                     cropStartNorm = null
                     cropEndNorm = null
                 }
-                PrismPillChip("Save Locally", ThemeColors.accentCyan, Color.Black) {
+                PrismPillChip("Save Copy", ThemeColors.accentCyan, Color.Black) {
                     val bmp = workingBitmap ?: return@PrismPillChip
                     scope.launch {
                         val saved = withContext(Dispatchers.IO) {
                             saveBitmapToGalleryAndroid(context, bmp, title)
                         }
-                        statusBanner = if (saved) "Saved locally to Pictures/DailyPrism" else "Failed to save image locally"
+                        statusBanner = if (saved) "Saved Copy to Pictures/DailyPrism" else "Failed to save copy"
                     }
                 }
             }

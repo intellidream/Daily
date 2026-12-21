@@ -35,6 +35,7 @@ public struct PrismMainView: View {
     @State private var historySearchQuery: String = ""
     @State private var draggingTabId: UUID? = nil
     @State private var inspectedImageInput: PrismEphemeralImageInputIOS? = nil
+    @State private var isPhotoViewerTabActive: Bool = false
 
     public init(
         isFullResearchModeExternal: Bool = false,
@@ -104,7 +105,7 @@ public struct PrismMainView: View {
                             ZStack(alignment: .topTrailing) {
                                 mainWebOrStartCanvas(isWideLayout: isWideLayout)
 
-                                if engine.isStandaloneImagePage {
+                                if engine.isStandaloneImagePage && !isPhotoViewerTabActive {
                                     Button {
                                         Task { @MainActor in
                                             let data = await engine.fetchStandaloneImageData()
@@ -125,6 +126,12 @@ public struct PrismMainView: View {
                                     }
                                     .buttonStyle(.plain)
                                     .padding(12)
+                                }
+
+                                if isPhotoViewerTabActive {
+                                    PrismPhotoViewerViewIOS()
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                        .background(ThemeColors.panelCanvas)
                                 }
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -357,13 +364,19 @@ public struct PrismMainView: View {
         .sheet(item: $inspectedImageInput) { input in
             PrismEphemeralImageInspectorSheetIOS(input: input)
         }
+        .onChange(of: engine.pendingInspectImageRequest?.id) { _, _ in
+            if let req = engine.pendingInspectImageRequest {
+                engine.pendingInspectImageRequest = nil
+                inspectedImageInput = req
+            }
+        }
         .background {
             Group {
                 Button("") { isOmniboxFocused = true }
                     .keyboardShortcut("l", modifiers: [.command])
-                Button("") { prismStore.openNewTab(); omniboxText = ""; isOmniboxFocused = true }
+                Button("") { isPhotoViewerTabActive = false; prismStore.openNewTab(); omniboxText = ""; isOmniboxFocused = true }
                     .keyboardShortcut("t", modifiers: [.command])
-                Button("") { prismStore.openNewTab(isPrivate: true); omniboxText = ""; isOmniboxFocused = true }
+                Button("") { isPhotoViewerTabActive = false; prismStore.openNewTab(isPrivate: true); omniboxText = ""; isOmniboxFocused = true }
                     .keyboardShortcut("n", modifiers: [.command, .shift])
                 Button("") {
                     if prismStore.tabs.count > 1, let aid = prismStore.activeTabId { prismStore.closeTab(aid) }
@@ -396,6 +409,7 @@ public struct PrismMainView: View {
             return
         }
         let finalUrl = resolved.absoluteString
+        isPhotoViewerTabActive = false
         let cleanTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines)
         prismStore.updateActiveTabMetadata(url: finalUrl, title: (cleanTitle?.isEmpty == false) ? cleanTitle : nil)
         engine.syncWithActiveTab(prismStore.activeTab)
@@ -454,10 +468,30 @@ public struct PrismMainView: View {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
+                        Button {
+                            isPhotoViewerTabActive = true
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "photo.on.rectangle.angled")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundColor(isPhotoViewerTabActive ? .black : ThemeColors.accentCyan)
+                                Text("Photos")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundColor(isPhotoViewerTabActive ? .black : .white.opacity(0.90))
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .background(isPhotoViewerTabActive ? ThemeColors.accentCyan : Color.white.opacity(0.08), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+
                         ForEach(prismStore.tabs) { tab in
-                            let isActive = (prismStore.activeTabId == tab.id)
+                            let isActive = (!isPhotoViewerTabActive && prismStore.activeTabId == tab.id)
                             HStack(spacing: 5) {
                                 Button {
+                                    isPhotoViewerTabActive = false
                                     prismStore.selectTab(tab.id)
                                 } label: {
                                     HStack(spacing: 4) {
@@ -543,6 +577,12 @@ public struct PrismMainView: View {
                     showTrashSheet = true
                 } label: {
                     Label("Vault Trash", systemImage: "trash")
+                }
+
+                Button {
+                    isPhotoViewerTabActive = true
+                } label: {
+                    Label("Photo Viewer", systemImage: "photo.on.rectangle.angled")
                 }
 
                 if let lastClosed = prismStore.recentlyClosedTabs.first {
@@ -1377,14 +1417,34 @@ public struct PrismMainView: View {
 
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 6) {
+                                Button {
+                                    isPhotoViewerTabActive = true
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "photo.on.rectangle.angled")
+                                            .font(.system(size: 10, weight: .semibold))
+                                            .foregroundColor(isPhotoViewerTabActive ? .black : ThemeColors.accentCyan)
+                                        Text("Photos")
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .foregroundColor(isPhotoViewerTabActive ? .black : .white.opacity(0.90))
+                                            .lineLimit(1)
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .background(isPhotoViewerTabActive ? ThemeColors.accentCyan : Color.white.opacity(0.08), in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+
                                 ForEach(prismStore.tabs) { tab in
-                                    let isActive = (prismStore.activeTabId == tab.id)
+                                    let isActive = (!isPhotoViewerTabActive && prismStore.activeTabId == tab.id)
                                     let matchingClip = prismStore.activeClip(matchingUrl: tab.url)
                                     let tabIcon = tab.isPrivate ? "eyeglasses" : (tab.isStartPage ? "sparkles" : "globe")
                                     let tabIconColor: Color = tab.isPrivate ? Color(hex: "#A855F7") : (isActive ? ThemeColors.accentCyan : ThemeColors.fgMutedDark)
                                     let tabTitleColor: Color = isActive ? .white : (tab.isHibernated ? .white.opacity(0.52) : .white.opacity(0.75))
                                     HStack(spacing: 5) {
                                         Button {
+                                            isPhotoViewerTabActive = false
                                             prismStore.selectTab(tab.id)
                                             if matchingClip != nil {
                                                 prismStore.focusVaultClipIfPresent(forUrl: tab.url)
@@ -1647,11 +1707,52 @@ public struct PrismMainView: View {
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(spacing: 4) {
+                        Button {
+                            isPhotoViewerTabActive = true
+                            if isFloating {
+                                withAnimation(.spring(response: 0.26, dampingFraction: 0.85)) {
+                                    isRetractableVerticalDrawerOpen = false
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "photo.on.rectangle.angled")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundColor(isPhotoViewerTabActive ? .black : ThemeColors.accentCyan)
+                                    .frame(width: 18)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("Photos")
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundColor(isPhotoViewerTabActive ? .black : .white.opacity(0.90))
+                                        .lineLimit(1)
+                                    Text("Vault & Local")
+                                        .font(.system(size: 9.5))
+                                        .foregroundColor(isPhotoViewerTabActive ? .black.opacity(0.68) : .white.opacity(0.42))
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 4)
+                                Image(systemName: "pin.fill")
+                                    .font(.system(size: 8.5, weight: .bold))
+                                    .foregroundColor(isPhotoViewerTabActive ? .black.opacity(0.65) : ThemeColors.accentCyan.opacity(0.75))
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 7)
+                            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .background(isPhotoViewerTabActive ? ThemeColors.accentCyan : Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .strokeBorder(isPhotoViewerTabActive ? ThemeColors.accentCyan : ThemeColors.accentCyan.opacity(0.28), lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+
                         ForEach(prismStore.tabs) { tab in
-                            let isActive = (prismStore.activeTabId == tab.id)
+                            let isActive = (!isPhotoViewerTabActive && prismStore.activeTabId == tab.id)
                             let matchingClip = prismStore.activeClip(matchingUrl: tab.url)
                             HStack(spacing: 8) {
                                 Button {
+                                    isPhotoViewerTabActive = false
                                     prismStore.selectTab(tab.id)
                                     if matchingClip != nil {
                                         prismStore.focusVaultClipIfPresent(forUrl: tab.url)

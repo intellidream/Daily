@@ -70,6 +70,7 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
     @Published public var isExtractingReader: Bool = false
     @Published public var pageZoom: CGFloat = 1.0
     @Published public var isStandaloneImagePage: Bool = false
+    @Published public var pendingInspectImageRequest: PrismEphemeralImageInputIOS? = nil
     @Published public var toastMessage: String? = nil
 
     @Published public private(set) var activeTabId: UUID? = nil
@@ -585,10 +586,10 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
         }
     }
 
-    /// Captures any `data:`, `blob:`, authenticated same-site, or remote HTTP image directly into Prism Vault.
-    public func saveImageToVault(srcUrl: String, alt: String?, sourceWebView: WKWebView? = nil) async {
+    /// Captures any `data:`, `blob:`, authenticated same-site, or remote HTTP image bytes without writing to Vault.
+    public func captureImageData(srcUrl: String, sourceWebView: WKWebView? = nil) async -> Data? {
         let trimmed = srcUrl.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty else { return nil }
 
         var capturedData: Data? = nil
 
@@ -648,7 +649,15 @@ public final class PrismWebEngineModel: NSObject, ObservableObject {
             }
         }
 
-        guard let finalBytes = capturedData, !finalBytes.isEmpty else {
+        return capturedData
+    }
+
+    /// Captures any `data:`, `blob:`, authenticated same-site, or remote HTTP image directly into Prism Vault.
+    public func saveImageToVault(srcUrl: String, alt: String?, sourceWebView: WKWebView? = nil) async {
+        let trimmed = srcUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        guard let finalBytes = await captureImageData(srcUrl: trimmed, sourceWebView: sourceWebView), !finalBytes.isEmpty else {
             showToast("Could not save protected image")
             return
         }
@@ -1036,6 +1045,37 @@ extension PrismWebEngineModel: WKNavigationDelegate, WKUIDelegate, WKScriptMessa
                     }
                 }
 
+                let saveCopyAction = UIAction(
+                    title: "Save Copy",
+                    image: UIImage(systemName: "square.and.arrow.down")
+                ) { _ in
+                    guard let self else { return }
+                    Task { @MainActor in
+                        if let data = await self.captureImageData(srcUrl: imageSrc, sourceWebView: webView),
+                           let img = UIImage(data: data) {
+                            PrismUIImageTransforms.presentShareOrSaveCopy(items: [img])
+                        } else {
+                            self.showToast("Could not capture image copy")
+                        }
+                    }
+                }
+
+                let inspectImageAction = UIAction(
+                    title: "Inspect / Edit Image",
+                    image: UIImage(systemName: "crop.rotate")
+                ) { _ in
+                    guard let self else { return }
+                    Task { @MainActor in
+                        let data = await self.captureImageData(srcUrl: imageSrc, sourceWebView: webView)
+                        let title = (imageAlt?.isEmpty == false) ? imageAlt! : (self.pageTitle.isEmpty ? "Web Image" : self.pageTitle)
+                        self.pendingInspectImageRequest = PrismEphemeralImageInputIOS(
+                            title: title,
+                            initialData: data,
+                            remoteUrl: imageSrc
+                        )
+                    }
+                }
+
                 let openImageTabAction = UIAction(
                     title: "Open Image in New Tab",
                     image: UIImage(systemName: "photo")
@@ -1047,7 +1087,7 @@ extension PrismWebEngineModel: WKNavigationDelegate, WKUIDelegate, WKScriptMessa
                     )
                 }
 
-                actions.append(UIMenu(title: "Image", options: .displayInline, children: [saveImageAction, openImageTabAction]))
+                actions.append(UIMenu(title: "Image", options: .displayInline, children: [saveImageAction, saveCopyAction, inspectImageAction, openImageTabAction]))
             }
 
             let menuTitle = linkUrl?.host ?? ((imageAlt?.isEmpty == false) ? imageAlt! : "Prism Actions")
