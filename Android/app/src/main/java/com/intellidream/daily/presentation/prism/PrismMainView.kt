@@ -36,6 +36,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.horizontalScroll
@@ -148,10 +149,12 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -5124,11 +5127,20 @@ private fun AndroidEphemeralImageInspectorDialog(
                 )
             }
 
+            val currentZoom by rememberUpdatedState(zoomScale)
+            val currentPan by rememberUpdatedState(panOffset)
+            val currentViewportSize by rememberUpdatedState(viewportSize)
+            val currentBitmap by rememberUpdatedState(workingBitmap)
             val transformState = rememberTransformableState { zoomChange, offsetChange, _ ->
                 if (!isCropMode) {
-                    val nextZoom = (zoomScale * zoomChange).coerceIn(0.5f, 6f)
+                    val bmp = currentBitmap
+                    val nextZoom = (zoomScale * zoomChange).coerceIn(1f, 6f)
                     zoomScale = nextZoom
-                    panOffset = if (nextZoom > 1.02f) panOffset + offsetChange else Offset.Zero
+                    panOffset = if (nextZoom > 1.02f && bmp != null) {
+                        clampPhotoPan(panOffset + offsetChange, nextZoom, currentViewportSize, bmp.width, bmp.height)
+                    } else {
+                        Offset.Zero
+                    }
                 }
             }
 
@@ -5137,6 +5149,7 @@ private fun AndroidEphemeralImageInspectorDialog(
                     .weight(1f)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
+                    .clipToBounds()
                     .background(Color.Black.copy(alpha = 0.55f))
                     .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
                     .onSizeChanged { viewportSize = it }
@@ -5163,7 +5176,26 @@ private fun AndroidEphemeralImageInspectorDialog(
                                 )
                             }
                         } else {
-                            Modifier.transformable(state = transformState)
+                            Modifier
+                                .transformable(
+                                    state = transformState,
+                                    canPan = { zoomScale > 1.05f }
+                                )
+                                .pointerInput(Unit) {
+                                    detectTapGestures(onDoubleTap = { tapOffset ->
+                                        val bmp = currentBitmap ?: return@detectTapGestures
+                                        val (nextZoom, nextPan) = computeDoubleTapZoom(
+                                            tapOffset = tapOffset,
+                                            currentScale = currentZoom,
+                                            currentPan = currentPan,
+                                            canvasSize = currentViewportSize,
+                                            bmpWidth = bmp.width,
+                                            bmpHeight = bmp.height
+                                        )
+                                        zoomScale = nextZoom
+                                        panOffset = nextPan
+                                    })
+                                }
                         }
                     ),
                 contentAlignment = Alignment.Center
@@ -5222,15 +5254,22 @@ private fun AndroidEphemeralImageInspectorDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 PrismPillChip("Zoom -", Color.White.copy(alpha = 0.08f), Color.White) {
-                    zoomScale = (zoomScale - 0.25f).coerceAtLeast(0.5f)
-                    if (zoomScale <= 1.02f) panOffset = Offset.Zero
+                    val next = (zoomScale - 0.25f).coerceAtLeast(1f)
+                    zoomScale = next
+                    val bmp = workingBitmap
+                    panOffset = if (next <= 1.02f || bmp == null) Offset.Zero else clampPhotoPan(panOffset, next, viewportSize, bmp.width, bmp.height)
                 }
                 PrismPillChip("100%", Color.White.copy(alpha = 0.08f), ThemeColors.accentCyan) {
                     zoomScale = 1f
                     panOffset = Offset.Zero
                 }
                 PrismPillChip("Zoom +", Color.White.copy(alpha = 0.08f), Color.White) {
-                    zoomScale = (zoomScale + 0.25f).coerceAtMost(6f)
+                    val next = (zoomScale + 0.25f).coerceAtMost(6f)
+                    zoomScale = next
+                    val bmp = workingBitmap
+                    if (bmp != null) {
+                        panOffset = clampPhotoPan(panOffset, next, viewportSize, bmp.width, bmp.height)
+                    }
                 }
                 PrismPillChip("Rotate -90°", Color.White.copy(alpha = 0.08f), Color.White) {
                     rotateWorking(-90f)

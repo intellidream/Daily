@@ -353,6 +353,10 @@ public struct PrismPhotoViewerView: View {
     @State private var isLoadingFullImage: Bool = false
     @State private var zoomScale: CGFloat = 1.0
     @State private var gestureBaseZoom: CGFloat = 1.0
+    @State private var panOffset: CGSize = .zero
+    @State private var dragStartPan: CGSize? = nil
+    @State private var viewportSize: CGSize = .zero
+    @State private var lastHoverLocation: CGPoint? = nil
     @State private var isCroppingMode: Bool = false
     @State private var cropStartNorm: CGPoint? = nil
     @State private var cropEndNorm: CGPoint? = nil
@@ -868,20 +872,17 @@ public struct PrismPhotoViewerView: View {
                     HStack(spacing: 6) {
                         HStack(spacing: 3) {
                             Button {
-                                zoomScale = max(0.25, zoomScale - 0.25)
-                                gestureBaseZoom = zoomScale
+                                applyAnchoredZoom(to: zoomScale - 0.25, anchor: nil)
                             } label: {
                                 Image(systemName: "minus.magnifyingglass")
                             }
                             .help("Zoom Out (-)")
                             Button("\(Int(round(zoomScale * 100)))%") {
-                                zoomScale = 1.0
-                                gestureBaseZoom = 1.0
+                                resetZoomAndPan(animate: true)
                             }
                             .help("Reset Zoom (0)")
                             Button {
-                                zoomScale = min(6.0, zoomScale + 0.25)
-                                gestureBaseZoom = zoomScale
+                                applyAnchoredZoom(to: zoomScale + 0.25, anchor: nil)
                             } label: {
                                 Image(systemName: "plus.magnifyingglass")
                             }
@@ -918,6 +919,9 @@ public struct PrismPhotoViewerView: View {
 
                             Button {
                                 isCroppingMode.toggle()
+                                if isCroppingMode {
+                                    resetZoomAndPan(animate: false)
+                                }
                                 cropStartNorm = nil
                                 cropEndNorm = nil
                             } label: {
@@ -935,8 +939,7 @@ public struct PrismPhotoViewerView: View {
 
                             Button("Reset") {
                                 workingCGImage = baseCGImage
-                                zoomScale = 1.0
-                                gestureBaseZoom = 1.0
+                                resetZoomAndPan(animate: false)
                                 isCroppingMode = false
                                 cropStartNorm = nil
                                 cropEndNorm = nil
@@ -981,70 +984,95 @@ public struct PrismPhotoViewerView: View {
                 if let cg = workingCGImage {
                     let nsImg = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
                     GeometryReader { outerGeo in
-                        let availW = max(120, outerGeo.size.width - 120)
-                        let availH = max(120, outerGeo.size.height - 32)
-                        let imgAspect = CGFloat(cg.width) / max(1, CGFloat(cg.height))
-                        let boxAspect = availW / availH
-                        let fitW = imgAspect > boxAspect ? availW : (availH * imgAspect)
-                        let fitH = imgAspect > boxAspect ? (availW / imgAspect) : availH
-                        let scaledW = fitW * zoomScale
-                        let scaledH = fitH * zoomScale
+                        let fit = lightboxFitSize(cg: cg, viewport: outerGeo.size)
+                        let scaledW = fit.width * zoomScale
+                        let scaledH = fit.height * zoomScale
 
-                        ScrollView([.horizontal, .vertical], showsIndicators: zoomScale > 1.02) {
-                            ZStack(alignment: .center) {
-                                ZStack {
-                                    Image(nsImage: nsImg)
-                                        .resizable()
-                                        .scaledToFit()
-                                        .frame(width: scaledW, height: scaledH)
+                        ZStack(alignment: .center) {
+                            ZStack {
+                                Image(nsImage: nsImg)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: scaledW, height: scaledH)
 
-                                    if let rect = currentNormalizedCropRect {
-                                        Rectangle()
-                                            .fill(ThemeColors.accentCyan.opacity(0.18))
-                                            .overlay(Rectangle().stroke(ThemeColors.accentCyan, lineWidth: 2))
-                                            .frame(width: rect.width * scaledW, height: rect.height * scaledH)
-                                            .position(
-                                                x: (rect.minX + rect.width / 2) * scaledW,
-                                                y: (rect.minY + rect.height / 2) * scaledH
-                                            )
-                                    }
+                                if let rect = currentNormalizedCropRect {
+                                    Rectangle()
+                                        .fill(ThemeColors.accentCyan.opacity(0.18))
+                                        .overlay(Rectangle().stroke(ThemeColors.accentCyan, lineWidth: 2))
+                                        .frame(width: rect.width * scaledW, height: rect.height * scaledH)
+                                        .position(
+                                            x: (rect.minX + rect.width / 2) * scaledW,
+                                            y: (rect.minY + rect.height / 2) * scaledH
+                                        )
                                 }
-                                .frame(width: scaledW, height: scaledH)
-                                .contentShape(Rectangle())
-                                .onTapGesture(count: 2) {
-                                    withAnimation(.easeInOut(duration: 0.18)) {
-                                        let next: CGFloat = zoomScale > 1.25 ? 1.0 : 2.0
-                                        zoomScale = next
-                                        gestureBaseZoom = next
-                                    }
-                                }
-                                .gesture(
-                                    DragGesture(minimumDistance: 2)
-                                        .onChanged { val in
-                                            guard isCroppingMode, scaledW > 0, scaledH > 0 else { return }
-                                            if cropStartNorm == nil {
-                                                cropStartNorm = CGPoint(
-                                                    x: max(0, min(1, val.startLocation.x / scaledW)),
-                                                    y: max(0, min(1, val.startLocation.y / scaledH))
-                                                )
-                                            }
-                                            cropEndNorm = CGPoint(
-                                                x: max(0, min(1, val.location.x / scaledW)),
-                                                y: max(0, min(1, val.location.y / scaledH))
+                            }
+                            .frame(width: scaledW, height: scaledH)
+                            .contentShape(Rectangle())
+                            .gesture(
+                                DragGesture(minimumDistance: 2)
+                                    .onChanged { val in
+                                        guard isCroppingMode, scaledW > 0, scaledH > 0 else { return }
+                                        if cropStartNorm == nil {
+                                            cropStartNorm = CGPoint(
+                                                x: max(0, min(1, val.startLocation.x / scaledW)),
+                                                y: max(0, min(1, val.startLocation.y / scaledH))
                                             )
                                         }
-                                )
-                            }
-                            .frame(
-                                width: max(outerGeo.size.width, scaledW + 32),
-                                height: max(outerGeo.size.height, scaledH + 32),
-                                alignment: .center
+                                        cropEndNorm = CGPoint(
+                                            x: max(0, min(1, val.location.x / scaledW)),
+                                            y: max(0, min(1, val.location.y / scaledH))
+                                        )
+                                    },
+                                including: isCroppingMode ? .all : .none
                             )
+                            .offset(x: panOffset.width, y: panOffset.height)
+                        }
+                        .frame(width: outerGeo.size.width, height: outerGeo.size.height, alignment: .center)
+                        .contentShape(Rectangle())
+                        .clipped()
+                        .onAppear {
+                            viewportSize = outerGeo.size
+                            panOffset = clampPan(panOffset, scale: zoomScale, cg: cg, viewport: outerGeo.size)
+                        }
+                        .onChange(of: outerGeo.size) { _, newSize in
+                            viewportSize = newSize
+                            panOffset = clampPan(panOffset, scale: zoomScale, cg: cg, viewport: newSize)
+                        }
+                        .onContinuousHover(coordinateSpace: .local) { phase in
+                            switch phase {
+                            case .active(let pt):
+                                lastHoverLocation = pt
+                            case .ended:
+                                lastHoverLocation = nil
+                            }
+                        }
+                        .onTapGesture(count: 2, coordinateSpace: .local) { location in
+                            guard !isCroppingMode else { return }
+                            handleDoubleClickZoom(at: location)
                         }
                         .gesture(
+                            DragGesture(minimumDistance: 3)
+                                .onChanged { val in
+                                    guard !isCroppingMode else { return }
+                                    let base = dragStartPan ?? panOffset
+                                    if dragStartPan == nil { dragStartPan = base }
+                                    let candidate = CGSize(
+                                        width: base.width + val.translation.width,
+                                        height: base.height + val.translation.height
+                                    )
+                                    panOffset = clampPan(candidate, scale: zoomScale, cg: cg, viewport: outerGeo.size)
+                                }
+                                .onEnded { _ in
+                                    dragStartPan = nil
+                                },
+                            including: isCroppingMode ? .none : .all
+                        )
+                        .simultaneousGesture(
                             MagnificationGesture()
                                 .onChanged { val in
-                                    zoomScale = max(0.25, min(6.0, gestureBaseZoom * val))
+                                    guard !isCroppingMode else { return }
+                                    let next = max(0.25, min(6.0, gestureBaseZoom * val))
+                                    applyAnchoredZoom(to: next, anchor: lastHoverLocation, updateBase: false)
                                 }
                                 .onEnded { _ in
                                     gestureBaseZoom = zoomScale
@@ -1136,14 +1164,101 @@ public struct PrismPhotoViewerView: View {
         return CGRect(x: min(s.x, e.x), y: min(s.y, e.y), width: abs(e.x - s.x), height: abs(e.y - s.y))
     }
 
+    private func lightboxFitSize(cg: CGImage, viewport: CGSize) -> CGSize {
+        let availW = max(120, viewport.width - 120)
+        let availH = max(120, viewport.height - 32)
+        let imgAspect = CGFloat(cg.width) / max(1, CGFloat(cg.height))
+        let boxAspect = availW / availH
+        let fitW = imgAspect > boxAspect ? availW : (availH * imgAspect)
+        let fitH = imgAspect > boxAspect ? (availW / imgAspect) : availH
+        return CGSize(width: fitW, height: fitH)
+    }
+
+    private func clampPan(_ pan: CGSize, scale: CGFloat, cg: CGImage, viewport: CGSize) -> CGSize {
+        guard viewport.width > 0, viewport.height > 0 else { return .zero }
+        let fit = lightboxFitSize(cg: cg, viewport: viewport)
+        let maxX = max(0, (fit.width * scale - viewport.width) / 2)
+        let maxY = max(0, (fit.height * scale - viewport.height) / 2)
+        return CGSize(
+            width: max(-maxX, min(maxX, pan.width)),
+            height: max(-maxY, min(maxY, pan.height))
+        )
+    }
+
+    private func resetZoomAndPan(animate: Bool) {
+        dragStartPan = nil
+        let apply = {
+            zoomScale = 1.0
+            gestureBaseZoom = 1.0
+            panOffset = .zero
+        }
+        if animate {
+            withAnimation(.easeInOut(duration: 0.18), apply)
+        } else {
+            apply()
+        }
+    }
+
+    private func applyAnchoredZoom(to targetScale: CGFloat, anchor: CGPoint?, animate: Bool = false, updateBase: Bool = true) {
+        let s1 = zoomScale
+        let s2 = max(0.25, min(6.0, targetScale))
+        guard let cg = workingCGImage, viewportSize.width > 0, viewportSize.height > 0 else {
+            zoomScale = s2
+            if updateBase { gestureBaseZoom = s2 }
+            if s2 <= 1.0 { panOffset = .zero }
+            return
+        }
+        let cx = viewportSize.width / 2
+        let cy = viewportSize.height / 2
+        let p = anchor ?? CGPoint(x: cx, y: cy)
+        let ux = p.x - cx
+        let uy = p.y - cy
+        let ratio = s2 / max(0.01, s1)
+        let rawPan = CGSize(
+            width: ux - (ux - panOffset.width) * ratio,
+            height: uy - (uy - panOffset.height) * ratio
+        )
+        let clamped = clampPan(rawPan, scale: s2, cg: cg, viewport: viewportSize)
+        let apply = {
+            zoomScale = s2
+            if updateBase { gestureBaseZoom = s2 }
+            panOffset = clamped
+        }
+        if animate {
+            withAnimation(.easeInOut(duration: 0.18), apply)
+        } else {
+            apply()
+        }
+    }
+
+    private func handleDoubleClickZoom(at location: CGPoint) {
+        guard let cg = workingCGImage, viewportSize.width > 0, viewportSize.height > 0 else { return }
+        if zoomScale > 1.15 {
+            resetZoomAndPan(animate: true)
+            return
+        }
+        let s1 = max(0.01, zoomScale)
+        let s2: CGFloat = 2.5
+        let ux = location.x - viewportSize.width / 2
+        let uy = location.y - viewportSize.height / 2
+        let imgX = (ux - panOffset.width) / s1
+        let imgY = (uy - panOffset.height) / s1
+        let rawPan = CGSize(width: -imgX * s2, height: -imgY * s2)
+        let clamped = clampPan(rawPan, scale: s2, cg: cg, viewport: viewportSize)
+        withAnimation(.easeInOut(duration: 0.18)) {
+            zoomScale = s2
+            gestureBaseZoom = s2
+            panOffset = clamped
+        }
+    }
+
     private func openLightbox(at index: Int, in items: [PrismPhotoItemMac]) {
         guard items.indices.contains(index) else { return }
         let target = items[index]
         baseCGImage = nil
         workingCGImage = nil
         activeLoadedByteSize = target.fileSizeBytes
-        zoomScale = 1.0
-        gestureBaseZoom = 1.0
+        resetZoomAndPan(animate: false)
         isCroppingMode = false
         cropStartNorm = nil
         cropEndNorm = nil
@@ -1172,8 +1287,7 @@ public struct PrismPhotoViewerView: View {
         activeLightboxItemId = nil
         baseCGImage = nil
         workingCGImage = nil
-        zoomScale = 1.0
-        gestureBaseZoom = 1.0
+        resetZoomAndPan(animate: false)
         isCroppingMode = false
         cropStartNorm = nil
         cropEndNorm = nil
@@ -1211,6 +1325,7 @@ public struct PrismPhotoViewerView: View {
     private func applyRotate(clockwise: Bool) {
         guard let cg = workingCGImage, let rotated = PrismCGImageTransforms.rotate(cg, clockwise: clockwise) else { return }
         workingCGImage = rotated
+        resetZoomAndPan(animate: false)
         cropStartNorm = nil
         cropEndNorm = nil
         statusBanner = clockwise ? "Rotated +90°" : "Rotated -90°"
@@ -1219,6 +1334,7 @@ public struct PrismPhotoViewerView: View {
     private func applyFlip(horizontal: Bool) {
         guard let cg = workingCGImage, let flipped = PrismCGImageTransforms.flip(cg, horizontal: horizontal) else { return }
         workingCGImage = flipped
+        resetZoomAndPan(animate: false)
         cropStartNorm = nil
         cropEndNorm = nil
         statusBanner = horizontal ? "Flipped Horizontal" : "Flipped Vertical"
@@ -1230,8 +1346,7 @@ public struct PrismPhotoViewerView: View {
         isCroppingMode = false
         cropStartNorm = nil
         cropEndNorm = nil
-        zoomScale = 1.0
-        gestureBaseZoom = 1.0
+        resetZoomAndPan(animate: false)
         statusBanner = "Cropped to \(cropped.width) × \(cropped.height)"
     }
 
@@ -1326,16 +1441,29 @@ public struct PrismPhotoViewerView: View {
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { event in
             guard let idx = activeLightboxIndex else { return event }
             if event.type == .scrollWheel {
+                guard event.window == nil || event.window == NSApp.keyWindow else { return event }
                 let isMouseWheel = !event.hasPreciseScrollingDeltas
                 let hasModifier = !event.modifierFlags.intersection([.command, .control, .option]).isEmpty
-                guard isMouseWheel || hasModifier else { return event }
-                let delta = event.scrollingDeltaY
-                guard abs(delta) > 0.01 else { return event }
-                let factor: CGFloat = delta > 0 ? 1.10 : 0.91
-                let next = max(0.25, min(6.0, zoomScale * factor))
-                zoomScale = next
-                gestureBaseZoom = next
-                return nil
+                if isMouseWheel || hasModifier {
+                    let delta = event.scrollingDeltaY
+                    guard abs(delta) > 0.01 else { return event }
+                    let factor: CGFloat = delta > 0 ? 1.10 : 0.91
+                    applyAnchoredZoom(to: zoomScale * factor, anchor: lastHoverLocation)
+                    return nil
+                }
+                if event.hasPreciseScrollingDeltas, zoomScale > 1.01, lastHoverLocation != nil, let cg = workingCGImage {
+                    let dx = event.scrollingDeltaX
+                    let dy = event.scrollingDeltaY
+                    guard abs(dx) > 0.01 || abs(dy) > 0.01 else { return event }
+                    panOffset = clampPan(
+                        CGSize(width: panOffset.width + dx, height: panOffset.height + dy),
+                        scale: zoomScale,
+                        cg: cg,
+                        viewport: viewportSize
+                    )
+                    return nil
+                }
+                return event
             }
             if let responder = NSApp.keyWindow?.firstResponder, responder is NSTextView || responder is NSTextField {
                 return event
@@ -1355,13 +1483,13 @@ public struct PrismPhotoViewerView: View {
                 guard let ch = event.charactersIgnoringModifiers?.lowercased() else { return event }
                 switch ch {
                 case "+", "=":
-                    zoomScale = min(6.0, zoomScale + 0.25); gestureBaseZoom = zoomScale
+                    applyAnchoredZoom(to: zoomScale + 0.25, anchor: nil)
                     return nil
                 case "-":
-                    zoomScale = max(0.25, zoomScale - 0.25); gestureBaseZoom = zoomScale
+                    applyAnchoredZoom(to: zoomScale - 0.25, anchor: nil)
                     return nil
                 case "0":
-                    zoomScale = 1.0; gestureBaseZoom = 1.0
+                    resetZoomAndPan(animate: true)
                     return nil
                 case "r":
                     applyRotate(clockwise: true)

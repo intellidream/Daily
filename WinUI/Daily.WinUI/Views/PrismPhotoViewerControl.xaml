@@ -203,18 +203,20 @@
 
             <!-- Lightbox Image Canvas + Floating Arrows -->
             <Grid Grid.Row="1">
-                <ScrollViewer x:Name="LightboxScroller"
-                              HorizontalScrollBarVisibility="Auto"
-                              VerticalScrollBarVisibility="Auto"
-                              ZoomMode="Enabled"
-                              MinZoomFactor="0.25"
-                              MaxZoomFactor="5.0"
-                              HorizontalContentAlignment="Center"
-                              VerticalContentAlignment="Center"
-                              ViewChanged="LightboxScroller_ViewChanged"
-                              SizeChanged="LightboxScroller_SizeChanged"
-                              PointerWheelChanged="LightboxScroller_PointerWheelChanged">
-                    <Grid x:Name="LightboxCanvasHost" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Grid x:Name="LightboxViewport"
+                      Background="Transparent"
+                      ManipulationMode="TranslateX,TranslateY,Scale"
+                      SizeChanged="LightboxViewport_SizeChanged"
+                      PointerWheelChanged="LightboxViewport_PointerWheelChanged"
+                      ManipulationDelta="LightboxViewport_ManipulationDelta"
+                      DoubleTapped="LightboxViewport_DoubleTapped">
+                    <Grid x:Name="LightboxStage"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Center"
+                          RenderTransformOrigin="0.5,0.5">
+                        <Grid.RenderTransform>
+                            <CompositeTransform x:Name="LightboxTransform" />
+                        </Grid.RenderTransform>
                         <Image x:Name="LightboxImage" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         <Canvas x:Name="LightboxCropCanvas"
                                 Visibility="Collapsed"
@@ -228,7 +230,7 @@
                                        Fill="#2600E5FF" />
                         </Canvas>
                     </Grid>
-                </ScrollViewer>
+                </Grid>
 
                 <ProgressRing x:Name="LightboxLoadingRing" IsActive="False" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Width="36" Height="36" />
 

@@ -87,10 +87,12 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -126,6 +128,58 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+internal fun computePhotoFitSize(canvasSize: IntSize, bmpWidth: Int, bmpHeight: Int): Size {
+    if (canvasSize.width <= 0 || canvasSize.height <= 0 || bmpWidth <= 0 || bmpHeight <= 0) {
+        return Size.Zero
+    }
+    val cw = canvasSize.width.toFloat()
+    val ch = canvasSize.height.toFloat()
+    val imgAspect = bmpWidth.toFloat() / bmpHeight.toFloat().coerceAtLeast(1f)
+    val boxAspect = cw / ch.coerceAtLeast(1f)
+    return if (imgAspect > boxAspect) {
+        Size(cw, cw / imgAspect)
+    } else {
+        Size(ch * imgAspect, ch)
+    }
+}
+
+internal fun clampPhotoPan(
+    pan: Offset,
+    scale: Float,
+    canvasSize: IntSize,
+    bmpWidth: Int,
+    bmpHeight: Int
+): Offset {
+    if (scale <= 1.01f) return Offset.Zero
+    val fit = computePhotoFitSize(canvasSize, bmpWidth, bmpHeight)
+    if (fit.width <= 0f || fit.height <= 0f) return Offset.Zero
+    val maxX = ((fit.width * scale - canvasSize.width) / 2f).coerceAtLeast(0f)
+    val maxY = ((fit.height * scale - canvasSize.height) / 2f).coerceAtLeast(0f)
+    return Offset(
+        x = pan.x.coerceIn(-maxX, maxX),
+        y = pan.y.coerceIn(-maxY, maxY)
+    )
+}
+
+internal fun computeDoubleTapZoom(
+    tapOffset: Offset,
+    currentScale: Float,
+    currentPan: Offset,
+    canvasSize: IntSize,
+    bmpWidth: Int,
+    bmpHeight: Int
+): Pair<Float, Offset> {
+    if (currentScale > 1.15f) return 1f to Offset.Zero
+    val s1 = currentScale.coerceAtLeast(0.01f)
+    val s2 = 2.5f
+    val ux = tapOffset.x - canvasSize.width / 2f
+    val uy = tapOffset.y - canvasSize.height / 2f
+    val imgX = (ux - currentPan.x) / s1
+    val imgY = (uy - currentPan.y) / s1
+    val rawPan = Offset(-imgX * s2, -imgY * s2)
+    return s2 to clampPhotoPan(rawPan, s2, canvasSize, bmpWidth, bmpHeight)
+}
 
 private enum class AndroidPhotoSource(val label: String) {
     VAULT("Vault"),
@@ -532,11 +586,20 @@ internal fun PrismPhotoViewerView(
         val canPrev = lbIdx > 0
         val canNext = lbIdx + 1 < displayedItems.size
         var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+        val currentZoom by rememberUpdatedState(zoomScale)
+        val currentPan by rememberUpdatedState(panOffset)
+        val currentCanvasSize by rememberUpdatedState(canvasSize)
+        val currentBitmap by rememberUpdatedState(workingBitmap)
         val transformState = rememberTransformableState { zoomChange, panChange, _ ->
             if (!isCropMode) {
-                val nextZoom = (zoomScale * zoomChange).coerceIn(1f, 5f)
+                val bmp = currentBitmap
+                val nextZoom = (zoomScale * zoomChange).coerceIn(1f, 6f)
                 zoomScale = nextZoom
-                panOffset = if (nextZoom > 1.02f) panOffset + panChange else Offset.Zero
+                panOffset = if (nextZoom > 1.02f && bmp != null) {
+                    clampPhotoPan(panOffset + panChange, nextZoom, currentCanvasSize, bmp.width, bmp.height)
+                } else {
+                    Offset.Zero
+                }
             }
         }
 
@@ -567,8 +630,13 @@ internal fun PrismPhotoViewerView(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .clipToBounds()
                     .onSizeChanged { canvasSize = it }
-                    .transformable(state = transformState, enabled = !isCropMode)
+                    .transformable(
+                        state = transformState,
+                        canPan = { zoomScale > 1.05f },
+                        enabled = !isCropMode
+                    )
                     .pointerInput(lbIdx, displayedItems.size, zoomScale, isCropMode) {
                         if (!isCropMode && zoomScale <= 1.05f) {
                             var dragTotal = 0f
@@ -584,9 +652,18 @@ internal fun PrismPhotoViewerView(
                     }
                     .pointerInput(isCropMode) {
                         if (!isCropMode) {
-                            detectTapGestures(onDoubleTap = {
-                                zoomScale = if (zoomScale > 1.2f) 1f else 2.5f
-                                panOffset = Offset.Zero
+                            detectTapGestures(onDoubleTap = { tapOffset ->
+                                val bmp = currentBitmap ?: return@detectTapGestures
+                                val (nextZoom, nextPan) = computeDoubleTapZoom(
+                                    tapOffset = tapOffset,
+                                    currentScale = currentZoom,
+                                    currentPan = currentPan,
+                                    canvasSize = currentCanvasSize,
+                                    bmpWidth = bmp.width,
+                                    bmpHeight = bmp.height
+                                )
+                                zoomScale = nextZoom
+                                panOffset = nextPan
                             })
                         }
                     }
@@ -704,15 +781,22 @@ internal fun PrismPhotoViewerView(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     PrismPillChip("-", Color.White.copy(alpha = 0.08f), Color.White) {
-                        zoomScale = (zoomScale - 0.25f).coerceAtLeast(1f)
-                        if (zoomScale <= 1.02f) panOffset = Offset.Zero
+                        val next = (zoomScale - 0.25f).coerceAtLeast(1f)
+                        zoomScale = next
+                        val bmp = workingBitmap
+                        panOffset = if (next <= 1.02f || bmp == null) Offset.Zero else clampPhotoPan(panOffset, next, canvasSize, bmp.width, bmp.height)
                     }
                     PrismPillChip("${(zoomScale * 100).roundToInt()}%", Color.White.copy(alpha = 0.08f), ThemeColors.accentCyan) {
                         zoomScale = 1f
                         panOffset = Offset.Zero
                     }
                     PrismPillChip("+", Color.White.copy(alpha = 0.08f), Color.White) {
-                        zoomScale = (zoomScale + 0.25f).coerceAtMost(5f)
+                        val next = (zoomScale + 0.25f).coerceAtMost(6f)
+                        zoomScale = next
+                        val bmp = workingBitmap
+                        if (bmp != null) {
+                            panOffset = clampPhotoPan(panOffset, next, canvasSize, bmp.width, bmp.height)
+                        }
                     }
                     PrismPillChip("-90°", Color.White.copy(alpha = 0.08f), Color.White) {
                         transformWorking(degrees = -90f, label = "Rotated -90°")

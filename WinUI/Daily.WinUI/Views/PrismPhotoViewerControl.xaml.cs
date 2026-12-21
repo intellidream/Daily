@@ -77,6 +77,10 @@ public sealed partial class PrismPhotoViewerControl : UserControl
     private byte[]? _originalBytes;
     private byte[]? _workingBytes;
     private double _zoomFactor = 1.0;
+    private double _panX = 0;
+    private double _panY = 0;
+    private uint _imagePixelWidth = 0;
+    private uint _imagePixelHeight = 0;
     private bool _isCropMode;
     private Point? _cropStart;
     private Point? _cropEnd;
@@ -199,9 +203,13 @@ public sealed partial class PrismPhotoViewerControl : UserControl
 
         _originalBytes = null;
         _workingBytes = null;
+        _imagePixelWidth = 0;
+        _imagePixelHeight = 0;
         _zoomFactor = 1.0;
+        _panX = 0;
+        _panY = 0;
         ResetCropState();
-        ZoomResetBtn.Content = "100%";
+        UpdateStageLayoutAndTransform();
         InfoTitleText.Text = _singleImageTitle;
         InfoDateText.Text = string.Empty;
         InfoSourceText.Text = "Ephemeral Image Editor";
@@ -653,9 +661,13 @@ public sealed partial class PrismPhotoViewerControl : UserControl
 
         _originalBytes = null;
         _workingBytes = null;
+        _imagePixelWidth = 0;
+        _imagePixelHeight = 0;
         _zoomFactor = 1.0;
+        _panX = 0;
+        _panY = 0;
         ResetCropState();
-        ZoomResetBtn.Content = "100%";
+        UpdateStageLayoutAndTransform();
         LightboxCounterText.Text = $"{index + 1} / {_displayedEntries.Count}";
         PrevPhotoBtn.IsEnabled = index > 0;
         NextPhotoBtn.IsEnabled = index + 1 < _displayedEntries.Count;
@@ -717,11 +729,14 @@ public sealed partial class PrismPhotoViewerControl : UserControl
             await ms.WriteAsync(bytes.AsBuffer());
             ms.Seek(0);
             var decoder = await BitmapDecoder.CreateAsync(ms);
+            _imagePixelWidth = decoder.PixelWidth;
+            _imagePixelHeight = decoder.PixelHeight;
             InfoDimsText.Text = $"{decoder.PixelWidth} × {decoder.PixelHeight} px";
             ms.Seek(0);
             var bmp = new BitmapImage();
             await bmp.SetSourceAsync(ms);
             LightboxImage.Source = bmp;
+            UpdateStageLayoutAndTransform();
         }
         catch { }
     }
@@ -760,11 +775,93 @@ public sealed partial class PrismPhotoViewerControl : UserControl
         }
     }
 
+    private (double fitW, double fitH) GetFitSize()
+    {
+        double vw = LightboxViewport.ActualWidth;
+        double vh = LightboxViewport.ActualHeight;
+        if (vw <= 1 || vh <= 1 || _imagePixelWidth == 0 || _imagePixelHeight == 0)
+        {
+            return (0, 0);
+        }
+        double availW = Math.Max(120, vw - 24);
+        double availH = Math.Max(120, vh - 24);
+        double imgAspect = (double)_imagePixelWidth / Math.Max(1.0, _imagePixelHeight);
+        double boxAspect = availW / availH;
+        double fitW = imgAspect > boxAspect ? availW : (availH * imgAspect);
+        double fitH = imgAspect > boxAspect ? (availW / imgAspect) : availH;
+        return (fitW, fitH);
+    }
+
+    private void UpdateStageLayoutAndTransform()
+    {
+        double vw = LightboxViewport.ActualWidth;
+        double vh = LightboxViewport.ActualHeight;
+        if (vw > 0 && vh > 0)
+        {
+            LightboxViewport.Clip = new RectangleGeometry { Rect = new Rect(0, 0, vw, vh) };
+        }
+
+        var (fitW, fitH) = GetFitSize();
+        if (fitW > 0 && fitH > 0)
+        {
+            LightboxStage.Width = fitW;
+            LightboxStage.Height = fitH;
+            LightboxImage.Width = fitW;
+            LightboxImage.Height = fitH;
+            LightboxCropCanvas.Width = fitW;
+            LightboxCropCanvas.Height = fitH;
+
+            double maxX = Math.Max(0, (fitW * _zoomFactor - vw) / 2.0);
+            double maxY = Math.Max(0, (fitH * _zoomFactor - vh) / 2.0);
+            _panX = Math.Clamp(_panX, -maxX, maxX);
+            _panY = Math.Clamp(_panY, -maxY, maxY);
+        }
+        else
+        {
+            _panX = 0;
+            _panY = 0;
+        }
+
+        LightboxTransform.ScaleX = _zoomFactor;
+        LightboxTransform.ScaleY = _zoomFactor;
+        LightboxTransform.TranslateX = _panX;
+        LightboxTransform.TranslateY = _panY;
+        ZoomResetBtn.Content = $"{Math.Round(_zoomFactor * 100)}%";
+    }
+
+    private void ApplyAnchoredZoom(double targetZoom, Point? anchorInViewport)
+    {
+        double s1 = Math.Max(0.01, _zoomFactor);
+        double s2 = Math.Clamp(targetZoom, 0.25, 6.0);
+        double vw = LightboxViewport.ActualWidth;
+        double vh = LightboxViewport.ActualHeight;
+        if (vw > 0 && vh > 0)
+        {
+            double cx = vw / 2.0;
+            double cy = vh / 2.0;
+            double ux = (anchorInViewport?.X ?? cx) - cx;
+            double uy = (anchorInViewport?.Y ?? cy) - cy;
+            double ratio = s2 / s1;
+            _panX = ux - (ux - _panX) * ratio;
+            _panY = uy - (uy - _panY) * ratio;
+        }
+        _zoomFactor = s2;
+        UpdateStageLayoutAndTransform();
+    }
+
     private void UpdateZoom(double next)
     {
-        _zoomFactor = Math.Clamp(next, 0.25, 5.0);
-        LightboxScroller.ChangeView(null, null, (float)_zoomFactor);
-        ZoomResetBtn.Content = $"{Math.Round(_zoomFactor * 100)}%";
+        if (Math.Abs(next - 1.0) < 0.001)
+        {
+            _zoomFactor = 1.0;
+            _panX = 0;
+            _panY = 0;
+            UpdateStageLayoutAndTransform();
+        }
+        else
+        {
+            ApplyAnchoredZoom(next, null);
+        }
     }
 
     private void ResetCropState()
@@ -776,6 +873,7 @@ public sealed partial class PrismPhotoViewerControl : UserControl
         LightboxCropRect.Visibility = Visibility.Collapsed;
         ApplyCropBtn.Visibility = Visibility.Collapsed;
         CropToggleBtn.Content = "Crop";
+        LightboxViewport.ManipulationMode = ManipulationModes.TranslateX | ManipulationModes.TranslateY | ManipulationModes.Scale;
     }
 
     private void CloseLightbox()
@@ -785,31 +883,75 @@ public sealed partial class PrismPhotoViewerControl : UserControl
         _lightboxItemId = null;
         _originalBytes = null;
         _workingBytes = null;
+        _imagePixelWidth = 0;
+        _imagePixelHeight = 0;
+        _zoomFactor = 1.0;
+        _panX = 0;
+        _panY = 0;
         LightboxImage.Source = null;
         ResetCropState();
+        UpdateStageLayoutAndTransform();
         LightboxRootGrid.Visibility = Visibility.Collapsed;
         BrowseRootGrid.Visibility = Visibility.Visible;
     }
 
-    private void LightboxScroller_ViewChanged(object sender, ScrollViewerViewChangedEventArgs e)
+    private void LightboxViewport_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        _zoomFactor = LightboxScroller.ZoomFactor;
-        ZoomResetBtn.Content = $"{Math.Round(_zoomFactor * 100)}%";
+        UpdateStageLayoutAndTransform();
     }
 
-    private void LightboxScroller_SizeChanged(object sender, SizeChangedEventArgs e)
+    private void LightboxViewport_PointerWheelChanged(object sender, PointerRoutedEventArgs e)
     {
-        LightboxCanvasHost.MinWidth = Math.Max(0, LightboxScroller.ViewportWidth);
-        LightboxCanvasHost.MinHeight = Math.Max(0, LightboxScroller.ViewportHeight);
-    }
-
-    private void LightboxScroller_PointerWheelChanged(object sender, PointerRoutedEventArgs e)
-    {
-        var props = e.GetCurrentPoint(LightboxScroller).Properties;
-        int delta = props.MouseWheelDelta;
+        if (_isCropMode) return;
+        var pt = e.GetCurrentPoint(LightboxViewport);
+        int delta = pt.Properties.MouseWheelDelta;
         if (delta == 0) return;
         double factor = delta > 0 ? 1.12 : 0.89;
-        UpdateZoom(_zoomFactor * factor);
+        ApplyAnchoredZoom(_zoomFactor * factor, pt.Position);
+        e.Handled = true;
+    }
+
+    private void LightboxViewport_ManipulationDelta(object sender, ManipulationDeltaRoutedEventArgs e)
+    {
+        if (_isCropMode) return;
+        if (Math.Abs(e.Delta.Scale - 1.0) > 0.0001)
+        {
+            ApplyAnchoredZoom(_zoomFactor * e.Delta.Scale, e.Position);
+        }
+        _panX += e.Delta.Translation.X;
+        _panY += e.Delta.Translation.Y;
+        UpdateStageLayoutAndTransform();
+        e.Handled = true;
+    }
+
+    private void LightboxViewport_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        if (_isCropMode) return;
+        if (_zoomFactor > 1.15)
+        {
+            _zoomFactor = 1.0;
+            _panX = 0;
+            _panY = 0;
+            UpdateStageLayoutAndTransform();
+            e.Handled = true;
+            return;
+        }
+        var p = e.GetPosition(LightboxViewport);
+        double vw = LightboxViewport.ActualWidth;
+        double vh = LightboxViewport.ActualHeight;
+        if (vw > 0 && vh > 0)
+        {
+            double s1 = Math.Max(0.01, _zoomFactor);
+            const double s2 = 2.5;
+            double ux = p.X - vw / 2.0;
+            double uy = p.Y - vh / 2.0;
+            double imgX = (ux - _panX) / s1;
+            double imgY = (uy - _panY) / s1;
+            _panX = -imgX * s2;
+            _panY = -imgY * s2;
+            _zoomFactor = s2;
+            UpdateStageLayoutAndTransform();
+        }
         e.Handled = true;
     }
 
@@ -944,6 +1086,9 @@ public sealed partial class PrismPhotoViewerControl : UserControl
         LightboxCropRect.Visibility = Visibility.Collapsed;
         _cropStart = null;
         _cropEnd = null;
+        LightboxViewport.ManipulationMode = _isCropMode
+            ? ManipulationModes.None
+            : (ManipulationModes.TranslateX | ManipulationModes.TranslateY | ManipulationModes.Scale);
         if (_isCropMode) UpdateZoom(1.0);
     }
 
