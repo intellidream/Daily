@@ -418,7 +418,7 @@ public struct WidgetMonkeyMascotView: View {
 // MARK: - LCARS Widget Chrome & Component Kit (Zero Supabase Egress, Orbit untouched)
 
 public func activeWidgetUISkin() -> AppUISkin {
-    GroupDefaults.shared.loadSettings().uiSkin
+    GroupDefaults.shared.loadActiveUISkin()
 }
 
 public enum LcarsButtonPosition: Sendable {

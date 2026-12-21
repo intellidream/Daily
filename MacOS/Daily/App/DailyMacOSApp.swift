@@ -117,7 +117,7 @@ private final class MacOSLifecycleCoordinator {
             scheduleNextMorningNewsCheck()
 
             #if canImport(WidgetKit)
-            if effectiveDayRollover {
+            if initialBoot || effectiveDayRollover {
                 WidgetCenter.shared.reloadAllTimelines()
             } else if rolloverState.slotChanged {
                 WidgetDataCoordinator.shared.reloadTimelines(kinds: [WidgetDataCoordinator.WidgetKind.combined])

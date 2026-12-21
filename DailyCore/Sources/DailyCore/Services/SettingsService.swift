@@ -19,6 +19,7 @@ public final class SettingsService: ObservableObject {
         let loaded = storage.loadSettings()
         self.settings = loaded
         ActiveUISkinCache.current = loaded.uiSkin
+        storage.syncActiveUISkinMirror(loaded.uiSkin)
     }
     
     /// Update settings in place and persist changes to AppGroup storage.

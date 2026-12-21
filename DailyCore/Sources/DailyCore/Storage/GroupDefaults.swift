@@ -34,6 +34,7 @@ public final class GroupDefaults: @unchecked Sendable {
     // MARK: - AppSettings Storage
     
     private let settingsKey = "dayone_app_settings"
+    private let activeUiSkinKey = "dayone_active_ui_skin"
     
     public func loadSettings() -> AppSettings {
         guard let data = userDefaults.data(forKey: settingsKey) else {
@@ -51,9 +52,27 @@ public final class GroupDefaults: @unchecked Sendable {
         do {
             let data = try JSONEncoder().encode(settings)
             userDefaults.set(data, forKey: settingsKey)
+            userDefaults.set(settings.uiSkin.rawValue, forKey: activeUiSkinKey)
+            userDefaults.synchronize()
         } catch {
             print("[GroupDefaults] Failed to encode settings: \(error)")
         }
+    }
+    
+    public func syncActiveUISkinMirror(_ skin: AppUISkin) {
+        if userDefaults.string(forKey: activeUiSkinKey) != skin.rawValue {
+            userDefaults.set(skin.rawValue, forKey: activeUiSkinKey)
+            userDefaults.synchronize()
+        }
+    }
+    
+    public func loadActiveUISkin() -> AppUISkin {
+        userDefaults.synchronize()
+        if let raw = userDefaults.string(forKey: activeUiSkinKey),
+           let skin = AppUISkin(rawValue: raw) {
+            return skin
+        }
+        return loadSettings().uiSkin
     }
     
     // MARK: - Guest Flag

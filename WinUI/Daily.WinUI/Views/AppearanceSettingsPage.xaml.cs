@@ -13,6 +13,7 @@ namespace Daily_WinUI.Views;
 public sealed partial class AppearanceSettingsPage : Page
 {
     private AppSettings _settings;
+    private bool _isSyncing = true;
 
     public AppearanceSettingsPage()
     {
@@ -41,52 +42,67 @@ public sealed partial class AppearanceSettingsPage : Page
 
     private void SyncControlsFromState()
     {
-        _settings = SettingsService.Load();
+        if (CloseToTraySwitch == null || DesktopWidgetsEnabledSwitch == null || DesktopWidgetsLockedSwitch == null ||
+            LcarsSoundSwitch == null || LcarsVolumeSlider == null || LcarsPanelCodesSwitch == null ||
+            LcarsCommandDeckSwitch == null || SkinLiquidGlassBtn == null)
+        {
+            return;
+        }
 
-        CloseToTraySwitch.Toggled -= CloseToTraySwitch_Toggled;
-        CloseToTraySwitch.IsOn = _settings.CloseToTray;
-        CloseToTraySwitch.Toggled += CloseToTraySwitch_Toggled;
+        _isSyncing = true;
+        try
+        {
+            _settings = SettingsService.Load();
 
-        bool widgetsOn = DesktopWidgetManager.Instance.AreWidgetsVisible || (_settings.DesktopWidgetsEnabled && DesktopWidgetManager.Instance.ActiveWidgets.Count > 0);
-        DesktopWidgetsEnabledSwitch.Toggled -= DesktopWidgetsEnabledSwitch_Toggled;
-        DesktopWidgetsEnabledSwitch.IsOn = widgetsOn;
-        DesktopWidgetsEnabledSwitch.Toggled += DesktopWidgetsEnabledSwitch_Toggled;
+            CloseToTraySwitch.Toggled -= CloseToTraySwitch_Toggled;
+            CloseToTraySwitch.IsOn = _settings.CloseToTray;
+            CloseToTraySwitch.Toggled += CloseToTraySwitch_Toggled;
 
-        DesktopWidgetsLockedSwitch.Toggled -= DesktopWidgetsLockedSwitch_Toggled;
-        DesktopWidgetsLockedSwitch.IsOn = _settings.DesktopWidgetsLocked;
-        DesktopWidgetsLockedSwitch.Toggled += DesktopWidgetsLockedSwitch_Toggled;
+            bool widgetsOn = DesktopWidgetManager.Instance.AreWidgetsVisible || (_settings.DesktopWidgetsEnabled && DesktopWidgetManager.Instance.ActiveWidgets.Count > 0);
+            DesktopWidgetsEnabledSwitch.Toggled -= DesktopWidgetsEnabledSwitch_Toggled;
+            DesktopWidgetsEnabledSwitch.IsOn = widgetsOn;
+            DesktopWidgetsEnabledSwitch.Toggled += DesktopWidgetsEnabledSwitch_Toggled;
 
-        int count = DesktopWidgetManager.Instance.ActiveWidgets.Count;
-        ActiveWidgetsCountText.Text = widgetsOn && count > 0
-            ? $"{count} active desktop widget{(count == 1 ? "" : "s")} pinned on screen."
-            : "Display floating telemetry widgets on the desktop layer.";
+            DesktopWidgetsLockedSwitch.Toggled -= DesktopWidgetsLockedSwitch_Toggled;
+            DesktopWidgetsLockedSwitch.IsOn = _settings.DesktopWidgetsLocked;
+            DesktopWidgetsLockedSwitch.Toggled += DesktopWidgetsLockedSwitch_Toggled;
 
-        LcarsSoundSwitch.Toggled -= LcarsSoundSwitch_Toggled;
-        LcarsSoundSwitch.IsOn = _settings.LcarsSoundEffectsEnabled;
-        LcarsSoundSwitch.Toggled += LcarsSoundSwitch_Toggled;
+            int count = DesktopWidgetManager.Instance.ActiveWidgets.Count;
+            ActiveWidgetsCountText.Text = widgetsOn && count > 0
+                ? $"{count} active desktop widget{(count == 1 ? "" : "s")} pinned on screen."
+                : "Display floating telemetry widgets on the desktop layer.";
 
-        LcarsVolumeSlider.ValueChanged -= LcarsVolumeSlider_ValueChanged;
-        double volPct = Math.Round(Math.Clamp(_settings.LcarsSoundVolume, 0.15, 1.0) * 100.0);
-        LcarsVolumeSlider.Value = volPct;
-        LcarsVolumeValueText.Text = $"{volPct:0}%";
-        LcarsVolumeSlider.ValueChanged += LcarsVolumeSlider_ValueChanged;
+            LcarsSoundSwitch.Toggled -= LcarsSoundSwitch_Toggled;
+            LcarsSoundSwitch.IsOn = _settings.LcarsSoundEffectsEnabled;
+            LcarsSoundSwitch.Toggled += LcarsSoundSwitch_Toggled;
 
-        LcarsNavToggle.IsChecked = _settings.LcarsSoundNavEnabled;
-        LcarsActionsToggle.IsChecked = _settings.LcarsSoundActionsEnabled;
-        LcarsAlertsToggle.IsChecked = _settings.LcarsSoundAlertsEnabled;
+            LcarsVolumeSlider.ValueChanged -= LcarsVolumeSlider_ValueChanged;
+            double volPct = Math.Round(Math.Clamp(_settings.LcarsSoundVolume, 0.15, 1.0) * 100.0);
+            LcarsVolumeSlider.Value = volPct;
+            LcarsVolumeValueText.Text = $"{volPct:0}%";
+            LcarsVolumeSlider.ValueChanged += LcarsVolumeSlider_ValueChanged;
 
-        LcarsPanelCodesSwitch.Toggled -= LcarsPanelCodesSwitch_Toggled;
-        LcarsPanelCodesSwitch.IsOn = _settings.LcarsPanelCodesEnabled;
-        LcarsPanelCodesSwitch.Toggled += LcarsPanelCodesSwitch_Toggled;
+            LcarsNavToggle.IsChecked = _settings.LcarsSoundNavEnabled;
+            LcarsActionsToggle.IsChecked = _settings.LcarsSoundActionsEnabled;
+            LcarsAlertsToggle.IsChecked = _settings.LcarsSoundAlertsEnabled;
 
-        LcarsCommandDeckSwitch.Toggled -= LcarsCommandDeckSwitch_Toggled;
-        LcarsCommandDeckSwitch.IsOn = _settings.LcarsCommandDeckEnabled;
-        LcarsCommandDeckSwitch.Toggled += LcarsCommandDeckSwitch_Toggled;
+            LcarsPanelCodesSwitch.Toggled -= LcarsPanelCodesSwitch_Toggled;
+            LcarsPanelCodesSwitch.IsOn = _settings.LcarsPanelCodesEnabled;
+            LcarsPanelCodesSwitch.Toggled += LcarsPanelCodesSwitch_Toggled;
 
-        var activeSkin = AppUiSkinExtensions.Parse(_settings.UiSkin);
-        HighlightSkinButton(SkinLiquidGlassBtn, activeSkin == AppUiSkin.LiquidGlass, Color.FromArgb(0xFF, 0x00, 0xE5, 0xFF));
-        HighlightSkinButton(SkinLcarsClassicBtn, activeSkin == AppUiSkin.LcarsClassic, LcarsPalette.Classic.Primary);
-        HighlightSkinButton(SkinLcarsPicardBtn, activeSkin == AppUiSkin.LcarsPicard, LcarsPalette.Picard.Primary);
+            LcarsCommandDeckSwitch.Toggled -= LcarsCommandDeckSwitch_Toggled;
+            LcarsCommandDeckSwitch.IsOn = _settings.LcarsCommandDeckEnabled;
+            LcarsCommandDeckSwitch.Toggled += LcarsCommandDeckSwitch_Toggled;
+
+            var activeSkin = AppUiSkinExtensions.Parse(_settings.UiSkin);
+            HighlightSkinButton(SkinLiquidGlassBtn, activeSkin == AppUiSkin.LiquidGlass, Color.FromArgb(0xFF, 0x00, 0xE5, 0xFF));
+            HighlightSkinButton(SkinLcarsClassicBtn, activeSkin == AppUiSkin.LcarsClassic, LcarsPalette.Classic.Primary);
+            HighlightSkinButton(SkinLcarsPicardBtn, activeSkin == AppUiSkin.LcarsPicard, LcarsPalette.Picard.Primary);
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
     }
 
     private static void HighlightSkinButton(Button button, bool selected, Windows.UI.Color accent)
@@ -109,7 +125,7 @@ public sealed partial class AppearanceSettingsPage : Page
 
     private void LcarsSoundSwitch_Toggled(object sender, RoutedEventArgs e)
     {
-        if (_settings == null || LcarsSoundSwitch == null) return;
+        if (_isSyncing || !IsLoaded || _settings == null || LcarsSoundSwitch == null) return;
         _settings.LcarsSoundEffectsEnabled = LcarsSoundSwitch.IsOn;
         SettingsService.Save(_settings);
         if (LcarsSoundSwitch.IsOn)
@@ -120,7 +136,7 @@ public sealed partial class AppearanceSettingsPage : Page
 
     private void LcarsVolumeSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
-        if (_settings == null || LcarsVolumeValueText == null) return;
+        if (_isSyncing || !IsLoaded || _settings == null || LcarsVolumeValueText == null) return;
         double pct = Math.Clamp(e.NewValue, 15.0, 100.0);
         _settings.LcarsSoundVolume = pct / 100.0;
         LcarsVolumeValueText.Text = $"{pct:0}%";
@@ -129,7 +145,7 @@ public sealed partial class AppearanceSettingsPage : Page
 
     private void LcarsCategory_Click(object sender, RoutedEventArgs e)
     {
-        if (_settings == null) return;
+        if (_isSyncing || !IsLoaded || _settings == null) return;
         _settings.LcarsSoundNavEnabled = LcarsNavToggle.IsChecked == true;
         _settings.LcarsSoundActionsEnabled = LcarsActionsToggle.IsChecked == true;
         _settings.LcarsSoundAlertsEnabled = LcarsAlertsToggle.IsChecked == true;
@@ -139,7 +155,7 @@ public sealed partial class AppearanceSettingsPage : Page
 
     private void LcarsPanelCodesSwitch_Toggled(object sender, RoutedEventArgs e)
     {
-        if (_settings == null || LcarsPanelCodesSwitch == null) return;
+        if (_isSyncing || !IsLoaded || _settings == null || LcarsPanelCodesSwitch == null) return;
         _settings.LcarsPanelCodesEnabled = LcarsPanelCodesSwitch.IsOn;
         SettingsService.Save(_settings);
         LcarsSoundEngine.Play(LcarsSoundEffect.Tap);
@@ -147,7 +163,7 @@ public sealed partial class AppearanceSettingsPage : Page
 
     private void LcarsCommandDeckSwitch_Toggled(object sender, RoutedEventArgs e)
     {
-        if (_settings == null || LcarsCommandDeckSwitch == null) return;
+        if (_isSyncing || !IsLoaded || _settings == null || LcarsCommandDeckSwitch == null) return;
         _settings.LcarsCommandDeckEnabled = LcarsCommandDeckSwitch.IsOn;
         SettingsService.Save(_settings);
         LcarsSoundEngine.Play(LcarsSoundEffect.Tap);
@@ -169,13 +185,14 @@ public sealed partial class AppearanceSettingsPage : Page
 
     private void CloseToTraySwitch_Toggled(object sender, RoutedEventArgs e)
     {
-        if (_settings == null || CloseToTraySwitch == null) return;
+        if (_isSyncing || !IsLoaded || _settings == null || CloseToTraySwitch == null) return;
         _settings.CloseToTray = CloseToTraySwitch.IsOn;
         SettingsService.Save(_settings);
     }
 
     private void DesktopWidgetsEnabledSwitch_Toggled(object sender, RoutedEventArgs e)
     {
+        if (_isSyncing || !IsLoaded || DesktopWidgetsEnabledSwitch == null) return;
         if (DesktopWidgetsEnabledSwitch.IsOn)
         {
             DesktopWidgetManager.Instance.ShowAll();
@@ -189,6 +206,7 @@ public sealed partial class AppearanceSettingsPage : Page
 
     private void DesktopWidgetsLockedSwitch_Toggled(object sender, RoutedEventArgs e)
     {
+        if (_isSyncing || !IsLoaded || DesktopWidgetsLockedSwitch == null) return;
         DesktopWidgetManager.Instance.SetAllLocked(DesktopWidgetsLockedSwitch.IsOn);
         SyncControlsFromState();
     }

@@ -122,7 +122,7 @@
                             <TextBlock Text="Panel Telemetry Codes" FontWeight="SemiBold" FontSize="14" />
                             <TextBlock Text="Show subtle 01-MET…10-ENG tags on LCARS panels." FontSize="12" Opacity="0.65" TextWrapping="Wrap" />
                         </StackPanel>
-                        <ToggleSwitch Grid.Column="1" x:Name="LcarsPanelCodesSwitch" IsOn="True" Toggled="LcarsPanelCodesSwitch_Toggled" VerticalAlignment="Center" />
+                        <ToggleSwitch Grid.Column="1" x:Name="LcarsPanelCodesSwitch" Toggled="LcarsPanelCodesSwitch_Toggled" VerticalAlignment="Center" />
                     </Grid>
                     <!-- LCARS Command Deck -->
                     <Grid>
@@ -134,7 +134,7 @@
                             <TextBlock Text="LCARS Command Deck" FontWeight="SemiBold" FontSize="14" />
                             <TextBlock Text="Show quick-action pill strip above the Dashboard grid." FontSize="12" Opacity="0.65" TextWrapping="Wrap" />
                         </StackPanel>
-                        <ToggleSwitch Grid.Column="1" x:Name="LcarsCommandDeckSwitch" IsOn="True" Toggled="LcarsCommandDeckSwitch_Toggled" VerticalAlignment="Center" />
+                        <ToggleSwitch Grid.Column="1" x:Name="LcarsCommandDeckSwitch" Toggled="LcarsCommandDeckSwitch_Toggled" VerticalAlignment="Center" />
                     </Grid>
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <Button Content="TAP" Tag="Tap" Click="PreviewCue_Click" Padding="10,4" FontSize="11" />
@@ -164,7 +164,7 @@
                         <TextBlock Text="When closing the main window, keep the app and desktop widgets running in the system tray." FontSize="12" Opacity="0.6" TextWrapping="Wrap" />
                     </StackPanel>
                     
-                    <ToggleSwitch Grid.Column="1" x:Name="CloseToTraySwitch" IsOn="True" Toggled="CloseToTraySwitch_Toggled" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    <ToggleSwitch Grid.Column="1" x:Name="CloseToTraySwitch" Toggled="CloseToTraySwitch_Toggled" VerticalAlignment="Center" Margin="12,0,0,0" />
                 </Grid>
             </Border>
 
@@ -192,7 +192,7 @@
                             <TextBlock Text="Show Desktop Widgets" FontWeight="SemiBold" FontSize="14" />
                             <TextBlock x:Name="ActiveWidgetsCountText" Text="Display floating telemetry widgets on the desktop layer." FontSize="12" Opacity="0.6" TextWrapping="Wrap" />
                         </StackPanel>
-                        <ToggleSwitch Grid.Column="1" x:Name="DesktopWidgetsEnabledSwitch" IsOn="True" Toggled="DesktopWidgetsEnabledSwitch_Toggled" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        <ToggleSwitch Grid.Column="1" x:Name="DesktopWidgetsEnabledSwitch" Toggled="DesktopWidgetsEnabledSwitch_Toggled" VerticalAlignment="Center" Margin="12,0,0,0" />
                     </Grid>
 
                     <!-- Lock Widget Positions -->
