@@ -344,6 +344,7 @@ public struct PrismPhotoViewerView: View {
     @State private var sortOption: PrismPhotoSortOption = .dateNewest
     @State private var searchQuery: String = ""
     @State private var showInfoBar: Bool = true
+    @State private var toolbarWidth: CGFloat = 960
 
     // Full-Window Lightbox State (tracked by stable ID so background additions never shift selection)
     @State private var activeLightboxItemId: String? = nil
@@ -510,137 +511,205 @@ public struct PrismPhotoViewerView: View {
     // MARK: - Browse Toolbar
 
     private var browseToolbar: some View {
-        HStack(spacing: 8) {
-            // Source switcher (.labelsHidden prevents "Source" label squeezing into 2 columns!)
-            Picker("", selection: $sourceMode) {
-                ForEach(PrismPhotoSourceMode.allCases) { mode in
-                    Text(mode.rawValue).tag(mode)
-                }
-            }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .frame(width: 184)
-
-            if sourceMode == .vault {
-                Picker("", selection: $selectedVaultFolderScope) {
-                    Text("All Photos").tag("all")
-                    Text("Unfiled").tag("unfiled")
-                    ForEach(prismStore.folders) { folder in
-                        Text(folder.name).tag(folder.id.uuidString)
-                    }
-                }
-                .labelsHidden()
-                .frame(maxWidth: 188)
-            } else {
-                Button {
-                    pickLocalFolder()
-                } label: {
-                    Label(localFolderURL?.lastPathComponent ?? "Choose Folder…", systemImage: "folder.badge.plus")
-                        .lineLimit(1)
-                }
-                .buttonStyle(.bordered)
-                .help(localFolderURL?.path ?? "Choose a local folder to browse")
-            }
-
-            if !isStandaloneWindow {
-                Text("\(displayedItems.count)")
-                    .font(.system(size: 10.5, weight: .bold).monospacedDigit())
-                    .foregroundColor(ThemeColors.accentCyan)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(ThemeColors.accentCyan.opacity(0.14), in: Capsule())
-                    .help(sourceMode == .localFolder ? (localFolderURL?.path ?? "Local Folder") : "\(displayedItems.count) photo(s) in Vault")
-                if isScanningLocal {
-                    ProgressView().controlSize(.mini)
-                }
-            }
-
-            Spacer(minLength: 8)
-
-            // Search filter
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11))
-                    .foregroundColor(.white.opacity(0.5))
-                TextField("Filter photos…", text: $searchQuery)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12))
-                    .foregroundColor(.white)
-                    .frame(width: 146)
-                if !searchQuery.isEmpty {
-                    Button { searchQuery = "" } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 11))
-                            .foregroundColor(.white.opacity(0.45))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
-            .background(Color.white.opacity(0.07), in: Capsule())
-
-            // Sort menu
-            Menu {
-                ForEach(PrismPhotoSortOption.allCases) { option in
-                    Button {
-                        sortOption = option
-                    } label: {
-                        HStack {
-                            Text(option.rawValue)
-                            if sortOption == option {
-                                Image(systemName: "checkmark")
-                            }
+        let isCompact = toolbarWidth < 760
+        return Group {
+            if isCompact {
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(spacing: 6) {
+                        sourcePicker(width: 148)
+                        folderControl(maxWidth: 150)
+                        if !isStandaloneWindow {
+                            countBadge
                         }
+                        Spacer(minLength: 4)
+                        viewModeControl
+                        popOutButton
+                    }
+                    HStack(spacing: 6) {
+                        searchField(expanding: true)
+                        sortMenu
                     }
                 }
-            } label: {
-                Label("Sort", systemImage: "arrow.up.arrow.down")
-                    .font(.system(size: 11.5, weight: .semibold))
-            }
-            .menuStyle(.borderlessButton)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(Color.white.opacity(0.07), in: Capsule())
-
-            // View mode selector
-            HStack(spacing: 2) {
-                ForEach(PrismPhotoViewMode.allCases) { mode in
-                    Button {
-                        viewMode = mode
-                    } label: {
-                        Image(systemName: mode.iconName)
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundColor(viewMode == mode ? .black : .white.opacity(0.8))
-                            .frame(width: 28, height: 24)
-                            .background(
-                                viewMode == mode ? ThemeColors.accentCyan : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 6)
-                            )
+            } else {
+                HStack(spacing: 8) {
+                    sourcePicker(width: 176)
+                    folderControl(maxWidth: 180)
+                    if !isStandaloneWindow {
+                        countBadge
                     }
-                    .buttonStyle(.plain)
-                    .help(mode.rawValue)
+                    Spacer(minLength: 6)
+                    searchField(expanding: false)
+                    sortMenu
+                    viewModeControl
+                    popOutButton
                 }
-            }
-            .padding(2)
-            .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
-
-            if !isStandaloneWindow, let onPopOutWindow {
-                Button(action: onPopOutWindow) {
-                    Image(systemName: "macwindow.badge.plus")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.85))
-                        .frame(width: 28, height: 26)
-                        .background(Color.white.opacity(0.08), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .help("Open Photo Viewer in Separate Window")
             }
         }
-        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
         .padding(.top, isStandaloneWindow ? 4 : 8)
         .padding(.bottom, 8)
         .background(ThemeColors.panelElevated.opacity(0.88))
+        .background(
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear {
+                        if geo.size.width > 0 { toolbarWidth = geo.size.width }
+                    }
+                    .onChange(of: geo.size.width) { _, newWidth in
+                        if newWidth > 0 { toolbarWidth = newWidth }
+                    }
+            }
+        )
+    }
+
+    private func sourcePicker(width: CGFloat) -> some View {
+        Picker("", selection: $sourceMode) {
+            ForEach(PrismPhotoSourceMode.allCases) { mode in
+                Text(mode.rawValue).tag(mode)
+            }
+        }
+        .labelsHidden()
+        .pickerStyle(.segmented)
+        .frame(width: width)
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    @ViewBuilder
+    private func folderControl(maxWidth: CGFloat) -> some View {
+        if sourceMode == .vault {
+            Picker("", selection: $selectedVaultFolderScope) {
+                Text("All Photos").tag("all")
+                Text("Unfiled").tag("unfiled")
+                ForEach(prismStore.folders) { folder in
+                    Text(folder.name).tag(folder.id.uuidString)
+                }
+            }
+            .labelsHidden()
+            .frame(minWidth: 100, maxWidth: maxWidth)
+        } else {
+            Button {
+                pickLocalFolder()
+            } label: {
+                Label(localFolderURL?.lastPathComponent ?? "Choose Folder…", systemImage: "folder.badge.plus")
+                    .lineLimit(1)
+            }
+            .buttonStyle(.bordered)
+            .frame(maxWidth: maxWidth, alignment: .leading)
+            .help(localFolderURL?.path ?? "Choose a local folder to browse")
+        }
+    }
+
+    private var countBadge: some View {
+        HStack(spacing: 4) {
+            Text("\(displayedItems.count)")
+                .font(.system(size: 10.5, weight: .bold).monospacedDigit())
+                .foregroundColor(ThemeColors.accentCyan)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(ThemeColors.accentCyan.opacity(0.14), in: Capsule())
+                .fixedSize(horizontal: true, vertical: false)
+                .help(sourceMode == .localFolder ? (localFolderURL?.path ?? "Local Folder") : "\(displayedItems.count) photo(s) in Vault")
+            if isScanningLocal {
+                ProgressView().controlSize(.mini)
+            }
+        }
+    }
+
+    private func searchField(expanding: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11))
+                .foregroundColor(.white.opacity(0.5))
+            TextField("Filter photos…", text: $searchQuery)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12))
+                .foregroundColor(.white)
+                .frame(minWidth: expanding ? 80 : 120, maxWidth: expanding ? .infinity : 156)
+            if !searchQuery.isEmpty {
+                Button { searchQuery = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 11))
+                        .foregroundColor(.white.opacity(0.45))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .frame(maxWidth: expanding ? .infinity : nil)
+        .background(Color.white.opacity(0.07), in: Capsule())
+    }
+
+    private var sortMenu: some View {
+        Menu {
+            ForEach(PrismPhotoSortOption.allCases) { option in
+                Button {
+                    sortOption = option
+                } label: {
+                    HStack {
+                        Text(option.rawValue)
+                        if sortOption == option {
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.up.arrow.down")
+                    .font(.system(size: 10.5, weight: .semibold))
+                Text("Sort")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundColor(.white.opacity(0.9))
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize(horizontal: true, vertical: false)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .background(Color.white.opacity(0.07), in: Capsule())
+    }
+
+    private var viewModeControl: some View {
+        HStack(spacing: 2) {
+            ForEach(PrismPhotoViewMode.allCases) { mode in
+                Button {
+                    viewMode = mode
+                } label: {
+                    Image(systemName: mode.iconName)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(viewMode == mode ? .black : .white.opacity(0.8))
+                        .frame(width: 28, height: 24)
+                        .background(
+                            viewMode == mode ? ThemeColors.accentCyan : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 6)
+                        )
+                }
+                .buttonStyle(.plain)
+                .help(mode.rawValue)
+            }
+        }
+        .padding(2)
+        .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    @ViewBuilder
+    private var popOutButton: some View {
+        if !isStandaloneWindow, let onPopOutWindow {
+            Button(action: onPopOutWindow) {
+                Image(systemName: "macwindow.badge.plus")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.85))
+                    .frame(width: 28, height: 26)
+                    .background(Color.white.opacity(0.08), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .help("Open Photo Viewer in Separate Window")
+        }
     }
 
     // MARK: - Browse Body (Thumbnails / List / Details)

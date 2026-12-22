@@ -86,6 +86,7 @@ public sealed partial class PrismPhotoViewerControl : UserControl
     private Point? _cropEnd;
     private bool _showInfoBar = true;
     private bool _isInitializing = true;
+    private bool _isCompactBrowseToolbar = false;
 
     public bool IsStandaloneWindow { get; set; }
     public event EventHandler? PopOutRequested;
@@ -117,6 +118,35 @@ public sealed partial class PrismPhotoViewerControl : UserControl
         ClearThumbCache();
         _originalBytes = null;
         _workingBytes = null;
+    }
+
+    private void BrowseToolbar_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        bool wantCompact = e.NewSize.Width > 0 && e.NewSize.Width < 820;
+        if (wantCompact == _isCompactBrowseToolbar) return;
+        _isCompactBrowseToolbar = wantCompact;
+
+        if (SearchSortPanel.Parent is Panel prevParent)
+        {
+            prevParent.Children.Remove(SearchSortPanel);
+        }
+
+        if (wantCompact)
+        {
+            Row0SearchSlot.Visibility = Visibility.Collapsed;
+            Row1SearchSlot.Visibility = Visibility.Visible;
+            SearchSortPanel.HorizontalAlignment = HorizontalAlignment.Stretch;
+            SearchFilterBox.HorizontalAlignment = HorizontalAlignment.Stretch;
+            Row1SearchSlot.Children.Add(SearchSortPanel);
+        }
+        else
+        {
+            Row1SearchSlot.Visibility = Visibility.Collapsed;
+            Row0SearchSlot.Visibility = Visibility.Visible;
+            SearchSortPanel.HorizontalAlignment = HorizontalAlignment.Right;
+            SearchFilterBox.Width = 170;
+            Row0SearchSlot.Children.Add(SearchSortPanel);
+        }
     }
 
     private void StartLocalFolderWatcher(string folderPath)

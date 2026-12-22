@@ -367,12 +367,16 @@
                                     <FontIcon Glyph="&#xE74D;" FontFamily="Segoe Fluent Icons" />
                                 </MenuFlyoutItem.Icon>
                             </MenuFlyoutItem>
-                            <MenuFlyoutItem Text="Photo Viewer Window" Click="OpenPhotoViewerWindow_Click">
+                            <MenuFlyoutItem x:Name="ReopenClosedTabMenuItem" Text="Reopen Closed Tab (Ctrl+Shift+T)" Click="ReopenClosedTab_Click" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem x:Name="PhotoViewerMenuItem" Text="Photo Viewer" Click="PhotoViewerSmart_Click">
                                 <MenuFlyoutItem.Icon>
                                     <FontIcon Glyph="&#xEB9F;" FontFamily="Segoe Fluent Icons" />
                                 </MenuFlyoutItem.Icon>
                             </MenuFlyoutItem>
-                            <MenuFlyoutItem x:Name="ReopenClosedTabMenuItem" Text="Reopen Closed Tab (Ctrl+Shift+T)" Click="ReopenClosedTab_Click" />
+                            <ToggleMenuFlyoutItem x:Name="PinPhotosTabMenuItem" Text="Pin Photos Tab" Click="TogglePinPhotosTab_Click" />
+                            <MenuFlyoutSeparator />
+                            <ToggleMenuFlyoutItem x:Name="LocalOnlyVaultMenuItem" Text="Local-Only Mode (No Cloud Sync)" Click="ToggleLocalOnlyMode_Click" />
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem x:Name="ToggleVerticalTabsMenuItem" Text="Use Vertical Tabs Sidebar" Click="ToggleVerticalTabsMenuItem_Click" />
                             <MenuFlyoutItem x:Name="ToggleVerticalPinMenuItem" Text="Pin Left Sidebar Fixed" Click="ToggleVerticalPinMenuItem_Click" />
@@ -744,11 +748,13 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!-- Studio Mode Switcher, History, Trash & Float/Dock Toggle -->
-                <Grid Grid.Row="0" Margin="0,0,0,10" ColumnSpacing="6">
+                <!-- Studio Mode Switcher, Photo Viewer, History, Trash & Float/Dock Toggle -->
+                <Grid Grid.Row="0" Margin="0,0,0,10" ColumnSpacing="5">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
@@ -769,8 +775,17 @@
                             Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
                         <TextBlock x:Name="StudioVaultTabLabel" Text="💎 Vault (0)" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppFgMutedColorBrush}" />
                     </Button>
-                    <Button x:Name="StudioHistoryBtn"
+                    <Button x:Name="StudioPhotoViewerBtn"
                             Grid.Column="2"
+                            Click="PhotoViewerSmart_Click"
+                            Width="30" Height="30" CornerRadius="15" Padding="0"
+                            Background="#16FFFFFF" BorderThickness="0"
+                            ToolTipService.ToolTip="Photo Viewer">
+                        <FontIcon Glyph="&#xEB9F;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#FF00E5FF" />
+                    </Button>
+                    <Border Grid.Column="3" Width="1" Height="16" Background="#29FFFFFF" VerticalAlignment="Center" Margin="2,0" />
+                    <Button x:Name="StudioHistoryBtn"
+                            Grid.Column="4"
                             Click="OpenHistory_Click"
                             Width="30" Height="30" CornerRadius="15" Padding="0"
                             Background="#16FFFFFF" BorderThickness="0"
@@ -778,7 +793,7 @@
                         <FontIcon Glyph="&#xE81C;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="{ThemeResource AppFgColorBrush}" />
                     </Button>
                     <Button x:Name="StudioTrashBtn"
-                            Grid.Column="3"
+                            Grid.Column="5"
                             Click="VaultTrash_Click"
                             Width="30" Height="30" CornerRadius="15" Padding="0"
                             Background="#16FFFFFF" BorderThickness="0"
@@ -786,7 +801,7 @@
                         <FontIcon x:Name="StudioTrashIcon" Glyph="&#xE74D;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="{ThemeResource AppFgColorBrush}" />
                     </Button>
                     <Button x:Name="StudioFloatToggleBtn"
-                            Grid.Column="4"
+                            Grid.Column="6"
                             Click="ToggleStudioFloatMenuItem_Click"
                             Width="30" Height="30" CornerRadius="15" Padding="0"
                             Background="#16FFFFFF" BorderThickness="0"
@@ -869,13 +884,27 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <TextBox x:Name="VaultSearchBox"
-                             Grid.Row="0"
-                             AutomationProperties.Name="Search Prism Vault"
-                             PlaceholderText="Filter clips, #tags, or domains..."
-                             CornerRadius="12"
-                             FontSize="12"
-                             TextChanged="VaultSearchBox_TextChanged" />
+                    <Grid Grid.Row="0" ColumnSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="VaultSearchBox"
+                                 Grid.Column="0"
+                                 AutomationProperties.Name="Search Prism Vault"
+                                 PlaceholderText="Filter clips, #tags, or domains..."
+                                 CornerRadius="12"
+                                 FontSize="12"
+                                 TextChanged="VaultSearchBox_TextChanged" />
+                        <Button x:Name="VaultPrivacyToggleBtn"
+                                Grid.Column="1"
+                                Click="ToggleLocalOnlyMode_Click"
+                                CornerRadius="12"
+                                Padding="9,5"
+                                FontSize="11"
+                                FontWeight="SemiBold"
+                                ToolTipService.ToolTip="Toggle 100% Local-Only Mode (Zero Cloud Sync)" />
+                    </Grid>
 
                     <StackPanel Grid.Row="1" Spacing="6">
                         <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled">

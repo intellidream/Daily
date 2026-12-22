@@ -24,6 +24,7 @@ public struct PrismSideStudioPane: View {
     @ObservedObject private var settingsService = SettingsService.shared
 
     public let onOpenUrlInPrism: (String, String?) -> Void
+    public let onOpenPhotoViewer: (() -> Void)?
     public let onOpenHistory: (() -> Void)?
     public let onOpenTrash: (() -> Void)?
     public let onClosePane: (() -> Void)?
@@ -58,6 +59,7 @@ public struct PrismSideStudioPane: View {
         activeStudioTab: Binding<PrismStudioTab>,
         engine: PrismWebEngineModel,
         onOpenUrlInPrism: @escaping (String, String?) -> Void,
+        onOpenPhotoViewer: (() -> Void)? = nil,
         onOpenHistory: (() -> Void)? = nil,
         onOpenTrash: (() -> Void)? = nil,
         onClosePane: (() -> Void)? = nil,
@@ -68,6 +70,7 @@ public struct PrismSideStudioPane: View {
         self._activeStudioTab = activeStudioTab
         self.engine = engine
         self.onOpenUrlInPrism = onOpenUrlInPrism
+        self.onOpenPhotoViewer = onOpenPhotoViewer
         self.onOpenHistory = onOpenHistory
         self.onOpenTrash = onOpenTrash
         self.onClosePane = onClosePane
@@ -238,6 +241,23 @@ public struct PrismSideStudioPane: View {
                     .controlSize(.mini)
                     .tint(ThemeColors.accentCyan)
                     .help("Syncing with Supabase...")
+            }
+
+            if let onOpenPhotoViewer = onOpenPhotoViewer {
+                Button(action: onOpenPhotoViewer) {
+                    Image(systemName: "photo.on.rectangle.angled")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(ThemeColors.accentCyan)
+                        .frame(width: 26, height: 26)
+                        .background(Color.white.opacity(0.08), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Photo Viewer")
+
+                Rectangle()
+                    .fill(Color.white.opacity(0.16))
+                    .frame(width: 1, height: 15)
+                    .padding(.horizontal, 1)
             }
 
             if let onOpenHistory = onOpenHistory {
@@ -654,6 +674,36 @@ public struct PrismSideStudioPane: View {
                 .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
 
                 Button {
+                    prismStore.setLocalOnlyMode(!prismStore.isLocalOnlyMode)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: prismStore.isLocalOnlyMode ? "lock.shield.fill" : "icloud")
+                            .font(.system(size: 10.5, weight: .semibold))
+                        Text(prismStore.isLocalOnlyMode ? "Local-Only" : "Cloud")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    .foregroundColor(prismStore.isLocalOnlyMode ? Color(hex: "#10B981") : ThemeColors.fgMutedDark)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(
+                        prismStore.isLocalOnlyMode ? Color(hex: "#10B981").opacity(0.16) : Color.white.opacity(0.07),
+                        in: Capsule()
+                    )
+                    .overlay(
+                        Capsule().strokeBorder(
+                            prismStore.isLocalOnlyMode ? Color(hex: "#10B981").opacity(0.4) : Color.clear,
+                            lineWidth: 1
+                        )
+                    )
+                }
+                .buttonStyle(.plain)
+                .fixedSize(horizontal: true, vertical: false)
+                .help(prismStore.isLocalOnlyMode
+                    ? "Prism is 100% Local-Only (0 Cloud sync). Click to enable Cloud Sync."
+                    : "Cloud Sync active. Click to switch Prism to 100% Local-Only.")
+
+                Button {
                     Task { @MainActor in
                         await prismStore.syncWithSupabase(forceFullPull: true)
                     }
@@ -665,8 +715,9 @@ public struct PrismSideStudioPane: View {
                         .background(Color.white.opacity(0.07), in: Circle())
                 }
                 .buttonStyle(.plain)
-                .disabled(prismStore.isSyncing)
-                .help("Refresh Vault from Supabase")
+                .disabled(prismStore.isSyncing || prismStore.isLocalOnlyMode)
+                .opacity(prismStore.isLocalOnlyMode ? 0.4 : 1.0)
+                .help(prismStore.isLocalOnlyMode ? "Disabled in Local-Only mode" : "Refresh Vault from Supabase")
             }
             .padding(.horizontal, 14)
             .padding(.top, 10)
@@ -850,6 +901,13 @@ public struct PrismSideStudioPane: View {
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundColor(accent)
                     .lineLimit(1)
+
+                if prismStore.isLocalOnlyClip(clip.id) {
+                    Image(systemName: "lock.shield.fill")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundColor(Color(hex: "#10B981"))
+                        .help("Stored strictly locally on this device")
+                }
 
                 if !isMultiSelectMode && isActiveInCurrentTab {
                     HStack(spacing: 4) {

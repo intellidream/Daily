@@ -112,12 +112,63 @@ class PrismRepository(
     private val _focusedVaultClipId = MutableStateFlow<String?>(null)
     val focusedVaultClipId: StateFlow<String?> = _focusedVaultClipId.asStateFlow()
 
+    private val _isLocalOnlyMode = MutableStateFlow(prefs.getBoolean("prism_local_only_mode_v1", false))
+    val isLocalOnlyMode: StateFlow<Boolean> = _isLocalOnlyMode.asStateFlow()
+
+    private val _isPhotoViewerPinned = MutableStateFlow(prefs.getBoolean("prism_photo_viewer_pinned_v1", true))
+    val isPhotoViewerPinned: StateFlow<Boolean> = _isPhotoViewerPinned.asStateFlow()
+
+    private val localOnlyClipIds: MutableSet<String> by lazy {
+        (prefs.getStringSet("prism_local_only_clip_ids_v1", emptySet()) ?: emptySet()).toMutableSet()
+    }
+    private val localOnlyFolderIds: MutableSet<String> by lazy {
+        (prefs.getStringSet("prism_local_only_folder_ids_v1", emptySet()) ?: emptySet()).toMutableSet()
+    }
+    private val localOnlyPinIds: MutableSet<String> by lazy {
+        (prefs.getStringSet("prism_local_only_pin_ids_v1", emptySet()) ?: emptySet()).toMutableSet()
+    }
+
     private val dismissedSuggestionKeys: MutableSet<String> by lazy {
         (prefs.getStringSet("prism_dismissed_suggestions_v1", emptySet()) ?: emptySet()).toMutableSet()
     }
 
     val cacheDir: File by lazy {
         File(context.cacheDir, "PrismClips").apply { if (!exists()) mkdirs() }
+    }
+
+    val localClipsDir: File by lazy {
+        File(context.filesDir, "PrismLocalClips").apply { if (!exists()) mkdirs() }
+    }
+
+    fun isLocalOnlyClip(clipId: String): Boolean = localOnlyClipIds.contains(clipId.lowercase(Locale.ROOT))
+
+    fun setPhotoViewerPinned(pinned: Boolean) {
+        if (_isPhotoViewerPinned.value == pinned) return
+        _isPhotoViewerPinned.value = pinned
+        prefs.edit().putBoolean("prism_photo_viewer_pinned_v1", pinned).apply()
+    }
+
+    fun setLocalOnlyMode(enabled: Boolean) {
+        if (_isLocalOnlyMode.value == enabled) return
+        _isLocalOnlyMode.value = enabled
+        prefs.edit().putBoolean("prism_local_only_mode_v1", enabled).apply()
+        if (!enabled) {
+            scope.launch(Dispatchers.IO) { syncWithSupabase() }
+        }
+    }
+
+    private fun saveLocalOnlyIds() {
+        prefs.edit()
+            .putStringSet("prism_local_only_clip_ids_v1", localOnlyClipIds.toSet())
+            .putStringSet("prism_local_only_folder_ids_v1", localOnlyFolderIds.toSet())
+            .putStringSet("prism_local_only_pin_ids_v1", localOnlyPinIds.toSet())
+            .apply()
+    }
+
+    private fun deleteLocalClipFilesBothDirs(clipId: String) {
+        val name = "${clipId.lowercase(Locale.ROOT)}.jpg"
+        File(localClipsDir, name).delete()
+        File(cacheDir, name).delete()
     }
 
     init {
@@ -602,8 +653,9 @@ class PrismRepository(
     fun saveLinkClip(url: String, title: String, previewImageUrl: String? = null, userNote: String = "", tags: List<String> = emptyList(), folderId: String? = null) {
         scope.launch(Dispatchers.IO) {
             val now = System.currentTimeMillis()
+            val localOnly = _isLocalOnlyMode.value
             val clip = PrismClip(
-                userId = currentUserId.takeIf { it != "guest" },
+                userId = if (localOnly) null else currentUserId.takeIf { it != "guest" },
                 clipType = PrismClipType.Link.rawValue,
                 title = title.ifBlank { PrismSearchEngine.extractCleanDomain(url) },
                 sourceUrl = url,
@@ -614,7 +666,11 @@ class PrismRepository(
                 createdAt = Instant.ofEpochMilli(now).toString(),
                 updatedAt = Instant.ofEpochMilli(now).toString()
             )
-            prismDao.upsertClip(clip.toEntity(createdMs = now, updatedMs = now, isDirty = true))
+            if (localOnly) {
+                localOnlyClipIds.add(clip.id.lowercase(Locale.ROOT))
+                saveLocalOnlyIds()
+            }
+            prismDao.upsertClip(clip.toEntity(createdMs = now, updatedMs = now, isDirty = !localOnly))
             pushClipIfAuthenticated(clip)
         }
     }
@@ -664,8 +720,9 @@ class PrismRepository(
 
     fun saveQuoteClip(quoteText: String, sourceUrl: String, pageTitle: String, userNote: String = "", tags: List<String> = emptyList(), folderId: String? = null): PrismClip {
         val now = System.currentTimeMillis()
+        val localOnly = _isLocalOnlyMode.value
         val clip = PrismClip(
-            userId = currentUserId.takeIf { it != "guest" },
+            userId = if (localOnly) null else currentUserId.takeIf { it != "guest" },
             clipType = PrismClipType.Quote.rawValue,
             title = pageTitle.ifBlank { PrismSearchEngine.extractCleanDomain(sourceUrl) },
             sourceUrl = sourceUrl,
@@ -676,8 +733,12 @@ class PrismRepository(
             createdAt = Instant.ofEpochMilli(now).toString(),
             updatedAt = Instant.ofEpochMilli(now).toString()
         )
+        if (localOnly) {
+            localOnlyClipIds.add(clip.id.lowercase(Locale.ROOT))
+            saveLocalOnlyIds()
+        }
         scope.launch(Dispatchers.IO) {
-            prismDao.upsertClip(clip.toEntity(createdMs = now, updatedMs = now, isDirty = true))
+            prismDao.upsertClip(clip.toEntity(createdMs = now, updatedMs = now, isDirty = !localOnly))
             pushClipIfAuthenticated(clip)
         }
         return clip
@@ -693,8 +754,9 @@ class PrismRepository(
                     turn.keyBullets.forEach { append("• ").append(it).append('\n') }
                 }
             }.trim()
+            val localOnly = _isLocalOnlyMode.value
             val clip = PrismClip(
-                userId = currentUserId.takeIf { it != "guest" },
+                userId = if (localOnly) null else currentUserId.takeIf { it != "guest" },
                 clipType = PrismClipType.AiSummary.rawValue,
                 title = if (turn.pageTitle.isBlank()) turn.prompt else "${turn.pageTitle} — ${turn.prompt}",
                 sourceUrl = turn.sourceUrl,
@@ -704,7 +766,11 @@ class PrismRepository(
                 createdAt = Instant.ofEpochMilli(now).toString(),
                 updatedAt = Instant.ofEpochMilli(now).toString()
             )
-            prismDao.upsertClip(clip.toEntity(createdMs = now, updatedMs = now, isDirty = true))
+            if (localOnly) {
+                localOnlyClipIds.add(clip.id.lowercase(Locale.ROOT))
+                saveLocalOnlyIds()
+            }
+            prismDao.upsertClip(clip.toEntity(createdMs = now, updatedMs = now, isDirty = !localOnly))
             pushClipIfAuthenticated(clip)
         }
     }
@@ -749,19 +815,21 @@ class PrismRepository(
             val bos = ByteArrayOutputStream()
             scaled.compress(Bitmap.CompressFormat.JPEG, 82, bos)
             jpegBytes = bos.toByteArray()
-            File(cacheDir, "$clipId.jpg").writeBytes(jpegBytes)
+            val targetDir = if (_isLocalOnlyMode.value) localClipsDir else cacheDir
+            File(targetDir, "$clipId.jpg").writeBytes(jpegBytes)
         }
 
+        val localOnly = _isLocalOnlyMode.value
         var storagePath: String? = null
         val uid = currentUserId
-        if (uid.isNotBlank() && uid != "guest" && jpegBytes != null) {
+        if (!localOnly && uid.isNotBlank() && uid != "guest" && jpegBytes != null) {
             storagePath = syncHandler?.uploadClipImage(uid, clipId, jpegBytes)
         }
 
         val now = System.currentTimeMillis()
         val clip = PrismClip(
             id = clipId,
-            userId = uid.takeIf { it != "guest" },
+            userId = if (localOnly) null else uid.takeIf { it != "guest" },
             clipType = PrismClipType.Image.rawValue,
             title = title.ifBlank { PrismSearchEngine.extractCleanDomain(sourceUrl) },
             sourceUrl = sourceUrl,
@@ -774,12 +842,21 @@ class PrismRepository(
             createdAt = Instant.ofEpochMilli(now).toString(),
             updatedAt = Instant.ofEpochMilli(now).toString()
         )
-        prismDao.upsertClip(clip.toEntity(createdMs = now, updatedMs = now, isDirty = true))
+        if (localOnly) {
+            localOnlyClipIds.add(clipId.lowercase(Locale.ROOT))
+            saveLocalOnlyIds()
+        }
+        prismDao.upsertClip(clip.toEntity(createdMs = now, updatedMs = now, isDirty = !localOnly))
         pushClipIfAuthenticated(clip)
         clip
     }
 
-    fun localClipImageFile(clipId: String): File = File(cacheDir, "${clipId.lowercase(Locale.ROOT)}.jpg")
+    fun localClipImageFile(clipId: String): File {
+        val name = "${clipId.lowercase(Locale.ROOT)}.jpg"
+        val persistent = File(localClipsDir, name)
+        if (persistent.exists() && persistent.length() > 0) return persistent
+        return File(cacheDir, name)
+    }
 
     suspend fun loadOrDownloadClipImage(clip: PrismClip): File? = withContext(Dispatchers.IO) {
         val local = localClipImageFile(clip.id)
@@ -867,7 +944,7 @@ class PrismRepository(
         val handler = syncHandler ?: return
         scope.launch(Dispatchers.IO) {
             pruneExpiredLocalTrash()
-            if (uid.isBlank() || uid == "guest") return@launch
+            if (_isLocalOnlyMode.value || uid.isBlank() || uid == "guest") return@launch
             _isLoadingTrash.value = true
             try {
                 val remoteClips = handler.fetchTrashedClips(uid).filter {
@@ -937,16 +1014,26 @@ class PrismRepository(
         if (clipIds.isEmpty() && folderIds.isEmpty() && pinIds.isEmpty()) return
         scope.launch(Dispatchers.IO) {
             val targetClips = clipIds.mapNotNull { prismDao.getClipById(it) }.filter { it.isDeleted }
-            targetClips.forEach { localClipImageFile(it.id).delete() }
+            targetClips.forEach { deleteLocalClipFilesBothDirs(it.id) }
 
             if (clipIds.isNotEmpty()) prismDao.hardDeleteTrashedClipsByIds(clipIds)
             if (folderIds.isNotEmpty()) prismDao.hardDeleteTrashedFoldersByIds(folderIds)
             if (pinIds.isNotEmpty()) prismDao.hardDeleteTrashedPinsByIds(pinIds)
 
+            val remoteClipIds = clipIds.filterNot { localOnlyClipIds.contains(it.lowercase(Locale.ROOT)) }
+            val remoteFolderIds = folderIds.filterNot { localOnlyFolderIds.contains(it.lowercase(Locale.ROOT)) }
+            val remotePinIds = pinIds.filterNot { localOnlyPinIds.contains(it.lowercase(Locale.ROOT)) }
+            clipIds.forEach { localOnlyClipIds.remove(it.lowercase(Locale.ROOT)) }
+            folderIds.forEach { localOnlyFolderIds.remove(it.lowercase(Locale.ROOT)) }
+            pinIds.forEach { localOnlyPinIds.remove(it.lowercase(Locale.ROOT)) }
+            saveLocalOnlyIds()
+
+            if (_isLocalOnlyMode.value) return@launch
+            if (remoteClipIds.isEmpty() && remoteFolderIds.isEmpty() && remotePinIds.isEmpty()) return@launch
             val handler = syncHandler ?: return@launch
             val uid = currentUserId
             if (uid.isBlank() || uid == "guest") return@launch
-            val rpcRes = handler.purgeTrashRemote(clipIds, folderIds, pinIds, purgeAll = false)
+            val rpcRes = handler.purgeTrashRemote(remoteClipIds, remoteFolderIds, remotePinIds, purgeAll = false)
             val storagePaths = (targetClips.mapNotNull { it.storagePath } + (rpcRes?.storagePaths ?: emptyList()))
                 .filter { it.isNotBlank() }
                 .distinct()
@@ -957,11 +1044,18 @@ class PrismRepository(
     fun emptyTrash() {
         scope.launch(Dispatchers.IO) {
             val localTrashedClips = _trashedClips.value
-            localTrashedClips.forEach { localClipImageFile(it.id).delete() }
+            localTrashedClips.forEach {
+                deleteLocalClipFilesBothDirs(it.id)
+                localOnlyClipIds.remove(it.id.lowercase(Locale.ROOT))
+            }
+            _trashedFolders.value.forEach { localOnlyFolderIds.remove(it.id.lowercase(Locale.ROOT)) }
+            _trashedPinnedSites.value.forEach { localOnlyPinIds.remove(it.id.lowercase(Locale.ROOT)) }
+            saveLocalOnlyIds()
             prismDao.hardDeleteAllTrashedClips()
             prismDao.hardDeleteAllTrashedFolders()
             prismDao.hardDeleteAllTrashedPins()
 
+            if (_isLocalOnlyMode.value) return@launch
             val handler = syncHandler ?: return@launch
             val uid = currentUserId
             if (uid.isBlank() || uid == "guest") return@launch
@@ -1048,9 +1142,10 @@ class PrismRepository(
         val now = System.currentTimeMillis()
         val validatedParent = parentId?.takeIf { folderById(it) != null }
         val siblingMax = childFolders(validatedParent).maxOfOrNull { it.sortOrder } ?: -1
+        val localOnly = _isLocalOnlyMode.value
         val created = PrismFolder(
             id = UUID.randomUUID().toString().lowercase(Locale.ROOT),
-            userId = currentUserId.takeIf { it != "guest" },
+            userId = if (localOnly) null else currentUserId.takeIf { it != "guest" },
             parentId = validatedParent,
             name = name.trim().ifBlank { PrismFolder.DEFAULT_NAME },
             colorHex = colorHex.ifBlank { PrismFolder.DEFAULT_COLOR_HEX },
@@ -1058,8 +1153,12 @@ class PrismRepository(
             createdAt = Instant.ofEpochMilli(now).toString(),
             updatedAt = Instant.ofEpochMilli(now).toString()
         )
+        if (localOnly) {
+            localOnlyFolderIds.add(created.id.lowercase(Locale.ROOT))
+            saveLocalOnlyIds()
+        }
         scope.launch(Dispatchers.IO) {
-            prismDao.upsertFolder(created.toEntity(createdMs = now, updatedMs = now, isDirty = true))
+            prismDao.upsertFolder(created.toEntity(createdMs = now, updatedMs = now, isDirty = !localOnly))
             pushFolderIfAuthenticated(created)
         }
         return created
@@ -1194,17 +1293,22 @@ class PrismRepository(
                 prismDao.upsertPinnedSite(removed)
                 pushPinIfAuthenticated(removed.toDomain())
             } else {
-                val uid = currentUserId.takeIf { it != "guest" } ?: "local"
+                val localOnly = _isLocalOnlyMode.value
+                val uid = if (localOnly) "local" else (currentUserId.takeIf { it != "guest" } ?: "local")
                 val created = PrismPinnedSite(
                     id = PrismPinnedSite.deterministicId(uid, url),
-                    userId = currentUserId.takeIf { it != "guest" },
+                    userId = if (localOnly) null else currentUserId.takeIf { it != "guest" },
                     title = title.ifBlank { PrismSearchEngine.extractCleanDomain(url) },
                     url = url,
                     displayOrder = _pinnedSites.value.size,
                     createdAt = Instant.ofEpochMilli(now).toString(),
                     updatedAt = Instant.ofEpochMilli(now).toString()
                 )
-                prismDao.upsertPinnedSite(created.toEntity(createdMs = now, updatedMs = now, isDirty = true))
+                if (localOnly) {
+                    localOnlyPinIds.add(created.id.lowercase(Locale.ROOT))
+                    saveLocalOnlyIds()
+                }
+                prismDao.upsertPinnedSite(created.toEntity(createdMs = now, updatedMs = now, isDirty = !localOnly))
                 pushPinIfAuthenticated(created)
             }
         }
@@ -1223,19 +1327,29 @@ class PrismRepository(
     // MARK: - Supabase Cloud Sync
 
     fun syncWithSupabase(userId: String = currentUserId) {
+        if (_isLocalOnlyMode.value) return
         if (userId.isBlank() || userId == "guest") return
         currentUserId = userId
         val handler = syncHandler ?: return
 
         scope.launch(Dispatchers.IO) {
-            // 1. Push dirty local rows first (folders first so clips FK is valid on remote)
+            if (_isLocalOnlyMode.value) return@launch
+            // 1. Push dirty local rows first (folders first so clips FK is valid on remote), skipping local-only items
             for (dirtyFolder in prismDao.getDirtyFolders()) {
+                if (localOnlyFolderIds.contains(dirtyFolder.id.lowercase(Locale.ROOT))) {
+                    prismDao.upsertFolder(dirtyFolder.copy(isDirty = false))
+                    continue
+                }
                 val domain = dirtyFolder.toDomain().copy(userId = userId)
                 if (handler.upsertFolder(domain)) {
                     prismDao.upsertFolder(dirtyFolder.copy(userId = userId, isDirty = false))
                 }
             }
             for (dirty in prismDao.getDirtyClips()) {
+                if (localOnlyClipIds.contains(dirty.id.lowercase(Locale.ROOT))) {
+                    prismDao.upsertClip(dirty.copy(isDirty = false))
+                    continue
+                }
                 val domain = dirty.toDomain().copy(userId = userId)
                 if (handler.upsertClip(domain)) {
                     prismDao.upsertClip(dirty.copy(userId = userId, isDirty = false))
@@ -1293,6 +1407,10 @@ class PrismRepository(
     }
 
     private suspend fun pushClipIfAuthenticated(clip: PrismClip) {
+        if (_isLocalOnlyMode.value || localOnlyClipIds.contains(clip.id.lowercase(Locale.ROOT))) {
+            prismDao.getClipById(clip.id)?.let { if (it.isDirty) prismDao.upsertClip(it.copy(isDirty = false)) }
+            return
+        }
         val uid = currentUserId
         if (uid.isBlank() || uid == "guest") return
         val handler = syncHandler ?: return
@@ -1303,6 +1421,10 @@ class PrismRepository(
     }
 
     private suspend fun pushFolderIfAuthenticated(folder: PrismFolder) {
+        if (_isLocalOnlyMode.value || localOnlyFolderIds.contains(folder.id.lowercase(Locale.ROOT))) {
+            prismDao.getFolderById(folder.id)?.let { if (it.isDirty) prismDao.upsertFolder(it.copy(isDirty = false)) }
+            return
+        }
         val uid = currentUserId
         if (uid.isBlank() || uid == "guest") return
         val handler = syncHandler ?: return
@@ -1313,6 +1435,10 @@ class PrismRepository(
     }
 
     private suspend fun pushPinIfAuthenticated(pin: PrismPinnedSite) {
+        if (_isLocalOnlyMode.value || localOnlyPinIds.contains(pin.id.lowercase(Locale.ROOT))) {
+            prismDao.getPinnedSiteById(pin.id)?.let { if (it.isDirty) prismDao.upsertPinnedSite(it.copy(isDirty = false)) }
+            return
+        }
         val uid = currentUserId
         if (uid.isBlank() || uid == "guest") return
         val handler = syncHandler ?: return

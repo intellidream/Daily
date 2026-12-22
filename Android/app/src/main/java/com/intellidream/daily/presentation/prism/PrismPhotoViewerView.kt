@@ -363,6 +363,8 @@ private fun savePhotoBitmapCopy(context: Context, bitmap: Bitmap, title: String)
 @Composable
 internal fun PrismPhotoViewerView(
     prismRepository: PrismRepository,
+    showBackToBrowserButton: Boolean = false,
+    onBackToBrowser: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -849,6 +851,12 @@ internal fun PrismPhotoViewerView(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (showBackToBrowserButton) {
+                    PrismPillChip("← Browser", ThemeColors.accentCyan, Color.Black) {
+                        onBackToBrowser()
+                    }
+                }
+
                 PrismPillChip(
                     "Vault",
                     if (sourceMode == AndroidPhotoSource.VAULT) ThemeColors.accentCyan else Color.White.copy(alpha = 0.08f),

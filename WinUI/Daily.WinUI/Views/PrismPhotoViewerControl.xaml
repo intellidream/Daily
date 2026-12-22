@@ -17,80 +17,90 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- Compact Single-Row Browse Toolbar -->
-            <Border Grid.Row="0" Background="#EB0F172A" BorderBrush="#1AFFFFFF" BorderThickness="0,0,0,1" Padding="12,8">
-                <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+            <!-- Responsive Browse Toolbar (1 row wide, 2 clean rows narrow/split) -->
+            <Border x:Name="BrowseToolbarBorder" Grid.Row="0" Background="#EB0F172A" BorderBrush="#1AFFFFFF" BorderThickness="0,0,0,1" Padding="12,8" SizeChanged="BrowseToolbar_SizeChanged">
+                <StackPanel Spacing="7">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
 
-                    <!-- Source Switcher -->
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                        <Button x:Name="SourceVaultBtn" Content="Vault" Click="SourceVaultBtn_Click" Height="28" Padding="11,0" CornerRadius="14" FontSize="11.5" FontWeight="SemiBold" />
-                        <Button x:Name="SourceLocalBtn" Content="Local Folder" Click="SourceLocalBtn_Click" Height="28" Padding="11,0" CornerRadius="14" FontSize="11.5" FontWeight="SemiBold" />
-                    </StackPanel>
+                        <!-- Source Switcher -->
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <Button x:Name="SourceVaultBtn" Content="Vault" Click="SourceVaultBtn_Click" Height="28" Padding="10,0" CornerRadius="14" FontSize="11.5" FontWeight="SemiBold" />
+                            <Button x:Name="SourceLocalBtn" Content="Local Folder" Click="SourceLocalBtn_Click" Height="28" Padding="10,0" CornerRadius="14" FontSize="11.5" FontWeight="SemiBold" />
+                        </StackPanel>
 
-                    <!-- Folder Picker -->
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <ComboBox x:Name="VaultFolderCombo" MinWidth="142" Height="28" FontSize="11.5" SelectionChanged="VaultFolderCombo_SelectionChanged" />
-                        <Button x:Name="ChooseLocalFolderBtn" Visibility="Collapsed" Click="ChooseLocalFolderBtn_Click" Height="28" Padding="10,0" CornerRadius="14" Background="#1FFFFFFF" BorderThickness="0">
-                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                <FontIcon Glyph="&#xE838;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#FF00E5FF" />
-                                <TextBlock x:Name="LocalFolderBtnLabel" Text="Choose Folder…" FontSize="11.5" Foreground="White" />
-                            </StackPanel>
+                        <!-- Folder Picker -->
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <ComboBox x:Name="VaultFolderCombo" MinWidth="126" MaxWidth="180" Height="28" FontSize="11.5" SelectionChanged="VaultFolderCombo_SelectionChanged" />
+                            <Button x:Name="ChooseLocalFolderBtn" Visibility="Collapsed" Click="ChooseLocalFolderBtn_Click" Height="28" Padding="10,0" CornerRadius="14" Background="#1FFFFFFF" BorderThickness="0">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <FontIcon Glyph="&#xE838;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#FF00E5FF" />
+                                    <TextBlock x:Name="LocalFolderBtnLabel" Text="Choose Folder…" FontSize="11.5" Foreground="White" TextTrimming="CharacterEllipsis" MaxWidth="130" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+
+                        <!-- Inline Count & Scan Spinner -->
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <Border Background="#2200E5FF" CornerRadius="10" Padding="7,2" x:Name="CountBadgeBorder">
+                                <TextBlock x:Name="CountSummaryText" Text="0" FontSize="10.5" FontWeight="Bold" Foreground="#FF00E5FF" />
+                            </Border>
+                            <ProgressRing x:Name="ScanProgressRing" IsActive="False" Visibility="Collapsed" Width="13" Height="13" />
+                        </StackPanel>
+
+                        <!-- Inline Search & Sort Slot (Wide mode) -->
+                        <Grid x:Name="Row0SearchSlot" Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Grid x:Name="SearchSortPanel" ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="SearchFilterBox" Grid.Column="0" MinWidth="130" Height="28" PlaceholderText="Filter photos…" FontSize="11.5" TextChanged="SearchFilterBox_TextChanged" />
+                                <ComboBox x:Name="SortCombo" Grid.Column="1" Width="118" Height="28" FontSize="11.5" SelectionChanged="SortCombo_SelectionChanged">
+                                    <ComboBoxItem Content="Newest" Tag="newest" />
+                                    <ComboBoxItem Content="Oldest" Tag="oldest" />
+                                    <ComboBoxItem Content="Name A–Z" Tag="name_asc" />
+                                    <ComboBoxItem Content="Name Z–A" Tag="name_desc" />
+                                    <ComboBoxItem Content="Size Largest" Tag="size_desc" />
+                                </ComboBox>
+                            </Grid>
+                        </Grid>
+
+                        <!-- View Mode -->
+                        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                            <Button x:Name="ViewGridBtn" Click="ViewGridBtn_Click" Width="28" Height="28" Padding="0" CornerRadius="7" ToolTipService.ToolTip="Thumbnails">
+                                <FontIcon Glyph="&#xF0E2;" FontFamily="Segoe Fluent Icons" FontSize="12" />
+                            </Button>
+                            <Button x:Name="ViewListBtn" Click="ViewListBtn_Click" Width="28" Height="28" Padding="0" CornerRadius="7" ToolTipService.ToolTip="List">
+                                <FontIcon Glyph="&#xE8FD;" FontFamily="Segoe Fluent Icons" FontSize="12" />
+                            </Button>
+                            <Button x:Name="ViewDetailsBtn" Click="ViewDetailsBtn_Click" Width="28" Height="28" Padding="0" CornerRadius="7" ToolTipService.ToolTip="Details">
+                                <FontIcon Glyph="&#xE80A;" FontFamily="Segoe Fluent Icons" FontSize="12" />
+                            </Button>
+                        </StackPanel>
+
+                        <!-- Refresh -->
+                        <Button Grid.Column="5" Click="RefreshBtn_Click" Width="28" Height="28" Padding="0" CornerRadius="14" Background="#14FFFFFF" BorderThickness="0" ToolTipService.ToolTip="Refresh Photos">
+                            <FontIcon Glyph="&#xE72C;" FontFamily="Segoe Fluent Icons" FontSize="11.5" Foreground="White" />
                         </Button>
-                    </StackPanel>
 
-                    <!-- Inline Count & Scan Spinner -->
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <Border Background="#2200E5FF" CornerRadius="10" Padding="7,2" x:Name="CountBadgeBorder">
-                            <TextBlock x:Name="CountSummaryText" Text="0" FontSize="10.5" FontWeight="Bold" Foreground="#FF00E5FF" />
-                        </Border>
-                        <ProgressRing x:Name="ScanProgressRing" IsActive="False" Visibility="Collapsed" Width="13" Height="13" />
-                    </StackPanel>
-
-                    <!-- Search -->
-                    <TextBox x:Name="SearchFilterBox" Grid.Column="3" HorizontalAlignment="Right" Width="180" Height="28" PlaceholderText="Filter photos…" FontSize="11.5" TextChanged="SearchFilterBox_TextChanged" />
-
-                    <!-- Sort -->
-                    <ComboBox x:Name="SortCombo" Grid.Column="4" Width="118" Height="28" FontSize="11.5" SelectionChanged="SortCombo_SelectionChanged">
-                        <ComboBoxItem Content="Newest" Tag="newest" />
-                        <ComboBoxItem Content="Oldest" Tag="oldest" />
-                        <ComboBoxItem Content="Name A–Z" Tag="name_asc" />
-                        <ComboBoxItem Content="Name Z–A" Tag="name_desc" />
-                        <ComboBoxItem Content="Size Largest" Tag="size_desc" />
-                    </ComboBox>
-
-                    <!-- View Mode -->
-                    <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                        <Button x:Name="ViewGridBtn" Click="ViewGridBtn_Click" Width="28" Height="28" Padding="0" CornerRadius="7" ToolTipService.ToolTip="Thumbnails">
-                            <FontIcon Glyph="&#xF0E2;" FontFamily="Segoe Fluent Icons" FontSize="12" />
+                        <!-- Pop Out Window -->
+                        <Button x:Name="PopOutWindowBtn" Grid.Column="6" Click="PopOutWindowBtn_Click" Width="28" Height="28" Padding="0" CornerRadius="14" Background="#14FFFFFF" BorderThickness="0" ToolTipService.ToolTip="Open Photo Viewer in Separate Window">
+                            <FontIcon Glyph="&#xE8A7;" FontFamily="Segoe Fluent Icons" FontSize="11.5" Foreground="#FF00E5FF" />
                         </Button>
-                        <Button x:Name="ViewListBtn" Click="ViewListBtn_Click" Width="28" Height="28" Padding="0" CornerRadius="7" ToolTipService.ToolTip="List">
-                            <FontIcon Glyph="&#xE8FD;" FontFamily="Segoe Fluent Icons" FontSize="12" />
-                        </Button>
-                        <Button x:Name="ViewDetailsBtn" Click="ViewDetailsBtn_Click" Width="28" Height="28" Padding="0" CornerRadius="7" ToolTipService.ToolTip="Details">
-                            <FontIcon Glyph="&#xE80A;" FontFamily="Segoe Fluent Icons" FontSize="12" />
-                        </Button>
-                    </StackPanel>
+                    </Grid>
 
-                    <!-- Refresh -->
-                    <Button Grid.Column="6" Click="RefreshBtn_Click" Width="28" Height="28" Padding="0" CornerRadius="14" Background="#14FFFFFF" BorderThickness="0" ToolTipService.ToolTip="Refresh Photos">
-                        <FontIcon Glyph="&#xE72C;" FontFamily="Segoe Fluent Icons" FontSize="11.5" Foreground="White" />
-                    </Button>
-
-                    <!-- Pop Out Window -->
-                    <Button x:Name="PopOutWindowBtn" Grid.Column="7" Click="PopOutWindowBtn_Click" Width="28" Height="28" Padding="0" CornerRadius="14" Background="#14FFFFFF" BorderThickness="0" ToolTipService.ToolTip="Open Photo Viewer in Separate Window">
-                        <FontIcon Glyph="&#xE8A7;" FontFamily="Segoe Fluent Icons" FontSize="11.5" Foreground="#FF00E5FF" />
-                    </Button>
-                </Grid>
+                    <!-- Compact Row 2 Slot (Narrow / Split mode) -->
+                    <Grid x:Name="Row1SearchSlot" Visibility="Collapsed" />
+                </StackPanel>
             </Border>
 
             <!-- Browse Content -->

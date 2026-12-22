@@ -48,6 +48,22 @@ public sealed class PrismService : IPrismService
     private readonly string _closedTabsStatePath;
     private readonly string _dismissedSuggestionsPath;
     private readonly string _watermarksPath;
+    private readonly string _privacyPrefsPath;
+
+    private sealed class PrismPrivacyPrefs
+    {
+        public bool IsLocalOnlyMode { get; set; }
+        public bool IsPhotoViewerPinned { get; set; } = true;
+        public List<string> LocalOnlyClipIds { get; set; } = new();
+        public List<string> LocalOnlyFolderIds { get; set; } = new();
+        public List<string> LocalOnlyPinIds { get; set; } = new();
+    }
+
+    private bool _isLocalOnlyMode;
+    private bool _isPhotoViewerPinned = true;
+    private HashSet<string> _localOnlyClipIds = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string> _localOnlyFolderIds = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string> _localOnlyPinIds = new(StringComparer.OrdinalIgnoreCase);
 
     private List<PrismClip> _clips = new();
     private List<PrismFolder> _folders = new();
@@ -100,8 +116,10 @@ public sealed class PrismService : IPrismService
         _closedTabsStatePath = Path.Combine(_appFolder, "prism_closed_tabs.json");
         _dismissedSuggestionsPath = Path.Combine(_appFolder, "prism_dismissed_suggestions.json");
         _watermarksPath = Path.Combine(_appFolder, "prism_sync_watermarks.json");
+        _privacyPrefsPath = Path.Combine(_appFolder, "prism_privacy_prefs.json");
         Directory.CreateDirectory(_clipsImageFolder);
 
+        LoadPrivacyPrefsFromDisk();
         LoadTabsFromDisk();
         LoadClosedTabsFromDisk();
         LoadDismissedSuggestionsFromDisk();
@@ -158,6 +176,107 @@ public sealed class PrismService : IPrismService
     public bool IsLoadingTrash
     {
         get { lock (_stateLock) return _isLoadingTrash; }
+    }
+
+    public bool IsLocalOnlyMode
+    {
+        get { lock (_stateLock) return _isLocalOnlyMode; }
+    }
+
+    public bool IsPhotoViewerPinned
+    {
+        get { lock (_stateLock) return _isPhotoViewerPinned; }
+    }
+
+    public bool IsLocalOnlyClip(string clipId)
+    {
+        if (string.IsNullOrWhiteSpace(clipId)) return false;
+        lock (_stateLock) return _localOnlyClipIds.Contains(clipId);
+    }
+
+    public void SetPhotoViewerPinned(bool pinned)
+    {
+        lock (_stateLock)
+        {
+            if (_isPhotoViewerPinned == pinned) return;
+            _isPhotoViewerPinned = pinned;
+        }
+        SavePrivacyPrefsToDisk();
+        NotifyDataChanged();
+    }
+
+    public void SetLocalOnlyMode(bool enabled)
+    {
+        lock (_stateLock)
+        {
+            if (_isLocalOnlyMode == enabled) return;
+            _isLocalOnlyMode = enabled;
+        }
+        SavePrivacyPrefsToDisk();
+        NotifyDataChanged();
+
+        if (enabled)
+        {
+            _ = Task.Run(() =>
+            {
+                try { _clipsChannel?.Unsubscribe(); } catch { }
+                try { _foldersChannel?.Unsubscribe(); } catch { }
+                try { _pinsChannel?.Unsubscribe(); } catch { }
+                _clipsChannel = null;
+                _foldersChannel = null;
+                _pinsChannel = null;
+                _realtimeUserId = null;
+            });
+        }
+        else
+        {
+            _ = Task.Run(async () =>
+            {
+                await SetupRealtimeAsync(forceRecreate: false).ConfigureAwait(false);
+                await SyncWithRemoteAsync().ConfigureAwait(false);
+            });
+        }
+    }
+
+    private void LoadPrivacyPrefsFromDisk()
+    {
+        try
+        {
+            if (!File.Exists(_privacyPrefsPath)) return;
+            var prefs = JsonConvert.DeserializeObject<PrismPrivacyPrefs>(File.ReadAllText(_privacyPrefsPath));
+            if (prefs == null) return;
+            lock (_stateLock)
+            {
+                _isLocalOnlyMode = prefs.IsLocalOnlyMode;
+                _isPhotoViewerPinned = prefs.IsPhotoViewerPinned;
+                _localOnlyClipIds = new HashSet<string>(prefs.LocalOnlyClipIds ?? new(), StringComparer.OrdinalIgnoreCase);
+                _localOnlyFolderIds = new HashSet<string>(prefs.LocalOnlyFolderIds ?? new(), StringComparer.OrdinalIgnoreCase);
+                _localOnlyPinIds = new HashSet<string>(prefs.LocalOnlyPinIds ?? new(), StringComparer.OrdinalIgnoreCase);
+            }
+        }
+        catch { }
+    }
+
+    private void SavePrivacyPrefsToDisk()
+    {
+        try
+        {
+            PrismPrivacyPrefs snapshot;
+            lock (_stateLock)
+            {
+                snapshot = new PrismPrivacyPrefs
+                {
+                    IsLocalOnlyMode = _isLocalOnlyMode,
+                    IsPhotoViewerPinned = _isPhotoViewerPinned,
+                    LocalOnlyClipIds = _localOnlyClipIds.ToList(),
+                    LocalOnlyFolderIds = _localOnlyFolderIds.ToList(),
+                    LocalOnlyPinIds = _localOnlyPinIds.ToList()
+                };
+            }
+            Directory.CreateDirectory(_appFolder);
+            File.WriteAllText(_privacyPrefsPath, JsonConvert.SerializeObject(snapshot, Formatting.None));
+        }
+        catch { }
     }
 
     public string? ActiveTabId => _activeTabId;
@@ -766,9 +885,10 @@ public sealed class PrismService : IPrismService
         await EnsureLoadedAsync().ConfigureAwait(false);
         string domain = PrismSearchEngineHelper.ExtractCleanDomain(url);
         var now = DateTime.UtcNow;
+        bool localOnly = IsLocalOnlyMode;
         var clip = new PrismClip
         {
-            UserId = _supabaseClient.Auth.CurrentUser?.Id,
+            UserId = localOnly ? null : _supabaseClient.Auth.CurrentUser?.Id,
             ClipType = PrismClipType.Link,
             Title = string.IsNullOrWhiteSpace(title) ? domain : title.Trim(),
             SourceUrl = url.Trim(),
@@ -780,6 +900,11 @@ public sealed class PrismService : IPrismService
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };
+        if (localOnly)
+        {
+            lock (_stateLock) _localOnlyClipIds.Add(clip.Id);
+            SavePrivacyPrefsToDisk();
+        }
 
         await PersistAndPushClipAsync(clip).ConfigureAwait(false);
         return clip;
@@ -851,9 +976,10 @@ public sealed class PrismService : IPrismService
         await EnsureLoadedAsync().ConfigureAwait(false);
         string domain = PrismSearchEngineHelper.ExtractCleanDomain(sourceUrl);
         var now = DateTime.UtcNow;
+        bool localOnly = IsLocalOnlyMode;
         var clip = new PrismClip
         {
-            UserId = _supabaseClient.Auth.CurrentUser?.Id,
+            UserId = localOnly ? null : _supabaseClient.Auth.CurrentUser?.Id,
             ClipType = PrismClipType.Quote,
             Title = string.IsNullOrWhiteSpace(pageTitle) ? domain : pageTitle.Trim(),
             SourceUrl = sourceUrl.Trim(),
@@ -865,6 +991,11 @@ public sealed class PrismService : IPrismService
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };
+        if (localOnly)
+        {
+            lock (_stateLock) _localOnlyClipIds.Add(clip.Id);
+            SavePrivacyPrefsToDisk();
+        }
 
         await PersistAndPushClipAsync(clip).ConfigureAwait(false);
         return clip;
@@ -886,9 +1017,10 @@ public sealed class PrismService : IPrismService
 
         var now = DateTime.UtcNow;
         string domain = PrismSearchEngineHelper.ExtractCleanDomain(turn.SourceUrl);
+        bool localOnly = IsLocalOnlyMode;
         var clip = new PrismClip
         {
-            UserId = _supabaseClient.Auth.CurrentUser?.Id,
+            UserId = localOnly ? null : _supabaseClient.Auth.CurrentUser?.Id,
             ClipType = PrismClipType.AiSummary,
             Title = string.IsNullOrWhiteSpace(turn.PageTitle) ? turn.Prompt : $"{turn.PageTitle} — {turn.Prompt}",
             SourceUrl = turn.SourceUrl,
@@ -899,6 +1031,11 @@ public sealed class PrismService : IPrismService
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };
+        if (localOnly)
+        {
+            lock (_stateLock) _localOnlyClipIds.Add(clip.Id);
+            SavePrivacyPrefsToDisk();
+        }
 
         await PersistAndPushClipAsync(clip).ConfigureAwait(false);
         return clip;
@@ -945,11 +1082,17 @@ public sealed class PrismService : IPrismService
             await File.WriteAllBytesAsync(localFile, compressedJpeg).ConfigureAwait(false);
         }
 
+        bool localOnly = IsLocalOnlyMode;
         string? storagePath = null;
-        string? userId = _supabaseClient.Auth.CurrentUser?.Id;
-        if (!string.IsNullOrEmpty(userId) && compressedJpeg != null && compressedJpeg.Length > 0)
+        string? userId = localOnly ? null : _supabaseClient.Auth.CurrentUser?.Id;
+        if (!localOnly && !string.IsNullOrEmpty(userId) && compressedJpeg != null && compressedJpeg.Length > 0)
         {
             storagePath = await UploadImageToSupabaseStorageAsync(userId, clipId, compressedJpeg).ConfigureAwait(false);
+        }
+        if (localOnly)
+        {
+            lock (_stateLock) _localOnlyClipIds.Add(clipId);
+            SavePrivacyPrefsToDisk();
         }
 
         string domain = PrismSearchEngineHelper.ExtractCleanDomain(sourceUrl);
@@ -1247,10 +1390,11 @@ public sealed class PrismService : IPrismService
         string? validatedParent = GetFolderById(parentId)?.Id;
         int siblingMax = ChildFolders(validatedParent).Select(f => f.SortOrder).DefaultIfEmpty(-1).Max();
         var now = DateTime.UtcNow;
+        bool localOnly = IsLocalOnlyMode;
         var created = new PrismFolder
         {
             Id = Guid.NewGuid().ToString("D"),
-            UserId = _supabaseClient.Auth.CurrentUser?.Id,
+            UserId = localOnly ? null : _supabaseClient.Auth.CurrentUser?.Id,
             ParentId = validatedParent,
             Name = string.IsNullOrWhiteSpace(name) ? PrismFolder.DefaultName : name.Trim(),
             ColorHex = string.IsNullOrWhiteSpace(colorHex) ? PrismFolder.DefaultColorHex : colorHex.Trim(),
@@ -1258,6 +1402,11 @@ public sealed class PrismService : IPrismService
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };
+        if (localOnly)
+        {
+            lock (_stateLock) _localOnlyFolderIds.Add(created.Id);
+            SavePrivacyPrefsToDisk();
+        }
 
         var conn = _databaseService.Connection;
         await conn.InsertOrReplaceAsync(ToLocalFolder(created, syncedTicks: null)).ConfigureAwait(false);
@@ -1483,12 +1632,13 @@ public sealed class PrismService : IPrismService
         }
         else
         {
-            string scope = _supabaseClient.Auth.CurrentUser?.Id ?? "local";
+            bool localOnly = IsLocalOnlyMode;
+            string scope = localOnly ? "local" : (_supabaseClient.Auth.CurrentUser?.Id ?? "local");
             string domain = PrismSearchEngineHelper.ExtractCleanDomain(normalizedUrl);
             var pin = new PrismPinnedSite
             {
                 Id = match?.Id ?? PrismPinnedSite.DeterministicId(scope, normalizedUrl),
-                UserId = _supabaseClient.Auth.CurrentUser?.Id,
+                UserId = localOnly ? null : _supabaseClient.Auth.CurrentUser?.Id,
                 Title = string.IsNullOrWhiteSpace(title) ? domain : title.Trim(),
                 Url = normalizedUrl,
                 Domain = domain,
@@ -1498,6 +1648,11 @@ public sealed class PrismService : IPrismService
                 CreatedAtUtc = DateTime.UtcNow,
                 UpdatedAtUtc = DateTime.UtcNow
             };
+            if (localOnly)
+            {
+                lock (_stateLock) _localOnlyPinIds.Add(pin.Id);
+                SavePrivacyPrefsToDisk();
+            }
 
             await conn.InsertOrReplaceAsync(ToLocalPin(pin, syncedTicks: null)).ConfigureAwait(false);
             await ReloadLocalStateCoreAsync().ConfigureAwait(false);
@@ -1883,6 +2038,7 @@ public sealed class PrismService : IPrismService
     public async Task SyncWithRemoteAsync()
     {
         await EnsureLoadedAsync().ConfigureAwait(false);
+        if (IsLocalOnlyMode) return;
         string? userId = _supabaseClient.Auth.CurrentUser?.Id;
         if (string.IsNullOrEmpty(userId))
         {
@@ -1904,6 +2060,10 @@ public sealed class PrismService : IPrismService
             var allLocalFolders = await conn.Table<LocalPrismFolder>().ToListAsync().ConfigureAwait(false);
             foreach (var dirtyFolder in allLocalFolders.Where(f => f.SyncedAtTicks == null))
             {
+                bool isLocalFolder;
+                lock (_stateLock) isLocalFolder = _localOnlyFolderIds.Contains(dirtyFolder.Id);
+                if (isLocalFolder) continue;
+
                 var remoteFolder = ToRemoteFolder(dirtyFolder, userId);
                 Interlocked.Exchange(ref _lastLocalPushMs, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
                 await _supabaseClient.From<RemotePrismFolder>()
@@ -1959,6 +2119,10 @@ public sealed class PrismService : IPrismService
             var allLocalClips = await conn.Table<LocalPrismClip>().ToListAsync().ConfigureAwait(false);
             foreach (var dirty in allLocalClips.Where(c => c.SyncedAtTicks == null))
             {
+                bool isLocalClip;
+                lock (_stateLock) isLocalClip = _localOnlyClipIds.Contains(dirty.Id);
+                if (isLocalClip) continue;
+
                 if (dirty.ClipType == "image" && string.IsNullOrEmpty(dirty.StoragePath) && !dirty.IsDeleted)
                 {
                     string localImg = Path.Combine(_clipsImageFolder, $"{dirty.Id}.jpg");
@@ -2025,6 +2189,10 @@ public sealed class PrismService : IPrismService
             var allLocalPins = await conn.Table<LocalPrismPinnedSite>().ToListAsync().ConfigureAwait(false);
             foreach (var dirtyPin in allLocalPins.Where(p => p.SyncedAtTicks == null))
             {
+                bool isLocalPin;
+                lock (_stateLock) isLocalPin = _localOnlyPinIds.Contains(dirtyPin.Id);
+                if (isLocalPin) continue;
+
                 string canonicalId = PrismPinnedSite.DeterministicId(userId, dirtyPin.Url);
                 var remotePin = ToRemotePin(dirtyPin, userId, canonicalId);
                 Interlocked.Exchange(ref _lastLocalPushMs, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
@@ -2128,6 +2296,7 @@ public sealed class PrismService : IPrismService
 
     private async Task SetupRealtimeAsync(bool forceRecreate)
     {
+        if (IsLocalOnlyMode) return;
         string? userId = _supabaseClient.Auth.CurrentUser?.Id;
         if (string.IsNullOrEmpty(userId))
         {
@@ -2204,6 +2373,7 @@ public sealed class PrismService : IPrismService
 
     private async Task PushSingleClipIfAuthenticatedAsync(PrismClip clip)
     {
+        if (IsLocalOnlyMode || IsLocalOnlyClip(clip.Id)) return;
         string? userId = _supabaseClient.Auth.CurrentUser?.Id;
         if (string.IsNullOrEmpty(userId))
         {
@@ -2231,6 +2401,9 @@ public sealed class PrismService : IPrismService
 
     private async Task PushSingleFolderIfAuthenticatedAsync(PrismFolder folder)
     {
+        bool isLocalFolder;
+        lock (_stateLock) isLocalFolder = _localOnlyFolderIds.Contains(folder.Id);
+        if (IsLocalOnlyMode || isLocalFolder) return;
         string? userId = _supabaseClient.Auth.CurrentUser?.Id;
         if (string.IsNullOrEmpty(userId))
         {
@@ -2258,6 +2431,9 @@ public sealed class PrismService : IPrismService
 
     private async Task PushSinglePinIfAuthenticatedAsync(PrismPinnedSite pin)
     {
+        bool isLocalPin;
+        lock (_stateLock) isLocalPin = _localOnlyPinIds.Contains(pin.Id);
+        if (IsLocalOnlyMode || isLocalPin) return;
         string? userId = _supabaseClient.Auth.CurrentUser?.Id;
         if (string.IsNullOrEmpty(userId))
         {
@@ -3125,7 +3301,7 @@ public sealed class PrismService : IPrismService
     {
         await EnsureLoadedAsync().ConfigureAwait(false);
         string? userId = _supabaseClient.Auth.CurrentUser?.Id;
-        if (string.IsNullOrWhiteSpace(userId))
+        if (IsLocalOnlyMode || string.IsNullOrWhiteSpace(userId))
         {
             await ReloadLocalStateCoreAsync().ConfigureAwait(false);
             NotifyDataChanged();
@@ -3318,7 +3494,7 @@ public sealed class PrismService : IPrismService
         int deletedFolders = selectedFolders.Count;
         int deletedPins = selectedPins.Count;
 
-        if (_supabaseClient.Auth.CurrentUser != null)
+        if (!IsLocalOnlyMode && _supabaseClient.Auth.CurrentUser != null)
         {
             try
             {
@@ -3328,29 +3504,38 @@ public sealed class PrismService : IPrismService
                 };
                 if (!purgeAll)
                 {
-                    var validClipUuids = selectedClips.Where(c => Guid.TryParse(c.Id, out _)).Select(c => c.Id).ToArray();
-                    var validFolderUuids = selectedFolders.Where(f => Guid.TryParse(f.Id, out _)).Select(f => f.Id).ToArray();
-                    var validPinUuids = selectedPins.Where(p => Guid.TryParse(p.Id, out _)).Select(p => p.Id).ToArray();
+                    string[] validClipUuids;
+                    string[] validFolderUuids;
+                    string[] validPinUuids;
+                    lock (_stateLock)
+                    {
+                        validClipUuids = selectedClips.Where(c => !_localOnlyClipIds.Contains(c.Id) && Guid.TryParse(c.Id, out _)).Select(c => c.Id).ToArray();
+                        validFolderUuids = selectedFolders.Where(f => !_localOnlyFolderIds.Contains(f.Id) && Guid.TryParse(f.Id, out _)).Select(f => f.Id).ToArray();
+                        validPinUuids = selectedPins.Where(p => !_localOnlyPinIds.Contains(p.Id) && Guid.TryParse(p.Id, out _)).Select(p => p.Id).ToArray();
+                    }
                     if (validClipUuids.Length > 0) rpcParams["p_clip_ids"] = validClipUuids;
                     if (validFolderUuids.Length > 0) rpcParams["p_folder_ids"] = validFolderUuids;
                     if (validPinUuids.Length > 0) rpcParams["p_pin_ids"] = validPinUuids;
                 }
 
-                var rpcResp = await _supabaseClient.Rpc("purge_prism_trash", rpcParams).ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(rpcResp?.Content))
+                if (purgeAll || rpcParams.Count > 1)
                 {
-                    var json = JObject.Parse(rpcResp.Content);
-                    deletedClips = Math.Max(deletedClips, json["deleted_clips"]?.Value<int>() ?? 0);
-                    deletedFolders = Math.Max(deletedFolders, json["deleted_folders"]?.Value<int>() ?? 0);
-                    deletedPins = Math.Max(deletedPins, json["deleted_pins"]?.Value<int>() ?? 0);
-                    if (json["storage_paths"] is JArray arr)
+                    var rpcResp = await _supabaseClient.Rpc("purge_prism_trash", rpcParams).ConfigureAwait(false);
+                    if (!string.IsNullOrWhiteSpace(rpcResp?.Content))
                     {
-                        foreach (var token in arr)
+                        var json = JObject.Parse(rpcResp.Content);
+                        deletedClips = Math.Max(deletedClips, json["deleted_clips"]?.Value<int>() ?? 0);
+                        deletedFolders = Math.Max(deletedFolders, json["deleted_folders"]?.Value<int>() ?? 0);
+                        deletedPins = Math.Max(deletedPins, json["deleted_pins"]?.Value<int>() ?? 0);
+                        if (json["storage_paths"] is JArray arr)
                         {
-                            string? path = token?.ToString();
-                            if (!string.IsNullOrWhiteSpace(path))
+                            foreach (var token in arr)
                             {
-                                storagePathsToDelete.Add(path);
+                                string? path = token?.ToString();
+                                if (!string.IsNullOrWhiteSpace(path))
+                                {
+                                    storagePathsToDelete.Add(path);
+                                }
                             }
                         }
                     }
@@ -3362,10 +3547,21 @@ public sealed class PrismService : IPrismService
             }
         }
 
-        foreach (var path in storagePathsToDelete)
+        if (!IsLocalOnlyMode)
         {
-            await DeleteStorageObjectAsync(path).ConfigureAwait(false);
+            foreach (var path in storagePathsToDelete)
+            {
+                await DeleteStorageObjectAsync(path).ConfigureAwait(false);
+            }
         }
+
+        lock (_stateLock)
+        {
+            foreach (var c in selectedClips) _localOnlyClipIds.Remove(c.Id);
+            foreach (var f in selectedFolders) _localOnlyFolderIds.Remove(f.Id);
+            foreach (var p in selectedPins) _localOnlyPinIds.Remove(p.Id);
+        }
+        SavePrivacyPrefsToDisk();
 
         foreach (var c in selectedClips)
         {

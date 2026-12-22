@@ -23,6 +23,7 @@ public struct PrismSideStudioPane: View {
     @ObservedObject private var settingsService = SettingsService.shared
 
     public let onOpenUrlInPrism: (String, String?) -> Void
+    public let onOpenPhotoViewer: (() -> Void)?
     public let onOpenHistory: (() -> Void)?
     public let onOpenTrash: (() -> Void)?
     public let autoCloseOnOpen: Bool
@@ -58,6 +59,7 @@ public struct PrismSideStudioPane: View {
         activeStudioTab: Binding<PrismStudioTab>,
         engine: PrismWebEngineModel,
         onOpenUrlInPrism: @escaping (String, String?) -> Void,
+        onOpenPhotoViewer: (() -> Void)? = nil,
         onOpenHistory: (() -> Void)? = nil,
         onOpenTrash: (() -> Void)? = nil,
         autoCloseOnOpen: Bool = false,
@@ -69,6 +71,7 @@ public struct PrismSideStudioPane: View {
         self._activeStudioTab = activeStudioTab
         self.engine = engine
         self.onOpenUrlInPrism = onOpenUrlInPrism
+        self.onOpenPhotoViewer = onOpenPhotoViewer
         self.onOpenHistory = onOpenHistory
         self.onOpenTrash = onOpenTrash
         self.autoCloseOnOpen = autoCloseOnOpen
@@ -236,6 +239,22 @@ public struct PrismSideStudioPane: View {
                     .progressViewStyle(CircularProgressViewStyle())
                     .scaleEffect(0.7)
                     .tint(ThemeColors.accentCyan)
+            }
+
+            if let onOpenPhotoViewer = onOpenPhotoViewer {
+                Button(action: onOpenPhotoViewer) {
+                    Image(systemName: "photo.on.rectangle.angled")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(ThemeColors.accentCyan)
+                        .frame(width: 28, height: 28)
+                        .background(Color.white.opacity(0.08), in: Circle())
+                }
+                .buttonStyle(.plain)
+
+                Rectangle()
+                    .fill(Color.white.opacity(0.16))
+                    .frame(width: 1, height: 16)
+                    .padding(.horizontal, 1)
             }
 
             if let onOpenHistory = onOpenHistory {
@@ -628,6 +647,33 @@ public struct PrismSideStudioPane: View {
                 .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
 
                 Button {
+                    prismStore.setLocalOnlyMode(!prismStore.isLocalOnlyMode)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: prismStore.isLocalOnlyMode ? "lock.shield.fill" : "icloud")
+                            .font(.system(size: 10.5, weight: .semibold))
+                        Text(prismStore.isLocalOnlyMode ? "Local" : "Cloud")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    .foregroundColor(prismStore.isLocalOnlyMode ? Color(hex: "#10B981") : ThemeColors.fgMutedDark)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 7)
+                    .background(
+                        prismStore.isLocalOnlyMode ? Color(hex: "#10B981").opacity(0.16) : Color.white.opacity(0.07),
+                        in: Capsule()
+                    )
+                    .overlay(
+                        Capsule().strokeBorder(
+                            prismStore.isLocalOnlyMode ? Color(hex: "#10B981").opacity(0.4) : Color.clear,
+                            lineWidth: 1
+                        )
+                    )
+                }
+                .buttonStyle(.plain)
+                .fixedSize(horizontal: true, vertical: false)
+
+                Button {
                     Task { @MainActor in
                         await prismStore.syncWithSupabase(forceFullPull: true)
                     }
@@ -639,7 +685,8 @@ public struct PrismSideStudioPane: View {
                         .background(Color.white.opacity(0.07), in: Circle())
                 }
                 .buttonStyle(.plain)
-                .disabled(prismStore.isSyncing)
+                .disabled(prismStore.isSyncing || prismStore.isLocalOnlyMode)
+                .opacity(prismStore.isLocalOnlyMode ? 0.4 : 1.0)
             }
             .padding(.horizontal, 16)
             .padding(.top, 10)
@@ -816,6 +863,12 @@ public struct PrismSideStudioPane: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundColor(accent)
                     .lineLimit(1)
+
+                if prismStore.isLocalOnlyClip(clip.id) {
+                    Image(systemName: "lock.shield.fill")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundColor(Color(hex: "#10B981"))
+                }
 
                 if !isMultiSelectMode && isActiveInCurrentTab {
                     HStack(spacing: 4) {

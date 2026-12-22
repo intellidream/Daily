@@ -100,23 +100,49 @@ public final class PrismAttachmentManager: @unchecked Sendable {
 
     // MARK: - Local Disk Cache
 
+    public var persistentLocalClipsDirectoryURL: URL {
+        if let container = fileManager.containerURL(forSecurityApplicationGroupIdentifier: GroupDefaults.suiteName) {
+            let dir = container.appendingPathComponent("Library/Application Support/PrismLocalClips", isDirectory: true)
+            if !fileManager.fileExists(atPath: dir.path) {
+                try? fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
+            }
+            return dir
+        }
+        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let dir = appSupport.appendingPathComponent("PrismLocalClips", isDirectory: true)
+        if !fileManager.fileExists(atPath: dir.path) {
+            try? fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        return dir
+    }
+
     public func localFileURL(for clipId: UUID, ext: String = "jpg") -> URL {
         cacheDirectoryURL.appendingPathComponent("\(clipId.uuidString.lowercased()).\(ext)")
     }
 
+    public func persistentLocalFileURL(for clipId: UUID, ext: String = "jpg") -> URL {
+        persistentLocalClipsDirectoryURL.appendingPathComponent("\(clipId.uuidString.lowercased()).\(ext)")
+    }
+
     public func existingLocalFileURL(for clip: PrismClip) -> URL? {
         for ext in ["jpg", "webp", "png"] {
-            let candidate = localFileURL(for: clip.id, ext: ext)
-            if fileManager.fileExists(atPath: candidate.path) {
-                return candidate
+            let persistent = persistentLocalFileURL(for: clip.id, ext: ext)
+            if fileManager.fileExists(atPath: persistent.path) {
+                return persistent
+            }
+            let cached = localFileURL(for: clip.id, ext: ext)
+            if fileManager.fileExists(atPath: cached.path) {
+                return cached
             }
         }
         return nil
     }
 
     @discardableResult
-    public func saveLocalImageData(_ data: Data, for clipId: UUID, ext: String = "jpg") throws -> URL {
-        let url = localFileURL(for: clipId, ext: ext)
+    public func saveLocalImageData(_ data: Data, for clipId: UUID, ext: String = "jpg", persistent: Bool = false) throws -> URL {
+        let url = persistent
+            ? persistentLocalFileURL(for: clipId, ext: ext)
+            : localFileURL(for: clipId, ext: ext)
         try data.write(to: url, options: .atomic)
         return url
     }
@@ -168,9 +194,10 @@ public final class PrismAttachmentManager: @unchecked Sendable {
 
     public func deleteLocalClipFiles(for clipId: UUID) {
         for ext in ["jpg", "webp", "png"] {
-            let url = localFileURL(for: clipId, ext: ext)
-            if fileManager.fileExists(atPath: url.path) {
-                try? fileManager.removeItem(at: url)
+            for url in [persistentLocalFileURL(for: clipId, ext: ext), localFileURL(for: clipId, ext: ext)] {
+                if fileManager.fileExists(atPath: url.path) {
+                    try? fileManager.removeItem(at: url)
+                }
             }
         }
     }

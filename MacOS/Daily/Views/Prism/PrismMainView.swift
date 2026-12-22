@@ -155,6 +155,11 @@ public struct PrismMainView: View {
                             }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .onChange(of: prismStore.isPhotoViewerPinned) { _, pinned in
+                            if !pinned && isPhotoViewerTabActive {
+                                isPhotoViewerTabActive = false
+                            }
+                        }
 
                         if isSideStudioVisible && !isFloatingStudio {
                             Rectangle()
@@ -166,6 +171,9 @@ public struct PrismMainView: View {
                                 engine: engine,
                                 onOpenUrlInPrism: { url, title in
                                     openUrlInCurrentTab(url, title: title)
+                                },
+                                onOpenPhotoViewer: {
+                                    openPhotoViewerSmart()
                                 },
                                 onOpenHistory: {
                                     showHistorySheet = true
@@ -231,6 +239,9 @@ public struct PrismMainView: View {
                                 engine: engine,
                                 onOpenUrlInPrism: { url, title in
                                     openUrlInCurrentTab(url, title: title)
+                                },
+                                onOpenPhotoViewer: {
+                                    openPhotoViewerSmart()
                                 },
                                 onOpenHistory: {
                                     showHistorySheet = true
@@ -516,6 +527,14 @@ public struct PrismMainView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(ThemeColors.panelCanvas.opacity(0.92))
+    }
+
+    private func openPhotoViewerSmart() {
+        if prismStore.isPhotoViewerPinned {
+            isPhotoViewerTabActive = true
+        } else {
+            PrismWindowManager.shared.openPhotoViewerWindow()
+        }
     }
 
     private func openUrlInCurrentTab(_ rawUrl: String, title: String? = nil) {
@@ -843,12 +862,6 @@ public struct PrismMainView: View {
                         Label("Vault Trash", systemImage: "trash")
                     }
 
-                    Button {
-                        PrismWindowManager.shared.openPhotoViewerWindow()
-                    } label: {
-                        Label("Photo Viewer Window", systemImage: "photo.on.rectangle.angled")
-                    }
-
                     if let lastClosed = prismStore.recentlyClosedTabs.first {
                         Button {
                             _ = prismStore.reopenLastClosedTab()
@@ -856,6 +869,33 @@ public struct PrismMainView: View {
                         } label: {
                             Label("Reopen Closed Tab (\(lastClosed.domain.isEmpty ? lastClosed.title : lastClosed.domain))", systemImage: "arrow.uturn.backward.circle")
                         }
+                    }
+
+                    Divider()
+
+                    Button {
+                        openPhotoViewerSmart()
+                    } label: {
+                        Label("Photo Viewer", systemImage: "photo.on.rectangle.angled")
+                    }
+
+                    Toggle(isOn: Binding(
+                        get: { prismStore.isPhotoViewerPinned },
+                        set: { val in
+                            prismStore.setPhotoViewerPinned(val)
+                            if !val { isPhotoViewerTabActive = false }
+                        }
+                    )) {
+                        Label("Pin Photos Tab", systemImage: "pin")
+                    }
+
+                    Divider()
+
+                    Toggle(isOn: Binding(
+                        get: { prismStore.isLocalOnlyMode },
+                        set: { prismStore.setLocalOnlyMode($0) }
+                    )) {
+                        Label("Local-Only Mode (No Cloud Sync)", systemImage: prismStore.isLocalOnlyMode ? "lock.shield.fill" : "lock.shield")
                     }
 
                     Divider()
@@ -1214,40 +1254,49 @@ public struct PrismMainView: View {
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
-                        // Pinned Non-Closable Photo Viewer Tab (0 MB WebView RAM)
-                        Button {
-                            isPhotoViewerTabActive = true
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: "photo.on.rectangle.angled")
-                                    .font(.system(size: 10.5, weight: .semibold))
-                                    .foregroundColor(isPhotoViewerTabActive ? .black : ThemeColors.accentCyan)
-                                Text("Photos")
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                    .foregroundColor(isPhotoViewerTabActive ? .black : .white.opacity(0.88))
-                                    .lineLimit(1)
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .background(
-                                isPhotoViewerTabActive ? ThemeColors.accentCyan : Color.white.opacity(0.08),
-                                in: Capsule()
-                            )
-                            .overlay(
-                                Capsule().strokeBorder(
-                                    isPhotoViewerTabActive ? ThemeColors.accentCyan : ThemeColors.accentCyan.opacity(0.30),
-                                    lineWidth: 1
-                                )
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .help("Pinned Photo Viewer (Vault & Local Folders)")
-                        .contextMenu {
+                        // Pinnable Non-Closable Photo Viewer Tab (0 MB WebView RAM)
+                        if prismStore.isPhotoViewerPinned {
                             Button {
-                                PrismWindowManager.shared.openPhotoViewerWindow()
+                                isPhotoViewerTabActive = true
                             } label: {
-                                Label("Open Photo Viewer in Separate Window", systemImage: "macwindow.badge.plus")
+                                HStack(spacing: 5) {
+                                    Image(systemName: "photo.on.rectangle.angled")
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .foregroundColor(isPhotoViewerTabActive ? .black : ThemeColors.accentCyan)
+                                    Text("Photos")
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundColor(isPhotoViewerTabActive ? .black : .white.opacity(0.88))
+                                        .lineLimit(1)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .background(
+                                    isPhotoViewerTabActive ? ThemeColors.accentCyan : Color.white.opacity(0.08),
+                                    in: Capsule()
+                                )
+                                .overlay(
+                                    Capsule().strokeBorder(
+                                        isPhotoViewerTabActive ? ThemeColors.accentCyan : ThemeColors.accentCyan.opacity(0.30),
+                                        lineWidth: 1
+                                    )
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .help("Pinned Photo Viewer (Vault & Local Folders)")
+                            .contextMenu {
+                                Button {
+                                    PrismWindowManager.shared.openPhotoViewerWindow()
+                                } label: {
+                                    Label("Open Photo Viewer in Separate Window", systemImage: "macwindow.badge.plus")
+                                }
+                                Divider()
+                                Button {
+                                    prismStore.setPhotoViewerPinned(false)
+                                    isPhotoViewerTabActive = false
+                                } label: {
+                                    Label("Unpin Photos Tab", systemImage: "pin.slash")
+                                }
                             }
                         }
 
@@ -1547,60 +1596,69 @@ public struct PrismMainView: View {
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(spacing: 4) {
-                        // Pinned Non-Closable Photo Viewer Row
-                        Button {
-                            isPhotoViewerTabActive = true
-                            if isFloating {
-                                withAnimation(.spring(response: 0.26, dampingFraction: 0.85)) {
-                                    isRetractableVerticalDrawerOpen = false
-                                }
-                            }
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "photo.on.rectangle.angled")
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                    .foregroundColor(isPhotoViewerTabActive ? .black : ThemeColors.accentCyan)
-                                    .frame(width: 18)
-
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text("Photos")
-                                        .font(.system(size: 11.5, weight: .semibold))
-                                        .foregroundColor(isPhotoViewerTabActive ? .black : .white.opacity(0.90))
-                                        .lineLimit(1)
-                                    Text("Vault & Local")
-                                        .font(.system(size: 9.5))
-                                        .foregroundColor(isPhotoViewerTabActive ? .black.opacity(0.68) : .white.opacity(0.42))
-                                        .lineLimit(1)
-                                }
-
-                                Spacer(minLength: 4)
-
-                                Image(systemName: "pin.fill")
-                                    .font(.system(size: 8.5, weight: .bold))
-                                    .foregroundColor(isPhotoViewerTabActive ? .black.opacity(0.65) : ThemeColors.accentCyan.opacity(0.75))
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 7)
-                            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .background(
-                                isPhotoViewerTabActive ? ThemeColors.accentCyan : Color.white.opacity(0.06),
-                                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .strokeBorder(
-                                        isPhotoViewerTabActive ? ThemeColors.accentCyan : ThemeColors.accentCyan.opacity(0.28),
-                                        lineWidth: 1
-                                    )
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu {
+                        // Pinnable Non-Closable Photo Viewer Row
+                        if prismStore.isPhotoViewerPinned {
                             Button {
-                                PrismWindowManager.shared.openPhotoViewerWindow()
+                                isPhotoViewerTabActive = true
+                                if isFloating {
+                                    withAnimation(.spring(response: 0.26, dampingFraction: 0.85)) {
+                                        isRetractableVerticalDrawerOpen = false
+                                    }
+                                }
                             } label: {
-                                Label("Open Photo Viewer in Separate Window", systemImage: "macwindow.badge.plus")
+                                HStack(spacing: 8) {
+                                    Image(systemName: "photo.on.rectangle.angled")
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundColor(isPhotoViewerTabActive ? .black : ThemeColors.accentCyan)
+                                        .frame(width: 18)
+
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text("Photos")
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .foregroundColor(isPhotoViewerTabActive ? .black : .white.opacity(0.90))
+                                            .lineLimit(1)
+                                        Text("Vault & Local")
+                                            .font(.system(size: 9.5))
+                                            .foregroundColor(isPhotoViewerTabActive ? .black.opacity(0.68) : .white.opacity(0.42))
+                                            .lineLimit(1)
+                                    }
+
+                                    Spacer(minLength: 4)
+
+                                    Image(systemName: "pin.fill")
+                                        .font(.system(size: 8.5, weight: .bold))
+                                        .foregroundColor(isPhotoViewerTabActive ? .black.opacity(0.65) : ThemeColors.accentCyan.opacity(0.75))
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 7)
+                                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .background(
+                                    isPhotoViewerTabActive ? ThemeColors.accentCyan : Color.white.opacity(0.06),
+                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .strokeBorder(
+                                            isPhotoViewerTabActive ? ThemeColors.accentCyan : ThemeColors.accentCyan.opacity(0.28),
+                                            lineWidth: 1
+                                        )
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                Button {
+                                    PrismWindowManager.shared.openPhotoViewerWindow()
+                                } label: {
+                                    Label("Open Photo Viewer in Separate Window", systemImage: "macwindow.badge.plus")
+                                }
+                                Divider()
+                                Button {
+                                    prismStore.setPhotoViewerPinned(false)
+                                    isPhotoViewerTabActive = false
+                                } label: {
+                                    Label("Unpin Photos Tab", systemImage: "pin.slash")
+                                }
                             }
                         }
 

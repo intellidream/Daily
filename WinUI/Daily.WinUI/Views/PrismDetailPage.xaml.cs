@@ -1139,6 +1139,15 @@ public sealed partial class PrismDetailPage : Page
         {
             OpenNewTabsInBackgroundMenuItem.IsChecked = settings.PrismOpenNewTabsInBackground;
         }
+        if (PinPhotosTabMenuItem != null)
+        {
+            PinPhotosTabMenuItem.IsChecked = _prismService.IsPhotoViewerPinned;
+        }
+        if (LocalOnlyVaultMenuItem != null)
+        {
+            LocalOnlyVaultMenuItem.IsChecked = _prismService.IsLocalOnlyMode;
+        }
+        UpdateVaultPrivacyToggleButton();
         StudioFloatToggleBtn.Visibility = canDockStudio ? Visibility.Visible : Visibility.Collapsed;
         StudioFloatToggleIcon.Glyph = isFloatingStudio ? "\uE8A1" : "\uE8A7";
 
@@ -1292,108 +1301,119 @@ public sealed partial class PrismDetailPage : Page
 
         Button? activePillButton = null;
 
-        // Pinned Non-Closable Photo Viewer Tab (index 0 in Horizontal & Vertical tab bars; 0 MB WebView2 RAM)
-        var hPhotoStack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
-        hPhotoStack.Children.Add(new FontIcon
+        // Pinnable Non-Closable Photo Viewer Tab (index 0 in Horizontal & Vertical tab bars; 0 MB WebView2 RAM)
+        if (_prismService.IsPhotoViewerPinned)
         {
-            Glyph = "\uEB9F",
-            FontFamily = new FontFamily("Segoe Fluent Icons"),
-            FontSize = 11,
-            Foreground = new SolidColorBrush(_isPhotoViewerTabActive ? Colors.Black : Color.FromArgb(255, 0, 229, 255))
-        });
-        hPhotoStack.Children.Add(new TextBlock
-        {
-            Text = "Photos",
-            FontSize = 11.5,
-            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-            Foreground = new SolidColorBrush(_isPhotoViewerTabActive ? Colors.Black : Colors.White),
-            VerticalAlignment = VerticalAlignment.Center
-        });
-        var hPhotoFlyout = new MenuFlyout();
-        var hPopOutItem = new MenuFlyoutItem { Text = "Open Photo Viewer in Separate Window" };
-        hPopOutItem.Click += OpenPhotoViewerWindow_Click;
-        hPhotoFlyout.Items.Add(hPopOutItem);
-        var hPhotoBtn = new Button
-        {
-            Content = hPhotoStack,
-            Height = 30,
-            Padding = new Thickness(11, 0, 11, 0),
-            CornerRadius = new CornerRadius(15),
-            CanDrag = false,
-            AllowDrop = false,
-            Background = new SolidColorBrush(_isPhotoViewerTabActive ? Color.FromArgb(255, 0, 229, 255) : Color.FromArgb(28, 255, 255, 255)),
-            BorderBrush = new SolidColorBrush(_isPhotoViewerTabActive ? Color.FromArgb(255, 0, 229, 255) : Color.FromArgb(72, 0, 229, 255)),
-            BorderThickness = new Thickness(1),
-            ContextFlyout = hPhotoFlyout
-        };
-        hPhotoBtn.Click += (_, _) => OpenPhotoViewerTab();
-        TabPillsPanel.Children.Add(hPhotoBtn);
+            var hPhotoStack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
+            hPhotoStack.Children.Add(new FontIcon
+            {
+                Glyph = "\uEB9F",
+                FontFamily = new FontFamily("Segoe Fluent Icons"),
+                FontSize = 11,
+                Foreground = new SolidColorBrush(_isPhotoViewerTabActive ? Colors.Black : Color.FromArgb(255, 0, 229, 255))
+            });
+            hPhotoStack.Children.Add(new TextBlock
+            {
+                Text = "Photos",
+                FontSize = 11.5,
+                FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                Foreground = new SolidColorBrush(_isPhotoViewerTabActive ? Colors.Black : Colors.White),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            var hPhotoFlyout = new MenuFlyout();
+            var hPopOutItem = new MenuFlyoutItem { Text = "Open Photo Viewer in Separate Window" };
+            hPopOutItem.Click += OpenPhotoViewerWindow_Click;
+            hPhotoFlyout.Items.Add(hPopOutItem);
+            hPhotoFlyout.Items.Add(new MenuFlyoutSeparator());
+            var hUnpinItem = new MenuFlyoutItem { Text = "Unpin Photos Tab" };
+            hUnpinItem.Click += (_, _) => UnpinPhotosTab();
+            hPhotoFlyout.Items.Add(hUnpinItem);
+            var hPhotoBtn = new Button
+            {
+                Content = hPhotoStack,
+                Height = 30,
+                Padding = new Thickness(11, 0, 11, 0),
+                CornerRadius = new CornerRadius(15),
+                CanDrag = false,
+                AllowDrop = false,
+                Background = new SolidColorBrush(_isPhotoViewerTabActive ? Color.FromArgb(255, 0, 229, 255) : Color.FromArgb(28, 255, 255, 255)),
+                BorderBrush = new SolidColorBrush(_isPhotoViewerTabActive ? Color.FromArgb(255, 0, 229, 255) : Color.FromArgb(72, 0, 229, 255)),
+                BorderThickness = new Thickness(1),
+                ContextFlyout = hPhotoFlyout
+            };
+            hPhotoBtn.Click += (_, _) => OpenPhotoViewerTab();
+            TabPillsPanel.Children.Add(hPhotoBtn);
 
-        var vPhotoGrid = new Grid { ColumnSpacing = 8 };
-        vPhotoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        vPhotoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        vPhotoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var vPhotoIcon = new FontIcon
-        {
-            Glyph = "\uEB9F",
-            FontFamily = new FontFamily("Segoe Fluent Icons"),
-            FontSize = 12,
-            Foreground = new SolidColorBrush(_isPhotoViewerTabActive ? Colors.Black : Color.FromArgb(255, 0, 229, 255)),
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        var vPhotoText = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
-        vPhotoText.Children.Add(new TextBlock
-        {
-            Text = "Photos",
-            FontSize = 11.5,
-            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-            Foreground = new SolidColorBrush(_isPhotoViewerTabActive ? Colors.Black : Colors.White)
-        });
-        vPhotoText.Children.Add(new TextBlock
-        {
-            Text = "Vault & Local",
-            FontSize = 9.5,
-            Foreground = new SolidColorBrush(_isPhotoViewerTabActive ? Color.FromArgb(180, 0, 0, 0) : Color.FromArgb(120, 255, 255, 255))
-        });
-        var vPinIcon = new FontIcon
-        {
-            Glyph = "\uE718",
-            FontFamily = new FontFamily("Segoe Fluent Icons"),
-            FontSize = 9.5,
-            Foreground = new SolidColorBrush(_isPhotoViewerTabActive ? Color.FromArgb(170, 0, 0, 0) : Color.FromArgb(190, 0, 229, 255)),
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        Grid.SetColumn(vPhotoIcon, 0);
-        Grid.SetColumn(vPhotoText, 1);
-        Grid.SetColumn(vPinIcon, 2);
-        vPhotoGrid.Children.Add(vPhotoIcon);
-        vPhotoGrid.Children.Add(vPhotoText);
-        vPhotoGrid.Children.Add(vPinIcon);
-        var vPhotoFlyout = new MenuFlyout();
-        var vPopOutItem = new MenuFlyoutItem { Text = "Open Photo Viewer in Separate Window" };
-        vPopOutItem.Click += OpenPhotoViewerWindow_Click;
-        vPhotoFlyout.Items.Add(vPopOutItem);
-        var vPhotoBtn = new Button
-        {
-            Content = vPhotoGrid,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Padding = new Thickness(9, 7, 9, 7),
-            CornerRadius = new CornerRadius(10),
-            CanDrag = false,
-            AllowDrop = false,
-            Background = new SolidColorBrush(_isPhotoViewerTabActive ? Color.FromArgb(255, 0, 229, 255) : Color.FromArgb(22, 255, 255, 255)),
-            BorderBrush = new SolidColorBrush(_isPhotoViewerTabActive ? Color.FromArgb(255, 0, 229, 255) : Color.FromArgb(72, 0, 229, 255)),
-            BorderThickness = new Thickness(1),
-            ContextFlyout = vPhotoFlyout
-        };
-        vPhotoBtn.Click += (_, _) =>
-        {
-            _isRetractableVerticalDrawerOpen = false;
-            ApplyLayoutState();
-            OpenPhotoViewerTab();
-        };
-        VerticalTabsListPanel.Children.Add(vPhotoBtn);
+            var vPhotoGrid = new Grid { ColumnSpacing = 8 };
+            vPhotoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            vPhotoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            vPhotoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var vPhotoIcon = new FontIcon
+            {
+                Glyph = "\uEB9F",
+                FontFamily = new FontFamily("Segoe Fluent Icons"),
+                FontSize = 12,
+                Foreground = new SolidColorBrush(_isPhotoViewerTabActive ? Colors.Black : Color.FromArgb(255, 0, 229, 255)),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var vPhotoText = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+            vPhotoText.Children.Add(new TextBlock
+            {
+                Text = "Photos",
+                FontSize = 11.5,
+                FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                Foreground = new SolidColorBrush(_isPhotoViewerTabActive ? Colors.Black : Colors.White)
+            });
+            vPhotoText.Children.Add(new TextBlock
+            {
+                Text = "Vault & Local",
+                FontSize = 9.5,
+                Foreground = new SolidColorBrush(_isPhotoViewerTabActive ? Color.FromArgb(180, 0, 0, 0) : Color.FromArgb(120, 255, 255, 255))
+            });
+            var vPinIcon = new FontIcon
+            {
+                Glyph = "\uE718",
+                FontFamily = new FontFamily("Segoe Fluent Icons"),
+                FontSize = 9.5,
+                Foreground = new SolidColorBrush(_isPhotoViewerTabActive ? Color.FromArgb(170, 0, 0, 0) : Color.FromArgb(190, 0, 229, 255)),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(vPhotoIcon, 0);
+            Grid.SetColumn(vPhotoText, 1);
+            Grid.SetColumn(vPinIcon, 2);
+            vPhotoGrid.Children.Add(vPhotoIcon);
+            vPhotoGrid.Children.Add(vPhotoText);
+            vPhotoGrid.Children.Add(vPinIcon);
+            var vPhotoFlyout = new MenuFlyout();
+            var vPopOutItem = new MenuFlyoutItem { Text = "Open Photo Viewer in Separate Window" };
+            vPopOutItem.Click += OpenPhotoViewerWindow_Click;
+            vPhotoFlyout.Items.Add(vPopOutItem);
+            vPhotoFlyout.Items.Add(new MenuFlyoutSeparator());
+            var vUnpinItem = new MenuFlyoutItem { Text = "Unpin Photos Tab" };
+            vUnpinItem.Click += (_, _) => UnpinPhotosTab();
+            vPhotoFlyout.Items.Add(vUnpinItem);
+            var vPhotoBtn = new Button
+            {
+                Content = vPhotoGrid,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Padding = new Thickness(9, 7, 9, 7),
+                CornerRadius = new CornerRadius(10),
+                CanDrag = false,
+                AllowDrop = false,
+                Background = new SolidColorBrush(_isPhotoViewerTabActive ? Color.FromArgb(255, 0, 229, 255) : Color.FromArgb(22, 255, 255, 255)),
+                BorderBrush = new SolidColorBrush(_isPhotoViewerTabActive ? Color.FromArgb(255, 0, 229, 255) : Color.FromArgb(72, 0, 229, 255)),
+                BorderThickness = new Thickness(1),
+                ContextFlyout = vPhotoFlyout
+            };
+            vPhotoBtn.Click += (_, _) =>
+            {
+                _isRetractableVerticalDrawerOpen = false;
+                ApplyLayoutState();
+                OpenPhotoViewerTab();
+            };
+            VerticalTabsListPanel.Children.Add(vPhotoBtn);
+        }
 
         foreach (var tab in tabs)
         {
@@ -1721,6 +1741,76 @@ public sealed partial class PrismDetailPage : Page
         {
             mw.OpenDetailWindow(typeof(PrismPhotoViewerPage));
         }
+    }
+
+    private void PhotoViewerSmart_Click(object sender, RoutedEventArgs e)
+    {
+        if (_prismService.IsPhotoViewerPinned)
+        {
+            OpenPhotoViewerTab();
+        }
+        else
+        {
+            OpenPhotoViewerWindow_Click(sender, e);
+        }
+    }
+
+    private void UnpinPhotosTab()
+    {
+        _prismService.SetPhotoViewerPinned(false);
+        if (PinPhotosTabMenuItem != null) PinPhotosTabMenuItem.IsChecked = false;
+        if (_isPhotoViewerTabActive)
+        {
+            _isPhotoViewerTabActive = false;
+            EmbeddedPhotoViewer.Visibility = Visibility.Collapsed;
+            var active = _prismService.GetActiveTab();
+            if (active != null)
+            {
+                _prismService.SelectTab(active.Id);
+            }
+        }
+        RenderTabStrip();
+        ShowToast("Photos tab unpinned");
+    }
+
+    private void TogglePinPhotosTab_Click(object sender, RoutedEventArgs e)
+    {
+        bool next = !_prismService.IsPhotoViewerPinned;
+        if (!next)
+        {
+            UnpinPhotosTab();
+            return;
+        }
+        _prismService.SetPhotoViewerPinned(true);
+        if (PinPhotosTabMenuItem != null) PinPhotosTabMenuItem.IsChecked = true;
+        RenderTabStrip();
+        ShowToast("Photos tab pinned");
+    }
+
+    private void ToggleLocalOnlyMode_Click(object sender, RoutedEventArgs e)
+    {
+        bool next = !_prismService.IsLocalOnlyMode;
+        _prismService.SetLocalOnlyMode(next);
+        if (LocalOnlyVaultMenuItem != null) LocalOnlyVaultMenuItem.IsChecked = next;
+        UpdateVaultPrivacyToggleButton();
+        ShowToast(next ? "Prism set to 100% Local-Only (0 Cloud sync)" : "Prism Cloud Sync enabled");
+    }
+
+    private void UpdateVaultPrivacyToggleButton()
+    {
+        if (VaultPrivacyToggleBtn == null) return;
+        bool localOnly = _prismService.IsLocalOnlyMode;
+        VaultPrivacyToggleBtn.Content = localOnly ? "🔒 Local" : "☁ Cloud";
+        VaultPrivacyToggleBtn.Background = new SolidColorBrush(localOnly
+            ? Color.FromArgb(44, 16, 185, 129)
+            : Color.FromArgb(20, 255, 255, 255));
+        VaultPrivacyToggleBtn.Foreground = new SolidColorBrush(localOnly
+            ? Color.FromArgb(255, 16, 185, 129)
+            : Color.FromArgb(210, 255, 255, 255));
+        VaultPrivacyToggleBtn.BorderBrush = new SolidColorBrush(localOnly
+            ? Color.FromArgb(120, 16, 185, 129)
+            : Colors.Transparent);
+        VaultPrivacyToggleBtn.BorderThickness = new Thickness(1);
     }
 
     private IntPtr GetHostWindowHandle()
@@ -2216,6 +2306,15 @@ public sealed partial class PrismDetailPage : Page
         {
             OpenNewTabsInBackgroundMenuItem.IsChecked = settings.PrismOpenNewTabsInBackground;
         }
+        if (PinPhotosTabMenuItem != null)
+        {
+            PinPhotosTabMenuItem.IsChecked = _prismService.IsPhotoViewerPinned;
+        }
+        if (LocalOnlyVaultMenuItem != null)
+        {
+            LocalOnlyVaultMenuItem.IsChecked = _prismService.IsLocalOnlyMode;
+        }
+        UpdateVaultPrivacyToggleButton();
         ShowToast(settings.PrismOpenNewTabsInBackground
             ? "New tabs open in background"
             : "New tabs switch immediately");
@@ -3695,6 +3794,17 @@ public sealed partial class PrismDetailPage : Page
             Spacing = 5,
             VerticalAlignment = VerticalAlignment.Center
         };
+        if (!_isVaultMultiSelect && _prismService.IsLocalOnlyClip(clip.Id))
+        {
+            rightHeaderBadges.Children.Add(new FontIcon
+            {
+                Glyph = "\uE72E",
+                FontFamily = new FontFamily("Segoe Fluent Icons"),
+                FontSize = 10.5,
+                Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129)),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+        }
         if (!_isVaultMultiSelect && isActiveInCurrentTab)
         {
             rightHeaderBadges.Children.Add(new Border

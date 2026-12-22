@@ -29,8 +29,14 @@ public final class PrismStore: ObservableObject {
     @Published public var activeTabId: UUID?
     @Published public private(set) var isSyncing: Bool = false
     @Published public private(set) var isLoadingTrash: Bool = false
+    @Published public private(set) var isLocalOnlyMode: Bool = false
+    @Published public private(set) var isPhotoViewerPinned: Bool = true
     @Published public var pendingNavigationRequest: PrismNavigationRequest? = nil
     @Published public var clipboardCandidateUrl: String? = nil
+
+    private var localOnlyClipIds: Set<UUID> = []
+    private var localOnlyFolderIds: Set<UUID> = []
+    private var localOnlyPinIds: Set<UUID> = []
 
     // MARK: - Active Computed Collections
     public var clips: [PrismClip] {
@@ -99,6 +105,11 @@ public final class PrismStore: ObservableObject {
     private let foldersWatermarkKey = "daily_prism_folders_watermark_v1"
     private let pinsWatermarkKey = "daily_prism_pins_watermark_v1"
     private let lastDismissedClipboardKey = "daily_prism_last_clipboard_url_v1"
+    private let localOnlyModeKey = "daily_prism_local_only_mode_v1"
+    private let photoViewerPinnedKey = "daily_prism_photo_viewer_pinned_v1"
+    private let localOnlyClipIdsKey = "daily_prism_local_only_clip_ids_v1"
+    private let localOnlyFolderIdsKey = "daily_prism_local_only_folder_ids_v1"
+    private let localOnlyPinIdsKey = "daily_prism_local_only_pin_ids_v1"
     public static let pendingSharesStorageKey = "daily_prism_pending_shares_v1"
 
     private var realtimeChannel: RealtimeChannelV2?
@@ -117,9 +128,50 @@ public final class PrismStore: ObservableObject {
         setupLifecycleObservers()
 
         Task {
+            guard !self.isLocalOnlyMode else { return }
             await syncWithSupabase()
             await setupRealtimeSubscription()
         }
+    }
+
+    // MARK: - Local-Only Privacy & Photo Viewer Pin Preferences
+
+    public func isLocalOnlyClip(_ id: UUID) -> Bool {
+        localOnlyClipIds.contains(id)
+    }
+
+    public func setPhotoViewerPinned(_ pinned: Bool) {
+        guard isPhotoViewerPinned != pinned else { return }
+        isPhotoViewerPinned = pinned
+        defaults.set(pinned, forKey: photoViewerPinnedKey)
+    }
+
+    public func setLocalOnlyMode(_ enabled: Bool) {
+        guard isLocalOnlyMode != enabled else { return }
+        isLocalOnlyMode = enabled
+        defaults.set(enabled, forKey: localOnlyModeKey)
+        if enabled {
+            realtimeDebounceTask?.cancel()
+            realtimeDebounceTask = nil
+            Task { await disconnectRealtimeSubscription() }
+        } else {
+            Task {
+                await syncWithSupabase()
+                await setupRealtimeSubscription()
+            }
+        }
+    }
+
+    private func saveLocalOnlyIds() {
+        defaults.set(localOnlyClipIds.map { $0.uuidString.lowercased() }, forKey: localOnlyClipIdsKey)
+        defaults.set(localOnlyFolderIds.map { $0.uuidString.lowercased() }, forKey: localOnlyFolderIdsKey)
+        defaults.set(localOnlyPinIds.map { $0.uuidString.lowercased() }, forKey: localOnlyPinIdsKey)
+    }
+
+    private func disconnectRealtimeSubscription() async {
+        guard let channel = realtimeChannel else { return }
+        await channel.unsubscribe()
+        realtimeChannel = nil
     }
 
     // MARK: - Lifecycle & Clipboard Inspection
@@ -135,6 +187,7 @@ public final class PrismStore: ObservableObject {
                 guard let self = self else { return }
                 self.consumePendingSharedItems()
                 self.inspectClipboardForUrl()
+                guard !self.isLocalOnlyMode else { return }
                 guard Date().timeIntervalSince(self.lastForegroundSyncAt) >= 90 else { return }
                 self.lastForegroundSyncAt = Date()
                 await self.syncWithSupabase()
@@ -150,6 +203,7 @@ public final class PrismStore: ObservableObject {
                 guard let self = self else { return }
                 self.consumePendingSharedItems()
                 self.inspectClipboardForUrl()
+                guard !self.isLocalOnlyMode else { return }
                 guard Date().timeIntervalSince(self.lastForegroundSyncAt) >= 90 else { return }
                 self.lastForegroundSyncAt = Date()
                 await self.syncWithSupabase()
@@ -254,6 +308,22 @@ public final class PrismStore: ObservableObject {
 
         if let dismissedArr = defaults.stringArray(forKey: dismissedSuggestionsStorageKey) {
             self.dismissedSuggestionKeys = Set(dismissedArr)
+        }
+
+        self.isLocalOnlyMode = defaults.bool(forKey: localOnlyModeKey)
+        if defaults.object(forKey: photoViewerPinnedKey) != nil {
+            self.isPhotoViewerPinned = defaults.bool(forKey: photoViewerPinnedKey)
+        } else {
+            self.isPhotoViewerPinned = true
+        }
+        if let arr = defaults.stringArray(forKey: localOnlyClipIdsKey) {
+            self.localOnlyClipIds = Set(arr.compactMap { UUID(uuidString: $0) })
+        }
+        if let arr = defaults.stringArray(forKey: localOnlyFolderIdsKey) {
+            self.localOnlyFolderIds = Set(arr.compactMap { UUID(uuidString: $0) })
+        }
+        if let arr = defaults.stringArray(forKey: localOnlyPinIdsKey) {
+            self.localOnlyPinIds = Set(arr.compactMap { UUID(uuidString: $0) })
         }
 
         pruneExpiredLocalTrash()
@@ -736,7 +806,7 @@ public final class PrismStore: ObservableObject {
         }
 
         let clip = PrismClip(
-            userId: AuthService.shared.currentUser?.id,
+            userId: isLocalOnlyMode ? nil : AuthService.shared.currentUser?.id,
             clipType: .link,
             title: title.isEmpty ? PrismSearchEngine.extractCleanDomain(from: url) : title,
             sourceUrl: url,
@@ -745,6 +815,10 @@ public final class PrismStore: ObservableObject {
             previewImageUrl: previewImageUrl,
             folderId: folderId
         )
+        if isLocalOnlyMode {
+            localOnlyClipIds.insert(clip.id)
+            saveLocalOnlyIds()
+        }
         allClips.insert(clip, at: 0)
         saveClipsLocally()
         Task { await pushClipToSupabase(clip) }
@@ -810,7 +884,7 @@ public final class PrismStore: ObservableObject {
         folderId: UUID? = nil
     ) -> PrismClip {
         let clip = PrismClip(
-            userId: AuthService.shared.currentUser?.id,
+            userId: isLocalOnlyMode ? nil : AuthService.shared.currentUser?.id,
             clipType: .quote,
             title: pageTitle.isEmpty ? PrismSearchEngine.extractCleanDomain(from: sourceUrl) : pageTitle,
             sourceUrl: sourceUrl,
@@ -819,6 +893,10 @@ public final class PrismStore: ObservableObject {
             tags: tags,
             folderId: folderId
         )
+        if isLocalOnlyMode {
+            localOnlyClipIds.insert(clip.id)
+            saveLocalOnlyIds()
+        }
         allClips.insert(clip, at: 0)
         saveClipsLocally()
         Task { await pushClipToSupabase(clip) }
@@ -839,7 +917,7 @@ public final class PrismStore: ObservableObject {
             }
         }
         let clip = PrismClip(
-            userId: AuthService.shared.currentUser?.id,
+            userId: isLocalOnlyMode ? nil : AuthService.shared.currentUser?.id,
             clipType: .aiSummary,
             title: turn.pageTitle.isEmpty ? turn.prompt : "\(turn.pageTitle) — \(turn.prompt)",
             sourceUrl: turn.sourceUrl,
@@ -847,6 +925,10 @@ public final class PrismStore: ObservableObject {
             tags: tags,
             folderId: folderId
         )
+        if isLocalOnlyMode {
+            localOnlyClipIds.insert(clip.id)
+            saveLocalOnlyIds()
+        }
         allClips.insert(clip, at: 0)
         saveClipsLocally()
         Task { await pushClipToSupabase(clip) }
@@ -875,15 +957,15 @@ public final class PrismStore: ObservableObject {
         if let data = resolvedRawData {
             compressedPayload = PrismAttachmentManager.shared.compressImageData(data)
             if let payload = compressedPayload {
-                _ = try? PrismAttachmentManager.shared.saveLocalImageData(payload.data, for: clipId, ext: payload.fileExtension)
+                _ = try? PrismAttachmentManager.shared.saveLocalImageData(payload.data, for: clipId, ext: payload.fileExtension, persistent: isLocalOnlyMode)
             } else {
-                _ = try? PrismAttachmentManager.shared.saveLocalImageData(data, for: clipId, ext: "jpg")
+                _ = try? PrismAttachmentManager.shared.saveLocalImageData(data, for: clipId, ext: "jpg", persistent: isLocalOnlyMode)
             }
         }
 
         var clip = PrismClip(
             id: clipId,
-            userId: AuthService.shared.currentUser?.id,
+            userId: isLocalOnlyMode ? nil : AuthService.shared.currentUser?.id,
             clipType: .image,
             title: title.isEmpty ? PrismSearchEngine.extractCleanDomain(from: sourceUrl) : title,
             sourceUrl: sourceUrl,
@@ -894,8 +976,11 @@ public final class PrismStore: ObservableObject {
             folderId: folderId
         )
 
-        if let userId = await effectiveUserIdAsync(),
-           let uploadBytes = compressedPayload?.data ?? resolvedRawData {
+        if isLocalOnlyMode {
+            localOnlyClipIds.insert(clipId)
+            saveLocalOnlyIds()
+        } else if let userId = await effectiveUserIdAsync(),
+                  let uploadBytes = compressedPayload?.data ?? resolvedRawData {
             if let storagePath = try? await PrismAttachmentManager.shared.uploadClipImage(
                 clipId: clipId,
                 data: uploadBytes,
@@ -1002,7 +1087,8 @@ public final class PrismStore: ObservableObject {
     /// Loads soft-deleted items from Supabase strictly on-demand when opening Trash.
     public func loadRemoteTrash() async {
         pruneExpiredLocalTrash()
-        guard SettingsService.shared.settings.cloudSyncEnabled,
+        guard !isLocalOnlyMode,
+              SettingsService.shared.settings.cloudSyncEnabled,
               let userId = await effectiveUserIdAsync() else { return }
 
         isLoadingTrash = true
@@ -1142,18 +1228,27 @@ public final class PrismStore: ObservableObject {
         allClips.removeAll { $0.isDeleted && clipSet.contains($0.id) }
         allFolders.removeAll { $0.isDeleted && folderSet.contains($0.id) }
         allPinnedSites.removeAll { $0.isDeleted && pinSet.contains($0.id) }
+        let remoteClipSet = clipSet.subtracting(localOnlyClipIds)
+        let remoteFolderSet = folderSet.subtracting(localOnlyFolderIds)
+        let remotePinSet = pinSet.subtracting(localOnlyPinIds)
+        localOnlyClipIds.subtract(clipSet)
+        localOnlyFolderIds.subtract(folderSet)
+        localOnlyPinIds.subtract(pinSet)
+        saveLocalOnlyIds()
         saveClipsLocally()
         saveFoldersLocally()
         savePinsLocally()
 
-        guard SettingsService.shared.settings.cloudSyncEnabled,
+        guard !isLocalOnlyMode,
+              SettingsService.shared.settings.cloudSyncEnabled,
+              !remoteClipSet.isEmpty || !remoteFolderSet.isEmpty || !remotePinSet.isEmpty,
               await effectiveUserIdAsync() != nil else { return }
 
         do {
             let params = PurgeTrashParams(
-                p_clip_ids: clipSet.isEmpty ? nil : clipSet.map { $0.uuidString.lowercased() },
-                p_folder_ids: folderSet.isEmpty ? nil : folderSet.map { $0.uuidString.lowercased() },
-                p_pin_ids: pinSet.isEmpty ? nil : pinSet.map { $0.uuidString.lowercased() },
+                p_clip_ids: remoteClipSet.isEmpty ? nil : remoteClipSet.map { $0.uuidString.lowercased() },
+                p_folder_ids: remoteFolderSet.isEmpty ? nil : remoteFolderSet.map { $0.uuidString.lowercased() },
+                p_pin_ids: remotePinSet.isEmpty ? nil : remotePinSet.map { $0.uuidString.lowercased() },
                 p_purge_all: false
             )
             let response = try await SupabaseService.shared.client
@@ -1177,14 +1272,22 @@ public final class PrismStore: ObservableObject {
             PrismAttachmentManager.shared.deleteLocalClipFiles(for: clip.id)
         }
 
+        let removedClipIds = Set(allClips.filter(\.isDeleted).map(\.id))
+        let removedFolderIds = Set(allFolders.filter(\.isDeleted).map(\.id))
+        let removedPinIds = Set(allPinnedSites.filter(\.isDeleted).map(\.id))
         allClips.removeAll(where: \.isDeleted)
         allFolders.removeAll(where: \.isDeleted)
         allPinnedSites.removeAll(where: \.isDeleted)
+        localOnlyClipIds.subtract(removedClipIds)
+        localOnlyFolderIds.subtract(removedFolderIds)
+        localOnlyPinIds.subtract(removedPinIds)
+        saveLocalOnlyIds()
         saveClipsLocally()
         saveFoldersLocally()
         savePinsLocally()
 
-        guard SettingsService.shared.settings.cloudSyncEnabled,
+        guard !isLocalOnlyMode,
+              SettingsService.shared.settings.cloudSyncEnabled,
               await effectiveUserIdAsync() != nil else { return }
 
         do {
@@ -1283,12 +1386,16 @@ public final class PrismStore: ObservableObject {
         let validatedParent = parentId.flatMap { folder(by: $0)?.id }
         let siblingMaxOrder = childFolders(of: validatedParent).map(\.sortOrder).max() ?? -1
         let created = PrismFolder(
-            userId: AuthService.shared.currentUser?.id,
+            userId: isLocalOnlyMode ? nil : AuthService.shared.currentUser?.id,
             parentId: validatedParent,
             name: name,
             colorHex: colorHex,
             sortOrder: siblingMaxOrder + 1
         )
+        if isLocalOnlyMode {
+            localOnlyFolderIds.insert(created.id)
+            saveLocalOnlyIds()
+        }
         allFolders.append(created)
         saveFoldersLocally()
         Task { await pushFolderToSupabase(created) }
@@ -1442,11 +1549,15 @@ public final class PrismStore: ObservableObject {
             Task { await pushPinToSupabase(updated) }
         } else {
             let pin = PrismPinnedSite(
-                userId: AuthService.shared.currentUser?.id,
+                userId: isLocalOnlyMode ? nil : AuthService.shared.currentUser?.id,
                 title: cleanTitle,
                 url: url,
                 displayOrder: pinnedSites.count
             )
+            if isLocalOnlyMode {
+                localOnlyPinIds.insert(pin.id)
+                saveLocalOnlyIds()
+            }
             allPinnedSites.append(pin)
             savePinsLocally()
             Task { await pushPinToSupabase(pin) }
@@ -1625,6 +1736,7 @@ public final class PrismStore: ObservableObject {
     }
 
     public func syncWithSupabase(forceFullPull: Bool = false) async {
+        guard !isLocalOnlyMode else { return }
         guard SettingsService.shared.settings.cloudSyncEnabled else { return }
         guard let userId = await effectiveUserIdAsync() else { return }
 
@@ -1768,7 +1880,9 @@ public final class PrismStore: ObservableObject {
     }
 
     private func pushClipToSupabase(_ clip: PrismClip) async {
-        guard SettingsService.shared.settings.cloudSyncEnabled,
+        guard !isLocalOnlyMode,
+              !localOnlyClipIds.contains(clip.id),
+              SettingsService.shared.settings.cloudSyncEnabled,
               let userId = await effectiveUserIdAsync() else { return }
         var payload = clip
         payload.userId = userId
@@ -1780,7 +1894,9 @@ public final class PrismStore: ObservableObject {
     }
 
     private func pushFolderToSupabase(_ folder: PrismFolder) async {
-        guard SettingsService.shared.settings.cloudSyncEnabled,
+        guard !isLocalOnlyMode,
+              !localOnlyFolderIds.contains(folder.id),
+              SettingsService.shared.settings.cloudSyncEnabled,
               let userId = await effectiveUserIdAsync() else { return }
         var payload = folder
         payload.userId = userId
@@ -1793,7 +1909,9 @@ public final class PrismStore: ObservableObject {
     }
 
     private func pushPinToSupabase(_ pin: PrismPinnedSite) async {
-        guard SettingsService.shared.settings.cloudSyncEnabled,
+        guard !isLocalOnlyMode,
+              !localOnlyPinIds.contains(pin.id),
+              SettingsService.shared.settings.cloudSyncEnabled,
               let userId = await effectiveUserIdAsync() else { return }
         var payload = pin
         payload.userId = userId
@@ -1806,17 +1924,20 @@ public final class PrismStore: ObservableObject {
     }
 
     private func scheduleRealtimeSync() {
+        guard !isLocalOnlyMode else { return }
         guard Date().timeIntervalSince(lastLocalPushAt) >= 6.0 else { return }
         realtimeDebounceTask?.cancel()
         realtimeDebounceTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             guard let self = self, !Task.isCancelled else { return }
+            guard !self.isLocalOnlyMode else { return }
             guard Date().timeIntervalSince(self.lastLocalPushAt) >= 6.0 else { return }
             await self.syncWithSupabase()
         }
     }
 
     private func setupRealtimeSubscription() async {
+        guard !isLocalOnlyMode else { return }
         guard let userId = await effectiveUserIdAsync() else { return }
         if realtimeChannel != nil { return }
 

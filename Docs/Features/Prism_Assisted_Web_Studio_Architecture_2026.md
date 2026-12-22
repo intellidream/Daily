@@ -355,6 +355,22 @@
   - **Direct Click-Drag / Touch-Drag Panning**: In View mode, dragging with the mouse (macOS/Windows) or finger (iOS/Android/Windows touchscreens) pans horizontally and vertically smoothly while clamping cleanly to scaled image edges (`0` when an axis fits inside the viewport, preserving mobile `Left/Right` folder swipe when `zoomScale <= 1.05` and disabling pan while in Crop mode). On macOS, unmodified 2-finger trackpad scroll also pans zoomed images.
   - **Cursor-Anchored Scroll-Wheel Zoom & Cursor/Tap-Centered Double-Click/Double-Tap**: Scroll-wheel zoom on macOS (tracked via `.onContinuousHover` + `NSApp.keyWindow`-scoped `NSEvent` monitor) and Windows (`PointerWheelChanged`) keeps the pixel under the cursor pinned in place, while double-click / double-tap across all 4 platforms zooms to `2.5x` centered directly on the cursor/tap point (or resets smoothly to `1.0x` centered when already zoomed in `> 1.15x`).
 
+### C. Prism Local-Only Privacy Mode, Unpinnable `Photos` Tab & Responsive Toolbar Fix
+- **100% Local-Only Privacy Toggle (All 4 Platforms)**:
+  - Per-device preference (`isLocalOnlyMode` / `IsLocalOnlyMode`) covering **Vault clips + images + Folders + Pinned Sites** with **zero Supabase traffic** (disables delta pulls, pushes, Storage uploads, remote Trash RPCs, and Realtime channels; disconnects active Realtime channels immediately when toggled ON).
+  - Items created while Local-Only is active are tracked in persistent local-only ID sets (`localOnlyClipIds`, `localOnlyFolderIds`, `localOnlyPinIds`) and **permanently stay local** — they are never auto-uploaded even if Cloud Sync is later re-enabled.
+  - Local-only images are stored in persistent app directories (`PrismLocalClips` in App Group Application Support on Apple; `filesDir/PrismLocalClips` on Android; `%LocalAppData%\Daily.WinUI\PrismClips` on Windows) so OS cache cleanup never evicts them.
+  - Exposed in both the `⋯` menu (`Local-Only Mode (No Cloud Sync)`) and as a 1-click **`Local-Only` / `Cloud`** pill in the Vault header, with a subtle shield/lock badge on local-only clip cards.
+  - Confirmed existing privacy invariant: **Browsing History** and **Recently Closed Tabs** remain 100% local-only on all 4 platforms.
+- **Studio Header Photo Viewer Button, Unpinnable `Photos` Tab & Smart `"Photo Viewer"` Menu**:
+  - Added a circular **Photo Viewer** button inside the Co-Pilot / Vault Studio header immediately before **History** and **Vault Trash**, separated from them by a subtle vertical divider line on all 4 platforms.
+  - Added per-device **`Pin Photos Tab`** preference (default `true`) with **`Unpin Photos Tab`** in the `Photos` tab context menu (and long-press on Android) plus a toggle in the `⋯` menu.
+  - Renamed `"Photo Viewer Window"` → **`"Photo Viewer"`** inside its own divider-bounded section of the `⋯` menu: on **macOS & Windows**, it jumps to the `Photos` tab when pinned or opens the separate Photo Viewer window when unpinned; on **iOS & Android**, it opens the integrated Photo Viewer (showing a `← Browser` chip when unpinned).
+- **Responsive Photo Viewer Browse Toolbar**:
+  - Fixed macOS embedded/"foldable" toolbar overflow, left-margin drift, and wrapped `"Sort"` label under arrows by switching to a width-responsive layout (`>= 760pt` single row, `< 760pt` clean 2 rows) with a non-wrapping `HStack` label for `Sort`.
+  - Upgraded WinUI `PrismPhotoViewerControl` to a responsive 1-row (`>= 820px`) / 2-row (`< 820px`) browse toolbar using guarded slot migration (`Row0SearchSlot` ↔ `Row1SearchSlot`).
+  - Hardened iOS (`.labelsHidden()`, `.lineLimit(1)`, `.fixedSize()`) and Android browse toolbars for compact/foldable widths.
+
 
 
 

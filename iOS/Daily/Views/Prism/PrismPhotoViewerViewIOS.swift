@@ -244,6 +244,9 @@ private struct PrismPhotoThumbIOS: View {
 // MARK: - Main Photo Viewer Module (iOS & Foldables)
 
 public struct PrismPhotoViewerViewIOS: View {
+    public let showBackToBrowserButton: Bool
+    public let onBackToBrowser: (() -> Void)?
+
     @ObservedObject private var prismStore = PrismStore.shared
 
     @State private var sourceMode: PrismPhotoSourceMode = .vault
@@ -275,7 +278,10 @@ public struct PrismPhotoViewerViewIOS: View {
     @State private var cropEndNorm: CGPoint? = nil
     @State private var statusBanner: String? = nil
 
-    public init() {}
+    public init(showBackToBrowserButton: Bool = false, onBackToBrowser: (() -> Void)? = nil) {
+        self.showBackToBrowserButton = showBackToBrowserButton
+        self.onBackToBrowser = onBackToBrowser
+    }
 
     private var vaultPhotoItems: [PrismPhotoItemIOS] {
         let filteredClips = prismStore.clips.filter { clip in
@@ -359,13 +365,33 @@ public struct PrismPhotoViewerViewIOS: View {
         VStack(spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    Picker("Source", selection: $sourceMode) {
+                    if showBackToBrowserButton, let onBackToBrowser {
+                        Button(action: onBackToBrowser) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 10.5, weight: .bold))
+                                Text("Browser")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .lineLimit(1)
+                            }
+                            .foregroundColor(.black)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(ThemeColors.accentCyan, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
+
+                    Picker("", selection: $sourceMode) {
                         ForEach(PrismPhotoSourceMode.allCases) { mode in
                             Text(mode.rawValue).tag(mode)
                         }
                     }
+                    .labelsHidden()
                     .pickerStyle(.segmented)
-                    .frame(width: 176)
+                    .frame(width: 170)
+                    .fixedSize(horizontal: true, vertical: false)
 
                     if sourceMode == .vault {
                         Menu {
@@ -381,23 +407,35 @@ public struct PrismPhotoViewerViewIOS: View {
                                 if selectedVaultFolderScope == "unfiled" { return "Unfiled" }
                                 return prismStore.folders.first(where: { $0.id.uuidString == selectedVaultFolderScope })?.name ?? "Folder"
                             }()
-                            Label(label, systemImage: "folder")
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(Color.white.opacity(0.08), in: Capsule())
+                            HStack(spacing: 4) {
+                                Image(systemName: "folder")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                Text(label)
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .lineLimit(1)
+                            }
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Color.white.opacity(0.08), in: Capsule())
+                            .fixedSize(horizontal: true, vertical: false)
                         }
                     } else {
                         Button {
                             showFolderPicker = true
                         } label: {
-                            Label(localFolderURL?.lastPathComponent ?? "Choose Folder", systemImage: "folder.badge.plus")
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(Color.white.opacity(0.08), in: Capsule())
+                            HStack(spacing: 4) {
+                                Image(systemName: "folder.badge.plus")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                Text(localFolderURL?.lastPathComponent ?? "Choose Folder")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .lineLimit(1)
+                            }
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Color.white.opacity(0.08), in: Capsule())
+                            .fixedSize(horizontal: true, vertical: false)
                         }
                         .buttonStyle(.plain)
                     }
@@ -411,12 +449,18 @@ public struct PrismPhotoViewerViewIOS: View {
                             }
                         }
                     } label: {
-                        Label("Sort", systemImage: "arrow.up.arrow.down")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(Color.white.opacity(0.08), in: Capsule())
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.up.arrow.down")
+                                .font(.system(size: 10.5, weight: .semibold))
+                            Text("Sort")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .lineLimit(1)
+                        }
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.white.opacity(0.08), in: Capsule())
+                        .fixedSize(horizontal: true, vertical: false)
                     }
 
                     HStack(spacing: 2) {

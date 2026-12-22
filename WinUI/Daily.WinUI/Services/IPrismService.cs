@@ -20,9 +20,15 @@ public interface IPrismService
     IReadOnlyList<PrismFolder> TrashedFolders { get; }
     IReadOnlyList<PrismPinnedSite> TrashedPinnedSites { get; }
     bool IsLoadingTrash { get; }
+    bool IsLocalOnlyMode { get; }
+    bool IsPhotoViewerPinned { get; }
     string? ActiveTabId { get; }
     string? PendingUrlRequest { get; }
     string? ClipboardCandidateUrl { get; }
+
+    void SetLocalOnlyMode(bool enabled);
+    void SetPhotoViewerPinned(bool pinned);
+    bool IsLocalOnlyClip(string clipId);
 
     Task EnsureLoadedAsync();
     Task SyncWithRemoteAsync();

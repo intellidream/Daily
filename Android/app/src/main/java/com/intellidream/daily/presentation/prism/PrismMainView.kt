@@ -478,7 +478,15 @@ fun PrismMainView(
     var pageZoomPercent by remember { mutableIntStateOf(100) }
     var inspectedImageRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
     var isPhotoViewerTabActive by remember { mutableStateOf(false) }
+    val isLocalOnlyMode by prismRepository.isLocalOnlyMode.collectAsState()
+    val isPhotoViewerPinned by prismRepository.isPhotoViewerPinned.collectAsState()
     var toastMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(isPhotoViewerPinned) {
+        if (!isPhotoViewerPinned && isPhotoViewerTabActive) {
+            isPhotoViewerTabActive = false
+        }
+    }
 
     val savedTabUrlKeys = remember(clips) {
         clips.map { it.sourceUrl.trim().trimEnd('/').lowercase() }.toSet()
@@ -869,7 +877,17 @@ fun PrismMainView(
                         prismRepository.loadRemoteTrash()
                     },
                     isPhotoViewerTabActive = isPhotoViewerTabActive,
+                    isPhotoViewerPinned = isPhotoViewerPinned,
+                    isLocalOnlyMode = isLocalOnlyMode,
                     onOpenPhotoViewer = { isPhotoViewerTabActive = true },
+                    onTogglePhotoViewerPinned = { pinned ->
+                        prismRepository.setPhotoViewerPinned(pinned)
+                        if (!pinned) isPhotoViewerTabActive = false
+                    },
+                    onToggleLocalOnlyMode = { enabled ->
+                        prismRepository.setLocalOnlyMode(enabled)
+                        showToast(if (enabled) "Prism set to 100% Local-Only" else "Cloud Sync enabled")
+                    },
                     canReopenClosedTab = recentlyClosedTabs.isNotEmpty(),
                     onReopenClosedTab = {
                         prismRepository.reopenLastClosedTab()?.let { tab ->
@@ -994,7 +1012,12 @@ fun PrismMainView(
                                 isFloating = false,
                                 canPin = canPinVerticalTabs,
                                 isPhotoViewerTabActive = isPhotoViewerTabActive,
+                                isPhotoViewerPinned = isPhotoViewerPinned,
                                 onOpenPhotoViewer = { isPhotoViewerTabActive = true },
+                                onUnpinPhotoViewer = {
+                                    prismRepository.setPhotoViewerPinned(false)
+                                    isPhotoViewerTabActive = false
+                                },
                                 onSelectTab = ::selectTabWithVaultSync,
                                 onCloseTab = { prismRepository.closeTab(it) },
                                 onNewTab = { priv -> isPhotoViewerTabActive = false; prismRepository.openNewTab(isPrivate = priv) },
@@ -1026,6 +1049,8 @@ fun PrismMainView(
                             isPhotoViewerTabActive -> {
                                 PrismPhotoViewerView(
                                     prismRepository = prismRepository,
+                                    showBackToBrowserButton = !isPhotoViewerPinned,
+                                    onBackToBrowser = { isPhotoViewerTabActive = false },
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -1566,6 +1591,7 @@ fun PrismMainView(
                                 }
                             },
                             onOpenUrl = ::navigateOmnibox,
+                            onOpenPhotoViewer = { isPhotoViewerTabActive = true },
                             onOpenHistory = { showHistorySheet = true },
                             onOpenTrash = {
                                 showTrashSheet = true
@@ -1614,9 +1640,14 @@ fun PrismMainView(
                                 isFloating = true,
                                 canPin = canPinVerticalTabs,
                                 isPhotoViewerTabActive = isPhotoViewerTabActive,
+                                isPhotoViewerPinned = isPhotoViewerPinned,
                                 onOpenPhotoViewer = {
                                     isPhotoViewerTabActive = true
                                     isRetractableVerticalDrawerOpen = false
+                                },
+                                onUnpinPhotoViewer = {
+                                    prismRepository.setPhotoViewerPinned(false)
+                                    isPhotoViewerTabActive = false
                                 },
                                 onSelectTab = {
                                     selectTabWithVaultSync(it)
@@ -1724,6 +1755,10 @@ fun PrismMainView(
                                     }
                                 },
                                 onOpenUrl = ::navigateOmnibox,
+                                onOpenPhotoViewer = {
+                                    isPhotoViewerTabActive = true
+                                    isWideSideStudioVisible = false
+                                },
                                 onOpenHistory = { showHistorySheet = true },
                                 onOpenTrash = {
                                     showTrashSheet = true
@@ -1900,6 +1935,10 @@ fun PrismMainView(
                 onOpenUrl = {
                     showStudioSheet = false
                     navigateOmnibox(it)
+                },
+                onOpenPhotoViewer = {
+                    showStudioSheet = false
+                    isPhotoViewerTabActive = true
                 },
                 onOpenHistory = {
                     showStudioSheet = false
@@ -2334,7 +2373,11 @@ private fun PrismTopBar(
     onOpenHistory: () -> Unit,
     onOpenTrash: () -> Unit,
     isPhotoViewerTabActive: Boolean,
+    isPhotoViewerPinned: Boolean,
+    isLocalOnlyMode: Boolean,
     onOpenPhotoViewer: () -> Unit,
+    onTogglePhotoViewerPinned: (Boolean) -> Unit,
+    onToggleLocalOnlyMode: (Boolean) -> Unit,
     canReopenClosedTab: Boolean,
     onReopenClosedTab: () -> Unit,
     currentUrl: String,
@@ -2636,25 +2679,30 @@ private fun PrismTopBar(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    item(key = "__pinned_photos_phone") {
-                        Row(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (isPhotoViewerTabActive) ThemeColors.accentCyan else Color.White.copy(alpha = 0.08f))
-                                .clickable(onClick = onOpenPhotoViewer)
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.Image, null, tint = if (isPhotoViewerTabActive) Color.Black else ThemeColors.accentCyan, modifier = Modifier.size(12.dp))
-                            Text(
-                                "Photos",
-                                color = if (isPhotoViewerTabActive) Color.Black else Color.White.copy(alpha = 0.9f),
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                    if (isPhotoViewerPinned) {
+                        item(key = "__pinned_photos_phone") {
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (isPhotoViewerTabActive) ThemeColors.accentCyan else Color.White.copy(alpha = 0.08f))
+                                    .combinedClickable(
+                                        onClick = onOpenPhotoViewer,
+                                        onLongClick = { onTogglePhotoViewerPinned(false) }
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.Image, null, tint = if (isPhotoViewerTabActive) Color.Black else ThemeColors.accentCyan, modifier = Modifier.size(12.dp))
+                                Text(
+                                    "Photos",
+                                    color = if (isPhotoViewerTabActive) Color.Black else Color.White.copy(alpha = 0.9f),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                     itemsIndexed(tabs, key = { _, t -> t.id }) { tabIdx, tab ->
@@ -2799,11 +2847,6 @@ private fun PrismTopBar(
                         leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) },
                         onClick = { onSetShowMoreMenu(false); onOpenTrash() }
                     )
-                    DropdownMenuItem(
-                        text = { Text("Photo Viewer") },
-                        leadingIcon = { Icon(Icons.Rounded.Image, null) },
-                        onClick = { onSetShowMoreMenu(false); onOpenPhotoViewer() }
-                    )
                     if (canReopenClosedTab) {
                         DropdownMenuItem(
                             text = { Text("Reopen Closed Tab") },
@@ -2811,6 +2854,23 @@ private fun PrismTopBar(
                             onClick = { onSetShowMoreMenu(false); onReopenClosedTab() }
                         )
                     }
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+                    DropdownMenuItem(
+                        text = { Text("Photo Viewer") },
+                        leadingIcon = { Icon(Icons.Rounded.Image, null) },
+                        onClick = { onSetShowMoreMenu(false); onOpenPhotoViewer() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Pin Photos Tab${if (isPhotoViewerPinned) " ✓" else ""}") },
+                        leadingIcon = { Icon(Icons.Rounded.PushPin, null) },
+                        onClick = { onSetShowMoreMenu(false); onTogglePhotoViewerPinned(!isPhotoViewerPinned) }
+                    )
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+                    DropdownMenuItem(
+                        text = { Text("Local-Only Mode (No Cloud)${if (isLocalOnlyMode) " ✓" else ""}") },
+                        leadingIcon = { Icon(Icons.Rounded.Shield, null, tint = if (isLocalOnlyMode) Color(0xFF10B981) else Color.White) },
+                        onClick = { onSetShowMoreMenu(false); onToggleLocalOnlyMode(!isLocalOnlyMode) }
+                    )
                     HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
                     if (isWideFoldable) {
                         DropdownMenuItem(
@@ -2920,25 +2980,30 @@ private fun PrismTopBar(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    item(key = "__pinned_photos_wide") {
-                        Row(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (isPhotoViewerTabActive) ThemeColors.accentCyan else Color.White.copy(alpha = 0.08f))
-                                .clickable(onClick = onOpenPhotoViewer)
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.Image, null, tint = if (isPhotoViewerTabActive) Color.Black else ThemeColors.accentCyan, modifier = Modifier.size(12.dp))
-                            Text(
-                                "Photos",
-                                color = if (isPhotoViewerTabActive) Color.Black else Color.White.copy(alpha = 0.9f),
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                    if (isPhotoViewerPinned) {
+                        item(key = "__pinned_photos_wide") {
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (isPhotoViewerTabActive) ThemeColors.accentCyan else Color.White.copy(alpha = 0.08f))
+                                    .combinedClickable(
+                                        onClick = onOpenPhotoViewer,
+                                        onLongClick = { onTogglePhotoViewerPinned(false) }
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.Image, null, tint = if (isPhotoViewerTabActive) Color.Black else ThemeColors.accentCyan, modifier = Modifier.size(12.dp))
+                                Text(
+                                    "Photos",
+                                    color = if (isPhotoViewerTabActive) Color.Black else Color.White.copy(alpha = 0.9f),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                     itemsIndexed(tabs, key = { _, t -> t.id }) { tabIdx, tab ->
@@ -3081,7 +3146,9 @@ private fun PrismVerticalTabsSidebar(
     isFloating: Boolean,
     canPin: Boolean,
     isPhotoViewerTabActive: Boolean,
+    isPhotoViewerPinned: Boolean,
     onOpenPhotoViewer: () -> Unit,
+    onUnpinPhotoViewer: () -> Unit,
     onSelectTab: (String) -> Unit,
     onCloseTab: (String) -> Unit,
     onNewTab: (Boolean) -> Unit,
@@ -3173,49 +3240,54 @@ private fun PrismVerticalTabsSidebar(
             contentPadding = PaddingValues(8.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            item(key = "__pinned_photos_vertical") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (isPhotoViewerTabActive) ThemeColors.accentCyan else Color.White.copy(alpha = 0.06f))
-                        .border(
-                            1.dp,
-                            if (isPhotoViewerTabActive) ThemeColors.accentCyan else ThemeColors.accentCyan.copy(alpha = 0.28f),
-                            RoundedCornerShape(10.dp)
+            if (isPhotoViewerPinned) {
+                item(key = "__pinned_photos_vertical") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isPhotoViewerTabActive) ThemeColors.accentCyan else Color.White.copy(alpha = 0.06f))
+                            .border(
+                                1.dp,
+                                if (isPhotoViewerTabActive) ThemeColors.accentCyan else ThemeColors.accentCyan.copy(alpha = 0.28f),
+                                RoundedCornerShape(10.dp)
+                            )
+                            .combinedClickable(
+                                onClick = onOpenPhotoViewer,
+                                onLongClick = onUnpinPhotoViewer
+                            )
+                            .padding(horizontal = 9.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Rounded.Image,
+                            null,
+                            tint = if (isPhotoViewerTabActive) Color.Black else ThemeColors.accentCyan,
+                            modifier = Modifier.size(15.dp)
                         )
-                        .clickable(onClick = onOpenPhotoViewer)
-                        .padding(horizontal = 9.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Rounded.Image,
-                        null,
-                        tint = if (isPhotoViewerTabActive) Color.Black else ThemeColors.accentCyan,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "Photos",
-                            color = if (isPhotoViewerTabActive) Color.Black else Color.White.copy(alpha = 0.92f),
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                        Text(
-                            "Vault & Local",
-                            color = if (isPhotoViewerTabActive) Color.Black.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.45f),
-                            fontSize = 9.5.sp,
-                            maxLines = 1
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Photos",
+                                color = if (isPhotoViewerTabActive) Color.Black else Color.White.copy(alpha = 0.92f),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                            Text(
+                                "Vault & Local",
+                                color = if (isPhotoViewerTabActive) Color.Black.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.45f),
+                                fontSize = 9.5.sp,
+                                maxLines = 1
+                            )
+                        }
+                        Icon(
+                            Icons.Rounded.PushPin,
+                            null,
+                            tint = if (isPhotoViewerTabActive) Color.Black.copy(alpha = 0.65f) else ThemeColors.accentCyan.copy(alpha = 0.75f),
+                            modifier = Modifier.size(12.dp)
                         )
                     }
-                    Icon(
-                        Icons.Rounded.PushPin,
-                        null,
-                        tint = if (isPhotoViewerTabActive) Color.Black.copy(alpha = 0.65f) else ThemeColors.accentCyan.copy(alpha = 0.75f),
-                        modifier = Modifier.size(12.dp)
-                    )
                 }
             }
             itemsIndexed(tabs, key = { _, t -> t.id }) { tabIdx, tab ->
@@ -3757,6 +3829,7 @@ private fun PrismStudioContent(
     onSendTasksToTagdos: (List<String>) -> Unit,
     onSendToReadLater: (PrismClip) -> Unit,
     onOpenUrl: (String) -> Unit,
+    onOpenPhotoViewer: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenTrash: () -> Unit,
     onClose: () -> Unit,
@@ -3876,6 +3949,29 @@ private fun PrismStudioContent(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable(onClick = onOpenPhotoViewer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Image,
+                        contentDescription = "Photo Viewer",
+                        tint = ThemeColors.accentCyan,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(16.dp)
+                        .background(Color.White.copy(alpha = 0.16f))
+                )
+
                 Box(
                     modifier = Modifier
                         .size(28.dp)
@@ -4104,29 +4200,62 @@ private fun PrismStudioContent(
                 }
             }
 
+            val vaultLocalOnly by prismRepository.isLocalOnlyMode.collectAsState()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color.White.copy(alpha = 0.07f))
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Rounded.Search, null, tint = ThemeColors.textSecondary, modifier = Modifier.size(15.dp))
-                BasicTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    singleLine = true,
-                    textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
-                    cursorBrush = SolidColor(ThemeColors.accentCyan),
-                    modifier = Modifier.weight(1f),
-                    decorationBox = { inner ->
-                        if (searchQuery.isEmpty()) Text("Search clips...", color = ThemeColors.textSecondary, fontSize = 12.5.sp)
-                        inner()
-                    }
-                )
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White.copy(alpha = 0.07f))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Search, null, tint = ThemeColors.textSecondary, modifier = Modifier.size(15.dp))
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        singleLine = true,
+                        textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
+                        cursorBrush = SolidColor(ThemeColors.accentCyan),
+                        modifier = Modifier.weight(1f),
+                        decorationBox = { inner ->
+                            if (searchQuery.isEmpty()) Text("Search clips...", color = ThemeColors.textSecondary, fontSize = 12.5.sp)
+                            inner()
+                        }
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (vaultLocalOnly) Color(0xFF10B981).copy(alpha = 0.18f) else Color.White.copy(alpha = 0.07f))
+                        .border(1.dp, if (vaultLocalOnly) Color(0xFF10B981).copy(alpha = 0.45f) else Color.Transparent, CircleShape)
+                        .clickable { prismRepository.setLocalOnlyMode(!vaultLocalOnly) }
+                        .padding(horizontal = 9.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Rounded.Shield,
+                        contentDescription = if (vaultLocalOnly) "Local-Only Mode" else "Cloud Sync Active",
+                        tint = if (vaultLocalOnly) Color(0xFF10B981) else ThemeColors.textSecondary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        if (vaultLocalOnly) "Local" else "Cloud",
+                        color = if (vaultLocalOnly) Color(0xFF10B981) else ThemeColors.textSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
 
             // Hierarchical Folder Scope Strip (`All`, `Unfiled`, `+ Folder`, `Select`)
@@ -4407,6 +4536,14 @@ private fun PrismStudioContent(
                                     )
                                 }
                                 Text(clip.domain.ifBlank { clip.parsedType.displayName }, color = Color(clip.parsedType.accentHex), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (prismRepository.isLocalOnlyClip(clip.id)) {
+                                    Icon(
+                                        Icons.Rounded.Shield,
+                                        contentDescription = "Local-Only Clip",
+                                        tint = Color(0xFF10B981),
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                }
                                 if (!isMultiSelectMode && isActiveInCurrentTab) {
                                     Row(
                                         modifier = Modifier
