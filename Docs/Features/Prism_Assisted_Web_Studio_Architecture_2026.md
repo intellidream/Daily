@@ -370,6 +370,9 @@
   - Fixed macOS embedded/"foldable" toolbar overflow, left-margin drift, and wrapped `"Sort"` label under arrows by switching to a width-responsive layout (`>= 760pt` single row, `< 760pt` clean 2 rows) with a non-wrapping `HStack` label for `Sort`.
   - Upgraded WinUI `PrismPhotoViewerControl` to a responsive 1-row (`>= 820px`) / 2-row (`< 820px`) browse toolbar using guarded slot migration (`Row0SearchSlot` ↔ `Row1SearchSlot`).
   - Hardened iOS (`.labelsHidden()`, `.lineLimit(1)`, `.fixedSize()`) and Android browse toolbars for compact/foldable widths.
+- **Uniform Thumbnail Grid & Reliable Stream Decoding (`macOS`, `iOS`, `WinUI 3`)**:
+  - **macOS & iOS (`PrismPhotoThumbMac` / `PrismPhotoThumbIOS`)**: Replaced direct `ZStack` aspect-fill images (whose unclipped aspect widths bled out across `LazyVGrid` columns, creating uneven overlapping cards and negative left bleed) with a fixed layout-defining base layer (`Color.white.opacity(0.04)`) and an `.overlay { GeometryReader { ... } }.clipped()` image, uniform card bounds (`.frame(maxWidth: .infinity, alignment: .leading).clipped()`), and once-cached cloud fallback download when `!isLocalOnlyMode`.
+  - **Windows 11 (`PrismPhotoViewerControl`)**: Replaced `BitmapImage.UriSource` (which silently fails for brokered `FolderPicker` paths, Parallels shares, and filenames containing spaces/`#`/`%`) with throttled (`SemaphoreSlim(4, 4)`) raw-byte stream decoding via `StorageFile.OpenReadAsync()` / `File.ReadAllBytesAsync()` / once-cached `ResolveClipImageLocalPathAsync()` / browser `User-Agent` HTTP fallback into `InMemoryRandomAccessStream` + `SetSourceAsync`, plus explicit `Image` dimensions, uniform `176px` cards, and centered photo placeholders (`\uEB9F`).
 
 
 

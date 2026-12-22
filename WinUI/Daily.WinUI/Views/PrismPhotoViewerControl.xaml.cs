@@ -41,6 +41,7 @@ public sealed partial class PrismPhotoViewerControl : UserControl
         public int? Width { get; init; }
         public int? Height { get; init; }
         public string? LocalPath { get; init; }
+        public StorageFile? LocalFile { get; init; }
         public string? RemoteUrl { get; init; }
         public PrismClip? VaultClip { get; init; }
 
@@ -53,9 +54,17 @@ public sealed partial class PrismPhotoViewerControl : UserControl
         ".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif", ".bmp", ".tiff", ".tif", ".avif"
     };
 
-    private static readonly HttpClient SharedHttp = new() { Timeout = TimeSpan.FromSeconds(15) };
+    private static readonly HttpClient SharedHttp = CreateHttpClient();
+
+    private static HttpClient CreateHttpClient()
+    {
+        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 DailyPrism/1.0");
+        return client;
+    }
 
     private readonly IPrismService _prismService;
+    private readonly System.Threading.SemaphoreSlim _thumbLoadSemaphore = new(4, 4);
     private readonly Dictionary<string, BitmapImage> _thumbCache = new(StringComparer.Ordinal);
     private readonly Queue<string> _thumbOrder = new();
     private const int MaxThumbCacheCount = 80;
@@ -365,15 +374,24 @@ public sealed partial class PrismPhotoViewerControl : UserControl
                 ? fn
                 : "Unfiled";
 
+            string? cachedPath = _prismService.GetCachedClipImagePath(clip.Id);
+            long? cachedSize = null;
+            if (!string.IsNullOrWhiteSpace(cachedPath) && File.Exists(cachedPath))
+            {
+                try { cachedSize = new FileInfo(cachedPath).Length; } catch { }
+            }
+
             list.Add(new PhotoEntry
             {
                 Id = $"vault:{clip.Id}",
                 Title = string.IsNullOrWhiteSpace(clip.Title) ? clip.Domain : clip.Title,
                 SourceLabel = $"Vault · {folderName}",
                 ModifiedAt = clip.CreatedAtUtc,
+                SizeBytes = cachedSize,
                 Width = clip.ImageWidth,
                 Height = clip.ImageHeight,
-                RemoteUrl = clip.ResolvedLinkThumbnailUrl ?? clip.PreviewImageUrl,
+                LocalPath = cachedPath,
+                RemoteUrl = clip.ResolvedLinkThumbnailUrl ?? clip.PreviewImageUrl ?? (clip.ClipType == PrismClipType.Image ? null : clip.SourceUrl),
                 VaultClip = clip
             });
         }
@@ -458,16 +476,34 @@ public sealed partial class PrismPhotoViewerControl : UserControl
 
     private FrameworkElement BuildThumbnailCard(PhotoEntry item, int index)
     {
-        var img = new Image { Stretch = Stretch.UniformToFill };
+        var placeholder = new FontIcon
+        {
+            Glyph = "\uEB9F",
+            FontSize = 22,
+            Foreground = new SolidColorBrush(Color.FromArgb(72, 255, 255, 255)),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var img = new Image
+        {
+            Width = 158,
+            Height = 114,
+            Stretch = Stretch.UniformToFill,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var imgHost = new Grid { Width = 158, Height = 114 };
+        imgHost.Children.Add(placeholder);
+        imgHost.Children.Add(img);
         var imgBox = new Border
         {
             Width = 158,
             Height = 114,
             CornerRadius = new CornerRadius(8),
             Background = new SolidColorBrush(Color.FromArgb(14, 255, 255, 255)),
-            Child = img
+            Child = imgHost
         };
-        LoadThumbnailIntoImage(item, img);
+        LoadThumbnailIntoImage(item, img, placeholder);
 
         var titleText = new TextBlock
         {
@@ -496,6 +532,7 @@ public sealed partial class PrismPhotoViewerControl : UserControl
         return new Border
         {
             Tag = index,
+            Width = 176,
             Padding = new Thickness(8),
             Margin = new Thickness(0, 0, 10, 10),
             CornerRadius = new CornerRadius(12),
@@ -508,9 +545,20 @@ public sealed partial class PrismPhotoViewerControl : UserControl
 
     private FrameworkElement BuildListRow(PhotoEntry item, int index)
     {
-        var img = new Image { Stretch = Stretch.UniformToFill };
-        var thumb = new Border { Width = 48, Height = 48, CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Color.FromArgb(14, 255, 255, 255)), Child = img };
-        LoadThumbnailIntoImage(item, img);
+        var placeholder = new FontIcon
+        {
+            Glyph = "\uEB9F",
+            FontSize = 16,
+            Foreground = new SolidColorBrush(Color.FromArgb(72, 255, 255, 255)),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var img = new Image { Width = 48, Height = 48, Stretch = Stretch.UniformToFill };
+        var imgHost = new Grid { Width = 48, Height = 48 };
+        imgHost.Children.Add(placeholder);
+        imgHost.Children.Add(img);
+        var thumb = new Border { Width = 48, Height = 48, CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Color.FromArgb(14, 255, 255, 255)), Child = imgHost };
+        LoadThumbnailIntoImage(item, img, placeholder);
 
         var g = new Grid { ColumnSpacing = 12 };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -551,9 +599,20 @@ public sealed partial class PrismPhotoViewerControl : UserControl
 
     private FrameworkElement BuildDetailsRow(PhotoEntry item, int index)
     {
-        var img = new Image { Stretch = Stretch.UniformToFill };
-        var thumb = new Border { Width = 36, Height = 26, CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Color.FromArgb(14, 255, 255, 255)), Child = img };
-        LoadThumbnailIntoImage(item, img);
+        var placeholder = new FontIcon
+        {
+            Glyph = "\uEB9F",
+            FontSize = 13,
+            Foreground = new SolidColorBrush(Color.FromArgb(72, 255, 255, 255)),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var img = new Image { Width = 36, Height = 26, Stretch = Stretch.UniformToFill };
+        var imgHost = new Grid { Width = 36, Height = 26 };
+        imgHost.Children.Add(placeholder);
+        imgHost.Children.Add(img);
+        var thumb = new Border { Width = 36, Height = 26, CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Color.FromArgb(14, 255, 255, 255)), Child = imgHost };
+        LoadThumbnailIntoImage(item, img, placeholder);
 
         var g = new Grid { ColumnSpacing = 10 };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
@@ -592,56 +651,101 @@ public sealed partial class PrismPhotoViewerControl : UserControl
         return btn;
     }
 
-    private void LoadThumbnailIntoImage(PhotoEntry item, Image target)
+    private void LoadThumbnailIntoImage(PhotoEntry item, Image target, FontIcon placeholder)
     {
+        target.Tag = item.Id;
         if (_thumbCache.TryGetValue(item.Id, out var cached))
         {
             target.Source = cached;
+            placeholder.Visibility = Visibility.Collapsed;
             return;
         }
 
         _ = Task.Run(async () =>
         {
-            string? filePath = item.LocalPath;
-            if (string.IsNullOrWhiteSpace(filePath) && item.VaultClip != null)
+            await _thumbLoadSemaphore.WaitAsync().ConfigureAwait(false);
+            try
             {
-                // Strictly local-cache lookup for thumbnails (0 extra Supabase egress!)
-                filePath = _prismService.GetCachedClipImagePath(item.VaultClip.Id);
-            }
+                byte[]? rawBytes = null;
 
-            byte[]? remoteBytes = null;
-            if ((string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) &&
-                !string.IsNullOrWhiteSpace(item.RemoteUrl) &&
-                (item.RemoteUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || item.RemoteUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
-            {
-                try { remoteBytes = await SharedHttp.GetByteArrayAsync(item.RemoteUrl).ConfigureAwait(false); } catch { }
-            }
-
-            DispatcherQueue?.TryEnqueue(async () =>
-            {
-                try
+                // 1) Brokered WinRT StorageFile read (works for all FolderPicker paths, spaces, UNC, Parallels shares)
+                if (item.LocalFile != null)
                 {
-                    var bmp = new BitmapImage { DecodePixelWidth = 320 };
-                    if (!string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath))
+                    try
                     {
-                        bmp.UriSource = new Uri(filePath);
+                        using var stream = await item.LocalFile.OpenReadAsync();
+                        using var netStream = stream.AsStreamForRead();
+                        using var copy = new MemoryStream();
+                        await netStream.CopyToAsync(copy).ConfigureAwait(false);
+                        rawBytes = copy.ToArray();
                     }
-                    else if (remoteBytes is { Length: > 0 })
-                    {
-                        using var ms = new InMemoryRandomAccessStream();
-                        await ms.WriteAsync(remoteBytes.AsBuffer());
-                        ms.Seek(0);
-                        await bmp.SetSourceAsync(ms);
-                    }
-                    else
-                    {
-                        return;
-                    }
-                    PutThumbInCache(item.Id, bmp);
-                    target.Source = bmp;
+                    catch { }
                 }
-                catch { }
-            });
+
+                // 2) Direct local path (Vault cache or local file)
+                string? filePath = item.LocalPath;
+                if ((rawBytes == null || rawBytes.Length == 0) && string.IsNullOrWhiteSpace(filePath) && item.VaultClip != null)
+                {
+                    filePath = _prismService.GetCachedClipImagePath(item.VaultClip.Id);
+                }
+
+                if ((rawBytes == null || rawBytes.Length == 0) && !string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath))
+                {
+                    try { rawBytes = await File.ReadAllBytesAsync(filePath).ConfigureAwait(false); } catch { }
+                }
+
+                // 3) One-time cached Vault download if not in Local-Only mode and StoragePath is set
+                if ((rawBytes == null || rawBytes.Length == 0) &&
+                    item.VaultClip != null &&
+                    !_prismService.IsLocalOnlyMode &&
+                    !string.IsNullOrWhiteSpace(item.VaultClip.StoragePath))
+                {
+                    try
+                    {
+                        var resolved = await _prismService.ResolveClipImageLocalPathAsync(item.VaultClip).ConfigureAwait(false);
+                        if (!string.IsNullOrWhiteSpace(resolved) && File.Exists(resolved))
+                        {
+                            rawBytes = await File.ReadAllBytesAsync(resolved).ConfigureAwait(false);
+                        }
+                    }
+                    catch { }
+                }
+
+                // 4) Remote HTTP(S) thumbnail fallback (for image-link clips or uncached preview URLs)
+                if ((rawBytes == null || rawBytes.Length == 0) &&
+                    !string.IsNullOrWhiteSpace(item.RemoteUrl) &&
+                    (item.RemoteUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || item.RemoteUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
+                {
+                    try { rawBytes = await SharedHttp.GetByteArrayAsync(item.RemoteUrl).ConfigureAwait(false); } catch { }
+                }
+
+                if (rawBytes is not { Length: > 0 }) return;
+
+                DispatcherQueue?.TryEnqueue(async () =>
+                {
+                    try
+                    {
+                        if (!string.Equals(target.Tag as string, item.Id, StringComparison.Ordinal)) return;
+                        using var ms = new InMemoryRandomAccessStream();
+                        await ms.WriteAsync(rawBytes.AsBuffer());
+                        ms.Seek(0);
+                        var bmp = new BitmapImage
+                        {
+                            DecodePixelWidth = 320,
+                            DecodePixelType = DecodePixelType.Logical
+                        };
+                        await bmp.SetSourceAsync(ms);
+                        PutThumbInCache(item.Id, bmp);
+                        target.Source = bmp;
+                        placeholder.Visibility = Visibility.Collapsed;
+                    }
+                    catch { }
+                });
+            }
+            finally
+            {
+                _thumbLoadSemaphore.Release();
+            }
         });
     }
 
@@ -1063,7 +1167,8 @@ public sealed partial class PrismPhotoViewerControl : UserControl
                 SourceLabel = folder.Name,
                 ModifiedAt = modUtc,
                 SizeBytes = (long)props.Size,
-                LocalPath = f.Path
+                LocalPath = f.Path,
+                LocalFile = f
             });
         }
         foreach (var stale in prevById.Keys.Where(k => !currentIds.Contains(k)).ToList())

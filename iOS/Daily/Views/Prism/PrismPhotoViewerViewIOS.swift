@@ -197,47 +197,59 @@ private struct PrismPhotoThumbIOS: View {
     @State private var image: UIImage? = nil
 
     var body: some View {
-        ZStack {
-            Color.white.opacity(0.04)
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: contentMode)
-            } else {
-                Image(systemName: "photo")
-                    .font(.system(size: 16, weight: .light))
-                    .foregroundColor(.white.opacity(0.28))
-            }
-        }
-        .clipped()
-        .task(id: item.id) {
-            if let cached = PrismThumbnailCacheIOS.shared.image(forKey: item.id) {
-                image = cached
-                return
-            }
-            let loaded = await Task.detached(priority: .utility) { () -> UIImage? in
-                if let url = item.localURL {
-                    return PrismThumbnailCacheIOS.decodeDownsampled(url: url, maxPixel: 320)
-                }
-                if let clip = item.vaultClip,
-                   let cachedFile = PrismAttachmentManager.shared.existingLocalFileURL(for: clip) {
-                    return PrismThumbnailCacheIOS.decodeDownsampled(url: cachedFile, maxPixel: 320)
-                }
-                if let remoteStr = item.remoteURL, let url = URL(string: remoteStr),
-                   ["http", "https"].contains((url.scheme ?? "").lowercased()) {
-                    var req = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 12)
-                    req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", forHTTPHeaderField: "User-Agent")
-                    if let (data, _) = try? await URLSession.shared.data(for: req) {
-                        return PrismThumbnailCacheIOS.decodeDownsampled(data: data, maxPixel: 320)
+        Color.white.opacity(0.04)
+            .overlay {
+                if let image {
+                    GeometryReader { geo in
+                        Image(uiImage: image)
+                            .resizable()
+                            .aspectRatio(contentMode: contentMode)
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .clipped()
                     }
+                } else {
+                    Image(systemName: "photo")
+                        .font(.system(size: 16, weight: .light))
+                        .foregroundColor(.white.opacity(0.28))
                 }
-                return nil
-            }.value
-            if let loaded {
-                PrismThumbnailCacheIOS.shared.set(loaded, forKey: item.id)
-                await MainActor.run { self.image = loaded }
             }
-        }
+            .clipped()
+            .task(id: item.id) {
+                if let cached = PrismThumbnailCacheIOS.shared.image(forKey: item.id) {
+                    image = cached
+                    return
+                }
+                let allowCloudDownload = !PrismStore.shared.isLocalOnlyMode
+                let loaded = await Task.detached(priority: .utility) { () -> UIImage? in
+                    if let url = item.localURL {
+                        return PrismThumbnailCacheIOS.decodeDownsampled(url: url, maxPixel: 320)
+                    }
+                    if let clip = item.vaultClip {
+                        if let cachedFile = PrismAttachmentManager.shared.existingLocalFileURL(for: clip) {
+                            return PrismThumbnailCacheIOS.decodeDownsampled(url: cachedFile, maxPixel: 320)
+                        }
+                        if allowCloudDownload,
+                           item.remoteURL == nil,
+                           !(clip.storagePath ?? "").isEmpty,
+                           let downloaded = try? await PrismAttachmentManager.shared.downloadClipImage(for: clip) {
+                            return PrismThumbnailCacheIOS.decodeDownsampled(url: downloaded, maxPixel: 320)
+                        }
+                    }
+                    if let remoteStr = item.remoteURL, let url = URL(string: remoteStr),
+                       ["http", "https"].contains((url.scheme ?? "").lowercased()) {
+                        var req = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 12)
+                        req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", forHTTPHeaderField: "User-Agent")
+                        if let (data, _) = try? await URLSession.shared.data(for: req) {
+                            return PrismThumbnailCacheIOS.decodeDownsampled(data: data, maxPixel: 320)
+                        }
+                    }
+                    return nil
+                }.value
+                if let loaded {
+                    PrismThumbnailCacheIOS.shared.set(loaded, forKey: item.id)
+                    await MainActor.run { self.image = loaded }
+                }
+            }
     }
 }
 
@@ -561,15 +573,15 @@ public struct PrismPhotoViewerViewIOS: View {
             case .thumbnails:
                 ScrollView(.vertical, showsIndicators: true) {
                     LazyVGrid(
-                        columns: [GridItem(.adaptive(minimum: 112, maximum: 164), spacing: 10)],
+                        columns: [GridItem(.adaptive(minimum: 118, maximum: 164), spacing: 10)],
                         spacing: 10
                     ) {
                         ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                             Button { openLightbox(at: index, in: items) } label: {
                                 VStack(alignment: .leading, spacing: 5) {
                                     PrismPhotoThumbIOS(item: item, contentMode: .fill)
-                                        .frame(height: 104)
                                         .frame(maxWidth: .infinity)
+                                        .frame(height: 104)
                                         .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                                     Text(item.title)
                                         .font(.system(size: 10.5, weight: .semibold))
@@ -577,7 +589,10 @@ public struct PrismPhotoViewerViewIOS: View {
                                         .lineLimit(1)
                                 }
                                 .padding(6)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                                 .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                .clipped()
+                                .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                             }
                             .buttonStyle(.plain)
                         }
