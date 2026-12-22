@@ -65,7 +65,7 @@ public sealed partial class PrismPhotoViewerControl : UserControl
 
     private readonly IPrismService _prismService;
     private readonly System.Threading.SemaphoreSlim _thumbLoadSemaphore = new(4, 4);
-    private readonly Dictionary<string, BitmapImage> _thumbCache = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ImageSource> _thumbCache = new(StringComparer.Ordinal);
     private readonly Queue<string> _thumbOrder = new();
     private const int MaxThumbCacheCount = 80;
 
@@ -721,26 +721,108 @@ public sealed partial class PrismPhotoViewerControl : UserControl
 
                 if (rawBytes is not { Length: > 0 }) return;
 
-                DispatcherQueue?.TryEnqueue(async () =>
+                SoftwareBitmap? decodedBitmap = null;
+                try
+                {
+                    using var decodeStream = new InMemoryRandomAccessStream();
+                    await decodeStream.WriteAsync(rawBytes.AsBuffer());
+                    decodeStream.Seek(0);
+                    var decoder = await BitmapDecoder.CreateAsync(decodeStream);
+
+                    const uint maxThumbDim = 320;
+                    uint srcW = decoder.PixelWidth;
+                    uint srcH = decoder.PixelHeight;
+                    var transform = new BitmapTransform { InterpolationMode = BitmapInterpolationMode.Fant };
+                    if (srcW > maxThumbDim || srcH > maxThumbDim)
+                    {
+                        double scale = Math.Min((double)maxThumbDim / srcW, (double)maxThumbDim / srcH);
+                        transform.ScaledWidth = Math.Max(1u, (uint)Math.Round(srcW * scale));
+                        transform.ScaledHeight = Math.Max(1u, (uint)Math.Round(srcH * scale));
+                    }
+
+                    try
+                    {
+                        decodedBitmap = await decoder.GetSoftwareBitmapAsync(
+                            BitmapPixelFormat.Bgra8,
+                            BitmapAlphaMode.Premultiplied,
+                            transform,
+                            ExifOrientationMode.RespectExifOrientation,
+                            ColorManagementMode.DoNotColorManage);
+                    }
+                    catch
+                    {
+                        decodedBitmap = await decoder.GetSoftwareBitmapAsync(
+                            BitmapPixelFormat.Bgra8,
+                            BitmapAlphaMode.Premultiplied,
+                            new BitmapTransform(),
+                            ExifOrientationMode.IgnoreExifOrientation,
+                            ColorManagementMode.DoNotColorManage);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    decodedBitmap?.Dispose();
+                    decodedBitmap = null;
+                    System.Diagnostics.Debug.WriteLine($"[PrismPhotoViewer] BitmapDecoder failed for {item.Title}: {ex.Message}");
+                }
+
+                var dq = DispatcherQueue;
+                if (dq == null)
+                {
+                    decodedBitmap?.Dispose();
+                    return;
+                }
+
+                bool enqueued = dq.TryEnqueue(async () =>
                 {
                     try
                     {
-                        if (!string.Equals(target.Tag as string, item.Id, StringComparison.Ordinal)) return;
-                        using var ms = new InMemoryRandomAccessStream();
-                        await ms.WriteAsync(rawBytes.AsBuffer());
-                        ms.Seek(0);
-                        var bmp = new BitmapImage
+                        if (!string.Equals(target.Tag as string, item.Id, StringComparison.Ordinal))
                         {
-                            DecodePixelWidth = 320,
-                            DecodePixelType = DecodePixelType.Logical
-                        };
-                        await bmp.SetSourceAsync(ms);
-                        PutThumbInCache(item.Id, bmp);
-                        target.Source = bmp;
-                        placeholder.Visibility = Visibility.Collapsed;
+                            decodedBitmap?.Dispose();
+                            return;
+                        }
+
+                        if (decodedBitmap != null)
+                        {
+                            SoftwareBitmap bgraBitmap = decodedBitmap;
+                            if (bgraBitmap.BitmapPixelFormat != BitmapPixelFormat.Bgra8 || bgraBitmap.BitmapAlphaMode == BitmapAlphaMode.Straight)
+                            {
+                                bgraBitmap = SoftwareBitmap.Convert(decodedBitmap, BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+                                decodedBitmap.Dispose();
+                            }
+
+                            var sbSource = new SoftwareBitmapSource();
+                            using (bgraBitmap)
+                            {
+                                await sbSource.SetBitmapAsync(bgraBitmap);
+                            }
+                            PutThumbInCache(item.Id, sbSource);
+                            target.Source = sbSource;
+                            placeholder.Visibility = Visibility.Collapsed;
+                        }
+                        else
+                        {
+                            using var ms = new InMemoryRandomAccessStream();
+                            await ms.WriteAsync(rawBytes.AsBuffer());
+                            ms.Seek(0);
+                            var bmp = new BitmapImage();
+                            await bmp.SetSourceAsync(ms);
+                            PutThumbInCache(item.Id, bmp);
+                            target.Source = bmp;
+                            placeholder.Visibility = Visibility.Collapsed;
+                        }
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        decodedBitmap?.Dispose();
+                        System.Diagnostics.Debug.WriteLine($"[PrismPhotoViewer] Thumbnail decode failed for {item.Title}: {ex.Message}");
+                    }
                 });
+                if (!enqueued)
+                {
+                    decodedBitmap?.Dispose();
+                }
             }
             finally
             {
@@ -749,7 +831,7 @@ public sealed partial class PrismPhotoViewerControl : UserControl
         });
     }
 
-    private void PutThumbInCache(string key, BitmapImage img)
+    private void PutThumbInCache(string key, ImageSource img)
     {
         if (_thumbCache.ContainsKey(key)) return;
         while (_thumbOrder.Count >= MaxThumbCacheCount)
