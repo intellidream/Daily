@@ -18,6 +18,7 @@ namespace Daily.Services
         Task RestoreEntryAsync(string id);
         Task PermanentlyDeleteEntryAsync(string id);
         Task EmptyTrashAsync();
+        Task ReorderEntryAsync(IList<string> visibleIds, string movedId, int toIndex);
         Task ToggleFavoriteAsync(string id);
         Task ToggleVeiledAsync(string id);
         Task SyncWithSupabaseAsync(bool force = false);

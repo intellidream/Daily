@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text.Json;
@@ -36,6 +37,7 @@ public sealed class PoesisRowItem
     public FontFamily DisplayFont { get; init; } = new("Georgia");
     public FontWeight TitleWeight { get; init; } = FontWeights.SemiBold;
     public Visibility TrashActionsVisibility { get; init; } = Visibility.Collapsed;
+    public Visibility ReorderActionsVisibility { get; init; } = Visibility.Collapsed;
 }
 
 public sealed partial class PoesisDetailPage : Page
@@ -71,9 +73,17 @@ public sealed partial class PoesisDetailPage : Page
     private readonly List<LocalPoesisEntry> _activeEntries = new();
     private readonly List<LocalPoesisEntry> _trashedEntries = new();
     private LocalPoesisEntry? _activeEntry;
+    private LocalPoesisEntry? _previousEntryBeforeNew;
+    private bool _isNewUnsavedEntry;
+    private string _initialEditTitle = "";
+    private string _initialEditSubtitle = "";
+    private string _initialEditBody = "";
+    private readonly ObservableCollection<PoesisRowItem> _visibleRows = new();
     private PoesisStyle _activeStyle = new();
     private string? _kindFilter;
+    private bool _draftsOnly;
     private bool _showTrashMode;
+    private bool _isReorderMode;
     private bool _isEditMode;
     private bool _isPeeking;
     private bool _suppressSelectionEvents;
@@ -230,7 +240,7 @@ public sealed partial class PoesisDetailPage : Page
         var q = (SearchBox.Text ?? "").Trim().ToLowerInvariant();
         var source = _showTrashMode ? _trashedEntries : _activeEntries;
         var filtered = source.Where(e =>
-            (_showTrashMode || _kindFilter == null || e.EntryKind == _kindFilter) &&
+            (_showTrashMode || ((_kindFilter == null || e.EntryKind == _kindFilter) && (!_draftsOnly || e.IsDraft))) &&
             (q.Length == 0 || e.Title.ToLowerInvariant().Contains(q) || e.Body.ToLowerInvariant().Contains(q))
         ).Select(e =>
         {
@@ -242,11 +252,16 @@ public sealed partial class PoesisDetailPage : Page
                 DateLabel = isLcars ? $"SD {e.Stardate}" : e.WrittenAtUtc.ToString("dd MMM"),
                 DisplayFont = veiled ? LoreenVeilHelper.LoreenFont : new FontFamily("Georgia"),
                 TitleWeight = veiled ? FontWeights.Normal : FontWeights.SemiBold,
-                TrashActionsVisibility = _showTrashMode ? Visibility.Visible : Visibility.Collapsed
+                TrashActionsVisibility = _showTrashMode ? Visibility.Visible : Visibility.Collapsed,
+                ReorderActionsVisibility = (!_showTrashMode && _isReorderMode) ? Visibility.Visible : Visibility.Collapsed
             };
         }).ToList();
 
-        EntriesListView.ItemsSource = filtered;
+        _visibleRows.Clear();
+        foreach (var row in filtered) _visibleRows.Add(row);
+        if (EntriesListView.ItemsSource == null) EntriesListView.ItemsSource = _visibleRows;
+        EntriesListView.CanReorderItems = !_showTrashMode;
+        EntriesListView.AllowDrop = !_showTrashMode;
         HighlightFilterChips();
     }
 
@@ -262,11 +277,14 @@ public sealed partial class PoesisDetailPage : Page
             b.Background = active ? (isDanger ? new SolidColorBrush(Hex("#EF4444")) : accent) : dim;
             b.Foreground = active ? (isDanger ? white : onAccent) : white;
         }
-        StyleBtn(FilterAllBtn, !_showTrashMode && _kindFilter == null);
+        StyleBtn(FilterAllBtn, !_showTrashMode && !_draftsOnly && _kindFilter == null);
         StyleBtn(FilterPoemBtn, !_showTrashMode && _kindFilter == "poem");
         StyleBtn(FilterProseBtn, !_showTrashMode && _kindFilter == "prose");
         StyleBtn(FilterJournalBtn, !_showTrashMode && _kindFilter == "journal");
+        StyleBtn(FilterDraftsBtn, !_showTrashMode && _draftsOnly);
         StyleBtn(FilterTrashBtn, _showTrashMode, isDanger: true);
+        StyleBtn(ReorderToggleBtn, !_showTrashMode && _isReorderMode);
+        FilterDraftsBtn.Content = _activeEntries.Any(e => e.IsDraft) ? $"Drafts ({_activeEntries.Count(e => e.IsDraft)})" : "Drafts";
     }
 
     private void SelectEntry(LocalPoesisEntry entry, bool enterEdit)
@@ -279,6 +297,12 @@ public sealed partial class PoesisDetailPage : Page
         TitleBox.Text = entry.Title;
         SubtitleBox.Text = entry.Subtitle;
         BodyBox.Text = entry.Body;
+        if (enterEdit && !_isNewUnsavedEntry)
+        {
+            _initialEditTitle = entry.Title;
+            _initialEditSubtitle = entry.Subtitle;
+            _initialEditBody = entry.Body;
+        }
         DetailKindText.Text = entry.LcarsKindLabel;
         DetailStardateText.Text = PoesisStardate.DisplayString(entry.WrittenAtUtc);
         KindCombo.SelectedIndex = entry.EntryKind switch { "prose" => 1, "journal" => 2, _ => 0 };
@@ -329,6 +353,8 @@ public sealed partial class PoesisDetailPage : Page
         AddLineBtn.Visibility = _isEditMode ? Visibility.Visible : Visibility.Collapsed;
         AddStanzaBtn.Visibility = _isEditMode ? Visibility.Visible : Visibility.Collapsed;
         VoiceCommandsCheck.Visibility = _isEditMode ? Visibility.Visible : Visibility.Collapsed;
+        CancelEditButton.Visibility = _isEditMode ? Visibility.Visible : Visibility.Collapsed;
+        SaveDraftButton.Visibility = _isEditMode ? Visibility.Visible : Visibility.Collapsed;
         ModeToggleButton.Content = _isEditMode ? "Folio" : "Edit";
 
         // Editor styling (always applies active Loreen font & alignment, NO italic when veiled!)
@@ -450,6 +476,12 @@ public sealed partial class PoesisDetailPage : Page
             _activeEntry.EntryKind = GetSelectedKind();
             _activeEntry.StyleJson = JsonSerializer.Serialize(_activeStyle);
         }
+        else if (!_isEditMode && _activeEntry != null)
+        {
+            _initialEditTitle = _activeEntry.Title;
+            _initialEditSubtitle = _activeEntry.Subtitle;
+            _initialEditBody = _activeEntry.Body;
+        }
         _isEditMode = !_isEditMode;
         RenderActiveEntry();
     }
@@ -473,11 +505,41 @@ public sealed partial class PoesisDetailPage : Page
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyFilter();
-    private void FilterAll_Click(object sender, RoutedEventArgs e) { _showTrashMode = false; _kindFilter = null; ApplyFilter(); ApplySkinChrome(); }
-    private void FilterPoem_Click(object sender, RoutedEventArgs e) { _showTrashMode = false; _kindFilter = "poem"; ApplyFilter(); ApplySkinChrome(); }
-    private void FilterProse_Click(object sender, RoutedEventArgs e) { _showTrashMode = false; _kindFilter = "prose"; ApplyFilter(); ApplySkinChrome(); }
-    private void FilterJournal_Click(object sender, RoutedEventArgs e) { _showTrashMode = false; _kindFilter = "journal"; ApplyFilter(); ApplySkinChrome(); }
-    private void FilterTrash_Click(object sender, RoutedEventArgs e) { _showTrashMode = !_showTrashMode; ApplyFilter(); ApplySkinChrome(); }
+    private void FilterAll_Click(object sender, RoutedEventArgs e) { _showTrashMode = false; _draftsOnly = false; _kindFilter = null; ApplyFilter(); ApplySkinChrome(); }
+    private void FilterPoem_Click(object sender, RoutedEventArgs e) { _showTrashMode = false; _draftsOnly = false; _kindFilter = "poem"; ApplyFilter(); ApplySkinChrome(); }
+    private void FilterProse_Click(object sender, RoutedEventArgs e) { _showTrashMode = false; _draftsOnly = false; _kindFilter = "prose"; ApplyFilter(); ApplySkinChrome(); }
+    private void FilterJournal_Click(object sender, RoutedEventArgs e) { _showTrashMode = false; _draftsOnly = false; _kindFilter = "journal"; ApplyFilter(); ApplySkinChrome(); }
+    private void FilterDrafts_Click(object sender, RoutedEventArgs e) { _showTrashMode = false; _draftsOnly = !_draftsOnly; ApplyFilter(); ApplySkinChrome(); }
+    private void FilterTrash_Click(object sender, RoutedEventArgs e) { _showTrashMode = !_showTrashMode; if (_showTrashMode) _isReorderMode = false; ApplyFilter(); ApplySkinChrome(); }
+    private void ReorderToggleBtn_Click(object sender, RoutedEventArgs e) { _isReorderMode = !_isReorderMode; ApplyFilter(); }
+
+    private async void EntriesListView_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args)
+    {
+        if (_poesis == null || _showTrashMode) return;
+        if (args.Items.FirstOrDefault() is not PoesisRowItem moved) return;
+        var visIds = _visibleRows.Select(r => r.Id).ToList();
+        var toIndex = visIds.IndexOf(moved.Id);
+        if (toIndex < 0) return;
+        await _poesis.ReorderEntryAsync(visIds, moved.Id, toIndex);
+    }
+
+    private async void MoveRowUp_Click(object sender, RoutedEventArgs e)
+    {
+        if (_poesis == null || sender is not Button btn || btn.Tag is not string id) return;
+        var visIds = _visibleRows.Select(r => r.Id).ToList();
+        var idx = visIds.IndexOf(id);
+        if (idx <= 0) return;
+        await _poesis.ReorderEntryAsync(visIds, id, idx - 1);
+    }
+
+    private async void MoveRowDown_Click(object sender, RoutedEventArgs e)
+    {
+        if (_poesis == null || sender is not Button btn || btn.Tag is not string id) return;
+        var visIds = _visibleRows.Select(r => r.Id).ToList();
+        var idx = visIds.IndexOf(id);
+        if (idx < 0 || idx >= visIds.Count - 1) return;
+        await _poesis.ReorderEntryAsync(visIds, id, idx + 1);
+    }
 
     private void KindCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -511,6 +573,8 @@ public sealed partial class PoesisDetailPage : Page
     private void NewEntryButton_Click(object sender, RoutedEventArgs e)
     {
         _showTrashMode = false;
+        _previousEntryBeforeNew = _activeEntry;
+        _isNewUnsavedEntry = true;
         var now = DateTime.UtcNow.ToString("O");
         var kind = _kindFilter ?? "poem";
         var style = PoesisStyle.DefaultFor(kind);
@@ -523,11 +587,62 @@ public sealed partial class PoesisDetailPage : Page
             CreatedAtIso = now,
             UpdatedAtIso = now
         };
+        _initialEditTitle = ""; _initialEditSubtitle = ""; _initialEditBody = "";
         SelectEntry(entry, enterEdit: true);
         BodyBox.Focus(FocusState.Programmatic);
     }
 
-    private async void SaveButton_Click(object sender, RoutedEventArgs e)
+    private async void CancelEditButton_Click(object sender, RoutedEventArgs e)
+    {
+        StopSpeech();
+        var t = TitleBox.Text ?? "";
+        var s = SubtitleBox.Text ?? "";
+        var b = BodyBox.Text ?? "";
+        var hasContent = !string.IsNullOrWhiteSpace(t) || !string.IsNullOrWhiteSpace(s) || !string.IsNullOrWhiteSpace(b);
+        var changed = _isNewUnsavedEntry ? hasContent : (t != _initialEditTitle || s != _initialEditSubtitle || b != _initialEditBody);
+
+        if (changed)
+        {
+            var dlg = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = "Save changes before closing?",
+                Content = _isNewUnsavedEntry ? "This new entry has not been saved yet." : "You have unsaved edits.",
+                PrimaryButtonText = "Save as Draft",
+                SecondaryButtonText = "Discard",
+                CloseButtonText = "Keep Editing",
+                DefaultButton = ContentDialogButton.Close
+            };
+            var res = await dlg.ShowAsync();
+            if (res == ContentDialogResult.Primary)
+            {
+                await SaveCurrentEntryAsync(isDraft: true);
+                return;
+            }
+            if (res != ContentDialogResult.Secondary) return;
+        }
+
+        if (_isNewUnsavedEntry)
+        {
+            _isNewUnsavedEntry = false;
+            _activeEntry = _previousEntryBeforeNew;
+            _previousEntryBeforeNew = null;
+            if (_activeEntry != null) SelectEntry(_activeEntry, enterEdit: false);
+            else { _isEditMode = false; RenderActiveEntry(); }
+        }
+        else
+        {
+            _isEditMode = false;
+            if (_activeEntry != null) SelectEntry(_activeEntry, enterEdit: false);
+            else RenderActiveEntry();
+        }
+    }
+
+    private async void SaveDraftButton_Click(object sender, RoutedEventArgs e) => await SaveCurrentEntryAsync(isDraft: true);
+
+    private async void SaveButton_Click(object sender, RoutedEventArgs e) => await SaveCurrentEntryAsync(isDraft: false);
+
+    private async Task SaveCurrentEntryAsync(bool isDraft)
     {
         if (_poesis == null) return;
         _activeEntry ??= new LocalPoesisEntry();
@@ -539,11 +654,13 @@ public sealed partial class PoesisDetailPage : Page
         }
         _activeEntry.EntryKind = GetSelectedKind();
         _activeEntry.StyleJson = JsonSerializer.Serialize(_activeStyle);
-        _activeEntry.IsDraft = false;
+        _activeEntry.IsDraft = isDraft;
         await _poesis.UpsertEntryAsync(_activeEntry, immediatePush: true);
+        _isNewUnsavedEntry = false;
+        _previousEntryBeforeNew = null;
         _isEditMode = false;
         await ReloadListAsync();
-        ShowStatus("Saved & queued for Supabase sync");
+        ShowStatus(isDraft ? "Saved as Draft" : "Saved & queued for Supabase sync");
     }
 
     private async void ToggleVeilButton_Click(object sender, RoutedEventArgs e)
@@ -625,11 +742,11 @@ public sealed partial class PoesisDetailPage : Page
         if (_activeEntry == null) return;
         var selectedPaper = _activeStyle.Paper;
         var selectedAlign = _activeStyle.Align;
+        var selectedAspect = "auto";
         var useLcarsCard = false;
         var showStardate = SkinManager.IsLcars;
 
-        // Build styled literary preview card (NEVER screenshot the raw dark TextBox!)
-        var cardBorder = new Border { Width = 460, CornerRadius = new CornerRadius(20), Padding = new Thickness(32) };
+        var cardBorder = new Border { CornerRadius = new CornerRadius(18), Padding = new Thickness(26) };
         void RefreshCard()
         {
             var paper = FindPaper(selectedPaper);
@@ -641,6 +758,18 @@ public sealed partial class PoesisDetailPage : Page
             var tAlign = selectedAlign switch { "center" => TextAlignment.Center, "trailing" => TextAlignment.Right, _ => TextAlignment.Left };
             var hAlign = selectedAlign switch { "center" => HorizontalAlignment.Center, "trailing" => HorizontalAlignment.Right, _ => HorizontalAlignment.Left };
 
+            var rawBody = (_isEditMode ? BodyBox.Text : _activeEntry.Body) ?? "";
+            var maxChars = (rawBody + "\n" + (_activeEntry.Subtitle ?? ""))
+                .Split('\n').Select(l => l.Trim().Length).DefaultIfEmpty(20).Max();
+            double cardW = selectedAspect switch
+            {
+                "4:5" => 352,
+                "1:1" => 372,
+                _ => maxChars <= 20 ? 296 : (maxChars <= 30 ? 326 : (maxChars <= 42 ? 358 : 392))
+            };
+            cardBorder.Width = cardW;
+            cardBorder.MinHeight = selectedAspect switch { "4:5" => 440, "1:1" => 372, _ => 0 };
+
             cardBorder.Background = new LinearGradientBrush
             {
                 StartPoint = new Windows.Foundation.Point(0, 0),
@@ -650,28 +779,28 @@ public sealed partial class PoesisDetailPage : Page
             cardBorder.BorderBrush = new SolidColorBrush(Color.FromArgb((byte)(useLcarsCard ? 190 : 90), accent.R, accent.G, accent.B));
             cardBorder.BorderThickness = new Thickness(useLcarsCard ? 2 : 1);
 
-            var stack = new StackPanel { Spacing = 16 };
+            var stack = new StackPanel { Spacing = 14 };
             var header = new Grid();
             header.Children.Add(new TextBlock
             {
                 Text = useLcarsCard ? $"PERSONAL LOG // {_activeEntry.LcarsKindLabel}" : $"Poesis · {_activeEntry.EntryKind}",
-                FontSize = 11, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(accent)
+                FontSize = 10.5, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(accent)
             });
             if (showStardate)
             {
                 header.Children.Add(new TextBlock
                 {
                     Text = $"SD {_activeEntry.Stardate}",
-                    FontSize = 10.5, FontFamily = new FontFamily("Consolas"),
+                    FontSize = 10, FontFamily = new FontFamily("Consolas"),
                     Foreground = new SolidColorBrush(muted), HorizontalAlignment = HorizontalAlignment.Right
                 });
             }
             stack.Children.Add(header);
-            stack.Children.Add(new Rectangle { Width = 52, Height = 2, Fill = new SolidColorBrush(accent), HorizontalAlignment = hAlign });
+            stack.Children.Add(new Rectangle { Width = 46, Height = 2, Fill = new SolidColorBrush(accent), HorizontalAlignment = hAlign });
             stack.Children.Add(new TextBlock
             {
                 Text = _activeEntry.DisplayTitle,
-                FontSize = 26, FontWeight = FontWeights.Bold, FontFamily = new FontFamily("Georgia"),
+                FontSize = 24, FontWeight = FontWeights.Bold, FontFamily = new FontFamily("Georgia"),
                 Foreground = new SolidColorBrush(ink), TextWrapping = TextWrapping.Wrap, TextAlignment = tAlign
             });
             if (!string.IsNullOrWhiteSpace(_activeEntry.Subtitle))
@@ -679,15 +808,14 @@ public sealed partial class PoesisDetailPage : Page
                 stack.Children.Add(new TextBlock
                 {
                     Text = _activeEntry.Subtitle,
-                    FontSize = 13.5, FontStyle = TextFontStyle.Italic, FontFamily = new FontFamily("Georgia"),
+                    FontSize = 13, LineHeight = 19, FontStyle = TextFontStyle.Italic, FontFamily = new FontFamily("Georgia"),
                     Foreground = new SolidColorBrush(muted), TextWrapping = TextWrapping.Wrap, TextAlignment = tAlign
                 });
             }
-            var rawBody = (_isEditMode ? BodyBox.Text : _activeEntry.Body) ?? "";
             stack.Children.Add(new TextBlock
             {
                 Text = rawBody.Length > 1200 ? rawBody[..1200] + "…" : rawBody,
-                FontSize = 16.5, LineHeight = 25, FontFamily = new FontFamily("Georgia"),
+                FontSize = 16, LineHeight = 24, FontFamily = new FontFamily("Georgia"),
                 Foreground = new SolidColorBrush(ink), TextWrapping = TextWrapping.Wrap, TextAlignment = tAlign
             });
             var ctx = _activeEntry.ParseContextMeta()?.SummaryLine();
@@ -695,7 +823,7 @@ public sealed partial class PoesisDetailPage : Page
             {
                 stack.Children.Add(new TextBlock
                 {
-                    Text = ctx, FontSize = 10.5, FontStyle = TextFontStyle.Italic, FontFamily = new FontFamily("Georgia"),
+                    Text = ctx, FontSize = 10, FontStyle = TextFontStyle.Italic, FontFamily = new FontFamily("Georgia"),
                     Foreground = new SolidColorBrush(muted), TextAlignment = tAlign, Margin = new Thickness(0, 6, 0, 0)
                 });
             }
@@ -703,13 +831,23 @@ public sealed partial class PoesisDetailPage : Page
         }
         RefreshCard();
 
-        var styleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var styleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         var paperBtn = new Button { Content = "Paper" };
-        var lcarsBtn = new Button { Content = "LCARS PADD" };
+        var lcarsBtn = new Button { Content = "LCARS" };
         paperBtn.Click += (_, _) => { useLcarsCard = false; RefreshCard(); };
         lcarsBtn.Click += (_, _) => { useLcarsCard = true; RefreshCard(); };
         styleRow.Children.Add(paperBtn);
         styleRow.Children.Add(lcarsBtn);
+
+        var aspAuto = new Button { Content = "Auto" };
+        var asp45 = new Button { Content = "4:5" };
+        var asp11 = new Button { Content = "1:1" };
+        aspAuto.Click += (_, _) => { selectedAspect = "auto"; RefreshCard(); };
+        asp45.Click += (_, _) => { selectedAspect = "4:5"; RefreshCard(); };
+        asp11.Click += (_, _) => { selectedAspect = "1:1"; RefreshCard(); };
+        styleRow.Children.Add(aspAuto);
+        styleRow.Children.Add(asp45);
+        styleRow.Children.Add(asp11);
 
         var alignL = new Button { Content = "L" };
         var alignC = new Button { Content = "C" };

@@ -336,6 +336,7 @@ public struct PoesisFolioReaderView: View {
                                 design: .serif
                             )
                             .foregroundColor(muted)
+                            .lineSpacing(4)
                             .multilineTextAlignment(entry.style.align.textAlignment)
                             .padding(.top, 2)
                         }

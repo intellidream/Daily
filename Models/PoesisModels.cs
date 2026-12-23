@@ -113,6 +113,7 @@ namespace Daily.Models
         public bool IsVeiled { get; set; }
         public bool IsDraft { get; set; }
         public bool IsDeleted { get; set; }
+        public double? SortOrder { get; set; }
         public string WrittenAtIso { get; set; } = DateTime.UtcNow.ToString("O");
         public string CreatedAtIso { get; set; } = DateTime.UtcNow.ToString("O");
         public string UpdatedAtIso { get; set; } = DateTime.UtcNow.ToString("O");

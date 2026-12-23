@@ -459,6 +459,7 @@ public struct PoesisEntry: Codable, Identifiable, Equatable, Sendable {
     public var isVeiled: Bool
     public var isDraft: Bool
     public var isDeleted: Bool
+    public var sortOrder: Double?
     public var writtenAt: Date
     public var createdAt: Date
     public var updatedAt: Date
@@ -486,6 +487,7 @@ public struct PoesisEntry: Codable, Identifiable, Equatable, Sendable {
         isVeiled: Bool = false,
         isDraft: Bool = false,
         isDeleted: Bool = false,
+        sortOrder: Double? = nil,
         writtenAt: Date = Date(),
         createdAt: Date = Date(),
         updatedAt: Date = Date()
@@ -513,6 +515,7 @@ public struct PoesisEntry: Codable, Identifiable, Equatable, Sendable {
         self.isVeiled = isVeiled
         self.isDraft = isDraft
         self.isDeleted = isDeleted
+        self.sortOrder = sortOrder
         self.writtenAt = writtenAt
         self.createdAt = createdAt
         self.updatedAt = updatedAt
@@ -565,6 +568,7 @@ public struct PoesisEntry: Codable, Identifiable, Equatable, Sendable {
         case isVeiled = "is_veiled"
         case isDraft = "is_draft"
         case isDeleted = "is_deleted"
+        case sortOrder = "sort_order"
         case writtenAt = "written_at"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
@@ -598,6 +602,7 @@ public struct PoesisEntry: Codable, Identifiable, Equatable, Sendable {
         self.isVeiled = try c.decodeIfPresent(Bool.self, forKey: .isVeiled) ?? false
         self.isDraft = try c.decodeIfPresent(Bool.self, forKey: .isDraft) ?? false
         self.isDeleted = try c.decodeIfPresent(Bool.self, forKey: .isDeleted) ?? false
+        self.sortOrder = try c.decodeIfPresent(Double.self, forKey: .sortOrder)
         let now = Date()
         self.writtenAt = try c.decodeIfPresent(Date.self, forKey: .writtenAt) ?? now
         self.createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? now

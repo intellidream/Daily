@@ -27,6 +27,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteForever
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.RestoreFromTrash
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -113,10 +116,12 @@ fun PoesisMainView(
 
     var selectedEntryId by remember(initialEntryId) { mutableStateOf(initialEntryId) }
     var editingEntry by remember { mutableStateOf<PoesisEntry?>(null) }
+    var editingIsNewEntry by remember { mutableStateOf(false) }
     var editorAutoMic by remember { mutableStateOf(false) }
     var filterKind by remember { mutableStateOf<PoesisEntryKind?>(null) }
     var draftsOnly by remember { mutableStateOf(false) }
     var showTrashMode by remember { mutableStateOf(false) }
+    var isReorderMode by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var isPeeking by remember { mutableStateOf(false) }
     var showEmptyTrashConfirm by remember { mutableStateOf(false) }
@@ -139,6 +144,7 @@ fun PoesisMainView(
     LaunchedEffect(Unit) {
         if (autoStartDictation) {
             editorAutoMic = true
+            editingIsNewEntry = true
             editingEntry = PoesisEntry(entryKind = PoesisEntryKind.POEM, style = PoesisStyle.defaultFor(PoesisEntryKind.POEM))
         }
         syncCloud(force = false)
@@ -209,8 +215,11 @@ fun PoesisMainView(
     editingEntry?.let { draft ->
         PoesisEditorView(
             initialEntry = draft,
+            isNewEntry = editingIsNewEntry,
             autoStartDictation = editorAutoMic,
             isLoreenVeilGlobal = isLoreenVeilGlobal,
+            isPeeking = isPeeking,
+            onTogglePeek = { isPeeking = !isPeeking },
             onSave = { updated ->
                 scope.launch {
                     val userId: String? = SupabaseClientManager.client.auth.currentUserOrNull()?.id
@@ -222,10 +231,11 @@ fun PoesisMainView(
                         runCatching { DailyPoesisGlanceWidget().updateAll(context) }
                     }
                     showTrashMode = false
+                    editingIsNewEntry = false
                     selectedEntryId = saved.id
                 }
             },
-            onClose = { editingEntry = null; editorAutoMic = false }
+            onClose = { editingEntry = null; editingIsNewEntry = false; editorAutoMic = false }
         )
         return
     }
@@ -295,6 +305,14 @@ fun PoesisMainView(
                         modifier = Modifier.size(23.dp).clickable { onToggleFullStudioMode() }
                     )
                 }
+                if (!showTrashMode && entries.size > 1) {
+                    Icon(
+                        imageVector = Icons.Filled.SwapVert,
+                        contentDescription = "Reorder",
+                        tint = if (isReorderMode) accent else Color.White.copy(alpha = 0.8f),
+                        modifier = Modifier.size(22.dp).clickable { isReorderMode = !isReorderMode }
+                    )
+                }
                 if (isLoreenVeilGlobal || entries.any { it.isVeiled }) {
                     Icon(
                         imageVector = if (isPeeking) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
@@ -307,6 +325,7 @@ fun PoesisMainView(
                     modifier = Modifier.size(32.dp).clip(CircleShape).background(if (isLcars) p.tertiary else accent)
                         .clickable {
                             editorAutoMic = true
+                            editingIsNewEntry = true
                             showTrashMode = false
                             editingEntry = PoesisEntry(entryKind = filterKind ?: PoesisEntryKind.POEM)
                         },
@@ -318,6 +337,7 @@ fun PoesisMainView(
                     modifier = Modifier.size(32.dp).clip(CircleShape).background(if (isLcars) p.primary else Color.White)
                         .clickable {
                             editorAutoMic = false
+                            editingIsNewEntry = true
                             showTrashMode = false
                             editingEntry = PoesisEntry(entryKind = filterKind ?: PoesisEntryKind.POEM)
                         },
@@ -522,6 +542,52 @@ fun PoesisMainView(
                                         Text("Delete Forever", color = Color(0xFFEF4444), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
+                            } else if (isReorderMode) {
+                                val visIds = remember(filtered) { filtered.map { it.id } }
+                                val curIdx = visIds.indexOf(entry.id)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Reorder", color = Color.White.copy(alpha = 0.45f), fontSize = 10.sp)
+                                    Spacer(Modifier.weight(1f))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Color.White.copy(alpha = if (curIdx > 0) 0.12f else 0.04f))
+                                            .clickable(enabled = curIdx > 0) {
+                                                scope.launch {
+                                                    repo.reorderEntry(visIds, entry.id, curIdx - 1) { dirty ->
+                                                        val uid = SupabaseClientManager.client.auth.currentUserOrNull()?.id
+                                                        if (uid != null) dirty.forEach { if (remote.upsertEntry(it.copy(userId = uid))) repo.markEntryClean(it.id) }
+                                                    }
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Filled.ArrowUpward, "Move Up", tint = if (curIdx > 0) Color.White else Color.White.copy(alpha = 0.25f), modifier = Modifier.size(15.dp))
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Color.White.copy(alpha = if (curIdx < visIds.lastIndex) 0.12f else 0.04f))
+                                            .clickable(enabled = curIdx < visIds.lastIndex) {
+                                                scope.launch {
+                                                    repo.reorderEntry(visIds, entry.id, curIdx + 1) { dirty ->
+                                                        val uid = SupabaseClientManager.client.auth.currentUserOrNull()?.id
+                                                        if (uid != null) dirty.forEach { if (remote.upsertEntry(it.copy(userId = uid))) repo.markEntryClean(it.id) }
+                                                    }
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Filled.ArrowDownward, "Move Down", tint = if (curIdx < visIds.lastIndex) Color.White else Color.White.copy(alpha = 0.25f), modifier = Modifier.size(15.dp))
+                                    }
+                                }
                             }
                         }
                     }
@@ -554,7 +620,7 @@ fun PoesisMainView(
                         isFullStudioMode = isFullStudioModeExternal,
                         onToggleFullStudio = onToggleFullStudioMode,
                         onTogglePeek = { isPeeking = !isPeeking },
-                        onEdit = { editorAutoMic = false; editingEntry = activeEntry },
+                        onEdit = { editorAutoMic = false; editingIsNewEntry = false; editingEntry = activeEntry },
                         onToggleFavorite = { scope.launch { repo.toggleFavorite(activeEntry.id) } },
                         onToggleVeil = { scope.launch { repo.toggleVeiled(activeEntry.id) } },
                         onStyleChange = { newStyle -> saveStyleUpdate(activeEntry, newStyle) },
@@ -587,7 +653,7 @@ fun PoesisMainView(
                     isFullStudioMode = isFullStudioModeExternal,
                     onToggleFullStudio = onToggleFullStudioMode,
                     onTogglePeek = { isPeeking = !isPeeking },
-                    onEdit = { editorAutoMic = false; editingEntry = activeEntry },
+                    onEdit = { editorAutoMic = false; editingIsNewEntry = false; editingEntry = activeEntry },
                     onToggleFavorite = { scope.launch { repo.toggleFavorite(activeEntry.id) } },
                     onToggleVeil = { scope.launch { repo.toggleVeiled(activeEntry.id) } },
                     onStyleChange = { newStyle -> saveStyleUpdate(activeEntry, newStyle) },

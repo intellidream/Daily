@@ -96,3 +96,17 @@
 6. **First-Class Verse Alignment + WinUI `style_json` Sync Fix**:
    - Added direct 3-button **Left / Center / Right** alignment controls in both Folio Reader and Editor across **iOS, macOS, Android, and WinUI 3** (plus true Folio Read vs Edit toggle on WinUI).
    - Fixed `Services/PoesisService.cs` `PushDirtyAsync()` to serialize `style_json`, `tags`, and `context_meta` to Supabase (previously omitted).
+
+---
+
+## 6. Follow-Up Polish Pass (Unveil Sync, Reordering, Snug Export, Epigraph & Drafts)
+
+1. **Synchronized Unveil / Peek**: Passed `isPeeking` state bidirectionally between List, Folio Reader, and Editor on macOS, iOS, Android, and WinUI 3 so unveiling in the list stays unveiled while reading or editing (with an inline Peek button in the Editor too).
+2. **Persistent Cross-Device Reordering (`sort_order`)**:
+   - Added nullable `sort_order double precision` to `public.poesis_entries` (`20261223000002_poesis_entry_sort_order.sql`), Room DB **v14→v15** (`MIGRATION_14_15`), `DailyCore`, and SQLite (`LocalPoesisEntry`).
+   - Fractional indexing (`1000.0` steps, midpoint insertion, rare rebalance only when gap `≤ 0.0001`) updates **only the moved row** with `Prefer: return=minimal` and preserves order across categories, restarts, and devices.
+   - UI: drag-and-drop + Reorder toggle (macOS), native `.onMove` Reorder mode (iOS), Reorder Up/Down buttons (Android), `CanReorderItems` + Up/Down buttons (WinUI 3).
+3. **Snug Poem Card Export Framing**: Added `Auto / 4:5 / 1:1` framing picker across all 4 platforms. `Auto` computes width dynamically from the poem's longest line (`284–392pt` / `740–1020px`) with balanced padding so exported cards don't have wasted wide side margins.
+4. **Multi-Line Epigraph / Dedication**: Converted `subtitle` editor from single-line to multi-line across macOS (`TextEditor`), iOS (`axis: .vertical`, `1...6` lines), Android (`singleLine = false`, `maxLines = 6`), and WinUI (`AcceptsReturn="True"`), with clean line spacing in Folio Reader and Export cards.
+5. **No Ghost Saves on New → Close/Cancel**: Replaced eager `createNewEntry()` insertion on `+` / `Mic` with in-memory `makeUnsavedEntry()` (`DailyCore`) and dirty-check confirmation dialogs (`Save as Draft` / `Discard` / `Keep Editing`) on Close/Cancel across all 4 platforms.
+6. **Drafts Semantics**: Entries become `is_draft = true` only via explicit **Draft / Save Draft** actions, choosing **Save as Draft** when closing unsaved edits, or quick voice capture from **watchOS / Wear OS** awaiting desktop/phone polishing.

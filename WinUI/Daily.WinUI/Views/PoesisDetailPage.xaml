@@ -106,7 +106,11 @@
                         <Button x:Name="FilterPoemBtn" Content="Poem" Click="FilterPoem_Click" Padding="9,4" CornerRadius="12" FontSize="11" />
                         <Button x:Name="FilterProseBtn" Content="Prose" Click="FilterProse_Click" Padding="9,4" CornerRadius="12" FontSize="11" />
                         <Button x:Name="FilterJournalBtn" Content="Journal" Click="FilterJournal_Click" Padding="9,4" CornerRadius="12" FontSize="11" />
+                        <Button x:Name="FilterDraftsBtn" Content="Drafts" Click="FilterDrafts_Click" Padding="9,4" CornerRadius="12" FontSize="11" />
                         <Button x:Name="FilterTrashBtn" Content="Trash" Click="FilterTrash_Click" Padding="9,4" CornerRadius="12" FontSize="11" />
+                        <Button x:Name="ReorderToggleBtn" Click="ReorderToggleBtn_Click" Padding="7,4" CornerRadius="12" ToolTipService.ToolTip="Reorder entries">
+                            <FontIcon Glyph="&#xE8CB;" FontFamily="Segoe Fluent Icons" FontSize="11" />
+                        </Button>
                     </StackPanel>
                 </ScrollViewer>
 
@@ -119,7 +123,7 @@
                 </Border>
 
                 <!-- Entry Rows (supports per-row Loreen Veil & Trash Actions!) -->
-                <ListView x:Name="EntriesListView" Grid.Row="3" SelectionMode="Single" SelectionChanged="EntriesListView_SelectionChanged">
+                <ListView x:Name="EntriesListView" Grid.Row="3" SelectionMode="Single" SelectionChanged="EntriesListView_SelectionChanged" CanReorderItems="True" AllowDrop="True" DragItemsCompleted="EntriesListView_DragItemsCompleted">
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem">
                             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -137,6 +141,10 @@
                                     </Grid>
                                     <TextBlock Text="{Binding DisplayTitle}" FontSize="14.5" FontWeight="{Binding TitleWeight}" FontFamily="{Binding DisplayFont}" Foreground="White" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Text="{Binding Excerpt}" FontSize="11.5" FontFamily="{Binding DisplayFont}" Foreground="#B0FFFFFF" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{Binding ReorderActionsVisibility}" Margin="0,3,0,0" HorizontalAlignment="Right">
+                                        <Button Content="↑" Tag="{Binding Id}" Click="MoveRowUp_Click" Padding="8,2" CornerRadius="6" FontSize="11" />
+                                        <Button Content="↓" Tag="{Binding Id}" Click="MoveRowDown_Click" Padding="8,2" CornerRadius="6" FontSize="11" />
+                                    </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{Binding TrashActionsVisibility}" Margin="0,3,0,0">
                                         <Button Content="Restore" Tag="{Binding Id}" Click="RestoreRow_Click" Padding="8,3" CornerRadius="8" FontSize="10.5" Background="#2234D399" Foreground="#34D399" />
                                         <Button Content="Delete Forever" Tag="{Binding Id}" Click="HardDeleteRow_Click" Padding="8,3" CornerRadius="8" FontSize="10.5" Background="#22EF4444" Foreground="#FF6B6B" />
@@ -181,6 +189,8 @@
                         <Button x:Name="DeleteButton" Click="DeleteButton_Click" Padding="8,5" CornerRadius="12" Background="#22EF4444" ToolTipService.ToolTip="Move to Trash">
                             <FontIcon Glyph="&#xE74D;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#FF6B6B" />
                         </Button>
+                        <Button x:Name="CancelEditButton" Content="Cancel" Click="CancelEditButton_Click" Padding="9,5" CornerRadius="12" FontSize="11" Visibility="Collapsed" />
+                        <Button x:Name="SaveDraftButton" Content="Draft" Click="SaveDraftButton_Click" Padding="9,5" CornerRadius="12" FontSize="11" Visibility="Collapsed" />
                         <Button x:Name="SaveButton" Content="Save" Click="SaveButton_Click" Background="#34D399" Foreground="Black" FontWeight="Bold" Padding="11,5" CornerRadius="12" FontSize="11" />
                     </StackPanel>
                 </Grid>
@@ -243,7 +253,7 @@
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
                             <TextBox x:Name="TitleBox" Grid.Row="0" PlaceholderText="Title (optional for poems)" FontSize="24" FontWeight="Bold" FontFamily="Georgia" BorderThickness="0" Background="Transparent" />
-                            <TextBox x:Name="SubtitleBox" Grid.Row="1" PlaceholderText="Epigraph or dedication..." FontSize="14" FontFamily="Georgia" BorderThickness="0" Background="Transparent" />
+                            <TextBox x:Name="SubtitleBox" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="110" PlaceholderText="Epigraph or dedication (multi-line)..." FontSize="14" FontFamily="Georgia" BorderThickness="0" Background="Transparent" />
                             <TextBox x:Name="BodyBox" Grid.Row="2" AcceptsReturn="True" TextWrapping="Wrap" FontSize="17.5" FontFamily="Georgia" BorderThickness="0" Background="Transparent" Foreground="#E8EDF7" PlaceholderText="Write or dictate (“vers nou” / “strofă nouă” / “new stanza” or Win+H on Windows 11)..." TextChanged="BodyBox_TextChanged" />
                         </Grid>
                     </Grid>

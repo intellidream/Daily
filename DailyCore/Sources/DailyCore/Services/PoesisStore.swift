@@ -41,9 +41,19 @@ public final class PoesisStore: ObservableObject {
     public var entries: [PoesisEntry] {
         allEntries
             .filter { !$0.isDeleted }
-            .sorted {
-                if $0.isPinned != $1.isPinned { return $0.isPinned && !$1.isPinned }
-                return $0.writtenAt > $1.writtenAt
+            .sorted { a, b in
+                if a.isPinned != b.isPinned { return a.isPinned && !b.isPinned }
+                switch (a.sortOrder, b.sortOrder) {
+                case let (sa?, sb?):
+                    if sa != sb { return sa < sb }
+                case (_?, nil):
+                    return true
+                case (nil, _?):
+                    return false
+                case (nil, nil):
+                    break
+                }
+                return a.writtenAt > b.writtenAt
             }
     }
 
@@ -203,14 +213,105 @@ public final class PoesisStore: ObservableObject {
         normalized.recomputeDerivedFields()
 
         if let idx = allEntries.firstIndex(where: { $0.id == normalized.id }) {
+            if normalized.sortOrder == nil {
+                normalized.sortOrder = allEntries[idx].sortOrder
+            }
             allEntries[idx] = normalized
         } else {
+            if normalized.sortOrder == nil {
+                let minOrder = allEntries.filter { !$0.isDeleted }.compactMap(\.sortOrder).min()
+                if let minOrder {
+                    normalized.sortOrder = minOrder - 1000.0
+                }
+            }
             allEntries.append(normalized)
         }
         dirtyEntryIds.insert(normalized.id)
         persistToDisk(reloadWidgets: true)
         schedulePush(delaySeconds: immediatePush ? 0.15 : 1.5)
         return normalized
+    }
+
+    /// Creates a fresh in-memory entry WITHOUT inserting into `allEntries`, disk, or Supabase.
+    public func makeUnsavedEntry(
+        kind: PoesisEntryKind = .poem,
+        collectionId: UUID? = nil,
+        language: PoesisLanguage? = nil,
+        includeContextStamp: Bool = true
+    ) -> PoesisEntry {
+        let now = Date()
+        let lang = language ?? (Locale.preferredLanguages.first?.lowercased().hasPrefix("ro") == true ? .ro : .en)
+        return PoesisEntry(
+            userId: currentUserUUID,
+            collectionId: collectionId,
+            entryKind: kind,
+            language: lang,
+            style: PoesisStyle.defaultFor(kind: kind),
+            contextMeta: includeContextStamp ? captureLocalContextStamp(at: now) : nil,
+            isDraft: false,
+            writtenAt: now,
+            createdAt: now,
+            updatedAt: now
+        )
+    }
+
+    /// Persistent cross-device fractional reordering. Rebalances only if adjacent gap collapses.
+    public func reorderEntry(visibleIds: [UUID], movedId: UUID, toIndex: Int) {
+        let currentActive = entries
+        guard !currentActive.isEmpty else { return }
+
+        // Seed sortOrder once if any active entry lacks it
+        if currentActive.contains(where: { $0.sortOrder == nil }) {
+            for (rankIdx, item) in currentActive.enumerated() {
+                if let idx = allEntries.firstIndex(where: { $0.id == item.id }) {
+                    allEntries[idx].sortOrder = Double((rankIdx + 1) * 1000)
+                    allEntries[idx].updatedAt = Date()
+                    dirtyEntryIds.insert(item.id)
+                }
+            }
+        }
+
+        var remaining = visibleIds.filter { $0 != movedId }
+        let clampedIndex = max(0, min(toIndex, remaining.count))
+        let prevOrder = clampedIndex > 0
+            ? allEntries.first(where: { $0.id == remaining[clampedIndex - 1] })?.sortOrder
+            : nil
+        let nextOrder = clampedIndex < remaining.count
+            ? allEntries.first(where: { $0.id == remaining[clampedIndex] })?.sortOrder
+            : nil
+
+        let needsRebalance: Bool = {
+            if let p = prevOrder, let n = nextOrder { return (n - p) <= 0.0001 }
+            return false
+        }()
+
+        if needsRebalance {
+            remaining.insert(movedId, at: clampedIndex)
+            let base = (remaining.compactMap { id in allEntries.first(where: { $0.id == id })?.sortOrder }.min()) ?? 1000.0
+            for (offset, id) in remaining.enumerated() {
+                if let idx = allEntries.firstIndex(where: { $0.id == id }) {
+                    allEntries[idx].sortOrder = base + Double(offset) * 1000.0
+                    allEntries[idx].updatedAt = Date()
+                    dirtyEntryIds.insert(id)
+                }
+            }
+        } else {
+            let newOrder: Double
+            switch (prevOrder, nextOrder) {
+            case let (p?, n?): newOrder = (p + n) / 2.0
+            case (nil, let n?): newOrder = n - 1000.0
+            case (let p?, nil): newOrder = p + 1000.0
+            case (nil, nil): newOrder = 1000.0
+            }
+            if let idx = allEntries.firstIndex(where: { $0.id == movedId }) {
+                allEntries[idx].sortOrder = newOrder
+                allEntries[idx].updatedAt = Date()
+                dirtyEntryIds.insert(movedId)
+            }
+        }
+
+        persistToDisk(reloadWidgets: true)
+        schedulePush(delaySeconds: 0.4)
     }
 
     @discardableResult

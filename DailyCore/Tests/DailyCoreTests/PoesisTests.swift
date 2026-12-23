@@ -97,4 +97,33 @@ final class PoesisTests: XCTestCase {
         XCTAssertFalse(store.entries.contains(where: { $0.id == created.id }))
         XCTAssertFalse(store.trashedEntries.contains(where: { $0.id == created.id }))
     }
+
+    @MainActor
+    func testMakeUnsavedEntryDoesNotInsertIntoStore() {
+        let store = PoesisStore.shared
+        let before = store.entries.count
+        let unsaved = store.makeUnsavedEntry(kind: .poem, includeContextStamp: false)
+        XCTAssertEqual(store.entries.count, before)
+        XCTAssertFalse(store.entries.contains(where: { $0.id == unsaved.id }))
+    }
+
+    @MainActor
+    func testFractionalReorderPreservesOrder() {
+        let store = PoesisStore.shared
+        let e1 = store.upsertEntry(store.makeUnsavedEntry(kind: .poem, includeContextStamp: false))
+        let e2 = store.upsertEntry(store.makeUnsavedEntry(kind: .prose, includeContextStamp: false))
+        let e3 = store.upsertEntry(store.makeUnsavedEntry(kind: .journal, includeContextStamp: false))
+        defer {
+            store.permanentlyDeleteEntry(e1.id)
+            store.permanentlyDeleteEntry(e2.id)
+            store.permanentlyDeleteEntry(e3.id)
+        }
+
+        let visible = [e3.id, e2.id, e1.id]
+        store.reorderEntry(visibleIds: visible, movedId: e1.id, toIndex: 0)
+        let after = store.entries.map(\.id)
+        let i1 = after.firstIndex(of: e1.id)!
+        let i3 = after.firstIndex(of: e3.id)!
+        XCTAssertLessThan(i1, i3)
+    }
 }

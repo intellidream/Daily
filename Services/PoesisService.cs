@@ -54,12 +54,16 @@ namespace Daily.Services
         public async Task<List<LocalPoesisEntry>> GetActiveEntriesAsync()
         {
             await InitializeAsync().ConfigureAwait(false);
-            return await _db.Connection.Table<LocalPoesisEntry>()
+            var rows = await _db.Connection.Table<LocalPoesisEntry>()
                 .Where(e => !e.IsDeleted)
-                .OrderByDescending(e => e.IsPinned)
-                .ThenByDescending(e => e.WrittenAtIso)
                 .ToListAsync()
                 .ConfigureAwait(false);
+            return rows
+                .OrderByDescending(e => e.IsPinned)
+                .ThenBy(e => e.SortOrder.HasValue ? 0 : 1)
+                .ThenBy(e => e.SortOrder ?? double.MaxValue)
+                .ThenByDescending(e => e.WrittenAtIso, StringComparer.Ordinal)
+                .ToList();
         }
 
         public async Task<List<LocalPoesisEntry>> GetTrashedEntriesAsync()
@@ -105,6 +109,21 @@ namespace Daily.Services
         public async Task<LocalPoesisEntry> UpsertEntryAsync(LocalPoesisEntry entry, bool immediatePush = false)
         {
             await InitializeAsync().ConfigureAwait(false);
+            var existing = await _db.Connection.FindAsync<LocalPoesisEntry>(entry.Id).ConfigureAwait(false);
+            if (!entry.SortOrder.HasValue)
+            {
+                if (existing?.SortOrder.HasValue == true)
+                {
+                    entry.SortOrder = existing.SortOrder;
+                }
+                else if (existing == null)
+                {
+                    var active = await _db.Connection.Table<LocalPoesisEntry>().Where(e => !e.IsDeleted).ToListAsync().ConfigureAwait(false);
+                    var minOrder = active.Where(e => e.SortOrder.HasValue).Select(e => e.SortOrder!.Value).DefaultIfEmpty(double.NaN).Min();
+                    if (!double.IsNaN(minOrder))
+                        entry.SortOrder = minOrder - 1000.0;
+                }
+            }
             entry.UserId ??= CurrentUserId;
             entry.UpdatedAtIso = DateTime.UtcNow.ToString("O");
             entry.RecomputeDerived();
@@ -113,6 +132,65 @@ namespace Daily.Services
             DataChanged?.Invoke(this, EventArgs.Empty);
             SchedulePush(immediatePush ? TimeSpan.FromMilliseconds(200) : TimeSpan.FromSeconds(1.5));
             return entry;
+        }
+
+        public async Task ReorderEntryAsync(IList<string> visibleIds, string movedId, int toIndex)
+        {
+            await InitializeAsync().ConfigureAwait(false);
+            var active = await GetActiveEntriesAsync().ConfigureAwait(false);
+            if (active.Count == 0) return;
+            var now = DateTime.UtcNow.ToString("O");
+
+            if (active.Any(e => !e.SortOrder.HasValue))
+            {
+                for (int i = 0; i < active.Count; i++)
+                {
+                    active[i].SortOrder = (i + 1) * 1000.0;
+                    active[i].UpdatedAtIso = now;
+                    active[i].IsDirty = true;
+                    await _db.Connection.UpdateAsync(active[i]).ConfigureAwait(false);
+                }
+            }
+
+            var byId = active.ToDictionary(e => e.Id);
+            var remaining = visibleIds.Where(id => id != movedId).ToList();
+            var clamped = Math.Clamp(toIndex, 0, remaining.Count);
+            double? prev = clamped > 0 && byId.TryGetValue(remaining[clamped - 1], out var pEntry) ? pEntry.SortOrder : null;
+            double? next = clamped < remaining.Count && byId.TryGetValue(remaining[clamped], out var nEntry) ? nEntry.SortOrder : null;
+
+            bool needsRebalance = prev.HasValue && next.HasValue && (next.Value - prev.Value) <= 0.0001;
+            if (needsRebalance)
+            {
+                remaining.Insert(clamped, movedId);
+                var baseVal = remaining.Where(id => byId.ContainsKey(id) && byId[id].SortOrder.HasValue)
+                    .Select(id => byId[id].SortOrder!.Value).DefaultIfEmpty(1000.0).Min();
+                for (int i = 0; i < remaining.Count; i++)
+                {
+                    if (byId.TryGetValue(remaining[i], out var item))
+                    {
+                        item.SortOrder = baseVal + i * 1000.0;
+                        item.UpdatedAtIso = now;
+                        item.IsDirty = true;
+                        await _db.Connection.UpdateAsync(item).ConfigureAwait(false);
+                    }
+                }
+            }
+            else if (byId.TryGetValue(movedId, out var moved))
+            {
+                moved.SortOrder = (prev.HasValue, next.HasValue) switch
+                {
+                    (true, true) => (prev!.Value + next!.Value) / 2.0,
+                    (false, true) => next!.Value - 1000.0,
+                    (true, false) => prev!.Value + 1000.0,
+                    _ => 1000.0
+                };
+                moved.UpdatedAtIso = now;
+                moved.IsDirty = true;
+                await _db.Connection.UpdateAsync(moved).ConfigureAwait(false);
+            }
+
+            DataChanged?.Invoke(this, EventArgs.Empty);
+            SchedulePush(TimeSpan.FromMilliseconds(400));
         }
 
         public async Task SoftDeleteEntryAsync(string id)
@@ -304,6 +382,7 @@ namespace Daily.Services
                             IsVeiled = el.TryGetProperty("is_veiled", out var iv) && iv.ValueKind == JsonValueKind.True,
                             IsDraft = el.TryGetProperty("is_draft", out var idr) && idr.ValueKind == JsonValueKind.True,
                             IsDeleted = el.TryGetProperty("is_deleted", out var idl) && idl.ValueKind == JsonValueKind.True,
+                            SortOrder = el.TryGetProperty("sort_order", out var so) && so.ValueKind == JsonValueKind.Number ? so.GetDouble() : null,
                             WrittenAtIso = el.TryGetProperty("written_at", out var wa) ? wa.GetString() ?? DateTime.UtcNow.ToString("O") : DateTime.UtcNow.ToString("O"),
                             CreatedAtIso = el.TryGetProperty("created_at", out var ca) ? ca.GetString() ?? DateTime.UtcNow.ToString("O") : DateTime.UtcNow.ToString("O"),
                             UpdatedAtIso = upd,
@@ -367,6 +446,7 @@ namespace Daily.Services
                         ["is_veiled"] = e.IsVeiled,
                         ["is_draft"] = e.IsDraft,
                         ["is_deleted"] = e.IsDeleted,
+                        ["sort_order"] = e.SortOrder,
                         ["written_at"] = e.WrittenAtIso,
                         ["updated_at"] = e.UpdatedAtIso
                     };

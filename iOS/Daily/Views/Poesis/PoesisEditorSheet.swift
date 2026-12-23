@@ -3,6 +3,8 @@ import DailyCore
 
 public struct PoesisEditorSheet: View {
     @State var entry: PoesisEntry
+    public var isNewEntry: Bool = false
+    @Binding public var isPeeking: Bool
     public var autoStartDictation: Bool = false
     public let onSave: (PoesisEntry) -> Void
 
@@ -16,16 +18,52 @@ public struct PoesisEditorSheet: View {
     @State private var voiceCommandsEnabled: Bool = true
     @State private var tagsText: String = ""
     @State private var didAutoStart: Bool = false
+    @State private var showDiscardDialog: Bool = false
+    private let initialSnapshot: PoesisEntry
+    private let initialTagsText: String
 
     public init(
         entry: PoesisEntry,
+        isNewEntry: Bool = false,
+        isPeeking: Binding<Bool> = .constant(false),
         autoStartDictation: Bool = false,
         onSave: @escaping (PoesisEntry) -> Void
     ) {
         self._entry = State(initialValue: entry)
+        self.isNewEntry = isNewEntry
+        self._isPeeking = isPeeking
         self.autoStartDictation = autoStartDictation
         self.onSave = onSave
-        self._tagsText = State(initialValue: entry.tags.joined(separator: ", "))
+        let joinedTags = entry.tags.joined(separator: ", ")
+        self._tagsText = State(initialValue: joinedTags)
+        self.initialSnapshot = entry
+        self.initialTagsText = joinedTags
+    }
+
+    private var hasAnyVeil: Bool {
+        settingsService.settings.isLoreenVeilActiveForPoesis || entry.isVeiled
+    }
+
+    private var effectiveVeil: Bool {
+        hasAnyVeil && !isPeeking
+    }
+
+    private var hasMeaningfulContent: Bool {
+        !entry.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !entry.subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !entry.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var hasUnsavedChanges: Bool {
+        if isNewEntry { return hasMeaningfulContent }
+        return entry.title != initialSnapshot.title
+            || entry.subtitle != initialSnapshot.subtitle
+            || entry.body != initialSnapshot.body
+            || entry.entryKind != initialSnapshot.entryKind
+            || entry.style != initialSnapshot.style
+            || entry.mood != initialSnapshot.mood
+            || entry.isVeiled != initialSnapshot.isVeiled
+            || tagsText != initialTagsText
     }
 
     public var body: some View {
@@ -82,7 +120,8 @@ public struct PoesisEditorSheet: View {
                 if isPreviewMode {
                     PoesisFolioReaderView(
                         entry: finalizedEntry(),
-                        isPeeking: true,
+                        isPeeking: isPeeking,
+                        onTogglePeek: { isPeeking.toggle() },
                         onEdit: { isPreviewMode = false },
                         onToggleFavorite: { entry.isFavorite.toggle() },
                         onToggleVeil: { entry.isVeiled.toggle() },
@@ -99,11 +138,28 @@ public struct PoesisEditorSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") {
                         if voice.isRecording { voice.stopRecording() }
+                        if hasUnsavedChanges {
+                            showDiscardDialog = true
+                        } else {
+                            dismiss()
+                        }
+                    }
+                }
+                ToolbarItemGroup(placement: .confirmationAction) {
+                    if hasAnyVeil {
+                        Button {
+                            isPeeking.toggle()
+                        } label: {
+                            Image(systemName: isPeeking ? "eye.fill" : "eye.slash.fill")
+                        }
+                    }
+                    Button("Draft") {
+                        if voice.isRecording { voice.stopRecording() }
+                        entry.isDraft = true
                         saveAndPersist()
                         dismiss()
                     }
-                }
-                ToolbarItem(placement: .confirmationAction) {
+                    .disabled(!hasMeaningfulContent)
                     Button("Save") {
                         if voice.isRecording { voice.stopRecording() }
                         entry.isDraft = false
@@ -112,6 +168,19 @@ public struct PoesisEditorSheet: View {
                     }
                     .bold()
                 }
+            }
+            .confirmationDialog("Save changes before closing?", isPresented: $showDiscardDialog, titleVisibility: .visible) {
+                Button("Save as Draft") {
+                    entry.isDraft = true
+                    saveAndPersist()
+                    dismiss()
+                }
+                Button("Discard Changes", role: .destructive) {
+                    dismiss()
+                }
+                Button("Keep Editing", role: .cancel) {}
+            } message: {
+                Text(isNewEntry ? "This new entry has not been saved yet." : "You have unsaved edits.")
             }
             .onAppear {
                 LoreenFontRegistry.registerIfNeeded()
@@ -130,14 +199,21 @@ public struct PoesisEditorSheet: View {
     @ViewBuilder
     private func editorContent(isLcars: Bool, p: LCARSPalette, accent: Color) -> some View {
         VStack(spacing: 0) {
-            // Title & Epigraph
-            VStack(spacing: 6) {
+            // Title & Multi-line Epigraph / Dedication
+            VStack(alignment: .leading, spacing: 6) {
                 TextField("Title (optional for poems)", text: $entry.title)
-                    .font(.system(size: 20, weight: .bold, design: .serif))
+                    .font(effectiveVeil ? .custom(scriptStore.activePostScriptName, size: 20) : .system(size: 20, weight: .bold, design: .serif))
+                    .multilineTextAlignment(entry.style.align.textAlignment)
                     .foregroundColor(.white)
-                TextField(entry.entryKind == .poem ? "Epigraph or dedication…" : "Subtitle or opening quote…", text: $entry.subtitle)
-                    .font(.system(size: 13.5, design: .serif).italic())
-                    .foregroundColor(.white.opacity(0.65))
+                TextField(
+                    entry.entryKind == .poem ? "Epigraph or dedication (multi-line)…" : "Subtitle or opening quote (multi-line)…",
+                    text: $entry.subtitle,
+                    axis: .vertical
+                )
+                .lineLimit(1...6)
+                .font(effectiveVeil ? .custom(scriptStore.activePostScriptName, size: 13.5) : .system(size: 13.5, design: .serif).italic())
+                .multilineTextAlignment(entry.style.align.textAlignment)
+                .foregroundColor(.white.opacity(0.72))
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -311,7 +387,7 @@ public struct PoesisEditorSheet: View {
 
             // Main literary editor — preserves exact casing & line breaks
             TextEditor(text: $entry.body)
-                .font((settingsService.settings.isLoreenVeilActiveForPoesis || entry.isVeiled)
+                .font(effectiveVeil
                       ? .custom(scriptStore.activePostScriptName, size: CGFloat(entry.style.fontSize.bodyPointSize))
                       : entry.style.swiftUIFont())
                 .foregroundColor(.white)

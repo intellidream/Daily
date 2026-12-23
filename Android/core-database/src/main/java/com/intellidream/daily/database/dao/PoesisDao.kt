@@ -13,7 +13,7 @@ interface PoesisDao {
     @Query("SELECT * FROM poesis_collections WHERE isDeleted = 0 ORDER BY sortOrder ASC, title ASC")
     fun observeActiveCollections(): Flow<List<PoesisCollectionEntity>>
 
-    @Query("SELECT * FROM poesis_entries WHERE isDeleted = 0 ORDER BY isPinned DESC, writtenAtIso DESC")
+    @Query("SELECT * FROM poesis_entries WHERE isDeleted = 0 ORDER BY isPinned DESC, CASE WHEN sortOrder IS NULL THEN 1 ELSE 0 END ASC, sortOrder ASC, writtenAtIso DESC")
     fun observeActiveEntries(): Flow<List<PoesisEntryEntity>>
 
     @Query("SELECT * FROM poesis_entries WHERE isDeleted = 1 ORDER BY updatedAtIso DESC")
@@ -25,7 +25,7 @@ interface PoesisDao {
     @Query("DELETE FROM poesis_entries WHERE isDeleted = 1")
     suspend fun hardDeleteAllTrashed()
 
-    @Query("SELECT * FROM poesis_entries WHERE isDeleted = 0 ORDER BY isPinned DESC, writtenAtIso DESC")
+    @Query("SELECT * FROM poesis_entries WHERE isDeleted = 0 ORDER BY isPinned DESC, CASE WHEN sortOrder IS NULL THEN 1 ELSE 0 END ASC, sortOrder ASC, writtenAtIso DESC")
     suspend fun getActiveEntries(): List<PoesisEntryEntity>
 
     @Query("SELECT * FROM poesis_entries WHERE id = :id LIMIT 1")

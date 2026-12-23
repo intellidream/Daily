@@ -193,6 +193,7 @@ data class PoesisEntry(
     @SerialName("is_veiled") val isVeiled: Boolean = false,
     @SerialName("is_draft") val isDraft: Boolean = false,
     @SerialName("is_deleted") val isDeleted: Boolean = false,
+    @SerialName("sort_order") val sortOrder: Double? = null,
     @SerialName("written_at") val writtenAt: String = Instant.now().toString(),
     @SerialName("created_at") val createdAt: String = Instant.now().toString(),
     @SerialName("updated_at") val updatedAt: String = Instant.now().toString()

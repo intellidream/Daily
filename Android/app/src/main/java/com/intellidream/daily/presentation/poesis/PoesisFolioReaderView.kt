@@ -152,13 +152,14 @@ fun PoesisFolioReaderView(
             isLcarsSkin = isLcars,
             lcarsAccentHex = "#FF9900",
             onDismiss = { showExportDialog = false },
-            onShare = { selectedPaper, selectedAlign, useLcarsCard, showStardate ->
+            onShare = { selectedPaper, selectedAlign, selectedAspect, useLcarsCard, showStardate ->
                 showExportDialog = false
                 sharePoemCardPng(
                     context = context,
                     entry = entry,
                     paper = selectedPaper,
                     align = selectedAlign,
+                    aspect = selectedAspect,
                     useLcarsCard = useLcarsCard,
                     showStardate = showStardate,
                     lcarsAccentHex = "#FF9900"
@@ -523,10 +524,11 @@ private fun PoesisExportPreviewDialog(
     isLcarsSkin: Boolean,
     lcarsAccentHex: String,
     onDismiss: () -> Unit,
-    onShare: (PoesisPaperTheme, PoesisAlignment, Boolean, Boolean) -> Unit
+    onShare: (PoesisPaperTheme, PoesisAlignment, String, Boolean, Boolean) -> Unit
 ) {
     var selectedPaper by remember { mutableStateOf(entry.style.paper) }
     var selectedAlign by remember { mutableStateOf(entry.style.align) }
+    var selectedAspect by remember { mutableStateOf("auto") }
     var useLcarsCard by remember { mutableStateOf(false) }
     var showStardate by remember { mutableStateOf(isLcarsSkin) }
 
@@ -601,19 +603,36 @@ private fun PoesisExportPreviewDialog(
                     )
                 }
 
-                // Style toggle: Paper vs LCARS PADD
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(false to "Paper", true to "LCARS PADD").forEach { (flag, label) ->
+                // Style toggle: Paper vs LCARS PADD + Aspect: Auto / 4:5 / 1:1
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf(false to "Paper", true to "LCARS").forEach { (flag, label) ->
                         Text(
                             text = label,
                             color = if (useLcarsCard == flag) Color.Black else Color.White.copy(alpha = 0.8f),
-                            fontSize = 11.5.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .background(if (useLcarsCard == flag) Color.White else Color.White.copy(alpha = 0.1f))
                                 .clickable { useLcarsCard = flag }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                    listOf("auto" to "Auto", "4:5" to "4:5", "1:1" to "1:1").forEach { (key, label) ->
+                        Text(
+                            text = label,
+                            color = if (selectedAspect == key) Color.Black else Color.White.copy(alpha = 0.8f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (selectedAspect == key) Color.White else Color.White.copy(alpha = 0.1f))
+                                .clickable { selectedAspect = key }
+                                .padding(horizontal = 9.dp, vertical = 5.dp)
                         )
                     }
                 }
@@ -672,7 +691,7 @@ private fun PoesisExportPreviewDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onShare(selectedPaper, selectedAlign, useLcarsCard, showStardate) }) {
+            TextButton(onClick = { onShare(selectedPaper, selectedAlign, selectedAspect, useLcarsCard, showStardate) }) {
                 Text("Share PNG", fontWeight = FontWeight.Bold, color = Color(0xFFC4B5FD))
             }
         },
@@ -687,13 +706,24 @@ private fun sharePoemCardPng(
     entry: PoesisEntry,
     paper: PoesisPaperTheme,
     align: PoesisAlignment,
+    aspect: String,
     useLcarsCard: Boolean,
     showStardate: Boolean,
     lcarsAccentHex: String
 ) {
     try {
-        val width = 1080
-        val pad = 92f
+        val maxLineChars = (entry.body + "\n" + entry.subtitle).lineSequence().maxOfOrNull { it.trim().length } ?: 24
+        val width = when (aspect) {
+            "4:5" -> 864
+            "1:1" -> 960
+            else -> when {
+                maxLineChars <= 20 -> 740
+                maxLineChars <= 30 -> 820
+                maxLineChars <= 42 -> 920
+                else -> 1020
+            }
+        }
+        val pad = 72f
         val innerW = (width - pad * 2).toInt()
         val bgHex = if (useLcarsCard) "#000000" else paper.bgHex
         val bg2Hex = if (useLcarsCard) "#101725" else paper.bgSecondaryHex
@@ -743,14 +773,19 @@ private fun sharePoemCardPng(
         val bodyLayout = StaticLayout.Builder.obtain(displayBody, 0, displayBody.length, bodyPaint, innerW)
             .setAlignment(staticAlign).setLineSpacing(14f, 1.25f).build()
 
+        val minH = when (aspect) {
+            "4:5" -> (width * 1.25f).toInt()
+            "1:1" -> width
+            else -> 640
+        }
         val computedH = (
             180 +
                 titleLayout.height +
                 (subLayout?.let { it.height + 24 } ?: 0) +
                 64 +
                 bodyLayout.height +
-                160
-            ).coerceIn(1200, 3600)
+                140
+            ).coerceIn(minH, 3600)
 
         val bmp = Bitmap.createBitmap(width, computedH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)

@@ -51,7 +51,7 @@ import com.intellidream.daily.database.entity.VitalMetricEntity
         PoesisCollectionEntity::class,
         PoesisEntryEntity::class
     ],
-    version = 14,
+    version = 15,
     exportSchema = false
 )
 abstract class DailyDatabase : RoomDatabase() {
@@ -167,6 +167,12 @@ abstract class DailyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `poesis_entries` ADD COLUMN `sortOrder` REAL")
+            }
+        }
+
         val MIGRATION_13_14 = object : Migration(13, 14) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -228,7 +234,7 @@ abstract class DailyDatabase : RoomDatabase() {
                     DailyDatabase::class.java,
                     "DailyAndroid.db"
                 )
-                    .addMigrations(MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
+                    .addMigrations(MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                 INSTANCE = instance

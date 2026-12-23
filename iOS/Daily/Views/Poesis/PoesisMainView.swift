@@ -19,8 +19,10 @@ public struct PoesisMainView: View {
     @State private var searchText: String = ""
     @State private var selectedEntryId: UUID? = nil
     @State private var editingEntry: PoesisEntry? = nil
+    @State private var editingIsNewEntry: Bool = false
     @State private var autoStartMicOnEditor: Bool = false
     @State private var isPeeking: Bool = false
+    @State private var isReorderMode: Bool = false
     @State private var showingNewCollectionAlert = false
     @State private var newCollectionTitle = ""
     @State private var showingEmptyTrashConfirm = false
@@ -117,11 +119,14 @@ public struct PoesisMainView: View {
         .sheet(item: $editingEntry) { entry in
             PoesisEditorSheet(
                 entry: entry,
+                isNewEntry: editingIsNewEntry,
+                isPeeking: $isPeeking,
                 autoStartDictation: autoStartMicOnEditor,
                 onSave: { updated in
                     let saved = store.upsertEntry(updated, immediatePush: true)
                     selectedEntryId = saved.id
                     showTrashMode = false
+                    editingIsNewEntry = false
                 }
             )
         }
@@ -177,6 +182,7 @@ public struct PoesisMainView: View {
             onTogglePeek: { handlePeekToggle() },
             onEdit: {
                 autoStartMicOnEditor = false
+                editingIsNewEntry = false
                 editingEntry = entry
             },
             onToggleFavorite: { store.toggleFavorite(entry.id) },
@@ -204,8 +210,9 @@ public struct PoesisMainView: View {
         if store.pendingStartDictation {
             let kind = store.pendingDictationKind
             store.pendingStartDictation = false
-            let entry = store.createNewEntry(kind: kind)
+            let entry = store.makeUnsavedEntry(kind: kind)
             autoStartMicOnEditor = true
+            editingIsNewEntry = true
             showTrashMode = false
             editingEntry = entry
         }
@@ -272,6 +279,19 @@ public struct PoesisMainView: View {
                         .buttonStyle(.plain)
                     }
 
+                    if !showTrashMode && store.entries.count > 1 {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) { isReorderMode.toggle() }
+                        } label: {
+                            Image(systemName: "arrow.up.arrow.down")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(isReorderMode ? (isLcars ? p.textOnPill : .black) : .white.opacity(0.85))
+                                .frame(width: 30, height: 30)
+                                .background(isReorderMode ? accent : Color.white.opacity(0.08), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+
                     if hasAnyVeiledEntry {
                         Button { handlePeekToggle() } label: {
                             Image(systemName: isPeeking ? "eye.fill" : "eye.slash.fill")
@@ -285,8 +305,9 @@ public struct PoesisMainView: View {
 
                     Button {
                         if isLcars { LCARSSoundEngine.shared.play(.confirm) }
-                        let entry = store.createNewEntry(kind: selectedKindFilter ?? .poem, collectionId: selectedCollectionId)
+                        let entry = store.makeUnsavedEntry(kind: selectedKindFilter ?? .poem, collectionId: selectedCollectionId)
                         autoStartMicOnEditor = true
+                        editingIsNewEntry = true
                         showTrashMode = false
                         editingEntry = entry
                     } label: {
@@ -300,8 +321,9 @@ public struct PoesisMainView: View {
 
                     Button {
                         if isLcars { LCARSSoundEngine.shared.play(.confirm) }
-                        let entry = store.createNewEntry(kind: selectedKindFilter ?? .poem, collectionId: selectedCollectionId)
+                        let entry = store.makeUnsavedEntry(kind: selectedKindFilter ?? .poem, collectionId: selectedCollectionId)
                         autoStartMicOnEditor = false
+                        editingIsNewEntry = true
                         showTrashMode = false
                         editingEntry = entry
                     } label: {
@@ -398,35 +420,66 @@ public struct PoesisMainView: View {
             .padding(.horizontal, 16)
             .padding(.top, 12)
 
-            ScrollView(showsIndicators: false) {
-                LazyVStack(spacing: 10) {
-                    if filteredEntries.isEmpty {
-                        VStack(spacing: 12) {
-                            Image(systemName: showTrashMode ? "trash" : "text.book.closed")
-                                .font(.system(size: 36))
-                                .foregroundColor(showTrashMode ? .red.opacity(0.5) : accent.opacity(0.55))
-                            Text(showTrashMode ? "Trash is empty" : (isLcars ? "ARCHIVE EMPTY" : "No entries yet"))
-                                .font(isLcars ? .lcars(size: 15, weight: .bold) : .system(size: 16, weight: .bold, design: .serif))
-                                .foregroundColor(.white)
-                            if !showTrashMode {
-                                Text("Tap + to write or 🎤 to dictate in Romanian or English.")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(.white.opacity(0.55))
-                                    .multilineTextAlignment(.center)
+            if isReorderMode && !showTrashMode {
+                let visIds = filteredEntries.map(\.id)
+                List {
+                    ForEach(filteredEntries) { entry in
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(entry.displayTitle)
+                                    .font(.system(size: 14.5, weight: .bold, design: .serif))
+                                    .foregroundColor(.white)
+                                    .lineLimit(1)
+                                Text(isLcars ? entry.entryKind.lcarsLabel : entry.entryKind.displayName)
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundColor(accent)
                             }
+                            Spacer()
                         }
-                        .padding(.vertical, 50)
-                    } else {
-                        ForEach(filteredEntries) { entry in
-                            entryRow(entry, isLcars: isLcars, p: p, isSelected: !showTrashMode && isWide && (selectedEntryId ?? store.entries.first?.id) == entry.id)
-                        }
+                        .listRowBackground(isLcars ? p.surface : Color.white.opacity(0.05))
+                    }
+                    .onMove { source, destination in
+                        guard let fromIdx = source.first else { return }
+                        let movedId = visIds[fromIdx]
+                        let targetIdx = destination > fromIdx ? destination - 1 : destination
+                        store.reorderEntry(visibleIds: visIds, movedId: movedId, toIndex: targetIdx)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 100)
-            }
-            .refreshable {
-                await store.syncWithSupabase(force: true)
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .environment(\.editMode, .constant(.active))
+                .padding(.bottom, 80)
+            } else {
+                ScrollView(showsIndicators: false) {
+                    LazyVStack(spacing: 10) {
+                        if filteredEntries.isEmpty {
+                            VStack(spacing: 12) {
+                                Image(systemName: showTrashMode ? "trash" : "text.book.closed")
+                                    .font(.system(size: 36))
+                                    .foregroundColor(showTrashMode ? .red.opacity(0.5) : accent.opacity(0.55))
+                                Text(showTrashMode ? "Trash is empty" : (isLcars ? "ARCHIVE EMPTY" : "No entries yet"))
+                                    .font(isLcars ? .lcars(size: 15, weight: .bold) : .system(size: 16, weight: .bold, design: .serif))
+                                    .foregroundColor(.white)
+                                if !showTrashMode {
+                                    Text("Tap + to write or 🎤 to dictate in Romanian or English.")
+                                        .font(.system(size: 12))
+                                        .foregroundColor(.white.opacity(0.55))
+                                        .multilineTextAlignment(.center)
+                                }
+                            }
+                            .padding(.vertical, 50)
+                        } else {
+                            ForEach(filteredEntries) { entry in
+                                entryRow(entry, isLcars: isLcars, p: p, isSelected: !showTrashMode && isWide && (selectedEntryId ?? store.entries.first?.id) == entry.id)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 100)
+                }
+                .refreshable {
+                    await store.syncWithSupabase(force: true)
+                }
             }
         }
     }
@@ -534,6 +587,22 @@ public struct PoesisMainView: View {
             } else {
                 Button { store.togglePinned(entry.id) } label: {
                     Label(entry.isPinned ? "Unpin" : "Pin", systemImage: entry.isPinned ? "pin.slash" : "pin")
+                }
+                let visIds = filteredEntries.map(\.id)
+                let curIdx = visIds.firstIndex(of: entry.id) ?? 0
+                if curIdx > 0 {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            store.reorderEntry(visibleIds: visIds, movedId: entry.id, toIndex: curIdx - 1)
+                        }
+                    } label: { Label("Move Up", systemImage: "arrow.up") }
+                }
+                if curIdx < visIds.count - 1 {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            store.reorderEntry(visibleIds: visIds, movedId: entry.id, toIndex: curIdx + 1)
+                        }
+                    } label: { Label("Move Down", systemImage: "arrow.down") }
                 }
                 Button { store.toggleFavorite(entry.id) } label: {
                     Label(entry.isFavorite ? "Unfavorite" : "Favorite", systemImage: entry.isFavorite ? "heart.slash" : "heart")

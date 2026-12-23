@@ -77,8 +77,14 @@ class PoesisRepository(
         onPushNeeded: (suspend (List<PoesisCollection>, List<PoesisEntry>) -> Unit)? = null
     ): PoesisEntry {
         val now = Instant.now().toString()
+        val existing = dao.getEntryById(entry.id)
+        val resolvedSortOrder = entry.sortOrder ?: existing?.sortOrder ?: run {
+            val minOrder = dao.getActiveEntries().mapNotNull { it.sortOrder }.minOrNull()
+            minOrder?.minus(1000.0)
+        }
         val normalized = entry.copy(
             userId = entry.userId ?: userId,
+            sortOrder = resolvedSortOrder,
             excerpt = PoesisFormattingEngine.computeExcerpt(entry.body, entry.entryKind),
             wordCount = PoesisFormattingEngine.computeWordCount(entry.body),
             stanzaCount = PoesisFormattingEngine.computeStanzaCount(entry.body),
@@ -96,6 +102,60 @@ class PoesisRepository(
             }
         }
         return normalized
+    }
+
+    suspend fun reorderEntry(
+        visibleIds: List<String>,
+        movedId: String,
+        toIndex: Int,
+        onPushNeeded: (suspend (List<PoesisEntry>) -> Unit)? = null
+    ) {
+        val activeEntities = dao.getActiveEntries().toMutableList()
+        if (activeEntities.isEmpty()) return
+        val now = Instant.now().toString()
+
+        if (activeEntities.any { it.sortOrder == null }) {
+            val seeded = activeEntities.mapIndexed { idx, entity ->
+                entity.copy(sortOrder = ((idx + 1) * 1000).toDouble(), updatedAtIso = now, isDirty = true)
+            }
+            dao.upsertEntries(seeded)
+            activeEntities.clear()
+            activeEntities.addAll(seeded)
+        }
+
+        val byId = activeEntities.associateBy { it.id }.toMutableMap()
+        val remaining = visibleIds.filter { it != movedId }.toMutableList()
+        val clamped = toIndex.coerceIn(0, remaining.size)
+        val prevOrder = if (clamped > 0) byId[remaining[clamped - 1]]?.sortOrder else null
+        val nextOrder = if (clamped < remaining.size) byId[remaining[clamped]]?.sortOrder else null
+
+        val needsRebalance = prevOrder != null && nextOrder != null && (nextOrder - prevOrder) <= 0.0001
+        if (needsRebalance) {
+            remaining.add(clamped, movedId)
+            val base = remaining.mapNotNull { byId[it]?.sortOrder }.minOrNull() ?: 1000.0
+            val updated = remaining.mapIndexedNotNull { offset, id ->
+                byId[id]?.copy(sortOrder = base + offset * 1000.0, updatedAtIso = now, isDirty = true)
+            }
+            dao.upsertEntries(updated)
+        } else {
+            val newOrder = when {
+                prevOrder != null && nextOrder != null -> (prevOrder + nextOrder) / 2.0
+                nextOrder != null -> nextOrder - 1000.0
+                prevOrder != null -> prevOrder + 1000.0
+                else -> 1000.0
+            }
+            byId[movedId]?.let { target ->
+                dao.upsertEntry(target.copy(sortOrder = newOrder, updatedAtIso = now, isDirty = true))
+            }
+        }
+        persistWidgetSnapshot()
+        if (onPushNeeded != null) {
+            pushJob?.cancel()
+            pushJob = scope.launch {
+                delay(400L)
+                onPushNeeded(dao.getDirtyEntries().map { it.toModel() })
+            }
+        }
     }
 
     suspend fun toggleFavorite(id: String) {
@@ -211,7 +271,7 @@ class PoesisRepository(
             sourceTagdosNoteId = sourceTagdosNoteId, sourcePrismClipId = sourcePrismClipId,
             wordCount = wordCount, stanzaCount = stanzaCount,
             isPinned = isPinned, isFavorite = isFavorite, isVeiled = isVeiled,
-            isDraft = isDraft, isDeleted = isDeleted,
+            isDraft = isDraft, isDeleted = isDeleted, sortOrder = sortOrder,
             writtenAt = writtenAtIso, createdAt = createdAtIso, updatedAt = updatedAtIso
         )
     }
@@ -226,7 +286,7 @@ class PoesisRepository(
         sourceTagdosNoteId = sourceTagdosNoteId, sourcePrismClipId = sourcePrismClipId,
         wordCount = wordCount, stanzaCount = stanzaCount,
         isPinned = isPinned, isFavorite = isFavorite, isVeiled = isVeiled,
-        isDraft = isDraft, isDeleted = isDeleted,
+        isDraft = isDraft, isDeleted = isDeleted, sortOrder = sortOrder,
         writtenAtIso = writtenAt, createdAtIso = createdAt, updatedAtIso = updatedAt,
         isDirty = isDirty
     )

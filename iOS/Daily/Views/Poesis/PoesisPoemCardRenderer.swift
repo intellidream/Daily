@@ -4,14 +4,23 @@ import DailyCore
 import UIKit
 #endif
 
+public enum PoesisExportAspect: String, CaseIterable, Identifiable {
+    case autoFit = "Auto"
+    case portrait = "4:5"
+    case square = "1:1"
+
+    public var id: String { rawValue }
+}
+
 /// Styled on-device Poem / Literary Card view (0 bytes server egress).
-/// Respects the chosen Paper Theme by default (never forces black in LCARS unless `useLcarsStyle` is selected).
+/// Respects the chosen Paper Theme by default and frames snugly around the poem's longest line.
 public struct PoesisPoemCardView: View {
     public let entry: PoesisEntry
     public let useLcarsStyle: Bool
     public let palette: LCARSPalette
     public let paperOverride: PoesisPaperTheme?
     public let alignOverride: PoesisAlignment?
+    public let aspect: PoesisExportAspect
     public let showStardate: Bool
     public let showContextStamp: Bool
 
@@ -21,6 +30,7 @@ public struct PoesisPoemCardView: View {
         palette: LCARSPalette = .classic,
         paperOverride: PoesisPaperTheme? = nil,
         alignOverride: PoesisAlignment? = nil,
+        aspect: PoesisExportAspect = .autoFit,
         showStardate: Bool = false,
         showContextStamp: Bool = true
     ) {
@@ -29,8 +39,35 @@ public struct PoesisPoemCardView: View {
         self.palette = palette
         self.paperOverride = paperOverride
         self.alignOverride = alignOverride
+        self.aspect = aspect
         self.showStardate = showStardate
         self.showContextStamp = showContextStamp
+    }
+
+    private var computedCardWidth: CGFloat {
+        switch aspect {
+        case .portrait: return 344
+        case .square: return 360
+        case .autoFit:
+            let lines = (entry.body + "\n" + entry.subtitle)
+                .components(separatedBy: .newlines)
+                .map { $0.trimmingCharacters(in: .whitespaces).count }
+            let maxBodyChars = lines.max() ?? 0
+            let titleChars = entry.displayTitle.count
+            let effectiveChars = max(maxBodyChars, Int(Double(titleChars) * 1.15))
+            if effectiveChars <= 20 { return 284 }
+            if effectiveChars <= 30 { return 314 }
+            if effectiveChars <= 42 { return 346 }
+            return 372
+        }
+    }
+
+    private var computedMinHeight: CGFloat? {
+        switch aspect {
+        case .autoFit: return nil
+        case .portrait: return 430
+        case .square: return 360
+        }
     }
 
     private func coloredAttributed(_ raw: String, color: Color) -> AttributedString {
@@ -49,43 +86,44 @@ public struct PoesisPoemCardView: View {
         let muted = useLcarsStyle ? palette.textMuted : Color(hex: paper.mutedInkHex)
         let accent = useLcarsStyle ? palette.primary : Color(hex: paper.accentHex)
 
-        VStack(alignment: align.horizontalAlignment, spacing: 20) {
+        VStack(alignment: align.horizontalAlignment, spacing: 16) {
             HStack {
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     Image(systemName: entry.entryKind.iconName)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 10.5, weight: .semibold))
                     Text(useLcarsStyle ? "PERSONAL LOG // \(entry.entryKind.lcarsLabel)" : "Poesis · \(entry.entryKind.displayName)")
-                        .font(useLcarsStyle ? .lcars(size: 11.5, weight: .bold) : .system(size: 11, weight: .semibold, design: .serif))
-                        .tracking(useLcarsStyle ? 1.2 : 0.6)
+                        .font(useLcarsStyle ? .lcars(size: 11, weight: .bold) : .system(size: 10.5, weight: .semibold, design: .serif))
+                        .tracking(useLcarsStyle ? 1.1 : 0.5)
                 }
                 .foregroundColor(accent)
-                Spacer()
+                Spacer(minLength: 8)
                 if showStardate || useLcarsStyle {
                     Text(PoesisStardate.displayString(from: entry.writtenAt))
-                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundColor(muted)
                 } else {
                     Text(entry.writtenAt.formatted(.dateTime.day().month(.abbreviated).year()))
-                        .font(.system(size: 10.5, weight: .medium, design: .serif))
+                        .font(.system(size: 10, weight: .medium, design: .serif))
                         .foregroundColor(muted)
                 }
             }
 
             Rectangle()
                 .fill(accent.opacity(useLcarsStyle ? 0.7 : 0.35))
-                .frame(width: useLcarsStyle ? nil : 52, height: useLcarsStyle ? 2 : 1)
+                .frame(width: useLcarsStyle ? nil : 46, height: useLcarsStyle ? 2 : 1)
                 .frame(maxWidth: .infinity, alignment: align.frameAlignment)
 
-            VStack(alignment: align.horizontalAlignment, spacing: 7) {
+            VStack(alignment: align.horizontalAlignment, spacing: 6) {
                 Text(entry.displayTitle)
-                    .font(.system(size: 26, weight: .bold, design: entry.style.font == .mono ? .monospaced : .serif))
+                    .font(.system(size: 24, weight: .bold, design: entry.style.font == .mono ? .monospaced : .serif))
                     .foregroundColor(ink)
                     .multilineTextAlignment(align.textAlignment)
 
                 if !entry.subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Text(entry.subtitle)
-                        .font(.system(size: 13.5, weight: .regular, design: .serif).italic())
+                        .font(.system(size: 13, weight: .regular, design: .serif).italic())
                         .foregroundColor(muted)
+                        .lineSpacing(3.5)
                         .multilineTextAlignment(align.textAlignment)
                 }
             }
@@ -93,12 +131,12 @@ public struct PoesisPoemCardView: View {
 
             if entry.entryKind == .poem {
                 let stanzas = PoesisFormattingEngine.splitStanzas(entry.body)
-                VStack(alignment: align.horizontalAlignment, spacing: 15) {
+                VStack(alignment: align.horizontalAlignment, spacing: 14) {
                     ForEach(Array(stanzas.enumerated()), id: \.offset) { idx, lines in
-                        VStack(alignment: align.horizontalAlignment, spacing: 6) {
+                        VStack(alignment: align.horizontalAlignment, spacing: 5.5) {
                             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                                 Text(coloredAttributed(line, color: ink))
-                                    .font(entry.style.swiftUIFont(sizeOverride: 17))
+                                    .font(entry.style.swiftUIFont(sizeOverride: 16.5))
                                     .foregroundStyle(ink)
                                     .multilineTextAlignment(align.textAlignment)
                                     .fixedSize(horizontal: false, vertical: true)
@@ -114,9 +152,9 @@ public struct PoesisPoemCardView: View {
                 .frame(maxWidth: .infinity, alignment: align.frameAlignment)
             } else {
                 Text(coloredAttributed(String(entry.body.prefix(1200)), color: ink))
-                    .font(entry.style.swiftUIFont(sizeOverride: 15.5))
+                    .font(entry.style.swiftUIFont(sizeOverride: 15))
                     .foregroundStyle(ink)
-                    .lineSpacing(6)
+                    .lineSpacing(5.5)
                     .multilineTextAlignment(align.textAlignment)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: align.frameAlignment)
@@ -125,13 +163,15 @@ public struct PoesisPoemCardView: View {
             if showContextStamp, let ctx = entry.contextMeta, !ctx.summaryParts.isEmpty {
                 Rectangle().fill(ink.opacity(0.12)).frame(height: 1)
                 Text(ctx.summaryParts.joined(separator: " · "))
-                    .font(.system(size: 10, weight: .medium, design: .serif))
+                    .font(.system(size: 9.5, weight: .medium, design: .serif))
                     .foregroundColor(muted)
                     .frame(maxWidth: .infinity, alignment: align.frameAlignment)
             }
         }
-        .padding(32)
-        .frame(width: 420)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 26)
+        .frame(width: computedCardWidth, alignment: .center)
+        .frame(minHeight: computedMinHeight)
         .background {
             ZStack {
                 bgPrimary
@@ -139,11 +179,11 @@ public struct PoesisPoemCardView: View {
             }
         }
         .overlay(
-            RoundedRectangle(cornerRadius: useLcarsStyle ? 14 : 22, style: .continuous)
+            RoundedRectangle(cornerRadius: useLcarsStyle ? 12 : 18, style: .continuous)
                 .strokeBorder(accent.opacity(useLcarsStyle ? 0.72 : 0.28), lineWidth: useLcarsStyle ? 2 : 1)
-                .padding(10)
+                .padding(8)
         )
-        .clipShape(RoundedRectangle(cornerRadius: useLcarsStyle ? 16 : 24, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: useLcarsStyle ? 14 : 20, style: .continuous))
         .environment(\.colorScheme, isDarkCard ? .dark : .light)
     }
 }
@@ -156,6 +196,7 @@ public struct PoesisExportPreviewSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selectedPaper: PoesisPaperTheme
     @State private var selectedAlign: PoesisAlignment
+    @State private var selectedAspect: PoesisExportAspect = .autoFit
     @State private var useLcarsStyle: Bool = false
     @State private var showStardate: Bool
     @State private var showContextStamp: Bool = true
@@ -180,6 +221,7 @@ public struct PoesisExportPreviewSheet: View {
                         palette: palette,
                         paperOverride: selectedPaper,
                         alignOverride: selectedAlign,
+                        aspect: selectedAspect,
                         showStardate: showStardate,
                         showContextStamp: showContextStamp
                     )
@@ -190,36 +232,49 @@ public struct PoesisExportPreviewSheet: View {
                 .background(Color(hex: "#11151E"))
 
                 VStack(spacing: 12) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         Button { useLcarsStyle = false } label: {
                             Text("Paper")
-                                .font(.system(size: 12, weight: .bold))
+                                .font(.system(size: 11.5, weight: .bold))
                                 .foregroundColor(!useLcarsStyle ? .black : .white.opacity(0.8))
-                                .padding(.horizontal, 12).padding(.vertical, 6)
+                                .padding(.horizontal, 11).padding(.vertical, 6)
                                 .background(!useLcarsStyle ? Color.white : Color.white.opacity(0.1), in: Capsule())
                         }
                         .buttonStyle(.plain)
 
                         Button { useLcarsStyle = true } label: {
-                            Text("LCARS PADD")
-                                .font(.system(size: 12, weight: .bold))
+                            Text("LCARS")
+                                .font(.system(size: 11.5, weight: .bold))
                                 .foregroundColor(useLcarsStyle ? palette.textOnPill : .white.opacity(0.8))
-                                .padding(.horizontal, 12).padding(.vertical, 6)
+                                .padding(.horizontal, 11).padding(.vertical, 6)
                                 .background(useLcarsStyle ? palette.primary : Color.white.opacity(0.1), in: Capsule())
                         }
                         .buttonStyle(.plain)
 
+                        HStack(spacing: 3) {
+                            ForEach(PoesisExportAspect.allCases) { asp in
+                                Button { selectedAspect = asp } label: {
+                                    Text(asp.rawValue)
+                                        .font(.system(size: 10.5, weight: .bold))
+                                        .foregroundColor(selectedAspect == asp ? .black : .white.opacity(0.8))
+                                        .padding(.horizontal, 8).padding(.vertical, 5)
+                                        .background(selectedAspect == asp ? Color.white : Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+
                         Spacer()
 
-                        HStack(spacing: 4) {
+                        HStack(spacing: 3) {
                             ForEach(PoesisAlignment.allCases) { align in
                                 let icon = align == .leading ? "text.alignleft" : (align == .center ? "text.aligncenter" : "text.alignright")
                                 Button { selectedAlign = align } label: {
                                     Image(systemName: icon)
-                                        .font(.system(size: 12, weight: .semibold))
+                                        .font(.system(size: 11.5, weight: .semibold))
                                         .foregroundColor(selectedAlign == align ? .black : .white.opacity(0.8))
-                                        .frame(width: 30, height: 28)
-                                        .background(selectedAlign == align ? Color.white : Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
+                                        .frame(width: 28, height: 26)
+                                        .background(selectedAlign == align ? Color.white : Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -251,7 +306,7 @@ public struct PoesisExportPreviewSheet: View {
                         Toggle("Context stamp", isOn: $showContextStamp).font(.system(size: 12)).foregroundColor(.white)
                     }
                 }
-                .padding(16)
+                .padding(14)
                 .background(Color.black.opacity(0.85))
             }
             .navigationTitle("Export Poem Card")
@@ -268,6 +323,7 @@ public struct PoesisExportPreviewSheet: View {
                             palette: palette,
                             paperOverride: selectedPaper,
                             alignOverride: selectedAlign,
+                            aspect: selectedAspect,
                             showStardate: showStardate,
                             showContextStamp: showContextStamp
                         ) {
@@ -293,6 +349,7 @@ public enum PoesisPoemCardRenderer {
         palette: LCARSPalette = .classic,
         paperOverride: PoesisPaperTheme? = nil,
         alignOverride: PoesisAlignment? = nil,
+        aspect: PoesisExportAspect = .autoFit,
         showStardate: Bool = false,
         showContextStamp: Bool = true
     ) -> Data? {
@@ -302,6 +359,7 @@ public enum PoesisPoemCardRenderer {
             palette: palette,
             paperOverride: paperOverride,
             alignOverride: alignOverride,
+            aspect: aspect,
             showStardate: showStardate,
             showContextStamp: showContextStamp
         )

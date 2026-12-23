@@ -42,6 +42,7 @@ data class PoesisEntryEntity(
     val isVeiled: Boolean = false,
     val isDraft: Boolean = false,
     val isDeleted: Boolean = false,
+    val sortOrder: Double? = null,
     val writtenAtIso: String,
     val createdAtIso: String,
     val updatedAtIso: String,

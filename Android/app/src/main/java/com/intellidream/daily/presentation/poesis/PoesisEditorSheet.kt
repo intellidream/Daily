@@ -28,9 +28,13 @@ import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
 import androidx.compose.material.icons.filled.FormatAlignCenter
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -70,8 +74,11 @@ import com.intellidream.daily.presentation.loreen.LoreenCustomScriptStore
 @Composable
 fun PoesisEditorView(
     initialEntry: PoesisEntry,
+    isNewEntry: Boolean = false,
     autoStartDictation: Boolean = false,
     isLoreenVeilGlobal: Boolean = false,
+    isPeeking: Boolean = false,
+    onTogglePeek: (() -> Unit)? = null,
     onSave: (PoesisEntry) -> Unit,
     onClose: () -> Unit
 ) {
@@ -89,6 +96,17 @@ fun PoesisEditorView(
     var isVeiled by remember { mutableStateOf(initialEntry.isVeiled) }
     var tagsText by remember { mutableStateOf(initialEntry.tags.joinToString(", ")) }
     var voiceCommandsEnabled by remember { mutableStateOf(true) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+
+    val initialTags = remember(initialEntry.id) { initialEntry.tags.joinToString(", ") }
+    val hasMeaningfulContent = title.isNotBlank() || subtitle.isNotBlank() || body.isNotBlank()
+    val hasUnsavedChanges = if (isNewEntry) hasMeaningfulContent else (
+        title != initialEntry.title || subtitle != initialEntry.subtitle || body != initialEntry.body ||
+            kind != initialEntry.entryKind || style != initialEntry.style ||
+            isVeiled != initialEntry.isVeiled || tagsText != initialTags
+        )
+    val hasAnyVeil = isLoreenVeilGlobal || isVeiled
+    val editorVeiled = hasAnyVeil && !isPeeking
 
     val skin = LocalDailySkin.current
     val isLcars = skin.isLcars
@@ -140,6 +158,38 @@ fun PoesisEditorView(
         tags = tagsText.split(",").map { it.trim() }.filter { it.isNotEmpty() }
     )
 
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            containerColor = Color(0xFF101520),
+            title = { Text("Save changes before closing?", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    if (isNewEntry) "This new entry has not been saved yet." else "You have unsaved edits.",
+                    color = Color.White.copy(alpha = 0.8f)
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDiscardDialog = false
+                    onSave(buildEntry(isDraft = true))
+                    onClose()
+                }) { Text("Save as Draft", color = accent, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
+                        showDiscardDialog = false
+                        onClose()
+                    }) { Text("Discard", color = Color(0xFFEF4444)) }
+                    TextButton(onClick = { showDiscardDialog = false }) {
+                        Text("Keep Editing", color = Color.White.copy(alpha = 0.7f))
+                    }
+                }
+            }
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -149,7 +199,7 @@ fun PoesisEditorView(
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
                 text = "Close",
@@ -157,15 +207,32 @@ fun PoesisEditorView(
                 fontSize = 14.sp,
                 modifier = Modifier.clickable {
                     if (voice.isRecording) voice.stop()
-                    onSave(buildEntry(isDraft = initialEntry.isDraft))
-                    onClose()
+                    if (hasUnsavedChanges) showDiscardDialog = true else onClose()
                 }.padding(6.dp)
             )
+            Spacer(Modifier.weight(1f))
+            if (hasAnyVeil && onTogglePeek != null) {
+                Icon(
+                    imageVector = if (isPeeking) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                    contentDescription = "Peek",
+                    tint = if (isPeeking) Color(0xFF34D399) else accent,
+                    modifier = Modifier.size(21.dp).clickable { onTogglePeek() }
+                )
+            }
             Text(
-                text = if (isLcars) "SD ${initialEntry.stardate}" else "Poesis Studio",
-                color = if (isLcars) p.textPrimary else Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
+                text = "Draft",
+                color = if (hasMeaningfulContent) Color.White.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.35f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.1f))
+                    .clickable(enabled = hasMeaningfulContent) {
+                        if (voice.isRecording) voice.stop()
+                        onSave(buildEntry(isDraft = true))
+                        onClose()
+                    }
+                    .padding(horizontal = 11.dp, vertical = 6.dp)
             )
             Text(
                 text = "Save",
@@ -208,12 +275,23 @@ fun PoesisEditorView(
             }
         }
 
-        // Title & Epigraph
+        val editorAlign = when (style.align) {
+            PoesisAlignment.LEADING -> TextAlign.Start
+            PoesisAlignment.CENTER -> TextAlign.Center
+            PoesisAlignment.TRAILING -> TextAlign.End
+        }
+        // Title & Multi-line Epigraph
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             BasicTextField(
                 value = title,
                 onValueChange = { title = it },
-                textStyle = TextStyle(color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif),
+                textStyle = TextStyle(
+                    color = Color.White,
+                    fontSize = 20.sp,
+                    fontWeight = if (editorVeiled) FontWeight.Normal else FontWeight.Bold,
+                    fontFamily = if (editorVeiled) activeLoreenFont else FontFamily.Serif,
+                    textAlign = editorAlign
+                ),
                 cursorBrush = SolidColor(accent),
                 decorationBox = { inner ->
                     if (title.isEmpty()) Text("Title (optional for poems)", color = Color.White.copy(alpha = 0.35f), fontSize = 20.sp, fontFamily = FontFamily.Serif)
@@ -224,10 +302,19 @@ fun PoesisEditorView(
             BasicTextField(
                 value = subtitle,
                 onValueChange = { subtitle = it },
-                textStyle = TextStyle(color = Color.White.copy(alpha = 0.7f), fontSize = 13.5.sp, fontStyle = FontStyle.Italic, fontFamily = FontFamily.Serif),
+                singleLine = false,
+                maxLines = 6,
+                textStyle = TextStyle(
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp,
+                    fontStyle = if (editorVeiled) FontStyle.Normal else FontStyle.Italic,
+                    fontFamily = if (editorVeiled) activeLoreenFont else FontFamily.Serif,
+                    textAlign = editorAlign
+                ),
                 cursorBrush = SolidColor(accent),
                 decorationBox = { inner ->
-                    if (subtitle.isEmpty()) Text("Epigraph or dedication…", color = Color.White.copy(alpha = 0.3f), fontSize = 13.5.sp, fontStyle = FontStyle.Italic, fontFamily = FontFamily.Serif)
+                    if (subtitle.isEmpty()) Text("Epigraph or dedication (multi-line)…", color = Color.White.copy(alpha = 0.3f), fontSize = 13.5.sp, fontStyle = FontStyle.Italic, fontFamily = FontFamily.Serif)
                     inner()
                 },
                 modifier = Modifier.fillMaxWidth()
@@ -349,8 +436,7 @@ fun PoesisEditorView(
             Text(err, color = Color(0xFFFF9800), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 3.dp))
         }
 
-        val editorVeiled = isLoreenVeilGlobal || isVeiled
-        val editorAlign = when (style.align) {
+        val bodyAlign = when (style.align) {
             PoesisAlignment.LEADING -> TextAlign.Start
             PoesisAlignment.CENTER -> TextAlign.Center
             PoesisAlignment.TRAILING -> TextAlign.End
@@ -364,7 +450,7 @@ fun PoesisEditorView(
                 fontSize = 17.sp,
                 lineHeight = 25.sp,
                 fontFamily = if (editorVeiled) activeLoreenFont else FontFamily.Serif,
-                textAlign = editorAlign
+                textAlign = bodyAlign
             ),
             cursorBrush = SolidColor(accent),
             decorationBox = { inner ->
