@@ -462,7 +462,7 @@ public sealed partial class PositronDetailPage : Page
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                var nameTxt = new TextBlock { Text = prov.Name, FontSize = 12, FontWeight = FontWeight.SemiBold };
+                var nameTxt = new TextBlock { Text = prov.Name, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
                 var verTxt = new TextBlock
                 {
                     Text = prov.Available ? (prov.Version ?? "Ready") : "Not installed",
