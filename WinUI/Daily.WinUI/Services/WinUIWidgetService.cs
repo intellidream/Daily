@@ -31,6 +31,7 @@ namespace Daily_WinUI.Services
                 new WidgetModel { Title = "TagDoS & Notes", ComponentType = "NotesWidget", ColumnSpan = 1, RowSpan = 1 },
                 new WidgetModel { Title = "Prism & Web Studio", ComponentType = "PrismWidget", ColumnSpan = 1, RowSpan = 1 },
                 new WidgetModel { Title = "Positron Studio", ComponentType = "PositronWidget", ColumnSpan = 1, RowSpan = 1 },
+                new WidgetModel { Title = "Poesis & Journal", ComponentType = "PoesisWidget", ColumnSpan = 1, RowSpan = 1 },
                 new WidgetModel { Title = "News", ComponentType = "RssFeedWidget", ColumnSpan = 1, RowSpan = 2 }
             };
         }
@@ -82,6 +83,12 @@ namespace Daily_WinUI.Services
             if (!widgets.Any(w => w.ComponentType == "PositronWidget"))
             {
                 widgets.Add(new WidgetModel { Title = "Positron Studio", ComponentType = "PositronWidget", ColumnSpan = 1, RowSpan = 1 });
+            }
+
+            // Ensure PoesisWidget is present in dashboard layout
+            if (!widgets.Any(w => w.ComponentType == "PoesisWidget"))
+            {
+                widgets.Add(new WidgetModel { Title = "Poesis & Journal", ComponentType = "PoesisWidget", ColumnSpan = 1, RowSpan = 1 });
             }
 
             // Purge obsolete and orphaned widgets

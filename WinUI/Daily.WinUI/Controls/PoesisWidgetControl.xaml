@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="Daily_WinUI.Controls.PoesisWidgetControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    d:DesignHeight="200" d:DesignWidth="420"
+    Background="Transparent"
+    Loaded="PoesisWidgetControl_Loaded"
+    Unloaded="PoesisWidgetControl_Unloaded"
+    AutomationProperties.Name="Poesis Literary Studio Dashboard Card"
+    AutomationProperties.AutomationId="PoesisWidgetControlRoot">
+
+    <Grid Padding="22,18" RowSpacing="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Border Width="24" Height="24" CornerRadius="12" Background="#28C4B5FD">
+                    <FontIcon Glyph="&#xE736;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#FFC4B5FD" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock x:Name="CardTitleText" Text="Poesis • Journal" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource AppFgColorBrush}" VerticalAlignment="Center" />
+            </StackPanel>
+            <Border Grid.Column="1" Background="#22C4B5FD" BorderBrush="#55C4B5FD" BorderThickness="1" CornerRadius="10" Padding="8,3">
+                <TextBlock x:Name="StardateBadgeText" Text="0 entries" FontSize="10" FontWeight="Bold" FontFamily="Consolas" Foreground="#FFC4B5FD" />
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="1" Background="#12FFFFFF" BorderBrush="#1FFFFFFF" BorderThickness="1" CornerRadius="12" Padding="12,10" VerticalAlignment="Center">
+            <StackPanel Spacing="4">
+                <TextBlock x:Name="LatestTitleText" Text="Begin Your Folio" FontSize="15" FontWeight="Bold" FontFamily="Georgia" Foreground="{ThemeResource AppFgColorBrush}" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="LatestExcerptText" Text="Write or dictate poetry, prose, and reflections in RO/EN." FontSize="12" FontFamily="Georgia" Foreground="{ThemeResource AppFgMutedColorBrush}" MaxLines="2" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="FooterHintText" Text="Ctrl+Shift+O · RO/EN Dictation" FontSize="11" Foreground="{ThemeResource AppFgMutedColorBrush}" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Click="OpenPoesisButton_Click" CornerRadius="14" Padding="12,5" Background="#33C4B5FD" BorderBrush="#66C4B5FD" BorderThickness="1">
+                <TextBlock Text="Open Studio" FontSize="11.5" FontWeight="SemiBold" Foreground="White" />
+            </Button>
+        </Grid>
+    </Grid>
+</UserControl>

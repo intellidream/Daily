@@ -100,6 +100,7 @@
                                     <MenuFlyoutItem Text="Readiness (Clinical 3-Pillar)" Click="GlanceAddReadinessWidget_Click" />
                                     <MenuFlyoutItem Text="Cosmos (Stargazing &amp; Moon)" Click="GlanceAddCosmosWidget_Click" />
                                     <MenuFlyoutItem Text="TagDoS (Task Pipeline)" Click="GlanceAddTagdosWidget_Click" />
+                                    <MenuFlyoutItem Text="Poesis (Personal Log &amp; Poetry)" Click="GlanceAddPoesisWidget_Click" />
                                     <MenuFlyoutItem Text="Weather (Hourly Timeline)" Click="GlanceAddWeatherWidget_Click" />
                                 </MenuFlyoutSubItem>
                             </MenuFlyout>

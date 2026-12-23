@@ -18,6 +18,7 @@ namespace Daily_WinUI.Controls
         public DataTemplate CosmosTemplate { get; set; } = null!;
         public DataTemplate PrismTemplate { get; set; } = null!;
         public DataTemplate PositronTemplate { get; set; } = null!;
+        public DataTemplate PoesisTemplate { get; set; } = null!;
 
         protected override DataTemplate SelectTemplateCore(object item, DependencyObject container)
         {
@@ -29,6 +30,7 @@ namespace Daily_WinUI.Controls
                     case "CosmosWidget": return CosmosTemplate;
                     case "PrismWidget": return PrismTemplate;
                     case "PositronWidget": return PositronTemplate;
+                    case "PoesisWidget": return PoesisTemplate;
                     case "FinancesWidget": return FinancesTemplate;
                     case "HabitsWidget": return HabitsTemplate;
                     case "HealthWidget": return HealthTemplate;

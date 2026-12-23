@@ -834,6 +834,9 @@ namespace Daily_WinUI.Controls
         private void GlanceAddTagdosWidget_Click(object sender, RoutedEventArgs e) =>
             DesktopWidgets.DesktopWidgetManager.Instance.AddWidget(DesktopWidgets.DesktopWidgetType.TagDos, DesktopWidgets.DesktopWidgetSize.Medium, 100, 100);
 
+        private void GlanceAddPoesisWidget_Click(object sender, RoutedEventArgs e) =>
+            DesktopWidgets.DesktopWidgetManager.Instance.AddWidget(DesktopWidgets.DesktopWidgetType.Poesis, DesktopWidgets.DesktopWidgetSize.Medium, 100, 100);
+
         private void GlanceAddWeatherWidget_Click(object sender, RoutedEventArgs e) =>
             DesktopWidgets.DesktopWidgetManager.Instance.AddWidget(DesktopWidgets.DesktopWidgetType.Weather, DesktopWidgets.DesktopWidgetSize.Medium, 100, 100);
     }

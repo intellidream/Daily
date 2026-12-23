@@ -606,6 +606,7 @@
                             <MenuFlyoutItem x:Name="TrayAddReadinessItem" Text="Readiness (Clinical 3-Pillar)" />
                             <MenuFlyoutItem x:Name="TrayAddCosmosItem" Text="Cosmos (Stargazing &amp; Moon)" />
                             <MenuFlyoutItem x:Name="TrayAddTagdosItem" Text="TagDoS (Task Pipeline)" />
+                            <MenuFlyoutItem x:Name="TrayAddPoesisItem" Text="Poesis (Personal Log &amp; Poetry)" />
                             <MenuFlyoutItem x:Name="TrayAddWeatherItem" Text="Weather (Hourly Timeline)" />
                         </MenuFlyoutSubItem>
                     </MenuFlyoutSubItem>

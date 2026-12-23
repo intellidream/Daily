@@ -1385,6 +1385,11 @@ public sealed partial class MainWindow : Window
                     LogTray("[TrayIcon] Command: Add TagDoS Widget.");
                     DispatcherQueue.TryEnqueue(() => DesktopWidgets.DesktopWidgetManager.Instance.AddWidget(DesktopWidgets.DesktopWidgetType.TagDos, DesktopWidgets.DesktopWidgetSize.Medium, 100, 100));
                 });
+                TrayAddPoesisItem.Command = new RelayCommand(() =>
+                {
+                    LogTray("[TrayIcon] Command: Add Poesis Widget.");
+                    DispatcherQueue.TryEnqueue(() => DesktopWidgets.DesktopWidgetManager.Instance.AddWidget(DesktopWidgets.DesktopWidgetType.Poesis, DesktopWidgets.DesktopWidgetSize.Medium, 100, 100));
+                });
                 TrayAddWeatherItem.Command = new RelayCommand(() =>
                 {
                     LogTray("[TrayIcon] Command: Add Weather Widget.");
