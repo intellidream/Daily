@@ -55,7 +55,7 @@ public sealed partial class PoesisWidgetControl : UserControl
             var rows = await _poesis.GetActiveEntriesAsync();
             var latest = rows.FirstOrDefault();
             var bodyFont = (veiled || latest?.IsVeiled == true)
-                ? new FontFamily("ms-appx:///Assets/Fonts/Loreen-Regular.ttf#Loreen")
+                ? LoreenVeilHelper.LoreenFont
                 : new FontFamily("Georgia");
 
             LatestTitleText.FontFamily = bodyFont;

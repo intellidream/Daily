@@ -35,7 +35,7 @@ public struct PoesisTimelineProvider: TimelineProvider {
         completion(PoesisWidgetEntry(
             date: Date(),
             snapshot: PoesisWidgetSnapshot.load(),
-            isLoreenVeiled: settings.isLoreenVeilActiveForWidgets,
+            isLoreenVeiled: settings.isLoreenVeilActiveForWidgets || settings.isLoreenVeilActiveForPoesis,
             skin: activeWidgetUISkin()
         ))
     }
@@ -46,7 +46,7 @@ public struct PoesisTimelineProvider: TimelineProvider {
         let entry = PoesisWidgetEntry(
             date: Date(),
             snapshot: PoesisWidgetSnapshot.load(),
-            isLoreenVeiled: settings.isLoreenVeilActiveForWidgets,
+            isLoreenVeiled: settings.isLoreenVeilActiveForWidgets || settings.isLoreenVeilActiveForPoesis,
             skin: activeWidgetUISkin()
         )
         let next = Calendar.current.date(byAdding: .minute, value: 30, to: Date()) ?? Date()

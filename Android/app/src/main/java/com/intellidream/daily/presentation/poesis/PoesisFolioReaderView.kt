@@ -8,11 +8,14 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,21 +30,30 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
+import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.FormatAlignCenter
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,8 +79,10 @@ import com.intellidream.daily.model.PoesisEntry
 import com.intellidream.daily.model.PoesisEntryKind
 import com.intellidream.daily.model.PoesisFontFamily
 import com.intellidream.daily.model.PoesisFormattingEngine
+import com.intellidream.daily.model.PoesisPaperTheme
 import com.intellidream.daily.model.PoesisStardate
-import com.intellidream.daily.presentation.loreen.LoreenFontFamily
+import com.intellidream.daily.model.PoesisStyle
+import com.intellidream.daily.presentation.loreen.LoreenCustomScriptStore
 import java.io.File
 import java.io.FileOutputStream
 
@@ -80,9 +94,13 @@ fun PoesisFolioReaderView(
     entry: PoesisEntry,
     isLoreenVeilGlobal: Boolean,
     isPeeking: Boolean,
+    isFullStudioMode: Boolean = false,
+    onToggleFullStudio: (() -> Unit)? = null,
+    onTogglePeek: (() -> Unit)? = null,
     onEdit: () -> Unit,
     onToggleFavorite: () -> Unit,
     onToggleVeil: () -> Unit,
+    onStyleChange: ((PoesisStyle) -> Unit)? = null,
     onSendToTagdos: () -> Unit,
     onDelete: () -> Unit,
     onBack: (() -> Unit)? = null,
@@ -99,16 +117,20 @@ fun PoesisFolioReaderView(
     val ink = if (isLcars) Color.White else parseHex(paper.inkHex)
     val muted = if (isLcars) p.textMuted else parseHex(paper.mutedInkHex)
     val accent = if (isLcars) p.primary else parseHex(paper.accentHex)
-    val effectiveVeil = (isLoreenVeilGlobal || entry.isVeiled) && !isPeeking
 
-    val bodyFont = remember(entry.style.font, effectiveVeil) {
-        if (effectiveVeil) LoreenFontFamily
+    val hasAnyVeil = isLoreenVeilGlobal || entry.isVeiled
+    val effectiveVeil = hasAnyVeil && !isPeeking
+    val activeLoreenFont by LoreenCustomScriptStore.activeFontFamily.collectAsState()
+
+    val bodyFont = remember(entry.style.font, effectiveVeil, activeLoreenFont) {
+        if (effectiveVeil) activeLoreenFont
         else when (entry.style.font) {
             PoesisFontFamily.SERIF, PoesisFontFamily.ITALIC -> FontFamily.Serif
             PoesisFontFamily.SANS -> FontFamily.SansSerif
             PoesisFontFamily.MONO -> FontFamily.Monospace
         }
     }
+    // Never apply synthetic Italic when Loreen custom script is active
     val bodyStyle = if (!effectiveVeil && entry.style.font == PoesisFontFamily.ITALIC) FontStyle.Italic else FontStyle.Normal
     val textAlign = when (entry.style.align) {
         PoesisAlignment.LEADING -> TextAlign.Start
@@ -122,6 +144,28 @@ fun PoesisFolioReaderView(
     }
 
     var menuExpanded by remember { mutableStateOf(false) }
+    var showExportDialog by remember { mutableStateOf(false) }
+
+    if (showExportDialog) {
+        PoesisExportPreviewDialog(
+            entry = entry,
+            isLcarsSkin = isLcars,
+            lcarsAccentHex = "#FF9900",
+            onDismiss = { showExportDialog = false },
+            onShare = { selectedPaper, selectedAlign, useLcarsCard, showStardate ->
+                showExportDialog = false
+                sharePoemCardPng(
+                    context = context,
+                    entry = entry,
+                    paper = selectedPaper,
+                    align = selectedAlign,
+                    useLcarsCard = useLcarsCard,
+                    showStardate = showStardate,
+                    lcarsAccentHex = "#FF9900"
+                )
+            }
+        )
+    }
 
     Column(
         modifier = modifier
@@ -132,42 +176,64 @@ fun PoesisFolioReaderView(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             if (onBack != null) {
-                Box(
+                Row(
                     modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(if (isLcars) p.primary else ink.copy(alpha = 0.1f))
+                        .clip(if (isLcars) RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp, topEnd = 3.dp, bottomEnd = 3.dp) else CircleShape)
+                        .background(if (isLcars) p.secondary else ink.copy(alpha = 0.1f))
                         .clickable {
                             if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.BACK)
                             onBack()
-                        },
-                    contentAlignment = Alignment.Center
+                        }
+                        .padding(horizontal = if (isLcars) 10.dp else 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
                         tint = if (isLcars) p.textOnPill else ink,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
+                    if (isLcars) {
+                        Text("LIST", color = p.textOnPill, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = if (isLcars) "PERSONAL LOG // ${entry.entryKind.lcarsLabel}" else entry.entryKind.displayName,
                     color = accent,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
                 )
                 Text(
                     text = if (isLcars) PoesisStardate.displayString(entry.writtenAtEpochMs) else entry.writtenAt.take(10),
                     color = muted,
-                    fontSize = 10.5.sp,
-                    fontFamily = if (isLcars) FontFamily.Monospace else FontFamily.Default
+                    fontSize = 10.sp,
+                    fontFamily = if (isLcars) FontFamily.Monospace else FontFamily.Default,
+                    maxLines = 1
+                )
+            }
+            if (hasAnyVeil && onTogglePeek != null) {
+                Icon(
+                    imageVector = if (isPeeking) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                    contentDescription = "Peek",
+                    tint = if (isPeeking) Color(0xFF34D399) else accent,
+                    modifier = Modifier.size(21.dp).clickable { onTogglePeek() }
+                )
+            }
+            if (onToggleFullStudio != null) {
+                Icon(
+                    imageVector = if (isFullStudioMode) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                    contentDescription = if (isFullStudioMode) "Split" else "Expand",
+                    tint = if (isFullStudioMode) accent else muted,
+                    modifier = Modifier.size(22.dp).clickable { onToggleFullStudio() }
                 )
             }
             Icon(
@@ -176,26 +242,41 @@ fun PoesisFolioReaderView(
                 tint = if (entry.isFavorite) Color(0xFFEC4899) else muted,
                 modifier = Modifier.size(20.dp).clickable { onToggleFavorite() }
             )
-            Spacer(Modifier.width(4.dp))
+            // Direct visible Trash button
             Icon(
-                imageVector = if (entry.isVeiled) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                contentDescription = "Veil",
-                tint = if (entry.isVeiled) accent else muted,
-                modifier = Modifier.size(20.dp).clickable { onToggleVeil() }
+                imageVector = Icons.Filled.Delete,
+                contentDescription = "Move to Trash",
+                tint = Color(0xFFEF4444).copy(alpha = 0.88f),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color(0xFFEF4444).copy(alpha = 0.14f))
+                    .clickable {
+                        if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.ALERT)
+                        onDelete()
+                    }
+                    .padding(5.dp)
+                    .size(16.dp)
             )
             Box {
                 Icon(
                     imageVector = Icons.Filled.MoreVert,
                     contentDescription = "More",
                     tint = muted,
-                    modifier = Modifier.size(22.dp).clickable { menuExpanded = true }
+                    modifier = Modifier.size(21.dp).clickable { menuExpanded = true }
                 )
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                     DropdownMenuItem(
-                        text = { Text("Export Poem Card (PNG)") },
+                        text = { Text("Export Poem Card (PNG)…") },
                         onClick = {
                             menuExpanded = false
-                            sharePoemCardPng(context, entry, isLcars, paper.bgHex, paper.bgSecondaryHex, paper.inkHex, paper.accentHex)
+                            showExportDialog = true
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (entry.isVeiled) "Unveil This Entry" else "Veil This Entry (Loreen)") },
+                        onClick = {
+                            menuExpanded = false
+                            onToggleVeil()
                         }
                     )
                     DropdownMenuItem(
@@ -206,32 +287,83 @@ fun PoesisFolioReaderView(
                             Toast.makeText(context, "Sent to TagDoS Notes", Toast.LENGTH_SHORT).show()
                         }
                     )
-                    DropdownMenuItem(
-                        text = { Text("Move to Trash", color = Color(0xFFEF4444)) },
-                        leadingIcon = { Icon(Icons.Filled.Delete, null, tint = Color(0xFFEF4444)) },
-                        onClick = {
-                            menuExpanded = false
-                            onDelete()
-                        }
-                    )
                 }
             }
             Text(
                 text = if (isLcars) "EDIT" else "Edit",
                 color = if (isLcars) p.textOnPill else if (paper.isLightPaper) Color.White else Color.Black,
-                fontSize = 12.sp,
+                fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(accent)
                     .clickable { onEdit() }
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .padding(horizontal = 11.dp, vertical = 5.dp)
             )
+        }
+
+        // Direct Alignment & Quick Paper Strip
+        if (onStyleChange != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(ink.copy(alpha = 0.08f))
+                        .padding(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    PoesisAlignment.entries.forEach { a ->
+                        val active = entry.style.align == a
+                        val icon = when (a) {
+                            PoesisAlignment.LEADING -> Icons.AutoMirrored.Filled.FormatAlignLeft
+                            PoesisAlignment.CENTER -> Icons.Filled.FormatAlignCenter
+                            PoesisAlignment.TRAILING -> Icons.AutoMirrored.Filled.FormatAlignRight
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp, 24.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (active) accent else Color.Transparent)
+                                .clickable { onStyleChange(entry.style.copy(align = a)) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                icon,
+                                contentDescription = a.name,
+                                tint = if (active) (if (paper.isLightPaper && !isLcars) Color.White else Color.Black) else muted,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                if (!isLcars) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PoesisPaperTheme.entries.forEach { pTheme ->
+                            val selected = entry.style.paper == pTheme
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(parseHex(pTheme.bgHex))
+                                    .border(if (selected) 2.dp else 1.dp, if (selected) accent else ink.copy(alpha = 0.25f), CircleShape)
+                                    .clickable { onStyleChange(entry.style.copy(paper = pTheme)) }
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         if (isLcars) {
             HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
                 thickness = 2.dp,
                 color = accent.copy(alpha = 0.45f)
             )
@@ -247,7 +379,7 @@ fun PoesisFolioReaderView(
         ) {
             Column(
                 modifier = Modifier
-                    .widthIn(max = 660.dp)
+                    .widthIn(max = 680.dp)
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp, vertical = 22.dp),
                 horizontalAlignment = hAlign,
@@ -257,22 +389,24 @@ fun PoesisFolioReaderView(
                     text = entry.displayTitle,
                     color = ink,
                     fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = if (effectiveVeil) LoreenFontFamily else FontFamily.Serif,
+                    fontWeight = if (effectiveVeil) FontWeight.Normal else FontWeight.Bold,
+                    fontFamily = if (effectiveVeil) activeLoreenFont else if (entry.style.font == PoesisFontFamily.MONO) FontFamily.Monospace else FontFamily.Serif,
                     textAlign = textAlign,
                     modifier = Modifier.fillMaxWidth()
                 )
+
                 if (entry.subtitle.isNotBlank()) {
                     Text(
                         text = entry.subtitle,
                         color = muted,
-                        fontSize = 14.sp,
-                        fontStyle = FontStyle.Italic,
-                        fontFamily = bodyFont,
+                        fontSize = 14.5.sp,
+                        fontFamily = if (effectiveVeil) activeLoreenFont else FontFamily.Serif,
+                        fontStyle = if (effectiveVeil) FontStyle.Normal else FontStyle.Italic,
                         textAlign = textAlign,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+
                 Box(
                     modifier = Modifier
                         .width(56.dp)
@@ -383,71 +517,303 @@ fun PoesisFolioReaderView(
     }
 }
 
+@Composable
+private fun PoesisExportPreviewDialog(
+    entry: PoesisEntry,
+    isLcarsSkin: Boolean,
+    lcarsAccentHex: String,
+    onDismiss: () -> Unit,
+    onShare: (PoesisPaperTheme, PoesisAlignment, Boolean, Boolean) -> Unit
+) {
+    var selectedPaper by remember { mutableStateOf(entry.style.paper) }
+    var selectedAlign by remember { mutableStateOf(entry.style.align) }
+    var useLcarsCard by remember { mutableStateOf(false) }
+    var showStardate by remember { mutableStateOf(isLcarsSkin) }
+
+    val cardBg = if (useLcarsCard) Color.Black else parseHex(selectedPaper.bgHex)
+    val cardInk = if (useLcarsCard) Color.White else parseHex(selectedPaper.inkHex)
+    val cardMuted = if (useLcarsCard) Color(0xFFA0AEC0) else parseHex(selectedPaper.mutedInkHex)
+    val cardAccent = if (useLcarsCard) parseHex(lcarsAccentHex) else parseHex(selectedPaper.accentHex)
+    val tAlign = when (selectedAlign) {
+        PoesisAlignment.LEADING -> TextAlign.Start
+        PoesisAlignment.CENTER -> TextAlign.Center
+        PoesisAlignment.TRAILING -> TextAlign.End
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF101520),
+        title = { Text("Export Poem Card", color = Color.White, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Live preview card
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(cardBg)
+                        .border(if (useLcarsCard) 2.dp else 1.dp, cardAccent.copy(alpha = 0.65f), RoundedCornerShape(16.dp))
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(
+                            if (useLcarsCard) "PERSONAL LOG // ${entry.entryKind.lcarsLabel}" else "Poesis · ${entry.entryKind.displayName}",
+                            color = cardAccent,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (showStardate) {
+                            Text("SD ${entry.stardate}", color = cardMuted, fontSize = 9.5.sp, fontFamily = FontFamily.Monospace)
+                        }
+                    }
+                    Text(
+                        entry.displayTitle,
+                        color = cardInk,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Serif,
+                        textAlign = tAlign,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (entry.subtitle.isNotBlank()) {
+                        Text(
+                            entry.subtitle,
+                            color = cardMuted,
+                            fontSize = 11.5.sp,
+                            fontStyle = FontStyle.Italic,
+                            fontFamily = FontFamily.Serif,
+                            textAlign = tAlign,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    Text(
+                        entry.body.take(260),
+                        color = cardInk.copy(alpha = 0.94f),
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        fontFamily = FontFamily.Serif,
+                        textAlign = tAlign,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                // Style toggle: Paper vs LCARS PADD
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(false to "Paper", true to "LCARS PADD").forEach { (flag, label) ->
+                        Text(
+                            text = label,
+                            color = if (useLcarsCard == flag) Color.Black else Color.White.copy(alpha = 0.8f),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (useLcarsCard == flag) Color.White else Color.White.copy(alpha = 0.1f))
+                                .clickable { useLcarsCard = flag }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+
+                if (!useLcarsCard) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PoesisPaperTheme.entries.forEach { pt ->
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(parseHex(pt.bgHex))
+                                    .border(if (selectedPaper == pt) 2.5.dp else 1.dp, if (selectedPaper == pt) Color.White else Color.White.copy(alpha = 0.3f), CircleShape)
+                                    .clickable { selectedPaper = pt }
+                            )
+                        }
+                    }
+                }
+
+                // Alignment & Stardate toggle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        PoesisAlignment.entries.forEach { a ->
+                            val icon = when (a) {
+                                PoesisAlignment.LEADING -> Icons.AutoMirrored.Filled.FormatAlignLeft
+                                PoesisAlignment.CENTER -> Icons.Filled.FormatAlignCenter
+                                PoesisAlignment.TRAILING -> Icons.AutoMirrored.Filled.FormatAlignRight
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp, 28.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (selectedAlign == a) Color.White else Color.White.copy(alpha = 0.1f))
+                                    .clickable { selectedAlign = a },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(icon, null, tint = if (selectedAlign == a) Color.Black else Color.White, modifier = Modifier.size(15.dp))
+                            }
+                        }
+                    }
+                    Text(
+                        text = if (showStardate) "Stardate ON" else "Stardate OFF",
+                        color = if (showStardate) Color(0xFF34D399) else Color.White.copy(alpha = 0.6f),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable { showStardate = !showStardate }.padding(6.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onShare(selectedPaper, selectedAlign, useLcarsCard, showStardate) }) {
+                Text("Share PNG", fontWeight = FontWeight.Bold, color = Color(0xFFC4B5FD))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = Color.White.copy(alpha = 0.7f)) }
+        }
+    )
+}
+
 private fun sharePoemCardPng(
     context: Context,
     entry: PoesisEntry,
-    isLcars: Boolean,
-    bgHex: String,
-    bg2Hex: String,
-    inkHex: String,
-    accentHex: String
+    paper: PoesisPaperTheme,
+    align: PoesisAlignment,
+    useLcarsCard: Boolean,
+    showStardate: Boolean,
+    lcarsAccentHex: String
 ) {
     try {
         val width = 1080
-        val height = 1350
-        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        val bgPaint = Paint().apply {
-            shader = LinearGradient(
-                0f, 0f, width.toFloat(), height.toFloat(),
-                android.graphics.Color.parseColor(if (isLcars) "#000000" else bgHex),
-                android.graphics.Color.parseColor(if (isLcars) "#0E1522" else bg2Hex),
-                Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+        val pad = 92f
+        val innerW = (width - pad * 2).toInt()
+        val bgHex = if (useLcarsCard) "#000000" else paper.bgHex
+        val bg2Hex = if (useLcarsCard) "#101725" else paper.bgSecondaryHex
+        val inkHex = if (useLcarsCard) "#FFFFFF" else paper.inkHex
+        val mutedHex = if (useLcarsCard) "#A0AEC0" else paper.mutedInkHex
+        val accentHex = if (useLcarsCard) lcarsAccentHex else paper.accentHex
 
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = if (isLcars) 6f else 3f
-            color = android.graphics.Color.parseColor(accentHex)
-            alpha = if (isLcars) 180 else 90
+        val staticAlign = when (align) {
+            PoesisAlignment.LEADING -> Layout.Alignment.ALIGN_NORMAL
+            PoesisAlignment.CENTER -> Layout.Alignment.ALIGN_CENTER
+            PoesisAlignment.TRAILING -> Layout.Alignment.ALIGN_OPPOSITE
         }
-        canvas.drawRoundRect(42f, 42f, width - 42f, height - 42f, 40f, 40f, borderPaint)
 
         val accentPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.parseColor(accentHex)
             textSize = 28f
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
         }
-        val header = if (isLcars) "PERSONAL LOG // ${entry.entryKind.lcarsLabel} · SD ${entry.stardate}" else "Poesis · ${entry.entryKind.displayName}"
-        canvas.drawText(header, 90f, 120f, accentPaint)
-
+        val mutedPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor(mutedHex)
+            textSize = 26f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+        }
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.parseColor(if (isLcars) "#FFFFFF" else inkHex)
+            color = android.graphics.Color.parseColor(inkHex)
             textSize = 62f
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
         }
-        canvas.drawText(entry.displayTitle.take(30), 90f, 230f, titlePaint)
-
+        val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor(mutedHex)
+            textSize = 34f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
+        }
         val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.parseColor(if (isLcars) "#FFFFFF" else inkHex)
-            textSize = 40f
+            color = android.graphics.Color.parseColor(inkHex)
+            textSize = 42f
             typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
         }
-        val layout = StaticLayout.Builder.obtain(entry.body.take(800), 0, minOf(entry.body.length, 800), bodyPaint, width - 180)
-            .setLineSpacing(14f, 1.15f)
-            .build()
-        canvas.save()
-        canvas.translate(90f, 300f)
-        layout.draw(canvas)
-        canvas.restore()
 
-        val dir = File(context.cacheDir, "poesis_cards").apply { mkdirs() }
-        val file = File(dir, "Poesis_${System.currentTimeMillis()}.png")
-        FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.PNG, 95, it) }
+        val titleLayout = StaticLayout.Builder.obtain(entry.displayTitle, 0, entry.displayTitle.length, titlePaint, innerW)
+            .setAlignment(staticAlign).setLineSpacing(10f, 1.15f).build()
+        val subLayout = if (entry.subtitle.isNotBlank()) {
+            StaticLayout.Builder.obtain(entry.subtitle, 0, entry.subtitle.length, subPaint, innerW)
+                .setAlignment(staticAlign).setLineSpacing(6f, 1.2f).build()
+        } else null
+        val displayBody = entry.body.replace("\r\n", "\n").take(1400)
+        val bodyLayout = StaticLayout.Builder.obtain(displayBody, 0, displayBody.length, bodyPaint, innerW)
+            .setAlignment(staticAlign).setLineSpacing(14f, 1.25f).build()
 
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val computedH = (
+            180 +
+                titleLayout.height +
+                (subLayout?.let { it.height + 24 } ?: 0) +
+                64 +
+                bodyLayout.height +
+                160
+            ).coerceIn(1200, 3600)
+
+        val bmp = Bitmap.createBitmap(width, computedH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val bgPaint = Paint().apply {
+            shader = LinearGradient(
+                0f, 0f, width.toFloat(), computedH.toFloat(),
+                android.graphics.Color.parseColor(bgHex),
+                android.graphics.Color.parseColor(bg2Hex),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), computedH.toFloat(), bgPaint)
+
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = if (useLcarsCard) 6f else 3f
+            color = android.graphics.Color.parseColor(accentHex)
+            alpha = if (useLcarsCard) 190 else 100
+        }
+        canvas.drawRoundRect(42f, 42f, width - 42f, computedH - 42f, 38f, 38f, borderPaint)
+
+        val headerText = if (useLcarsCard) "PERSONAL LOG // ${entry.entryKind.lcarsLabel}" else "Poesis · ${entry.entryKind.displayName}"
+        canvas.drawText(headerText, pad, 118f, accentPaint)
+        if (showStardate) {
+            val sdText = "SD ${entry.stardate}"
+            val sdW = mutedPaint.measureText(sdText)
+            canvas.drawText(sdText, width - pad - sdW, 118f, mutedPaint)
+        }
+
+        var y = 175f
+        canvas.save(); canvas.translate(pad, y); titleLayout.draw(canvas); canvas.restore()
+        y += titleLayout.height + 20f
+
+        if (subLayout != null) {
+            canvas.save(); canvas.translate(pad, y); subLayout.draw(canvas); canvas.restore()
+            y += subLayout.height + 24f
+        }
+
+        val rulePaint = Paint().apply {
+            color = android.graphics.Color.parseColor(accentHex)
+            alpha = 140
+            strokeWidth = 3f
+        }
+        val ruleLen = 140f
+        val ruleX = when (align) {
+            PoesisAlignment.LEADING -> pad
+            PoesisAlignment.CENTER -> (width - ruleLen) / 2f
+            PoesisAlignment.TRAILING -> width - pad - ruleLen
+        }
+        canvas.drawLine(ruleX, y, ruleX + ruleLen, y, rulePaint)
+        y += 44f
+
+        canvas.save(); canvas.translate(pad, y); bodyLayout.draw(canvas); canvas.restore()
+
+        val ctxParts = entry.contextMeta?.summaryParts().orEmpty()
+        if (ctxParts.isNotEmpty()) {
+            val foot = ctxParts.joinToString(" · ")
+            canvas.drawText(foot, pad, computedH - 92f, mutedPaint.apply { textSize = 24f })
+        }
+
+        val outFile = File(context.cacheDir, "Poesis_${entry.id.take(8)}.png")
+        FileOutputStream(outFile).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)
@@ -455,6 +821,6 @@ private fun sharePoemCardPng(
         }
         context.startActivity(Intent.createChooser(shareIntent, "Share Poem Card"))
     } catch (e: Exception) {
-        Toast.makeText(context, "Could not export Poem Card: ${e.message}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "Export failed: ${e.message}", Toast.LENGTH_SHORT).show()
     }
 }

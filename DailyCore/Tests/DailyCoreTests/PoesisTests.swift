@@ -67,4 +67,34 @@ final class PoesisTests: XCTestCase {
         let legacy = try JSONDecoder().decode(AppSettings.self, from: legacyJson)
         XCTAssertTrue(legacy.loreenVeilApplyToPoesis)
     }
+
+    func testStyleAlignmentPersistenceAndCodable() throws {
+        for align in PoesisAlignment.allCases {
+            var style = PoesisStyle.defaultFor(kind: .poem)
+            style.align = align
+            let data = try JSONEncoder().encode(style)
+            let decoded = try JSONDecoder().decode(PoesisStyle.self, from: data)
+            XCTAssertEqual(decoded.align, align)
+        }
+    }
+
+    @MainActor
+    func testTrashLifecycle() {
+        let store = PoesisStore.shared
+        let created = store.createNewEntry(kind: .poem, includeContextStamp: false)
+        XCTAssertTrue(store.entries.contains(where: { $0.id == created.id }))
+
+        store.softDeleteEntry(created.id)
+        XCTAssertFalse(store.entries.contains(where: { $0.id == created.id }))
+        XCTAssertTrue(store.trashedEntries.contains(where: { $0.id == created.id }))
+
+        store.restoreEntry(created.id)
+        XCTAssertTrue(store.entries.contains(where: { $0.id == created.id }))
+        XCTAssertFalse(store.trashedEntries.contains(where: { $0.id == created.id }))
+
+        store.softDeleteEntry(created.id)
+        store.permanentlyDeleteEntry(created.id)
+        XCTAssertFalse(store.entries.contains(where: { $0.id == created.id }))
+        XCTAssertFalse(store.trashedEntries.contains(where: { $0.id == created.id }))
+    }
 }

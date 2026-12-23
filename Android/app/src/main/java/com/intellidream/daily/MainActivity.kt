@@ -714,6 +714,7 @@ fun DailyRootScreen(
 
     var showFoldableBriefing by remember { mutableStateOf(false) }
     var showFullSurfacePrism by remember { mutableStateOf(false) }
+    var showFullSurfacePoesis by remember { mutableStateOf(false) }
     var showConstellationSheet by remember { mutableStateOf(false) }
     val pendingTagdosNav by tagdosRepository.pendingNavigation.collectAsStateWithLifecycle()
     val constellationService = DailyApp.instance.orbitConstellationService
@@ -750,6 +751,7 @@ fun DailyRootScreen(
     LaunchedEffect(selectedTab) {
         if (selectedTab != NavigationTab.Prism) {
             showFullSurfacePrism = false
+            showFullSurfacePoesis = false
         }
         DailyApp.instance.androidPresenceMonitor.refreshTelemetry(
             interaction = true,
@@ -758,11 +760,12 @@ fun DailyRootScreen(
     }
 
     // Intercept back gestures: on foldable, collapse the right pane back to Companion/Dashboard
-    BackHandler(enabled = isFoldable && (selectedTab != NavigationTab.Dashboard || showSettings || showCustomize || showFoldableBriefing || showFullSurfacePrism)) {
+    BackHandler(enabled = isFoldable && (selectedTab != NavigationTab.Dashboard || showSettings || showCustomize || showFoldableBriefing || showFullSurfacePrism || showFullSurfacePoesis)) {
         if (showCustomize) onSetShowCustomize?.invoke(false)
         else if (showSettings) onSetShowSettings?.invoke(false)
         else if (showFoldableBriefing) showFoldableBriefing = false
         else if (showFullSurfacePrism) showFullSurfacePrism = false
+        else if (showFullSurfacePoesis) showFullSurfacePoesis = false
         else onSelectTab(NavigationTab.Dashboard)
     }
 
@@ -885,6 +888,24 @@ fun DailyRootScreen(
                 onToggleFullResearchMode = { showFullSurfacePrism = false },
                 onNavigateBack = {
                     showFullSurfacePrism = false
+            showFullSurfacePoesis = false
+                    onSelectTab(NavigationTab.Dashboard)
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+            )
+        } else if (isFoldable && selectedTab == NavigationTab.Poesis && showFullSurfacePoesis && !showCustomize && !showSettings) {
+            com.intellidream.daily.presentation.poesis.PoesisMainView(
+                isLoreenVeilGlobal = settings.isLoreenVeilActiveForPoesis,
+                initialEntryId = com.intellidream.daily.presentation.poesis.PoesisDeepLinkState.pendingEntryId,
+                autoStartDictation = com.intellidream.daily.presentation.poesis.PoesisDeepLinkState.pendingAutoDictate,
+                isFullStudioModeExternal = true,
+                onToggleFullStudioMode = { showFullSurfacePoesis = false },
+                onNavigateBack = {
+                    showFullSurfacePoesis = false
+                    com.intellidream.daily.presentation.poesis.PoesisDeepLinkState.pendingEntryId = null
+                    com.intellidream.daily.presentation.poesis.PoesisDeepLinkState.pendingAutoDictate = false
                     onSelectTab(NavigationTab.Dashboard)
                 },
                 modifier = Modifier
@@ -1183,6 +1204,8 @@ fun DailyRootScreen(
                                     isLoreenVeilGlobal = settings.isLoreenVeilActiveForPoesis,
                                     initialEntryId = com.intellidream.daily.presentation.poesis.PoesisDeepLinkState.pendingEntryId,
                                     autoStartDictation = com.intellidream.daily.presentation.poesis.PoesisDeepLinkState.pendingAutoDictate,
+                                    isFullStudioModeExternal = false,
+                                    onToggleFullStudioMode = { showFullSurfacePoesis = true },
                                     onNavigateBack = {
                                         com.intellidream.daily.presentation.poesis.PoesisDeepLinkState.pendingEntryId = null
                                         com.intellidream.daily.presentation.poesis.PoesisDeepLinkState.pendingAutoDictate = false

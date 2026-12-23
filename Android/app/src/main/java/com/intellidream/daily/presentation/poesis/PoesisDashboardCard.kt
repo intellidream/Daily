@@ -41,7 +41,7 @@ import com.intellidream.daily.designsystem.LcarsSoundEngine
 import com.intellidream.daily.designsystem.LocalDailySkin
 import com.intellidream.daily.designsystem.LocalLcarsPalette
 import com.intellidream.daily.model.DashboardWidgetSize
-import com.intellidream.daily.presentation.loreen.LoreenFontFamily
+import com.intellidream.daily.presentation.loreen.LoreenCustomScriptStore
 
 @Composable
 fun PoesisDashboardCard(
@@ -54,6 +54,7 @@ fun PoesisDashboardCard(
     val context = LocalContext.current
     val repo = remember(context) { PoesisRepository(context) }
     val entries by repo.entriesFlow.collectAsState(initial = emptyList())
+    val activeLoreenFont by LoreenCustomScriptStore.activeFontFamily.collectAsState()
     val latest = entries.firstOrNull()
     val draftsCount = remember(entries) { entries.count { it.isDraft } }
 
@@ -165,7 +166,7 @@ fun PoesisDashboardCard(
                     color = Color.White,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = if (veiled) LoreenFontFamily else FontFamily.Serif,
+                    fontFamily = if (veiled) activeLoreenFont else FontFamily.Serif,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -175,7 +176,7 @@ fun PoesisDashboardCard(
                         color = if (isLcars) p.textMuted else Color.White.copy(alpha = 0.72f),
                         fontSize = 12.5.sp,
                         lineHeight = 17.sp,
-                        fontFamily = if (veiled) LoreenFontFamily else FontFamily.Serif,
+                        fontFamily = if (veiled) activeLoreenFont else FontFamily.Serif,
                         maxLines = if (size == DashboardWidgetSize.Tall || size == DashboardWidgetSize.Large) 4 else 2,
                         overflow = TextOverflow.Ellipsis
                     )

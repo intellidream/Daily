@@ -67,12 +67,14 @@ public final class PoesisStore: ObservableObject {
         var entries: [PoesisEntry]
         var dirtyCollectionIds: Set<UUID>
         var dirtyEntryIds: Set<UUID>
+        var pendingHardDeleteEntryIds: Set<UUID>?
         var collectionsWatermark: Date?
         var entriesWatermark: Date?
     }
 
     private var dirtyCollectionIds: Set<UUID> = []
     private var dirtyEntryIds: Set<UUID> = []
+    private var pendingHardDeleteEntryIds: Set<UUID> = []
     private var collectionsWatermark: Date? = nil
     private var entriesWatermark: Date? = nil
     private var lastSyncAttemptAt: Date = .distantPast
@@ -111,6 +113,7 @@ public final class PoesisStore: ObservableObject {
         self.allEntries = env.entries
         self.dirtyCollectionIds = env.dirtyCollectionIds
         self.dirtyEntryIds = env.dirtyEntryIds
+        self.pendingHardDeleteEntryIds = env.pendingHardDeleteEntryIds ?? []
         self.collectionsWatermark = env.collectionsWatermark
         self.entriesWatermark = env.entriesWatermark
     }
@@ -121,6 +124,7 @@ public final class PoesisStore: ObservableObject {
             entries: allEntries,
             dirtyCollectionIds: dirtyCollectionIds,
             dirtyEntryIds: dirtyEntryIds,
+            pendingHardDeleteEntryIds: pendingHardDeleteEntryIds,
             collectionsWatermark: collectionsWatermark,
             entriesWatermark: entriesWatermark
         )
@@ -279,6 +283,65 @@ public final class PoesisStore: ObservableObject {
         schedulePush(delaySeconds: 0.4)
     }
 
+    public func permanentlyDeleteEntry(_ id: UUID) {
+        allEntries.removeAll { $0.id == id }
+        dirtyEntryIds.remove(id)
+        pendingHardDeleteEntryIds.insert(id)
+        persistToDisk()
+        Task { [weak self] in
+            await self?.flushHardDeletes()
+        }
+    }
+
+    public func emptyTrash() {
+        let trashedIds = allEntries.filter { $0.isDeleted }.map(\.id)
+        guard !trashedIds.isEmpty else { return }
+        allEntries.removeAll { $0.isDeleted }
+        for id in trashedIds {
+            dirtyEntryIds.remove(id)
+            pendingHardDeleteEntryIds.insert(id)
+        }
+        persistToDisk()
+        Task { [weak self] in
+            await self?.flushHardDeletes(preferBulkTrashDelete: true)
+        }
+    }
+
+    private func flushHardDeletes(preferBulkTrashDelete: Bool = false) async {
+        guard SettingsService.shared.settings.cloudSyncEnabled else { return }
+        guard let userId = currentUserUUID else { return }
+        let client = SupabaseService.shared.client
+
+        if preferBulkTrashDelete {
+            do {
+                try await client
+                    .from("poesis_entries")
+                    .delete(returning: .minimal)
+                    .eq("user_id", value: userId.uuidString)
+                    .eq("is_deleted", value: true)
+                    .execute()
+            } catch {
+                lastSyncError = error.localizedDescription
+            }
+        }
+
+        let ids = Array(pendingHardDeleteEntryIds)
+        for id in ids {
+            do {
+                try await client
+                    .from("poesis_entries")
+                    .delete(returning: .minimal)
+                    .eq("id", value: id.uuidString)
+                    .eq("user_id", value: userId.uuidString)
+                    .execute()
+                pendingHardDeleteEntryIds.remove(id)
+            } catch {
+                lastSyncError = error.localizedDescription
+            }
+        }
+        persistToDisk(reloadWidgets: false)
+    }
+
     // MARK: - Local Context Stamp (Zero Network Requests)
 
     public func captureLocalContextStamp(at date: Date = Date()) -> PoesisContextMeta {
@@ -404,6 +467,7 @@ public final class PoesisStore: ObservableObject {
 
         // Push local dirty records first (`returning: .minimal`)
         await pushDirtyRecords()
+        await flushHardDeletes()
 
         let client = SupabaseService.shared.client
         let decoder = Self.makeDecoder()
@@ -452,7 +516,7 @@ public final class PoesisStore: ObservableObject {
                 var maxDate = entriesWatermark ?? .distantPast
                 for re in remoteEntries {
                     if re.updatedAt > maxDate { maxDate = re.updatedAt }
-                    if dirtyEntryIds.contains(re.id) { continue }
+                    if dirtyEntryIds.contains(re.id) || pendingHardDeleteEntryIds.contains(re.id) { continue }
                     if let idx = allEntries.firstIndex(where: { $0.id == re.id }) {
                         allEntries[idx] = re
                     } else {

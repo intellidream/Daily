@@ -62,6 +62,16 @@ namespace Daily.Services
                 .ConfigureAwait(false);
         }
 
+        public async Task<List<LocalPoesisEntry>> GetTrashedEntriesAsync()
+        {
+            await InitializeAsync().ConfigureAwait(false);
+            return await _db.Connection.Table<LocalPoesisEntry>()
+                .Where(e => e.IsDeleted)
+                .OrderByDescending(e => e.UpdatedAtIso)
+                .ToListAsync()
+                .ConfigureAwait(false);
+        }
+
         public async Task<List<LocalPoesisCollection>> GetActiveCollectionsAsync()
         {
             await InitializeAsync().ConfigureAwait(false);
@@ -117,6 +127,76 @@ namespace Daily.Services
             await _db.Connection.UpdateAsync(existing).ConfigureAwait(false);
             DataChanged?.Invoke(this, EventArgs.Empty);
             SchedulePush(TimeSpan.FromMilliseconds(400));
+        }
+
+        public async Task RestoreEntryAsync(string id)
+        {
+            await InitializeAsync().ConfigureAwait(false);
+            var existing = await _db.Connection.FindAsync<LocalPoesisEntry>(id).ConfigureAwait(false);
+            if (existing == null) return;
+            existing.IsDeleted = false;
+            existing.UpdatedAtIso = DateTime.UtcNow.ToString("O");
+            existing.IsDirty = true;
+            await _db.Connection.UpdateAsync(existing).ConfigureAwait(false);
+            DataChanged?.Invoke(this, EventArgs.Empty);
+            SchedulePush(TimeSpan.FromMilliseconds(400));
+        }
+
+        public async Task PermanentlyDeleteEntryAsync(string id)
+        {
+            await InitializeAsync().ConfigureAwait(false);
+            await _db.Connection.DeleteAsync<LocalPoesisEntry>(id).ConfigureAwait(false);
+            DataChanged?.Invoke(this, EventArgs.Empty);
+
+            var userId = CurrentUserId;
+            var token = CurrentAccessToken;
+            if (!string.IsNullOrWhiteSpace(userId) && !string.IsNullOrWhiteSpace(token))
+            {
+                try
+                {
+                    using var req = new HttpRequestMessage(
+                        HttpMethod.Delete,
+                        $"{RestBase}/poesis_entries?id=eq.{Uri.EscapeDataString(id)}&user_id=eq.{Uri.EscapeDataString(userId)}"
+                    );
+                    req.Headers.Add("apikey", AnonKey);
+                    req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                    req.Headers.Add("Prefer", "return=minimal");
+                    await _http.SendAsync(req).ConfigureAwait(false);
+                }
+                catch { }
+            }
+        }
+
+        public async Task EmptyTrashAsync()
+        {
+            await InitializeAsync().ConfigureAwait(false);
+            var trashed = await _db.Connection.Table<LocalPoesisEntry>()
+                .Where(e => e.IsDeleted)
+                .ToListAsync()
+                .ConfigureAwait(false);
+            foreach (var row in trashed)
+            {
+                await _db.Connection.DeleteAsync<LocalPoesisEntry>(row.Id).ConfigureAwait(false);
+            }
+            DataChanged?.Invoke(this, EventArgs.Empty);
+
+            var userId = CurrentUserId;
+            var token = CurrentAccessToken;
+            if (!string.IsNullOrWhiteSpace(userId) && !string.IsNullOrWhiteSpace(token))
+            {
+                try
+                {
+                    using var req = new HttpRequestMessage(
+                        HttpMethod.Delete,
+                        $"{RestBase}/poesis_entries?user_id=eq.{Uri.EscapeDataString(userId)}&is_deleted=eq.true"
+                    );
+                    req.Headers.Add("apikey", AnonKey);
+                    req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                    req.Headers.Add("Prefer", "return=minimal");
+                    await _http.SendAsync(req).ConfigureAwait(false);
+                }
+                catch { }
+            }
         }
 
         public async Task ToggleFavoriteAsync(string id)
@@ -250,6 +330,21 @@ namespace Daily.Services
             {
                 try
                 {
+                    JsonElement styleEl;
+                    try { styleEl = JsonSerializer.Deserialize<JsonElement>(string.IsNullOrWhiteSpace(e.StyleJson) ? "{}" : e.StyleJson); }
+                    catch { styleEl = JsonSerializer.Deserialize<JsonElement>("{}"); }
+
+                    string[] tagsArr;
+                    try { tagsArr = JsonSerializer.Deserialize<string[]>(string.IsNullOrWhiteSpace(e.TagsJson) ? "[]" : e.TagsJson) ?? Array.Empty<string>(); }
+                    catch { tagsArr = Array.Empty<string>(); }
+
+                    object? ctxEl = null;
+                    if (!string.IsNullOrWhiteSpace(e.ContextMetaJson))
+                    {
+                        try { ctxEl = JsonSerializer.Deserialize<JsonElement>(e.ContextMetaJson); }
+                        catch { ctxEl = null; }
+                    }
+
                     var payload = new Dictionary<string, object?>
                     {
                         ["id"] = e.Id,
@@ -262,6 +357,9 @@ namespace Daily.Services
                         ["excerpt"] = e.Excerpt,
                         ["language"] = e.Language,
                         ["mood"] = e.Mood,
+                        ["tags"] = tagsArr,
+                        ["style_json"] = styleEl,
+                        ["context_meta"] = ctxEl,
                         ["word_count"] = e.WordCount,
                         ["stanza_count"] = e.StanzaCount,
                         ["is_pinned"] = e.IsPinned,

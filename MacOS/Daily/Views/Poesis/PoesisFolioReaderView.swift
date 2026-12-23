@@ -6,37 +6,65 @@ public struct PoesisFolioReaderView: View {
     public let entry: PoesisEntry
     public let isPeeking: Bool
     public let isZenMode: Bool
+    public let isFullStudioMode: Bool
+    public let onBack: (() -> Void)?
     public let onToggleZen: () -> Void
+    public let onToggleFullStudio: (() -> Void)?
+    public let onTogglePeek: (() -> Void)?
     public let onEdit: () -> Void
     public let onToggleFavorite: () -> Void
     public let onToggleVeil: () -> Void
     public let onDelete: () -> Void
+    public let onStyleChange: ((PoesisStyle) -> Void)?
 
     @ObservedObject private var settingsService = SettingsService.shared
+    @ObservedObject private var scriptStore = LoreenCustomScriptStore.shared
     @State private var toastMessage: String? = nil
+    @State private var showExportSheet: Bool = false
 
     public init(
         entry: PoesisEntry,
         isPeeking: Bool = false,
         isZenMode: Bool = false,
+        isFullStudioMode: Bool = false,
+        onBack: (() -> Void)? = nil,
         onToggleZen: @escaping () -> Void = {},
+        onToggleFullStudio: (() -> Void)? = nil,
+        onTogglePeek: (() -> Void)? = nil,
         onEdit: @escaping () -> Void,
         onToggleFavorite: @escaping () -> Void,
         onToggleVeil: @escaping () -> Void,
-        onDelete: @escaping () -> Void
+        onDelete: @escaping () -> Void,
+        onStyleChange: ((PoesisStyle) -> Void)? = nil
     ) {
         self.entry = entry
         self.isPeeking = isPeeking
         self.isZenMode = isZenMode
+        self.isFullStudioMode = isFullStudioMode
+        self.onBack = onBack
         self.onToggleZen = onToggleZen
+        self.onToggleFullStudio = onToggleFullStudio
+        self.onTogglePeek = onTogglePeek
         self.onEdit = onEdit
         self.onToggleFavorite = onToggleFavorite
         self.onToggleVeil = onToggleVeil
         self.onDelete = onDelete
+        self.onStyleChange = onStyleChange
+    }
+
+    private var hasAnyVeil: Bool {
+        settingsService.settings.isLoreenVeilActiveForPoesis || entry.isVeiled
     }
 
     private var effectiveVeil: Bool {
-        (settingsService.settings.isLoreenVeilActiveForPoesis || entry.isVeiled) && !isPeeking
+        hasAnyVeil && !isPeeking
+    }
+
+    private func fontFor(size: CGFloat, veiled: Bool) -> Font {
+        if veiled {
+            return .custom(scriptStore.activePostScriptName, size: size)
+        }
+        return entry.style.swiftUIFont(sizeOverride: size, isVeiled: false)
     }
 
     public var body: some View {
@@ -52,54 +80,162 @@ public struct PoesisFolioReaderView: View {
         let accent = isLcars ? p.primary : Color(hex: paper.accentHex)
 
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                if let onBack {
+                    Button {
+                        if isLcars { LCARSSoundEngine.shared.play(.back) }
+                        onBack()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold))
+                            if isLcars {
+                                Text("LIST").font(.lcars(size: 10.5, weight: .bold))
+                            }
+                        }
+                        .foregroundColor(isLcars ? p.textOnPill : ink)
+                        .padding(.horizontal, isLcars ? 10 : 8)
+                        .frame(height: 28)
+                        .background(isLcars ? p.secondary : ink.opacity(0.08), in: isLcars ? AnyShape(UnevenRoundedRectangle(topLeadingRadius: 14, bottomLeadingRadius: 14, bottomTrailingRadius: 3, topTrailingRadius: 3)) : AnyShape(Capsule()))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Back to list")
+                }
+
                 VStack(alignment: .leading, spacing: 1) {
                     Text(isLcars ? "PERSONAL LOG // \(entry.entryKind.lcarsLabel)" : entry.entryKind.displayName)
                         .font(isLcars ? .lcars(size: 12, weight: .bold) : .system(size: 11.5, weight: .semibold, design: .rounded))
                         .foregroundColor(accent)
+                        .lineLimit(1)
                     Text(isLcars ? PoesisStardate.displayString(from: entry.writtenAt) : entry.writtenAt.formatted(.dateTime.day().month(.wide).year()))
-                        .font(isLcars ? .lcarsNumeric(size: 10.5, weight: .medium) : .system(size: 11))
+                        .font(isLcars ? .lcarsNumeric(size: 10, weight: .medium) : .system(size: 10.5))
                         .foregroundColor(muted)
+                        .lineLimit(1)
                 }
 
-                Spacer()
+                Spacer(minLength: 4)
 
-                Button(action: onToggleZen) {
-                    Image(systemName: isZenMode ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(muted)
-                        .frame(width: 28, height: 28)
-                        .background(ink.opacity(0.08), in: Circle())
+                // Direct 3-button Verse Alignment control
+                if let onStyleChange {
+                    HStack(spacing: 2) {
+                        ForEach(PoesisAlignment.allCases) { align in
+                            let icon = align == .leading ? "text.alignleft" : (align == .center ? "text.aligncenter" : "text.alignright")
+                            let active = entry.style.align == align
+                            Button {
+                                var updated = entry.style
+                                updated.align = align
+                                onStyleChange(updated)
+                            } label: {
+                                Image(systemName: icon)
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(active ? (paper.isLightPaper && !isLcars ? .white : .black) : muted)
+                                    .frame(width: 24, height: 24)
+                                    .background(active ? accent : Color.clear, in: RoundedRectangle(cornerRadius: 5))
+                            }
+                            .buttonStyle(.plain)
+                            .help("Align \(align.rawValue.capitalized)")
+                        }
+                    }
+                    .padding(2)
+                    .background(ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
                 }
-                .buttonStyle(.plain)
-                .help(isZenMode ? "Show list" : "Zen Focus Mode")
+
+                if hasAnyVeil, let onTogglePeek {
+                    Button(action: onTogglePeek) {
+                        Image(systemName: isPeeking ? "eye.fill" : "eye.slash.fill")
+                            .font(.system(size: 12))
+                            .foregroundColor(isPeeking ? .green : accent)
+                            .frame(width: 28, height: 28)
+                            .background(ink.opacity(0.08), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(isPeeking ? "Re-veil entry" : "Peek veiled entry")
+                }
+
+                if let onToggleFullStudio {
+                    Button(action: onToggleFullStudio) {
+                        Image(systemName: isFullStudioMode ? "rectangle.split.2x1" : "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(isFullStudioMode ? accent : muted)
+                            .frame(width: 28, height: 28)
+                            .background(ink.opacity(0.08), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(isFullStudioMode ? "Return to Split with Dashboard" : "Expand Full Studio")
+                } else {
+                    Button(action: onToggleZen) {
+                        Image(systemName: isZenMode ? "sidebar.left" : "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(muted)
+                            .frame(width: 28, height: 28)
+                            .background(ink.opacity(0.08), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(isZenMode ? "Show list" : "Zen Focus Mode")
+                }
 
                 Button(action: onToggleFavorite) {
                     Image(systemName: entry.isFavorite ? "heart.fill" : "heart")
-                        .font(.system(size: 13))
+                        .font(.system(size: 12.5))
                         .foregroundColor(entry.isFavorite ? .pink : muted)
                         .frame(width: 28, height: 28)
                         .background(ink.opacity(0.08), in: Circle())
                 }
                 .buttonStyle(.plain)
+                .help("Favorite")
 
-                Button(action: onToggleVeil) {
-                    Image(systemName: entry.isVeiled ? "eye.slash.fill" : "eye")
-                        .font(.system(size: 13))
-                        .foregroundColor(entry.isVeiled ? accent : muted)
+                // Direct Trash button (always visible!)
+                Button {
+                    if isLcars { LCARSSoundEngine.shared.play(.alert) }
+                    onDelete()
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 12))
+                        .foregroundColor(.red.opacity(0.85))
                         .frame(width: 28, height: 28)
-                        .background(ink.opacity(0.08), in: Circle())
+                        .background(Color.red.opacity(0.12), in: Circle())
                 }
                 .buttonStyle(.plain)
+                .help("Move to Trash")
 
                 Menu {
                     Button {
-                        if PoesisPoemCardRenderer.saveWithPanel(entry: entry, skin: skin) {
-                            showToast("Saved Poem Card PNG")
-                        }
+                        showExportSheet = true
                     } label: {
                         Label("Export Poem Card (PNG)…", systemImage: "photo.badge.arrow.down")
                     }
+                    Button(action: onToggleVeil) {
+                        Label(entry.isVeiled ? "Remove Entry Veil" : "Veil This Entry (Loreen)", systemImage: entry.isVeiled ? "eye" : "eye.slash")
+                    }
+                    if let onStyleChange {
+                        Menu("Paper Theme") {
+                            ForEach(PoesisPaperTheme.allCases) { pTheme in
+                                Button {
+                                    var s = entry.style; s.paper = pTheme; onStyleChange(s)
+                                } label: {
+                                    Label(pTheme.displayName, systemImage: entry.style.paper == pTheme ? "checkmark" : "paintpalette")
+                                }
+                            }
+                        }
+                        Menu("Font") {
+                            ForEach(PoesisFontFamily.allCases) { f in
+                                Button {
+                                    var s = entry.style; s.font = f; onStyleChange(s)
+                                } label: {
+                                    Label(f.displayName, systemImage: entry.style.font == f ? "checkmark" : "textformat")
+                                }
+                            }
+                        }
+                        Menu("Text Size") {
+                            ForEach(PoesisFontSize.allCases) { sz in
+                                Button {
+                                    var s = entry.style; s.fontSize = sz; onStyleChange(s)
+                                } label: {
+                                    Label(sz.displayName, systemImage: entry.style.fontSize == sz ? "checkmark" : "textformat.size")
+                                }
+                            }
+                        }
+                    }
+                    Divider()
                     Button {
                         PoesisStore.shared.sendToTagdosQuickNote(entry)
                         showToast("Sent to TagDoS Quick Notes")
@@ -112,13 +248,9 @@ public struct PoesisFolioReaderView: View {
                     } label: {
                         Label("Add Title as TagDoS Pill", systemImage: "checklist")
                     }
-                    Divider()
-                    Button(role: .destructive, action: onDelete) {
-                        Label("Move to Trash", systemImage: "trash")
-                    }
                 } label: {
                     Image(systemName: "ellipsis.circle")
-                        .font(.system(size: 14))
+                        .font(.system(size: 13.5))
                         .foregroundColor(muted)
                         .frame(width: 28, height: 28)
                         .background(ink.opacity(0.08), in: Circle())
@@ -131,7 +263,7 @@ public struct PoesisFolioReaderView: View {
                     onEdit()
                 } label: {
                     Text(isLcars ? "EDIT" : "Edit")
-                        .font(isLcars ? .lcars(size: 12, weight: .bold) : .system(size: 12.5, weight: .bold))
+                        .font(isLcars ? .lcars(size: 11.5, weight: .bold) : .system(size: 12, weight: .bold))
                         .foregroundColor(isLcars ? p.textOnPill : (paper.isLightPaper ? .white : .black))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 5)
@@ -139,11 +271,11 @@ public struct PoesisFolioReaderView: View {
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 12)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 11)
 
             if isLcars {
-                Rectangle().fill(accent.opacity(0.45)).frame(height: 2).padding(.horizontal, 22)
+                Rectangle().fill(accent.opacity(0.45)).frame(height: 2).padding(.horizontal, 18)
             }
 
             ScrollView(showsIndicators: false) {
@@ -160,10 +292,15 @@ public struct PoesisFolioReaderView: View {
                         .multilineTextAlignment(entry.style.align.textAlignment)
 
                         if !entry.subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Text(entry.subtitle)
-                                .font(entry.style.swiftUIFont(sizeOverride: 15, isVeiled: effectiveVeil).italic())
-                                .foregroundColor(muted)
-                                .multilineTextAlignment(entry.style.align.textAlignment)
+                            LoreenVeilText(
+                                entry.subtitle,
+                                isVeiled: effectiveVeil,
+                                size: 15,
+                                weight: .regular,
+                                design: .serif
+                            )
+                            .foregroundColor(muted)
+                            .multilineTextAlignment(entry.style.align.textAlignment)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: entry.style.align.frameAlignment)
@@ -179,11 +316,19 @@ public struct PoesisFolioReaderView: View {
                             ForEach(Array(stanzas.enumerated()), id: \.offset) { idx, lines in
                                 VStack(alignment: entry.style.align.horizontalAlignment, spacing: CGFloat(entry.style.fontSize.lineSpacing)) {
                                     ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                                        Text(effectiveVeil ? AttributedString(line) : PoesisFormattingEngine.inlineAttributed(line))
-                                            .font(entry.style.swiftUIFont(isVeiled: effectiveVeil))
-                                            .foregroundColor(ink.opacity(0.95))
-                                            .multilineTextAlignment(entry.style.align.textAlignment)
-                                            .textSelection(.enabled)
+                                        if effectiveVeil {
+                                            Text(line)
+                                                .font(fontFor(size: CGFloat(entry.style.fontSize.bodyPointSize), veiled: true))
+                                                .foregroundColor(ink.opacity(0.95))
+                                                .multilineTextAlignment(entry.style.align.textAlignment)
+                                                .textSelection(.enabled)
+                                        } else {
+                                            Text(PoesisFormattingEngine.inlineAttributed(line))
+                                                .font(entry.style.swiftUIFont(isVeiled: false))
+                                                .foregroundColor(ink.opacity(0.95))
+                                                .multilineTextAlignment(entry.style.align.textAlignment)
+                                                .textSelection(.enabled)
+                                        }
                                     }
                                 }
                                 if entry.style.stanzaDivider && idx < stanzas.count - 1 {
@@ -212,9 +357,16 @@ public struct PoesisFolioReaderView: View {
                                             .lineSpacing(CGFloat(entry.style.fontSize.lineSpacing))
                                             .textSelection(.enabled)
                                     }
+                                } else if effectiveVeil {
+                                    Text(para)
+                                        .font(fontFor(size: CGFloat(entry.style.fontSize.bodyPointSize), veiled: true))
+                                        .foregroundColor(ink.opacity(0.95))
+                                        .lineSpacing(CGFloat(entry.style.fontSize.lineSpacing))
+                                        .multilineTextAlignment(entry.style.align.textAlignment)
+                                        .textSelection(.enabled)
                                 } else {
-                                    Text(effectiveVeil ? AttributedString(para) : PoesisFormattingEngine.inlineAttributed(para))
-                                        .font(entry.style.swiftUIFont(isVeiled: effectiveVeil))
+                                    Text(PoesisFormattingEngine.inlineAttributed(para))
+                                        .font(entry.style.swiftUIFont(isVeiled: false))
                                         .foregroundColor(ink.opacity(0.95))
                                         .lineSpacing(CGFloat(entry.style.fontSize.lineSpacing))
                                         .multilineTextAlignment(entry.style.align.textAlignment)
@@ -251,13 +403,19 @@ public struct PoesisFolioReaderView: View {
                     }
                     .padding(.top, 18)
                 }
-                .padding(.horizontal, 36)
-                .padding(.vertical, 30)
+                .padding(.horizontal, 32)
+                .padding(.vertical, 28)
                 .frame(maxWidth: 680)
                 .frame(maxWidth: .infinity)
             }
         }
         .background(LinearGradient(colors: [bg, bg2], startPoint: .top, endPoint: .bottom))
+        .onAppear { LoreenFontRegistry.registerIfNeeded() }
+        .sheet(isPresented: $showExportSheet) {
+            PoesisExportPreviewSheet(entry: entry, skin: skin) { ok in
+                if ok { showToast("Saved Poem Card PNG") }
+            }
+        }
         .overlay(alignment: .bottom) {
             if let toastMessage {
                 Text(toastMessage)
@@ -265,7 +423,7 @@ public struct PoesisFolioReaderView: View {
                     .foregroundColor(.white)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
-                    .background(Color.black.opacity(0.82), in: Capsule())
+                    .background(Color.black.opacity(0.84), in: Capsule())
                     .padding(.bottom, 18)
             }
         }

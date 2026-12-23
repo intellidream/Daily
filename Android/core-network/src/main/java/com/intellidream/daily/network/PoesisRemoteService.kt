@@ -81,6 +81,40 @@ class PoesisRemoteService(
             }
         }
 
+    suspend fun hardDeleteEntry(id: String, userId: String): Boolean =
+        withContext(Dispatchers.IO) {
+            if (userId.isBlank() || userId == "guest") return@withContext false
+            try {
+                clientManager.client.postgrest["poesis_entries"].delete {
+                    filter {
+                        eq("id", id)
+                        eq("user_id", userId)
+                    }
+                }
+                true
+            } catch (e: Exception) {
+                Log.w(TAG, "hardDeleteEntry failed: ${e.message}")
+                false
+            }
+        }
+
+    suspend fun emptyTrashOnServer(userId: String): Boolean =
+        withContext(Dispatchers.IO) {
+            if (userId.isBlank() || userId == "guest") return@withContext false
+            try {
+                clientManager.client.postgrest["poesis_entries"].delete {
+                    filter {
+                        eq("user_id", userId)
+                        eq("is_deleted", true)
+                    }
+                }
+                true
+            } catch (e: Exception) {
+                Log.w(TAG, "emptyTrashOnServer failed: ${e.message}")
+                false
+            }
+        }
+
     companion object {
         private const val TAG = "PoesisRemoteService"
     }

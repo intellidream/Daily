@@ -8,6 +8,7 @@ public struct PoesisEditorSheet: View {
 
     @ObservedObject private var store = PoesisStore.shared
     @ObservedObject private var settingsService = SettingsService.shared
+    @ObservedObject private var scriptStore = LoreenCustomScriptStore.shared
     @StateObject private var voice = FeedbackVoiceController()
     @Environment(\.dismiss) private var dismiss
 
@@ -155,7 +156,33 @@ public struct PoesisEditorSheet: View {
                             .buttonStyle(.bordered)
                             .controlSize(.small)
 
+                        HStack(spacing: 2) {
+                            ForEach(PoesisAlignment.allCases) { align in
+                                let icon = align == .leading ? "text.alignleft" : (align == .center ? "text.aligncenter" : "text.alignright")
+                                Button {
+                                    entry.style.align = align
+                                } label: {
+                                    Image(systemName: icon)
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundColor(entry.style.align == align ? .black : .white.opacity(0.75))
+                                        .frame(width: 24, height: 22)
+                                        .background(entry.style.align == align ? accent : Color.clear, in: RoundedRectangle(cornerRadius: 5))
+                                }
+                                .buttonStyle(.plain)
+                                .help("Align \(align.rawValue.capitalized)")
+                            }
+                        }
+                        .padding(2)
+                        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
+
                         Spacer()
+
+                        Picker("Size", selection: $entry.style.fontSize) {
+                            ForEach(PoesisFontSize.allCases) { sz in
+                                Text(sz.displayName).tag(sz)
+                            }
+                        }
+                        .frame(width: 72)
 
                         Picker("Paper", selection: $entry.style.paper) {
                             ForEach(PoesisPaperTheme.allCases) { paper in
@@ -169,7 +196,7 @@ public struct PoesisEditorSheet: View {
                                 Text(f.displayName).tag(f)
                             }
                         }
-                        .frame(width: 90)
+                        .frame(width: 85)
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
@@ -180,7 +207,10 @@ public struct PoesisEditorSheet: View {
                     }
 
                     TextEditor(text: $entry.body)
-                        .font(entry.style.swiftUIFont())
+                        .font((settingsService.settings.isLoreenVeilActiveForPoesis || entry.isVeiled)
+                              ? .custom(scriptStore.activePostScriptName, size: CGFloat(entry.style.fontSize.bodyPointSize))
+                              : entry.style.swiftUIFont())
+                        .multilineTextAlignment(entry.style.align.textAlignment)
                         .foregroundColor(.white)
                         .scrollContentBackground(.hidden)
                         .padding(14)
@@ -220,6 +250,7 @@ public struct PoesisEditorSheet: View {
         .frame(minWidth: 740, minHeight: 560)
         .background(isLcars ? Color.black : Color(hex: "#0A0D16"))
         .onAppear {
+            LoreenFontRegistry.registerIfNeeded()
             voice.speechLocale = entry.language == .en ? .english : .romanian
             if autoStartDictation && !didAutoStart {
                 didAutoStart = true

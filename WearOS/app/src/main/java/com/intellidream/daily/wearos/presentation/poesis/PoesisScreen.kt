@@ -74,6 +74,7 @@ fun PoesisScreen(isPageActive: Boolean = true) {
     var draftText by remember { mutableStateOf("") }
     var selectedEntry by remember { mutableStateOf<WatchPoesisEntry?>(null) }
     var loadedBody by remember { mutableStateOf<String?>(null) }
+    var isPeekingSelected by remember { mutableStateOf(false) }
 
     val columnState = rememberResponsiveColumnState(
         rotaryMode = ScalingLazyColumnState.RotaryMode.Scroll
@@ -242,6 +243,7 @@ fun PoesisScreen(isPageActive: Boolean = true) {
                         .clip(cardShape)
                         .background(cardBg)
                         .clickable {
+                            isPeekingSelected = false
                             selectedEntry = item
                             loadedBody = item.body
                             scope.launch { loadedBody = repo.fetchFullBody(item.id) }
@@ -258,8 +260,15 @@ fun PoesisScreen(isPageActive: Boolean = true) {
                         maxLines = 1,
                         softWrap = false
                     )
-                    Text(item.displayTitle, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (item.excerpt.isNotEmpty()) {
+                    Text(
+                        text = if (item.isVeiled) "✦ ✦ ✦" else item.displayTitle,
+                        color = if (item.isVeiled) Color.White.copy(alpha = 0.65f) else Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!item.isVeiled && item.excerpt.isNotEmpty()) {
                         Text(item.excerpt, color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp, lineHeight = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -268,6 +277,7 @@ fun PoesisScreen(isPageActive: Boolean = true) {
     }
 
     selectedEntry?.let { entry ->
+        val masked = entry.isVeiled && !isPeekingSelected
         Dialog(showDialog = true, onDismissRequest = { selectedEntry = null }) {
             Column(
                 modifier = Modifier
@@ -277,13 +287,29 @@ fun PoesisScreen(isPageActive: Boolean = true) {
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text("SD ${entry.stardate}", color = accent, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
-                Text(entry.displayTitle, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 2)
-                Text(loadedBody ?: entry.excerpt, color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp, lineHeight = 15.sp, maxLines = 12, overflow = TextOverflow.Ellipsis)
+                Text(if (masked) "✦ Loreen Veiled ✦" else entry.displayTitle, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                Text(
+                    text = if (masked) "Tap Reveal to view this private entry." else (loadedBody ?: entry.excerpt),
+                    color = Color.White.copy(alpha = if (masked) 0.65f else 0.9f),
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    maxLines = 12,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Spacer(Modifier.height(6.dp))
-                Box(
-                    modifier = Modifier.clip(CircleShape).background(accent).clickable { selectedEntry = null }.padding(horizontal = 12.dp, vertical = 5.dp)
-                ) {
-                    Text("Close", color = Color.Black, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (entry.isVeiled) {
+                        Box(
+                            modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.16f)).clickable { isPeekingSelected = !isPeekingSelected }.padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(if (isPeekingSelected) "Hide" else "Reveal", color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        }
+                    }
+                    Box(
+                        modifier = Modifier.clip(CircleShape).background(accent).clickable { selectedEntry = null }.padding(horizontal = 12.dp, vertical = 5.dp)
+                    ) {
+                        Text("Close", color = Color.Black, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
                 }
             }
         }

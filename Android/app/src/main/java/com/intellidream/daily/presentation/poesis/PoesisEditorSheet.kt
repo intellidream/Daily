@@ -23,6 +23,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
+import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
+import androidx.compose.material.icons.filled.FormatAlignCenter
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.HorizontalDivider
@@ -31,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,11 +50,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.intellidream.daily.designsystem.LocalDailySkin
 import com.intellidream.daily.designsystem.LocalLcarsPalette
+import com.intellidream.daily.model.PoesisAlignment
 import com.intellidream.daily.model.PoesisEntry
 import com.intellidream.daily.model.PoesisEntryKind
 import com.intellidream.daily.model.PoesisFormattingEngine
@@ -59,17 +65,20 @@ import com.intellidream.daily.model.PoesisPaperTheme
 import com.intellidream.daily.model.PoesisStyle
 import com.intellidream.daily.presentation.feedback.AndroidSpeechLocale
 import com.intellidream.daily.presentation.feedback.FeedbackVoiceController
+import com.intellidream.daily.presentation.loreen.LoreenCustomScriptStore
 
 @Composable
 fun PoesisEditorView(
     initialEntry: PoesisEntry,
     autoStartDictation: Boolean = false,
+    isLoreenVeilGlobal: Boolean = false,
     onSave: (PoesisEntry) -> Unit,
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val voice = remember(context) { FeedbackVoiceController(context) }
+    val activeLoreenFont by LoreenCustomScriptStore.activeFontFamily.collectAsState()
 
     var title by remember { mutableStateOf(initialEntry.title) }
     var subtitle by remember { mutableStateOf(initialEntry.subtitle) }
@@ -293,6 +302,34 @@ fun PoesisEditorView(
             Text("+ Stanza", color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clip(CircleShape).background(accent.copy(alpha = 0.15f)).clickable { body += "\n\n" }.padding(horizontal = 9.dp, vertical = 6.dp))
 
+            // Direct 3-button Verse Alignment control
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .padding(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                PoesisAlignment.entries.forEach { a ->
+                    val active = style.align == a
+                    val icon = when (a) {
+                        PoesisAlignment.LEADING -> Icons.AutoMirrored.Filled.FormatAlignLeft
+                        PoesisAlignment.CENTER -> Icons.Filled.FormatAlignCenter
+                        PoesisAlignment.TRAILING -> Icons.AutoMirrored.Filled.FormatAlignRight
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp, 24.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (active) accent else Color.Transparent)
+                            .clickable { style = style.copy(align = a) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(icon, contentDescription = a.name, tint = if (active) Color.Black else Color.White.copy(alpha = 0.8f), modifier = Modifier.size(14.dp))
+                    }
+                }
+            }
+
             PoesisPaperTheme.entries.forEach { paper ->
                 val sel = style.paper == paper
                 Text(
@@ -312,11 +349,23 @@ fun PoesisEditorView(
             Text(err, color = Color(0xFFFF9800), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 3.dp))
         }
 
+        val editorVeiled = isLoreenVeilGlobal || isVeiled
+        val editorAlign = when (style.align) {
+            PoesisAlignment.LEADING -> TextAlign.Start
+            PoesisAlignment.CENTER -> TextAlign.Center
+            PoesisAlignment.TRAILING -> TextAlign.End
+        }
         // Body Editor
         BasicTextField(
             value = body,
             onValueChange = { body = it },
-            textStyle = TextStyle(color = Color.White, fontSize = 17.sp, lineHeight = 25.sp, fontFamily = FontFamily.Serif),
+            textStyle = TextStyle(
+                color = Color.White,
+                fontSize = 17.sp,
+                lineHeight = 25.sp,
+                fontFamily = if (editorVeiled) activeLoreenFont else FontFamily.Serif,
+                textAlign = editorAlign
+            ),
             cursorBrush = SolidColor(accent),
             decorationBox = { inner ->
                 if (body.isEmpty()) Text("Write or dictate (“vers nou” / “strofă nouă” / “new stanza”)…", color = Color.White.copy(alpha = 0.3f), fontSize = 16.sp, fontFamily = FontFamily.Serif)

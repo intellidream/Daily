@@ -15,6 +15,7 @@ public struct RootView: View {
     @State private var isNavCapsuleExpandedWhileReading: Bool = false
     @State private var isHoveringNavBubble: Bool = false
     @State private var isPrismFullResearchMode: Bool = false
+    @State private var isPoesisFullStudioMode: Bool = false
     @State private var showFeedbackCaptureSheet: Bool = false
     @State private var feedbackCaptureModuleOverride: FeedbackModule? = nil
     @State private var suggestedFeedbackSnapshot: Data? = nil
@@ -117,7 +118,7 @@ public struct RootView: View {
                             }
                             
                             ZStack(alignment: .top) {
-                                if isDualPaneEnabled && selectedTab != .cosmos && selectedTab != .positron && !(selectedTab == .prism && isPrismFullResearchMode) {
+                                if isDualPaneEnabled && selectedTab != .cosmos && selectedTab != .positron && !(selectedTab == .prism && isPrismFullResearchMode) && !(selectedTab == .poesis && isPoesisFullStudioMode) {
                                     dualPaneWorkspaceView
                                 } else {
                                     singleColumnView
@@ -450,6 +451,9 @@ public struct RootView: View {
             if newTab != .prism {
                 isPrismFullResearchMode = false
             }
+            if newTab != .poesis {
+                isPoesisFullStudioMode = false
+            }
             OrbitPresenceMonitor.shared.refreshTelemetry(
                 interaction: true,
                 activeModule: newTab.rawValue.lowercased()
@@ -725,7 +729,15 @@ public struct RootView: View {
                 case .tagdos:
                     TagdosNotesHubView(onNavigateBack: navigateToDashboard)
                 case .poesis:
-                    PoesisMainView(onNavigateBack: navigateToDashboard)
+                    PoesisMainView(
+                        isFullStudioModeExternal: isPoesisFullStudioMode,
+                        onToggleFullStudioMode: {
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                                isPoesisFullStudioMode.toggle()
+                            }
+                        },
+                        onNavigateBack: navigateToDashboard
+                    )
                 case .settings:
                     SettingsView(onNavigateBack: navigateToDashboard)
                 }
@@ -792,7 +804,15 @@ public struct RootView: View {
                 case .tagdos:
                     TagdosNotesHubView(onNavigateBack: navigateToDashboard)
                 case .poesis:
-                    PoesisMainView(onNavigateBack: navigateToDashboard)
+                    PoesisMainView(
+                        isFullStudioModeExternal: isPoesisFullStudioMode,
+                        onToggleFullStudioMode: {
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                                isPoesisFullStudioMode.toggle()
+                            }
+                        },
+                        onNavigateBack: navigateToDashboard
+                    )
                 case .settings:
                     SettingsView(onNavigateBack: navigateToDashboard)
                 }

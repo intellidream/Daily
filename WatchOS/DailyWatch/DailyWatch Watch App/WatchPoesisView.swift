@@ -10,6 +10,7 @@ struct WatchPoesisView: View {
     @State private var selectedLanguage: String = Locale.preferredLanguages.first?.lowercased().hasPrefix("ro") == true ? "ro" : "en"
     @State private var selectedEntry: WatchPoesisEntry? = nil
     @State private var loadedBody: String? = nil
+    @State private var isPeekingSelected: Bool = false
 
     var body: some View {
         ScrollView {
@@ -110,6 +111,7 @@ struct WatchPoesisView: View {
                 // Recent Folios
                 ForEach(store.entries.prefix(8)) { item in
                     Button {
+                        isPeekingSelected = false
                         selectedEntry = item
                         loadedBody = item.body
                         Task {
@@ -121,16 +123,21 @@ struct WatchPoesisView: View {
                                 Text(theme.isLCARS ? "SD \(item.stardate)" : item.kindLabel)
                                     .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                                     .foregroundColor(theme.isLCARS ? theme.palette.primary : Color(hex: "#C4B5FD"))
+                                if item.isVeiled {
+                                    Image(systemName: "eye.slash.fill")
+                                        .font(.system(size: 8))
+                                        .foregroundColor(Color(hex: "#C4B5FD"))
+                                }
                                 Spacer()
                                 if item.isDraft {
                                     Text("DRAFT").font(.system(size: 8, weight: .black)).foregroundColor(.orange)
                                 }
                             }
-                            Text(item.displayTitle)
+                            Text(item.isVeiled ? "✦ ✦ ✦" : item.displayTitle)
                                 .font(.system(size: 12, weight: .bold, design: .serif))
-                                .foregroundColor(.white)
+                                .foregroundColor(item.isVeiled ? .white.opacity(0.65) : .white)
                                 .lineLimit(1)
-                            if !item.excerpt.isEmpty {
+                            if !item.isVeiled && !item.excerpt.isEmpty {
                                 Text(item.excerpt)
                                     .font(.system(size: 10, design: .serif))
                                     .foregroundColor(.white.opacity(0.7))
@@ -147,17 +154,36 @@ struct WatchPoesisView: View {
             .padding(.horizontal, 4)
         }
         .sheet(item: $selectedEntry) { item in
+            let masked = item.isVeiled && !isPeekingSelected
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("SD \(item.stardate)")
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .foregroundColor(Color(hex: "#C4B5FD"))
-                    Text(item.displayTitle)
+                    HStack {
+                        Text("SD \(item.stardate)")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .foregroundColor(Color(hex: "#C4B5FD"))
+                        Spacer()
+                        if item.isVeiled {
+                            Button {
+                                isPeekingSelected.toggle()
+                            } label: {
+                                Text(isPeekingSelected ? "Hide" : "Reveal")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                    .foregroundColor(.black)
+                                    .lineLimit(1)
+                                    .fixedSize()
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 2)
+                                    .background(Capsule().fill(Color(hex: "#C4B5FD")))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    Text(masked ? "✦ Loreen Veiled ✦" : item.displayTitle)
                         .font(.system(size: 14, weight: .bold, design: .serif))
                         .foregroundColor(.white)
-                    Text(loadedBody ?? item.excerpt)
+                    Text(masked ? "Tap Reveal to view this private entry." : (loadedBody ?? item.excerpt))
                         .font(.system(size: 12, design: .serif))
-                        .foregroundColor(.white.opacity(0.9))
+                        .foregroundColor(.white.opacity(masked ? 0.65 : 0.9))
                         .lineSpacing(3)
                 }
                 .padding()

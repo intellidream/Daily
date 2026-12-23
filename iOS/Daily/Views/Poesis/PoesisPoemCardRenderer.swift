@@ -4,47 +4,65 @@ import DailyCore
 import UIKit
 #endif
 
-/// On-device styled Poem / Literary Card renderer (0 bytes server egress).
+/// Styled on-device Poem / Literary Card view (0 bytes server egress).
+/// Respects the chosen Paper Theme by default (never forces black in LCARS unless `useLcarsStyle` is selected).
 public struct PoesisPoemCardView: View {
     public let entry: PoesisEntry
-    public let isLcars: Bool
+    public let useLcarsStyle: Bool
     public let palette: LCARSPalette
+    public let paperOverride: PoesisPaperTheme?
+    public let alignOverride: PoesisAlignment?
     public let showStardate: Bool
+    public let showContextStamp: Bool
 
     public init(
         entry: PoesisEntry,
-        isLcars: Bool = false,
+        useLcarsStyle: Bool = false,
         palette: LCARSPalette = .classic,
-        showStardate: Bool = false
+        paperOverride: PoesisPaperTheme? = nil,
+        alignOverride: PoesisAlignment? = nil,
+        showStardate: Bool = false,
+        showContextStamp: Bool = true
     ) {
         self.entry = entry
-        self.isLcars = isLcars
+        self.useLcarsStyle = useLcarsStyle
         self.palette = palette
+        self.paperOverride = paperOverride
+        self.alignOverride = alignOverride
         self.showStardate = showStardate
+        self.showContextStamp = showContextStamp
+    }
+
+    private func coloredAttributed(_ raw: String, color: Color) -> AttributedString {
+        var attr = PoesisFormattingEngine.inlineAttributed(raw)
+        attr.foregroundColor = color
+        return attr
     }
 
     public var body: some View {
-        let paper = entry.style.paper
-        let bgPrimary = isLcars ? Color.black : Color(hex: paper.backgroundHex)
-        let bgSecondary = isLcars ? palette.surfaceElevated : Color(hex: paper.secondaryBackgroundHex)
-        let ink = isLcars ? Color.white : Color(hex: paper.inkHex)
-        let muted = isLcars ? palette.textMuted : Color(hex: paper.mutedInkHex)
-        let accent = isLcars ? palette.primary : Color(hex: paper.accentHex)
+        let paper = paperOverride ?? entry.style.paper
+        let align = alignOverride ?? entry.style.align
+        let isDarkCard = useLcarsStyle || !paper.isLightPaper
+        let bgPrimary = useLcarsStyle ? Color.black : Color(hex: paper.backgroundHex)
+        let bgSecondary = useLcarsStyle ? palette.surfaceElevated : Color(hex: paper.secondaryBackgroundHex)
+        let ink = useLcarsStyle ? Color.white : Color(hex: paper.inkHex)
+        let muted = useLcarsStyle ? palette.textMuted : Color(hex: paper.mutedInkHex)
+        let accent = useLcarsStyle ? palette.primary : Color(hex: paper.accentHex)
 
-        VStack(alignment: entry.style.align.horizontalAlignment, spacing: 18) {
+        VStack(alignment: align.horizontalAlignment, spacing: 20) {
             HStack {
                 HStack(spacing: 6) {
                     Image(systemName: entry.entryKind.iconName)
                         .font(.system(size: 11, weight: .semibold))
-                    Text(isLcars ? "PERSONAL LOG // \(entry.entryKind.lcarsLabel)" : "Poesis · \(entry.entryKind.displayName)")
-                        .font(isLcars ? .lcars(size: 11.5, weight: .bold) : .system(size: 10.5, weight: .semibold, design: .serif))
-                        .tracking(isLcars ? 1.2 : 0.8)
+                    Text(useLcarsStyle ? "PERSONAL LOG // \(entry.entryKind.lcarsLabel)" : "Poesis · \(entry.entryKind.displayName)")
+                        .font(useLcarsStyle ? .lcars(size: 11.5, weight: .bold) : .system(size: 11, weight: .semibold, design: .serif))
+                        .tracking(useLcarsStyle ? 1.2 : 0.6)
                 }
                 .foregroundColor(accent)
                 Spacer()
-                if showStardate || isLcars {
+                if showStardate || useLcarsStyle {
                     Text(PoesisStardate.displayString(from: entry.writtenAt))
-                        .font(.lcarsNumeric(size: 10.5, weight: .bold))
+                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                         .foregroundColor(muted)
                 } else {
                     Text(entry.writtenAt.formatted(.dateTime.day().month(.abbreviated).year()))
@@ -53,98 +71,246 @@ public struct PoesisPoemCardView: View {
                 }
             }
 
-            if isLcars {
-                Rectangle()
-                    .fill(accent.opacity(0.65))
-                    .frame(height: 2)
-            } else {
-                Rectangle()
-                    .fill(accent.opacity(0.28))
-                    .frame(width: 48, height: 1)
-                    .frame(maxWidth: .infinity, alignment: entry.style.align.frameAlignment)
-            }
+            Rectangle()
+                .fill(accent.opacity(useLcarsStyle ? 0.7 : 0.35))
+                .frame(width: useLcarsStyle ? nil : 52, height: useLcarsStyle ? 2 : 1)
+                .frame(maxWidth: .infinity, alignment: align.frameAlignment)
 
-            VStack(alignment: entry.style.align.horizontalAlignment, spacing: 6) {
+            VStack(alignment: align.horizontalAlignment, spacing: 7) {
                 Text(entry.displayTitle)
                     .font(.system(size: 26, weight: .bold, design: entry.style.font == .mono ? .monospaced : .serif))
                     .foregroundColor(ink)
-                    .multilineTextAlignment(entry.style.align.textAlignment)
+                    .multilineTextAlignment(align.textAlignment)
 
                 if !entry.subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Text(entry.subtitle)
                         .font(.system(size: 13.5, weight: .regular, design: .serif).italic())
                         .foregroundColor(muted)
-                        .multilineTextAlignment(entry.style.align.textAlignment)
+                        .multilineTextAlignment(align.textAlignment)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: entry.style.align.frameAlignment)
+            .frame(maxWidth: .infinity, alignment: align.frameAlignment)
 
-            // Literary body — ALWAYS preserves original casing & chosen literary font
             if entry.entryKind == .poem {
                 let stanzas = PoesisFormattingEngine.splitStanzas(entry.body)
-                VStack(alignment: entry.style.align.horizontalAlignment, spacing: 14) {
+                VStack(alignment: align.horizontalAlignment, spacing: 15) {
                     ForEach(Array(stanzas.enumerated()), id: \.offset) { idx, lines in
-                        VStack(alignment: entry.style.align.horizontalAlignment, spacing: 5) {
+                        VStack(alignment: align.horizontalAlignment, spacing: 6) {
                             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                                Text(PoesisFormattingEngine.inlineAttributed(line))
+                                Text(coloredAttributed(line, color: ink))
                                     .font(entry.style.swiftUIFont(sizeOverride: 17))
-                                    .foregroundColor(ink.opacity(0.95))
-                                    .multilineTextAlignment(entry.style.align.textAlignment)
+                                    .foregroundStyle(ink)
+                                    .multilineTextAlignment(align.textAlignment)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         if entry.style.stanzaDivider && idx < stanzas.count - 1 {
                             Text("✦")
                                 .font(.system(size: 10))
-                                .foregroundColor(accent.opacity(0.6))
+                                .foregroundColor(accent.opacity(0.65))
                         }
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: entry.style.align.frameAlignment)
+                .frame(maxWidth: .infinity, alignment: align.frameAlignment)
             } else {
-                Text(PoesisFormattingEngine.inlineAttributed(String(entry.body.prefix(900))))
+                Text(coloredAttributed(String(entry.body.prefix(1200)), color: ink))
                     .font(entry.style.swiftUIFont(sizeOverride: 15.5))
-                    .foregroundColor(ink.opacity(0.95))
+                    .foregroundStyle(ink)
                     .lineSpacing(6)
-                    .multilineTextAlignment(entry.style.align.textAlignment)
-                    .frame(maxWidth: .infinity, alignment: entry.style.align.frameAlignment)
+                    .multilineTextAlignment(align.textAlignment)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: align.frameAlignment)
             }
 
-            if let ctx = entry.contextMeta, !ctx.summaryParts.isEmpty {
-                HStack(spacing: 6) {
-                    Text(ctx.summaryParts.joined(separator: " · "))
-                        .font(.system(size: 10, weight: .medium, design: .serif))
-                        .foregroundColor(muted.opacity(0.85))
-                }
-                .frame(maxWidth: .infinity, alignment: entry.style.align.frameAlignment)
+            if showContextStamp, let ctx = entry.contextMeta, !ctx.summaryParts.isEmpty {
+                Rectangle().fill(ink.opacity(0.12)).frame(height: 1)
+                Text(ctx.summaryParts.joined(separator: " · "))
+                    .font(.system(size: 10, weight: .medium, design: .serif))
+                    .foregroundColor(muted)
+                    .frame(maxWidth: .infinity, alignment: align.frameAlignment)
             }
         }
         .padding(32)
-        .frame(width: 440)
-        .background(
-            LinearGradient(colors: [bgPrimary, bgSecondary], startPoint: .topLeading, endPoint: .bottomTrailing)
-        )
+        .frame(width: 420)
+        .background {
+            ZStack {
+                bgPrimary
+                LinearGradient(colors: [bgPrimary, bgSecondary], startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+        }
         .overlay(
-            RoundedRectangle(cornerRadius: isLcars ? 14 : 22, style: .continuous)
-                .strokeBorder(accent.opacity(isLcars ? 0.65 : 0.25), lineWidth: isLcars ? 2 : 1)
+            RoundedRectangle(cornerRadius: useLcarsStyle ? 14 : 22, style: .continuous)
+                .strokeBorder(accent.opacity(useLcarsStyle ? 0.72 : 0.28), lineWidth: useLcarsStyle ? 2 : 1)
                 .padding(10)
         )
-        .clipShape(RoundedRectangle(cornerRadius: isLcars ? 16 : 24, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: useLcarsStyle ? 16 : 24, style: .continuous))
+        .environment(\.colorScheme, isDarkCard ? .dark : .light)
+    }
+}
+
+public struct PoesisExportPreviewSheet: View {
+    public let entry: PoesisEntry
+    public let skin: AppUISkin
+    public let onShareURL: (URL) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var selectedPaper: PoesisPaperTheme
+    @State private var selectedAlign: PoesisAlignment
+    @State private var useLcarsStyle: Bool = false
+    @State private var showStardate: Bool
+    @State private var showContextStamp: Bool = true
+
+    public init(entry: PoesisEntry, skin: AppUISkin, onShareURL: @escaping (URL) -> Void) {
+        self.entry = entry
+        self.skin = skin
+        self.onShareURL = onShareURL
+        self._selectedPaper = State(initialValue: entry.style.paper)
+        self._selectedAlign = State(initialValue: entry.style.align)
+        self._showStardate = State(initialValue: skin.isLcars)
+    }
+
+    public var body: some View {
+        let palette = LCARSPalette.forSkin(skin)
+        NavigationStack {
+            VStack(spacing: 0) {
+                ScrollView([.vertical, .horizontal], showsIndicators: false) {
+                    PoesisPoemCardView(
+                        entry: entry,
+                        useLcarsStyle: useLcarsStyle,
+                        palette: palette,
+                        paperOverride: selectedPaper,
+                        alignOverride: selectedAlign,
+                        showStardate: showStardate,
+                        showContextStamp: showContextStamp
+                    )
+                    .shadow(color: .black.opacity(0.4), radius: 18, y: 8)
+                    .padding(22)
+                    .frame(maxWidth: .infinity)
+                }
+                .background(Color(hex: "#11151E"))
+
+                VStack(spacing: 12) {
+                    HStack(spacing: 10) {
+                        Button { useLcarsStyle = false } label: {
+                            Text("Paper")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(!useLcarsStyle ? .black : .white.opacity(0.8))
+                                .padding(.horizontal, 12).padding(.vertical, 6)
+                                .background(!useLcarsStyle ? Color.white : Color.white.opacity(0.1), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button { useLcarsStyle = true } label: {
+                            Text("LCARS PADD")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(useLcarsStyle ? palette.textOnPill : .white.opacity(0.8))
+                                .padding(.horizontal, 12).padding(.vertical, 6)
+                                .background(useLcarsStyle ? palette.primary : Color.white.opacity(0.1), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+
+                        Spacer()
+
+                        HStack(spacing: 4) {
+                            ForEach(PoesisAlignment.allCases) { align in
+                                let icon = align == .leading ? "text.alignleft" : (align == .center ? "text.aligncenter" : "text.alignright")
+                                Button { selectedAlign = align } label: {
+                                    Image(systemName: icon)
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundColor(selectedAlign == align ? .black : .white.opacity(0.8))
+                                        .frame(width: 30, height: 28)
+                                        .background(selectedAlign == align ? Color.white : Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
+                    if !useLcarsStyle {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(PoesisPaperTheme.allCases) { paper in
+                                    Button { selectedPaper = paper } label: {
+                                        HStack(spacing: 5) {
+                                            Circle().fill(Color(hex: paper.backgroundHex)).frame(width: 14, height: 14)
+                                                .overlay(Circle().strokeBorder(Color.white.opacity(0.4), lineWidth: 1))
+                                            Text(paper.displayName).font(.system(size: 11, weight: .semibold))
+                                        }
+                                        .foregroundColor(selectedPaper == paper ? .black : .white.opacity(0.8))
+                                        .padding(.horizontal, 10).padding(.vertical, 5)
+                                        .background(selectedPaper == paper ? Color.white : Color.white.opacity(0.08), in: Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+
+                    HStack(spacing: 16) {
+                        Toggle("Stardate", isOn: $showStardate).font(.system(size: 12)).foregroundColor(.white)
+                        Toggle("Context stamp", isOn: $showContextStamp).font(.system(size: 12)).foregroundColor(.white)
+                    }
+                }
+                .padding(16)
+                .background(Color.black.opacity(0.85))
+            }
+            .navigationTitle("Export Poem Card")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Share PNG") {
+                        if let png = PoesisPoemCardRenderer.renderPNG(
+                            entry: entry,
+                            useLcarsStyle: useLcarsStyle,
+                            palette: palette,
+                            paperOverride: selectedPaper,
+                            alignOverride: selectedAlign,
+                            showStardate: showStardate,
+                            showContextStamp: showContextStamp
+                        ) {
+                            let safeTitle = entry.displayTitle.replacingOccurrences(of: "/", with: "-").prefix(40)
+                            let url = FileManager.default.temporaryDirectory.appendingPathComponent("Poesis_\(safeTitle).png")
+                            try? png.write(to: url)
+                            dismiss()
+                            onShareURL(url)
+                        }
+                    }
+                    .bold()
+                }
+            }
+        }
     }
 }
 
 @MainActor
 public enum PoesisPoemCardRenderer {
-    public static func renderPNG(entry: PoesisEntry, skin: AppUISkin) -> Data? {
+    public static func renderPNG(
+        entry: PoesisEntry,
+        useLcarsStyle: Bool = false,
+        palette: LCARSPalette = .classic,
+        paperOverride: PoesisPaperTheme? = nil,
+        alignOverride: PoesisAlignment? = nil,
+        showStardate: Bool = false,
+        showContextStamp: Bool = true
+    ) -> Data? {
         let view = PoesisPoemCardView(
             entry: entry,
-            isLcars: skin.isLcars,
-            palette: LCARSPalette.forSkin(skin),
-            showStardate: skin.isLcars
+            useLcarsStyle: useLcarsStyle,
+            palette: palette,
+            paperOverride: paperOverride,
+            alignOverride: alignOverride,
+            showStardate: showStardate,
+            showContextStamp: showContextStamp
         )
         let renderer = ImageRenderer(content: view)
         renderer.scale = 3.0
+        renderer.isOpaque = true
         #if canImport(UIKit)
-        return renderer.uiImage?.pngData()
+        guard let cg = renderer.cgImage else { return nil }
+        return UIImage(cgImage: cg, scale: 3.0, orientation: .up).pngData()
         #else
         return nil
         #endif

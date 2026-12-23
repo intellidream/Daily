@@ -69,3 +69,30 @@
 | **Windows 11** | `Models/PoesisModels.cs`, `Services/{IPoesisService,PoesisService}.cs`, `WinUI/Daily.WinUI/Views/PoesisDetailPage.xaml(.cs)` | `DesktopPoesisWidgetView.xaml(.cs)` (`Daily.WidgetsHost.csproj`) |
 | **watchOS** | `WatchPoesisModels.swift`, `WatchPoesisStore.swift`, `WatchPoesisView.swift` (pager tag `8`, Dashboard card) | — |
 | **Wear OS** | `WatchPoesisRepository.kt`, `PoesisScreen.kt` (zero-alloc `ScalingLazyColumn`, `RO`/`EN` mic toggle, pager page `8`, Dashboard tile) | — |
+
+---
+
+## 5. Cross-Platform QA & Polish Pass (Dec 2026)
+
+1. **Responsive Container Split & Prism-Style Full Studio Expand (macOS, SimulaDuo, RADAR)**:
+   - Added `isPoesisFullStudioMode` (Apple `RootView.swift`) and `showFullSurfacePoesis` (Android `MainActivity.kt`), mirroring Prism's full-width expansion toggle.
+   - `PoesisMainView` now measures its **actual pane width** (`GeometryReader >= 760pt` macOS / `>= 740pt` iOS, `BoxWithConstraints >= 740.dp` Android). When docked in the right half beside Dashboard, it collapses cleanly to single-pane Master → Detail (no 3 cramped columns) with a 1-tap **Expand / Split** button.
+2. **Visible Delete & Trash Management (iOS, macOS, Android, WinUI 3)**:
+   - Added direct visible Trash icon button in the Folio Reader toolbar plus a **`Trash (N)`** filter chip (`TRASH N` in LCARS), 30-day auto-purge banner, **Restore**, **Delete Forever**, and **Empty Trash** actions with confirmation dialogs.
+   - Added PostgREST hard-delete (`Prefer: return=minimal`, `is_deleted = true`) in `PoesisStore.swift` (with offline `pendingHardDeleteEntryIds` queue), `PoesisRemoteService.kt`, and `Services/PoesisService.cs`.
+3. **Consistent Loreen Veil & Custom Script Resolution**:
+   - Apple (`iOS`, `macOS`, widgets): Observes `LoreenCustomScriptStore.shared`, registers fonts via `LoreenFontRegistry.registerIfNeeded()`, drops `.italic()` when veiled, and checks `isLoreenVeilActiveForWidgets || isLoreenVeilActiveForPoesis || entry.isVeiled`.
+   - Android & Glance: Observes `LoreenCustomScriptStore.activeFontFamily.collectAsState()`, drops synthetic italic when veiled, and renders veiled widget text via `LoreenCustomScriptStore.getActiveCustomFontFile` bitmap drawing in `DailyPoesisGlanceWidget.kt`.
+   - WinUI 3 & `Daily.WidgetsHost`: Uses `LoreenVeilHelper.LoreenFont` / `LoreenVeilHelper.ApplyVeil(...)` across list rows, editor, Folio Reader, Dashboard card, and `DesktopPoesisWidgetView`, plus a visible `LoreenPeekButton`.
+   - Smartwatches (watchOS & Wear OS): Masks `isVeiled` entries (`✦ ✦ ✦`) with a 1-tap `Reveal`/`Hide` toggle inside the reader sheet/dialog.
+4. **WinUI LCARS Back Button & Chrome Audit**:
+   - Added standard TopBar `BackButton` (asymmetric LCARS pill in LCARS mode navigating to Dashboard tab `1`) and authentic 4-segment `LcarsHeaderRule` (`PERSONAL LOG // FOLIO`) in `PoesisDetailPage.xaml(.cs)`.
+   - Added Back button in macOS `PoesisMainView.swift` and asymmetric LCARS `LIST`/`BACK` pills in iOS/Android `PoesisFolioReaderView`.
+5. **Poem Card Export Preview & Visible Text Fix**:
+   - Stopped forcing pure black `#000000` in LCARS mode; cards default to the entry's **Paper Theme** with an opt-in **LCARS PADD** toggle inside an interactive **Export Poem Card Preview** sheet/dialog across all 4 platforms.
+   - Apple (`macOS`/`iOS`): Fixed blank/invisible text via explicit `AttributedString.foregroundColor`, `.foregroundStyle(ink)`, opaque base background, `.environment(\.colorScheme, ...)`, and `renderer.cgImage`.
+   - Android: Dynamic-height `StaticLayout` rendering honoring Paper Theme, Alignment, Subtitle, Stardate, and Context Stamp.
+   - WinUI 3: Replaced raw `TextBox` screenshot with a dedicated styled preview `Border` rendered via `RenderTargetBitmap` + `BitmapEncoder`.
+6. **First-Class Verse Alignment + WinUI `style_json` Sync Fix**:
+   - Added direct 3-button **Left / Center / Right** alignment controls in both Folio Reader and Editor across **iOS, macOS, Android, and WinUI 3** (plus true Folio Read vs Edit toggle on WinUI).
+   - Fixed `Services/PoesisService.cs` `PushDirtyAsync()` to serialize `style_json`, `tags`, and `context_meta` to Supabase (previously omitted).

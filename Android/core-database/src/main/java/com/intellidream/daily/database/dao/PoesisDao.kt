@@ -16,6 +16,15 @@ interface PoesisDao {
     @Query("SELECT * FROM poesis_entries WHERE isDeleted = 0 ORDER BY isPinned DESC, writtenAtIso DESC")
     fun observeActiveEntries(): Flow<List<PoesisEntryEntity>>
 
+    @Query("SELECT * FROM poesis_entries WHERE isDeleted = 1 ORDER BY updatedAtIso DESC")
+    fun observeTrashedEntries(): Flow<List<PoesisEntryEntity>>
+
+    @Query("DELETE FROM poesis_entries WHERE id = :id")
+    suspend fun hardDeleteEntryById(id: String)
+
+    @Query("DELETE FROM poesis_entries WHERE isDeleted = 1")
+    suspend fun hardDeleteAllTrashed()
+
     @Query("SELECT * FROM poesis_entries WHERE isDeleted = 0 ORDER BY isPinned DESC, writtenAtIso DESC")
     suspend fun getActiveEntries(): List<PoesisEntryEntity>
 

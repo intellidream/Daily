@@ -8,6 +8,7 @@ public struct PoesisDashboardCard: View, Equatable {
 
     @ObservedObject private var store = PoesisStore.shared
     @ObservedObject private var settingsService = SettingsService.shared
+    @ObservedObject private var scriptStore = LoreenCustomScriptStore.shared
 
     public init(
         size: DashboardWidgetSize,
@@ -146,5 +147,6 @@ public struct PoesisDashboardCard: View, Equatable {
             }
         }
         .buttonStyle(.plain)
+        .onAppear { LoreenFontRegistry.registerIfNeeded() }
     }
 }

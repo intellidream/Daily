@@ -50,6 +50,10 @@ class PoesisRepository(
         list.map { it.toModel() }
     }
 
+    val trashedEntriesFlow: Flow<List<PoesisEntry>> = dao.observeTrashedEntries().map { list ->
+        list.map { it.toModel() }
+    }
+
     suspend fun getActiveEntries(): List<PoesisEntry> =
         dao.getActiveEntries().map { it.toModel() }
 
@@ -115,6 +119,22 @@ class PoesisRepository(
     suspend fun softDeleteEntry(id: String) {
         val entity = dao.getEntryById(id) ?: return
         dao.upsertEntry(entity.copy(isDeleted = true, isPinned = false, updatedAtIso = Instant.now().toString(), isDirty = true))
+        persistWidgetSnapshot()
+    }
+
+    suspend fun restoreEntry(id: String) {
+        val entity = dao.getEntryById(id) ?: return
+        dao.upsertEntry(entity.copy(isDeleted = false, updatedAtIso = Instant.now().toString(), isDirty = true))
+        persistWidgetSnapshot()
+    }
+
+    suspend fun permanentlyDeleteEntry(id: String) {
+        dao.hardDeleteEntryById(id)
+        persistWidgetSnapshot()
+    }
+
+    suspend fun emptyTrashLocal() {
+        dao.hardDeleteAllTrashed()
         persistWidgetSnapshot()
     }
 

@@ -11,6 +11,7 @@ public struct RootView: View {
     @State private var selectedTab: NavigationTab = .dashboard
     @State private var isCosmosNavExpanded: Bool = false
     @State private var isPrismFullResearchMode: Bool = false
+    @State private var isPoesisFullStudioMode: Bool = false
     @State private var showFeedbackCaptureSheet: Bool = false
     @State private var feedbackCaptureModuleOverride: FeedbackModule? = nil
     @State private var pendingScreenshotData: Data? = nil
@@ -202,6 +203,8 @@ public struct RootView: View {
                                     fullSurfaceCosmosView
                                 } else if selectedTab == .prism && isPrismFullResearchMode {
                                     fullSurfacePrismView
+                                } else if selectedTab == .poesis && isPoesisFullStudioMode {
+                                    fullSurfacePoesisView
                                 } else {
                                     foldableDualPaneView
                                 }
@@ -256,6 +259,9 @@ public struct RootView: View {
                     }
                     if newTab != .prism {
                         isPrismFullResearchMode = false
+                    }
+                    if newTab != .poesis {
+                        isPoesisFullStudioMode = false
                     }
                     IOSPresenceMonitor.shared.refreshTelemetry(
                         interaction: true,
@@ -657,6 +663,25 @@ public struct RootView: View {
         }
     }
 
+    // MARK: - Full-Surface Unfolded Foldable Poesis Studio (List + Wide Folio Reader)
+    @ViewBuilder
+    private var fullSurfacePoesisView: some View {
+        ZStack(alignment: .bottom) {
+            PoesisMainView(
+                isFullStudioModeExternal: true,
+                onToggleFullStudioMode: {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                        isPoesisFullStudioMode = false
+                    }
+                },
+                onNavigateBack: navigateToDashboard
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            cosmosNavigationOverlay
+        }
+    }
+
     // MARK: - Full-Surface Unfolded Foldable Research Split (65% Live Web / 35% Prism Studio)
     @ViewBuilder
     private var fullSurfacePrismView: some View {
@@ -909,7 +934,15 @@ public struct RootView: View {
                     case .tagdos:
                         TagdosNotesHubView(onNavigateBack: navigateToDashboard)
                     case .poesis:
-                        PoesisMainView(onNavigateBack: navigateToDashboard)
+                        PoesisMainView(
+                            isFullStudioModeExternal: isPoesisFullStudioMode,
+                            onToggleFullStudioMode: {
+                                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                                    isPoesisFullStudioMode.toggle()
+                                }
+                            },
+                            onNavigateBack: navigateToDashboard
+                        )
                     case .settings:
                         SettingsView(onNavigateBack: navigateToDashboard)
                     }

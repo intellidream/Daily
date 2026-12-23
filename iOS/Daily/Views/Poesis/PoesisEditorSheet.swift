@@ -8,6 +8,7 @@ public struct PoesisEditorSheet: View {
 
     @ObservedObject private var store = PoesisStore.shared
     @ObservedObject private var settingsService = SettingsService.shared
+    @ObservedObject private var scriptStore = LoreenCustomScriptStore.shared
     @StateObject private var voice = FeedbackVoiceController()
     @Environment(\.dismiss) private var dismiss
 
@@ -113,6 +114,7 @@ public struct PoesisEditorSheet: View {
                 }
             }
             .onAppear {
+                LoreenFontRegistry.registerIfNeeded()
                 voice.speechLocale = entry.language == .en ? .english : .romanian
                 if autoStartDictation && !didAutoStart {
                     didAutoStart = true
@@ -176,6 +178,25 @@ public struct PoesisEditorSheet: View {
                             .background(Color.white.opacity(0.12), in: Capsule())
                     }
                     .buttonStyle(.plain)
+
+                    // Direct 3-button Verse Alignment control
+                    HStack(spacing: 2) {
+                        ForEach(PoesisAlignment.allCases) { align in
+                            let icon = align == .leading ? "text.alignleft" : (align == .center ? "text.aligncenter" : "text.alignright")
+                            Button {
+                                entry.style.align = align
+                            } label: {
+                                Image(systemName: icon)
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundColor(entry.style.align == align ? .black : .white.opacity(0.8))
+                                    .frame(width: 26, height: 24)
+                                    .background(entry.style.align == align ? accent : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(2)
+                    .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
 
                     // Voice Commands Toggle
                     Button {
@@ -290,7 +311,9 @@ public struct PoesisEditorSheet: View {
 
             // Main literary editor — preserves exact casing & line breaks
             TextEditor(text: $entry.body)
-                .font(entry.style.swiftUIFont())
+                .font((settingsService.settings.isLoreenVeilActiveForPoesis || entry.isVeiled)
+                      ? .custom(scriptStore.activePostScriptName, size: CGFloat(entry.style.fontSize.bodyPointSize))
+                      : entry.style.swiftUIFont())
                 .foregroundColor(.white)
                 .scrollContentBackground(.hidden)
                 .padding(.horizontal, 12)

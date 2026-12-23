@@ -6,134 +6,254 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
+    Background="Transparent"
     Loaded="Page_Loaded"
     Unloaded="Page_Unloaded">
 
     <Grid x:Name="RootGrid" Background="#070B14">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="ListColumnDef" Width="320" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <!-- 0: Standard TopBar with Back Button -->
+            <RowDefinition Height="Auto" />
+            <!-- 1: Authentic 4-Segment LCARS Rule -->
+            <RowDefinition Height="Auto" />
+            <!-- 2: Main 2-Pane Workspace -->
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-        <!-- Left Column: Folio List -->
-        <Grid x:Name="ListPane" Grid.Column="0" Padding="14,12,14,12" RowSpacing="10">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
+        <!-- ROW 0: Standard Hub TopBar (with Back button for BOTH Liquid Glass and LCARS!) -->
+        <Grid Grid.Row="0" Padding="20,14,20,10" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
 
-            <!-- Header -->
-            <Grid Grid.Row="0" ColumnSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel>
-                    <TextBlock x:Name="HeaderTitleText" Text="Poesis" FontSize="22" FontWeight="Bold" FontFamily="Georgia" Foreground="White" />
-                    <TextBlock x:Name="HeaderSubtitleText" Text="Poetry, Prose &amp; Journal" FontSize="11" Foreground="#94FFFFFF" />
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                <Button x:Name="BackButton" Click="BackButton_Click" Width="38" Height="38" CornerRadius="19" Background="#16FFFFFF" BorderBrush="#28FFFFFF" BorderThickness="1" Padding="0" ToolTipService.ToolTip="Back to Dashboard">
+                    <FontIcon x:Name="BackButtonIcon" Glyph="&#xE72B;" FontFamily="Segoe Fluent Icons" FontSize="14" Foreground="White" />
+                </Button>
+
+                <Border x:Name="PoesisIconBadge" Width="38" Height="38" CornerRadius="19" Background="#24C4B5FD" BorderBrush="#44C4B5FD" BorderThickness="1">
+                    <FontIcon x:Name="PoesisIconGlyph" Glyph="&#xE82D;" FontFamily="Segoe Fluent Icons" FontSize="16" Foreground="#FFC4B5FD" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+
+                <StackPanel VerticalAlignment="Center" Spacing="1">
+                    <TextBlock x:Name="HeaderTitleText" Text="Poesis" FontSize="22" FontWeight="SemiBold" FontFamily="Georgia" Foreground="White" />
+                    <TextBlock x:Name="HeaderSubtitleText" Text="Poetry, Prose &amp; Journal" FontSize="11" Foreground="#99FFFFFF" />
                 </StackPanel>
-                <Button x:Name="SyncButton" Grid.Column="1" Content="⟳" Click="SyncButton_Click" ToolTipService.ToolTip="Sync delta" CornerRadius="16" Width="32" Height="32" Padding="0" />
-                <Button x:Name="NewEntryButton" Grid.Column="2" Content="+" Click="NewEntryButton_Click" ToolTipService.ToolTip="New entry" Background="#C4B5FD" Foreground="Black" FontWeight="Bold" CornerRadius="16" Width="32" Height="32" Padding="0" />
-            </Grid>
-
-            <!-- LCARS Rule Placeholder -->
-            <Border x:Name="LcarsHeaderRule" Grid.Row="1" Height="3" Background="#FF9900" Visibility="Collapsed" />
-
-            <!-- Search -->
-            <TextBox x:Name="SearchBox" Grid.Row="2" PlaceholderText="Search poems, prose, journal..." TextChanged="SearchBox_TextChanged" />
-
-            <!-- Kind Filters -->
-            <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="6">
-                <Button Content="All" Click="FilterAll_Click" Padding="10,4" CornerRadius="12" FontSize="11.5" />
-                <Button Content="Poem" Click="FilterPoem_Click" Padding="10,4" CornerRadius="12" FontSize="11.5" />
-                <Button Content="Prose" Click="FilterProse_Click" Padding="10,4" CornerRadius="12" FontSize="11.5" />
-                <Button Content="Journal" Click="FilterJournal_Click" Padding="10,4" CornerRadius="12" FontSize="11.5" />
             </StackPanel>
 
-            <!-- List -->
-            <ListView x:Name="EntriesListView" Grid.Row="4" SelectionMode="Single" SelectionChanged="EntriesListView_SelectionChanged">
-                <ListView.ItemTemplate>
-                    <DataTemplate>
-                        <Border Padding="10" Margin="0,0,0,6" CornerRadius="10" Background="#12FFFFFF">
-                            <StackPanel Spacing="3">
-                                <Grid>
-                                    <TextBlock Text="{Binding LcarsKindLabel}" FontSize="9.5" FontWeight="Bold" Foreground="#C4B5FD" />
-                                    <TextBlock Text="{Binding Stardate}" FontSize="9.5" Foreground="#80FFFFFF" HorizontalAlignment="Right" FontFamily="Consolas" />
-                                </Grid>
-                                <TextBlock Text="{Binding DisplayTitle}" FontSize="14.5" FontWeight="SemiBold" FontFamily="Georgia" Foreground="White" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{Binding Excerpt}" FontSize="11.5" FontFamily="Georgia" Foreground="#B0FFFFFF" MaxLines="2" TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
-                        </Border>
-                    </DataTemplate>
-                </ListView.ItemTemplate>
-            </ListView>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button x:Name="LoreenPeekButton" Click="LoreenPeekButton_Click" Visibility="Collapsed" Background="#22AF52DE" BorderBrush="#66AF52DE" BorderThickness="1" CornerRadius="16" Padding="10,6" ToolTipService.ToolTip="Peek / Conceal Loreen Veil">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon x:Name="LoreenPeekIcon" Glyph="&#xE7B3;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#FFD2A8FF" />
+                        <TextBlock x:Name="LoreenPeekLabel" Text="Peek" FontSize="11.5" FontWeight="SemiBold" Foreground="#FFD2A8FF" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="SyncButton" Click="SyncButton_Click" Background="#16FFFFFF" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="16" Padding="10,6" ToolTipService.ToolTip="Sync delta with Supabase">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <FontIcon x:Name="SyncIcon" Glyph="&#xE72C;" FontFamily="Segoe Fluent Icons" FontSize="11.5" Foreground="White" />
+                        <TextBlock x:Name="SyncText" Text="Sync" FontSize="11.5" FontWeight="SemiBold" Foreground="White" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="TopNewEntryButton" Click="NewEntryButton_Click" Background="#C4B5FD" Foreground="Black" CornerRadius="16" Padding="12,6" ToolTipService.ToolTip="New poem, prose, or journal entry">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <FontIcon x:Name="NewEntryIcon" Glyph="&#xE710;" FontFamily="Segoe Fluent Icons" FontSize="11.5" Foreground="Black" />
+                        <TextBlock x:Name="NewEntryText" Text="New Entry" FontSize="11.5" FontWeight="Bold" Foreground="Black" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
         </Grid>
 
-        <!-- Divider -->
-        <Rectangle x:Name="PaneDivider" Grid.Column="1" Width="1" Fill="#20FFFFFF" />
+        <!-- ROW 1: Authentic 4-Segment LCARS Segmented Rule -->
+        <Grid x:Name="LcarsHeaderRule" Grid.Row="1" Visibility="Collapsed" Margin="20,0,20,10" ColumnSpacing="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="52" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="80" />
+                <ColumnDefinition Width="28" />
+            </Grid.ColumnDefinitions>
+            <Border x:Name="LcarsRuleSeg1" Grid.Column="0" Height="4" CornerRadius="2,0,0,2" />
+            <Border x:Name="LcarsRuleSeg2" Grid.Column="1" Height="4" />
+            <TextBlock x:Name="LcarsRuleLabel" Grid.Column="2" Text="PERSONAL LOG // FOLIO" FontSize="10" FontWeight="Bold" Margin="6,-5,6,0" VerticalAlignment="Center" />
+            <Border x:Name="LcarsRuleSeg3" Grid.Column="3" Height="4" />
+            <Border x:Name="LcarsRuleSeg4" Grid.Column="4" Height="4" CornerRadius="0,2,2,0" />
+        </Grid>
 
-        <!-- Right Column: Folio Reader / Studio Editor -->
-        <Grid x:Name="DetailPane" Grid.Column="2" Padding="24,16,24,16" RowSpacing="12">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
+        <!-- ROW 2: Workspace Split -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="ListColumnDef" Width="320" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
 
-            <!-- Toolbar -->
-            <Grid Grid.Row="0" ColumnSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <TextBlock x:Name="DetailKindText" Text="POEM" FontSize="11" FontWeight="Bold" Foreground="#C4B5FD" VerticalAlignment="Center" />
-                    <TextBlock x:Name="DetailStardateText" Text="STARDATE 48000.0" FontSize="11" Foreground="#94FFFFFF" FontFamily="Consolas" VerticalAlignment="Center" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-                    <Button x:Name="ZenButton" Content="Focus" Click="ZenButton_Click" Padding="10,5" CornerRadius="12" FontSize="11.5" />
-                    <Button x:Name="DictateButton" Content="Dictate" Click="DictateButton_Click" Background="#C4B5FD" Foreground="Black" FontWeight="Bold" Padding="11,5" CornerRadius="12" FontSize="11.5" />
-                    <Button x:Name="LangToggleButton" Content="RO" Click="LangToggleButton_Click" Padding="9,5" CornerRadius="12" FontSize="11.5" FontFamily="Consolas" />
-                    <Button x:Name="ExportCardButton" Content="Poem Card" Click="ExportCardButton_Click" Padding="10,5" CornerRadius="12" FontSize="11.5" />
-                    <Button x:Name="SendTagdosButton" Content="→ TagDoS" Click="SendTagdosButton_Click" Padding="10,5" CornerRadius="12" FontSize="11.5" />
-                    <Button x:Name="ToggleVeilButton" Content="Veil" Click="ToggleVeilButton_Click" Padding="9,5" CornerRadius="12" FontSize="11.5" />
-                    <Button x:Name="DeleteButton" Content="Delete" Click="DeleteButton_Click" Padding="9,5" CornerRadius="12" FontSize="11.5" />
-                    <Button x:Name="SaveButton" Content="Save" Click="SaveButton_Click" Background="#34D399" Foreground="Black" FontWeight="Bold" Padding="12,5" CornerRadius="12" FontSize="11.5" />
-                </StackPanel>
+            <!-- Left Column: Search, Filters, Trash & List -->
+            <Grid x:Name="ListPane" Grid.Column="0" Padding="14,6,14,12" RowSpacing="8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <TextBox x:Name="SearchBox" Grid.Row="0" PlaceholderText="Search poems, prose, journal..." TextChanged="SearchBox_TextChanged" />
+
+                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <Button x:Name="FilterAllBtn" Content="All" Click="FilterAll_Click" Padding="9,4" CornerRadius="12" FontSize="11" />
+                        <Button x:Name="FilterPoemBtn" Content="Poem" Click="FilterPoem_Click" Padding="9,4" CornerRadius="12" FontSize="11" />
+                        <Button x:Name="FilterProseBtn" Content="Prose" Click="FilterProse_Click" Padding="9,4" CornerRadius="12" FontSize="11" />
+                        <Button x:Name="FilterJournalBtn" Content="Journal" Click="FilterJournal_Click" Padding="9,4" CornerRadius="12" FontSize="11" />
+                        <Button x:Name="FilterTrashBtn" Content="Trash" Click="FilterTrash_Click" Padding="9,4" CornerRadius="12" FontSize="11" />
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Trash Retention Banner -->
+                <Border x:Name="TrashBanner" Grid.Row="2" Visibility="Collapsed" CornerRadius="8" Background="#24EF4444" BorderBrush="#44EF4444" BorderThickness="1" Padding="10,6">
+                    <Grid>
+                        <TextBlock Text="Auto-purged after 30 days" FontSize="11" Foreground="#E5FFFFFF" VerticalAlignment="Center" />
+                        <Button x:Name="EmptyTrashBtn" Content="Empty Trash" Click="EmptyTrash_Click" HorizontalAlignment="Right" Padding="8,3" FontSize="10.5" Foreground="#FFFF6B6B" Background="Transparent" BorderThickness="0" />
+                    </Grid>
+                </Border>
+
+                <!-- Entry Rows (supports per-row Loreen Veil & Trash Actions!) -->
+                <ListView x:Name="EntriesListView" Grid.Row="3" SelectionMode="Single" SelectionChanged="EntriesListView_SelectionChanged">
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="Margin" Value="0,0,0,6" />
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.ItemTemplate>
+                        <DataTemplate>
+                            <Border Padding="11" CornerRadius="10" Background="#12FFFFFF">
+                                <StackPanel Spacing="4">
+                                    <Grid>
+                                        <TextBlock Text="{Binding KindLabel}" FontSize="9.5" FontWeight="Bold" Foreground="#C4B5FD" />
+                                        <TextBlock Text="{Binding DateLabel}" FontSize="9.5" Foreground="#80FFFFFF" HorizontalAlignment="Right" FontFamily="Consolas" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding DisplayTitle}" FontSize="14.5" FontWeight="{Binding TitleWeight}" FontFamily="{Binding DisplayFont}" Foreground="White" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Excerpt}" FontSize="11.5" FontFamily="{Binding DisplayFont}" Foreground="#B0FFFFFF" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{Binding TrashActionsVisibility}" Margin="0,3,0,0">
+                                        <Button Content="Restore" Tag="{Binding Id}" Click="RestoreRow_Click" Padding="8,3" CornerRadius="8" FontSize="10.5" Background="#2234D399" Foreground="#34D399" />
+                                        <Button Content="Delete Forever" Tag="{Binding Id}" Click="HardDeleteRow_Click" Padding="8,3" CornerRadius="8" FontSize="10.5" Background="#22EF4444" Foreground="#FF6B6B" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
             </Grid>
 
-            <!-- Title & Epigraph -->
-            <StackPanel Grid.Row="1" Spacing="6">
-                <TextBox x:Name="TitleBox" PlaceholderText="Title (optional for poems)" FontSize="22" FontWeight="Bold" FontFamily="Georgia" BorderThickness="0" Background="Transparent" />
-                <TextBox x:Name="SubtitleBox" PlaceholderText="Epigraph or dedication..." FontSize="13.5" FontStyle="Italic" FontFamily="Georgia" BorderThickness="0" Background="Transparent" />
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <ComboBox x:Name="KindCombo" SelectedIndex="0" SelectionChanged="KindCombo_SelectionChanged" MinWidth="105">
+            <!-- Divider -->
+            <Rectangle x:Name="PaneDivider" Grid.Column="1" Width="1" Fill="#20FFFFFF" />
+
+            <!-- Right Column: Folio Reading View / Studio Editor -->
+            <Grid x:Name="DetailPane" Grid.Column="2" Padding="20,10,20,14" RowSpacing="10">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- Action Toolbar -->
+                <Grid Grid.Row="0" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBlock x:Name="DetailKindText" Text="POEM" FontSize="11" FontWeight="Bold" Foreground="#C4B5FD" VerticalAlignment="Center" />
+                        <TextBlock x:Name="DetailStardateText" Text="STARDATE 48000.0" FontSize="11" Foreground="#94FFFFFF" FontFamily="Consolas" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                        <Button x:Name="ZenButton" Content="Focus" Click="ZenButton_Click" Padding="9,5" CornerRadius="12" FontSize="11" />
+                        <Button x:Name="ModeToggleButton" Content="Edit" Click="ModeToggleButton_Click" Padding="10,5" CornerRadius="12" FontSize="11" FontWeight="Bold" Background="#C4B5FD" Foreground="Black" />
+                        <Button x:Name="DictateButton" Content="Dictate" Click="DictateButton_Click" Padding="10,5" CornerRadius="12" FontSize="11" />
+                        <Button x:Name="LangToggleButton" Content="RO" Click="LangToggleButton_Click" Padding="8,5" CornerRadius="12" FontSize="11" FontFamily="Consolas" />
+                        <Button x:Name="ExportCardButton" Content="Poem Card" Click="ExportCardButton_Click" Padding="9,5" CornerRadius="12" FontSize="11" />
+                        <Button x:Name="SendTagdosButton" Content="→ TagDoS" Click="SendTagdosButton_Click" Padding="9,5" CornerRadius="12" FontSize="11" />
+                        <Button x:Name="ToggleVeilButton" Content="Veil" Click="ToggleVeilButton_Click" Padding="9,5" CornerRadius="12" FontSize="11" />
+                        <Button x:Name="DeleteButton" Click="DeleteButton_Click" Padding="8,5" CornerRadius="12" Background="#22EF4444" ToolTipService.ToolTip="Move to Trash">
+                            <FontIcon Glyph="&#xE74D;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#FF6B6B" />
+                        </Button>
+                        <Button x:Name="SaveButton" Content="Save" Click="SaveButton_Click" Background="#34D399" Foreground="Black" FontWeight="Bold" Padding="11,5" CornerRadius="12" FontSize="11" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Alignment + Paper + Font + Kind Controls Bar -->
+                <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
+                    <!-- Direct 3-button Verse Alignment control -->
+                    <Border Background="#12FFFFFF" CornerRadius="8" Padding="2">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <Button x:Name="AlignLeftBtn" Click="AlignLeft_Click" Width="28" Height="26" Padding="0" CornerRadius="6" ToolTipService.ToolTip="Align Left">
+                                <FontIcon Glyph="&#xE8E4;" FontFamily="Segoe Fluent Icons" FontSize="12" />
+                            </Button>
+                            <Button x:Name="AlignCenterBtn" Click="AlignCenter_Click" Width="28" Height="26" Padding="0" CornerRadius="6" ToolTipService.ToolTip="Align Center">
+                                <FontIcon Glyph="&#xE8E3;" FontFamily="Segoe Fluent Icons" FontSize="12" />
+                            </Button>
+                            <Button x:Name="AlignRightBtn" Click="AlignRight_Click" Width="28" Height="26" Padding="0" CornerRadius="6" ToolTipService.ToolTip="Align Right">
+                                <FontIcon Glyph="&#xE8E2;" FontFamily="Segoe Fluent Icons" FontSize="12" />
+                            </Button>
+                        </StackPanel>
+                    </Border>
+
+                    <ComboBox x:Name="PaperCombo" SelectedIndex="0" SelectionChanged="PaperCombo_SelectionChanged" MinWidth="130">
+                        <ComboBoxItem Content="Midnight Ink" Tag="midnight_ink" />
+                        <ComboBoxItem Content="Warm Parchment" Tag="warm_parchment" />
+                        <ComboBoxItem Content="Obsidian Gold" Tag="obsidian_gold" />
+                        <ComboBoxItem Content="Aurora Glass" Tag="aurora_glass" />
+                        <ComboBoxItem Content="Rose Velvet" Tag="rose_velvet" />
+                    </ComboBox>
+
+                    <ComboBox x:Name="KindCombo" SelectedIndex="0" SelectionChanged="KindCombo_SelectionChanged" MinWidth="96">
                         <ComboBoxItem Content="Poem" Tag="poem" />
                         <ComboBoxItem Content="Prose" Tag="prose" />
                         <ComboBoxItem Content="Journal" Tag="journal" />
                     </ComboBox>
-                    <Button Content="+ Line" Click="AddLine_Click" Padding="9,4" FontSize="11" />
-                    <Button Content="+ Stanza" Click="AddStanza_Click" Padding="9,4" FontSize="11" />
-                    <CheckBox x:Name="VoiceCommandsCheck" Content="Voice cmds" IsChecked="True" FontSize="11.5" VerticalAlignment="Center" />
-                    <TextBlock x:Name="VoiceStatusText" Text="" FontSize="11" Foreground="#FBBF24" VerticalAlignment="Center" Margin="8,0,0,0" />
+
+                    <Button x:Name="AddLineBtn" Content="+ Line" Click="AddLine_Click" Padding="8,4" FontSize="11" Visibility="Collapsed" />
+                    <Button x:Name="AddStanzaBtn" Content="+ Stanza" Click="AddStanza_Click" Padding="8,4" FontSize="11" Visibility="Collapsed" />
+                    <CheckBox x:Name="VoiceCommandsCheck" Content="Voice cmds" IsChecked="True" FontSize="11" VerticalAlignment="Center" Visibility="Collapsed" />
+                    <TextBlock x:Name="VoiceStatusText" Text="" FontSize="11" Foreground="#FBBF24" VerticalAlignment="Center" Margin="6,0,0,0" />
                 </StackPanel>
-            </StackPanel>
 
-            <!-- Main Literary Body (always preserves original casing & literary font!) -->
-            <Border x:Name="PoemCardExportHost" Grid.Row="2" CornerRadius="14" Background="#0B1020" BorderBrush="#26FFFFFF" BorderThickness="1" Padding="18">
-                <TextBox x:Name="BodyBox" AcceptsReturn="True" TextWrapping="Wrap" FontSize="17" FontFamily="Georgia" BorderThickness="0" Background="Transparent" Foreground="#E8EDF7" PlaceholderText="Write or dictate (“vers nou” / “strofă nouă” / “new stanza” or Win+H on Windows 11)..." TextChanged="BodyBox_TextChanged" />
-            </Border>
+                <!-- Folio Surface (Switches cleanly between styled Reading View & Editor View!) -->
+                <Border x:Name="FolioSurfaceBorder" Grid.Row="2" CornerRadius="16" Background="#0B1020" BorderBrush="#26FFFFFF" BorderThickness="1" Padding="24">
+                    <Grid>
+                        <!-- Styled Reading View -->
+                        <ScrollViewer x:Name="ReaderScrollView" VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="ReaderContentPanel" MaxWidth="680" HorizontalAlignment="Stretch" Spacing="16" Padding="8,12">
+                                <TextBlock x:Name="ReaderTitleText" Text="" FontSize="30" FontWeight="Bold" FontFamily="Georgia" TextWrapping="Wrap" />
+                                <TextBlock x:Name="ReaderSubtitleText" Text="" FontSize="14.5" FontStyle="Italic" FontFamily="Georgia" TextWrapping="Wrap" />
+                                <Rectangle x:Name="ReaderAccentRule" Width="56" Height="2" Fill="#C4B5FD" HorizontalAlignment="Center" />
+                                <StackPanel x:Name="ReaderBodyPanel" Spacing="14" />
+                            </StackPanel>
+                        </ScrollViewer>
 
-            <!-- Footer Metrics -->
-            <Grid Grid.Row="3">
-                <TextBlock x:Name="MetricsText" Text="0 verses · 0 stanzas" FontSize="11" Foreground="#94FFFFFF" FontFamily="Georgia" />
-                <TextBlock x:Name="StatusToastText" Text="" FontSize="11" Foreground="#34D399" HorizontalAlignment="Right" />
+                        <!-- Studio Editor View -->
+                        <Grid x:Name="EditorContainer" Visibility="Collapsed" RowSpacing="8">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <TextBox x:Name="TitleBox" Grid.Row="0" PlaceholderText="Title (optional for poems)" FontSize="24" FontWeight="Bold" FontFamily="Georgia" BorderThickness="0" Background="Transparent" />
+                            <TextBox x:Name="SubtitleBox" Grid.Row="1" PlaceholderText="Epigraph or dedication..." FontSize="14" FontFamily="Georgia" BorderThickness="0" Background="Transparent" />
+                            <TextBox x:Name="BodyBox" Grid.Row="2" AcceptsReturn="True" TextWrapping="Wrap" FontSize="17.5" FontFamily="Georgia" BorderThickness="0" Background="Transparent" Foreground="#E8EDF7" PlaceholderText="Write or dictate (“vers nou” / “strofă nouă” / “new stanza” or Win+H on Windows 11)..." TextChanged="BodyBox_TextChanged" />
+                        </Grid>
+                    </Grid>
+                </Border>
+
+                <!-- Footer Metrics -->
+                <Grid Grid.Row="3">
+                    <TextBlock x:Name="MetricsText" Text="0 verses · 0 stanzas" FontSize="11" Foreground="#94FFFFFF" FontFamily="Georgia" />
+                    <TextBlock x:Name="StatusToastText" Text="" FontSize="11" Foreground="#34D399" HorizontalAlignment="Right" />
+                </Grid>
             </Grid>
         </Grid>
     </Grid>
