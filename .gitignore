@@ -306,3 +306,4 @@ supabase/.temp/
 *.p8
 *firebase-adminsdk*.json
 
+*.xcuserstate
