@@ -24,7 +24,7 @@ Spre deosebire de draftul conceptual inițial, această versiune corectează **1
 
 1. **Local-First & Thick-Client Compute (`0–1 ms` UI):** Inferența personală și căutarea semantică rulează exclusiv local pe dispozitiv, cu zero dependență de rețea și zero scurgere de date biometrice (**GDPR Art. 9**) sau financiare către servere terțe.
 2. **Paritate Cross-Platform cu Ergonomie Nativă:** Exact cum `ReadinessEngine`, `StressAnalysisEngine`, `SmartLedgerParser`, `TagdosParser`, `StoryClusterEngine` și `CAstronomy` garantează comportament identic în Swift 6, Kotlin și C#, un **nucleu C/C++ unic (`liborbit_ai`)** compilat din același commit `llama.cpp` + `sqlite3` + `sqlite-vec` + `FTS5` asigură paritate exactă pe Apple, Android și Windows 11.
-3. **Disciplina Egress, Storage Modes & Baterie:** Greutățile modelelor **NU** se includ în binarele din magazinele de aplicații și **NU** se găzduiesc în Supabase Storage. Modelele (`.gguf`), adaptorii (`.lora`), encoder-ul de embeddings și manifestul static JSON se distribuie din **Cloudflare R2** (**\$0 egress**), permițând funcționarea completă și în **`Mode 0 (Local-Only)`** sau **`Mode 3 (BYOC)`** fără dependență obligatorie de Supabase (cu mirror/kill-switch opțional în Supabase pentru `Mode 1/2`). Vectorii semantici rămân 100% locali. Ceasurile (`watchOS`, `Wear OS`, `Zepp OS`, `HarmonyOS`), widget-urile OS, `DailyShare` și `Daily.WidgetsHost.exe` rămân **STRICT ZERO-AI**.
+3. **Disciplina Egress, Storage Modes & Baterie (Varianta A — Supabase Free Default + HuggingFace Pinned CDN):** Greutățile modelelor **NU** se includ în binarele din magazinele de aplicații. Modelele mari open-weight (`base_model` `1.5–2.9 GB`, `e5-small` `~115 MB`, opțional `mmproj` `~300–550 MB`) **NU** se urcă niciodată în Supabase Storage (respectând limitele planului actual **Supabase Free**: `50 MB/fișier`, `1 GB` storage total, `5 GB/lună` egress) — ele se descarcă direct de pe **HuggingFace CDN (pinned commit SHA + verificare `SHA-256`)**. Proiectul Supabase default (`akkfouifxztnfwwiclwg`) găzduiește tabelul `public.ai_model_manifests` (`~2 KB`) și un bucket public read-only minuscul `orbit-ai-artifacts` (`< 60 MB` total, `<= 45 MiB/fișier`) exclusiv pentru artefactele compacte proprietare: `orbit-core-v1-2b.lora.gguf` (`~25–30 MB`), `gbnf_bundle.json` (`~20 KB`) și `manifest.v1.json` (`~3 KB`, citibil fără login chiar și în **`Mode 0 Local-Only`** și **`Mode 3 BYOC`**). Pentru scalare viitoare (**Varianta C** / `Cloudflare R2` / `Supabase Pro`), clientul este complet URL-agnostic: mutarea oricărui artefact (de ex. un LoRA `4B > 45 MB` sau trafic public mare) necesită doar un `UPDATE` de URL + `SHA-256` în manifest, zero update de aplicație. Vectorii semantici rămân 100% locali. Ceasurile (`watchOS`, `Wear OS`, `Zepp OS`, `HarmonyOS`), widget-urile OS, `DailyShare` și `Daily.WidgetsHost.exe` rămân **STRICT ZERO-AI**.
 4. **Regula de Aur a Orbit AI:**
    > **Engine-urile deterministe calculează adevărul. Modelul local (SLM) face exclusiv traducere semantică, corelare cross-hub și sinteză.**  
    > Modelul local **nu** este folosit niciodată pentru aritmetică financiară (`SmartLedgerParser`), scoruri fiziologice (`ReadinessEngine`, `StressAnalysisEngine`, `SleepClusteringEngine`), corelații statistice brute (`Habits` N≥7), clustering de știri (`StoryClusterEngine`) sau efemeride astronomice (`AstronomyService` / `CAstronomy` / `SGP4Propagator`).
@@ -78,7 +78,7 @@ Spre deosebire de draftul conceptual inițial, această versiune corectează **1
 Toate modulele Orbit (`SmartBriefingService`, `OmniCaptureService`, `SleepReadinessCoachService`, `PrismCoPilotService`, `NewsPerspectiveService`) apelează exclusiv interfața unificată `OrbitAIProvider`:
 
 1. **Tier 1 — Default Local-First (`liborbit_ai` + `orbit-core.lora` + `GBNF`):** Motorul principal pentru toate fluxurile personale, private, offline, în `Mode 0 (Local-Only)` și în `Prism Local-Only`. Cost server: **\$0**.
-2. **Tier 2 — Optional Zero-Download OS Fallback:** [`PhiSilicaNpuEngine`](file:///Users/mihai/Source/Daily/WinUI/Daily.WinUI/Services/PhiSilicaNpuEngine.cs) (Copilot+ PC ARM64) și opțional `Apple FoundationModels` (iOS/macOS recent) — activ **exclusiv** dacă utilizatorul refuză descărcarea greutăților din R2 (funcționalitate generală, fără LoRA/GBNF custom).
+2. **Tier 2 — Optional Zero-Download OS Fallback:** [`PhiSilicaNpuEngine`](file:///Users/mihai/Source/Daily/WinUI/Daily.WinUI/Services/PhiSilicaNpuEngine.cs) (Copilot+ PC ARM64) și opțional `Apple FoundationModels` (iOS/macOS recent) — activ **exclusiv** dacă utilizatorul refuză descărcarea greutăților externe (funcționalitate generală, fără LoRA/GBNF custom).
 3. **Tier 3 — Explicit Cloud Escalation (`Gemini 2.5 Flash` / BYOK):** Păstrat explicit pentru:
    - `news_perspective_cache` partajat global 72h în `Mode 1/2` (1 apel Cloud amortizat la toți utilizatorii este net superior energetic);
    - Modul manual **Deep Analysis (Cloud)** pe documente foarte lungi sau cercetare multi-sursă (blocat automat în `Prism Local-Only`).
@@ -97,9 +97,10 @@ flowchart TB
         SYN --> MLX --> CONV
     end
 
-    subgraph Dist["Distributie & Control Plane (Zero Supabase Storage Egress)"]
-        R2["Cloudflare R2 ($0 Egress)<br/>GGUF + orbit-core.lora + e5-small + mmproj + manifest.v1.json"]
-        SB["Supabase Control Plane (Optional Mode 1/2)<br/>ai_model_manifests + news_perspective_cache + wearable_digest"]
+    subgraph Dist["Distributie Hibrida Varianta A (Supabase Free + HuggingFace Pinned)"]
+        HF["HuggingFace CDN ($0 Egress)<br/>Pinned Commit + SHA-256<br/>Base GGUF + e5-small + optional mmproj"]
+        SB["Supabase Default (Free -> Pro)<br/>ai_model_manifests + orbit-ai-artifacts (<60MB)<br/>orbit-core-2b.lora + gbnf + manifest.v1.json + wearable_digest"]
+        OPT["Scalare Viitoare (URL-Swap Zero Code)<br/>Varianta C (HF Repo / GH Releases) sau Cloudflare R2"]
         GEM["Gemini 2.5 Flash (Explicit Cloud / BYOK)<br/>72h shared Orbit Lens + Deep Mode"]
     end
 
@@ -119,10 +120,11 @@ flowchart TB
         WR["Wearables (watchOS, Wear OS, Zepp OS, HarmonyOS)<br/>STRICT ZERO-AI (<=650B wearable_digest, TTL 15m)"]
     end
 
-    CONV -- "Upload + SHA-256" --> R2
-    CONV -- "Optional Kill-Switch Row" --> SB
-    R2 == "Wi-Fi Opt-In + HTTP Range Resume" ==> AP & AN & WN
-    SB -. "Mode 1/2 Mirror Manifest" .-> AP & AN & WN
+    CONV -- "Base Ref / Pinned SHA" --> HF
+    CONV -- "LoRA 2B + GBNF + Manifest" --> SB
+    HF == "Wi-Fi Opt-In + HTTP Range + SHA-256" ==> AP & AN & WN
+    SB -. "manifest.v1.json + LoRA 2B + Kill-Switch" .-> AP & AN & WN
+    OPT -. "Optional URL Swap (4B LoRA >45MB / Scale)" .-> SB
     AP & AN & WN <--> ABI
     AP & AN & WN -. "Optional Deep / 72h Lens" .-> GEM
     WN -- "Named Pipe IPC + Daily.db3" --> ZAI
@@ -192,13 +194,13 @@ void orbit_ai_free_string(char* str);
 
 Toate LLM-urile se distribuie cuantizate **`Q4_K_M`**, cu **KV Cache cuantizat `q8_0`** (reduce consumul RAM al contextului cu ~45% cu impact neglijabil pe extracție și sinteză).
 
-| Tier | Dispozitive Țintă Reale | Model Recomandat (Apache 2.0 / Open) | Download R2 | Peak RAM (cu KV `q8_0`) | Context Cap | Viteză Estimată |
+| Tier | Dispozitive Țintă Reale | Model Recomandat (Apache 2.0 / Open) | Download (Pinned HF / Supabase) | Peak RAM (cu KV `q8_0`) | Context Cap | Viteză Estimată |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Tier 0 (Low RAM)** | Telefoane 4–6 GB RAM | `Qwen3.5-0.8B` *(sau `LFM2.5-1.2B`)* | `~0.6–0.8 GB` | `~1.0–1.3 GB` | `4,096` | 25–45 tok/s |
-| **Tier 1 (Mobile Flagship — Default Launch)** | **iPhone (`Schmitz`)**, `SimulaDuo`, **Pixel 9 Pro (`Trapper`)**, **Galaxy Z Fold 8 (`RADAR`)**, **S25 Edge** | **`Qwen3.5-2B`** *(principal)* vs. **`Gemma 4 E2B`** *(benchmark A/B în Faza 0)* | `~1.4–1.6 GB` | `~1.8–2.1 GB` | `4,096` (iOS) / `8,192` (Android) | 22–40 tok/s (Metal / Vulkan) |
-| **Tier 2 (Desktop Pro — Faza 2+)** | **Mac M3 Max 96 GB**, **Windows 11 ARM64/x64 (16+ GB)** | **`Qwen3.5-4B`** vs. **`Gemma 4 E4B`** | `~2.7–2.9 GB` | `~3.5–4.1 GB` | `16,384` | 55–110+ tok/s |
-| **Vision Add-On (`mmproj`)** | Opțional, lazy-loaded (doar OCR / Photo Viewer / Bonuri) | `mmproj` aferent modelului activ | `~300–550 MB` | `+450 MB` *(descărcat imediat după apel)* | — | 1–3s / imagine `<= 1600px` |
-| **Embedding Encoder** | Toate platformele (`macOS`, `iOS`, `Android`, `WinUI`) | **`multilingual-e5-small`** (`Q8_0` GGUF) | `~115 MB` | `~150 MB` | `512` tokeni | `<15 ms` / chunk CPU |
+| **Tier 0 (Low RAM)** | Telefoane 4–6 GB RAM | `Qwen3.5-0.8B` *(sau `LFM2.5-1.2B`)* | `~0.6–0.8 GB` *(HF pinned)* | `~1.0–1.3 GB` | `4,096` | 25–45 tok/s |
+| **Tier 1 (Mobile Flagship — Default Launch)** | **iPhone (`Schmitz`)**, `SimulaDuo`, **Pixel 9 Pro (`Trapper`)**, **Galaxy Z Fold 8 (`RADAR`)**, **S25 Edge** | **`Qwen3.5-2B`** *(principal)* vs. **`Gemma 4 E2B`** *(benchmark A/B în Faza 0)* | `~1.4–1.6 GB` *(HF pinned)* + `~25–30 MB` LoRA *(Supabase)* | `~1.8–2.1 GB` | `4,096` (iOS) / `8,192` (Android) | 22–40 tok/s (Metal / Vulkan) |
+| **Tier 2 (Desktop Pro — Faza 2+)** | **Mac M3 Max 96 GB**, **Windows 11 ARM64/x64 (16+ GB)** | **`Qwen3.5-4B`** vs. **`Gemma 4 E4B`** | `~2.7–2.9 GB` *(HF pinned)* + LoRA `4B` *(Varianta C / R2 dacă >45 MB)* | `~3.5–4.1 GB` | `16,384` | 55–110+ tok/s |
+| **Vision Add-On (`mmproj`)** | Opțional, lazy-loaded (doar OCR / Photo Viewer / Bonuri) | `mmproj` aferent modelului activ | `~300–550 MB` *(HF pinned)* | `+450 MB` *(descărcat imediat după apel)* | — | 1–3s / imagine `<= 1600px` |
+| **Embedding Encoder** | Toate platformele (`macOS`, `iOS`, `Android`, `WinUI`) | **`multilingual-e5-small`** (`Q8_0` GGUF) | `~115 MB` *(HF pinned)* | `~150 MB` | `512` tokeni | `<15 ms` / chunk CPU |
 
 ### 4.2 Capcana Critică `Qwen3.5` Thinking Mode (Rezolvată Structural)
 
@@ -217,7 +219,7 @@ Modelele din familia Qwen3/3.5 activează implicit modul de raționament `<think
 | :--- | :--- | :--- |
 | **Prefix KV Cache** | **Invalidat** la fiecare switch între module (re-evaluare prompt = latență + baterie). | **Rămâne fierbinte** între module (`TTFT ~250–450 ms`). |
 | **Transfer cross-hub** | Vocabularul Orbit (`TagDoS`, `SmartLedger`, `Lei`, `Monkey`) se duplică de 3 ori. | Generalizare naturală (`Prism` → `TagDoS`/`SmartLedger`, `Health` → `Briefing`). |
-| **Mentenanță & R2** | 3 pipeline-uri, 3 eval suites, 3 fișiere versiunate de sincronizat. | **1 pipeline, 1 eval suite, 1 delta de ~25–35 MB** (`rank=32`, `alpha=64`). |
+| **Mentenanță & Distribuție** | 3 pipeline-uri, 3 eval suites, 3 fișiere versiunate de sincronizat. | **1 pipeline, 1 eval suite, 1 delta de ~25–35 MB** (`rank=32`, `alpha=64`, încape în limita Supabase Free `< 50 MB`). |
 
 Fiecare task este separat determinist printr-un tag scurt de prefix (`[TASK:CAPTURE]`, `[TASK:BRIEFING]`, `[TASK:PRISM]`, `[TASK:LENS]`, `[TASK:HEALTH_COACH]`). Dacă matricea de evaluare din Faza 2 arată interferență măsurabilă între `Orbit Lens` (analiză lungă) și `Omni-Capture` (JSON ultra-scurt), abia atunci extragem `orbit-lens.lora` ca adaptor secundar.
 
@@ -260,7 +262,7 @@ Niciun exemplu generat sintetic de modelul teacher nu intră în `train.jsonl` p
 
 ```text
 AISpec/
-├── manifest_schema.json              # Contract pentru manifest.v1.json (R2) & ai_model_manifests (Supabase)
+├── manifest_schema.json              # Contract pentru manifest.v1.json (public) & ai_model_manifests (Supabase)
 ├── schemas/
 │   ├── omni_capture.schema.json
 │   ├── smart_briefing.schema.json    # Cele 9 câmpuri SmartBriefingNarrative + wearableDigest
@@ -285,6 +287,7 @@ AISpec/
 - **Input îmbogățit (`~420` tokeni):** include `ReadinessSummary` (scor 0–100, status, 3 piloni, `thermalCapActive`), `Stress` + `MonkeyMood`, `Habits`, `SmartLedger` (`Lei`), `TagDoS` driving pills, `Weather`, `Cosmos` (fereastră seară), și opțional `Calendar` (activ pe WinUI via [`CalendarService.cs`](file:///Users/mihai/Source/Daily/WinUI/Daily.WinUI/Services/CalendarService.cs), extensibil via `EventKit` pe Apple).
 - **Unificare WinUI:** Elimină formatul vechi cu proză + `<insights>` XML din [`SmartBriefingPromptBuilder.cs`](file:///Users/mihai/Source/Daily/WinUI/Daily.WinUI/Services/SmartBriefingPromptBuilder.cs), păstrând mecanismul util de **adaptive token-budget pruning**!
 - **LCARS Mode:** Când `uiSkin == .lcars`, adaugă tag-ul `[STYLE:LCARS_CAPTAINS_LOG]` (ton concis, de jurnal de bord), păstrând neschimbate schema JSON și acuratețea numerică.
+- **Politica de limbă (Confirmată):** `Omni-Capture` înțelege nativ **RO / EN / Romgleză**. Modulele narative (`Smart Briefing`, `Sleep/Readiness Coach`, `Prism Co-Pilot`) expun în Settings selectorul **`Auto / English / Română`**, cu default **`English`** (păstrând moneda `"Lei"` și paritatea completă cu UI-ul actual).
 
 ```json
 {
@@ -385,15 +388,32 @@ Modelul primește un micro-context determinist (~120 tokeni: secțiunile/cheile 
 
 ## 6. Distribuție, Aliniere la `Storage Modes`, SQL Schema & Compliance
 
-### 6.1 Manifest Static Cloudflare R2 + Mirror Opțional Supabase
+### 6.1 Distribuție Hibridă (Varianta A — Supabase Free Default + HuggingFace Pinned, cu Scalare Varianta C / R2)
 
-Pentru compatibilitate nativă cu **`Mode 0 (Local-Only)`** și **`Mode 3 (BYOC)`** (vezi [`Orbit_Private_Infrastructure_And_BYOC_Architecture_2026.md`](file:///Users/mihai/Source/Daily/Docs/Planning/Orbit_Private_Infrastructure_And_BYOC_Architecture_2026.md)):
+Pentru a evita orice infrastructură nouă astăzi (rămânând pe proiectul default **`akkfouifxztnfwwiclwg` — Supabase Free**) și a păstra compatibilitatea nativă cu **`Mode 0 (Local-Only)`** și **`Mode 3 (BYOC)`** (vezi [`Orbit_Private_Infrastructure_And_BYOC_Architecture_2026.md`](file:///Users/mihai/Source/Daily/Docs/Planning/Orbit_Private_Infrastructure_And_BYOC_Architecture_2026.md)):
 
-1. **Sursa primară (Zero dependență Supabase):** Fișier JSON static versionat în **Cloudflare R2** (`https://<cdn-domain>/orbit-ai/manifest.v1.json`), verificat SHA-256 și actualizat de maximum 1×/24h sau la deschiderea AI Settings.
-2. **Supabase Control Plane (opțional în `Mode 1` / `Mode 2`):** O singură migrație SQL aditivă (`supabase/migrations/202612XX_orbit_local_ai_control_plane.sql`), reutilizând trigger-ul `public.trg_fn_touch_updated_at_utc()`, RLS InitPlan-safe `(SELECT auth.uid())`, **ZERO `supabase_realtime`** și **ZERO `pgvector`**:
+1. **Bucket public read-only `orbit-ai-artifacts` în Supabase (`<= 45 MiB/fișier`, `< 60 MB` total):** Găzduiește strict artefactele compacte proprietare: `orbit-core-v1-2b.lora.gguf` (`~25–30 MB`), `gbnf_bundle.json` (`~20 KB`) și **`manifest.v1.json` (`~3 KB`)** — accesibil public read-only fără login/JWT, astfel încât și clienții `Mode 0 (Local-Only)` / `Mode 3 (BYOC)` pot descărca și verifica manifestul (maxim `1×/24h` sau la deschiderea AI Settings).
+2. **Modele mari open-weight pe HuggingFace CDN (Pinned Commit SHA + `SHA-256`):** `base_model` (`1.5–2.9 GB`), `e5-small` (`~115 MB`) și opțional `mmproj` (`~300–550 MB`) nu ating niciodată cotele Supabase Storage/Egress (`50 MB/fișier`, `1 GB` storage, `5 GB/lună` egress pe Free).
+3. **Cale de scalare zero-code (Varianta C / `Cloudflare R2` / `Supabase Pro`):** Dacă un LoRA `4B` depășește `45 MB` sau dacă traficul public crește la lansarea în store-uri, artefactele se mută într-un repo HuggingFace propriu (`intellidream/orbit-ai`), GitHub Releases sau Cloudflare R2, cu un simplu `UPDATE` de `download_url` + `sha256` în manifest — **zero update de aplicație**.
+4. **Supabase Control Plane (opțional pentru `Mode 1` / `Mode 2`):** O singură migrație SQL aditivă (`supabase/migrations/202612XX_orbit_local_ai_control_plane.sql`), reutilizând trigger-ul `public.trg_fn_touch_updated_at_utc()`, RLS InitPlan-safe `(SELECT auth.uid())`, **ZERO `supabase_realtime`** și **ZERO `pgvector`**:
 
 ```sql
--- 1. Optional dynamic manifest & kill-switch for Mode 1 / Mode 2
+-- 1. Public read-only bucket for compact Orbit-owned AI artifacts (<= 45 MiB per file, Free-tier safe)
+INSERT INTO storage.buckets (id, name, public, file_size_limit)
+VALUES ('orbit-ai-artifacts', 'orbit-ai-artifacts', true, 47185920)
+ON CONFLICT (id) DO UPDATE SET
+    public = EXCLUDED.public,
+    file_size_limit = EXCLUDED.file_size_limit;
+
+DROP POLICY IF EXISTS "Public read orbit-ai-artifacts" ON storage.objects;
+CREATE POLICY "Public read orbit-ai-artifacts"
+    ON storage.objects FOR SELECT
+    TO anon, authenticated
+    USING (bucket_id = 'orbit-ai-artifacts');
+
+-- Writes remain restricted to service_role (publish script only; zero client uploads)
+
+-- 2. Dynamic manifest & kill-switch for Mode 1 / Mode 2 (mirrors manifest.v1.json)
 CREATE TABLE IF NOT EXISTS public.ai_model_manifests (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     artifact_key text NOT NULL,              -- e.g. 'base_qwen35_2b_q4', 'lora_orbit_core_2b', 'emb_e5_small_q8', 'mmproj_qwen35_2b', 'gbnf_bundle'
@@ -404,7 +424,7 @@ CREATE TABLE IF NOT EXISTS public.ai_model_manifests (
     target_tier text NOT NULL
         CHECK (target_tier IN ('tier0_low', 'tier1_mobile', 'tier2_desktop', 'all')),
     chat_template_id text NOT NULL DEFAULT 'qwen35_nothink',
-    download_url text NOT NULL,              -- Cloudflare R2 URL (ZERO Supabase Storage)
+    download_url text NOT NULL,              -- Pinned HuggingFace CDN / orbit-ai-artifacts / future Varianta C or R2
     size_bytes bigint NOT NULL CHECK (size_bytes > 0),
     sha256 text NOT NULL CHECK (char_length(sha256) = 64),
     min_ram_gb integer NOT NULL DEFAULT 6,
@@ -429,7 +449,7 @@ CREATE POLICY "Authenticated users can select ai_model_manifests"
     TO authenticated
     USING (true);
 
--- 2. Additive compact wearable digest on existing public.daily_smart_summaries
+-- 3. Additive compact wearable digest on existing public.daily_smart_summaries
 ALTER TABLE public.daily_smart_summaries
     ADD COLUMN IF NOT EXISTS wearable_digest jsonb DEFAULT NULL;
 
@@ -481,19 +501,19 @@ CREATE INDEX IF NOT EXISTS idx_daily_smart_summaries_user_updated_desc
 | :--- | :---: | :--- | :--- | :--- |
 | **Faza 0** | Săpt. 1 | `AISpec/`, Gramatici & Benchmark real pe **M3 Max 96 GB** | `AISpec/` (JSON Schemas, `.gbnf`, prompts, `generate_contracts.js`), 150 teste golden în `AISpec/eval_fixtures/`, benchmark A/B `Qwen3.5-2B` vs `Gemma 4 E2B` (non-thinking) via `llama-cli`. | Model de bază ales pe date măsurate; 100% din cele 4 gramatici `.gbnf` validează fără erori; 0% `<think>` leaks. |
 | **Faza 1** | Săpt. 2–3 | Nucleul unic `liborbit_ai` (C ABI) & Pilot **macOS** | `OrbitAI/native/` + `OrbitAI.xcframework` (Metal, KV `q8_0`, Prefix KV Cache, GBNF, LoRA, static `sqlite-vec`+`FTS5`), target `OrbitAI` + `actor OrbitAIEngine` în `DailyCore`, înlocuire stub [`SleepAICoachCard.swift`](file:///Users/mihai/Source/Daily/MacOS/Daily/Views/Health/SleepAICoachCard.swift) + conectare [`SmartBriefingService.swift`](file:///Users/mihai/Source/Daily/DailyCore/Sources/DailyCore/Services/SmartBriefingService.swift). | `xcodebuild -project MacOS/Daily.xcodeproj -scheme Daily -configuration Debug -destination 'platform=macOS' build`, zero prompturi Keychain, `swift test --package-path DailyCore`, `TTFT < 450 ms` pe Mac. |
-| **Faza 2** | Săpt. 4 | Fine-Tuning `orbit-core-v1.lora`, **R2** & Control Plane | Dataset 6.000–8.000 ex. filtrat AST + antrenare `mlx-lm` pe M3 Max (`2B`, opțional `4B`) + `convert_lora_to_gguf`, bucket **Cloudflare R2** + `manifest.v1.json`, migrație Supabase (`ai_model_manifests` + `wearable_digest`), UI **Orbit AI Settings** (Liquid Glass & LCARS). | `>= 95%` pe cele 150 teste golden; `>= 50%` reducere tokeni system prompt; download Range + SHA-256 + hot-load LoRA funcțional din R2. |
+| **Faza 2** | Săpt. 4 | Fine-Tuning `orbit-core-v1.lora`, **Supabase Control Plane** & HF Pinned | Dataset 6.000–8.000 ex. filtrat AST + antrenare `mlx-lm` pe M3 Max (`2B`, opțional `4B`) + `convert_lora_to_gguf`, bucket Supabase `orbit-ai-artifacts` (`<= 45 MiB/fișier`) + `manifest.v1.json` + migrație Supabase (`ai_model_manifests` + `wearable_digest`) + URL-uri pinned HuggingFace (`SHA-256`), UI **Orbit AI Settings** (Liquid Glass & LCARS). | `>= 95%` pe cele 150 teste golden; `>= 50%` reducere tokeni system prompt; download Range + SHA-256 + hot-load LoRA funcțional (fallback Varianta C dacă LoRA `4B > 45 MB`). |
 | **Faza 3** | Săpt. 5–6 | Rollout complet **macOS & iOS** (`SimulaPhone`/`SimulaDuo` → **`Schmitz`**) | `OmniCaptureService` (`⌘K` macOS, iOS, procesare coadă `DailyShare`), `PrismCoPilotService` (chunking + handshake hibernare `WKWebView` + respectare `Prism Local-Only`), `NewsPerspectiveService` local RO/nișă, `increased-memory-limit` pe iOS. | Zero crash-uri Jetsam în stress-test (8 tab-uri Prism + Co-Pilot + background/memory warning); verificare live pe **iPhone fizic (`Schmitz`)** (`TTFT < 1.5s`, temperatură stabilă). |
-| **Faza 4** | Săpt. 7 | Convergența **Windows 11 (`WinUI 3` ARM64 & x64)** | `orbit_ai.dll` dual `win-arm64`/`win-x64` P/Invoke în spatele `AIManager` (păstrând `PhiSilicaNpuEngine`), `ModelDownloadManager` pe R2/manifest/SHA-256/LoRA, unificare `SmartBriefingPromptBuilder` + `PrismService` + `NewsPerspectiveService` + `OmniCapture` + `Sleep/Readiness Coach`. | `git push` → `prlctl exec "Windows 11"` pull & `dotnet build -c Debug -p:Platform=ARM64`; verificare live Taskbar Flyout & confirmare că `Daily.WidgetsHost.exe` nu referențiază `orbit_ai.dll`. |
+| **Faza 4** | Săpt. 7 | Convergența **Windows 11 (`WinUI 3` ARM64 & x64)** *(confirmat `orbit_ai.dll`)* | `orbit_ai.dll` dual `win-arm64`/`win-x64` P/Invoke în spatele `AIManager` (păstrând `PhiSilicaNpuEngine`), `ModelDownloadManager` pe manifest/HF pinned/SHA-256/LoRA, unificare `SmartBriefingPromptBuilder` + `PrismService` + `NewsPerspectiveService` + `OmniCapture` + `Sleep/Readiness Coach`. | `git push` → `prlctl exec "Windows 11"` pull & `dotnet build -c Debug -p:Platform=ARM64`; verificare live Taskbar Flyout & confirmare că `Daily.WidgetsHost.exe` nu referențiază `orbit_ai.dll`. |
 | **Faza 5** | Săpt. 8–9 | **Android & Foldables** (`:core-ai` NDK/JNI → Emulator, **`Trapper`**, **`RADAR`**, **S25 Edge**) | Modul nou `:core-ai` (`arm64-v8a`, Vulkan + KleidiAI), binding JNI, `WorkManager` download Wi-Fi în `noBackupFilesDir`, conectare `SmartBriefingRepository`, `PrismRepository`, `NewsRepository`, `Sleep/Readiness Coach`, `OmniCapture`, Dual-Pane Foldable (stânga `0–1 ms`, dreapta AI). | Verificare emulator `Medium_Phone_API_36.1` + deploy live `adb` pe **Pixel 9 Pro (`Trapper`)**, **Galaxy Z Fold 8 (`RADAR`)** și **S25 Edge**; scroll 120Hz neatins. |
 | **Faza 6** | Săpt. 10–11 | **Memorie Semantică (`sqlite-vec`)**, **Vision (`mmproj`)** & **Wearable Digest** | Indexer incremental `e5-small` → `orbit_semantic_index.sqlite` (RRF `sqlite-vec` + `FTS5`, respectând `prism_folders`, `Trash` și `Loreen Veil`), `mmproj` lazy-load în `Prism Photo Viewer`, `wearable_digest` (`<= 650 B`, TTL 15 min) pe **watchOS**, **Wear OS**, **Zepp OS**, **HarmonyOS**, documentare finală în `Docs/Features/`. | `watchOS` simulator + **Apple Watch Ultra 2** (`devicectl`); **Wear OS** obligatoriu `./gradlew assembleRelease` (R8) pe **Pixel Watch 5** / **OnePlus Watch 3**; zero egress vectori în Supabase. |
 
 ---
 
-## 9. Directive Non-Negociabile pentru Agenții de Coding & Decizii Deschise
+## 9. Directive Non-Negociabile pentru Agenții de Coding & Decizii Confirmate
 
 ### 9.1 Cele 8 Reguli Non-Negociabile
 
-1. **ZERO binare AI în App Bundles sau Supabase Storage:** `.gguf`, `.lora`, `mmproj` și `.gbnf` se descarcă exclusiv din Cloudflare R2 prin `manifest.v1.json` / `ai_model_manifests`, cu verificare obligatorie `SHA-256`.
+1. **ZERO modele mari (`> 45 MB`) în App Bundles sau Supabase Storage:** Doar artefactele mici proprietare (`orbit-core-2b.lora` ~25–30 MB, `gbnf_bundle.json`, `manifest.v1.json`) pot locui în bucket-ul public read-only `orbit-ai-artifacts` (`<= 45 MiB/fișier`). Modelele de bază (`1.5–2.9 GB`), `e5-small` (`~115 MB`) și `mmproj` se descarcă exclusiv din URL-uri externe pinned (`HuggingFace CDN` / viitor `Varianta C` / `Cloudflare R2`) declarate în manifest, cu verificare obligatorie `SHA-256`.
 2. **ZERO vectori în Supabase:** `orbit_semantic_index.sqlite` (`sqlite-vec` + `FTS5`) este 100% local per dispozitiv. Nu adăuga `pgvector` pentru note personale și nu sincroniza embeddings.
 3. **ZERO inferență în Wearables, Widgets și `DailyShare`:** `watchOS`, `Wear OS`, `Zepp OS`, `HarmonyOS`, `DailyWidgets`, `DailyShare` și `Daily.WidgetsHost.exe` nu linkează și nu încarcă niciodată `liborbit_ai`.
 4. **AST Validation Gate obligatoriu:** Nicio ieșire a modelului local nu scrie direct în `SmartLedger`, `TagDoS` sau `Habits` fără trecere prin parser-ul determinist nativ (`SmartLedgerParser` cu `/100` pe `isScaled`, `TagdosParser`, validator `HabitType`) și confirmare UI 1-tap.
@@ -502,9 +522,11 @@ CREATE INDEX IF NOT EXISTS idx_daily_smart_summaries_user_updated_desc
 7. **Non-blocking UI & Lifecycle Unload:** Inferența rulează strict off-main-thread cu anulare cooperativă, `180s` idle unload pe mobil (`15 min` pe desktop) și downgrade silențios la Tier 4 Deterministic sub presiune termică / baterie `< 15%`.
 8. **Single Source of Truth (`AISpec/`):** Schemele JSON, gramaticile `.gbnf`, prompt-urile și testele golden se mențin exclusiv în `AISpec/` și se generează/sincronizează către Swift, Kotlin și C#.
 
-### 9.2 Cele 4 Decizii Strategice de Confirmat Înainte de Faza 0
+### 9.2 Decizii Strategice Confirmate (Locked-In — 23 Decembrie 2026)
 
-1. **Timing Cloudflare R2:** Avem deja bucket-ul Cloudflare R2 pregătit, sau începem Fazele 0–1 cu modele locale / URL temporar și legăm R2 + `manifest.v1.json` în Faza 2?
-2. **Politica de limbă implicită pentru narativele AI:** `Omni-Capture` va înțelege oricum nativ **RO / EN / Romgleză**. Pentru `Smart Briefing`, `Sleep/Readiness Coach` și `Prism Co-Pilot`, vrei un selector `Auto / English / Română` (cu default `English` pentru paritate cu UI-ul actual)?
-3. **Convergența WinUI (`orbit_ai.dll` vs. `LLamaSharp`):** Confirmi planul de a unifica Windows 11 peste C ABI-ul unic `orbit_ai.dll` în Faza 4 (păstrând `PhiSilicaNpuEngine` ca fallback zero-download), în loc să menținem pe termen lung `LLamaSharp` separat?
-4. **Ordinea de start:** Începem riguros cu **Faza 0** (`AISpec/`, cele 4 gramatici `.gbnf`, 150 teste golden și benchmark real `Qwen3.5-2B` vs `Gemma 4 E2B` pe M3 Max), sau preferi să atacăm direct un prototip vertical pe macOS?
+| # | Decizie Strategică | Opțiune Aleasă | Status |
+| :--- | :--- | :--- | :---: |
+| **1** | **Distribuție modele & manifest** | **Varianta A** pe proiectul default **`akkfouifxztnfwwiclwg` (Supabase Free acum → Pro ulterior)**: `ai_model_manifests` + bucket public read-only `orbit-ai-artifacts` (`<= 45 MiB/fișier`, `< 60 MB` total: `orbit-core-2b.lora`, `gbnf_bundle.json`, `manifest.v1.json`) + modelele mari open-weight pe **HuggingFace CDN (pinned commit + `SHA-256`)**. Cale zero-code către **Varianta C** (repo HF propriu `intellidream/orbit-ai` / GitHub Releases) sau **Cloudflare R2** prin `UPDATE` de URL în manifest. | **Confirmat** |
+| **2** | **Politica de limbă AI** | **`Omni-Capture`**: înțelege nativ **RO / EN / Romgleză**. Module narative (`Smart Briefing`, `Sleep/Readiness Coach`, `Prism Co-Pilot`): selector în Settings **`Auto / English / Română`**, cu default **`English`** (păstrând moneda `"Lei"`). | **Confirmat** |
+| **3** | **Convergența Windows 11 (`WinUI 3`)** | Unificare peste nucleul unic C ABI **`orbit_ai.dll`** (`win-x64` / `win-arm64`) prin P/Invoke în spatele `AIManager` în Faza 4, păstrând [`PhiSilicaNpuEngine`](file:///Users/mihai/Source/Daily/WinUI/Daily.WinUI/Services/PhiSilicaNpuEngine.cs) ca fallback opțional zero-download și `Daily.WidgetsHost.exe` 100% izolat (ZERO-AI). | **Confirmat** |
+| **4** | **Ordinea de execuție** | Pornim riguros cu **Faza 0** (`AISpec/`, cele 4 gramatici `.gbnf`, 150 teste golden și benchmark empiric `Qwen3.5-2B` vs `Gemma 4 E2B` non-thinking pe M3 Max 96 GB), **după** finalizarea și comiterea acestui document + confirmarea finală pentru pornirea Fazei 0. | **Confirmat** |
