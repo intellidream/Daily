@@ -135,6 +135,15 @@ namespace Daily.Models
         [JsonProperty("option_id")] public string? OptionId { get; set; }
     }
 
+    public sealed class PositronTurnRecord
+    {
+        [JsonProperty("id")] public string Id { get; set; } = string.Empty;
+        [JsonProperty("prompt")] public string Prompt { get; set; } = string.Empty;
+        [JsonProperty("response")] public string? Response { get; set; }
+        [JsonProperty("error")] public string? Error { get; set; }
+        [JsonProperty("created_at")] public string? CreatedAt { get; set; }
+    }
+
     public sealed class PositronMissionRecord
     {
         [JsonProperty("id")] public string Id { get; set; } = string.Empty;
@@ -143,6 +152,7 @@ namespace Daily.Models
         [JsonProperty("model")] public string? Model { get; set; }
         [JsonProperty("effort")] public string? Effort { get; set; }
         [JsonProperty("mode")] public string Mode { get; set; } = "safe-worktree";
+        [JsonProperty("use_worktree")] public bool? UseWorktree { get; set; }
         [JsonProperty("worktree_branch")] public string? WorktreeBranch { get; set; }
         [JsonProperty("title")] public string? Title { get; set; }
         [JsonProperty("prompt_text")] public string PromptText { get; set; } = string.Empty;
@@ -151,6 +161,7 @@ namespace Daily.Models
         [JsonProperty("status")] public string Status { get; set; } = "queued";
         [JsonProperty("pending_approval")] public PositronPendingApproval? PendingApproval { get; set; }
         [JsonProperty("summary_markdown")] public string? SummaryMarkdown { get; set; }
+        [JsonProperty("turns")] public List<PositronTurnRecord>? Turns { get; set; }
         [JsonProperty("files_changed")] public List<PositronFileChange>? FilesChanged { get; set; }
         [JsonProperty("usage")] public PositronUsageMetrics? Usage { get; set; }
         [JsonProperty("error_message")] public string? ErrorMessage { get; set; }

@@ -459,6 +459,10 @@ public struct RootView: View {
                        let qItems = comps.queryItems {
                         let qToken = qItems.first(where: { $0.name == "token" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                         let qURL = qItems.first(where: { $0.name == "url" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                        let qPrompt = qItems.first(where: { $0.name == "prompt" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                        let qContext = qItems.first(where: { $0.name == "context" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let qProvider = qItems.first(where: { $0.name == "provider" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let qVoice = qItems.first(where: { $0.name == "voice" })?.value
                         if !qToken.isEmpty {
                             SettingsService.shared.update {
                                 $0.positronEnabled = true
@@ -468,6 +472,12 @@ public struct RootView: View {
                             Task { @MainActor in
                                 await PositronStore.shared.refresh(forceQuotaRefresh: true)
                             }
+                        }
+                        if !qPrompt.isEmpty {
+                            PositronStore.shared.stageDraft(prompt: qPrompt, contextLabel: qContext, preferredProvider: qProvider)
+                        }
+                        if qVoice == "1" || qVoice?.lowercased() == "true" {
+                            PositronStore.shared.requestAutoDictate()
                         }
                     }
                     selectedTab = .positron

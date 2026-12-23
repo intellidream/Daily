@@ -22,6 +22,7 @@ public interface IPositronService
     string SelectedProvider { get; set; }
     string SelectedModel { get; set; }
     string SelectedMode { get; set; }
+    bool UseWorktree { get; set; }
     string? SelectedMissionId { get; set; }
     string? StagedPrompt { get; }
     IReadOnlyList<string> GetModelsForSelectedProvider();
@@ -43,7 +44,9 @@ public interface IPositronService
     Task RefreshAsync(bool force = false);
     Task RefreshQuotasAsync(bool force = true);
     Task<bool> DispatchMissionAsync(string prompt);
+    Task<bool> SendFollowUpAsync(string missionId, string prompt);
     Task SubmitApprovalAsync(PositronMissionRecord mission, bool approved);
+    Task SubmitApprovalAsync(PositronMissionRecord mission, string decision);
     Task CancelMissionAsync(PositronMissionRecord mission);
     Task LoadDiffAsync(string missionId);
     Task MergeWorktreeAsync(string missionId);

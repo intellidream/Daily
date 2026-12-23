@@ -36,6 +36,7 @@ public sealed class PositronService : IPositronService
     private string _selectedProvider = "antigravity";
     private string _selectedModel = "gemini-3-pro";
     private string _selectedMode = "safe-worktree";
+    private bool _useWorktree = true;
     private string? _selectedMissionId;
     private string? _stagedPrompt;
 
@@ -238,6 +239,16 @@ public sealed class PositronService : IPositronService
             var s = SettingsService.Load();
             s.PositronDefaultMode = _selectedMode;
             SettingsService.Save(s);
+            RaiseStateChanged();
+        }
+    }
+
+    public bool UseWorktree
+    {
+        get => _useWorktree;
+        set
+        {
+            _useWorktree = value;
             RaiseStateChanged();
         }
     }
@@ -469,7 +480,7 @@ public sealed class PositronService : IPositronService
                     provider = _selectedProvider,
                     model = string.IsNullOrWhiteSpace(_selectedModel) ? null : _selectedModel,
                     mode = _selectedMode,
-                    use_worktree = _selectedMode != "plan",
+                    use_worktree = _useWorktree && _selectedMode != "plan",
                     prompt = trimmed,
                     source_device_key = _deviceKey,
                     source_device_name = _deviceName
@@ -531,11 +542,63 @@ public sealed class PositronService : IPositronService
         }
     }
 
-    public async Task SubmitApprovalAsync(PositronMissionRecord mission, bool approved)
+    public async Task<bool> SendFollowUpAsync(string missionId, string prompt)
+    {
+        var trimmed = (prompt ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(trimmed)) return false;
+        var s = SettingsService.Load();
+        if (!_lanConnected || string.IsNullOrWhiteSpace(s.PositronDaemonUrl) || string.IsNullOrWhiteSpace(s.PositronDaemonToken))
+        {
+            _lastError = "Follow-up requires LAN daemon connection.";
+            RaiseStateChanged();
+            return false;
+        }
+        _isDispatching = true;
+        _lastError = null;
+        RaiseStateChanged();
+        try
+        {
+            var updated = await PostDaemonJsonAsync<PositronMissionRecord>(
+                s.PositronDaemonUrl.TrimEnd('/'),
+                $"/v1/missions/{missionId}/follow-up",
+                s.PositronDaemonToken.Trim(),
+                new { prompt = trimmed });
+            if (updated != null)
+            {
+                lock (_lock)
+                {
+                    var idx = _missions.FindIndex(m => m.Id == updated.Id);
+                    if (idx >= 0) _missions[idx] = updated;
+                    else _missions.Insert(0, updated);
+                    _selectedMissionId = updated.Id;
+                }
+                StartStream(updated.Id);
+                _lastNotice = "Follow-up sent.";
+                PersistCache();
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _lastError = ex.Message;
+            return false;
+        }
+        finally
+        {
+            _isDispatching = false;
+            RaiseStateChanged();
+        }
+    }
+
+    public Task SubmitApprovalAsync(PositronMissionRecord mission, bool approved)
+        => SubmitApprovalAsync(mission, approved ? "allow" : "deny");
+
+    public async Task SubmitApprovalAsync(PositronMissionRecord mission, string decision)
     {
         var reqId = mission.PendingApproval?.RequestId;
         if (string.IsNullOrEmpty(reqId)) return;
-        var decision = approved ? "allow" : "deny";
+        var normalized = string.IsNullOrWhiteSpace(decision) ? "allow" : decision.Trim().ToLowerInvariant();
+        var isAllow = normalized == "allow" || normalized == "allow_session";
         try
         {
             var s = SettingsService.Load();
@@ -545,11 +608,11 @@ public sealed class PositronService : IPositronService
                     s.PositronDaemonUrl.TrimEnd('/'),
                     $"/v1/missions/{mission.Id}/approve",
                     s.PositronDaemonToken.Trim(),
-                    new PositronApprovalDecision { RequestId = reqId, Decision = decision });
+                    new PositronApprovalDecision { RequestId = reqId, Decision = normalized });
             }
             else
             {
-                await PatchCloudApprovalAsync(mission.Id, reqId, decision);
+                await PatchCloudApprovalAsync(mission.Id, reqId, normalized);
             }
 
             lock (_lock)
@@ -558,10 +621,10 @@ public sealed class PositronService : IPositronService
                 if (target != null)
                 {
                     target.PendingApproval = null;
-                    target.Status = approved ? "running" : "cancelled";
+                    target.Status = isAllow ? "running" : "cancelled";
                 }
             }
-            _lastNotice = approved ? "Approved." : "Denied.";
+            _lastNotice = normalized == "allow_session" ? "Allowed for session." : (isAllow ? "Approved." : "Denied.");
             PersistCache();
             RaiseStateChanged();
         }

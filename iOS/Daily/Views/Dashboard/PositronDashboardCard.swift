@@ -5,6 +5,15 @@ import DailyCore
 /// Supports Small (1x1), Wide (2x1), Tall (1x2), and Large (2x2) modular layouts.
 public struct PositronDashboardCard: View, Equatable {
     @ObservedObject private var store = PositronStore.shared
+    @ObservedObject private var settingsService = SettingsService.shared
+
+    private var isVeiled: Bool {
+        settingsService.settings.isLoreenVeilActiveForTagdos || settingsService.settings.isLoreenVeilActiveForNotes
+    }
+
+    private var availableEngineCount: Int {
+        store.providers.filter { $0.available }.count
+    }
 
     public let size: DashboardWidgetSize
     private let uiSkin: AppUISkin = ActiveUISkinCache.current
@@ -141,11 +150,21 @@ public struct PositronDashboardCard: View, Equatable {
                     Image(systemName: latest.status.iconName)
                         .font(.system(size: 10, weight: .bold))
                         .foregroundColor(statusColor(latest.status))
-                    Text(latest.displayTitle)
+                    Text(isVeiled ? "Mission ••••" : latest.displayTitle)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(.white.opacity(0.88))
                         .lineLimit(1)
                     Spacer()
+                    quickActionPills
+                }
+            } else {
+                HStack {
+                    Text("Voice coding, approvals & quotas")
+                        .font(.system(size: 11.5))
+                        .foregroundColor(ThemeColors.fgMutedDark)
+                        .lineLimit(1)
+                    Spacer()
+                    quickActionPills
                 }
             }
         }
@@ -183,8 +202,41 @@ public struct PositronDashboardCard: View, Equatable {
             Divider().background(Color.white.opacity(0.1))
             recentMissionsList(maxItems: 3)
             Spacer(minLength: 0)
+            HStack {
+                Spacer()
+                quickActionPills
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var quickActionPills: some View {
+        HStack(spacing: 6) {
+            Button {
+                onTap()
+            } label: {
+                Label("Prompt", systemImage: "text.cursor")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(accentColor)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(accentColor.opacity(0.16), in: Capsule())
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                PositronStore.shared.requestAutoDictate()
+                onTap()
+            } label: {
+                Label("Voice", systemImage: "mic.fill")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(ThemeColors.accentCyan, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
     }
 
     private var headerRow: some View {
@@ -192,6 +244,15 @@ public struct PositronDashboardCard: View, Equatable {
             Label("Positron Studio", systemImage: "cpu.fill")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(accentColor)
+
+            if availableEngineCount > 1 {
+                Text("\(availableEngineCount) Engines")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundColor(.green)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.green.opacity(0.14), in: Capsule())
+            }
 
             Spacer()
 
@@ -288,11 +349,11 @@ public struct PositronDashboardCard: View, Equatable {
                             .font(.system(size: 10, weight: .bold))
                             .foregroundColor(statusColor(ms.status))
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(ms.displayTitle)
+                            Text(isVeiled ? "Mission ••••" : ms.displayTitle)
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(.white)
                                 .lineLimit(1)
-                            Text(ms.projectSlug)
+                            Text(isVeiled ? "repo" : ms.projectSlug)
                                 .font(.system(size: 10, design: .monospaced))
                                 .foregroundColor(accentColor.opacity(0.85))
                         }

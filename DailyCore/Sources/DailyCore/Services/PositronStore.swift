@@ -19,6 +19,7 @@ public final class PositronStore: ObservableObject {
     public static let shared = PositronStore()
 
     private static let cacheKey = "positron_cached_snapshot_v1"
+    private static let selectedNodeKeyDefaultsKey = "positron_selected_node_key_v1"
 
     @Published public private(set) var connectionMode: PositronConnectionMode = .offline
     @Published public private(set) var health: PositronHealthResponse? = nil
@@ -28,6 +29,8 @@ public final class PositronStore: ObservableObject {
     @Published public private(set) var projects: [PositronProjectInfo] = []
     @Published public private(set) var missions: [PositronMission] = []
     @Published public var selectedMissionId: String? = nil
+    @Published public var selectedNodeKey: String = ""
+    @Published public var pendingAutoDictate: Bool = false
     @Published public private(set) var selectedDiff: PositronDiffResponse? = nil
     @Published public private(set) var streamingText: String = ""
     @Published public private(set) var streamingThoughts: String = ""
@@ -47,7 +50,38 @@ public final class PositronStore: ObservableObject {
     private var realtimeChannel: RealtimeChannelV2? = nil
 
     private init() {
+        selectedNodeKey = GroupDefaults.shared.userDefaults.string(forKey: Self.selectedNodeKeyDefaultsKey) ?? ""
         hydrateFromCache()
+    }
+
+    public func clearError() {
+        lastError = nil
+    }
+
+    public func requestAutoDictate() {
+        pendingAutoDictate = true
+    }
+
+    public func consumeAutoDictate() -> Bool {
+        let flag = pendingAutoDictate
+        pendingAutoDictate = false
+        return flag
+    }
+
+    public func selectNode(_ nodeKey: String) {
+        selectedNodeKey = nodeKey
+        GroupDefaults.shared.userDefaults.set(nodeKey, forKey: Self.selectedNodeKeyDefaultsKey)
+        if connectionMode != .localDaemon, let node = nodes.first(where: { $0.deviceKey == nodeKey }) {
+            if let q = node.quotaSnapshotJson {
+                quotas = q
+            }
+            if let pr = node.projectsJson {
+                projects = pr
+            }
+            if let pv = node.providersJson {
+                providers = pv
+            }
+        }
     }
 
     public var selectedMission: PositronMission? {
@@ -224,7 +258,14 @@ public final class PositronStore: ObservableObject {
             async let missionsTask = client.fetchCloudMissions(limit: 25)
             let (cloudNodes, cloudMissions) = try await (nodesTask, missionsTask)
             nodes = cloudNodes
-            if let primary = cloudNodes.first {
+            let chosen = cloudNodes.first(where: { $0.deviceKey == selectedNodeKey })
+                ?? cloudNodes.first(where: { $0.status.lowercased() == "online" })
+                ?? cloudNodes.first
+            if let primary = chosen {
+                if selectedNodeKey.isEmpty {
+                    selectedNodeKey = primary.deviceKey
+                    GroupDefaults.shared.userDefaults.set(selectedNodeKey, forKey: Self.selectedNodeKeyDefaultsKey)
+                }
                 if let q = primary.quotaSnapshotJson {
                     quotas = q
                 }
@@ -326,7 +367,11 @@ public final class PositronStore: ObservableObject {
         }
 
         // Cloud dispatch (iOS / remote)
-        guard let nodeKey = targetNodeKey ?? nodes.first?.deviceKey else {
+        let resolvedNodeKey = targetNodeKey
+            ?? (!selectedNodeKey.isEmpty ? selectedNodeKey : nil)
+            ?? nodes.first(where: { $0.status.lowercased() == "online" })?.deviceKey
+            ?? nodes.first?.deviceKey
+        guard let nodeKey = resolvedNodeKey else {
             lastError = "No Positron engineering node registered yet. Start Positron on your Mac first."
             return nil
         }

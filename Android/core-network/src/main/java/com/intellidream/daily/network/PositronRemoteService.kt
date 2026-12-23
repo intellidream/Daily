@@ -134,6 +134,17 @@ class PositronRemoteService {
         executeJson(req)
     }
 
+    suspend fun sendFollowUp(
+        baseUrl: String,
+        token: String,
+        missionId: String,
+        prompt: String
+    ): PositronMission = withContext(Dispatchers.IO) {
+        val escaped = json.encodeToString(mapOf("prompt" to prompt))
+        val req = buildRequest(baseUrl, "/v1/missions/$missionId/follow-up", "POST", token, escaped)
+        executeJson(req)
+    }
+
     suspend fun fetchDiff(baseUrl: String, token: String, missionId: String): PositronDiffResponse =
         withContext(Dispatchers.IO) {
             val req = buildRequest(baseUrl, "/v1/missions/$missionId/diff", "GET", token)

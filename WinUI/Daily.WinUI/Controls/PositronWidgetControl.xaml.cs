@@ -95,11 +95,23 @@ public sealed partial class PositronWidgetControl : UserControl
         GeminiWeeklyText.Text = q?.GeminiWeeklyPct != null ? $"{q.GeminiWeeklyPct}%" : "—";
         GeminiWeeklyBar.Value = q?.GeminiWeeklyPct ?? 0;
 
+        var readyEngines = _service.Providers.Count(p => p.Available);
+        if (readyEngines > 1)
+        {
+            EnginesBadgeText.Text = $"{readyEngines} Engines";
+            EnginesBadgeBorder.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            EnginesBadgeBorder.Visibility = Visibility.Collapsed;
+        }
+
+        var veiled = SettingsService.Load().IsLoreenVeilActiveForNotes;
         var latest = _service.Missions.FirstOrDefault();
         if (latest != null)
         {
-            LatestMissionText.Text = latest.DisplayTitle;
-            LatestProjectText.Text = latest.ProjectSlug;
+            LatestMissionText.Text = veiled ? "Mission ••••" : latest.DisplayTitle;
+            LatestProjectText.Text = veiled ? "repo" : latest.ProjectSlug;
         }
         else
         {

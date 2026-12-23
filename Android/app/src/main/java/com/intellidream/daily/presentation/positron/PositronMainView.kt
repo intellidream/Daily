@@ -43,6 +43,8 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -122,6 +124,7 @@ fun PositronMainView(
     val nodes by repository.nodes.collectAsStateWithLifecycle()
     val missions by repository.missions.collectAsStateWithLifecycle()
     val projects by repository.projects.collectAsStateWithLifecycle()
+    val providers by repository.providers.collectAsStateWithLifecycle()
     val quotas by repository.quotas.collectAsStateWithLifecycle()
     val selectedNodeKey by repository.selectedNodeKey.collectAsStateWithLifecycle()
     val selectedProjectSlug by repository.selectedProjectSlug.collectAsStateWithLifecycle()
@@ -129,6 +132,7 @@ fun PositronMainView(
     val selectedModel by repository.selectedModel.collectAsStateWithLifecycle()
     val selectedProvider by repository.selectedProvider.collectAsStateWithLifecycle()
     val selectedMode by repository.selectedMode.collectAsStateWithLifecycle()
+    val useWorktree by repository.useWorktree.collectAsStateWithLifecycle()
     val isRefreshing by repository.isRefreshing.collectAsStateWithLifecycle()
     val isDispatching by repository.isDispatching.collectAsStateWithLifecycle()
     val lanConnected by repository.lanConnected.collectAsStateWithLifecycle()
@@ -146,6 +150,7 @@ fun PositronMainView(
     var showModelMenu by remember { mutableStateOf(false) }
     var showModeMenu by remember { mutableStateOf(false) }
     var isVeilPeeking by remember { mutableStateOf(false) }
+    var isFollowUpMode by remember { mutableStateOf(false) }
     val isVeiled = settings.isLoreenVeilActiveForNotes && !isVeilPeeking
     val providersList = listOf("auto", "antigravity", "ollama", "claude", "codex", "copilot")
     val availableModels = remember(selectedProvider, settings.positronDefaultModel) {
@@ -212,7 +217,11 @@ fun PositronMainView(
         if (text.isNotEmpty() && !isDispatching) {
             if (voiceController.isRecording) voiceController.stop()
             scope.launch {
-                val ok = repository.dispatchMission(text)
+                val ok = if (isFollowUpMode && lanConnected && activeMission != null) {
+                    repository.sendFollowUp(activeMission.id, text)
+                } else {
+                    repository.dispatchMission(text)
+                }
                 if (ok) promptText = ""
             }
         }
@@ -305,6 +314,18 @@ fun PositronMainView(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (settings.isLoreenVeilActiveForNotes) {
+                    IconButton(
+                        onClick = { isVeilPeeking = !isVeilPeeking },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isVeilPeeking) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                            contentDescription = "Peek Loreen Veil",
+                            tint = if (isVeilPeeking) PositronAccent else PositronAmber
+                        )
+                    }
+                }
                 IconButton(
                     onClick = { scope.launch { repository.refreshQuotas(force = true) } },
                     enabled = !isRefreshing,
@@ -394,6 +415,7 @@ fun PositronMainView(
             ApprovalCard(
                 mission = m,
                 onApprove = { scope.launch { repository.approveOrDeny(m, approved = true) } },
+                onAllowSession = { scope.launch { repository.approveOrDeny(m, approved = true, decisionOverride = "allow_session") } },
                 onDeny = { scope.launch { repository.approveOrDeny(m, approved = false) } }
             )
         }
@@ -486,12 +508,24 @@ fun PositronMainView(
                     modifier = Modifier.background(ThemeColors.panelElevated)
                 ) {
                     providersList.forEach { p ->
+                        val avail = if (p == "auto") true else providers.firstOrNull { it.id == p }?.available
                         DropdownMenuItem(
                             text = {
-                                Text(
-                                    if (p == "auto") "Auto · Smart Router" else p.replaceFirstChar { it.uppercase() },
-                                    color = Color.White
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(if (avail == false) Color.Gray else PositronGreen)
+                                    )
+                                    Text(
+                                        if (p == "auto") "Auto · Smart Router" else p.replaceFirstChar { it.uppercase() },
+                                        color = if (avail == false) Color.White.copy(alpha = 0.55f) else Color.White
+                                    )
+                                }
                             },
                             onClick = {
                                 showProviderMenu = false
@@ -544,6 +578,14 @@ fun PositronMainView(
                         )
                     }
                 }
+            }
+
+            if (selectedMode != PositronExecutionMode.PLAN) {
+                SelectorPill(
+                    label = if (useWorktree) "Worktree" else "Direct",
+                    dotColor = if (useWorktree) PositronGreen else PositronAmber,
+                    onClick = { repository.setUseWorktree(!useWorktree) }
+                )
             }
         }
 
@@ -648,6 +690,27 @@ fun PositronMainView(
         // Composer with custom RO/EN FeedbackVoiceController mic
         GlassCard(cornerRadius = 20.dp, padding = 10.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (lanConnected && activeMission != null) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SelectorPill(
+                            label = if (isFollowUpMode) "Follow-Up" else "New Mission",
+                            dotColor = if (isFollowUpMode) PositronAccent else PositronGreen,
+                            onClick = { isFollowUpMode = !isFollowUpMode }
+                        )
+                        if (isFollowUpMode) {
+                            Text(
+                                text = "→ ${if (isVeiled) "Mission" else activeMission.projectSlug}",
+                                color = ThemeColors.textSecondary,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
                 if (voiceController.isRecording) {
                     Row(
                         modifier = Modifier
@@ -825,6 +888,7 @@ fun PositronMainView(
 private fun ApprovalCard(
     mission: PositronMission,
     onApprove: () -> Unit,
+    onAllowSession: () -> Unit,
     onDeny: () -> Unit
 ) {
     val approval = mission.pendingApproval ?: return
@@ -876,9 +940,18 @@ private fun ApprovalCard(
                     shape = if (isLcars) RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp, topEnd = 4.dp, bottomEnd = 4.dp) else ButtonDefaults.shape,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp), tint = if (isLcars) lp.textOnPill else Color.Black)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (isLcars) "APPROVE" else "Approve", color = if (isLcars) lp.textOnPill else Color.Black, fontFamily = if (isLcars) LcarsFontFamily else null, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(if (isLcars) "APPROVE" else "Approve", color = if (isLcars) lp.textOnPill else Color.Black, fontFamily = if (isLcars) LcarsFontFamily else null, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                Button(
+                    onClick = {
+                        if (isLcars) LcarsSoundEngine.play(LcarsSoundEngine.SoundEffect.CONFIRM)
+                        onAllowSession()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = if (isLcars) lp.secondary else Color.White.copy(alpha = 0.14f)),
+                    shape = if (isLcars) RoundedCornerShape(4.dp) else ButtonDefaults.shape,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(if (isLcars) "SESSION" else "Session", color = if (isLcars) lp.textOnPill else Color.White, fontFamily = if (isLcars) LcarsFontFamily else null, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
                 Button(
                     onClick = {
@@ -889,9 +962,7 @@ private fun ApprovalCard(
                     shape = if (isLcars) RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 18.dp, bottomEnd = 18.dp) else ButtonDefaults.shape,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp), tint = if (isLcars) lp.textOnPill else PositronRed)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (isLcars) "DENY" else "Deny", color = if (isLcars) lp.textOnPill else PositronRed, fontFamily = if (isLcars) LcarsFontFamily else null, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(if (isLcars) "DENY" else "Deny", color = if (isLcars) lp.textOnPill else PositronRed, fontFamily = if (isLcars) LcarsFontFamily else null, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }

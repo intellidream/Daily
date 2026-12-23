@@ -100,6 +100,9 @@ class PositronRepository(
     private val _selectedMode = MutableStateFlow(PositronExecutionMode.SAFE_WORKTREE)
     val selectedMode: StateFlow<PositronExecutionMode> = _selectedMode.asStateFlow()
 
+    private val _useWorktree = MutableStateFlow(true)
+    val useWorktree: StateFlow<Boolean> = _useWorktree.asStateFlow()
+
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
@@ -246,6 +249,10 @@ class PositronRepository(
         scope.launch { settingsRepository.updateSettings { it.copy(positronDefaultMode = mode.wireValue) } }
     }
 
+    fun setUseWorktree(enabled: Boolean) {
+        _useWorktree.value = enabled
+    }
+
     suspend fun refresh(force: Boolean = false) {
         val now = System.currentTimeMillis()
         if (!force && now - lastRefreshMs < REFRESH_TTL_MS && (_nodes.value.isNotEmpty() || _missions.value.isNotEmpty())) {
@@ -370,7 +377,7 @@ class PositronRepository(
                         provider = _selectedProvider.value,
                         model = _selectedModel.value.ifBlank { null },
                         mode = _selectedMode.value,
-                        useWorktree = _selectedMode.value != PositronExecutionMode.PLAN,
+                        useWorktree = _useWorktree.value && _selectedMode.value != PositronExecutionMode.PLAN,
                         prompt = trimmed,
                         sourceDeviceKey = localDeviceKey,
                         sourceDeviceName = localDeviceName
@@ -421,9 +428,38 @@ class PositronRepository(
         }
     }
 
-    suspend fun approveOrDeny(mission: PositronMission, approved: Boolean) {
+    suspend fun sendFollowUp(missionId: String, prompt: String): Boolean {
+        val trimmed = prompt.trim()
+        if (trimmed.isEmpty()) return false
+        val s = settingsRepository.settings.value
+        val url = s.positronDaemonUrl.trim()
+        val token = s.positronDaemonToken.trim()
+        if (!_lanConnected.value || url.isEmpty() || token.isEmpty()) {
+            _lastError.value = "Follow-up requires LAN daemon connection."
+            return false
+        }
+        _isDispatching.value = true
+        _lastError.value = null
+        return try {
+            val updated = remoteService.sendFollowUp(url, token, missionId, trimmed)
+            _missions.value = _missions.value.map { if (it.id == updated.id) updated else it }
+            _selectedMissionId.value = updated.id
+            openStream(updated.id)
+            _lastNotice.value = "Follow-up sent."
+            persistCache()
+            true
+        } catch (e: Exception) {
+            _lastError.value = e.message ?: "Follow-up failed."
+            false
+        } finally {
+            _isDispatching.value = false
+        }
+    }
+
+    suspend fun approveOrDeny(mission: PositronMission, approved: Boolean, decisionOverride: String? = null) {
         val reqId = mission.pendingApproval?.requestId ?: return
-        val decision = if (approved) "allow" else "deny"
+        val decision = decisionOverride ?: if (approved) "allow" else "deny"
+        val isAllow = decision == "allow" || decision == "allow_session"
         _lastError.value = null
         runCatching {
             val s = settingsRepository.settings.value
@@ -440,7 +476,7 @@ class PositronRepository(
                 remoteService.submitCloudApprovalDecision(
                     missionId = mission.id,
                     requestId = reqId,
-                    approved = approved,
+                    approved = isAllow,
                     decisionOverride = decision
                 )
             }
@@ -448,11 +484,15 @@ class PositronRepository(
                 if (it.id == mission.id) {
                     it.copy(
                         pendingApproval = null,
-                        status = if (approved) PositronMissionStatus.RUNNING else PositronMissionStatus.CANCELLED
+                        status = if (isAllow) PositronMissionStatus.RUNNING else PositronMissionStatus.CANCELLED
                     )
                 } else it
             }
-            _lastNotice.value = if (approved) "Approved." else "Denied."
+            _lastNotice.value = when (decision) {
+                "allow_session" -> "Allowed for session."
+                "allow" -> "Approved."
+                else -> "Denied."
+            }
             persistCache()
         }.onFailure { err ->
             _lastError.value = err.message ?: "Approval submission failed."
