@@ -86,7 +86,7 @@ public sealed partial class PoesisDetailPage : Page
         }
 
         // Preserve original literary casing & font in BodyBox even when LCARS is active!
-        var globalVeil = SettingsService.Load().IsLoreenVeilActiveForPoesis;
+        var globalVeil = Daily_WinUI.Services.SettingsService.Load().IsLoreenVeilActiveForPoesis;
         var veiled = globalVeil || (_activeEntry?.IsVeiled == true);
         BodyBox.FontFamily = veiled
             ? new FontFamily("ms-appx:///Assets/Fonts/Loreen-Regular.ttf#Loreen")
