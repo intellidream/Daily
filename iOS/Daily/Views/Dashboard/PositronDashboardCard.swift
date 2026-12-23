@@ -146,7 +146,7 @@ public struct PositronDashboardCard: View, Equatable {
             }
 
             if let latest = store.missions.first {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     Image(systemName: latest.status.iconName)
                         .font(.system(size: 10, weight: .bold))
                         .foregroundColor(statusColor(latest.status))
@@ -154,16 +154,18 @@ public struct PositronDashboardCard: View, Equatable {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(.white.opacity(0.88))
                         .lineLimit(1)
-                    Spacer()
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     quickActionPills
                 }
             } else {
-                HStack {
+                HStack(spacing: 8) {
                     Text("Voice coding, approvals & quotas")
                         .font(.system(size: 11.5))
                         .foregroundColor(ThemeColors.fgMutedDark)
                         .lineLimit(1)
-                    Spacer()
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     quickActionPills
                 }
             }
@@ -215,12 +217,18 @@ public struct PositronDashboardCard: View, Equatable {
             Button {
                 onTap()
             } label: {
-                Label("Prompt", systemImage: "text.cursor")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(accentColor)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(accentColor.opacity(0.16), in: Capsule())
+                HStack(spacing: 4) {
+                    Image(systemName: "text.cursor")
+                        .font(.system(size: 9.5, weight: .bold))
+                    Text("Prompt")
+                        .font(.system(size: 10, weight: .bold))
+                        .lineLimit(1)
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                .foregroundColor(accentColor)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(accentColor.opacity(0.16), in: Capsule())
             }
             .buttonStyle(.plain)
 
@@ -228,15 +236,23 @@ public struct PositronDashboardCard: View, Equatable {
                 PositronStore.shared.requestAutoDictate()
                 onTap()
             } label: {
-                Label("Voice", systemImage: "mic.fill")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(.black)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(ThemeColors.accentCyan, in: Capsule())
+                HStack(spacing: 4) {
+                    Image(systemName: "mic.fill")
+                        .font(.system(size: 9.5, weight: .bold))
+                    Text("Voice")
+                        .font(.system(size: 10, weight: .bold))
+                        .lineLimit(1)
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                .foregroundColor(.black)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(ThemeColors.accentCyan, in: Capsule())
             }
             .buttonStyle(.plain)
         }
+        .fixedSize(horizontal: true, vertical: false)
+        .layoutPriority(1)
     }
 
     private var headerRow: some View {
@@ -244,17 +260,20 @@ public struct PositronDashboardCard: View, Equatable {
             Label("Positron Studio", systemImage: "cpu.fill")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(accentColor)
+                .lineLimit(1)
 
             if availableEngineCount > 1 {
                 Text("\(availableEngineCount) Engines")
                     .font(.system(size: 9.5, weight: .bold))
                     .foregroundColor(.green)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background(Color.green.opacity(0.14), in: Capsule())
             }
 
-            Spacer()
+            Spacer(minLength: 4)
 
             HStack(spacing: 5) {
                 Circle().fill(nodePillColor).frame(width: 6, height: 6)
@@ -263,6 +282,7 @@ public struct PositronDashboardCard: View, Equatable {
                     .foregroundColor(nodePillColor)
                     .lineLimit(1)
             }
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(nodePillColor.opacity(0.14), in: Capsule())
