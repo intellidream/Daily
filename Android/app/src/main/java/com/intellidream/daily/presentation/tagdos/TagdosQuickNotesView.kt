@@ -31,6 +31,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -448,6 +449,29 @@ private fun QuickNoteRowCard(
                 onClick = {
                     showMenu = false
                     onTogglePin()
+                }
+            )
+            val poesisScope = androidx.compose.runtime.rememberCoroutineScope()
+            val poesisCtx = androidx.compose.ui.platform.LocalContext.current
+            DropdownMenuItem(
+                text = { Text("Promote to Poesis", color = Color(0xFFC4B5FD)) },
+                onClick = {
+                    showMenu = false
+                    poesisScope.launch {
+                        val repo = com.intellidream.daily.database.PoesisRepository(poesisCtx)
+                        val created = repo.upsertEntry(
+                            com.intellidream.daily.model.PoesisEntry(
+                                entryKind = com.intellidream.daily.model.PoesisEntryKind.POEM,
+                                title = note.title,
+                                body = note.content,
+                                sourceTagdosNoteId = note.id
+                            )
+                        )
+                        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("daily://poesis?entryId=${created.id}")).apply {
+                            setPackage(poesisCtx.packageName)
+                        }
+                        poesisCtx.startActivity(intent)
+                    }
                 }
             )
             DropdownMenuItem(

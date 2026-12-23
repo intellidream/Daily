@@ -210,6 +210,8 @@
     <Compile Include="..\..\Services\TagdosParser.cs" Link="Services\TagdosParser.cs" />
     <Compile Include="..\..\Services\ITagdosService.cs" Link="Services\ITagdosService.cs" />
     <Compile Include="..\..\Services\TagdosService.cs" Link="Services\TagdosService.cs" />
+    <Compile Include="..\..\Services\IPoesisService.cs" Link="Services\IPoesisService.cs" />
+    <Compile Include="..\..\Services\PoesisService.cs" Link="Services\PoesisService.cs" />
   </ItemGroup>
 
   <!--

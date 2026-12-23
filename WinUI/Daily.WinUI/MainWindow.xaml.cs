@@ -488,6 +488,7 @@ public sealed partial class MainWindow : Window
                 var t when t == typeof(Views.CosmosDetailPage) => 9,
                 var t when t == typeof(Views.PrismDetailPage) => 10,
                 var t when t == typeof(Views.PositronDetailPage) => 11,
+                var t when t == typeof(Views.PoesisDetailPage) => 12,
                 _ => 1
             };
 
@@ -506,7 +507,7 @@ public sealed partial class MainWindow : Window
 
     public void NavigateToTab(int tabIndex, object? parameter = null)
     {
-        if (tabIndex < 1 || tabIndex > 11) return;
+        if (tabIndex < 1 || tabIndex > 12) return;
         _currentTabIndex = tabIndex;
         NavCapsule.SetSelectedTab(tabIndex);
         AppSidebar.SetSelectedTab(tabIndex);
@@ -523,6 +524,7 @@ public sealed partial class MainWindow : Window
             9 => "cosmos",
             10 => "prism",
             11 => "positron",
+            12 => "poesis",
             _ => "dashboard"
         };
         App.Current?.Services?.GetService<Services.IOrbitConstellationService>()?.UpdateLocalContext(activeModule: moduleKey, interactionOccurred: true);
@@ -540,6 +542,7 @@ public sealed partial class MainWindow : Window
             9 => typeof(Views.CosmosDetailPage),
             10 => typeof(Views.PrismDetailPage),
             11 => typeof(Views.PositronDetailPage),
+            12 => typeof(Views.PoesisDetailPage),
             _ => typeof(MainPage)
         };
 
@@ -758,6 +761,7 @@ public sealed partial class MainWindow : Window
             9 => "cosmos",
             10 => "prism",
             11 => "other",
+            12 => "other",
             _ => "dashboard"
         };
 
@@ -788,6 +792,7 @@ public sealed partial class MainWindow : Window
     private void OnAcceleratorCtrl9(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args) { args.Handled = true; NavigateToTab(9); }
     private void OnAcceleratorCtrl0(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args) { args.Handled = true; NavigateToTab(10); }
     private void OnAcceleratorCtrlShiftP(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args) { args.Handled = true; NavigateToTab(11); }
+    private void OnAcceleratorCtrlShiftO(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args) { args.Handled = true; NavigateToTab(12); }
     private void OnAcceleratorCtrlS(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args) { args.Handled = true; ToggleSidebar(); }
     private void OnAcceleratorCtrlR(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args) { args.Handled = true; TriggerGlobalSync(); }
     private void OnAcceleratorCtrlN(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args) { args.Handled = true; NavigateToTab(3); }
@@ -844,6 +849,7 @@ public sealed partial class MainWindow : Window
                 {
                     "finances" or "money" => 2,
                     "tagdos" or "notes" => 3,
+                    "poesis" or "personal-log" or "journal" => 12,
                     "health" => 4,
                     "habits" => 5,
                     "weather" => 6,

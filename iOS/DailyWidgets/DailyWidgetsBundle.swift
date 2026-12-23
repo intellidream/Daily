@@ -21,6 +21,7 @@ struct DailyWidgetsBundle: WidgetBundle {
         StressWidget()
         ReadinessWidget()
         CosmosWidget()
+        PoesisWidget()
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *) {
             OrbitBreathingLiveActivity()

@@ -10,6 +10,7 @@ import com.intellidream.daily.database.dao.HabitLogDao
 import com.intellidream.daily.database.dao.HealthDailySummaryDao
 import com.intellidream.daily.database.dao.HealthTelemetryDao
 import com.intellidream.daily.database.dao.NewsDao
+import com.intellidream.daily.database.dao.PoesisDao
 import com.intellidream.daily.database.dao.PrismDao
 import com.intellidream.daily.database.dao.SmartLedgerDao
 import com.intellidream.daily.database.dao.TagdosDao
@@ -18,6 +19,8 @@ import com.intellidream.daily.database.entity.CachedFeedArticleEntity
 import com.intellidream.daily.database.entity.HabitLogEntity
 import com.intellidream.daily.database.entity.HealthDailySummaryEntity
 import com.intellidream.daily.database.entity.HealthTelemetryEntity
+import com.intellidream.daily.database.entity.PoesisCollectionEntity
+import com.intellidream.daily.database.entity.PoesisEntryEntity
 import com.intellidream.daily.database.entity.PrismClipEntity
 import com.intellidream.daily.database.entity.PrismFolderEntity
 import com.intellidream.daily.database.entity.PrismHistoryEntity
@@ -44,9 +47,11 @@ import com.intellidream.daily.database.entity.VitalMetricEntity
         PrismClipEntity::class,
         PrismFolderEntity::class,
         PrismPinnedSiteEntity::class,
-        PrismHistoryEntity::class
+        PrismHistoryEntity::class,
+        PoesisCollectionEntity::class,
+        PoesisEntryEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 abstract class DailyDatabase : RoomDatabase() {
@@ -59,6 +64,7 @@ abstract class DailyDatabase : RoomDatabase() {
     abstract fun tagdosDao(): TagdosDao
     abstract fun newsDao(): NewsDao
     abstract fun prismDao(): PrismDao
+    abstract fun poesisDao(): PoesisDao
 
     companion object {
         @Volatile
@@ -161,6 +167,60 @@ abstract class DailyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `poesis_collections` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `userId` TEXT,
+                        `title` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `icon` TEXT NOT NULL,
+                        `colorHex` TEXT NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        `isDeleted` INTEGER NOT NULL,
+                        `createdAtIso` TEXT NOT NULL,
+                        `updatedAtIso` TEXT NOT NULL,
+                        `isDirty` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `poesis_entries` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `userId` TEXT,
+                        `collectionId` TEXT,
+                        `entryKind` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `subtitle` TEXT NOT NULL,
+                        `body` TEXT NOT NULL,
+                        `excerpt` TEXT NOT NULL,
+                        `language` TEXT NOT NULL,
+                        `mood` TEXT,
+                        `tagsJson` TEXT NOT NULL,
+                        `styleJson` TEXT NOT NULL,
+                        `contextMetaJson` TEXT,
+                        `sourceTagdosNoteId` TEXT,
+                        `sourcePrismClipId` TEXT,
+                        `wordCount` INTEGER NOT NULL,
+                        `stanzaCount` INTEGER NOT NULL,
+                        `isPinned` INTEGER NOT NULL,
+                        `isFavorite` INTEGER NOT NULL,
+                        `isVeiled` INTEGER NOT NULL,
+                        `isDraft` INTEGER NOT NULL,
+                        `isDeleted` INTEGER NOT NULL,
+                        `writtenAtIso` TEXT NOT NULL,
+                        `createdAtIso` TEXT NOT NULL,
+                        `updatedAtIso` TEXT NOT NULL,
+                        `isDirty` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getDatabase(context: Context): DailyDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -168,7 +228,7 @@ abstract class DailyDatabase : RoomDatabase() {
                     DailyDatabase::class.java,
                     "DailyAndroid.db"
                 )
-                    .addMigrations(MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+                    .addMigrations(MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                 INSTANCE = instance

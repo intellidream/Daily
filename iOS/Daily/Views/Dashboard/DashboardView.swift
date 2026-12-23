@@ -21,6 +21,7 @@ public struct DashboardView: View {
     private let onNavigateToFinances: () -> Void
     private let onNavigateToSettings: () -> Void
     private let onNavigateToTagdos: () -> Void
+    private let onNavigateToPoesis: () -> Void
     private let onNavigateToPrism: () -> Void
     private let onNavigateToPositron: () -> Void
     
@@ -34,6 +35,7 @@ public struct DashboardView: View {
         onNavigateToFinances: @escaping () -> Void = {},
         onNavigateToSettings: @escaping () -> Void = {},
         onNavigateToTagdos: @escaping () -> Void = {},
+        onNavigateToPoesis: @escaping () -> Void = {},
         onNavigateToPrism: @escaping () -> Void = {},
         onNavigateToPositron: @escaping () -> Void = {}
     ) {
@@ -46,6 +48,7 @@ public struct DashboardView: View {
         self.onNavigateToFinances = onNavigateToFinances
         self.onNavigateToSettings = onNavigateToSettings
         self.onNavigateToTagdos = onNavigateToTagdos
+        self.onNavigateToPoesis = onNavigateToPoesis
         self.onNavigateToPrism = onNavigateToPrism
         self.onNavigateToPositron = onNavigateToPositron
     }
@@ -201,6 +204,7 @@ public struct DashboardView: View {
                 case .positron: onNavigateToPositron()
                 case .cosmos: onNavigateToCosmos()
                 case .tagdos: onNavigateToTagdos()
+                case .poesis: onNavigateToPoesis()
                 case .health: onNavigateToHealth()
                 case .weather: onNavigateToWeather()
                 default: break
@@ -308,6 +312,16 @@ public struct DashboardView: View {
         case DashboardWidgetType.tagdosNotes.rawValue:
             TagdosNotesDashboardCard(size: config.size, onTap: onNavigateToTagdos)
                 .equatable()
+        case DashboardWidgetType.poesis.rawValue:
+            PoesisDashboardCard(
+                size: config.size,
+                onTap: onNavigateToPoesis,
+                onDictate: {
+                    PoesisStore.shared.pendingStartDictation = true
+                    onNavigateToPoesis()
+                }
+            )
+            .equatable()
         case DashboardWidgetType.prism.rawValue:
             PrismDashboardCard(size: config.size, onTap: onNavigateToPrism)
                 .equatable()

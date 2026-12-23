@@ -211,6 +211,22 @@ public struct TagdosQuickNotesView: View {
                 Label(note.isPinned ? "Unpin" : "Pin to Top", systemImage: note.isPinned ? "pin.slash" : "pin")
             }
 
+            Button {
+                let entry = PoesisStore.shared.promoteTagdosNote(note, kind: .poem)
+                PoesisStore.shared.pendingOpenEntryId = entry.id
+                NotificationCenter.default.post(name: .dailySelectTab, object: NavigationTab.poesis)
+            } label: {
+                Label("Promote to Poesis (Poem)", systemImage: "text.book.closed.fill")
+            }
+
+            Button {
+                let entry = PoesisStore.shared.promoteTagdosNote(note, kind: .journal)
+                PoesisStore.shared.pendingOpenEntryId = entry.id
+                NotificationCenter.default.post(name: .dailySelectTab, object: NavigationTab.poesis)
+            } label: {
+                Label("Promote to Poesis (Journal)", systemImage: "book.pages.fill")
+            }
+
             Button(role: .destructive) {
                 store.deleteQuickNote(id: note.id)
             } label: {

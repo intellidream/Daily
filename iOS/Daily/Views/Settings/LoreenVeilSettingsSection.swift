@@ -128,6 +128,16 @@ public struct LoreenVeilSettingsSection: View {
                         .foregroundColor(Color.white.opacity(0.88))
                         .tint(ThemeColors.accentPurple)
 
+                        Toggle("Shield Poesis & Journal", isOn: Binding(
+                            get: { settings.loreenVeilApplyToPoesis },
+                            set: { newVal in
+                                settingsService.update { $0.loreenVeilApplyToPoesis = newVal }
+                            }
+                        ))
+                        .font(.system(size: 13))
+                        .foregroundColor(Color.white.opacity(0.88))
+                        .tint(ThemeColors.accentPurple)
+
                         Toggle("Shield Home & Lock Widgets", isOn: Binding(
                             get: { settings.loreenVeilApplyToWidgets },
                             set: { newVal in

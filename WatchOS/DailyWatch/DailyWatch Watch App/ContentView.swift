@@ -51,9 +51,12 @@ struct ContentView: View {
 
                     WatchPositronView()
                         .tag(7)
+
+                    WatchPoesisView()
+                        .tag(8)
                     
                     AboutView()
-                        .tag(8)
+                        .tag(9)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .automatic))
                 .background(theme.isLCARS ? Color.black : Color.clear)
@@ -85,6 +88,10 @@ struct ContentView: View {
                         Task {
                             await WatchPositronStore.shared.fetchSnapshot()
                         }
+                    } else if newTab == 8 {
+                        Task {
+                            await WatchPoesisStore.shared.fetchPoesisList()
+                        }
                     }
                 }
                 .onChange(of: scenePhase) { _, newPhase in
@@ -100,6 +107,8 @@ struct ContentView: View {
                             Task { await WatchSmartLedgerStore.shared.fetchLedgerData() }
                         } else if selectedTab == 7 {
                             Task { await WatchPositronStore.shared.fetchSnapshot() }
+                        } else if selectedTab == 8 {
+                            Task { await WatchPoesisStore.shared.fetchPoesisList() }
                         }
                     }
                 }

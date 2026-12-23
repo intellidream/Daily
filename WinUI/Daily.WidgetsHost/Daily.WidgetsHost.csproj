@@ -63,6 +63,7 @@
     <Page Include="..\Daily.WinUI\DesktopWidgets\Views\DesktopStressWidgetView.xaml" Link="DesktopWidgets\Views\DesktopStressWidgetView.xaml" />
     <Page Include="..\Daily.WinUI\DesktopWidgets\Views\DesktopReadinessWidgetView.xaml" Link="DesktopWidgets\Views\DesktopReadinessWidgetView.xaml" />
     <Page Include="..\Daily.WinUI\DesktopWidgets\Views\DesktopTagdosWidgetView.xaml" Link="DesktopWidgets\Views\DesktopTagdosWidgetView.xaml" />
+    <Page Include="..\Daily.WinUI\DesktopWidgets\Views\DesktopPoesisWidgetView.xaml" Link="DesktopWidgets\Views\DesktopPoesisWidgetView.xaml" />
     <Page Include="..\Daily.WinUI\DesktopWidgets\Views\DesktopWeatherWidgetView.xaml" Link="DesktopWidgets\Views\DesktopWeatherWidgetView.xaml" />
   </ItemGroup>
 

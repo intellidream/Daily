@@ -1412,6 +1412,21 @@ fun PrismMainView(
                                                 selectionState = null
                                                 showToast("Sent Quote to TagDoS (#prism)")
                                             }
+                                            PrismPillChip("→ Poesis", Color(0xFFC4B5FD).copy(alpha = 0.2f), Color(0xFFC4B5FD)) {
+                                                scope.launch {
+                                                    val clipRepo = com.intellidream.daily.database.PoesisRepository(context)
+                                                    clipRepo.upsertEntry(
+                                                        com.intellidream.daily.model.PoesisEntry(
+                                                            entryKind = com.intellidream.daily.model.PoesisEntryKind.JOURNAL,
+                                                            title = pageTitle.ifBlank { "Reflection" },
+                                                            subtitle = "“${sel.text.take(260)}”",
+                                                            tags = listOf("prism")
+                                                        )
+                                                    )
+                                                }
+                                                selectionState = null
+                                                showToast("Sent Quote to Poesis")
+                                            }
                                             PrismPillChip("Explain", Color(0xFFA855F7).copy(alpha = 0.2f), Color(0xFFA855F7)) {
                                                 val txt = sel.text
                                                 selectionState = null

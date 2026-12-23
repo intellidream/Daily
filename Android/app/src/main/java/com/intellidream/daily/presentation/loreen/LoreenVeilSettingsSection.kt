@@ -255,6 +255,11 @@ fun LoreenVeilSettingsCard(
                     onCheckedChange = { v -> onUpdateSettings { it.copy(loreenVeilApplyToNotes = v) } }
                 )
                 LoreenScopeToggleRow(
+                    label = "Shield Poesis & Journal",
+                    checked = settings.loreenVeilApplyToPoesis,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(loreenVeilApplyToPoesis = v) } }
+                )
+                LoreenScopeToggleRow(
                     label = "Shield Home Screen Widgets",
                     checked = settings.loreenVeilApplyToWidgets,
                     onCheckedChange = { v ->

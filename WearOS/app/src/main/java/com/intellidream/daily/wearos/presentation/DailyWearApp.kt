@@ -32,6 +32,7 @@ import com.intellidream.daily.wearos.presentation.bubbles.Bubbles7DaysScreen
 import com.intellidream.daily.wearos.presentation.bubbles.BubblesScreen
 import com.intellidream.daily.wearos.presentation.pairing.PairingScreen
 import com.intellidream.daily.wearos.presentation.orbit.OrbitHubScreen
+import com.intellidream.daily.wearos.presentation.poesis.PoesisScreen
 import com.intellidream.daily.wearos.presentation.positron.PositronScreen
 import com.intellidream.daily.wearos.presentation.pulse.PulseScreen
 import com.intellidream.daily.wearos.presentation.smokes.Smokes7DaysScreen
@@ -84,11 +85,11 @@ fun DailyWearApp(targetPage: Int = -1) {
                     .background(if (tokens.isLcars) tokens.canvas else MaterialTheme.colors.background)
             ) {
             if (isAuthenticated) {
-                // Core Pager: Dashboard (0), Bubbles (1), Smokes (2), TagDoS (3), Pulse (4), Orbit (5), Constellation (6), Positron (7), About (8)
-                val mappedTarget = if (targetPage in 0..8) targetPage else 0
+                // Core Pager: Dashboard (0), Bubbles (1), Smokes (2), TagDoS (3), Pulse (4), Orbit (5), Constellation (6), Positron (7), Poesis (8), About (9)
+                val mappedTarget = if (targetPage in 0..9) targetPage else 0
                 val pagerState = rememberPagerState(
                     initialPage = mappedTarget,
-                    pageCount = { 9 }
+                    pageCount = { 10 }
                 )
 
                 val currentView = androidx.compose.ui.platform.LocalView.current
@@ -108,7 +109,7 @@ fun DailyWearApp(targetPage: Int = -1) {
                 }
 
                 LaunchedEffect(targetPage) {
-                    if (targetPage in 0..8 && pagerState.currentPage != targetPage) {
+                    if (targetPage in 0..9 && pagerState.currentPage != targetPage) {
                         pagerState.scrollToPage(targetPage)
                     }
                 }
@@ -117,7 +118,7 @@ fun DailyWearApp(targetPage: Int = -1) {
                 LaunchedEffect(pendingNavigatePage) {
                     if (pendingNavigatePage != null) {
                         val dest = constellationRepo.consumePendingNavigatePage()
-                        if (dest != null && dest in 0..8 && pagerState.currentPage != dest) {
+                        if (dest != null && dest in 0..9 && pagerState.currentPage != dest) {
                             pagerState.scrollToPage(dest)
                         }
                     }
@@ -135,7 +136,7 @@ fun DailyWearApp(targetPage: Int = -1) {
                                 sessionManager = sessionManager,
                                 isPageActive = isPageActive,
                                 onNavigateToPage = { dest ->
-                                    if (dest in 0..8) {
+                                    if (dest in 0..9) {
                                         scope.launch { pagerState.scrollToPage(dest) }
                                     }
                                 },
@@ -151,7 +152,8 @@ fun DailyWearApp(targetPage: Int = -1) {
                             5 -> OrbitHubScreen(isPageActive = isPageActive)
                             6 -> ConstellationScreen(isPageActive = isPageActive)
                             7 -> PositronScreen(isPageActive = isPageActive)
-                            8 -> AboutScreen(sessionManager, isPageActive = isPageActive)
+                            8 -> PoesisScreen(isPageActive = isPageActive)
+                            9 -> AboutScreen(sessionManager, isPageActive = isPageActive)
                         }
                     }
                 }

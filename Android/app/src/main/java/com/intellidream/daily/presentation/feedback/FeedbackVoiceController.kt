@@ -58,6 +58,8 @@ class FeedbackVoiceController(private val context: Context) {
     private var timerJob: Job? = null
     private var currentIncludesAudio: Boolean = false
     private var baseTextBeforeDictation: String = ""
+    private var appendSeparator: String = " "
+    private var transformSpoken: ((String) -> String)? = null
 
     fun clearRecordedAudio() {
         stopPlayback()
@@ -72,6 +74,8 @@ class FeedbackVoiceController(private val context: Context) {
         scope: CoroutineScope,
         currentText: String,
         attachOriginalAudio: Boolean,
+        appendSeparator: String = " ",
+        transformSpoken: ((String) -> String)? = null,
         onTextChanged: (String) -> Unit
     ) {
         if (isRecording) {
@@ -80,6 +84,8 @@ class FeedbackVoiceController(private val context: Context) {
         }
         statusError = null
         baseTextBeforeDictation = currentText.trim()
+        this.appendSeparator = appendSeparator
+        this.transformSpoken = transformSpoken
         currentIncludesAudio = attachOriginalAudio
 
         if (attachOriginalAudio) {
@@ -193,7 +199,12 @@ class FeedbackVoiceController(private val context: Context) {
                         ?.trim()
                         .orEmpty()
                     if (spoken.isNotEmpty()) {
-                        val combined = if (baseTextBeforeDictation.isEmpty()) spoken else "$baseTextBeforeDictation $spoken"
+                        val processed = transformSpoken?.invoke(spoken) ?: spoken
+                        val combined = when {
+                            baseTextBeforeDictation.isEmpty() -> processed
+                            processed.startsWith("\n") || baseTextBeforeDictation.endsWith("\n") -> "$baseTextBeforeDictation$processed"
+                            else -> "$baseTextBeforeDictation$appendSeparator$processed"
+                        }
                         onTextChanged(combined)
                     }
                 }
@@ -205,8 +216,14 @@ class FeedbackVoiceController(private val context: Context) {
                         ?.trim()
                         .orEmpty()
                     if (spoken.isNotEmpty()) {
-                        val combined = if (baseTextBeforeDictation.isEmpty()) spoken else "$baseTextBeforeDictation $spoken"
+                        val processed = transformSpoken?.invoke(spoken) ?: spoken
+                        val combined = when {
+                            baseTextBeforeDictation.isEmpty() -> processed
+                            processed.startsWith("\n") || baseTextBeforeDictation.endsWith("\n") -> "$baseTextBeforeDictation$processed"
+                            else -> "$baseTextBeforeDictation$appendSeparator$processed"
+                        }
                         onTextChanged(combined)
+                        baseTextBeforeDictation = combined
                     }
                     isRecording = false
                 }

@@ -74,6 +74,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var loreenVeilEnabled: Bool = false
     public var loreenVeilApplyToTagdos: Bool = true
     public var loreenVeilApplyToNotes: Bool = true
+    public var loreenVeilApplyToPoesis: Bool = true
     public var loreenVeilApplyToWidgets: Bool = false
     public var loreenVeilRequireBiometricsForPeek: Bool = false
 
@@ -96,6 +97,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
         loreenVeilUnlocked && loreenVeilEnabled && loreenVeilApplyToNotes
     }
     
+    public var isLoreenVeilActiveForPoesis: Bool {
+        loreenVeilUnlocked && loreenVeilEnabled && loreenVeilApplyToPoesis
+    }
+    
     public var isLoreenVeilActiveForWidgets: Bool {
         loreenVeilUnlocked && loreenVeilEnabled && loreenVeilApplyToWidgets
     }
@@ -115,7 +120,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         case nasaApiKey, cosmosWeatherEndpoint, cosmosWeatherApiKey
         case cosmosNotifyIssPasses, cosmosNotifyAurora, cosmosNotifyPristineSky, macMenuBarShowNightSky
         case prismSearchEngine, prismShieldEnabled, prismShieldAllowlist, prismClipboardDetectEnabled, prismTabSleepMinutes, prismVerticalTabsEnabled, prismVerticalTabsPinned, prismOpenNewTabsInBackground
-        case loreenVeilUnlocked, loreenVeilEnabled, loreenVeilApplyToTagdos, loreenVeilApplyToNotes, loreenVeilApplyToWidgets, loreenVeilRequireBiometricsForPeek
+        case loreenVeilUnlocked, loreenVeilEnabled, loreenVeilApplyToTagdos, loreenVeilApplyToNotes, loreenVeilApplyToPoesis, loreenVeilApplyToWidgets, loreenVeilRequireBiometricsForPeek
         case positronEnabled, positronDaemonURL, positronDaemonToken, positronDefaultProvider, positronDefaultModel, positronDefaultMode
         case dashboardWidgets
     }
@@ -174,6 +179,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.loreenVeilEnabled = try c.decodeIfPresent(Bool.self, forKey: .loreenVeilEnabled) ?? false
         self.loreenVeilApplyToTagdos = try c.decodeIfPresent(Bool.self, forKey: .loreenVeilApplyToTagdos) ?? true
         self.loreenVeilApplyToNotes = try c.decodeIfPresent(Bool.self, forKey: .loreenVeilApplyToNotes) ?? true
+        self.loreenVeilApplyToPoesis = try c.decodeIfPresent(Bool.self, forKey: .loreenVeilApplyToPoesis) ?? true
         self.loreenVeilApplyToWidgets = try c.decodeIfPresent(Bool.self, forKey: .loreenVeilApplyToWidgets) ?? false
         self.loreenVeilRequireBiometricsForPeek = try c.decodeIfPresent(Bool.self, forKey: .loreenVeilRequireBiometricsForPeek) ?? false
         self.positronEnabled = try c.decodeIfPresent(Bool.self, forKey: .positronEnabled) ?? true
@@ -251,6 +257,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         try c.encode(loreenVeilEnabled, forKey: .loreenVeilEnabled)
         try c.encode(loreenVeilApplyToTagdos, forKey: .loreenVeilApplyToTagdos)
         try c.encode(loreenVeilApplyToNotes, forKey: .loreenVeilApplyToNotes)
+        try c.encode(loreenVeilApplyToPoesis, forKey: .loreenVeilApplyToPoesis)
         try c.encode(loreenVeilApplyToWidgets, forKey: .loreenVeilApplyToWidgets)
         try c.encode(loreenVeilRequireBiometricsForPeek, forKey: .loreenVeilRequireBiometricsForPeek)
         try c.encode(positronEnabled, forKey: .positronEnabled)

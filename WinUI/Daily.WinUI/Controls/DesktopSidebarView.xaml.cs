@@ -11,7 +11,7 @@ namespace Daily_WinUI.Controls
     public sealed partial class DesktopSidebarView : UserControl
     {
         private int _selectedTabIndex = 1;
-        private readonly string?[] _originalTabLabels = new string?[12];
+        private readonly string?[] _originalTabLabels = new string?[13];
 
         public event EventHandler<int>? TabSelected;
         public event EventHandler? CollapseRequested;
@@ -64,7 +64,7 @@ namespace Daily_WinUI.Controls
 
         public void SetSelectedTab(int tabIndex)
         {
-            if (tabIndex < 1 || tabIndex > 11) return;
+            if (tabIndex < 1 || tabIndex > 12) return;
             _selectedTabIndex = tabIndex;
             UpdateVisualState();
         }
@@ -168,7 +168,7 @@ namespace Daily_WinUI.Controls
                 palette.Primary, palette.Secondary, palette.Accent, palette.Info, palette.Highlight
             };
 
-            for (int i = 1; i <= 11; i++)
+            for (int i = 1; i <= 12; i++)
             {
                 var item = FindName($"SidebarItem{i}") as Button;
                 var icon = FindName($"SidebarIcon{i}") as FontIcon;
@@ -178,7 +178,7 @@ namespace Daily_WinUI.Controls
 
                 _originalTabLabels[i] ??= text.Text;
                 var baseLabel = _originalTabLabels[i] ?? text.Text;
-                text.Text = isLcars ? $"{i:D2}  {baseLabel.ToUpperInvariant()}" : baseLabel;
+                text.Text = isLcars ? $"{i:D2}  {(i == 12 ? "PERSONAL LOG" : baseLabel.ToUpperInvariant())}" : baseLabel;
 
                 bool isActive = (i == _selectedTabIndex);
                 item.CornerRadius = isLcars ? new CornerRadius(14, 3, 3, 14) : new CornerRadius(8);

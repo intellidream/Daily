@@ -303,7 +303,7 @@ public struct MacOSSidebarView: View {
                         .foregroundColor(isSelected ? p.textOnPill : pillColor)
                         .frame(width: 18, alignment: .center)
                     
-                    Text(tab.rawValue.uppercased())
+                    Text(tab == .poesis ? "PERSONAL LOG" : tab.rawValue.uppercased())
                         .font(.lcars(size: 14, weight: .bold))
                         .foregroundColor(isSelected ? p.textOnPill : p.textPrimary)
                         .lineLimit(1)

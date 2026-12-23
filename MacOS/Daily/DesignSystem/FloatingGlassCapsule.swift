@@ -6,6 +6,7 @@ public enum NavigationTab: String, CaseIterable, Identifiable, Sendable {
     case dashboard = "Dashboard"
     case finances = "Money"
     case tagdos = "TagDoS"
+    case poesis = "Poesis"
     case health = "Health"
     case habits = "Habits"
     case weather = "Weather"
@@ -22,6 +23,7 @@ public enum NavigationTab: String, CaseIterable, Identifiable, Sendable {
         case .dashboard: return "square.grid.2x2.fill"
         case .finances: return "wallet.bifold.fill"
         case .tagdos: return "checklist"
+        case .poesis: return "text.book.closed.fill"
         case .health: return "heart.fill"
         case .habits: return "drop.fill"
         case .weather: return "cloud.sun.fill"
@@ -38,6 +40,7 @@ public enum NavigationTab: String, CaseIterable, Identifiable, Sendable {
         case .dashboard: return "1"
         case .finances: return "2"
         case .tagdos: return "3"
+        case .poesis: return "⇧L"
         case .health: return "4"
         case .habits: return "5"
         case .weather: return "6"
@@ -50,7 +53,7 @@ public enum NavigationTab: String, CaseIterable, Identifiable, Sendable {
     }
     
     public static let primaryTabs: [NavigationTab] = [.dashboard, .finances, .tagdos, .health, .habits]
-    public static let allNavTabs: [NavigationTab] = [.dashboard, .finances, .tagdos, .health, .habits, .weather, .cosmos, .news, .prism, .positron, .settings]
+    public static let allNavTabs: [NavigationTab] = [.dashboard, .finances, .tagdos, .poesis, .health, .habits, .weather, .cosmos, .news, .prism, .positron, .settings]
 }
 
 /// Floating Liquid Glass navigation capsule anchored at the bottom of the viewport on macOS.

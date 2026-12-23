@@ -18,6 +18,7 @@ namespace Daily_WinUI.DesktopWidgets
                 DesktopWidgetType.Readiness => new DesktopReadinessWidgetView(model, hostWindow),
                 DesktopWidgetType.Cosmos    => new DesktopCosmosWidgetView(model, hostWindow),
                 DesktopWidgetType.TagDos    => new DesktopTagdosWidgetView(model, hostWindow),
+                DesktopWidgetType.Poesis    => new DesktopPoesisWidgetView(model, hostWindow),
                 DesktopWidgetType.Weather   => new DesktopWeatherWidgetView(model, hostWindow),
                 DesktopWidgetType.Combined  => new DesktopCombinedWidgetView(model, hostWindow),
                 _                           => new DesktopCombinedWidgetView(model, hostWindow)

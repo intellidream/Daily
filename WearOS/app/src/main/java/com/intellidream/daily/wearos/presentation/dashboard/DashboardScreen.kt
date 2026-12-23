@@ -1192,6 +1192,52 @@ fun DashboardScreen(
                 }
             }
 
+            item(key = "poesis_card") {
+                val poesisShape = remember { RoundedCornerShape(14.dp) }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth(0.94f)
+                        .clip(poesisShape)
+                        .background(Color(0xFF171429))
+                        .border(1.dp, Color(0xFFC4B5FD).copy(alpha = 0.3f), poesisShape)
+                        .clickable {
+                            SoundAndHapticFeedback.playClick(context, view)
+                            onNavigateToPage(8)
+                        }
+                        .padding(horizontal = 9.dp, vertical = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (skin.isLcars) "PERSONAL LOG" else "POESIS",
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFC4B5FD),
+                            letterSpacing = 0.5.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Icon(
+                            imageVector = Icons.Filled.ChevronRight,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.35f),
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "Dictate poem or log",
+                        fontSize = 10.sp,
+                        color = Color.White.copy(alpha = 0.72f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
             item(key = "bottom_spacer") {
                 Spacer(Modifier.height(18.dp))
             }

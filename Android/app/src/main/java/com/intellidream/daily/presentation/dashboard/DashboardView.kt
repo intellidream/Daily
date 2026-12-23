@@ -103,6 +103,7 @@ fun DashboardView(
     onNavigateToHealth: () -> Unit = {},
     onNavigateToFinances: () -> Unit = {},
     onNavigateToTagdos: () -> Unit = {},
+    onNavigateToPoesis: (autoDictate: Boolean) -> Unit = {},
     onNavigateToNews: () -> Unit = {},
     onNavigateToWeather: () -> Unit = {},
     onNavigateToCosmos: () -> Unit = {},
@@ -200,6 +201,7 @@ fun DashboardView(
             onNavigateToHealth = onNavigateToHealth,
             onNavigateToFinances = onNavigateToFinances,
             onNavigateToTagdos = onNavigateToTagdos,
+            onNavigateToPoesis = onNavigateToPoesis,
             onNavigateToNews = onNavigateToNews,
             onNavigateToWeather = onNavigateToWeather,
             onNavigateToCosmos = onNavigateToCosmos,
@@ -694,6 +696,7 @@ private fun DashboardWidgetRenderer(
     onNavigateToHealth: () -> Unit,
     onNavigateToFinances: () -> Unit,
     onNavigateToTagdos: () -> Unit,
+    onNavigateToPoesis: (autoDictate: Boolean) -> Unit = {},
     onNavigateToNews: () -> Unit,
     onNavigateToWeather: () -> Unit,
     onNavigateToCosmos: () -> Unit = {},
@@ -769,6 +772,14 @@ private fun DashboardWidgetRenderer(
                 repository = tagdosRepository,
                 onNavigateToHub = onNavigateToTagdos,
                 onLongClick = onLongClick
+            )
+        }
+        DashboardWidgetType.Poesis.id -> {
+            com.intellidream.daily.presentation.poesis.PoesisDashboardCard(
+                size = config.size,
+                isLoreenVeilGlobal = settings.isLoreenVeilActiveForPoesis,
+                onTap = { onNavigateToPoesis(false) },
+                onDictate = { onNavigateToPoesis(true) }
             )
         }
         DashboardWidgetType.Cosmos.id -> {

@@ -402,6 +402,7 @@
                 <KeyboardAccelerator Modifiers="Control" Key="Number9" Invoked="OnAcceleratorCtrl9" />
                 <KeyboardAccelerator Modifiers="Control" Key="Number0" Invoked="OnAcceleratorCtrl0" />
                 <KeyboardAccelerator Modifiers="Control,Shift" Key="P" Invoked="OnAcceleratorCtrlShiftP" />
+                <KeyboardAccelerator Modifiers="Control,Shift" Key="O" Invoked="OnAcceleratorCtrlShiftO" />
                 <KeyboardAccelerator Modifiers="Control" Key="S" Invoked="OnAcceleratorCtrlS" />
                 <KeyboardAccelerator Modifiers="Control" Key="R" Invoked="OnAcceleratorCtrlR" />
                 <KeyboardAccelerator Modifiers="Control" Key="N" Invoked="OnAcceleratorCtrlN" />

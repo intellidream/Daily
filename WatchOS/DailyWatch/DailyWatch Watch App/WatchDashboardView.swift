@@ -633,9 +633,44 @@ struct WatchDashboardView: View {
                     .padding(.horizontal, 9)
                     .padding(.vertical, 8)
                     .background(Color(hex: "#0D1A2B").opacity(0.95), in: RoundedRectangle(cornerRadius: 14))
-                    .overlay(
+                        .overlay(
                         RoundedRectangle(cornerRadius: 14)
                             .stroke(Color(hex: "#38BDF8").opacity(0.24), lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
+
+                // 8. Poesis / Personal Log Shortcut Card
+                Button {
+                    WKInterfaceDevice.current().play(.click)
+                    onNavigate(8)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "text.book.closed.fill")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(Color(hex: "#C4B5FD"))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(theme.isLCARS ? "PERSONAL LOG" : "POESIS")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .foregroundColor(Color(hex: "#C4B5FD"))
+                                .tracking(0.5)
+                            Text("Dictate poem or log")
+                                .font(.system(size: 9.5, weight: .medium))
+                                .foregroundColor(.white.opacity(0.75))
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.35))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 8)
+                    .background(Color(hex: "#171429").opacity(0.95), in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14)
+                            .stroke(Color(hex: "#C4B5FD").opacity(0.24), lineWidth: 1)
                     )
                 }
                 .buttonStyle(.plain)

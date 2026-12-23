@@ -123,6 +123,7 @@ public sealed class AppSettings
     public bool LoreenVeilEnabled { get; set; } = false;
     public bool LoreenVeilApplyToTagdos { get; set; } = true;
     public bool LoreenVeilApplyToNotes { get; set; } = true;
+    public bool LoreenVeilApplyToPoesis { get; set; } = true;
     public bool LoreenVeilApplyToWidgets { get; set; } = false;
     public bool LoreenVeilRequireBiometricsForPeek { get; set; } = false;
 
@@ -131,6 +132,7 @@ public sealed class AppSettings
 
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsLoreenVeilActiveForNotes => LoreenVeilUnlocked && LoreenVeilEnabled && LoreenVeilApplyToNotes;
+    public bool IsLoreenVeilActiveForPoesis => LoreenVeilUnlocked && LoreenVeilEnabled && LoreenVeilApplyToPoesis;
 
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsLoreenVeilActiveForWidgets => LoreenVeilUnlocked && LoreenVeilEnabled && LoreenVeilApplyToWidgets;

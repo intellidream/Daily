@@ -248,6 +248,23 @@
                             <TextBlock Grid.Column="2" Text="Ctrl+⇧+P" FontSize="10" Foreground="{ThemeResource AppFgMutedColorBrush}" VerticalAlignment="Center" Opacity="0.7"/>
                         </Grid>
                     </Button>
+
+                    <!-- Tab 12: Poesis / Personal Log -->
+                    <Button x:Name="SidebarItem12" Click="SidebarItem_Click" Tag="12"
+                            AutomationProperties.Name="Poesis Literary Studio"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                            Background="Transparent" BorderThickness="0" CornerRadius="8" Padding="10,8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon x:Name="SidebarIcon12" Grid.Column="0" Glyph="&#xE736;" FontFamily="Segoe Fluent Icons" FontSize="14" Foreground="{ThemeResource AppFgMutedColorBrush}" Margin="0,0,12,0"/>
+                            <TextBlock x:Name="SidebarText12" Grid.Column="1" Text="Poesis" FontSize="13" FontWeight="Normal" Foreground="{ThemeResource AppFgMutedColorBrush}" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="2" Text="Ctrl+⇧+O" FontSize="10" Foreground="{ThemeResource AppFgMutedColorBrush}" VerticalAlignment="Center" Opacity="0.7"/>
+                        </Grid>
+                    </Button>
                 </StackPanel>
             </ScrollViewer>
 

@@ -423,6 +423,19 @@ public struct RootView: View {
                 } else if fullPath.contains("tagdos") {
                     TagdosStore.shared.handleDeepLink(url: url)
                     selectedTab = .tagdos
+                } else if fullPath.contains("poesis") || fullPath.contains("personal-log") || fullPath.contains("journal") {
+                    if let comps = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+                        let qMap = Dictionary(uniqueKeysWithValues: (comps.queryItems ?? []).compactMap { item in
+                            item.value.map { (item.name, $0) }
+                        })
+                        if let idStr = qMap["entryId"], let uuid = UUID(uuidString: idStr) {
+                            PoesisStore.shared.pendingOpenEntryId = uuid
+                        }
+                        if qMap["action"] == "dictate" {
+                            PoesisStore.shared.pendingStartDictation = true
+                        }
+                    }
+                    selectedTab = .poesis
                 } else if fullPath.contains("cosmos") || fullPath.contains("sky") || fullPath.contains("astronomy") {
                     selectedTab = .cosmos
                 } else if fullPath.contains("prism") || fullPath.contains("web") {
@@ -499,6 +512,7 @@ public struct RootView: View {
                     case "habits": selectedTab = .habits
                     case "finances": selectedTab = .finances
                     case "tagdos": selectedTab = .tagdos
+                    case "poesis": selectedTab = .poesis
                     case "settings": selectedTab = .settings
                     default: break
                     }
@@ -556,6 +570,11 @@ public struct RootView: View {
                                 selectedTab = .tagdos
                             }
                         },
+                        onNavigateToPoesis: {
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+                                selectedTab = .poesis
+                            }
+                        },
                         onNavigateToPrism: {
                             withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
                                 selectedTab = .prism
@@ -599,6 +618,8 @@ public struct RootView: View {
                     FinancesMainView(onNavigateBack: navigateToDashboard)
                 case .tagdos:
                     TagdosNotesHubView(onNavigateBack: navigateToDashboard)
+                case .poesis:
+                    PoesisMainView(onNavigateBack: navigateToDashboard)
                 case .settings:
                     SettingsView(onNavigateBack: navigateToDashboard)
                 }
@@ -778,6 +799,11 @@ public struct RootView: View {
                             selectedTab = .tagdos
                         }
                     },
+                    onNavigateToPoesis: {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+                            selectedTab = .poesis
+                        }
+                    },
                     onNavigateToPrism: {
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
                             selectedTab = .prism
@@ -882,6 +908,8 @@ public struct RootView: View {
                         FinancesMainView(onNavigateBack: navigateToDashboard)
                     case .tagdos:
                         TagdosNotesHubView(onNavigateBack: navigateToDashboard)
+                    case .poesis:
+                        PoesisMainView(onNavigateBack: navigateToDashboard)
                     case .settings:
                         SettingsView(onNavigateBack: navigateToDashboard)
                     }
@@ -951,6 +979,7 @@ public struct RootView: View {
         case .dashboard: return .dashboard
         case .finances: return .finances
         case .tagdos: return .tagdos
+        case .poesis: return .other
         case .health: return .health
         case .habits: return .habits
         case .weather: return .weather

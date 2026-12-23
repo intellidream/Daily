@@ -14,6 +14,7 @@ namespace Daily_WinUI.DesktopWidgets
         Readiness,
         Cosmos,
         TagDos,
+        Poesis,
         Weather
     }
 

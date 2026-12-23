@@ -53,6 +53,7 @@ public enum DashboardWidgetType: String, Codable, CaseIterable, Sendable {
     case habits  = "habits"
     case finances = "finances"
     case tagdosNotes = "tagdos_notes"
+    case poesis = "poesis"
     case cosmos = "cosmos"
     case prism = "prism"
     case positron = "positron"
@@ -66,6 +67,7 @@ public enum DashboardWidgetType: String, Codable, CaseIterable, Sendable {
         case .habits:  return "Habits & Cravings"
         case .finances: return "Finances & Markets"
         case .tagdosNotes: return "Tagdos & Notes"
+        case .poesis: return "Poesis & Journal"
         case .cosmos: return "Cosmos & Night Sky"
         case .prism:  return "Prism & Web Studio"
         case .positron: return "Positron & Agentic Studio"
@@ -81,6 +83,7 @@ public enum DashboardWidgetType: String, Codable, CaseIterable, Sendable {
         case .habits:  return "drop.fill"
         case .finances: return "chart.line.uptrend.xyaxis"
         case .tagdosNotes: return "checklist"
+        case .poesis: return "text.book.closed.fill"
         case .cosmos: return "moon.stars.fill"
         case .prism:  return "safari.fill"
         case .positron: return "cpu.fill"
@@ -114,6 +117,7 @@ public struct DashboardWidgetConfig: Codable, Identifiable, Equatable, Sendable 
             DashboardWidgetConfig(id: DashboardWidgetType.habits.rawValue, size: .wide, isVisible: true),
             DashboardWidgetConfig(id: DashboardWidgetType.finances.rawValue, size: .wide, isVisible: true),
             DashboardWidgetConfig(id: DashboardWidgetType.tagdosNotes.rawValue, size: .wide, isVisible: true),
+            DashboardWidgetConfig(id: DashboardWidgetType.poesis.rawValue, size: .wide, isVisible: true),
             DashboardWidgetConfig(id: DashboardWidgetType.prism.rawValue, size: .wide, isVisible: true),
             DashboardWidgetConfig(id: DashboardWidgetType.positron.rawValue, size: .wide, isVisible: true)
         ]

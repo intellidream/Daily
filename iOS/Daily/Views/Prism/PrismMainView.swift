@@ -2312,6 +2312,26 @@ public struct PrismMainView: View {
             .buttonStyle(.plain)
 
             Button {
+                let clip = prismStore.saveQuoteClip(
+                    quoteText: sel.text,
+                    sourceUrl: engine.currentURLString,
+                    pageTitle: engine.pageTitle
+                )
+                let entry = PoesisStore.shared.createFromPrismQuote(clip)
+                PoesisStore.shared.pendingOpenEntryId = entry.id
+                engine.selectionState = nil
+                engine.showToast("Sent Quote to Poesis")
+            } label: {
+                Label("Poesis", systemImage: "text.book.closed.fill")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundColor(Color(hex: "#C4B5FD"))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(Color.white.opacity(0.10), in: Capsule())
+            }
+            .buttonStyle(.plain)
+
+            Button {
                 let text = sel.text
                 engine.selectionState = nil
                 activeStudioTab = .copilot

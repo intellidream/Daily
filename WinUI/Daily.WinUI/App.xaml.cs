@@ -703,6 +703,7 @@ public partial class App : Application
         
         // TagDoS Service
         services.AddSingleton<Daily.Services.ITagdosService, Daily.Services.TagdosService>();
+        services.AddSingleton<Daily.Services.IPoesisService, Daily.Services.PoesisService>();
 
         // Prism Assisted Web Studio Service
         services.AddSingleton<Daily_WinUI.Services.IPrismService, Daily_WinUI.Services.PrismService>();

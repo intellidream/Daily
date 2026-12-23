@@ -686,6 +686,19 @@ struct DailyMacOSApp: App {
         } else if host == "tagdos" || path.contains("tagdos") {
             TagdosStore.shared.handleDeepLink(url: url)
             targetTab = .tagdos
+        } else if host == "poesis" || path.contains("poesis") || host == "personal-log" {
+            if let comps = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+                let qMap = Dictionary(uniqueKeysWithValues: (comps.queryItems ?? []).compactMap { item in
+                    item.value.map { (item.name, $0) }
+                })
+                if let idStr = qMap["entryId"], let uuid = UUID(uuidString: idStr) {
+                    PoesisStore.shared.pendingOpenEntryId = uuid
+                }
+                if qMap["action"] == "dictate" {
+                    PoesisStore.shared.pendingStartDictation = true
+                }
+            }
+            targetTab = .poesis
         } else if host == "news" || path.contains("news") {
             targetTab = .news
         } else if host == "prism" || path.contains("prism") {

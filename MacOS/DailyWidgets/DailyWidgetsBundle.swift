@@ -19,5 +19,6 @@ struct DailyWidgetsBundle: WidgetBundle {
         ReadinessWidget()
         CosmosWidget()
         WeatherWidget()
+        PoesisWidget()
     }
 }

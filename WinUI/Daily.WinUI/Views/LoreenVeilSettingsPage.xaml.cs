@@ -100,6 +100,7 @@ public sealed partial class LoreenVeilSettingsPage : Page
         MasterVeilSwitch.IsOn = settings.LoreenVeilEnabled;
         ApplyTagdosSwitch.IsOn = settings.LoreenVeilApplyToTagdos;
         ApplyNotesSwitch.IsOn = settings.LoreenVeilApplyToNotes;
+        if (FindName("ApplyPoesisSwitch") is ToggleSwitch poesisSw) poesisSw.IsOn = settings.LoreenVeilApplyToPoesis;
         ApplyWidgetsSwitch.IsOn = settings.LoreenVeilApplyToWidgets;
         RequireBiometricSwitch.IsOn = settings.LoreenVeilRequireBiometricsForPeek;
 
@@ -394,6 +395,7 @@ public sealed partial class LoreenVeilSettingsPage : Page
         settings.LoreenVeilEnabled = MasterVeilSwitch.IsOn;
         settings.LoreenVeilApplyToTagdos = ApplyTagdosSwitch.IsOn;
         settings.LoreenVeilApplyToNotes = ApplyNotesSwitch.IsOn;
+        if (FindName("ApplyPoesisSwitch") is ToggleSwitch poesisSwSave) settings.LoreenVeilApplyToPoesis = poesisSwSave.IsOn;
         settings.LoreenVeilApplyToWidgets = ApplyWidgetsSwitch.IsOn;
         settings.LoreenVeilRequireBiometricsForPeek = RequireBiometricSwitch.IsOn;
         SettingsService.Save(settings);

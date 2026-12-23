@@ -53,6 +53,7 @@ namespace Daily_WinUI.DesktopWidgets
             DesktopWidgetType.Readiness => "READINESS",
             DesktopWidgetType.Cosmos => "COSMOS",
             DesktopWidgetType.TagDos => "TAGDOS",
+            DesktopWidgetType.Poesis => "PERSONAL LOG",
             DesktopWidgetType.Weather => "WEATHER",
             _ => "DAYONE"
         };

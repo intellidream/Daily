@@ -217,6 +217,7 @@ public struct RootView: View {
                 Button("") { switchTab(.dashboard) }.keyboardShortcut("1", modifiers: .command)
                 Button("") { switchTab(.finances) }.keyboardShortcut("2", modifiers: .command)
                 Button("") { switchTab(.tagdos) }.keyboardShortcut("3", modifiers: .command)
+                Button("") { switchTab(.poesis) }.keyboardShortcut("l", modifiers: [.command, .shift])
                 Button("") { switchTab(.health) }.keyboardShortcut("4", modifiers: .command)
                 Button("") { switchTab(.habits) }.keyboardShortcut("5", modifiers: .command)
                 Button("") { switchTab(.weather) }.keyboardShortcut("6", modifiers: .command)
@@ -294,6 +295,19 @@ public struct RootView: View {
                 } else if fullPath.contains("tagdos") {
                     TagdosStore.shared.handleDeepLink(url: url)
                     selectedTab = .tagdos
+                } else if fullPath.contains("poesis") || fullPath.contains("personal-log") {
+                    if let comps = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+                        let qMap = Dictionary(uniqueKeysWithValues: (comps.queryItems ?? []).compactMap { item in
+                            item.value.map { (item.name, $0) }
+                        })
+                        if let idStr = qMap["entryId"], let uuid = UUID(uuidString: idStr) {
+                            PoesisStore.shared.pendingOpenEntryId = uuid
+                        }
+                        if qMap["action"] == "dictate" {
+                            PoesisStore.shared.pendingStartDictation = true
+                        }
+                    }
+                    selectedTab = .poesis
                 } else if fullPath.contains("cosmos") || fullPath.contains("sky") || fullPath.contains("astronomy") {
                     selectedTab = .cosmos
                 } else if fullPath.contains("prism") || fullPath.contains("web") {
@@ -492,6 +506,7 @@ public struct RootView: View {
         case .dashboard: return .dashboard
         case .finances: return .finances
         case .tagdos: return .tagdos
+        case .poesis: return .other
         case .health: return .health
         case .habits: return .habits
         case .weather: return .weather
@@ -623,6 +638,7 @@ public struct RootView: View {
                     onNavigateToFinances: { switchTab(.finances) },
                     onNavigateToSettings: { switchTab(.settings) },
                     onNavigateToTagdos: { switchTab(.tagdos) },
+                    onNavigateToPoesis: { switchTab(.poesis) },
                     onNavigateToPrism: { switchTab(.prism) },
                     onNavigateToPositron: { switchTab(.positron) }
                 )
@@ -708,6 +724,8 @@ public struct RootView: View {
                     FinancesMainView(onNavigateBack: navigateToDashboard)
                 case .tagdos:
                     TagdosNotesHubView(onNavigateBack: navigateToDashboard)
+                case .poesis:
+                    PoesisMainView(onNavigateBack: navigateToDashboard)
                 case .settings:
                     SettingsView(onNavigateBack: navigateToDashboard)
                 }
@@ -734,6 +752,7 @@ public struct RootView: View {
                         onNavigateToFinances: { switchTab(.finances) },
                         onNavigateToSettings: { switchTab(.settings) },
                         onNavigateToTagdos: { switchTab(.tagdos) },
+                    onNavigateToPoesis: { switchTab(.poesis) },
                         onNavigateToPrism: { switchTab(.prism) },
                     onNavigateToPositron: { switchTab(.positron) }
                     )
@@ -772,6 +791,8 @@ public struct RootView: View {
                     FinancesMainView(onNavigateBack: navigateToDashboard)
                 case .tagdos:
                     TagdosNotesHubView(onNavigateBack: navigateToDashboard)
+                case .poesis:
+                    PoesisMainView(onNavigateBack: navigateToDashboard)
                 case .settings:
                     SettingsView(onNavigateBack: navigateToDashboard)
                 }

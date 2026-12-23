@@ -165,6 +165,18 @@
                             <ToggleSwitch Grid.Column="1" x:Name="ApplyNotesSwitch" Toggled="SettingSwitch_Toggled" />
                         </Grid>
 
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Shield Poesis &amp; Journal" FontWeight="SemiBold" FontSize="13" />
+                                <TextBlock Text="Masks poetry, prose, and personal log entries in Poesis." FontSize="11.5" Opacity="0.65" />
+                            </StackPanel>
+                            <ToggleSwitch Grid.Column="1" x:Name="ApplyPoesisSwitch" Toggled="SettingSwitch_Toggled" />
+                        </Grid>
+
                         <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
                         <Grid>

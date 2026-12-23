@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Favorite
@@ -57,6 +58,7 @@ enum class NavigationTab(val displayName: String, val icon: ImageVector) {
     Dashboard("Dashboard", Icons.Filled.GridView),
     Finances("Money", Icons.Filled.AccountBalanceWallet),
     Tagdos("TagDoS", Icons.Filled.Checklist),
+    Poesis("Poesis", Icons.Filled.AutoStories),
     Health("Health", Icons.Filled.Favorite),
     Habits("Habits", Icons.Filled.WaterDrop),
     Weather("Weather", Icons.Filled.Cloud),

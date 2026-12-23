@@ -1051,6 +1051,7 @@ namespace Daily_WinUI.DesktopWidgets
                 DesktopWidgetType.Combined => 1, // Executive Brief / Home
                 DesktopWidgetType.Money => 2,    // Finances Hub
                 DesktopWidgetType.TagDos => 3,   // TagDos Hub
+                DesktopWidgetType.Poesis => 12,  // Poesis / Personal Log
                 DesktopWidgetType.Sleep => 4,    // Health Hub
                 DesktopWidgetType.Stress => 4,   // Health Hub
                 DesktopWidgetType.Readiness => 4,// Health Hub

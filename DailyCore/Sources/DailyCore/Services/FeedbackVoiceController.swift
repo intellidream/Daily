@@ -41,6 +41,8 @@ public final class FeedbackVoiceController: NSObject, ObservableObject, @preconc
     private var recognitionTask: SFSpeechRecognitionTask?
     private var onTranscriptUpdate: ((String) -> Void)?
     private var baseTextBeforeDictation: String = ""
+    private var appendSeparator: String = " "
+    private var transformSpoken: ((String) -> String)?
 
     // Optional compressed audio recording
     private var audioRecorder: AVAudioRecorder?
@@ -69,6 +71,8 @@ public final class FeedbackVoiceController: NSObject, ObservableObject, @preconc
     public func toggleRecording(
         currentText: String,
         attachOriginalAudio: Bool,
+        appendSeparator: String = " ",
+        transformSpoken: ((String) -> String)? = nil,
         onTextChanged: @escaping (String) -> Void
     ) async {
         if isRecording {
@@ -91,6 +95,8 @@ public final class FeedbackVoiceController: NSObject, ObservableObject, @preconc
 
         self.onTranscriptUpdate = onTextChanged
         self.baseTextBeforeDictation = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.appendSeparator = appendSeparator
+        self.transformSpoken = transformSpoken
         self.currentRecordIncludesAudio = attachOriginalAudio
 
         if attachOriginalAudio {
@@ -221,10 +227,21 @@ public final class FeedbackVoiceController: NSObject, ObservableObject, @preconc
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 if let spoken {
-                    let combined = self.baseTextBeforeDictation.isEmpty
-                        ? spoken
-                        : "\(self.baseTextBeforeDictation) \(spoken)"
+                    let processed = self.transformSpoken?(spoken) ?? spoken
+                    let combined: String
+                    if self.baseTextBeforeDictation.isEmpty {
+                        combined = processed
+                    } else if processed.isEmpty {
+                        combined = self.baseTextBeforeDictation
+                    } else if processed.hasPrefix("\n") || self.baseTextBeforeDictation.hasSuffix("\n") {
+                        combined = "\(self.baseTextBeforeDictation)\(processed)"
+                    } else {
+                        combined = "\(self.baseTextBeforeDictation)\(self.appendSeparator)\(processed)"
+                    }
                     self.onTranscriptUpdate?(combined)
+                    if isFinal {
+                        self.baseTextBeforeDictation = combined
+                    }
                 }
                 if (errorMsg != nil || isFinal), self.isRecording {
                     self.stopRecording()
@@ -290,9 +307,10 @@ public final class FeedbackVoiceController: NSObject, ObservableObject, @preconc
                 guard let self else { return }
                 if isFinal {
                     if let spoken, !spoken.isEmpty {
+                        let processed = self.transformSpoken?(spoken) ?? spoken
                         let combined = self.baseTextBeforeDictation.isEmpty
-                            ? spoken
-                            : "\(self.baseTextBeforeDictation) \(spoken)"
+                            ? processed
+                            : "\(self.baseTextBeforeDictation)\(self.appendSeparator)\(processed)"
                         self.onTranscriptUpdate?(combined)
                     }
                     self.isTranscribingFile = false

@@ -87,6 +87,7 @@ enum class DashboardWidgetType(val id: String, val title: String) {
     Habits("habits", "Habits & Cravings"),
     Finances("finances", "Finances & Markets"),
     TagdosNotes("tagdos_notes", "Tagdos & Notes"),
+    Poesis("poesis", "Poesis & Journal"),
     Cosmos("cosmos", "Cosmos & Observatory"),
     Prism("prism", "Prism & Web Studio"),
     Positron("positron", "Positron Studio")
@@ -107,6 +108,7 @@ data class DashboardWidgetConfig(
             DashboardWidgetConfig(DashboardWidgetType.Habits.id, DashboardWidgetSize.Wide, true),
             DashboardWidgetConfig(DashboardWidgetType.Finances.id, DashboardWidgetSize.Wide, true),
             DashboardWidgetConfig(DashboardWidgetType.TagdosNotes.id, DashboardWidgetSize.Wide, true),
+            DashboardWidgetConfig(DashboardWidgetType.Poesis.id, DashboardWidgetSize.Wide, true),
             DashboardWidgetConfig(DashboardWidgetType.Prism.id, DashboardWidgetSize.Wide, true),
             DashboardWidgetConfig(DashboardWidgetType.Positron.id, DashboardWidgetSize.Wide, true)
         )
@@ -194,6 +196,7 @@ data class AppSettings(
     val loreenVeilEnabled: Boolean = false,
     val loreenVeilApplyToTagdos: Boolean = true,
     val loreenVeilApplyToNotes: Boolean = true,
+    val loreenVeilApplyToPoesis: Boolean = true,
     val loreenVeilApplyToWidgets: Boolean = false,
     val loreenVeilRequireBiometricsForPeek: Boolean = false,
 
@@ -205,6 +208,9 @@ data class AppSettings(
 
     val isLoreenVeilActiveForNotes: Boolean
         get() = loreenVeilUnlocked && loreenVeilEnabled && loreenVeilApplyToNotes
+
+    val isLoreenVeilActiveForPoesis: Boolean
+        get() = loreenVeilUnlocked && loreenVeilEnabled && loreenVeilApplyToPoesis
 
     val isLoreenVeilActiveForWidgets: Boolean
         get() = loreenVeilUnlocked && loreenVeilEnabled && loreenVeilApplyToWidgets

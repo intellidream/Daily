@@ -459,6 +459,7 @@ class MainActivity : ComponentActivity() {
                     "readiness" -> com.intellidream.daily.glance.DailyReadinessGlanceReceiver::class.java
                     "money" -> com.intellidream.daily.glance.DailyMoneyGlanceReceiver::class.java
                     "tagdos" -> com.intellidream.daily.glance.DailyTagdosGlanceReceiver::class.java
+                    "poesis" -> com.intellidream.daily.glance.DailyPoesisGlanceReceiver::class.java
                     "cosmos" -> com.intellidream.daily.glance.DailyCosmosGlanceReceiver::class.java
                     else -> com.intellidream.daily.glance.DailyCombinedGlanceReceiver::class.java
                 }
@@ -561,6 +562,11 @@ class MainActivity : ComponentActivity() {
                     host.contains("tagdos") || path.contains("tagdos") -> {
                         tagdosRepository.handleDeepLink(uri.toString())
                         selectedTab = NavigationTab.Tagdos
+                    }
+                    host.contains("poesis") || path.contains("poesis") || host.contains("personal-log") -> {
+                        com.intellidream.daily.presentation.poesis.PoesisDeepLinkState.pendingEntryId = uri.getQueryParameter("entryId")
+                        com.intellidream.daily.presentation.poesis.PoesisDeepLinkState.pendingAutoDictate = uri.getQueryParameter("action") == "dictate"
+                        selectedTab = NavigationTab.Poesis
                     }
                     host.contains("weather") -> {
                         selectedTab = NavigationTab.Weather
@@ -806,6 +812,7 @@ fun DailyRootScreen(
         NavigationTab.Dashboard -> FeedbackModule.DASHBOARD
         NavigationTab.Finances -> FeedbackModule.FINANCES
         NavigationTab.Tagdos -> FeedbackModule.TAGDOS
+        NavigationTab.Poesis -> FeedbackModule.OTHER
         NavigationTab.Health -> FeedbackModule.HEALTH
         NavigationTab.Habits -> FeedbackModule.HABITS
         NavigationTab.Weather -> FeedbackModule.WEATHER
@@ -953,6 +960,13 @@ fun DailyRootScreen(
                             onSetShowSettings?.invoke(false)
                             onSetShowCustomize?.invoke(false)
                             onSelectTab(NavigationTab.Tagdos)
+                        },
+                        onNavigateToPoesis = { autoDictate ->
+                            showFoldableBriefing = false
+                            onSetShowSettings?.invoke(false)
+                            onSetShowCustomize?.invoke(false)
+                            com.intellidream.daily.presentation.poesis.PoesisDeepLinkState.pendingAutoDictate = autoDictate
+                            onSelectTab(NavigationTab.Poesis)
                         },
                         onNavigateToNews = {
                             showFoldableBriefing = false
@@ -1162,6 +1176,21 @@ fun DailyRootScreen(
                                 )
                             }
                         }
+                        selectedTab == NavigationTab.Poesis -> {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                FoldableDragHandle(onDismiss = { onSelectTab(NavigationTab.Dashboard) })
+                                com.intellidream.daily.presentation.poesis.PoesisMainView(
+                                    isLoreenVeilGlobal = settings.isLoreenVeilActiveForPoesis,
+                                    initialEntryId = com.intellidream.daily.presentation.poesis.PoesisDeepLinkState.pendingEntryId,
+                                    autoStartDictation = com.intellidream.daily.presentation.poesis.PoesisDeepLinkState.pendingAutoDictate,
+                                    onNavigateBack = {
+                                        com.intellidream.daily.presentation.poesis.PoesisDeepLinkState.pendingEntryId = null
+                                        com.intellidream.daily.presentation.poesis.PoesisDeepLinkState.pendingAutoDictate = false
+                                        onSelectTab(NavigationTab.Dashboard)
+                                    }
+                                )
+                            }
+                        }
                         selectedTab == NavigationTab.News -> {
                             Column(modifier = Modifier.fillMaxSize()) {
                                 FoldableDragHandle(onDismiss = { onSelectTab(NavigationTab.Dashboard) })
@@ -1328,6 +1357,10 @@ fun DailyRootScreen(
                                 onNavigateToHealth = { onSelectTab(NavigationTab.Health) },
                                 onNavigateToFinances = { onSelectTab(NavigationTab.Finances) },
                                 onNavigateToTagdos = { onSelectTab(NavigationTab.Tagdos) },
+                                onNavigateToPoesis = { autoDictate ->
+                                    com.intellidream.daily.presentation.poesis.PoesisDeepLinkState.pendingAutoDictate = autoDictate
+                                    onSelectTab(NavigationTab.Poesis)
+                                },
                                 onNavigateToNews = { onSelectTab(NavigationTab.News) },
                                 onNavigateToWeather = { onSelectTab(NavigationTab.Weather) },
                                 onNavigateToCosmos = { onSelectTab(NavigationTab.Cosmos) },
@@ -1385,6 +1418,18 @@ fun DailyRootScreen(
                                 onOpenUrlInPrism = { url ->
                                     prismRepository.requestOpenUrlInPrism(url)
                                     onSelectTab(NavigationTab.Prism)
+                                }
+                            )
+                        }
+                        NavigationTab.Poesis -> {
+                            com.intellidream.daily.presentation.poesis.PoesisMainView(
+                                isLoreenVeilGlobal = settings.isLoreenVeilActiveForPoesis,
+                                initialEntryId = com.intellidream.daily.presentation.poesis.PoesisDeepLinkState.pendingEntryId,
+                                autoStartDictation = com.intellidream.daily.presentation.poesis.PoesisDeepLinkState.pendingAutoDictate,
+                                onNavigateBack = {
+                                    com.intellidream.daily.presentation.poesis.PoesisDeepLinkState.pendingEntryId = null
+                                    com.intellidream.daily.presentation.poesis.PoesisDeepLinkState.pendingAutoDictate = false
+                                    onSelectTab(NavigationTab.Dashboard)
                                 }
                             )
                         }

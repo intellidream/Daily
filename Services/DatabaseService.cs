@@ -88,6 +88,10 @@ namespace Daily.Services
                 await _connection.CreateTableAsync<Daily.Models.LocalTagdoStream>().ConfigureAwait(false);
                 await _connection.CreateTableAsync<Daily.Models.LocalTagdoQuickNote>().ConfigureAwait(false);
 
+                // Poesis Literary Studio (`PERSONAL LOG // FOLIO`)
+                await _connection.CreateTableAsync<Daily.Models.LocalPoesisCollection>().ConfigureAwait(false);
+                await _connection.CreateTableAsync<Daily.Models.LocalPoesisEntry>().ConfigureAwait(false);
+
                 // Prism Assisted Web Studio Vault & Speed Dial
                 await _connection.CreateTableAsync<Daily.Models.LocalPrismFolder>().ConfigureAwait(false);
                 await _connection.CreateTableAsync<Daily.Models.LocalPrismClip>().ConfigureAwait(false);
