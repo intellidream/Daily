@@ -40,3 +40,25 @@ Generated deterministically by [`Scripts/generate_all_appicons.swift`](../../Scr
 - **WinUI 3**: `SyncAppIconSwitch` omits hardcoded `IsOn="True"` in XAML and stays guarded by `_isSyncing` and `IsLoaded` in `AppearanceSettingsPage.xaml.cs` (preventing premature `Toggled` events). `SyncPinnedTaskbarShortcut()` runs on a dedicated STA background thread and only modifies `Daily.lnk` when its target ends with `Daily.WinUI.exe` and the icon location changed. `MainWindow()` calls `SkinManager.ApplyToWindow(this, isCompanionAcrylic: false)` explicitly during construction.
 - **Android**: All deep links, OAuth PKCE callbacks (`com.intellidream.daily`, `.desktop`, Google Tasks, `daily://`), Share Targets (`SEND`), `ViewPermissionUsageActivity`, and Glance Widget receivers remain untouched on `.MainActivity`. Only `ACTION_MAIN` + `CATEGORY_LAUNCHER` moved onto the 3 `<activity-alias>` entries.
 - **Verification**: All icon masters and macOS squircle renders visually inspected prior to compilation.
+
+---
+
+## Windows 11 Dedicated Icon Pipeline (`Scripts/generate_winui_appicon.swift`)
+
+Windows 11 icons are generated independently from macOS squircles (no macOS drop-shadow padding!) so they fill the full taskbar/shell silhouette cleanly at every DPI:
+
+- **Full-Bleed Windows Plate (`98%` / `1004×1024`)**: Continuous rounded square (`r = 220`), pure `#000000` background, zero outer shadow margin, subtle hairline specular rim only on sizes `≥ 48px` (`0.85px` at `48–96px`, `1.5px` at `128–256px`).
+- **Optical Size-Adaptive LCARS Vectors (`4×` supersampled, progressive `2×` halving)**:
+  - `≥ 64px`: Full TNG & Picard double-rail Okudagram detail (incl. 8 inner ticks on Picard).
+  - `36–63px` (Windows 11 Taskbar @ 150–200% DPI): Bold thickened rails, single high-contrast rail for Picard so nothing collapses below `1px`.
+  - `< 36px` (`16–32px` System Tray, Titlebar, Explorer list): Micro-tuned emblem with thick rings and bright core dot.
+- **Luminous Orbit Micro-Sharpening**: Progressive `2×` halving + `CISharpenLuminance` (`0.35`) for sizes `≤ 64px`.
+- **High-Contrast Light-Taskbar Variant**: `TrayIconLightTheme.ico` & `Square44x44Logo.targetsize-*_altform-lightunplated.png` apply saturation boost + tight `#0A0E18` halo backing so luminous rings pop sharply on light Windows 11 taskbars.
+- **Complete MSIX & In-App Set**: Multi-res `AppIcon*.ico` (`16..256`), `TrayIcon*.ico` (`16..256`), `OrbitIcon*-Unplated-128.png` (`4×` supersampled for Titlebar `64px`, Sidebar `88px`, Glance Flyout `80px`, Settings `NavAbout`), full `StoreLogo`, `Square44x44Logo` (all scales + 14 `unplated` + 6 `lightunplated` target sizes), `Square150x150Logo`, `Wide310x150Logo`, and `SplashScreen`.
+- **Runtime Polish**:
+  - `MainWindow.UpdateTrayIcon()` picks the exact DPI-aware `SM_CXSMICON`/`SM_CYSMICON` size via `GetSystemMetricsForDpi`.
+  - `AboutPage.xaml` removes the nested grey/bordered double-box around the icon.
+  - `LoginPage.xaml/.cs` replaces the stale `GemIcon.svg` with the live skin-aware `OrbitIcon-256.png` / LCARS emblem.
+  - `Package.appxmanifest` background updated to `#000000`.
+  - `Daily.WidgetsHost.csproj` embeds `<ApplicationIcon>..\Daily.WinUI\Assets\AppIcon.ico</ApplicationIcon>`.
+  - `Scripts/generate_all_appicons.swift` delegates its WinUI section to `Scripts/generate_winui_appicon.swift` so both stay in sync.

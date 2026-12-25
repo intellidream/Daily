@@ -13,16 +13,11 @@
 
             <!-- App icon + name -->
             <StackPanel Orientation="Horizontal" Spacing="20" VerticalAlignment="Center" Margin="0,0,0,28">
-                <Border Width="72" Height="72" CornerRadius="16"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1">
-                    <Image x:Name="AppIconImage" Width="52" Height="52" HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <Image.Source>
-                            <BitmapImage UriSource="ms-appx:///Assets/OrbitIcon-256.png" DecodePixelWidth="256" DecodePixelHeight="256"/>
-                        </Image.Source>
-                    </Image>
-                </Border>
+                <Image x:Name="AppIconImage" Width="68" Height="68" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Image.Source>
+                        <BitmapImage UriSource="ms-appx:///Assets/OrbitIcon-256.png" DecodePixelWidth="256" DecodePixelHeight="256"/>
+                    </Image.Source>
+                </Image>
                 <StackPanel VerticalAlignment="Center" Spacing="4">
                     <TextBlock Text="DayOne" FontSize="26" FontWeight="SemiBold"
                                CharacterSpacing="20"/>

@@ -95,8 +95,8 @@ namespace Daily_WinUI.Controls
                 GlanceOrbitIcon.Visibility = Visibility.Visible;
                 GlanceOrbitIcon.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(Daily_WinUI.Services.SkinManager.GetOrbitLogoUnplated32Uri()))
                 {
-                    DecodePixelWidth = 32,
-                    DecodePixelHeight = 32
+                    DecodePixelWidth = 80,
+                    DecodePixelHeight = 80
                 };
                 GlanceTitleText.Text = "DAYONE GLANCE";
                 GlanceTitleText.Foreground = new SolidColorBrush(p.Primary);
@@ -116,8 +116,8 @@ namespace Daily_WinUI.Controls
                 GlanceOrbitIcon.Visibility = Visibility.Visible;
                 GlanceOrbitIcon.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(Daily_WinUI.Services.SkinManager.GetOrbitLogoUnplated32Uri()))
                 {
-                    DecodePixelWidth = 32,
-                    DecodePixelHeight = 32
+                    DecodePixelWidth = 80,
+                    DecodePixelHeight = 80
                 };
                 GlanceTitleText.Text = "DayOne Glance";
                 if (Application.Current.Resources.TryGetValue("AppFgColorBrush", out var fg) && fg is Brush fgBrush)

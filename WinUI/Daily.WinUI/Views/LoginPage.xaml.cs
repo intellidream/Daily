@@ -52,7 +52,12 @@ public sealed partial class LoginPage : Page
             LcarsLoginStardateText.Text = $"SD {LcarsStardate.NowString()}";
 
             LoginGlowEllipse.Visibility = Visibility.Collapsed;
-            AppGemIcon.Visibility = Visibility.Collapsed;
+            AppGemIcon.Visibility = Visibility.Visible;
+            AppGemIcon.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new System.Uri(SkinManager.GetOrbitLogo256Uri()))
+            {
+                DecodePixelWidth = 256,
+                DecodePixelHeight = 256
+            };
 
             AppTitleText.Text = "DAYONE";
             AppTitleText.CharacterSpacing = 120;
@@ -71,6 +76,11 @@ public sealed partial class LoginPage : Page
             LcarsLoginHeader.Visibility = Visibility.Collapsed;
             LoginGlowEllipse.Visibility = Visibility.Visible;
             AppGemIcon.Visibility = Visibility.Visible;
+            AppGemIcon.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new System.Uri(SkinManager.GetOrbitLogo256Uri()))
+            {
+                DecodePixelWidth = 256,
+                DecodePixelHeight = 256
+            };
 
             AppTitleText.Text = "DayOne";
             AppTitleText.CharacterSpacing = 0;

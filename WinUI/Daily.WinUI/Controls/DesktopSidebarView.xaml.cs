@@ -109,8 +109,8 @@ namespace Daily_WinUI.Controls
                 SidebarOrbitIcon.Visibility = Visibility.Visible;
                 SidebarOrbitIcon.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(SkinManager.GetOrbitLogoUnplated32Uri()))
                 {
-                    DecodePixelWidth = 44,
-                    DecodePixelHeight = 44
+                    DecodePixelWidth = 88,
+                    DecodePixelHeight = 88
                 };
             }
 

@@ -1625,6 +1625,31 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int nIndex);
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetricsForDpi(int nIndex, uint dpi);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    private static System.Drawing.Size GetTrayIconPixelSize()
+    {
+        try
+        {
+            uint dpi = ActiveHwnd != IntPtr.Zero ? GetDpiForWindow(ActiveHwnd) : 96u;
+            int cx = dpi > 0 ? GetSystemMetricsForDpi(49 /* SM_CXSMICON */, dpi) : GetSystemMetrics(49);
+            int cy = dpi > 0 ? GetSystemMetricsForDpi(50 /* SM_CYSMICON */, dpi) : GetSystemMetrics(50);
+            if (cx <= 0 || cy <= 0) return new System.Drawing.Size(32, 32);
+            return new System.Drawing.Size(cx, cy);
+        }
+        catch
+        {
+            return new System.Drawing.Size(32, 32);
+        }
+    }
+
     private void UpdateTrayIcon()
     {
         if (TrayIcon == null)
@@ -1635,17 +1660,18 @@ public sealed partial class MainWindow : Window
 
         bool isLightTheme = IsSystemUsesLightTheme();
         string relativePath = SkinManager.GetTrayIconPath(isLightTheme);
+        var desiredSize = GetTrayIconPixelSize();
         
         try
         {
             string absolutePath = System.IO.Path.Combine(System.AppContext.BaseDirectory, relativePath);
-            LogTray($"[TrayIcon] Setting Icon using path: {absolutePath}");
+            LogTray($"[TrayIcon] Setting Icon ({desiredSize.Width}x{desiredSize.Height}) using path: {absolutePath}");
             if (System.IO.File.Exists(absolutePath))
             {
                 var oldIcon = TrayIcon.Icon;
-                TrayIcon.Icon = new System.Drawing.Icon(absolutePath);
+                TrayIcon.Icon = new System.Drawing.Icon(absolutePath, desiredSize);
                 oldIcon?.Dispose();
-                LogTray("[TrayIcon] Successfully loaded and set system tray Icon using System.Drawing.Icon.");
+                LogTray("[TrayIcon] Successfully loaded and set system tray Icon using DPI-aware System.Drawing.Icon.");
                 return;
             }
             
@@ -1654,7 +1680,7 @@ public sealed partial class MainWindow : Window
             if (System.IO.File.Exists(appIconPath))
             {
                 var oldIcon = TrayIcon.Icon;
-                TrayIcon.Icon = new System.Drawing.Icon(appIconPath);
+                TrayIcon.Icon = new System.Drawing.Icon(appIconPath, desiredSize);
                 oldIcon?.Dispose();
                 LogTray("[TrayIcon] Loaded fallback AppIcon.");
                 return;
@@ -1862,8 +1888,8 @@ public sealed partial class MainWindow : Window
             {
                 TitleBarOrbitIcon.Source = new BitmapImage(new Uri(SkinManager.GetOrbitLogoUnplated32Uri()))
                 {
-                    DecodePixelWidth = 32,
-                    DecodePixelHeight = 32
+                    DecodePixelWidth = 64,
+                    DecodePixelHeight = 64
                 };
             }
             if (LoadingGemIcon != null)

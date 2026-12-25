@@ -185,7 +185,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <Image x:Name="TitleBarOrbitIcon" Width="16" Height="16" VerticalAlignment="Center" IsHitTestVisible="False">
                         <Image.Source>
-                            <BitmapImage UriSource="ms-appx:///Assets/OrbitIcon-Unplated-32.png" DecodePixelWidth="32" DecodePixelHeight="32"/>
+                            <BitmapImage UriSource="ms-appx:///Assets/OrbitIcon-Unplated-128.png" DecodePixelWidth="64" DecodePixelHeight="64"/>
                         </Image.Source>
                     </Image>
                     <TextBlock Text="DayOne" FontSize="12" VerticalAlignment="Center"/>

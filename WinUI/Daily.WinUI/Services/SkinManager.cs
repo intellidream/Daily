@@ -72,12 +72,12 @@ public static class SkinManager
 
     public static string GetOrbitLogoUnplated32Uri()
     {
-        if (!ShouldSyncAppIcon) return "ms-appx:///Assets/OrbitIcon-Unplated-32.png";
+        if (!ShouldSyncAppIcon) return "ms-appx:///Assets/OrbitIcon-Unplated-128.png";
         return CurrentSkin switch
         {
-            AppUiSkin.LcarsClassic => "ms-appx:///Assets/OrbitIconLcarsClassic-Unplated-32.png",
-            AppUiSkin.LcarsPicard => "ms-appx:///Assets/OrbitIconLcarsPicard-Unplated-32.png",
-            _ => "ms-appx:///Assets/OrbitIcon-Unplated-32.png"
+            AppUiSkin.LcarsClassic => "ms-appx:///Assets/OrbitIconLcarsClassic-Unplated-128.png",
+            AppUiSkin.LcarsPicard => "ms-appx:///Assets/OrbitIconLcarsPicard-Unplated-128.png",
+            _ => "ms-appx:///Assets/OrbitIcon-Unplated-128.png"
         };
     }
 
@@ -160,6 +160,7 @@ public static class SkinManager
             link.SetIconLocation(desiredIcon, 0);
             persist.Save(lnkPath, true);
             SHChangeNotify(0x00002000 /* SHCNE_UPDATEITEM */, 0x0005 /* SHCNF_PATHW */, lnkPath, IntPtr.Zero);
+            SHChangeNotify(0x08000000 /* SHCNE_ASSOCCHANGED */, 0x0000 /* SHCNF_IDLIST */, null, IntPtr.Zero);
         }
         catch
         {
@@ -205,7 +206,7 @@ public static class SkinManager
     }
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    private static extern void SHChangeNotify(uint wEventId, uint uFlags, string dwItem1, IntPtr dwItem2);
+    private static extern void SHChangeNotify(uint wEventId, uint uFlags, string? dwItem1, IntPtr dwItem2);
 
     public static void ApplySkin(AppUiSkin skin, bool persist = false)
     {

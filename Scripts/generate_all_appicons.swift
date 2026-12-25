@@ -812,46 +812,17 @@ writeUniversalImageSet(assetsRoot: watchAssets, setName: "OrbitLogo", baseImage:
 writeUniversalImageSet(assetsRoot: watchAssets, setName: "OrbitLogoLcarsClassic", baseImage: classicTransparent, sizes: [("1x", 248)])
 writeUniversalImageSet(assetsRoot: watchAssets, setName: "OrbitLogoLcarsPicard", baseImage: picardTransparent, sizes: [("1x", 248)])
 
-// MARK: WinUI Assets
-print("🪟 Generating WinUI 3 ICOs, MSIX tiles & LCARS dynamic icons...")
-let winAssets = projectRoot.appendingPathComponent("WinUI/Daily.WinUI/Assets")
-let icoSizes = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
-let traySizes = [16, 20, 24, 32, 48]
-
-createICO(from: macOrbitSquircle, sizes: icoSizes, to: winAssets.appendingPathComponent("AppIcon.ico"))
-createICO(from: orbitMasters.transparent, sizes: traySizes, to: winAssets.appendingPathComponent("TrayIconDarkTheme.ico"))
-createICO(from: orbitMasters.transparent, sizes: traySizes, to: winAssets.appendingPathComponent("TrayIconLightTheme.ico"))
-
-savePNG(resize(macOrbitSquircle, size: 150), to: winAssets.appendingPathComponent("Square150x150Logo.scale-100.png"))
-savePNG(resize(macOrbitSquircle, size: 300), to: winAssets.appendingPathComponent("Square150x150Logo.scale-200.png"))
-savePNG(resize(macOrbitSquircle, size: 44), to: winAssets.appendingPathComponent("Square44x44Logo.png"))
-savePNG(resize(macOrbitSquircle, size: 44), to: winAssets.appendingPathComponent("Square44x44Logo.scale-100.png"))
-savePNG(resize(macOrbitSquircle, size: 88), to: winAssets.appendingPathComponent("Square44x44Logo.scale-200.png"))
-
-for s in [16, 20, 24, 32, 48, 256] {
-    savePNG(resize(orbitMasters.transparent, size: s), to: winAssets.appendingPathComponent("Square44x44Logo.targetsize-\(s)_altform-unplated.png"))
+// MARK: WinUI Assets (delegated to dedicated Windows-11-first supersampled generator)
+print("🪟 Delegating WinUI 3 generation to Scripts/generate_winui_appicon.swift...")
+let winGenURL = projectRoot.appendingPathComponent("Scripts/generate_winui_appicon.swift")
+let winProc = Process()
+winProc.executableURL = URL(fileURLWithPath: "/usr/bin/swift")
+winProc.arguments = useTngOrbit ? [winGenURL.path, "--tng"] : [winGenURL.path]
+try winProc.run()
+winProc.waitUntilExit()
+if winProc.terminationStatus != 0 {
+    fatalError("generate_winui_appicon.swift failed with exit code \(winProc.terminationStatus)")
 }
-savePNG(resize(orbitMasters.transparent, size: 48), to: winAssets.appendingPathComponent("Square44x44Logo.targetsize-48_altform-lightunplated.png"))
-savePNG(resize(macOrbitSquircle, size: 50), to: winAssets.appendingPathComponent("StoreLogo.png"))
-writeBannerImage(masterSquircle: macOrbitSquircle, width: 620, height: 300, iconSize: 210, to: winAssets.appendingPathComponent("Wide310x150Logo.scale-200.png"))
-writeBannerImage(masterSquircle: macOrbitSquircle, width: 1240, height: 600, iconSize: 280, to: winAssets.appendingPathComponent("SplashScreen.scale-200.png"))
-
-savePNG(orbitMasters.transparent, to: winAssets.appendingPathComponent("OrbitIcon-Transparent.png"))
-savePNG(resize(orbitMasters.transparent, size: 32), to: winAssets.appendingPathComponent("OrbitIcon-Unplated-32.png"))
-savePNG(resize(orbitMasters.transparent, size: 64), to: winAssets.appendingPathComponent("OrbitIcon-Unplated-64.png"))
-savePNG(resize(macOrbitSquircle, size: 256), to: winAssets.appendingPathComponent("OrbitIcon-256.png"))
-savePNG(resize(macOrbitSquircle, size: 512), to: winAssets.appendingPathComponent("OrbitIcon-512.png"))
-
-// LCARS Classic & Picard WinUI runtime icon sets
-createICO(from: macClassicSquircle, sizes: icoSizes, to: winAssets.appendingPathComponent("AppIconLcarsClassic.ico"))
-createICO(from: classicTransparent, sizes: traySizes, to: winAssets.appendingPathComponent("TrayIconLcarsClassic.ico"))
-savePNG(resize(macClassicSquircle, size: 256), to: winAssets.appendingPathComponent("OrbitIconLcarsClassic-256.png"))
-savePNG(resize(classicTransparent, size: 32), to: winAssets.appendingPathComponent("OrbitIconLcarsClassic-Unplated-32.png"))
-
-createICO(from: macPicardSquircle, sizes: icoSizes, to: winAssets.appendingPathComponent("AppIconLcarsPicard.ico"))
-createICO(from: picardTransparent, sizes: traySizes, to: winAssets.appendingPathComponent("TrayIconLcarsPicard.ico"))
-savePNG(resize(macPicardSquircle, size: 256), to: winAssets.appendingPathComponent("OrbitIconLcarsPicard-256.png"))
-savePNG(resize(picardTransparent, size: 32), to: winAssets.appendingPathComponent("OrbitIconLcarsPicard-Unplated-32.png"))
 
 // MARK: Android Assets
 print("🤖 Generating Android adaptive mipmaps, monochrome & LCARS aliases...")
