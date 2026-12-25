@@ -33,7 +33,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>DayOne uses Face ID to securely protect the Supabase Admin Console, Feedback Admin Hub, and cloud database telemetry.</string>
 	<key>NSMicrophoneUsageDescription</key>

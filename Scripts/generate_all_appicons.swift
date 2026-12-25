@@ -10,12 +10,14 @@ let fileManager = FileManager.default
 let scriptURL = URL(fileURLWithPath: #file)
 let projectRoot = scriptURL.deletingLastPathComponent().deletingLastPathComponent()
 
-let defaultOrbitSourcePath = CommandLine.arguments.count > 1
-    ? CommandLine.arguments[1]
-    : "/Users/mihai/.gemini/antigravity/brain/ac8fba09-0593-44ea-bd2d-1075d28bcfb9/proposal_c_tng_1798220924476.jpg"
-
+let useTngOrbit = CommandLine.arguments.contains("--tng")
+let customSourcePath = CommandLine.arguments.dropFirst().first(where: { !$0.hasPrefix("--") })
 let masterDir = projectRoot.appendingPathComponent("Resources/AppIcon")
 try fileManager.createDirectory(at: masterDir, withIntermediateDirectories: true)
+
+let defaultOrbitSourcePath = customSourcePath ?? masterDir.appendingPathComponent(
+    useTngOrbit ? "source_orbit_tng.jpg" : "source_orbit_original.jpg"
+).path
 
 // MARK: - Color Helpers
 func rgb(_ hex: UInt32, _ alpha: CGFloat = 1.0) -> CGColor {
@@ -142,20 +144,20 @@ func createICO(from image: CGImage, sizes: [Int], to url: URL) {
     try! ico.write(to: url)
 }
 
-// MARK: - 1. Default C-TNG Orbit Master + Transparent Cutout
-func buildOrbitMasters(from path: String) -> (opaque: CGImage, transparent: CGImage) {
+// MARK: - 1. Default Orbit Master (Luminous Original Colors or --tng) + Transparent Cutout
+func buildOrbitMasters(from path: String, isTng: Bool) -> (opaque: CGImage, transparent: CGImage) {
     guard let srcNS = NSImage(contentsOfFile: path),
           let srcCG = srcNS.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-        fatalError("Failed to open default Orbit C-TNG master at \(path)")
+        fatalError("Failed to open default Orbit master at \(path)")
     }
 
-    // Clamp near-black JPEG compression noise (max <= 8 -> pure #000000) and scale 1.12x so rings feel bold on small icons
+    // Clamp near-black JPEG compression noise (max <= 8 -> pure #000000) and apply balanced framing scale
     let size = 1024
     let rawCtx = makeBitmapContext(width: size, height: size)
     rawCtx.setFillColor(rgb(0x000000))
     rawCtx.fill(CGRect(x: 0, y: 0, width: size, height: size))
 
-    let scale: CGFloat = 1.12
+    let scale: CGFloat = isTng ? 1.12 : 1.05
     let dim = CGFloat(size) * scale
     let offset = (CGFloat(size) - dim) * 0.5
     rawCtx.draw(srcCG, in: CGRect(x: offset, y: offset, width: dim, height: dim))
@@ -185,8 +187,8 @@ func buildOrbitMasters(from path: String) -> (opaque: CGImage, transparent: CGIm
 
     let cx = Double(size) * 0.5
     let cy = Double(size) * 0.5
-    let orbSolidRadius = 160.0 * Double(scale)   // ~179px
-    let orbFeatherEnd = 168.0 * Double(scale)    // ~188px
+    let orbSolidRadius = (isTng ? 160.0 : 158.0) * Double(scale)
+    let orbFeatherEnd = (isTng ? 168.0 : 166.0) * Double(scale)
 
     for y in 0..<size {
         for x in 0..<size {
@@ -559,26 +561,26 @@ func writeIOSAppIconSet(name: String, anyImage: CGImage, darkImage: CGImage, tin
     let dir = projectRoot.appendingPathComponent("iOS/Daily/Resources/Assets.xcassets/\(name).appiconset")
     try? fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
 
+    // Remove legacy multi-size PNG slots so Xcode 16 actool emits pure iOS 18 single-size icons
+    // consistently across Home Screen, Spotlight, Settings, and Notification Center (Any/Dark/Tinted).
+    let legacyFiles = [
+        "AppIcon-20x20@2x.png", "AppIcon-20x20@3x.png",
+        "AppIcon-29x29@2x.png", "AppIcon-29x29@3x.png",
+        "AppIcon-40x40@2x.png", "AppIcon-40x40@3x.png",
+        "AppIcon-60x60@2x.png", "AppIcon-60x60@3x.png",
+        "AppIcon-76x76@1x.png", "AppIcon-76x76@2x.png",
+        "AppIcon-83.5x83.5@2x.png"
+    ]
+    for legacy in legacyFiles {
+        let url = dir.appendingPathComponent(legacy)
+        if fileManager.fileExists(atPath: url.path) {
+            try? fileManager.removeItem(at: url)
+        }
+    }
+
     savePNG(anyImage, to: dir.appendingPathComponent("AppIcon-1024.png"))
     savePNG(darkImage, to: dir.appendingPathComponent("AppIcon-1024-Dark.png"))
     savePNG(tintedImage, to: dir.appendingPathComponent("AppIcon-1024-Tinted.png"))
-
-    let legacySpecs: [(String, Int)] = [
-        ("AppIcon-20x20@2x.png", 40),
-        ("AppIcon-20x20@3x.png", 60),
-        ("AppIcon-29x29@2x.png", 58),
-        ("AppIcon-29x29@3x.png", 87),
-        ("AppIcon-40x40@2x.png", 80),
-        ("AppIcon-40x40@3x.png", 120),
-        ("AppIcon-60x60@2x.png", 120),
-        ("AppIcon-60x60@3x.png", 180),
-        ("AppIcon-76x76@1x.png", 76),
-        ("AppIcon-76x76@2x.png", 152),
-        ("AppIcon-83.5x83.5@2x.png", 167)
-    ]
-    for (filename, px) in legacySpecs {
-        savePNG(resize(anyImage, size: px), to: dir.appendingPathComponent(filename))
-    }
 
     let contents = """
     {
@@ -612,72 +614,6 @@ func writeIOSAppIconSet(name: String, anyImage: CGImage, darkImage: CGImage, tin
           "idiom" : "universal",
           "platform" : "ios",
           "size" : "1024x1024"
-        },
-        {
-          "filename" : "AppIcon-20x20@2x.png",
-          "idiom" : "iphone",
-          "scale" : "2x",
-          "size" : "20x20"
-        },
-        {
-          "filename" : "AppIcon-20x20@3x.png",
-          "idiom" : "iphone",
-          "scale" : "3x",
-          "size" : "20x20"
-        },
-        {
-          "filename" : "AppIcon-29x29@2x.png",
-          "idiom" : "iphone",
-          "scale" : "2x",
-          "size" : "29x29"
-        },
-        {
-          "filename" : "AppIcon-29x29@3x.png",
-          "idiom" : "iphone",
-          "scale" : "3x",
-          "size" : "29x29"
-        },
-        {
-          "filename" : "AppIcon-40x40@2x.png",
-          "idiom" : "iphone",
-          "scale" : "2x",
-          "size" : "40x40"
-        },
-        {
-          "filename" : "AppIcon-40x40@3x.png",
-          "idiom" : "iphone",
-          "scale" : "3x",
-          "size" : "40x40"
-        },
-        {
-          "filename" : "AppIcon-60x60@2x.png",
-          "idiom" : "iphone",
-          "scale" : "2x",
-          "size" : "60x60"
-        },
-        {
-          "filename" : "AppIcon-60x60@3x.png",
-          "idiom" : "iphone",
-          "scale" : "3x",
-          "size" : "60x60"
-        },
-        {
-          "filename" : "AppIcon-76x76@1x.png",
-          "idiom" : "ipad",
-          "scale" : "1x",
-          "size" : "76x76"
-        },
-        {
-          "filename" : "AppIcon-76x76@2x.png",
-          "idiom" : "ipad",
-          "scale" : "2x",
-          "size" : "76x76"
-        },
-        {
-          "filename" : "AppIcon-83.5x83.5@2x.png",
-          "idiom" : "ipad",
-          "scale" : "2x",
-          "size" : "83.5x83.5"
         }
       ],
       "info" : {
@@ -768,9 +704,9 @@ func writeAndroidAdaptiveXML(resDir: URL, name: String, backgroundRef: String, f
 }
 
 // MARK: - EXECUTION
-print("🚀 Building Phase 5 master icons...")
+print("🚀 Building Phase 5 master icons (default orbit: \(useTngOrbit ? "TNG amber/lilac" : "Original cyan/blue/violet"))...")
 
-let orbitMasters = buildOrbitMasters(from: defaultOrbitSourcePath)
+let orbitMasters = buildOrbitMasters(from: defaultOrbitSourcePath, isTng: useTngOrbit)
 let classicTransparent = renderOkudagramTransparent(.classicTNG)
 let classicOpaque = compositeOverBlack(classicTransparent)
 let picardTransparent = renderOkudagramTransparent(.picard)
@@ -802,15 +738,27 @@ writeUniversalImageSet(assetsRoot: iosAssets, setName: "LaunchLogo", baseImage: 
 // MARK: macOS Assets
 print("💻 Generating macOS squircle AppIcon, Dock icons, logos & MenuBar template...")
 let macAssets = projectRoot.appendingPathComponent("MacOS/Daily/Resources/Assets.xcassets")
-let macOrbitSquircle = renderMacSquircle(
-    source: orbitMasters.opaque,
-    rimColors: [
+let macOrbitRim: [Color] = useTngOrbit
+    ? [
         Color(red: 1.0, green: 0.85, blue: 0.65).opacity(0.60),
         Color(red: 1.0, green: 0.60, blue: 0.0).opacity(0.45),
         Color(red: 0.78, green: 0.58, blue: 0.96).opacity(0.40),
         Color.white.opacity(0.18)
-    ],
-    bgColors: [Color(red: 0.05, green: 0.03, blue: 0.02), Color.black],
+    ]
+    : [
+        Color(red: 0.0, green: 0.90, blue: 1.0).opacity(0.62),   // #00E5FF cyan
+        Color(red: 0.29, green: 0.62, blue: 1.0).opacity(0.48),  // #4A9EFF electric blue
+        Color(red: 0.85, green: 0.36, blue: 1.0).opacity(0.44),  // #D85CFF magenta
+        Color.white.opacity(0.18)
+    ]
+let macOrbitBg: [Color] = useTngOrbit
+    ? [Color(red: 0.05, green: 0.03, blue: 0.02), Color.black]
+    : [Color(red: 0.015, green: 0.03, blue: 0.065), Color.black]
+
+let macOrbitSquircle = renderMacSquircle(
+    source: orbitMasters.opaque,
+    rimColors: macOrbitRim,
+    bgColors: macOrbitBg,
     artworkScale: 1.03
 )
 let macClassicSquircle = renderMacSquircle(

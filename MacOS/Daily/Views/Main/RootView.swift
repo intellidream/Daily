@@ -54,9 +54,20 @@ public struct RootView: View {
             case .initializing:
                 if settingsService.settings.uiSkin.isLcars {
                     let p = ThemeColors.lcarsPalette
+                    let lcarsLogoName = settingsService.settings.uiSkin == .lcarsPicard ? "AppLogoLcarsPicard" : "AppLogoLcarsClassic"
                     ZStack {
                         Color.black.ignoresSafeArea()
                         VStack(spacing: 20) {
+                            Image(lcarsLogoName)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 96, height: 96)
+                                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                        .strokeBorder(p.primary.opacity(0.75), lineWidth: 1.5)
+                                )
+                            
                             LCARSSegmentedRule(
                                 palette: p,
                                 height: 18,
