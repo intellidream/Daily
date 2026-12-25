@@ -106,7 +106,12 @@ namespace Daily_WinUI.Controls
 
             if (SidebarOrbitIcon != null)
             {
-                SidebarOrbitIcon.Visibility = isLcars ? Visibility.Collapsed : Visibility.Visible;
+                SidebarOrbitIcon.Visibility = Visibility.Visible;
+                SidebarOrbitIcon.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(SkinManager.GetOrbitLogoUnplated32Uri()))
+                {
+                    DecodePixelWidth = 44,
+                    DecodePixelHeight = 44
+                };
             }
 
             if (SidebarBrandText != null)

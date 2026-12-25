@@ -134,11 +134,16 @@ fun AboutScreen(
             columnState = columnState,
             modifier = Modifier.fillMaxSize()
         ) {
-            // App Logo & Identity
+            // App Logo & Identity (skin-aware Orbit / TNG / Picard)
             item {
                 Spacer(Modifier.height(4.dp))
+                val logoResId = when (activeSkin) {
+                    WearUiSkin.LCARS_CLASSIC -> R.drawable.orbit_logo_lcars_classic
+                    WearUiSkin.LCARS_PICARD -> R.drawable.orbit_logo_lcars_picard
+                    WearUiSkin.DEFAULT -> R.drawable.orbit_logo
+                }
                 Image(
-                    painter = painterResource(id = R.drawable.orbit_logo),
+                    painter = painterResource(id = logoResId),
                     contentDescription = "Daily Orbit Logo",
                     modifier = Modifier
                         .size(48.dp)

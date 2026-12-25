@@ -99,7 +99,7 @@ public sealed class FeedbackCaptureWindow : Window
         _theme = theme == ElementTheme.Default ? ElementTheme.Dark : theme;
 
         Title = "DayOne – Feedback Hub";
-        AppWindow.SetIcon("Assets/AppIcon.ico");
+        Daily_WinUI.Services.SkinManager.ApplyWindowIcon(AppWindow);
         SystemBackdrop = new MicaBackdrop();
         App.Current.RegisterSecondaryWindow(this);
 
@@ -382,7 +382,7 @@ public sealed class FeedbackCaptureWindow : Window
             var hWnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
             var winId = Win32Interop.GetWindowIdFromWindow(hWnd);
             var appWindow = AppWindow.GetFromWindowId(winId);
-            appWindow.SetIcon("Assets/AppIcon.ico");
+            Daily_WinUI.Services.SkinManager.ApplyWindowIcon(appWindow);
 
             var displayArea = DisplayArea.GetFromWindowId(winId, DisplayAreaFallback.Primary);
             var workArea = displayArea.WorkArea;

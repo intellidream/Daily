@@ -65,6 +65,7 @@ class DailyApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        com.intellidream.daily.presentation.LauncherIconManager.registerLifecycleObserver(this)
         com.intellidream.daily.network.SupabaseClientManager.initialize(this)
         com.intellidream.daily.network.TagdosExternalTasksService.initialize(this)
         com.intellidream.daily.presentation.loreen.LoreenCustomScriptStore.initialize(this)

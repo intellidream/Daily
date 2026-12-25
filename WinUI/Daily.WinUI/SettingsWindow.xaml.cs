@@ -18,7 +18,7 @@ public sealed partial class SettingsWindow : Window
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
-        AppWindow.SetIcon("Assets/AppIcon.ico");
+        Daily_WinUI.Services.SkinManager.ApplyWindowIcon(AppWindow);
 
         _settings = SettingsService.Load();
 

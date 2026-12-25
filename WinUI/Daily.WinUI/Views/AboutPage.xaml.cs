@@ -1,4 +1,7 @@
+using System;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Daily_WinUI.Services;
 
 namespace Daily_WinUI.Views;
 
@@ -8,10 +11,14 @@ public sealed partial class AboutPage : Page
     {
         InitializeComponent();
         Loaded += AboutPage_Loaded;
+        Unloaded += AboutPage_Unloaded;
     }
 
     private void AboutPage_Loaded(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
     {
+        SkinManager.SkinChanged -= OnSkinChanged;
+        SkinManager.SkinChanged += OnSkinChanged;
+        ApplyLogo();
         try
         {
             var v = Windows.ApplicationModel.Package.Current.Id.Version;
@@ -27,5 +34,25 @@ public sealed partial class AboutPage : Page
         }
 
         CopyrightText.Text = $"© {System.DateTime.Now.Year} Intellidream. All rights reserved.";
+    }
+
+    private void AboutPage_Unloaded(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    {
+        SkinManager.SkinChanged -= OnSkinChanged;
+    }
+
+    private void OnSkinChanged(AppUiSkin _)
+    {
+        DispatcherQueue?.TryEnqueue(ApplyLogo);
+    }
+
+    private void ApplyLogo()
+    {
+        if (AppIconImage == null) return;
+        AppIconImage.Source = new BitmapImage(new Uri(SkinManager.GetOrbitLogo256Uri()))
+        {
+            DecodePixelWidth = 256,
+            DecodePixelHeight = 256
+        };
     }
 }

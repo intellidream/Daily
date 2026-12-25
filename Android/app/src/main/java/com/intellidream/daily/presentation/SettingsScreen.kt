@@ -542,6 +542,11 @@ private fun AppearanceSettingsCard(
                             )
                             .clickable {
                                 onUpdateSettings { it.copy(uiSkin = skin) }
+                                com.intellidream.daily.presentation.LauncherIconManager.scheduleSync(
+                                    context = widgetContext,
+                                    skin = skin,
+                                    dynamicEnabled = settings.lcarsDynamicLauncherIcon
+                                )
                                 widgetScope.launch {
                                     com.intellidream.daily.glance.WidgetUpdateHelper.updateAllWidgets(widgetContext)
                                 }
@@ -870,6 +875,46 @@ private fun AppearanceSettingsCard(
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.Black,
                             checkedTrackColor = lcarsPalette.tertiary
+                        )
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "DYNAMIC LAUNCHER ICON (BETA)",
+                            color = lcarsPalette.textPrimary,
+                            fontFamily = com.intellidream.daily.designsystem.LcarsFontFamily,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Switches Home icon to TNG/Picard when leaving the app (some launchers may reset shortcuts)",
+                            color = lcarsPalette.textMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Switch(
+                        checked = settings.lcarsDynamicLauncherIcon,
+                        onCheckedChange = { enabled ->
+                            onUpdateSettings { s -> s.copy(lcarsDynamicLauncherIcon = enabled) }
+                            com.intellidream.daily.presentation.LauncherIconManager.scheduleSync(
+                                context = widgetContext,
+                                skin = settings.uiSkin,
+                                dynamicEnabled = enabled
+                            )
+                            com.intellidream.daily.designsystem.LcarsSoundEngine.play(
+                                com.intellidream.daily.designsystem.LcarsSoundEngine.SoundEffect.TAP
+                            )
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.Black,
+                            checkedTrackColor = lcarsPalette.primary
                         )
                     )
                 }

@@ -283,6 +283,15 @@ struct DailyApp: App {
             RootView()
                 .preferredColorScheme(colorScheme)
                 .environment(\.dailyUISkin, settingsService.settings.uiSkin)
+                .onAppear {
+                    AppIconManager.shared.syncIcon()
+                }
+                .onChange(of: settingsService.settings.uiSkin) { _, newSkin in
+                    AppIconManager.shared.syncIcon(for: newSkin)
+                }
+                .onChange(of: settingsService.settings.syncAppIconWithSkin) { _, enabled in
+                    AppIconManager.shared.syncIcon(syncEnabled: enabled)
+                }
         }
         .onChange(of: scenePhase) { _, newPhase in
             IOSPresenceMonitor.shared.handleScenePhase(newPhase)

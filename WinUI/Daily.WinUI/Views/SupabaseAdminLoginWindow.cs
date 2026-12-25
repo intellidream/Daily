@@ -232,7 +232,7 @@ public sealed class SupabaseAdminLoginWindow : Window
             _hWnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
             var windowId = Win32Interop.GetWindowIdFromWindow(_hWnd);
             var appWindow = AppWindow.GetFromWindowId(windowId);
-            appWindow.SetIcon("Assets/AppIcon.ico");
+            Daily_WinUI.Services.SkinManager.ApplyWindowIcon(appWindow);
 
             var displayArea = DisplayArea.GetFromWindowId(windowId, DisplayAreaFallback.Primary);
             var workArea = displayArea.WorkArea;

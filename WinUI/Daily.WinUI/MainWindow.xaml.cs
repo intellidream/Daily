@@ -37,7 +37,9 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
 
-        AppWindow.SetIcon("Assets/AppIcon.ico");
+        SkinManager.InitializeFromSettings();
+        SkinManager.ApplyToWindow(this, isCompanionAcrylic: false);
+        SkinManager.ApplyWindowIcon(AppWindow);
         AppWindow.Title = "DayOne";
         ConfigureStartupWindow();
 
@@ -60,7 +62,6 @@ public sealed partial class MainWindow : Window
 
         InitializeTaskbarIcon();
         SetupThemeWatcher();
-        SkinManager.InitializeFromSettings();
         SkinManager.SkinChanged += OnAppSkinChanged;
         ApplyLcarsChromeVisuals();
         WireOrbitConstellation();
@@ -1633,9 +1634,7 @@ public sealed partial class MainWindow : Window
         }
 
         bool isLightTheme = IsSystemUsesLightTheme();
-        string relativePath = isLightTheme 
-            ? "Assets/TrayIconLightTheme.ico" 
-            : "Assets/TrayIconDarkTheme.ico";
+        string relativePath = SkinManager.GetTrayIconPath(isLightTheme);
         
         try
         {
@@ -1650,14 +1649,14 @@ public sealed partial class MainWindow : Window
                 return;
             }
             
-            // Fallback 1: AppIcon.ico
-            string appIconPath = System.IO.Path.Combine(System.AppContext.BaseDirectory, "Assets", "AppIcon.ico");
+            // Fallback 1: active window AppIcon
+            string appIconPath = System.IO.Path.Combine(System.AppContext.BaseDirectory, SkinManager.GetWindowIconPath().Replace('/', System.IO.Path.DirectorySeparatorChar));
             if (System.IO.File.Exists(appIconPath))
             {
                 var oldIcon = TrayIcon.Icon;
                 TrayIcon.Icon = new System.Drawing.Icon(appIconPath);
                 oldIcon?.Dispose();
-                LogTray("[TrayIcon] Loaded fallback AppIcon.ico.");
+                LogTray("[TrayIcon] Loaded fallback AppIcon.");
                 return;
             }
 
@@ -1857,6 +1856,27 @@ public sealed partial class MainWindow : Window
                 ? new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Black)
                 : new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
         }
+        try
+        {
+            if (TitleBarOrbitIcon != null)
+            {
+                TitleBarOrbitIcon.Source = new BitmapImage(new Uri(SkinManager.GetOrbitLogoUnplated32Uri()))
+                {
+                    DecodePixelWidth = 32,
+                    DecodePixelHeight = 32
+                };
+            }
+            if (LoadingGemIcon != null)
+            {
+                LoadingGemIcon.Source = new BitmapImage(new Uri(SkinManager.GetOrbitLogo256Uri()))
+                {
+                    DecodePixelWidth = 256,
+                    DecodePixelHeight = 256
+                };
+            }
+            UpdateTrayIcon();
+        }
+        catch { }
     }
 
     public void ExitApp()

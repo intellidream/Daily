@@ -46,10 +46,6 @@
             android:launchMode="singleTask"
             android:theme="@style/Theme.Daily.Starting"
             android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
 
             <!-- Supabase OAuth PKCE deep link callback -->
             <intent-filter>
@@ -100,6 +96,49 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
+
+        <!-- Dynamic Launcher Icon Aliases (default: Orbit C-TNG; LCARS Classic & Picard opt-in) -->
+        <activity-alias
+            android:name=".LauncherOrbit"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherLcarsClassic"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_lcars_classic"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_lcars_classic_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherLcarsPicard"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_lcars_picard"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_lcars_picard_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Health Connect permission rationale and usage alias (Android 14+) -->
         <activity-alias

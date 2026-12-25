@@ -2737,7 +2737,7 @@ public sealed partial class FeaturesPage : Page
                 var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(_hWnd);
                 var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId);
                 
-                appWindow.SetIcon("Assets/AppIcon.ico");
+                Daily_WinUI.Services.SkinManager.ApplyWindowIcon(appWindow);
                 appWindow.Resize(new Windows.Graphics.SizeInt32(850, 850));
                 
                 SetTitleBarTheme(_hWnd, _theme);
@@ -3040,7 +3040,7 @@ public sealed partial class FeaturesPage : Page
                 var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(_hWnd);
                 var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId);
                 
-                appWindow.SetIcon("Assets/AppIcon.ico");
+                Daily_WinUI.Services.SkinManager.ApplyWindowIcon(appWindow);
                 appWindow.Resize(new Windows.Graphics.SizeInt32(850, 850));
                 
                 SetTitleBarTheme(_hWnd, _theme);

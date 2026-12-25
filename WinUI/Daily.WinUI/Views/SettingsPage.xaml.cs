@@ -1,4 +1,6 @@
+using System;
 using Microsoft.UI.Xaml.Controls;
+using Daily_WinUI.Services;
 
 namespace Daily_WinUI.Views;
 
@@ -26,6 +28,7 @@ public sealed partial class SettingsPage : Page
     {
         InitializeComponent();
         Loaded += SettingsPage_Loaded;
+        Unloaded += SettingsPage_Unloaded;
     }
 
     protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
@@ -39,6 +42,9 @@ public sealed partial class SettingsPage : Page
 
     private void SettingsPage_Loaded(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
     {
+        SkinManager.SkinChanged -= OnSkinChanged;
+        SkinManager.SkinChanged += OnSkinChanged;
+        ApplyAboutIcon();
         foreach (var item in NavView.MenuItems)
         {
             if (item is NavigationViewItem navItem && navItem.Tag?.ToString() == _initialTag)
@@ -48,6 +54,26 @@ public sealed partial class SettingsPage : Page
             }
         }
         NavigateTo(_initialTag);
+    }
+
+    private void SettingsPage_Unloaded(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    {
+        SkinManager.SkinChanged -= OnSkinChanged;
+    }
+
+    private void OnSkinChanged(AppUiSkin _)
+    {
+        DispatcherQueue?.TryEnqueue(ApplyAboutIcon);
+    }
+
+    private void ApplyAboutIcon()
+    {
+        if (NavAbout == null) return;
+        NavAbout.Icon = new BitmapIcon
+        {
+            UriSource = new Uri(SkinManager.GetOrbitLogoUnplated32Uri()),
+            ShowAsMonochrome = false
+        };
     }
 
     private void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)

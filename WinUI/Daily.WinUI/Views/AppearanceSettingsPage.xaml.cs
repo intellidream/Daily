@@ -94,6 +94,13 @@ public sealed partial class AppearanceSettingsPage : Page
             LcarsCommandDeckSwitch.IsOn = _settings.LcarsCommandDeckEnabled;
             LcarsCommandDeckSwitch.Toggled += LcarsCommandDeckSwitch_Toggled;
 
+            if (SyncAppIconSwitch != null)
+            {
+                SyncAppIconSwitch.Toggled -= SyncAppIconSwitch_Toggled;
+                SyncAppIconSwitch.IsOn = _settings.SyncAppIconWithSkin;
+                SyncAppIconSwitch.Toggled += SyncAppIconSwitch_Toggled;
+            }
+
             var activeSkin = AppUiSkinExtensions.Parse(_settings.UiSkin);
             HighlightSkinButton(SkinLiquidGlassBtn, activeSkin == AppUiSkin.LiquidGlass, Color.FromArgb(0xFF, 0x00, 0xE5, 0xFF));
             HighlightSkinButton(SkinLcarsClassicBtn, activeSkin == AppUiSkin.LcarsClassic, LcarsPalette.Classic.Primary);
@@ -166,6 +173,15 @@ public sealed partial class AppearanceSettingsPage : Page
         if (_isSyncing || !IsLoaded || _settings == null || LcarsCommandDeckSwitch == null) return;
         _settings.LcarsCommandDeckEnabled = LcarsCommandDeckSwitch.IsOn;
         SettingsService.Save(_settings);
+        LcarsSoundEngine.Play(LcarsSoundEffect.Tap);
+    }
+
+    private void SyncAppIconSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_isSyncing || !IsLoaded || _settings == null || SyncAppIconSwitch == null) return;
+        _settings.SyncAppIconWithSkin = SyncAppIconSwitch.IsOn;
+        SettingsService.Save(_settings);
+        SkinManager.RefreshAppIcons();
         LcarsSoundEngine.Play(LcarsSoundEffect.Tap);
     }
 

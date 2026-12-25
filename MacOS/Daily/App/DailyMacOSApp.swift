@@ -443,6 +443,15 @@ struct DailyMacOSApp: App {
                 .onOpenURL { url in
                     handleIncomingURL(url)
                 }
+                .onAppear {
+                    MacAppIconManager.shared.syncIcon(force: true)
+                }
+                .onChange(of: settingsService.settings.uiSkin) { _, newSkin in
+                    MacAppIconManager.shared.syncIcon(for: newSkin)
+                }
+                .onChange(of: settingsService.settings.syncAppIconWithSkin) { _, enabled in
+                    MacAppIconManager.shared.syncIcon(syncEnabled: enabled)
+                }
                 .onChange(of: scenePhase) { _, newPhase in
                     if newPhase == .active {
                         Task { @MainActor in
@@ -597,10 +606,23 @@ struct DailyMacOSApp: App {
     }
     
     @ViewBuilder
+    private var menuBarIconImage: some View {
+        if settingsService.settings.uiSkin.isLcars {
+            Image("MenuBarLcarsIcon")
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 16, height: 16)
+        } else {
+            Image(systemName: "sparkles")
+        }
+    }
+
+    @ViewBuilder
     private var menuBarLabel: some View {
         switch menuBarDisplayModeRaw {
         case MenuBarDisplayMode.monochrome.rawValue, MenuBarDisplayMode.iconOnly.rawValue:
-            Image(systemName: "sparkles")
+            menuBarIconImage
         case MenuBarDisplayMode.weather.rawValue:
             let iconName = WeatherConditionHelper.sfSymbol(for: weatherService.currentWeather?.weather.first?.icon ?? "01d")
             HStack(spacing: 3) {
@@ -618,7 +640,7 @@ struct DailyMacOSApp: App {
             }
         case MenuBarDisplayMode.iconAndVitals.rawValue:
             HStack(spacing: 3) {
-                Image(systemName: "sparkles")
+                menuBarIconImage
                 if let bpm = healthService.latestBpm ?? (healthService.restingBpm > 0 ? healthService.restingBpm : nil) {
                     Text("♥\(Int(round(bpm)))")
                 }
@@ -641,7 +663,7 @@ struct DailyMacOSApp: App {
             }
         case MenuBarDisplayMode.iconAndWeather.rawValue, _:
             HStack(spacing: 3) {
-                Image(systemName: "sparkles")
+                menuBarIconImage
                 if let temp = weatherService.currentWeather?.main.temp {
                     Text("\(Int(round(temp)))°")
                 }

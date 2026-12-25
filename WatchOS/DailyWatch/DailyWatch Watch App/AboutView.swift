@@ -7,6 +7,14 @@ struct AboutView: View {
     @State private var lastHealthSyncTime: Double = UserDefaults.standard.double(forKey: "last_health_sync_time")
     @State private var lastHealthSyncStatus: String = UserDefaults.standard.string(forKey: "last_health_sync_status") ?? ""
     
+    private var activeLogoName: String {
+        switch theme.skin {
+        case .lcarsClassic: return "OrbitLogoLcarsClassic"
+        case .lcarsPicard: return "OrbitLogoLcarsPicard"
+        case .orbit: return "OrbitLogo"
+        }
+    }
+
     private var healthSyncStatusText: (text: String, color: Color) {
         if lastHealthSyncStatus == "no_new_data" {
             return ("No New Data", .yellow)
@@ -24,13 +32,13 @@ struct AboutView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 8) {
-                // App Logo from Zepp OS
-                Image("OrbitLogo")
+                // Dynamic Skin-Aware Orbit / LCARS Logo
+                Image(activeLogoName)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(width: 46, height: 46)
                     .cornerRadius(11)
-                    .shadow(color: .cyan.opacity(0.35), radius: 5)
+                    .shadow(color: (theme.isLCARS ? theme.palette.primary : .cyan).opacity(0.35), radius: theme.isLCARS ? 0 : 5)
                     .padding(.top, 4)
                 
                 VStack(spacing: 2) {

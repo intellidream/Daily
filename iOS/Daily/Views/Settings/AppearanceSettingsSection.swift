@@ -218,6 +218,25 @@ public struct AppearanceSettingsSection: View {
                             }
                         }
                         .tint(lcarsPalette.tertiary)
+                        
+                        Toggle(isOn: Binding(
+                            get: { settingsService.settings.syncAppIconWithSkin },
+                            set: { enabled in
+                                settingsService.update { $0.syncAppIconWithSkin = enabled }
+                                AppIconManager.shared.syncIcon(syncEnabled: enabled)
+                                LCARSSoundEngine.shared.play(.tap)
+                            }
+                        )) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("SYNC APP ICON WITH LCARS")
+                                    .font(.lcars(size: 14, weight: .bold))
+                                    .foregroundColor(lcarsPalette.textPrimary)
+                                Text("Automatically switch the Home Screen icon between Orbit, TNG, and Picard")
+                                    .font(.system(size: 11, weight: .regular))
+                                    .foregroundColor(lcarsPalette.textMuted)
+                            }
+                        }
+                        .tint(lcarsPalette.primary)
                     }
                 } else {
                     // 1. Theme Picker (Liquid Glass only)
@@ -309,6 +328,7 @@ public struct AppearanceSettingsSection: View {
             withAnimation(.easeInOut(duration: 0.22)) {
                 settingsService.update { $0.uiSkin = skin }
             }
+            AppIconManager.shared.syncIcon(for: skin)
             if skin.isLcars && settingsService.settings.lcarsSoundEffectsEnabled {
                 LCARSSoundEngine.shared.play(.engage)
             }

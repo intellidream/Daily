@@ -92,7 +92,12 @@ namespace Daily_WinUI.Controls
                 LcarsGlanceBarMid.Background = new SolidColorBrush(p.Accent);
                 LcarsGlanceBarRight.Background = new SolidColorBrush(p.Secondary);
                 LcarsGlanceStardateText.Text = $"SD {LcarsStardate.NowString()}";
-                GlanceOrbitIcon.Visibility = Visibility.Collapsed;
+                GlanceOrbitIcon.Visibility = Visibility.Visible;
+                GlanceOrbitIcon.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(Daily_WinUI.Services.SkinManager.GetOrbitLogoUnplated32Uri()))
+                {
+                    DecodePixelWidth = 32,
+                    DecodePixelHeight = 32
+                };
                 GlanceTitleText.Text = "DAYONE GLANCE";
                 GlanceTitleText.Foreground = new SolidColorBrush(p.Primary);
                 OpenFullAppButton.Background = new SolidColorBrush(p.Primary);
@@ -109,6 +114,11 @@ namespace Daily_WinUI.Controls
                 if (Application.Current.Resources.TryGetValue("CapsuleBorderBrush", out var br) && br is Brush brBrush)
                     GlanceRootBorder.BorderBrush = brBrush;
                 GlanceOrbitIcon.Visibility = Visibility.Visible;
+                GlanceOrbitIcon.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(Daily_WinUI.Services.SkinManager.GetOrbitLogoUnplated32Uri()))
+                {
+                    DecodePixelWidth = 32,
+                    DecodePixelHeight = 32
+                };
                 GlanceTitleText.Text = "DayOne Glance";
                 if (Application.Current.Resources.TryGetValue("AppFgColorBrush", out var fg) && fg is Brush fgBrush)
                     GlanceTitleText.Foreground = fgBrush;

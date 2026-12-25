@@ -136,6 +136,18 @@
                         </StackPanel>
                         <ToggleSwitch Grid.Column="1" x:Name="LcarsCommandDeckSwitch" Toggled="LcarsCommandDeckSwitch_Toggled" VerticalAlignment="Center" />
                     </Grid>
+                    <!-- Sync App & Taskbar Icon with LCARS -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Sync App &amp; Taskbar Icon with LCARS" FontWeight="SemiBold" FontSize="14" />
+                            <TextBlock Text="Switch window, tray, pinned taskbar, and in-app logos between Orbit, TNG, and Picard." FontSize="12" Opacity="0.65" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="1" x:Name="SyncAppIconSwitch" Toggled="SyncAppIconSwitch_Toggled" VerticalAlignment="Center" />
+                    </Grid>
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <Button Content="TAP" Tag="Tap" Click="PreviewCue_Click" Padding="10,4" FontSize="11" />
                         <Button Content="TAB" Tag="Tab" Click="PreviewCue_Click" Padding="10,4" FontSize="11" />

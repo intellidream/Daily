@@ -16,6 +16,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var lcarsPanelCodesEnabled: Bool = true
     public var lcarsCommandDeckEnabled: Bool = true
     public var lcarsDockedRailEnabled: Bool = false
+    public var syncAppIconWithSkin: Bool = true
     
     // MARK: - Weather Preferences
     public var weatherAlwaysAutoLocation: Bool = false
@@ -110,7 +111,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case theme, glassIntensity, hapticsEnabled, uiSkin, lcarsSoundEffectsEnabled
         case lcarsSoundVolume, lcarsSoundNavEnabled, lcarsSoundActionsEnabled, lcarsSoundAlertsEnabled, lcarsPanelCodesEnabled
-        case lcarsCommandDeckEnabled, lcarsDockedRailEnabled
+        case lcarsCommandDeckEnabled, lcarsDockedRailEnabled, syncAppIconWithSkin
         case weatherAlwaysAutoLocation, weatherUnitSystem, weatherWindUnit, weatherPressureUnit, weatherShowSunrise, weatherShowHumidity
         case healthMockDataEnabled, healthSleepTargetHours
         case habitsWaterTargetLiters, habitsRemindersEnabled
@@ -139,6 +140,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.lcarsPanelCodesEnabled = try c.decodeIfPresent(Bool.self, forKey: .lcarsPanelCodesEnabled) ?? true
         self.lcarsCommandDeckEnabled = try c.decodeIfPresent(Bool.self, forKey: .lcarsCommandDeckEnabled) ?? true
         self.lcarsDockedRailEnabled = try c.decodeIfPresent(Bool.self, forKey: .lcarsDockedRailEnabled) ?? false
+        self.syncAppIconWithSkin = try c.decodeIfPresent(Bool.self, forKey: .syncAppIconWithSkin) ?? true
         self.weatherAlwaysAutoLocation = try c.decodeIfPresent(Bool.self, forKey: .weatherAlwaysAutoLocation) ?? false
         self.weatherUnitSystem = try c.decodeIfPresent(WeatherUnitSystem.self, forKey: .weatherUnitSystem) ?? .metric
         self.weatherWindUnit = try c.decodeIfPresent(String.self, forKey: .weatherWindUnit) ?? "m/s"
@@ -217,6 +219,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         try c.encode(lcarsPanelCodesEnabled, forKey: .lcarsPanelCodesEnabled)
         try c.encode(lcarsCommandDeckEnabled, forKey: .lcarsCommandDeckEnabled)
         try c.encode(lcarsDockedRailEnabled, forKey: .lcarsDockedRailEnabled)
+        try c.encode(syncAppIconWithSkin, forKey: .syncAppIconWithSkin)
         try c.encode(weatherAlwaysAutoLocation, forKey: .weatherAlwaysAutoLocation)
         try c.encode(weatherUnitSystem, forKey: .weatherUnitSystem)
         try c.encode(weatherWindUnit, forKey: .weatherWindUnit)

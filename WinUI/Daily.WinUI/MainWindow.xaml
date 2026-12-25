@@ -183,7 +183,7 @@
                     Click="TitleBarRefresh_Click"
                     ToolTipService.ToolTip="Refresh dashboard (Ctrl+R)">
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <Image Width="16" Height="16" VerticalAlignment="Center" IsHitTestVisible="False">
+                    <Image x:Name="TitleBarOrbitIcon" Width="16" Height="16" VerticalAlignment="Center" IsHitTestVisible="False">
                         <Image.Source>
                             <BitmapImage UriSource="ms-appx:///Assets/OrbitIcon-Unplated-32.png" DecodePixelWidth="32" DecodePixelHeight="32"/>
                         </Image.Source>

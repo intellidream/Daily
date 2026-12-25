@@ -131,6 +131,7 @@ data class AppSettings(
     val lcarsPanelCodesEnabled: Boolean = true,
     val lcarsCommandDeckEnabled: Boolean = true,
     val lcarsDockedRailEnabled: Boolean = false,
+    val lcarsDynamicLauncherIcon: Boolean = false,
 
     // Weather Preferences
     val weatherAlwaysAutoLocation: Boolean = false,
