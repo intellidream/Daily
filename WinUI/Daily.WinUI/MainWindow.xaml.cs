@@ -1631,9 +1631,6 @@ public sealed partial class MainWindow : Window
     [DllImport("user32.dll")]
     private static extern int GetSystemMetricsForDpi(int nIndex, uint dpi);
 
-    [DllImport("user32.dll")]
-    private static extern uint GetDpiForWindow(IntPtr hwnd);
-
     private static System.Drawing.Size GetTrayIconPixelSize()
     {
         try
