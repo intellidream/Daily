@@ -64,7 +64,8 @@ Windows 11 icons are generated independently from macOS squircles (no macOS drop
   - `AboutPage.xaml` removes the nested grey/bordered double-box around the icon.
   - `LoginPage.xaml/.cs` replaces the stale `GemIcon.svg` with the live skin-aware `OrbitIcon-256.png` / LCARS emblem.
   - `App.xaml` `AppIconSource` updated from stale `appicon.theme-dark/light.svg` to `OrbitIcon-Micro-64.png`.
-  - `Package.appxmanifest` background updated to `#000000`.
+  - `Package.appxmanifest` background updated to `#000000` and version bumped to `1.1.1.0` so `Add-AppxPackage -Register` cleanly refreshes the dev MSIX package's MRT resource cache (Start Menu tile & OS SplashScreen) without `0x80073CFB`.
+  - `MainWindow.xaml` `LcarsStripElbowCap` switched from fixed `Width="76"` to `MinWidth="96"` with `Padding="14,0,8,0"` so `"LCARS PICARD"` / `"LCARS CLASSIC"` never clips the leading `"L"` past the `10px` rounded cap.
   - `Daily.WidgetsHost.csproj` embeds `<ApplicationIcon>..\Daily.WinUI\Assets\AppIcon.ico</ApplicationIcon>`.
   - `Scripts/generate_all_appicons.swift` delegates its WinUI section to `Scripts/generate_winui_appicon.swift` so both stay in sync.
   - Note: Windows 11 Start Menu MSIX tiles are static per `AppxManifest.xml` (showing the new default Luminous Orbit after `Add-AppxPackage -Register`); live Taskbar, Alt+Tab, Titlebar, System Tray, Startup Splash, Briefing, Sidebar, Glance, About, Login, and Settings all switch dynamically with LCARS.

@@ -325,8 +325,9 @@
 
             <Border x:Name="LcarsStripElbowCap"
                     Grid.Column="0"
-                    Width="76"
+                    MinWidth="96"
                     Height="20"
+                    Padding="14,0,8,0"
                     CornerRadius="10,0,0,10"
                     Background="#FFFF9900"
                     VerticalAlignment="Center"
@@ -339,8 +340,7 @@
                            CharacterSpacing="80"
                            Foreground="#FF000000"
                            HorizontalAlignment="Right"
-                           VerticalAlignment="Center"
-                           Margin="0,0,8,0"/>
+                           VerticalAlignment="Center"/>
             </Border>
 
             <Border x:Name="LcarsStripAccentBlock"
