@@ -727,7 +727,11 @@ print("✅ Saved 7 master 1024x1024 PNGs to Resources/AppIcon/")
 // MARK: iOS Assets
 print("📱 Generating iOS icon sets & in-app logos...")
 let iosAssets = projectRoot.appendingPathComponent("iOS/Daily/Resources/Assets.xcassets")
-writeIOSAppIconSet(name: "AppIcon", anyImage: orbitMasters.opaque, darkImage: orbitMasters.opaque, tintedImage: tintedMaster)
+let legacyPrimaryIconSet = iosAssets.appendingPathComponent("AppIcon.appiconset")
+if fileManager.fileExists(atPath: legacyPrimaryIconSet.path) {
+    try? fileManager.removeItem(at: legacyPrimaryIconSet)
+}
+writeIOSAppIconSet(name: "AppIconOrbit", anyImage: orbitMasters.opaque, darkImage: orbitMasters.opaque, tintedImage: tintedMaster)
 writeIOSAppIconSet(name: "AppIconLcarsClassic", anyImage: classicOpaque, darkImage: classicOpaque, tintedImage: tintedMaster)
 writeIOSAppIconSet(name: "AppIconLcarsPicard", anyImage: picardOpaque, darkImage: picardOpaque, tintedImage: tintedMaster)
 writeUniversalImageSet(assetsRoot: iosAssets, setName: "AppLogo", baseImage: orbitMasters.opaque, sizes: [("1x", 120), ("2x", 240), ("3x", 360)])
