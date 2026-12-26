@@ -377,7 +377,7 @@
     <Compile Include="..\..\Services\TagdosService.cs" Link="Services\TagdosService.cs" />
     <Compile Include="..\..\Services\IPoesisService.cs" Link="Services\IPoesisService.cs" />
     <Compile Include="..\..\Services\PoesisService.cs" Link="Services\PoesisService.cs" />
-    <!-- Lean SQLite-first services for unified Daily.WinUI.exe --widgets-host mode -->
+    <!-- Lean SQLite-first services for unified Daily.WinUI.exe widgets-host mode -->
     <Compile Include="..\Daily.WidgetsHost\Services\WidgetsHostServices.cs" Link="DesktopWidgets\WidgetsHostServices.cs" />
   </ItemGroup>
 
@@ -464,7 +464,7 @@
     </ItemGroup>
   </Target>
 
-  <!-- Clean legacy separate Daily.WidgetsHost artifacts; host now runs via Daily.WinUI.exe --widgets-host -->
+  <!-- Clean legacy separate Daily.WidgetsHost artifacts; host now runs via Daily.WinUI.exe widgets-host mode -->
   <Target Name="CleanLegacyWidgetsHostArtifacts" AfterTargets="CopyFilesToOutputDirectory">
     <Delete Files="$(OutDir)Daily.WidgetsHost.exe;$(OutDir)Daily.WidgetsHost.dll" />
     <RemoveDir Directories="$(OutDir)WidgetsHost" Condition="Exists('$(OutDir)WidgetsHost')" />
