@@ -12,7 +12,7 @@
   <Identity
     Name="5E79C9CD-7CAD-4C34-8223-D6A8F1E74763"
     Publisher="CN=AppPublisher"
-    Version="1.1.2.0" />
+    Version="1.1.3.0" />
 
   <mp:PhoneIdentity PhoneProductId="5E79C9CD-7CAD-4C34-8223-D6A8F1E74763" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
@@ -51,7 +51,7 @@
           </uap:Protocol>
         </uap:Extension>
         <desktop:Extension Category="windows.startupTask"
-          Executable="WidgetsHost\Daily.WidgetsHost.exe"
+          Executable="Daily.WinUI.exe"
           EntryPoint="Windows.FullTrustApplication">
           <desktop:StartupTask
             TaskId="DayOneWidgetsHostStartupTask"

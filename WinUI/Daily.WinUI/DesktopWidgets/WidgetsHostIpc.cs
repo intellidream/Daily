@@ -165,59 +165,47 @@ public static class WidgetsHostIpc
         }
     }
 
+    public static int? ReadRecordedHostPid()
+    {
+        try
+        {
+            var pidPath = DailyStoragePaths.WidgetsHostPidFilePath;
+            if (!File.Exists(pidPath)) return null;
+            var raw = File.ReadAllText(pidPath).Trim();
+            if (int.TryParse(raw, out int pid) && pid > 0)
+            {
+                return pid;
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    public static bool IsKnownWidgetsHostPid(int pid)
+    {
+        if (pid <= 0) return false;
+        var recorded = ReadRecordedHostPid();
+        return recorded.HasValue && recorded.Value == pid;
+    }
+
     public static string GetHostExecutablePath()
     {
-        var baseDir = AppContext.BaseDirectory;
-
-        // 1. Primary unified/packaged location: isolated WidgetsHost\ subfolder
-        var stagedPath = Path.Combine(baseDir, "WidgetsHost", "Daily.WidgetsHost.exe");
-        if (File.Exists(stagedPath))
+        // Unified single-binary host mode: Daily.WinUI.exe --widgets-host
+        // Guarantees identical MSIX identity, resources.pri, App.xbf, and zero 0x80000012 collisions.
+        var selfExe = Environment.ProcessPath;
+        if (!string.IsNullOrEmpty(selfExe) && File.Exists(selfExe) &&
+            Path.GetFileName(selfExe).Equals("Daily.WinUI.exe", StringComparison.OrdinalIgnoreCase))
         {
-            return stagedPath;
+            return selfExe;
         }
 
-        // 2. Flat fallback if ever deployed side-by-side
-        var flatPath = Path.Combine(baseDir, "Daily.WidgetsHost.exe");
-        if (File.Exists(flatPath))
+        var localMainExe = Path.Combine(AppContext.BaseDirectory, "Daily.WinUI.exe");
+        if (File.Exists(localMainExe))
         {
-            return flatPath;
+            return localMainExe;
         }
 
-        // 3. Dev unpackaged fallback ONLY (never mix unpackaged bin\ into packaged MSIX)
-        if (!DailyStoragePaths.IsPackaged)
-        {
-            try
-            {
-                var dir = new DirectoryInfo(baseDir);
-                while (dir != null && !dir.Name.Equals("WinUI", StringComparison.OrdinalIgnoreCase) && dir.Parent != null)
-                {
-                    dir = dir.Parent;
-                }
-
-                if (dir != null && dir.Name.Equals("WinUI", StringComparison.OrdinalIgnoreCase))
-                {
-                    var hostBin = Path.Combine(dir.FullName, "Daily.WidgetsHost", "bin");
-                    if (Directory.Exists(hostBin))
-                    {
-                        var archTag = RuntimeInformation.ProcessArchitecture == Architecture.Arm64
-                            ? "win-arm64"
-                            : "win-x64";
-                        var found = Directory.GetFiles(hostBin, "Daily.WidgetsHost.exe", SearchOption.AllDirectories);
-                        var archMatched = found.Where(p => p.Contains(archTag, StringComparison.OrdinalIgnoreCase)).ToArray();
-                        var chosen = (archMatched.Length > 0 ? archMatched : found)
-                            .OrderByDescending(File.GetLastWriteTimeUtc)
-                            .FirstOrDefault();
-                        if (!string.IsNullOrEmpty(chosen))
-                        {
-                            return chosen;
-                        }
-                    }
-                }
-            }
-            catch { }
-        }
-
-        return stagedPath;
+        return selfExe ?? localMainExe;
     }
 
     public static bool IsHostAvailable()
@@ -238,6 +226,17 @@ public static class WidgetsHostIpc
         {
             try
             {
+                var recorded = ReadRecordedHostPid();
+                if (recorded.HasValue && recorded.Value != Environment.ProcessId)
+                {
+                    try
+                    {
+                        using var proc = Process.GetProcessById(recorded.Value);
+                        if (!proc.HasExited) return true;
+                    }
+                    catch { }
+                }
+
                 return Process.GetProcessesByName("Daily.WidgetsHost").Length > 0;
             }
             catch
@@ -483,6 +482,7 @@ public static class WidgetsHostIpc
     {
         var argsList = new List<string>
         {
+            "--widgets-host",
             $"--data-dir \"{DailyStoragePaths.DataDir}\"",
             $"--settings-dir \"{DailyStoragePaths.SettingsDir}\"",
             $"--cosmos-cache-dir \"{DailyStoragePaths.CosmosCacheDir}\"",
@@ -496,7 +496,7 @@ public static class WidgetsHostIpc
         }
 
         // CRITICAL: UseShellExecute = false invokes CreateProcessW directly so a packaged MSIX parent
-        // passes its package identity token natively to Daily.WidgetsHost.exe (zero split-brain!).
+        // passes its package identity token natively to the sibling Daily.WinUI.exe --widgets-host process.
         var psi = new ProcessStartInfo
         {
             FileName = exePath,
@@ -524,6 +524,40 @@ public static class WidgetsHostIpc
         }
     }
 
+    private static List<Process> GetTargetedHostProcesses()
+    {
+        var list = new List<Process>();
+        var seen = new HashSet<int>();
+
+        // 1. Recorded sibling host PID (NEVER include our own main Daily.WinUI PID!)
+        var recorded = ReadRecordedHostPid();
+        if (recorded.HasValue && recorded.Value != Environment.ProcessId && seen.Add(recorded.Value))
+        {
+            try
+            {
+                var p = Process.GetProcessById(recorded.Value);
+                if (!p.HasExited) list.Add(p);
+                else p.Dispose();
+            }
+            catch { }
+        }
+
+        // 2. Any legacy Daily.WidgetsHost.exe processes
+        foreach (var proc in Process.GetProcessesByName("Daily.WidgetsHost"))
+        {
+            if (proc.Id != Environment.ProcessId && seen.Add(proc.Id))
+            {
+                list.Add(proc);
+            }
+            else
+            {
+                proc.Dispose();
+            }
+        }
+
+        return list;
+    }
+
     private static async Task ShutdownAndCleanupProcessesAsync()
     {
         // 1. Try graceful shutdown on v2 pipe, then fallback to v1 one-way pipe
@@ -533,19 +567,22 @@ public static class WidgetsHostIpc
             await SendLegacyOneWayCommandAsync("shutdown", 500);
         }
 
-        // 2. Wait up to 1500ms for all Daily.WidgetsHost processes to exit cleanly
+        // 2. Wait up to 1500ms for recorded host PID / legacy host processes to exit cleanly
         var deadline = DateTime.UtcNow.AddMilliseconds(1500);
         while (DateTime.UtcNow < deadline)
         {
-            if (Process.GetProcessesByName("Daily.WidgetsHost").Length == 0)
+            var alive = GetTargetedHostProcesses();
+            bool anyAlive = alive.Count > 0;
+            foreach (var p in alive) p.Dispose();
+            if (!anyAlive && !IsHostRunning())
             {
                 return;
             }
             await Task.Delay(120);
         }
 
-        // 3. Terminate any stuck/orphan processes
-        foreach (var proc in Process.GetProcessesByName("Daily.WidgetsHost"))
+        // 3. Terminate ONLY targeted host/orphan processes (never main Daily.WinUI.exe)
+        foreach (var proc in GetTargetedHostProcesses())
         {
             try
             {

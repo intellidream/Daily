@@ -214,7 +214,7 @@ public static class WidgetsHostAutoStartManager
     private static string BuildUnpackagedRunCommand()
     {
         var exePath = WidgetsHostIpc.GetHostExecutablePath();
-        return $"\"{exePath}\" --data-dir \"{DailyStoragePaths.DataDir}\" --settings-dir \"{DailyStoragePaths.SettingsDir}\" --cosmos-cache-dir \"{DailyStoragePaths.CosmosCacheDir}\" --lifecycle=independent";
+        return $"\"{exePath}\" --widgets-host --data-dir \"{DailyStoragePaths.DataDir}\" --settings-dir \"{DailyStoragePaths.SettingsDir}\" --cosmos-cache-dir \"{DailyStoragePaths.CosmosCacheDir}\" --lifecycle=independent";
     }
 
     private static void RemoveLegacyRunKey()

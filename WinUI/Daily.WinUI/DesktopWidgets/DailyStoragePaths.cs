@@ -200,6 +200,8 @@ public static class DailyStoragePaths
 
     public static string SettingsFilePath => Path.Combine(SettingsDir, "settings.json");
 
+    public static string WidgetsHostPidFilePath => Path.Combine(SettingsDir, "widgetshost.pid");
+
     public static string CosmosCacheDir =>
         !string.IsNullOrWhiteSpace(_cosmosCacheDirOverride)
             ? _cosmosCacheDirOverride!

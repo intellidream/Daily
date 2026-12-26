@@ -11,8 +11,10 @@ namespace Daily_WinUI;
 public partial class App : Application
 {
     private Window? _window;
+    private readonly bool _isWidgetsHostMode;
+    private Microsoft.UI.Dispatching.DispatcherQueue? _hostDispatcherQueue;
     public MainWindow? MainWindow => _window as MainWindow;
-    public Microsoft.UI.Dispatching.DispatcherQueue? DispatcherQueue => _window?.DispatcherQueue ?? Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+    public Microsoft.UI.Dispatching.DispatcherQueue? DispatcherQueue => _window?.DispatcherQueue ?? _hostDispatcherQueue ?? Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
     public static Supabase.Client SupabaseClient { get; private set; } = null!;
     public IServiceProvider Services { get; private set; } = null!;
     public static new App Current => (App)Application.Current;
@@ -22,13 +24,22 @@ public partial class App : Application
     private long _suppressWidgetRefreshUntilTicks;
     private bool _widgetRefreshBridgesSubscribed;
 
+    internal void SetHostServices(IServiceProvider sp, Microsoft.UI.Dispatching.DispatcherQueue dq)
+    {
+        Services = sp;
+        _hostDispatcherQueue = dq;
+    }
+
     private readonly System.Collections.Generic.List<Window> _activeSecondaryWindows = new();
     public System.Collections.Generic.IReadOnlyList<Window> ActiveSecondaryWindows => _activeSecondaryWindows;
 
     public void RegisterSecondaryWindow(Window window)
     {
         _activeSecondaryWindows.Add(window);
-        Daily_WinUI.Services.SkinManager.ApplyToWindow(window, window is TaskbarCompanionWindow);
+        if (window is not DesktopWidgets.DesktopWidgetWindow)
+        {
+            Daily_WinUI.Services.SkinManager.ApplyToWindow(window, window is TaskbarCompanionWindow);
+        }
         window.Closed += (s, e) =>
         {
             _activeSecondaryWindows.Remove(window);
@@ -59,6 +70,14 @@ public partial class App : Application
     static void Main(string[] args)
     {
         WinRT.ComWrappersSupport.InitializeComWrappers();
+
+        // Dedicated lean out-of-process Desktop Widgets Host mode (shares MSIX identity, PRI & DB)
+        if (DesktopWidgets.WidgetsHostRunner.ShouldRunAsWidgetsHost(args))
+        {
+            DesktopWidgets.WidgetsHostRunner.Run(args);
+            return;
+        }
+
         LogDebug($"Main started. Args: {(args != null ? string.Join(" | ", args) : "null")}");
 
         // ── Single-Instance gate via named Mutex + named pipe for URI forwarding ──
@@ -144,6 +163,7 @@ public partial class App : Application
                         foreach (var proc in System.Diagnostics.Process.GetProcessesByName(procName))
                         {
                             if (proc.Id == myPid) continue;
+                            if (DesktopWidgets.WidgetsHostIpc.IsKnownWidgetsHostPid(proc.Id)) continue;
 
                             bool shouldReplace = false;
                             try
@@ -234,6 +254,7 @@ public partial class App : Application
                         System.IO.Path.GetFileNameWithoutExtension(System.Environment.ProcessPath ?? "Daily.WinUI"));
                     foreach (var p in existing)
                     {
+                        if (DesktopWidgets.WidgetsHostIpc.IsKnownWidgetsHostPid(p.Id)) continue;
                         if (p.Id != System.Diagnostics.Process.GetCurrentProcess().Id && p.MainWindowHandle != IntPtr.Zero)
                         {
                             ShowWindow(p.MainWindowHandle, 9); // SW_RESTORE
@@ -508,10 +529,22 @@ public partial class App : Application
         catch { }
     }
 
-    public App()
+    public App() : this(false) { }
+
+    public App(bool isWidgetsHostMode)
     {
+        _isWidgetsHostMode = isWidgetsHostMode;
         this.UnhandledException += (s, e) =>
         {
+            if (_isWidgetsHostMode)
+            {
+                try
+                {
+                    var p = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "daily_widgetshost_debug.log");
+                    File.AppendAllText(p, $"[{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss.fff}] [PID={Environment.ProcessId}] UNHANDLED XAML EXCEPTION: {e.Exception}\r\n");
+                }
+                catch { }
+            }
             LogDiagnostic($"UNHANDLED XAML EXCEPTION: {e.Exception}");
             Console.WriteLine("UNHANDLED XAML EXCEPTION: " + e.Exception);
             e.Handled = true;
@@ -519,6 +552,15 @@ public partial class App : Application
 
         AppDomain.CurrentDomain.UnhandledException += (s, e) =>
         {
+            if (_isWidgetsHostMode)
+            {
+                try
+                {
+                    var p = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "daily_widgetshost_debug.log");
+                    File.AppendAllText(p, $"[{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss.fff}] [PID={Environment.ProcessId}] UNHANDLED APPDOMAIN EXCEPTION: {e.ExceptionObject}\r\n");
+                }
+                catch { }
+            }
             LogDiagnostic($"UNHANDLED APPDOMAIN EXCEPTION: {e.ExceptionObject}");
             Console.WriteLine("UNHANDLED APPDOMAIN EXCEPTION: " + e.ExceptionObject);
         };
@@ -530,19 +572,22 @@ public partial class App : Application
             e.SetObserved();
         };
 
-        Syncfusion.Licensing.SyncfusionLicenseProvider.RegisterLicense(Secrets.SyncfusionLicenseKey);
+        if (!_isWidgetsHostMode)
+        {
+            Syncfusion.Licensing.SyncfusionLicenseProvider.RegisterLicense(Secrets.SyncfusionLicenseKey);
 
-        try
-        {
-            var access = Windows.ApplicationModel.LimitedAccessFeatures.TryUnlockFeature(
-                "com.microsoft.windows.ai.languagemodel",
-                "bm83TtgNO2HbnbBAf79aIQ==",
-                "1z32rh13vfry6 has registered their use of com.microsoft.windows.ai.languagemodel with Microsoft and agrees to the terms of use.");
-            Console.WriteLine($"[App] Phi Silica LAF unlock status: {access.Status}");
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[App] Phi Silica LAF unlock exception: {ex.Message}");
+            try
+            {
+                var access = Windows.ApplicationModel.LimitedAccessFeatures.TryUnlockFeature(
+                    "com.microsoft.windows.ai.languagemodel",
+                    "bm83TtgNO2HbnbBAf79aIQ==",
+                    "1z32rh13vfry6 has registered their use of com.microsoft.windows.ai.languagemodel with Microsoft and agrees to the terms of use.");
+                Console.WriteLine($"[App] Phi Silica LAF unlock status: {access.Status}");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[App] Phi Silica LAF unlock exception: {ex.Message}");
+            }
         }
 
         this.InitializeComponent();
@@ -550,6 +595,12 @@ public partial class App : Application
 
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
+        if (_isWidgetsHostMode)
+        {
+            DesktopWidgets.WidgetsHostRunner.OnHostAppLaunched(this);
+            return;
+        }
+
         LogDiagnostic("OnLaunched entered");
         var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
         ConfigureServices(services);
