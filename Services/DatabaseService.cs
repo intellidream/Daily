@@ -96,7 +96,7 @@ namespace Daily.Services
             var integrity = await _connection.ExecuteScalarAsync<string>("PRAGMA quick_check(1);").ConfigureAwait(false);
             if (!string.Equals(integrity, "ok", StringComparison.OrdinalIgnoreCase))
             {
-                throw new SQLiteException(SQLite3.Result.Corrupt, $"SQLite quick_check failed: {integrity ?? "null"}");
+                throw new InvalidDataException($"database disk image is malformed (quick_check: {integrity ?? "null"})");
             }
                 
                 // MIGRATION: Rename legacy tables if they exist
