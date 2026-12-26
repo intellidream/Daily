@@ -114,7 +114,66 @@ public sealed partial class MainPage : Page
 
     private void OnLcarsSkinChanged(AppUiSkin _)
     {
-        DispatcherQueue?.TryEnqueue(UpdateLcarsCommandDeckState);
+        DispatcherQueue?.TryEnqueue(() =>
+        {
+            UpdateLcarsCommandDeckState();
+            UpdateBriefingIcons();
+        });
+    }
+
+    private void UpdateBriefingIcons()
+    {
+        try
+        {
+            var bmp = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(Daily_WinUI.Services.SkinManager.GetOrbitLogo256Uri()))
+            {
+                DecodePixelWidth = 256,
+                DecodePixelHeight = 256
+            };
+            if (SmartBriefAIIcon != null)
+            {
+                SmartBriefAIIcon.Source = bmp;
+            }
+            if (LoadingAIIcon != null)
+            {
+                LoadingAIIcon.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(Daily_WinUI.Services.SkinManager.GetOrbitLogo256Uri()))
+                {
+                    DecodePixelWidth = 256,
+                    DecodePixelHeight = 256
+                };
+            }
+            if (AIIconGlow != null)
+            {
+                if (Daily_WinUI.Services.SkinManager.IsLcars)
+                {
+                    var p = Daily_WinUI.Services.SkinManager.CurrentPalette;
+                    var grad = new Microsoft.UI.Xaml.Media.RadialGradientBrush
+                    {
+                        Center = new Windows.Foundation.Point(0.5, 0.5),
+                        RadiusX = 0.5,
+                        RadiusY = 0.5
+                    };
+                    grad.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = p.Primary, Offset = 0.0 });
+                    grad.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Windows.UI.Color.FromArgb(0x50, p.Primary.R, p.Primary.G, p.Primary.B), Offset = 0.55 });
+                    grad.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Microsoft.UI.Colors.Transparent, Offset = 1.0 });
+                    AIIconGlow.Fill = grad;
+                }
+                else
+                {
+                    var grad = new Microsoft.UI.Xaml.Media.RadialGradientBrush
+                    {
+                        Center = new Windows.Foundation.Point(0.5, 0.5),
+                        RadiusX = 0.5,
+                        RadiusY = 0.5
+                    };
+                    grad.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Windows.UI.Color.FromArgb(0xFF, 0x00, 0xE5, 0xFF), Offset = 0.0 });
+                    grad.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Windows.UI.Color.FromArgb(0x50, 0xD8, 0x5C, 0xFF), Offset = 0.6 });
+                    grad.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Microsoft.UI.Colors.Transparent, Offset = 1.0 });
+                    AIIconGlow.Fill = grad;
+                }
+            }
+        }
+        catch { }
     }
 
     private void OnAppSettingsChanged(AppSettings _)
@@ -227,6 +286,7 @@ public sealed partial class MainPage : Page
         try
         {
             UpdateUserUI();
+            UpdateBriefingIcons();
             if (!_hasCompletedInitialLoad)
             {
                 App.LogDiagnostic("MainPage_Loaded: UpdateUserUI finished, calling RunLoadingSequenceAsync");
@@ -980,6 +1040,7 @@ public sealed partial class MainPage : Page
         }
 
         _isBriefingActive = true;
+        UpdateBriefingIcons();
         // Show overlay with fade-in animation
         SmartBriefingOverlay.Opacity = 0.0;
         SmartBriefingOverlay.Visibility = Visibility.Visible;

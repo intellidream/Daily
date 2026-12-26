@@ -297,7 +297,7 @@ func makeEllipseArc(cx: CGFloat, cy: CGFloat, rx: CGFloat, ry: CGFloat, tiltDeg:
 }
 
 /// Renders an LCARS Okudagram optically tuned for `targetSize` pixels using 4x supersampling (min 256px).
-func renderOpticalLcars(_ variant: LcarsVariant, targetSize: Int, lightTaskbarBacking: Bool = false) -> CGImage {
+func renderOpticalLcars(_ variant: LcarsVariant, targetSize: Int, lightTaskbarBacking: Bool = false, forceMicroOptical: Bool = false) -> CGImage {
     let renderSize = max(256, targetSize * 4)
     let s = CGFloat(renderSize) / 1024.0
     let ctx = makeCtx(renderSize, renderSize)
@@ -305,7 +305,7 @@ func renderOpticalLcars(_ variant: LcarsVariant, targetSize: Int, lightTaskbarBa
     let cx = 512.0 * s
     let cy = 512.0 * s
 
-    // Optical tiers tuned for Windows 11 Taskbar (48px @ 200%), Alt+Tab (40–48px), Titlebar/Tray (16–32px)
+    // Optical tiers tuned for Windows 11 Taskbar (48px @ 200%), Alt+Tab (40–48px), Titlebar/Tray/Settings (16–32px)
     let rx: CGFloat
     let ry: CGFloat
     let strokeW: CGFloat
@@ -319,8 +319,9 @@ func renderOpticalLcars(_ variant: LcarsVariant, targetSize: Int, lightTaskbarBa
     let railSep: CGFloat
     let showInnerTicks: Bool
     let reticleW: CGFloat
+    let isMicro = forceMicroOptical || targetSize < 36
 
-    if targetSize >= 64 {
+    if !isMicro && targetSize >= 64 {
         rx = 420 * s; ry = 254 * s; strokeW = 60 * s
         gapDeg = 3.4; punchPad = 24 * s
         moatR = 192 * s; coreR = 172 * s; dotR = 30 * s
@@ -328,7 +329,7 @@ func renderOpticalLcars(_ variant: LcarsVariant, targetSize: Int, lightTaskbarBa
         railW = 22 * s; railSep = 14 * s
         showInnerTicks = (variant == .picard)
         reticleW = 24 * s
-    } else if targetSize >= 36 {
+    } else if !isMicro && targetSize >= 36 {
         // Bold mid-size (Windows 11 Taskbar 150%-200% DPI = 36-48px)
         // Single bold rail for maximum crispness on 36-56px taskbar slots (double-rail collapses below 1px gap).
         rx = 430 * s; ry = 262 * s; strokeW = 72 * s
@@ -339,15 +340,15 @@ func renderOpticalLcars(_ variant: LcarsVariant, targetSize: Int, lightTaskbarBa
         showInnerTicks = false
         reticleW = 30 * s
     } else {
-        // Ultra-legible micro-size (16, 20, 24, 32px: System Tray, Titlebar, Explorer list)
+        // Ultra-legible micro-size (16, 20, 24, 32px: System Tray, Titlebar, Settings, Explorer list)
         // Picard merges double-rail into a bold single high-contrast rail so nothing drops below 1.5px.
-        rx = 432 * s; ry = 268 * s; strokeW = 92 * s
+        rx = 432 * s; ry = 268 * s; strokeW = forceMicroOptical ? 84 * s : 92 * s
         gapDeg = 4.2; punchPad = 28 * s
-        moatR = 200 * s; coreR = 184 * s; dotR = 48 * s
+        moatR = 200 * s; coreR = 184 * s; dotR = forceMicroOptical ? 44 * s : 48 * s
         useDoubleRail = false
         railW = 0; railSep = 0
         showInnerTicks = false
-        reticleW = 36 * s
+        reticleW = forceMicroOptical ? 32 * s : 36 * s
     }
 
     let e1A: CGColor, e1B: CGColor, e2A: CGColor, e2B: CGColor
@@ -431,9 +432,9 @@ func renderOpticalLcars(_ variant: LcarsVariant, targetSize: Int, lightTaskbarBa
 
     // Reticle ring
     let r = 132 * s
-    let segCount = (variant == .classicTNG || targetSize < 36) ? 6 : 8
+    let segCount = (variant == .classicTNG || isMicro) ? 6 : 8
     let stepDeg = 360.0 / CGFloat(segCount)
-    let retGap: CGFloat = targetSize < 36 ? 7.5 : 5.0
+    let retGap: CGFloat = isMicro ? 7.5 : 5.0
     ctx.saveGState()
     ctx.setStrokeColor(reticleColor)
     ctx.setLineWidth(reticleW)
@@ -644,6 +645,12 @@ savePNG(renderOpticalLcars(.classicTNG, targetSize: 128), to: winAssetsDir.appen
 
 savePNG(renderOpticalLcars(.picard, targetSize: 32), to: winAssetsDir.appendingPathComponent("OrbitIconLcarsPicard-Unplated-32.png"))
 savePNG(renderOpticalLcars(.picard, targetSize: 128), to: winAssetsDir.appendingPathComponent("OrbitIconLcarsPicard-Unplated-128.png"))
+
+// Dedicated micro-optical 64px icons (16–22dip Titlebar, Sidebar, Glance Flyout & Settings NavAbout)
+// Identical bold optical geometry & crispness to System Tray icons.
+savePNG(renderUnplatedOrbit(orbit.transparent, targetSize: 64, applySharpen: true), to: winAssetsDir.appendingPathComponent("OrbitIcon-Micro-64.png"))
+savePNG(renderOpticalLcars(.classicTNG, targetSize: 64, forceMicroOptical: true), to: winAssetsDir.appendingPathComponent("OrbitIconLcarsClassic-Micro-64.png"))
+savePNG(renderOpticalLcars(.picard, targetSize: 64, forceMicroOptical: true), to: winAssetsDir.appendingPathComponent("OrbitIconLcarsPicard-Micro-64.png"))
 
 // 4. Complete MSIX / Windows 11 Shell Assets
 let storeScales: [(String, Int)] = [

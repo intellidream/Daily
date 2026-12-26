@@ -85,7 +85,11 @@
 
             <NavigationViewItem x:Name="NavAbout" Tag="DayOne" Content="DayOne">
                 <NavigationViewItem.Icon>
-                    <BitmapIcon UriSource="ms-appx:///Assets/OrbitIcon-Unplated-128.png" ShowAsMonochrome="False"/>
+                    <ImageIcon>
+                        <ImageIcon.Source>
+                            <BitmapImage UriSource="ms-appx:///Assets/OrbitIcon-Micro-64.png" DecodePixelWidth="64" DecodePixelHeight="64"/>
+                        </ImageIcon.Source>
+                    </ImageIcon>
                 </NavigationViewItem.Icon>
             </NavigationViewItem>
 

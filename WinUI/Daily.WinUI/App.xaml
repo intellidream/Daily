@@ -12,7 +12,7 @@
             </ResourceDictionary.MergedDictionaries>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Dark">
-                    <x:String x:Key="AppIconSource">ms-appx:///Assets/appicon.theme-dark.svg</x:String>
+                    <x:String x:Key="AppIconSource">ms-appx:///Assets/OrbitIcon-Micro-64.png</x:String>
                     <x:String x:Key="AppBackgroundSource">Assets/appbackground.theme-dark.svg</x:String>
                     <x:String x:Key="IntellIdreamIconSource">ms-appx:///Assets/companyicon.theme-dark.svg</x:String>
                     <Color x:Key="AppBgColor">#FF0B1121</Color>
@@ -110,7 +110,7 @@
                     </LinearGradientBrush>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
-                    <x:String x:Key="AppIconSource">ms-appx:///Assets/appicon.theme-light.svg</x:String>
+                    <x:String x:Key="AppIconSource">ms-appx:///Assets/OrbitIcon-Micro-64.png</x:String>
                     <x:String x:Key="AppBackgroundSource">Assets/appbackground.theme-light.svg</x:String>
                     <x:String x:Key="IntellIdreamIconSource">ms-appx:///Assets/companyicon.theme-light.svg</x:String>
                     <Color x:Key="AppBgColor">#FFD4C9B0</Color>

@@ -54,11 +54,17 @@ Windows 11 icons are generated independently from macOS squircles (no macOS drop
   - `< 36px` (`16–32px` System Tray, Titlebar, Explorer list): Micro-tuned emblem with thick rings and bright core dot.
 - **Luminous Orbit Micro-Sharpening**: Progressive `2×` halving + `CISharpenLuminance` (`0.35`) for sizes `≤ 64px`.
 - **High-Contrast Light-Taskbar Variant**: `TrayIconLightTheme.ico` & `Square44x44Logo.targetsize-*_altform-lightunplated.png` apply saturation boost + tight `#0A0E18` halo backing so luminous rings pop sharply on light Windows 11 taskbars.
-- **Complete MSIX & In-App Set**: Multi-res `AppIcon*.ico` (`16..256`), `TrayIcon*.ico` (`16..256`), `OrbitIcon*-Unplated-128.png` (`4×` supersampled for Titlebar `64px`, Sidebar `88px`, Glance Flyout `80px`, Settings `NavAbout`), full `StoreLogo`, `Square44x44Logo` (all scales + 14 `unplated` + 6 `lightunplated` target sizes), `Square150x150Logo`, `Wide310x150Logo`, and `SplashScreen`.
+- **Complete MSIX & In-App Set**: Multi-res `AppIcon*.ico` (`16..256`), `TrayIcon*.ico` (`16..256`), `OrbitIcon*-Unplated-128.png`, dedicated micro-optical **`OrbitIcon*-Micro-64.png`** (matching SysTray's bold optical weight for Titlebar `16dip`, Sidebar `22dip`, Glance Flyout `20dip`, and Settings `NavAbout`), full `StoreLogo`, `Square44x44Logo` (all scales + 14 `unplated` + 6 `lightunplated` target sizes), `Square150x150Logo`, `Wide310x150Logo`, and `SplashScreen` — all marked `PreserveNewest` so dev MSIX `InstallLocation` always gets fresh copies.
 - **Runtime Polish**:
+  - `SkinManager.ApplyWindowIcon()` loads DPI-exact Win32 icons (`LoadImageW` + `GetSystemMetricsForDpi`) and sends live `WM_SETICON` (`ICON_BIG`, `ICON_SMALL`, `ICON_SMALL2`) alongside `SetTaskbarIcon(IconId)` / `SetTitleBarIcon(IconId)` (releasing prior handles via `DestroyIcon`), so the running Windows 11 Taskbar & Alt+Tab icons switch instantaneously with LCARS.
   - `MainWindow.UpdateTrayIcon()` picks the exact DPI-aware `SM_CXSMICON`/`SM_CYSMICON` size via `GetSystemMetricsForDpi`.
+  - `MainWindow()` calls `ApplyLcarsChromeVisuals()` before `LoadingStoryboard.Begin()` so frame 0 of the startup loading overlay already displays the active skin logo.
+  - `SettingsPage.xaml/.cs` uses `<ImageIcon>` (Direct2D pipeline matching Titlebar & SysTray) instead of `<BitmapIcon>`.
+  - `MainPage.xaml/.cs` replaces both stale `GemAIcon.svg` (`SmartBriefAIIcon` & `LoadingAIIcon`) with live skin-aware `OrbitIcon-256.png` / LCARS emblem + dynamic `AIIconGlow`.
   - `AboutPage.xaml` removes the nested grey/bordered double-box around the icon.
   - `LoginPage.xaml/.cs` replaces the stale `GemIcon.svg` with the live skin-aware `OrbitIcon-256.png` / LCARS emblem.
+  - `App.xaml` `AppIconSource` updated from stale `appicon.theme-dark/light.svg` to `OrbitIcon-Micro-64.png`.
   - `Package.appxmanifest` background updated to `#000000`.
   - `Daily.WidgetsHost.csproj` embeds `<ApplicationIcon>..\Daily.WinUI\Assets\AppIcon.ico</ApplicationIcon>`.
   - `Scripts/generate_all_appicons.swift` delegates its WinUI section to `Scripts/generate_winui_appicon.swift` so both stay in sync.
+  - Note: Windows 11 Start Menu MSIX tiles are static per `AppxManifest.xml` (showing the new default Luminous Orbit after `Add-AppxPackage -Register`); live Taskbar, Alt+Tab, Titlebar, System Tray, Startup Splash, Briefing, Sidebar, Glance, About, Login, and Settings all switch dynamically with LCARS.

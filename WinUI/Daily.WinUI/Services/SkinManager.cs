@@ -72,14 +72,31 @@ public static class SkinManager
 
     public static string GetOrbitLogoUnplated32Uri()
     {
-        if (!ShouldSyncAppIcon) return "ms-appx:///Assets/OrbitIcon-Unplated-128.png";
+        if (!ShouldSyncAppIcon) return "ms-appx:///Assets/OrbitIcon-Micro-64.png";
         return CurrentSkin switch
         {
-            AppUiSkin.LcarsClassic => "ms-appx:///Assets/OrbitIconLcarsClassic-Unplated-128.png",
-            AppUiSkin.LcarsPicard => "ms-appx:///Assets/OrbitIconLcarsPicard-Unplated-128.png",
-            _ => "ms-appx:///Assets/OrbitIcon-Unplated-128.png"
+            AppUiSkin.LcarsClassic => "ms-appx:///Assets/OrbitIconLcarsClassic-Micro-64.png",
+            AppUiSkin.LcarsPicard => "ms-appx:///Assets/OrbitIconLcarsPicard-Micro-64.png",
+            _ => "ms-appx:///Assets/OrbitIcon-Micro-64.png"
         };
     }
+
+    private static readonly System.Collections.Generic.Dictionary<IntPtr, (IntPtr Big, IntPtr Small)> _activeHwndIcons = new();
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr LoadImageW(IntPtr hInst, string lpszName, uint uType, int cxDesired, int cyDesired, uint fuLoad);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool DestroyIcon(IntPtr hIcon);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetricsForDpi(int nIndex, uint dpi);
 
     public static void ApplyWindowIcon(AppWindow? appWindow)
     {
@@ -87,6 +104,62 @@ public static class SkinManager
         string relPath = GetWindowIconPath();
         string fullPath = Path.Combine(AppContext.BaseDirectory, relPath.Replace('/', Path.DirectorySeparatorChar));
         string resolved = File.Exists(fullPath) ? fullPath : relPath;
+        try
+        {
+            var hwnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(appWindow.Id);
+            if (hwnd != IntPtr.Zero && File.Exists(resolved))
+            {
+                uint dpi = 96u;
+                try { dpi = GetDpiForWindow(hwnd); } catch { }
+                if (dpi == 0) dpi = 96u;
+
+                int bigSize = 48;
+                int smallSize = 32;
+                try
+                {
+                    int mBig = GetSystemMetricsForDpi(11 /* SM_CXICON */, dpi);
+                    int mSmall = GetSystemMetricsForDpi(49 /* SM_CXSMICON */, dpi);
+                    if (mBig > 0) bigSize = mBig;
+                    if (mSmall > 0) smallSize = mSmall;
+                }
+                catch { }
+
+                IntPtr hBig = LoadImageW(IntPtr.Zero, resolved, 1 /* IMAGE_ICON */, bigSize, bigSize, 0x0010 /* LR_LOADFROMFILE */);
+                IntPtr hSmall = LoadImageW(IntPtr.Zero, resolved, 1 /* IMAGE_ICON */, smallSize, smallSize, 0x0010 /* LR_LOADFROMFILE */);
+
+                if (hBig != IntPtr.Zero || hSmall != IntPtr.Zero)
+                {
+                    IntPtr effectiveBig = hBig != IntPtr.Zero ? hBig : hSmall;
+                    IntPtr effectiveSmall = hSmall != IntPtr.Zero ? hSmall : hBig;
+
+                    // Live Win32 Taskbar & Alt+Tab icon switch (works immediately on both unpackaged & MSIX windows!)
+                    SendMessageW(hwnd, 0x0080 /* WM_SETICON */, (IntPtr)1 /* ICON_BIG */, effectiveBig);
+                    SendMessageW(hwnd, 0x0080 /* WM_SETICON */, (IntPtr)0 /* ICON_SMALL */, effectiveSmall);
+                    SendMessageW(hwnd, 0x0080 /* WM_SETICON */, (IntPtr)2 /* ICON_SMALL2 */, effectiveSmall);
+
+                    try
+                    {
+                        appWindow.SetTaskbarIcon(Microsoft.UI.Win32Interop.GetIconIdFromIcon(effectiveBig));
+                        appWindow.SetTitleBarIcon(Microsoft.UI.Win32Interop.GetIconIdFromIcon(effectiveSmall));
+                    }
+                    catch
+                    {
+                        try { appWindow.SetIcon(resolved); } catch { }
+                    }
+
+                    // Release previous icon handles only after assigning the new ones
+                    if (_activeHwndIcons.TryGetValue(hwnd, out var prev))
+                    {
+                        if (prev.Big != IntPtr.Zero && prev.Big != effectiveBig) DestroyIcon(prev.Big);
+                        if (prev.Small != IntPtr.Zero && prev.Small != prev.Big && prev.Small != effectiveSmall) DestroyIcon(prev.Small);
+                    }
+                    _activeHwndIcons[hwnd] = (hBig, hSmall);
+                    return;
+                }
+            }
+        }
+        catch { }
+
         try
         {
             appWindow.SetTaskbarIcon(resolved);

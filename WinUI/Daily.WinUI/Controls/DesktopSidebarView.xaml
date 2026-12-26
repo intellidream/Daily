@@ -52,7 +52,7 @@
 
                 <Image x:Name="SidebarOrbitIcon" Grid.Column="0" Width="22" Height="22" VerticalAlignment="Center" Margin="0,0,10,0">
                     <Image.Source>
-                        <BitmapImage UriSource="ms-appx:///Assets/OrbitIcon-Unplated-128.png" DecodePixelWidth="88" DecodePixelHeight="88"/>
+                        <BitmapImage UriSource="ms-appx:///Assets/OrbitIcon-Micro-64.png" DecodePixelWidth="64" DecodePixelHeight="64"/>
                     </Image.Source>
                 </Image>
 

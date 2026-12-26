@@ -49,6 +49,7 @@ public sealed partial class MainWindow : Window
         RootFrame.Navigated += RootFrame_Navigated;
 
         LoadingOverlay.Visibility = Visibility.Visible;
+        ApplyLcarsChromeVisuals();
         _minBootTimeTask = System.Threading.Tasks.Task.CompletedTask;
         LoadingStoryboard.Begin();
         App.LogDiagnostic("MainWindow ctor: calling NavigateAfterHydrationAsync");

@@ -348,12 +348,14 @@
                                 </Ellipse>
                                 
                                 <Image x:Name="SmartBriefAIIcon"
-                                       Source="Assets/GemAIcon.svg"
-                                       Width="64"
-                                       Height="64"
+                                       Width="72"
+                                       Height="72"
                                        HorizontalAlignment="Center"
                                        VerticalAlignment="Center"
                                        RenderTransformOrigin="0.5,0.5">
+                                    <Image.Source>
+                                        <BitmapImage UriSource="ms-appx:///Assets/OrbitIcon-256.png" DecodePixelWidth="256" DecodePixelHeight="256"/>
+                                    </Image.Source>
                                     <Image.RenderTransform>
                                         <ScaleTransform x:Name="IconScale" ScaleX="1.0" ScaleY="1.0"/>
                                     </Image.RenderTransform>
@@ -773,13 +775,15 @@
                 <Grid x:Name="BriefingLoadingPanel" Visibility="Visible" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <StackPanel Spacing="16" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <Image x:Name="LoadingAIIcon"
-                               Source="Assets/GemAIcon.svg"
-                               Width="64"
-                               Height="64"
+                               Width="72"
+                               Height="72"
                                HorizontalAlignment="Center"
                                VerticalAlignment="Center"
                                Margin="0,0,0,24"
                                RenderTransformOrigin="0.5,0.5">
+                            <Image.Source>
+                                <BitmapImage UriSource="ms-appx:///Assets/OrbitIcon-256.png" DecodePixelWidth="256" DecodePixelHeight="256"/>
+                            </Image.Source>
                             <Image.RenderTransform>
                                 <RotateTransform Angle="0" />
                             </Image.RenderTransform>

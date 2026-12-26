@@ -69,10 +69,13 @@ public sealed partial class SettingsPage : Page
     private void ApplyAboutIcon()
     {
         if (NavAbout == null) return;
-        NavAbout.Icon = new BitmapIcon
+        NavAbout.Icon = new ImageIcon
         {
-            UriSource = new Uri(SkinManager.GetOrbitLogoUnplated32Uri()),
-            ShowAsMonochrome = false
+            Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(SkinManager.GetOrbitLogoUnplated32Uri()))
+            {
+                DecodePixelWidth = 64,
+                DecodePixelHeight = 64
+            }
         };
     }
 
