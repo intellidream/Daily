@@ -26,14 +26,20 @@ namespace Daily.Services
 
         public SQLiteAsyncConnection Connection => _connection;
 
-        public DatabaseService()
+        public DatabaseService() : this(null) { }
+
+        public DatabaseService(string? appDataPathOverride)
         {
 #if WINUI_NATIVE
-            _appDataPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DailyApp");
+            _appDataPath = !string.IsNullOrWhiteSpace(appDataPathOverride)
+                ? appDataPathOverride
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DailyApp");
             System.IO.Directory.CreateDirectory(_appDataPath);
             _dbPath = Path.Combine(_appDataPath, DbName);
 #else
-            _appDataPath = Microsoft.Maui.Storage.FileSystem.AppDataDirectory;
+            _appDataPath = !string.IsNullOrWhiteSpace(appDataPathOverride)
+                ? appDataPathOverride
+                : Microsoft.Maui.Storage.FileSystem.AppDataDirectory;
             _dbPath = Path.Combine(_appDataPath, DbName);
 #endif
             _openFlags = SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.Create | SQLiteOpenFlags.SharedCache;

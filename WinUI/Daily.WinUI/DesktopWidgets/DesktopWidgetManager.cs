@@ -277,8 +277,11 @@ namespace Daily_WinUI.DesktopWidgets
         {
             if (!WidgetsHostIpc.IsRunningInHostProcess && WidgetsHostIpc.IsHostAvailable())
             {
-                WidgetsHostIpc.EnsureHostRunning();
-                _ = WidgetsHostIpc.SendCommandAsync($"add:{type}:{size}:{x}:{y}");
+                _ = System.Threading.Tasks.Task.Run(async () =>
+                {
+                    await WidgetsHostIpc.EnsureHostRunningAsync();
+                    await WidgetsHostIpc.SendCommandAsync($"add:{type}:{size}:{x}:{y}");
+                });
                 NotifyStateChanged();
                 return;
             }
@@ -294,8 +297,7 @@ namespace Daily_WinUI.DesktopWidgets
             var settings = SettingsService.Load();
             if (!settings.DesktopWidgetsEnabled)
             {
-                settings.DesktopWidgetsEnabled = true;
-                SettingsService.Save(settings);
+                settings = SettingsService.Update(s => s.DesktopWidgetsEnabled = true);
             }
 
             // Cascade default spawn coordinates so multiple added widgets don't overlap identically
@@ -350,11 +352,9 @@ namespace Daily_WinUI.DesktopWidgets
         {
             try
             {
-                var settings = SettingsService.Load();
                 var models = _activeWidgets.Select(w => w.Model).ToList();
                 string json = JsonSerializer.Serialize(models, new JsonSerializerOptions { WriteIndented = true });
-                settings.DesktopWidgetsConfigJson = json;
-                SettingsService.Save(settings);
+                SettingsService.Update(s => s.DesktopWidgetsConfigJson = json);
             }
             catch (Exception ex)
             {
@@ -366,11 +366,12 @@ namespace Daily_WinUI.DesktopWidgets
         {
             if (!WidgetsHostIpc.IsRunningInHostProcess && WidgetsHostIpc.IsHostAvailable())
             {
-                var settings = SettingsService.Load();
-                settings.DesktopWidgetsEnabled = true;
-                SettingsService.Save(settings);
-                WidgetsHostIpc.EnsureHostRunning();
-                _ = WidgetsHostIpc.SendCommandAsync("show_all");
+                SettingsService.Update(s => s.DesktopWidgetsEnabled = true);
+                _ = System.Threading.Tasks.Task.Run(async () =>
+                {
+                    await WidgetsHostIpc.EnsureHostRunningAsync();
+                    await WidgetsHostIpc.SendCommandAsync("show_all");
+                });
                 NotifyStateChanged();
                 return;
             }
@@ -382,9 +383,7 @@ namespace Daily_WinUI.DesktopWidgets
                 return;
             }
 
-            var s = SettingsService.Load();
-            s.DesktopWidgetsEnabled = true;
-            SettingsService.Save(s);
+            SettingsService.Update(s => s.DesktopWidgetsEnabled = true);
 
             if (_activeWidgets.Count == 0)
             {
@@ -405,9 +404,7 @@ namespace Daily_WinUI.DesktopWidgets
         {
             if (!WidgetsHostIpc.IsRunningInHostProcess && WidgetsHostIpc.IsHostAvailable())
             {
-                var settings = SettingsService.Load();
-                settings.DesktopWidgetsEnabled = false;
-                SettingsService.Save(settings);
+                SettingsService.Update(s => s.DesktopWidgetsEnabled = false);
                 _ = WidgetsHostIpc.SendCommandAsync("hide_all");
                 NotifyStateChanged();
                 return;
@@ -420,9 +417,7 @@ namespace Daily_WinUI.DesktopWidgets
                 return;
             }
 
-            var s = SettingsService.Load();
-            s.DesktopWidgetsEnabled = false;
-            SettingsService.Save(s);
+            SettingsService.Update(s => s.DesktopWidgetsEnabled = false);
 
             foreach (var w in _activeWidgets)
             {
@@ -456,9 +451,7 @@ namespace Daily_WinUI.DesktopWidgets
         {
             if (!WidgetsHostIpc.IsRunningInHostProcess && WidgetsHostIpc.IsHostAvailable())
             {
-                var settings = SettingsService.Load();
-                settings.DesktopWidgetsLocked = locked;
-                SettingsService.Save(settings);
+                SettingsService.Update(s => s.DesktopWidgetsLocked = locked);
                 _ = WidgetsHostIpc.SendCommandAsync(locked ? "lock" : "unlock");
                 NotifyStateChanged();
                 return;
@@ -471,9 +464,7 @@ namespace Daily_WinUI.DesktopWidgets
                 return;
             }
 
-            var s = SettingsService.Load();
-            s.DesktopWidgetsLocked = locked;
-            SettingsService.Save(s);
+            SettingsService.Update(s => s.DesktopWidgetsLocked = locked);
 
             foreach (var w in _activeWidgets)
             {
@@ -531,13 +522,17 @@ namespace Daily_WinUI.DesktopWidgets
         {
             if (!WidgetsHostIpc.IsRunningInHostProcess && WidgetsHostIpc.IsHostAvailable())
             {
-                var settings = SettingsService.Load();
-                settings.DesktopWidgetsEnabled = true;
-                settings.DesktopWidgetsLocked = false;
-                settings.DesktopWidgetsConfigJson = string.Empty;
-                SettingsService.Save(settings);
-                WidgetsHostIpc.EnsureHostRunning();
-                _ = WidgetsHostIpc.SendCommandAsync("reset");
+                SettingsService.Update(s =>
+                {
+                    s.DesktopWidgetsEnabled = true;
+                    s.DesktopWidgetsLocked = false;
+                    s.DesktopWidgetsConfigJson = string.Empty;
+                });
+                _ = System.Threading.Tasks.Task.Run(async () =>
+                {
+                    await WidgetsHostIpc.EnsureHostRunningAsync();
+                    await WidgetsHostIpc.SendCommandAsync("reset");
+                });
                 NotifyStateChanged();
                 return;
             }
@@ -558,11 +553,12 @@ namespace Daily_WinUI.DesktopWidgets
             _activeWidgets.Clear();
 
             // Clear json and ensure enabled
-            var s = SettingsService.Load();
-            s.DesktopWidgetsEnabled = true;
-            s.DesktopWidgetsLocked = false;
-            s.DesktopWidgetsConfigJson = string.Empty;
-            SettingsService.Save(s);
+            SettingsService.Update(s =>
+            {
+                s.DesktopWidgetsEnabled = true;
+                s.DesktopWidgetsLocked = false;
+                s.DesktopWidgetsConfigJson = string.Empty;
+            });
 
             // Respawn
             LoadWidgets();

@@ -619,6 +619,7 @@ public partial class App : Application
         try
         {
             DesktopWidgets.DesktopWidgetManager.Instance.Initialize();
+            _ = DesktopWidgets.WidgetsHostAutoStartManager.ReconcileOnStartupAsync();
             LogDiagnostic("DesktopWidgetManager initialized successfully");
         }
         catch (Exception ex)
@@ -686,7 +687,7 @@ public partial class App : Application
         services.AddSingleton(Daily_WinUI.Services.SupabaseAdminService.Shared);
 
         // Core Services
-        services.AddSingleton<Daily.Services.IDatabaseService, Daily.Services.DatabaseService>();
+        services.AddSingleton<Daily.Services.IDatabaseService>(_ => new Daily.Services.DatabaseService(DesktopWidgets.DailyStoragePaths.DataDir));
         services.AddSingleton<Daily.Services.ISyncService, Daily.Services.SyncService>();
         services.AddSingleton<Daily.Services.IRssFeedService, Daily.Services.RssFeedService>();
         services.AddSingleton<Daily.Services.IRssArticleService, Daily.Services.RssArticleService>();

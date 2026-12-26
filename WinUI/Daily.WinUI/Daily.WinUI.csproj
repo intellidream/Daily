@@ -462,5 +462,38 @@
     </ItemGroup>
   </Target>
 
+  <!-- Build and stage Daily.WidgetsHost inside isolated WidgetsHost\ subfolder (no PRI/DLL collisions) -->
+  <Target Name="BuildAndStageWidgetsHost" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(SkipWidgetsHostBuild)' != 'true'">
+    <PropertyGroup>
+      <WidgetsHostProject>..\Daily.WidgetsHost\Daily.WidgetsHost.csproj</WidgetsHostProject>
+      <WidgetsHostOutDir>..\Daily.WidgetsHost\bin\$(ActivePlatform)\$(Configuration)\$(TargetFramework)\$(RuntimeIdentifier)\</WidgetsHostOutDir>
+      <WidgetsHostStageDir>$(OutDir)WidgetsHost\</WidgetsHostStageDir>
+    </PropertyGroup>
+    <MSBuild Projects="$(WidgetsHostProject)"
+             Targets="Build"
+             Properties="Configuration=$(Configuration);Platform=$(ActivePlatform);RuntimeIdentifier=$(RuntimeIdentifier)" />
+    <!-- Clean legacy flat copies from previous CopyHostToWinUI target -->
+    <Delete Files="$(OutDir)Daily.WidgetsHost.exe;$(OutDir)Daily.WidgetsHost.dll" />
+    <ItemGroup>
+      <WidgetsHostStagedFiles Include="$(WidgetsHostOutDir)**\*.*" Exclude="$(WidgetsHostOutDir)**\*.pdb" />
+    </ItemGroup>
+    <MakeDir Directories="$(WidgetsHostStageDir)" />
+    <Copy SourceFiles="@(WidgetsHostStagedFiles)"
+          DestinationFiles="@(WidgetsHostStagedFiles->'$(WidgetsHostStageDir)%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+  <!-- Include isolated WidgetsHost\ payload in MSIX PackagingOutputs -->
+  <Target Name="AddWidgetsHostToAppxPayload" BeforeTargets="_ComputeAppxPackagePayload" DependsOnTargets="BuildAndStageWidgetsHost" Condition="'$(SkipWidgetsHostBuild)' != 'true'">
+    <ItemGroup>
+      <WidgetsHostPayloadFiles Include="$(OutDir)WidgetsHost\**\*.*" Exclude="$(OutDir)WidgetsHost\**\*.pdb" />
+      <PackagingOutputs Include="@(WidgetsHostPayloadFiles)">
+        <TargetPath>WidgetsHost\%(RecursiveDir)%(Filename)%(Extension)</TargetPath>
+        <ProjectName>$(MSBuildProjectName)</ProjectName>
+        <OutputGroup>WidgetsHostPayload</OutputGroup>
+      </PackagingOutputs>
+    </ItemGroup>
+  </Target>
+
 </Project>
 

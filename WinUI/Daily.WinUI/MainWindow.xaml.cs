@@ -1930,6 +1930,7 @@ public sealed partial class MainWindow : Window
     public void ExitApp()
     {
         _isExiting = true;
+        DesktopWidgets.WidgetsHostIpc.ShutdownHostIfLinked();
         _companionWindow?.Close();
         this.Close();
     }

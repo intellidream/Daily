@@ -246,6 +246,146 @@
                 </StackPanel>
             </Border>
 
+            <!-- Desktop Widgets Host card -->
+            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="16">
+                <StackPanel Spacing="14">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="Desktop Widgets Host" FontWeight="SemiBold" FontSize="15" />
+                            <TextBlock Text="Dedicated SQLite-first host process sharing DayOne's MSIX identity, database, and settings (zero extra Supabase egress)."
+                                       FontSize="12" Opacity="0.6" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Border Grid.Column="1"
+                                x:Name="WidgetsHostStatusBadge"
+                                CornerRadius="10"
+                                Padding="10,4"
+                                VerticalAlignment="Center"
+                                Margin="12,0,0,0"
+                                Background="#22888888"
+                                BorderBrush="#44888888"
+                                BorderThickness="1">
+                            <TextBlock x:Name="WidgetsHostStatusBadgeText"
+                                       Text="Checking..."
+                                       FontSize="11"
+                                       FontWeight="SemiBold" />
+                        </Border>
+                    </Grid>
+
+                    <!-- Live diagnostics panel -->
+                    <Border Background="{ThemeResource LayerFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="12,10">
+                        <StackPanel Spacing="4">
+                            <TextBlock x:Name="WidgetsHostMetaText"
+                                       Text="Querying IPC status..."
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       TextWrapping="Wrap" />
+                            <TextBlock x:Name="WidgetsHostDbStatusText"
+                                       Text="Unified DB: checking..."
+                                       FontSize="11"
+                                       Opacity="0.72"
+                                       TextWrapping="Wrap" />
+                            <TextBlock x:Name="WidgetsHostWarningText"
+                                       Text=""
+                                       FontSize="11"
+                                       Foreground="#FFF59E0B"
+                                       TextWrapping="Wrap"
+                                       Visibility="Collapsed" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Lifecycle Mode -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Host Lifecycle Mode" FontWeight="SemiBold" FontSize="14" />
+                            <TextBlock Text="Choose whether desktop widgets stay open after DayOne exits or close with it." FontSize="12" Opacity="0.6" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <ComboBox Grid.Column="1"
+                                  x:Name="WidgetsHostLifecycleCombo"
+                                  MinWidth="210"
+                                  VerticalAlignment="Center"
+                                  Margin="12,0,0,0"
+                                  SelectionChanged="WidgetsHostLifecycleCombo_SelectionChanged">
+                            <ComboBoxItem Content="Independent (stays open)" Tag="Independent" />
+                            <ComboBoxItem Content="Linked to DayOne" Tag="LinkedToMainApp" />
+                        </ComboBox>
+                    </Grid>
+
+                    <!-- Auto-start at Windows Login -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Auto-start at Windows Login" FontWeight="SemiBold" FontSize="14" />
+                            <TextBlock x:Name="WidgetsHostAutoStartSubtitle"
+                                       Text="Launches desktop widgets automatically with the latest installed version."
+                                       FontSize="12" Opacity="0.6" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="1"
+                                      x:Name="WidgetsHostAutoStartSwitch"
+                                      Toggled="WidgetsHostAutoStartSwitch_Toggled"
+                                      VerticalAlignment="Center"
+                                      Margin="12,0,0,0" />
+                    </Grid>
+
+                    <!-- Refresh Interval -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Background Refresh Interval" FontWeight="SemiBold" FontSize="14" />
+                            <TextBlock Text="Periodic local SQLite &amp; weather refresh interval inside the host process." FontSize="12" Opacity="0.6" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <ComboBox Grid.Column="1"
+                                  x:Name="WidgetsHostRefreshCombo"
+                                  MinWidth="140"
+                                  VerticalAlignment="Center"
+                                  Margin="12,0,0,0"
+                                  SelectionChanged="WidgetsHostRefreshCombo_SelectionChanged">
+                            <ComboBoxItem Content="5 minutes" Tag="5" />
+                            <ComboBoxItem Content="15 minutes" Tag="15" />
+                            <ComboBoxItem Content="30 minutes" Tag="30" />
+                            <ComboBoxItem Content="60 minutes" Tag="60" />
+                        </ComboBox>
+                    </Grid>
+
+                    <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Opacity="0.5" />
+
+                    <!-- Actions Row -->
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button x:Name="RestartWidgetsHostBtn" Content="Restart Host" Click="RestartWidgetsHostButton_Click" />
+                        <Button x:Name="ResyncWidgetsHostBtn" Content="Resync Now" Click="ResyncWidgetsHostButton_Click" />
+                        <Button x:Name="RepairWidgetsHostBtn" Content="Repair" Click="RepairWidgetsHostButton_Click" />
+                    </StackPanel>
+
+                    <TextBlock x:Name="WidgetsHostActionStatusText"
+                               Text=""
+                               FontSize="11"
+                               Opacity="0.72"
+                               TextWrapping="Wrap"
+                               Visibility="Collapsed" />
+                </StackPanel>
+            </Border>
+
             <!-- Theme Settings card -->
             <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"

@@ -182,7 +182,7 @@ namespace Daily_WinUI.DesktopWidgets.Views
                     var passes = liveBundle?.IssPasses;
                     if (passes == null || passes.Count == 0)
                     {
-                        string cacheDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Daily", "CosmosCache");
+                        string cacheDir = DailyStoragePaths.CosmosCacheDir;
                         string issFile = Path.Combine(cacheDir, "iss_omm.json");
                         if (File.Exists(issFile))
                         {

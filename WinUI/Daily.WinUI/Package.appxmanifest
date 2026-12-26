@@ -4,9 +4,10 @@
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   xmlns:systemai="http://schemas.microsoft.com/appx/manifest/systemai/windows10"
-  IgnorableNamespaces="uap rescap systemai">
+  IgnorableNamespaces="uap desktop rescap systemai">
 
   <Identity
     Name="5E79C9CD-7CAD-4C34-8223-D6A8F1E74763"
@@ -49,6 +50,14 @@
             <uap:DisplayName>Daily Desktop Dashboard</uap:DisplayName>
           </uap:Protocol>
         </uap:Extension>
+        <desktop:Extension Category="windows.startupTask"
+          Executable="WidgetsHost\Daily.WidgetsHost.exe"
+          EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask
+            TaskId="DayOneWidgetsHostStartupTask"
+            Enabled="false"
+            DisplayName="DayOne Desktop Widgets" />
+        </desktop:Extension>
       </Extensions>
     </Application>
   </Applications>

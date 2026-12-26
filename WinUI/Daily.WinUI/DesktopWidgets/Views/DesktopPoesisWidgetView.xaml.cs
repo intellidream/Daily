@@ -41,7 +41,7 @@ public sealed partial class DesktopPoesisWidgetView : UserControl
             var settings = Daily_WinUI.Services.SettingsService.Load();
             var globalVeil = settings.IsLoreenVeilActiveForWidgets || settings.IsLoreenVeilActiveForPoesis;
 
-            var dbPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DailyApp", "Daily.db3");
+            var dbPath = DailyStoragePaths.DatabasePath;
             if (!File.Exists(dbPath)) return;
             var conn = new SQLiteAsyncConnection(dbPath, SQLiteOpenFlags.ReadOnly | SQLiteOpenFlags.SharedCache);
             var rows = await conn.Table<LocalPoesisEntry>()

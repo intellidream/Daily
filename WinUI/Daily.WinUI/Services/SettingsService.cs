@@ -99,6 +99,9 @@ public sealed class AppSettings
     public bool DesktopWidgetsEnabled { get; set; } = true;
     public bool DesktopWidgetsLocked { get; set; } = false;
     public string DesktopWidgetsConfigJson { get; set; } = string.Empty;
+    public string DesktopWidgetsLifecycleMode { get; set; } = "Independent";
+    public bool DesktopWidgetsAutoStartEnabled { get; set; } = false;
+    public int DesktopWidgetsRefreshMinutes { get; set; } = 15;
 
     // ── Prism Assisted Web Studio Configurations ──
     public string PrismSearchEngine { get; set; } = "google";
@@ -153,24 +156,89 @@ public sealed class SavedLocation
 
 public static class SettingsService
 {
-    private static readonly string _dir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Daily.WinUI");
+    private const string CrossProcessMutexName = @"Local\Daily_SettingsJson_FileMutex";
 
-    private static readonly string _path = Path.Combine(_dir, "settings.json");
+    private static string SettingsDir => Daily_WinUI.DesktopWidgets.DailyStoragePaths.SettingsDir;
+    private static string SettingsPath => Daily_WinUI.DesktopWidgets.DailyStoragePaths.SettingsFilePath;
 
     private static readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
 
     private static AppSettings? _cachedSettings;
+    private static DateTime _cachedWriteUtc = DateTime.MinValue;
+    private static string _cachedPath = string.Empty;
     private static readonly object _lock = new();
 
     public static event Action<AppSettings>? SettingsChanged;
+
+    private static T WithCrossProcessLock<T>(Func<T> action)
+    {
+        Mutex? mutex = null;
+        bool acquired = false;
+        try
+        {
+            mutex = new Mutex(false, CrossProcessMutexName);
+            try
+            {
+                acquired = mutex.WaitOne(2000);
+            }
+            catch (AbandonedMutexException)
+            {
+                acquired = true;
+            }
+            return action();
+        }
+        finally
+        {
+            if (acquired && mutex != null)
+            {
+                try { mutex.ReleaseMutex(); } catch { }
+            }
+            mutex?.Dispose();
+        }
+    }
+
+    private static AppSettings ReadFromDiskUnsafe(string path, out DateTime writeUtc)
+    {
+        writeUtc = DateTime.MinValue;
+        try
+        {
+            if (File.Exists(path))
+            {
+                writeUtc = File.GetLastWriteTimeUtc(path);
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                using var reader = new StreamReader(stream);
+                var json = reader.ReadToEnd();
+                return JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
+            }
+        }
+        catch { }
+
+        return new AppSettings();
+    }
+
+    private static DateTime WriteToDiskAtomicUnsafe(string dir, string path, AppSettings settings)
+    {
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var tmpPath = $"{path}.{Environment.ProcessId}.tmp";
+            var json = JsonSerializer.Serialize(settings, _jsonOptions);
+            File.WriteAllText(tmpPath, json);
+            File.Move(tmpPath, path, overwrite: true);
+            return File.GetLastWriteTimeUtc(path);
+        }
+        catch
+        {
+            return DateTime.UtcNow;
+        }
+    }
 
     public static AppSettings Reload()
     {
         lock (_lock)
         {
             _cachedSettings = null;
+            _cachedWriteUtc = DateTime.MinValue;
             return Load();
         }
     }
@@ -179,23 +247,24 @@ public static class SettingsService
     {
         lock (_lock)
         {
-            if (_cachedSettings != null)
-            {
-                return _cachedSettings;
-            }
-
+            var path = SettingsPath;
             try
             {
-                if (File.Exists(_path))
+                if (_cachedSettings != null && string.Equals(_cachedPath, path, StringComparison.OrdinalIgnoreCase))
                 {
-                    var json = File.ReadAllText(_path);
-                    _cachedSettings = JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
-                    return _cachedSettings;
+                    var currentWriteUtc = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
+                    if (currentWriteUtc == _cachedWriteUtc)
+                    {
+                        return _cachedSettings;
+                    }
                 }
             }
             catch { }
 
-            _cachedSettings = new AppSettings();
+            var loaded = WithCrossProcessLock(() => ReadFromDiskUnsafe(path, out var wUtc) is var s ? (s, wUtc) : (new AppSettings(), DateTime.MinValue));
+            _cachedSettings = loaded.s;
+            _cachedWriteUtc = loaded.wUtc;
+            _cachedPath = path;
             return _cachedSettings;
         }
     }
@@ -204,15 +273,41 @@ public static class SettingsService
     {
         lock (_lock)
         {
+            var dir = SettingsDir;
+            var path = SettingsPath;
+            _cachedWriteUtc = WithCrossProcessLock(() => WriteToDiskAtomicUnsafe(dir, path, settings));
             _cachedSettings = settings;
-            try
-            {
-                Directory.CreateDirectory(_dir);
-                File.WriteAllText(_path, JsonSerializer.Serialize(settings, _jsonOptions));
-            }
-            catch { }
+            _cachedPath = path;
         }
         SettingsChanged?.Invoke(settings);
+    }
+
+    /// <summary>
+    /// Atomically reads the latest settings.json under a cross-process mutex,
+    /// applies the mutation, writes back atomically, and notifies listeners.
+    /// Prevents concurrent updates from Daily.WinUI and Daily.WidgetsHost clobbering each other.
+    /// </summary>
+    public static AppSettings Update(Action<AppSettings> mutate)
+    {
+        AppSettings updated;
+        lock (_lock)
+        {
+            var dir = SettingsDir;
+            var path = SettingsPath;
+            var result = WithCrossProcessLock(() =>
+            {
+                var fresh = ReadFromDiskUnsafe(path, out _);
+                mutate(fresh);
+                var writeUtc = WriteToDiskAtomicUnsafe(dir, path, fresh);
+                return (fresh, writeUtc);
+            });
+            _cachedSettings = result.fresh;
+            _cachedWriteUtc = result.writeUtc;
+            _cachedPath = path;
+            updated = result.fresh;
+        }
+        SettingsChanged?.Invoke(updated);
+        return updated;
     }
 
     public static string GetModelDirectory(string modelId)

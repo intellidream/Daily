@@ -114,11 +114,4 @@
     </Content>
   </ItemGroup>
 
-  <Target Name="CopyHostToWinUI" AfterTargets="Build">
-    <PropertyGroup>
-      <TargetWinUIDir>$(SolutionDir)Daily.WinUI\bin\$(Platform)\$(Configuration)\$(TargetFramework)\$(RuntimeIdentifier)\</TargetWinUIDir>
-    </PropertyGroup>
-    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(TargetWinUIDir)" Condition="Exists('$(TargetWinUIDir)')" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="$(TargetDir)Daily.WidgetsHost.dll" DestinationFolder="$(TargetWinUIDir)" Condition="Exists('$(TargetWinUIDir)') and Exists('$(TargetDir)Daily.WidgetsHost.dll')" SkipUnchangedFiles="true" />
-  </Target>
 </Project>
