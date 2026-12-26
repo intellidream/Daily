@@ -6,25 +6,40 @@ namespace Daily.Services
     public class DatabaseService : IDatabaseService
     {
         private SQLiteAsyncConnection _connection;
+        private readonly string _appDataPath;
+        private readonly string _dbPath;
+        private readonly SQLiteOpenFlags _openFlags;
         private bool _initialized = false;
         private readonly SemaphoreSlim _initLock = new SemaphoreSlim(1, 1);
         private const string DbName = "Daily.db3";
+
+        private static readonly string[] SyncWatermarkKeys =
+        {
+            "SyncService_LastPullTime_Habits",
+            "SyncService_LastPullTime_Preferences",
+            "SyncService_LastPullTime_SavedArticles",
+            "SyncService_LastPullTime_RssSubscriptions",
+            "SyncService_LastPullTime_CalendarAccounts",
+            "SyncService_LastPullTime_Finances",
+            "SyncService_LastPullTime_Tagdos"
+        };
 
         public SQLiteAsyncConnection Connection => _connection;
 
         public DatabaseService()
         {
 #if WINUI_NATIVE
-            var appDataPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DailyApp");
-            System.IO.Directory.CreateDirectory(appDataPath);
-            var dbPath = Path.Combine(appDataPath, DbName);
+            _appDataPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DailyApp");
+            System.IO.Directory.CreateDirectory(_appDataPath);
+            _dbPath = Path.Combine(_appDataPath, DbName);
 #else
-            var dbPath = Path.Combine(Microsoft.Maui.Storage.FileSystem.AppDataDirectory, DbName);
+            _appDataPath = Microsoft.Maui.Storage.FileSystem.AppDataDirectory;
+            _dbPath = Path.Combine(_appDataPath, DbName);
 #endif
-            var flags = SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.Create | SQLiteOpenFlags.SharedCache;
+            _openFlags = SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.Create | SQLiteOpenFlags.SharedCache;
             // Reverting back to default (Ticks) because historical data was already saved as Ticks.
             SQLitePCL.Batteries_V2.Init();
-            _connection = new SQLiteAsyncConnection(dbPath, flags);
+            _connection = new SQLiteAsyncConnection(_dbPath, _openFlags);
         }
 
         public async Task InitializeAsync()
@@ -38,17 +53,51 @@ namespace Daily.Services
 
                 Console.WriteLine($"[DatabaseService] Initializing DB at: {_connection.DatabasePath}");
 
-#if WINUI_NATIVE
                 try
                 {
-                    await _connection.ExecuteScalarAsync<string>("PRAGMA journal_mode=WAL;").ConfigureAwait(false);
-                    await _connection.ExecuteAsync("PRAGMA busy_timeout=5000;").ConfigureAwait(false);
+                    await InitializeSchemaAsync().ConfigureAwait(false);
                 }
-                catch (Exception walEx)
+                catch (Exception ex) when (IsCorruptionException(ex))
                 {
-                    Console.WriteLine($"[DatabaseService] WAL/busy_timeout setup warning: {walEx.Message}");
+                    Console.WriteLine($"[DatabaseService] Detected SQLite corruption ({ex.Message}). Starting automatic quarantine & rebuild...");
+                    await RecoverCorruptedDatabaseAsync(ex).ConfigureAwait(false);
+                    await InitializeSchemaAsync().ConfigureAwait(false);
                 }
+
+                _initialized = true;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[DatabaseService] Init Critical Error: {ex}");
+                throw;
+            }
+            finally
+            {
+                 _initLock.Release();
+            }
+        }
+
+        private async Task InitializeSchemaAsync()
+        {
+#if WINUI_NATIVE
+            try
+            {
+                await _connection.ExecuteScalarAsync<string>("PRAGMA journal_mode=WAL;").ConfigureAwait(false);
+                await _connection.ExecuteAsync("PRAGMA busy_timeout=5000;").ConfigureAwait(false);
+            }
+            catch (Exception walEx)
+            {
+                if (IsCorruptionException(walEx)) throw;
+                Console.WriteLine($"[DatabaseService] WAL/busy_timeout setup warning: {walEx.Message}");
+            }
 #endif
+
+            // Fast integrity probe (<1ms on healthy DBs) to catch malformed schemas or corrupt B-trees immediately.
+            var integrity = await _connection.ExecuteScalarAsync<string>("PRAGMA quick_check(1);").ConfigureAwait(false);
+            if (!string.Equals(integrity, "ok", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new SQLiteException(SQLite3.Result.Corrupt, $"SQLite quick_check failed: {integrity ?? "null"}");
+            }
                 
                 // MIGRATION: Rename legacy tables if they exist
                 await RenameTableIfExists("local_habit_logs", "habits_logs").ConfigureAwait(false);
@@ -123,18 +172,116 @@ namespace Daily.Services
                 // WinUI Widgets Migration
                 await AddColumnIfNotExists("user_preferences", "WinUIDashboardWidgetsJson", "varchar").ConfigureAwait(false);
                 
-                Console.WriteLine($"[DatabaseService] Tables Created results: {res1}, {res2}, {res3}, {res4}");
-                
-                _initialized = true;
-            }
-            catch (Exception ex)
+            Console.WriteLine($"[DatabaseService] Tables Created results: {res1}, {res2}, {res3}, {res4}");
+        }
+
+        private static bool IsCorruptionException(Exception? ex)
+        {
+            while (ex != null)
             {
-                Console.WriteLine($"[DatabaseService] Init Critical Error: {ex}");
+                if (ex is SQLiteException sqlEx &&
+                    (sqlEx.Result == SQLite3.Result.Corrupt ||
+                     sqlEx.Result == SQLite3.Result.NonDBFile ||
+                     sqlEx.Result == SQLite3.Result.Error))
+                {
+                    var msg = sqlEx.Message ?? string.Empty;
+                    if (sqlEx.Result == SQLite3.Result.Corrupt ||
+                        sqlEx.Result == SQLite3.Result.NonDBFile ||
+                        msg.Contains("malformed", StringComparison.OrdinalIgnoreCase) ||
+                        msg.Contains("corrupt", StringComparison.OrdinalIgnoreCase) ||
+                        msg.Contains("not a database", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+                else
+                {
+                    var msg = ex.Message ?? string.Empty;
+                    if (msg.Contains("malformed database schema", StringComparison.OrdinalIgnoreCase) ||
+                        msg.Contains("database disk image is malformed", StringComparison.OrdinalIgnoreCase) ||
+                        msg.Contains("file is not a database", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+                ex = ex.InnerException;
+            }
+            return false;
+        }
+
+        private async Task RecoverCorruptedDatabaseAsync(Exception triggerException)
+        {
+            try
+            {
+                await _connection.CloseAsync().ConfigureAwait(false);
+            }
+            catch (Exception closeEx)
+            {
+                Console.WriteLine($"[DatabaseService] Warning closing corrupt DB connection: {closeEx.Message}");
+            }
+
+            string? quarantinePath = null;
+            try
+            {
+                if (File.Exists(_dbPath))
+                {
+                    string stamp = DateTime.UtcNow.ToString("yyyyMMddHHmmss");
+                    quarantinePath = Path.Combine(_appDataPath, $"{DbName}.corrupt.{stamp}.bak");
+                    File.Move(_dbPath, quarantinePath, overwrite: true);
+                }
+
+                // Clean up stale WAL/SHM sidecar files belonging to the quarantined DB
+                string walPath = _dbPath + "-wal";
+                string shmPath = _dbPath + "-shm";
+                if (File.Exists(walPath)) File.Delete(walPath);
+                if (File.Exists(shmPath)) File.Delete(shmPath);
+
+                // Retain at most the 2 most recent corrupt backups so local disk never fills up
+                var oldBackups = Directory.GetFiles(_appDataPath, $"{DbName}.corrupt.*.bak")
+                    .OrderByDescending(f => f, StringComparer.Ordinal)
+                    .Skip(2);
+                foreach (var old in oldBackups)
+                {
+                    try { File.Delete(old); } catch { }
+                }
+            }
+            catch (Exception moveEx)
+            {
+                Console.WriteLine($"[DatabaseService] Failed to quarantine corrupt DB at {_dbPath}: {moveEx.Message}");
                 throw;
             }
-            finally
+
+            // Reset incremental sync watermarks ONLY during corruption recovery so SyncService
+            // performs a clean full cloud re-hydration into the newly created local DB.
+            ResetSyncWatermarksForRecovery();
+
+            // Write diagnostic audit entry to sync_debug.log (best-effort)
+            try
             {
-                 _initLock.Release();
+                string logDir = Path.Combine(_appDataPath, "Cache");
+                Directory.CreateDirectory(logDir);
+                string logLine = $"{DateTimeOffset.Now:O}: [DatabaseService] AUTO-RECOVERY: Quarantined corrupt Daily.db3 -> '{quarantinePath ?? "none"}' (cause: {triggerException.Message}) and reset sync watermarks for full cloud re-hydration.{Environment.NewLine}";
+                File.AppendAllText(Path.Combine(logDir, "sync_debug.log"), logLine);
+            }
+            catch { }
+
+            _connection = new SQLiteAsyncConnection(_dbPath, _openFlags);
+        }
+
+        private void ResetSyncWatermarksForRecovery()
+        {
+            foreach (var key in SyncWatermarkKeys)
+            {
+                try
+                {
+#if WINUI_NATIVE
+                    string file = Path.Combine(_appDataPath, key + ".txt");
+                    if (File.Exists(file)) File.Delete(file);
+#else
+                    Microsoft.Maui.Storage.Preferences.Default.Remove(key);
+#endif
+                }
+                catch { }
             }
         }
 
