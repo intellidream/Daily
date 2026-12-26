@@ -261,9 +261,13 @@ public static class SettingsService
             }
             catch { }
 
-            var loaded = WithCrossProcessLock(() => ReadFromDiskUnsafe(path, out var wUtc) is var s ? (s, wUtc) : (new AppSettings(), DateTime.MinValue));
-            _cachedSettings = loaded.s;
-            _cachedWriteUtc = loaded.wUtc;
+            var loaded = WithCrossProcessLock(() =>
+            {
+                var s = ReadFromDiskUnsafe(path, out var wUtc);
+                return (Settings: s, WriteUtc: wUtc);
+            });
+            _cachedSettings = loaded.Settings;
+            _cachedWriteUtc = loaded.WriteUtc;
             _cachedPath = path;
             return _cachedSettings;
         }
