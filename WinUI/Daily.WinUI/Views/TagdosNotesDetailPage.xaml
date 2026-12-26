@@ -80,7 +80,7 @@
         </Grid>
 
         <!-- ROW 1: LCARS Segmented Rule -->
-        <Grid x:Name="LcarsHeaderRule" Grid.Row="1" Visibility="Collapsed" Margin="24,-10,24,10" ColumnSpacing="4">
+        <Grid x:Name="LcarsHeaderRule" Grid.Row="1" Visibility="Collapsed" Margin="24,0,24,10" ColumnSpacing="4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="52" />
                 <ColumnDefinition Width="*" />

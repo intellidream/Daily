@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -172,8 +173,16 @@ public static class LcarsHubChromeHelper
         if (seg4 != null) seg4.Background = new SolidColorBrush(p.Info);
     }
 
+    private sealed class RuleRowState
+    {
+        public bool ClearAllRowsOnExit { get; init; }
+        public RowDefinition? AddedRuleRow { get; init; }
+    }
+
+    private static readonly ConditionalWeakTable<Grid, RuleRowState> _gridsWithAddedRuleRow = new();
+
     /// <summary>
-    /// Creates a compact 4-segment LCARS horizontal rule bar ready to insert into any Grid header.
+    /// Creates a compact 4-segment LCARS horizontal rule bar ready to insert into a dedicated row below header controls.
     /// </summary>
     public static Grid CreateSegmentedRule(string label, LcarsPalette p, string name = "LcarsHeaderRule")
     {
@@ -181,9 +190,9 @@ public static class LcarsHubChromeHelper
         {
             Name = name,
             Height = 14,
-            ColumnSpacing = 3,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(20, 0, 20, 4)
+            ColumnSpacing = 4,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 8, 0, 2)
         };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) });
@@ -191,8 +200,8 @@ public static class LcarsHubChromeHelper
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
 
-        var seg1 = new Border { Background = new SolidColorBrush(p.Secondary), CornerRadius = new CornerRadius(7, 0, 0, 7) };
-        var seg2 = new Border { Background = new SolidColorBrush(p.Accent) };
+        var seg1 = new Border { Height = 6, VerticalAlignment = VerticalAlignment.Center, Background = new SolidColorBrush(p.Secondary), CornerRadius = new CornerRadius(3, 0, 0, 3) };
+        var seg2 = new Border { Height = 6, VerticalAlignment = VerticalAlignment.Center, Background = new SolidColorBrush(p.Accent) };
         var lcarsFont = TryGetLcarsFont();
         var text = new TextBlock
         {
@@ -201,11 +210,12 @@ public static class LcarsHubChromeHelper
             FontFamily = lcarsFont ?? new FontFamily("Segoe UI Variable Display"),
             FontWeight = Microsoft.UI.Text.FontWeights.Bold,
             FontSize = 10.5,
+            CharacterSpacing = 60,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(4, 0, 4, 0)
         };
-        var seg3 = new Border { Background = new SolidColorBrush(p.Info) };
-        var seg4 = new Border { Background = new SolidColorBrush(p.Primary), CornerRadius = new CornerRadius(0, 7, 7, 0) };
+        var seg3 = new Border { Height = 6, VerticalAlignment = VerticalAlignment.Center, Background = new SolidColorBrush(p.Info) };
+        var seg4 = new Border { Height = 6, VerticalAlignment = VerticalAlignment.Center, Background = new SolidColorBrush(p.Primary), CornerRadius = new CornerRadius(0, 3, 3, 0) };
 
         Grid.SetColumn(seg1, 0);
         Grid.SetColumn(seg2, 1);
@@ -231,13 +241,58 @@ public static class LcarsHubChromeHelper
         {
             headerGrid.Children.Remove(existing);
         }
-        if (!isLcars) return;
+
+        if (!isLcars)
+        {
+            // Restore original Liquid Glass row layout cleanly
+            if (_gridsWithAddedRuleRow.TryGetValue(headerGrid, out var state))
+            {
+                _gridsWithAddedRuleRow.Remove(headerGrid);
+                if (state.ClearAllRowsOnExit)
+                {
+                    headerGrid.RowDefinitions.Clear();
+                }
+                else if (state.AddedRuleRow != null)
+                {
+                    headerGrid.RowDefinitions.Remove(state.AddedRuleRow);
+                }
+            }
+            return;
+        }
+
+        // Ensure a dedicated row strictly BELOW all Row 0 header controls so the LCARS rule never overlaps buttons or subtitles.
+        int targetRow;
+        if (_gridsWithAddedRuleRow.TryGetValue(headerGrid, out var existingState) &&
+            existingState.AddedRuleRow != null &&
+            headerGrid.RowDefinitions.Contains(existingState.AddedRuleRow))
+        {
+            targetRow = headerGrid.RowDefinitions.IndexOf(existingState.AddedRuleRow);
+        }
+        else if (headerGrid.RowDefinitions.Count == 0)
+        {
+            var row0Height = headerGrid.VerticalAlignment == VerticalAlignment.Stretch
+                ? new GridLength(1, GridUnitType.Star)
+                : GridLength.Auto;
+            var ruleRow = new RowDefinition { Height = GridLength.Auto };
+            headerGrid.RowDefinitions.Add(new RowDefinition { Height = row0Height });
+            headerGrid.RowDefinitions.Add(ruleRow);
+            _gridsWithAddedRuleRow.AddOrUpdate(headerGrid, new RuleRowState { ClearAllRowsOnExit = true, AddedRuleRow = ruleRow });
+            targetRow = 1;
+        }
+        else
+        {
+            var ruleRow = new RowDefinition { Height = GridLength.Auto };
+            headerGrid.RowDefinitions.Add(ruleRow);
+            _gridsWithAddedRuleRow.AddOrUpdate(headerGrid, new RuleRowState { ClearAllRowsOnExit = false, AddedRuleRow = ruleRow });
+            targetRow = headerGrid.RowDefinitions.Count - 1;
+        }
+
         var rule = CreateSegmentedRule(label, p, "LcarsDynamicHeaderRule");
         if (headerGrid.ColumnDefinitions.Count > 1)
         {
             Grid.SetColumnSpan(rule, headerGrid.ColumnDefinitions.Count);
         }
-        Grid.SetRow(rule, 0);
+        Grid.SetRow(rule, targetRow);
         headerGrid.Children.Add(rule);
     }
 }

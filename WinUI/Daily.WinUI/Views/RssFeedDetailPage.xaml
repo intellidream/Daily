@@ -684,13 +684,13 @@
         <!-- State 2: Reader View -->
         <Grid x:Name="ReaderViewContainer" Visibility="Collapsed" Background="Transparent">
             <Grid.RowDefinitions>
-                <RowDefinition Height="60"/>
+                <RowDefinition Height="Auto" MinHeight="60"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
             <!-- Fixed TopBar Row: back button and action buttons -->
-            <Grid x:Name="ReaderHeaderGrid" Grid.Row="0" Padding="20,0" VerticalAlignment="Center">
+            <Grid x:Name="ReaderHeaderGrid" Grid.Row="0" Padding="20,8" VerticalAlignment="Center">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>

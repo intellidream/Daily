@@ -27,6 +27,7 @@ All navigation flows, `RootFrame.CacheSize = 11`, active `WebView2` instances, k
   - `Views/AppearanceSettingsPage.xaml/.cs`: Added **Interface Skin** selector card (3 swatch cards with OLED badges), **LCARS Sound Effects (Chirp)** toggle, and **Test Chirp** button.
   - `Views/CalendarDetailPage.xaml`: Switched Scheduler header/ruler backgrounds to transparent so the OLED canvas shines through cleanly.
   - `Views/RssFeedDetailPage.xaml.cs`: Emits `#000000` OLED reader CSS with LCARS accent links/metadata in LCARS mode.
+  - `Services/LcarsHubChromeHelper.cs` & Hub Headers (`Habits`, `Calendar`, `Health`, `Finances`, `Weather`, `Cosmos`, `Prism`, `RssFeed`, `TagDoS`, `Poesis`): `ApplyRuleToHeaderGrid` now allocates a dedicated `Row 1 (Auto)` strictly below all `Row 0` header controls (tracked via `ConditionalWeakTable` and cleanly restored on exit to Liquid Glass), removing any overlap between LCARS segmented rule bars and header buttons/subtitles/tabs; removed negative top margins in `TagdosNotesDetailPage.xaml` and `PoesisDetailPage.xaml`, and switched fixed-height headers in `CosmosDetailPage.xaml` (`MinHeight="76"`) and `RssFeedDetailPage.xaml` (`MinHeight="60"`) to `Height="Auto"` so LCARS rules fit with balanced vertical breathing room.
 
 ## Verification
 - **Commits:** `bd83dd3c` (feature) + `4432d29f` (qualified `Daily_WinUI.Services.SkinManager` in `App.xaml.cs`).
