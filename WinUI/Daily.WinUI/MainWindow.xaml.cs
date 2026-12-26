@@ -1133,6 +1133,11 @@ public sealed partial class MainWindow : Window
             }
         }
 
+        if (args.DidVisibilityChange && sender.IsVisible)
+        {
+            ScheduleTaskbarOverlayRefresh();
+        }
+
         if (!args.DidPositionChange && !args.DidSizeChange) return;
 
         // Enforce minimum window size (400×400 logical px, converted to physical)
@@ -1246,6 +1251,7 @@ public sealed partial class MainWindow : Window
         if (settings.CloseToTray)
         {
             args.Cancel = true;
+            _hasAppliedInitialTaskbarOverlay = false;
             sender.Hide();
             Daily_WinUI.Controls.GlassWidgetContainer.PauseAll();
         }
@@ -1743,6 +1749,16 @@ public sealed partial class MainWindow : Window
     private DateTime _lastHealthForegroundSyncUtc = DateTime.UtcNow;
     private bool _hasAppliedInitialTaskbarOverlay = false;
 
+    private void ScheduleTaskbarOverlayRefresh()
+    {
+        SkinManager.ApplyTaskbarOverlay(AppWindow);
+        _ = System.Threading.Tasks.Task.Run(async () =>
+        {
+            await System.Threading.Tasks.Task.Delay(450);
+            DispatcherQueue?.TryEnqueue(() => SkinManager.ApplyTaskbarOverlay(AppWindow));
+        });
+    }
+
     private void MainWindow_Activated(object sender, WindowActivatedEventArgs args)
     {
         if (args.WindowActivationState == WindowActivationState.Deactivated)
@@ -1751,12 +1767,7 @@ public sealed partial class MainWindow : Window
         if (!_hasAppliedInitialTaskbarOverlay)
         {
             _hasAppliedInitialTaskbarOverlay = true;
-            SkinManager.ApplyTaskbarOverlay(AppWindow);
-            _ = System.Threading.Tasks.Task.Run(async () =>
-            {
-                await System.Threading.Tasks.Task.Delay(700);
-                DispatcherQueue?.TryEnqueue(() => SkinManager.ApplyTaskbarOverlay(AppWindow));
-            });
+            ScheduleTaskbarOverlayRefresh();
         }
 
         var nowUtc = DateTime.UtcNow;
@@ -1813,6 +1824,7 @@ public sealed partial class MainWindow : Window
         AppWindow.Show();
         this.Activate();
         Daily_WinUI.Controls.GlassWidgetContainer.ResumeAll();
+        ScheduleTaskbarOverlayRefresh();
 
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         if (hwnd != IntPtr.Zero)

@@ -805,8 +805,39 @@ writeUniversalImageSet(assetsRoot: macAssets, setName: "AppLogo", baseImage: orb
 writeUniversalImageSet(assetsRoot: macAssets, setName: "AppLogoLcarsClassic", baseImage: classicOpaque, sizes: [("1x", 120), ("2x", 240), ("3x", 360)])
 writeUniversalImageSet(assetsRoot: macAssets, setName: "AppLogoLcarsPicard", baseImage: picardOpaque, sizes: [("1x", 120), ("2x", 240), ("3x", 360)])
 writeUniversalImageSet(assetsRoot: macAssets, setName: "LaunchLogo", baseImage: orbitMasters.transparent, sizes: [("1x", 120), ("2x", 240), ("3x", 360)])
-let menuBarBlack = makeTemplateBlack(from: monochromeTransparent)
-writeUniversalImageSet(assetsRoot: macAssets, setName: "MenuBarLcarsIcon", baseImage: menuBarBlack, sizes: [("1x", 18), ("2x", 36)], isTemplate: true)
+/// Renders a razor-sharp monochrome template LCARS Sensor Ring for macOS MenuBar (18pt / 36px Retina)
+func renderLcarsMenuBarTemplate(size: Int) -> CGImage {
+    let renderSize = max(144, size * 4)
+    let ctx = makeBitmapContext(width: renderSize, height: renderSize)
+    let f = CGFloat(renderSize)
+    let cx = f * 0.5
+    let cy = f * 0.5
+
+    let ringR = f * 0.39
+    let ringStroke = f * 0.13
+    ctx.setLineWidth(ringStroke)
+    ctx.setLineCap(.butt)
+    ctx.setStrokeColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+
+    for (startDeg, endDeg) in [(CGFloat(14), CGFloat(166)), (CGFloat(194), CGFloat(346))] {
+        let path = CGMutablePath()
+        path.addArc(center: CGPoint(x: cx, y: cy), radius: ringR,
+                    startAngle: startDeg * .pi / 180.0,
+                    endAngle: endDeg * .pi / 180.0,
+                    clockwise: false)
+        ctx.addPath(path)
+        ctx.strokePath()
+    }
+
+    let dotR = f * 0.155
+    ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+    ctx.fillEllipse(in: CGRect(x: cx - dotR, y: cy - dotR, width: dotR * 2, height: dotR * 2))
+
+    return resize(ctx.makeImage()!, size: size)
+}
+
+let menuBarTemplateBase = renderLcarsMenuBarTemplate(size: 144)
+writeUniversalImageSet(assetsRoot: macAssets, setName: "MenuBarLcarsIcon", baseImage: menuBarTemplateBase, sizes: [("1x", 18), ("2x", 36)], isTemplate: true)
 
 // MARK: watchOS Assets
 print("⌚ Generating watchOS AppIcon & OrbitLogo variants...")

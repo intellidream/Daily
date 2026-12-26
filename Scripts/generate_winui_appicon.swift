@@ -586,29 +586,42 @@ func renderBanner(plate256: CGImage, width: Int, height: Int, iconRatio: CGFloat
     return ctx.makeImage()!
 }
 
-/// Renders a high-contrast 16–48px circular LCARS badge for Windows 11 ITaskbarList3.SetOverlayIcon
-/// (MSIX packaged mode). Uses a pure black outer separation ring + bold split LCARS ring + bright core
-/// so it stays razor-sharp at 16dip over the Luminous Orbit taskbar icon.
-func renderTaskbarOverlayBadge(_ variant: LcarsVariant, targetSize: Int) -> CGImage {
+/// Renders a high-contrast circular LCARS Sensor Ring medallion (4x supersampled).
+/// - `includeOuterBlackHalo: true` adds a pure-black outer cutout ring for Windows 11 Taskbar Overlay
+///   (`ITaskbarList3.SetOverlayIcon`) so it cleanly separates from the Luminous Orbit rings beneath.
+/// - `includeOuterBlackHalo: false` renders the full-bleed Varianta 1 obsidian medallion for standalone
+///   micro-icon surfaces (`16–24px` System Tray, Titlebar, Sidebar, Glance Flyout, Settings `NavAbout`,
+///   and `AppIconLcars*.ico` 16/20/24px layers), staying razor-sharp on both Dark and Light themes.
+func renderLcarsSensorMedallion(_ variant: LcarsVariant, targetSize: Int, includeOuterBlackHalo: Bool) -> CGImage {
     let renderSize = max(128, targetSize * 4)
     let ctx = makeCtx(renderSize, renderSize)
     let f = CGFloat(renderSize)
     let cx = f * 0.5
     let cy = f * 0.5
 
-    // 1. Solid pure-black outer cutout halo so the badge separates cleanly from the Orbit rings beneath
-    let haloR = f * 0.48
-    ctx.setFillColor(rgb(0x000000, 1.0))
-    ctx.fillEllipse(in: CGRect(x: cx - haloR, y: cy - haloR, width: haloR * 2, height: haloR * 2))
+    if includeOuterBlackHalo {
+        // 1. Solid pure-black outer cutout halo so the badge separates cleanly from the Orbit rings beneath
+        let haloR = f * 0.48
+        ctx.setFillColor(rgb(0x000000, 1.0))
+        ctx.fillEllipse(in: CGRect(x: cx - haloR, y: cy - haloR, width: haloR * 2, height: haloR * 2))
+    }
 
     // 2. Dark obsidian badge core
-    let coreR = f * 0.41
+    let coreR = includeOuterBlackHalo ? (f * 0.41) : (f * 0.475)
     ctx.setFillColor(variant == .classicTNG ? rgb(0x110B05, 1.0) : rgb(0x060D1A, 1.0))
     ctx.fillEllipse(in: CGRect(x: cx - coreR, y: cy - coreR, width: coreR * 2, height: coreR * 2))
 
+    if !includeOuterBlackHalo {
+        // Subtle outer dark edge ring so the medallion stays crisply bounded on light Windows 11 surfaces
+        ctx.setStrokeColor(rgb(0x000000, 0.72))
+        ctx.setLineWidth(max(1.5, f * 0.028))
+        let edgeR = coreR - max(0.75, f * 0.014)
+        ctx.strokeEllipse(in: CGRect(x: cx - edgeR, y: cy - edgeR, width: edgeR * 2, height: edgeR * 2))
+    }
+
     // 3. Bold segmented LCARS outer ring (two vibrant opposite arcs with crisp cardinal breaks)
-    let ringR = f * 0.345
-    let ringStroke = f * 0.125
+    let ringR = includeOuterBlackHalo ? (f * 0.345) : (f * 0.372)
+    let ringStroke = includeOuterBlackHalo ? (f * 0.125) : (f * 0.135)
     ctx.setLineWidth(ringStroke)
     ctx.setLineCap(.butt)
 
@@ -632,7 +645,7 @@ func renderTaskbarOverlayBadge(_ variant: LcarsVariant, targetSize: Int) -> CGIm
     }
 
     // 4. Glowing LCARS sensor center core
-    let dotR = f * 0.145
+    let dotR = includeOuterBlackHalo ? (f * 0.145) : (f * 0.158)
     ctx.setFillColor(dotColor)
     ctx.fillEllipse(in: CGRect(x: cx - dotR, y: cy - dotR, width: dotR * 2, height: dotR * 2))
 
@@ -661,11 +674,17 @@ func makeOrbitPlate(_ size: Int) -> CGImage {
     renderPlatedIcon(artwork: orbit.opaque, targetSize: size, artworkScale: 0.94, rimColors: orbitRim, centerTint: orbitTint, applySharpen: true)
 }
 func makeClassicPlate(_ size: Int) -> CGImage {
+    if size <= 24 {
+        return renderLcarsSensorMedallion(.classicTNG, targetSize: size, includeOuterBlackHalo: false)
+    }
     let vec = renderOpticalLcars(.classicTNG, targetSize: max(size, 64))
     let optVec = renderOpticalLcars(.classicTNG, targetSize: size)
     return renderPlatedIcon(artwork: size < 64 ? optVec : vec, targetSize: size, artworkScale: 0.92, rimColors: classicRim, centerTint: classicTint, applySharpen: false)
 }
 func makePicardPlate(_ size: Int) -> CGImage {
+    if size <= 24 {
+        return renderLcarsSensorMedallion(.picard, targetSize: size, includeOuterBlackHalo: false)
+    }
     let vec = renderOpticalLcars(.picard, targetSize: max(size, 64))
     let optVec = renderOpticalLcars(.picard, targetSize: size)
     return renderPlatedIcon(artwork: size < 64 ? optVec : vec, targetSize: size, artworkScale: 0.92, rimColors: picardRim, centerTint: picardTint, applySharpen: false)
@@ -675,17 +694,18 @@ writeICO(entries: appIcoSizes.map { ($0, makeOrbitPlate($0)) }, to: winAssetsDir
 writeICO(entries: appIcoSizes.map { ($0, makeClassicPlate($0)) }, to: winAssetsDir.appendingPathComponent("AppIconLcarsClassic.ico"))
 writeICO(entries: appIcoSizes.map { ($0, makePicardPlate($0)) }, to: winAssetsDir.appendingPathComponent("AppIconLcarsPicard.ico"))
 
-// 2. Multi-resolution Unplated Transparent System Tray Icons (.ico)
+// 2. Multi-resolution System Tray Icons (.ico)
+// LCARS uses the crisp Varianta 1 Sensor Ring medallion so 16–32px tray icons stay ultra-legible on Dark & Light taskbars.
 let traySizes = [16, 20, 24, 32, 40, 48, 64, 256]
 writeICO(entries: traySizes.map { ($0, renderUnplatedOrbit(orbit.transparent, targetSize: $0)) }, to: winAssetsDir.appendingPathComponent("TrayIconDarkTheme.ico"))
 writeICO(entries: traySizes.map { ($0, renderUnplatedOrbit(orbit.lightTransparent, targetSize: $0)) }, to: winAssetsDir.appendingPathComponent("TrayIconLightTheme.ico"))
-writeICO(entries: traySizes.map { ($0, renderOpticalLcars(.classicTNG, targetSize: $0)) }, to: winAssetsDir.appendingPathComponent("TrayIconLcarsClassic.ico"))
-writeICO(entries: traySizes.map { ($0, renderOpticalLcars(.picard, targetSize: $0)) }, to: winAssetsDir.appendingPathComponent("TrayIconLcarsPicard.ico"))
+writeICO(entries: traySizes.map { ($0, renderLcarsSensorMedallion(.classicTNG, targetSize: $0, includeOuterBlackHalo: false)) }, to: winAssetsDir.appendingPathComponent("TrayIconLcarsClassic.ico"))
+writeICO(entries: traySizes.map { ($0, renderLcarsSensorMedallion(.picard, targetSize: $0, includeOuterBlackHalo: false)) }, to: winAssetsDir.appendingPathComponent("TrayIconLcarsPicard.ico"))
 
 // 2b. Multi-resolution Taskbar Overlay Badges (.ico) for Windows 11 MSIX ITaskbarList3.SetOverlayIcon
 let overlaySizes = [16, 20, 24, 32, 48]
-writeICO(entries: overlaySizes.map { ($0, renderTaskbarOverlayBadge(.classicTNG, targetSize: $0)) }, to: winAssetsDir.appendingPathComponent("TaskbarOverlayLcarsClassic.ico"))
-writeICO(entries: overlaySizes.map { ($0, renderTaskbarOverlayBadge(.picard, targetSize: $0)) }, to: winAssetsDir.appendingPathComponent("TaskbarOverlayLcarsPicard.ico"))
+writeICO(entries: overlaySizes.map { ($0, renderLcarsSensorMedallion(.classicTNG, targetSize: $0, includeOuterBlackHalo: true)) }, to: winAssetsDir.appendingPathComponent("TaskbarOverlayLcarsClassic.ico"))
+writeICO(entries: overlaySizes.map { ($0, renderLcarsSensorMedallion(.picard, targetSize: $0, includeOuterBlackHalo: true)) }, to: winAssetsDir.appendingPathComponent("TaskbarOverlayLcarsPicard.ico"))
 
 // 3. In-App Supersampled PNGs (Zero macOS shadow padding!)
 savePNG(orbit.transparent, to: winAssetsDir.appendingPathComponent("OrbitIcon-Transparent.png"))
@@ -705,10 +725,10 @@ savePNG(renderOpticalLcars(.picard, targetSize: 32), to: winAssetsDir.appendingP
 savePNG(renderOpticalLcars(.picard, targetSize: 128), to: winAssetsDir.appendingPathComponent("OrbitIconLcarsPicard-Unplated-128.png"))
 
 // Dedicated micro-optical 64px icons (16–22dip Titlebar, Sidebar, Glance Flyout & Settings NavAbout)
-// Identical bold optical geometry & crispness to System Tray icons.
+// Uses the Varianta 1 LCARS Sensor Ring medallion for 100% visual consistency with System Tray & Taskbar Overlay.
 savePNG(renderUnplatedOrbit(orbit.transparent, targetSize: 64, applySharpen: true), to: winAssetsDir.appendingPathComponent("OrbitIcon-Micro-64.png"))
-savePNG(renderOpticalLcars(.classicTNG, targetSize: 64, forceMicroOptical: true), to: winAssetsDir.appendingPathComponent("OrbitIconLcarsClassic-Micro-64.png"))
-savePNG(renderOpticalLcars(.picard, targetSize: 64, forceMicroOptical: true), to: winAssetsDir.appendingPathComponent("OrbitIconLcarsPicard-Micro-64.png"))
+savePNG(renderLcarsSensorMedallion(.classicTNG, targetSize: 64, includeOuterBlackHalo: false), to: winAssetsDir.appendingPathComponent("OrbitIconLcarsClassic-Micro-64.png"))
+savePNG(renderLcarsSensorMedallion(.picard, targetSize: 64, includeOuterBlackHalo: false), to: winAssetsDir.appendingPathComponent("OrbitIconLcarsPicard-Micro-64.png"))
 
 // 4. Complete MSIX / Windows 11 Shell Assets
 let storeScales: [(String, Int)] = [

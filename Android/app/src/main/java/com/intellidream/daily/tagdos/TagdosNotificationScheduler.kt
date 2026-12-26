@@ -251,7 +251,7 @@ class TagdosReminderReceiver : BroadcastReceiver() {
         )
 
         val notification = NotificationCompat.Builder(context, TagdosNotificationScheduler.CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_dayone_lcars)
             .setContentTitle(title)
             .setContentText(body)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
