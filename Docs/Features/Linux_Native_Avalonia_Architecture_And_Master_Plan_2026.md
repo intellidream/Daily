@@ -1,0 +1,158 @@
+# Linux Native (`Daily.Linux`) — Avalonia 12 + .NET 10 Architecture & Master Plan (2026)
+
+**Date:** December 27, 2026  
+**Status:** Architecture Finalized · Phase 0 Technical Spike Scaffolded  
+**Target Distributions:** Zorin OS 17 (`x86_64`), Zorin OS 18 (`x86_64`), Zorin OS Meteor Lake + NVIDIA RTX 4070 (`x86_64`), Ubuntu Latest (`arm64`, Lenovo Yoga Snapdragon) — plus general Linux desktop compatibility (KDE Plasma, wlroots, COSMIC, Fedora, Arch).  
+**Primary Stack:** `.NET 10` · `Avalonia UI 12.x` (`Avalonia.Desktop`, `Avalonia.Wayland`, `Avalonia.Controls.WebView` MIT/WebKitGTK, `SkiaSharp` GPU) · `Tmds.DBus.Protocol` · `sqlite-net-base` + `SQLitePCLRaw.bundle_e_sqlite3`
+
+---
+
+## 1. Executive Decision
+
+Daily / DayOne expands to native Linux desktop using **`.NET 10` + `Avalonia UI 12.x`**, sharing the proven pure C# business core (`Models/`, `Services/`, `AstronomyEngine`, `SGP4Propagator`, `OrbitLocalObsMjpegServer`, `PositronService`, `SmartBriefingService`, `LLamaUniversalEngine`, `WeatherClient`, `NewsPerspectiveService`) without rewriting a fourth separate backend or bundling Chromium/Electron bloat.
+
+### Why Avalonia 12 + .NET 10 Wins
+| Criterion | Avalonia 12 + .NET 10 (Chosen) | GirCore (GTK4 + Libadwaita) | Rust + Relm4 / GTK4 | Compose Desktop (KMP) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Core Code Reuse** | ~75–80% shared C# | ~75–80% shared C# | 0% (full rewrite) | ~35–45% (Android Room/APIs) |
+| **Liquid Glass & LCARS Parity** | Excellent (Skia GPU, `#000000` OLED, `Antonio`, `Loreen`) | High CSS friction vs Libadwaita HIG | High effort + 4th core | Good Skia, weak Linux integration |
+| **WebView (Prism & News)** | MIT Open-Source `Avalonia.Controls.WebView` (WebKitGTK) | Native `GirCore.WebKit-6.0` | Native `webkit6-rs` | Heavy JCEF/Chromium (~250 MB+) |
+| **Wayland & ARM64** | Native `linux-x64` / `linux-arm64`; opt-in `Avalonia.Wayland` + X11/XWayland default | Gold standard Wayland/GNOME | Gold standard Wayland | AWT/Swing XWayland scaling quirks |
+| **RAM Footprint** | ~80–140 MB | ~45–75 MB | ~20–35 MB | ~150–250 MB |
+
+---
+
+## 2. MAUI vs WinUI Shared-Core Verification & Zero-Regression Contract
+
+A forensic audit of `Models/` and `Services/` confirms **0% legacy MAUI code is compiled into `WinUI/Daily.WinUI`**.
+
+`WinUI/Daily.WinUI/Daily.WinUI.csproj` defines `WINUI_NATIVE`, isolating all legacy MAUI references strictly inside `#else` branches across exactly **6 shared files**:
+
+1. [`Models/Health/DeviceColorPalette.cs`](../../Models/Health/DeviceColorPalette.cs) (`#if WINUI_NATIVE` line 60) — wraps `Windows.UI.Color ParseColor(string hex)`.
+2. [`Services/DatabaseService.cs`](../../Services/DatabaseService.cs) (`#if WINUI_NATIVE` lines 33, 88, 283) — app data path override (`appDataPathOverride` already supported), SQLite WAL pragma, and preference cleanup.
+3. [`Services/SyncService.cs`](../../Services/SyncService.cs) (`#if WINUI_NATIVE` lines 1684, 1697, 1709) — `GetPreference`, `SetPreference`, `GetCacheDirectory` file-backed storage.
+4. [`Services/Auth/SupabaseSessionGuardian.cs`](../../Services/Auth/SupabaseSessionGuardian.cs) (`#if WINUI_NATIVE` lines 86, 433, 477, 496) — delegates `AllowDestroySession`, `LoadSession`, `SaveSession`, `DestroySession` to `WinUISessionPersistence`.
+5. [`Services/HabitsService.cs`](../../Services/HabitsService.cs) (`#if WINUI_NATIVE` line 103) — guards `AuthState.SignedOut` against premature wipe using `WinUISessionPersistence.AllowDestroySession`.
+6. [`Services/IRenderedHtmlService.cs`](../../Services/IRenderedHtmlService.cs) (`#if WINUI_NATIVE` line 1) — aliases `WebView2` vs legacy `Microsoft.Maui.Controls.WebView`.
+
+### Phase 0 & Phase 1+ Zero-Regression Rules
+- **Phase 0 Spike:** Zero edits to `WinUI/`, `Models/`, `Services/`, `iOS/`, `MacOS/`, `Android/`, `WatchOS/`, `WearOS/`, or `supabase/`.
+- **Phase 1+ Shared Core Integration:** Define `LINUX_NATIVE` in `Linux/Daily.Linux/Daily.Linux.csproj` and introduce clean additive `#if WINUI_NATIVE || LINUX_NATIVE` / `#elif LINUX_NATIVE` branches (or small injected `IPlatformSessionStore` / `IPlatformPreferences` interfaces keeping `WINUI_NATIVE` behavior byte-for-byte identical). Existing Windows, iOS, macOS, Android, and wearable targets remain 100% unaffected.
+
+---
+
+## 3. 4-Machine Hardware & Distribution Compatibility Matrix
+
+Our concrete validation fleet covers every major Linux desktop GPU, architecture, and glibc generation:
+
+| Target Machine | OS Base & `glibc` | CPU / GPU Stack | Wayland & Graphics Strategy | Local AI & Special Considerations |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. Zorin OS 17 (`x86_64`)** | Ubuntu 22.04 LTS · **`glibc 2.35`** (packaging floor!) | Older Intel integrated GPU (Mesa `i965`/`iris`) | Test X11/XWayland default & `--wayland`. Provide `--software` fallback if legacy GL context drops frames. | CPU fallback (`Ollama` / `LLamaSharp.Backend.Cpu`). **Critical:** Never ship native binaries requiring `glibc > 2.35` so Zorin 17 runs cleanly. |
+| **2. Zorin OS 18 (`x86_64`)** | Ubuntu 24.04 LTS · `glibc 2.39` | Modern AMD Ryzen AI (~350) integrated Radeon GPU (Mesa `radeonsi` / `RADV`) | Wayland default, Zorin Tiling Shell + rounded floating taskbar. Strong EGL/DMABUF & Vulkan performance. | `Vulkan` backend (`LLamaSharp.Backend.Vulkan` / `Ollama` ROCm/Vulkan) + smooth 120Hz Cosmos Skia rendering. |
+| **3. Zorin OS (`x86_64`) Hybrid** | Ubuntu 22.04/24.04 LTS | Intel Meteor Lake iGPU + **NVIDIA RTX 4070** (Optimus) | **Auto-GPU Guard:** When Wayland + NVIDIA (`/proc/driver/nvidia/version` or `/sys/module/nvidia`) is detected, auto-set `WEBKIT_DISABLE_DMABUF_RENDERER=1` unless user overrides. Test explicit sync & hybrid GPU offload. | **CUDA 12** powerhouse: `Ollama` CUDA, `LLamaSharp.Backend.Cuda12`, and `whisper.cpp` CUDA for instant local RO/EN dictation & SmartBriefing. |
+| **4. Ubuntu Latest (`arm64`)** | Ubuntu 24.04/26.04 LTS ARM64 | **Lenovo Yoga Snapdragon** (Qualcomm Adreno / Freedreno / Turnip) | Native `linux-arm64` build (zero x86 emulation). Validate **fractional scaling** (125%–200%), touchscreen/trackpad gestures, WebKitGTK DMABUF on Freedreno, and `UPower` + `login1` lid/suspend hooks. | `Ollama` ARM64 / `LLamaSharp.Backend.Cpu` (or Vulkan/Turnip where stable) + strict sleep-aware battery protection. |
+
+---
+
+## 4. Linux Systems Integration Architecture
+
+### 4.1 XDG Base Directory Layout (Zero Split-Brain)
+All runtime processes (main app, CLI, widgets host, GNOME extension) share deterministic XDG paths mirroring `DailyStoragePaths.cs`:
+- **Data & SQLite DB:** `${XDG_DATA_HOME:-~/.local/share}/Daily/Daily.db3` (WAL mode + `PRAGMA quick_check(1)` auto-recovery)
+- **Settings:** `${XDG_CONFIG_HOME:-~/.config}/Daily/settings.json` (atomic temp-write + rename + file lock)
+- **Cache (Cosmos, thumbnails, WebKitGTK):** `${XDG_CACHE_HOME:-~/.cache}/Daily/`
+- **Widget Snapshot:** `${XDG_DATA_HOME:-~/.local/share}/Daily/widget_snapshot.json`
+- **Local IPC Socket:** `${XDG_RUNTIME_DIR:-/run/user/$UID}/daily-widgets.sock`
+
+### 4.2 Display Server Strategy (Wayland Native + Safe Fallbacks)
+- **Default Phase 0 Launch:** Avalonia's proven X11/XWayland backend (widest stability across legacy Intel, Optimus NVIDIA, and WebKitGTK).
+- **Opt-In Native Wayland (`--wayland`):** Explicitly enables `.UseWayland()` (`Avalonia.Wayland`, EGL/DMABUF) for side-by-side comparison across Zorin 17, Zorin 18, RTX 4070, and Yoga Snapdragon.
+- **Diagnostic CLI Flags:**
+  - `--wayland` — Force native Wayland backend (`Avalonia.Wayland`)
+  - `--x11` — Force X11/XWayland backend
+  - `--software` — Software rendering fallback for GPU triage
+  - `--disable-dmabuf` — Set `WEBKIT_DISABLE_DMABUF_RENDERER=1` before GTK/WebKitGTK initialization
+  - `--no-gpu-guard` — Disable automatic NVIDIA + Wayland DMABUF workaround
+
+### 4.3 Zero-Prompt Authentication & URI Handling
+- **Secrets Storage:** `org.freedesktop.secrets` (`libsecret` / **GNOME Keyring**, auto-unlocked at login on both Zorin OS and Ubuntu) providing zero-prompt credential persistence — matching macOS `GroupDefaults` and Windows DPAPI. Includes a `0600`-permission encrypted file fallback if no keyring daemon is available.
+- **OAuth & Deep Links:** Register `daily://` via `/usr/share/applications/daily.desktop` (`MimeType=x-scheme-handler/daily;`) + loopback `127.0.0.1` callback via `xdg-open`.
+
+### 4.4 Orbit Constellation & System Remote (D-Bus)
+Using pure managed **`Tmds.DBus.Protocol`** (zero extra native bindings required):
+- **Global Media (`MPRIS2`):** Live `org.mpris.MediaPlayer2.*` metadata, artwork, Play/Pause/Next/Prev across Spotify, Chrome, Firefox, VLC (even richer than sandboxed macOS!).
+- **Audio (`PipeWire` / `WirePlumber`):** Master sink volume/mute via `wpctl` (with `pactl` fallback).
+- **Power & Battery (`UPower` + `/sys/class/power_supply`):** Charge %, charging state, wattage drain (`power_now`) — vital for the Yoga Snapdragon & laptops.
+- **Presence & Lifecycle (`Mutter.IdleMonitor`, `ScreenSaver`, `org.freedesktop.login1`):** Detect `active`/`idle`/`locked`/`sleeping`, expose Lock/Suspend controls, and trigger **anti-egress hibernation** (`0 bytes/h`, `0.0% CPU`) on `PrepareForSleep` or lock.
+- **Notifications (`org.freedesktop.Notifications`):** Interactive notification banners with action buttons and `notify-send` fallback.
+- **System Tray (`org.kde.StatusNotifierItem` + `DBusMenu`):** Native tray icon + dynamic skin-synced Orbit icon on Zorin Taskbar & Ubuntu AppIndicator. Global HUD summon shortcut (`Super+Shift+D`) via XDG Desktop Portal `GlobalShortcuts` when Wayland compositor supports it.
+
+### 4.5 Orbit Multi-Cam, OBS & Positron
+- **Multi-Cam LAN Fast Lane:** Avahi mDNS (`_orbit-mesh._tcp`) + reused `OrbitLocalObsMjpegServer.cs` (`127.0.0.1:19847`).
+- **Linux-Exclusive Bonus (`v4l2loopback`):** Optional direct virtual webcam output (`/dev/video*`) so paired phone cameras appear directly in Zoom/Meet/Discord without keeping OBS open.
+- **Orbit Positron:** Existing pure Go `positron-daemon` (`CGO_ENABLED=0`, already implements `platform := "linux"`) managed as a `systemd --user` service (`positron-daemon.service`).
+
+### 4.6 Local AI, SmartBriefing & Poesis Dictation
+- **3-Tier Local AI Waterfall:**
+  1. `Gemini 2.5 Flash` (cloud when enabled)
+  2. `Ollama` daemon (`http://127.0.0.1:11434`, zero duplicate RAM if already running)
+  3. `LLamaSharp` (`CUDA 12` on RTX 4070, `Vulkan` on AMD Ryzen AI 350 / Adreno, `CPU` fallback on older Intel)
+  4. Deterministic offline extractive fallback
+- **Poesis Offline RO/EN Dictation:** Optional `whisper.cpp` sidecar supporting Romanian & English (`strofă nouă` / `vers nou` / `new stanza` / `new line`) with **0 bytes** audio egress.
+
+### 4.7 Dual Desktop Widgets Architecture (Zero Egress)
+Because **GNOME Shell / Mutter (Zorin OS & Ubuntu Wayland) intentionally refuses `wlr-layer-shell`**, standalone Wayland processes cannot pin themselves beneath normal windows on GNOME. We solve this cleanly with one shared local snapshot contract (`widget_snapshot.json` + `/run/user/$UID/daily-widgets.sock`):
+1. **Zorin OS & Ubuntu (GNOME Wayland):** Lightweight GNOME Shell extension (`daily-widgets@intellidream.com`, pure JS/GJS presentation reading the local snapshot/socket — mirroring `WidgetKit` reading `GroupDefaults` on macOS).
+2. **KDE Plasma / Hyprland / Sway / COSMIC:** Native `daily --widgets-host` mode using `wlr-layer-shell` (mirroring `Daily.WinUI.exe --widgets-host`).
+
+### 4.8 High-Value Linux-Specific Extras
+- **GNOME Search Provider:** Search local SQLite `TagDoS`, `Poesis`, and `Prism Vault` directly from the Zorin/Ubuntu `Super` overview (0 egress).
+- **CLI Subcommands:** `daily status`, `daily water +250`, `daily note "..."`, `daily veil toggle` (scriptable via shortcuts/tmux).
+- **Native System Monitor:** `/sys/class/thermal`, `UPower` wattage, `nvidia-smi` (RTX 4070), `systemd --user` status for `positron-daemon` & `ollama`.
+
+---
+
+## 5. Supabase Egress & Cross-Platform Safety Contract
+
+### 5.1 Safe Rollout Order for `platform = 'linux'` (Prevent Breaking Existing Clients!)
+- `public.positron_nodes` (`20261219000001_positron_control_plane.sql`) **already allows `'linux'`**.
+- `public.orbit_devices` (`20261213000001_orbit_constellation_m1.sql`) currently enforces:
+  `CHECK (platform IN ('ios', 'android', 'macos', 'windows', 'watchos', 'wearos'))`.
+- Existing Swift (`OrbitConstellationModels.swift`) and Kotlin (`OrbitConstellationModels.kt`) `OrbitDevicePlatform` enums are **strict** without an unknown-value fallback.
+- **Mandatory Sequence (Phase 4+):**
+  1. Add `linux` / `LINUX` / `Linux` + resilient unknown-value decoding to `DailyCore`, `Android`, and `Models/OrbitConstellationModels.cs`, and deploy updated clients.
+  2. Only **then** apply an additive migration extending `orbit_devices` (and optionally `feedback_reports`) `CHECK` constraints with `'linux'`.
+  3. Prototype / Phase 0–3 **never** write `platform = 'linux'` to `orbit_devices`.
+- All other tables (`health_*`, `habits_*`, `tagdos_*`, `smart_ledgers`, `rss_*`, `prism_*`, `poesis_*`, `cosmos_*`) are already OS-agnostic.
+
+### 5.2 Egress Budget
+Inherits every Pillar 3 optimization from [`Supabase_Egress_And_Wearable_Retention_Optimization.md`](Supabase_Egress_And_Wearable_Retention_Optimization.md):
+- **Consumer-only Health** (0 uploads, scalar projections, 30m Trends cache, 8-day HR cutoff).
+- **`ReturnType.Minimal` / `Prefer: return=minimal`** on writes.
+- **Incremental `updated_at` watermarks** + local SQLite WAL.
+- **0 Realtime on Poesis**, 5s debounce + 15m fallback elsewhere, **0 bytes video/agent egress** (Multi-Cam LAN & Positron OAP/1).
+- **Sleep/Lock Hibernation** via `org.freedesktop.login1` + `ScreenSaver`.
+- **Projected Run-Rate:** **~3–8 MB/day** per active Linux desktop (well within Supabase Free Tier 5 GB/month even across the full fleet).
+
+---
+
+## 6. Packaging & Distribution Strategy
+
+- **Primary (Zorin OS & Ubuntu):** Native **`.deb`** packages (`daily_amd64.deb` & `daily_arm64.deb`) installing binary, `.desktop` (`daily://` scheme), icons, optional `systemd --user` unit for `positron-daemon`, and optional GNOME extension bundle. Keeps full direct access to `git`/CLI for Positron, `Ollama`, `Avahi`, and `v4l2loopback` (no Flatpak sandbox friction).
+- **Testing & Portable:** Self-contained `.tar.gz` bundles (built directly from macOS via `dotnet publish -r linux-x64` / `linux-arm64`) + `run.sh` launcher + `Linux/scripts/build-deb.sh` (runs on Ubuntu/Zorin to emit `.deb`).
+- **Secondary (Future):** AppImage and optional Flatpak (XDG Portals) for Fedora/Arch/SteamOS users.
+- **`glibc` Rule:** Verify `ldd --version` compatibility on **Zorin OS 17 (`glibc 2.35`)** for every release artifact.
+
+---
+
+## 7. Phased Delivery Roadmap
+
+| Phase | Scope | Exit / Verification Criteria |
+| :--- | :--- | :--- |
+| **Phase 0 (Current)** | `Linux/Daily.Linux` Technical Spike: Diagnostics + D-Bus + SQLite WAL + Tray + Skia GPU Cosmos mini-dome + Lazy WebKitGTK WebView + Liquid Glass / LCARS / Loreen / DPI Scaling | Runs cleanly on **all 4 machines** (Zorin 17 Intel, Zorin 18 AMD, Zorin RTX 4070, Ubuntu Yoga Snapdragon ARM64); decide X11/XWayland vs native `--wayland` default + verify WebKitGTK DMABUF guard & FPS. |
+| **Phase 1** | Shared `LINUX_NATIVE` Core Wiring + XDG Storage + `libsecret` Auth + `daily://` OAuth + Navigation Shell (`FloatingGlassCapsule` + Collapsible Sidebar + `Ctrl+1..0`) + Skin Engine (Liquid Glass / LCARS Classic / Picard + PipeWire chirps) + Loreen Veil | Zero regressions on `WinUI` build; live Supabase sign-in & SQLite WAL hydration on Zorin + Ubuntu ARM64. |
+| **Phase 2** | Core Daily Hubs: Dashboard, Habits (`Water`/`Smokes`/`Breathe`), Health Studio (consumer-only Skia charts + Hypnogram), TagDoS + D-Bus Notifications, Weather (GeoClue2), Finances & SmartLedger | Visual & sync parity verified against macOS/WinUI; egress <= 8 MB/day measured. |
+| **Phase 3** | Content & Studios: News / Media Intelligence / Medium & Substack, **Prism** (WebKitGTK + shared cookies + Prism Shield `WebKitUserContentFilterStore` + Region Crop + Vault), **Poesis** (`whisper.cpp` optional RO/EN dictation), **Cosmos** (Skia GPU port of `CosmosDetailPage`), Custom Calendar (Avalonia + optional EDS/CalDAV) | Full 60fps Cosmos pan/zoom, Medium/Substack persistent login, Poesis export PNG & offline dictation verified. |
+| **Phase 4** | Ecosystem Continuity: Update `OrbitDevicePlatform` enums across Swift/Kotlin/C# + Supabase `orbit_devices` migration; implement D-Bus `MPRIS2`, `PipeWire`, `UPower`, `login1` sleep pause, Avahi Multi-Cam + `OrbitLocalObsMjpegServer` (+ optional `v4l2loopback`), `positron-daemon` `systemd --user` integration | Seamless cross-device Presence, Loreen Veil, Prism Beam, Find My Linux, Multi-Cam Director & Positron OAP/1. |
+| **Phase 5** | Local AI & SmartBriefing: `Ollama` auto-detect + `LLamaSharp` (`CUDA 12` RTX 4070 / `Vulkan` AMD & Adreno / `CPU` fallback) + offline extractive fallback | Verified on RTX 4070 (CUDA) and AMD 350 / Snapdragon. |
+| **Phase 6** | Desktop Widgets & Polish: `daily-widgets@intellidream.com` GNOME Shell extension (Zorin/Ubuntu Wayland) + `daily --widgets-host` (`wlr-layer-shell` for KDE/Hyprland/COSMIC), GNOME Search Provider, CLI commands, `.deb` CI builds (`amd64` + `arm64`) | Automated `.deb` installation & zero-egress widget updates verified across all 4 targets. |

@@ -1,0 +1,30 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Daily.Linux.App"
+             RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <FontFamily x:Key="LcarsFont">avares://Daily.Linux/Assets/Fonts#Antonio</FontFamily>
+    <FontFamily x:Key="LoreenFont">avares://Daily.Linux/Assets/Fonts#Loreen</FontFamily>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme />
+    <Style Selector="Border.glassCard">
+      <Setter Property="Background" Value="#1E1A2236" />
+      <Setter Property="BorderBrush" Value="#3AFFFFFF" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="14" />
+      <Setter Property="Padding" Value="16" />
+    </Style>
+    <Style Selector="Border.lcarsCard">
+      <Setter Property="Background" Value="#0A0A0A" />
+      <Setter Property="BorderBrush" Value="#FF9900" />
+      <Setter Property="BorderThickness" Value="4,1,1,1" />
+      <Setter Property="CornerRadius" Value="0,14,14,0" />
+      <Setter Property="Padding" Value="16" />
+    </Style>
+    <Style Selector="Button.pill">
+      <Setter Property="CornerRadius" Value="18" />
+      <Setter Property="Padding" Value="14,7" />
+    </Style>
+  </Application.Styles>
+</Application>

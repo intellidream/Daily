@@ -307,3 +307,6 @@ supabase/.temp/
 *firebase-adminsdk*.json
 
 *.xcuserstate
+
+# Linux packaging outputs
+Linux/dist/

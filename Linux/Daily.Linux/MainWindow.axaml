@@ -1,0 +1,230 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Daily.Linux.Controls"
+        x:Class="Daily.Linux.MainWindow"
+        Title="DayOne Daily — Linux Phase 0 Technical Spike"
+        Width="1120"
+        Height="760"
+        MinWidth="820"
+        MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        Background="#0B1120">
+
+  <Grid x:Name="RootGrid" RowDefinitions="Auto,Auto,*,Auto">
+
+    <!-- Row 0: LCARS Telemetry Strip (shown in LCARS Classic & Picard modes) -->
+    <Border x:Name="LcarsStrip" Grid.Row="0" IsVisible="False" Padding="14,6" Background="#000000">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+        <Border x:Name="LcarsElbow" Grid.Column="0" CornerRadius="14,0,0,14" Background="#FF9900" Padding="16,4">
+          <TextBlock x:Name="LcarsBadgeText" Text="DAYONE // LINUX" FontFamily="{StaticResource LcarsFont}" FontWeight="Bold" FontSize="14" Foreground="#000000" />
+        </Border>
+        <Border x:Name="LcarsRule" Grid.Column="1" Height="10" VerticalAlignment="Center" CornerRadius="5" Background="#CC99CC" />
+        <TextBlock x:Name="LcarsStardateText" Grid.Column="2" VerticalAlignment="Center" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#99CCFF" Text="STARDATE 48990.0" />
+        <Border x:Name="LcarsOnlineCap" Grid.Column="3" CornerRadius="0,12,12,0" Background="#99CCFF" Padding="12,4">
+          <TextBlock Text="ONLINE" FontFamily="{StaticResource LcarsFont}" FontWeight="Bold" FontSize="13" Foreground="#000000" />
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- Row 1: Header Bar -->
+    <Border x:Name="HeaderBar" Grid.Row="1" Padding="18,12" BorderBrush="#26FFFFFF" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+        <Image x:Name="HeaderOrbitIcon" Grid.Column="0" Width="36" Height="36" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+          <TextBlock x:Name="HeaderTitleText" Text="DayOne Daily — Linux Native Phase 0 Spike" FontSize="18" FontWeight="SemiBold" Foreground="White" />
+          <TextBlock x:Name="HeaderSubtitleText" Text="Avalonia 12 · .NET 10 · Wayland / X11 · Skia GPU · WebKitGTK · D-Bus" FontSize="12" Foreground="#9FB3C8" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button x:Name="SkinGlassBtn" Classes="pill" Content="Liquid Glass" Click="OnSkinGlassClick" />
+          <Button x:Name="SkinClassicBtn" Classes="pill" Content="LCARS TNG" Click="OnSkinClassicClick" />
+          <Button x:Name="SkinPicardBtn" Classes="pill" Content="LCARS Picard" Click="OnSkinPicardClick" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Row 2: Main 4-Tab Workspace -->
+    <TabControl x:Name="MainTabs" Grid.Row="2" Margin="14,8,14,8">
+
+      <!-- Tab 1: Diagnostics & D-Bus -->
+      <TabItem Header="1. Diagnostics &amp; D-Bus">
+        <ScrollViewer Margin="4,8,4,4">
+          <StackPanel Spacing="12">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Classes="pill" Content="Refresh Probes" Click="OnRefreshDiagnosticsClick" />
+              <Button Classes="pill" Content="Send Test Notification" Click="OnTestNotificationClick" />
+              <Button Classes="pill" Content="Copy Markdown Report" Click="OnCopyReportClick" />
+              <TextBlock x:Name="ActionStatusText" VerticalAlignment="Center" FontSize="12" Foreground="#7DD3FC" Margin="6,0,0,0" />
+            </StackPanel>
+
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto" RowSpacing="12">
+              <Border x:Name="CardOs" Grid.Row="0" Grid.Column="0" Classes="glassCard">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="OS, Kernel &amp; Runtime" FontWeight="SemiBold" Foreground="#7DD3FC" />
+                  <TextBlock x:Name="DiagOsText" Text="Probing..." TextWrapping="Wrap" FontSize="13" />
+                </StackPanel>
+              </Border>
+              <Border x:Name="CardDisplay" Grid.Row="0" Grid.Column="1" Classes="glassCard">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Display Server, DPI &amp; Backend" FontWeight="SemiBold" Foreground="#7DD3FC" />
+                  <TextBlock x:Name="DiagDisplayText" Text="Probing..." TextWrapping="Wrap" FontSize="13" />
+                </StackPanel>
+              </Border>
+
+              <Border x:Name="CardGpu" Grid.Row="1" Grid.Column="0" Classes="glassCard">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="GPU, Vulkan &amp; WebKitGTK Guard" FontWeight="SemiBold" Foreground="#7DD3FC" />
+                  <TextBlock x:Name="DiagGpuText" Text="Probing..." TextWrapping="Wrap" FontSize="13" />
+                </StackPanel>
+              </Border>
+              <Border x:Name="CardSqlite" Grid.Row="1" Grid.Column="1" Classes="glassCard">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="SQLite WAL &amp; Local Daemons" FontWeight="SemiBold" Foreground="#7DD3FC" />
+                  <TextBlock x:Name="DiagSqliteText" Text="Probing..." TextWrapping="Wrap" FontSize="13" />
+                </StackPanel>
+              </Border>
+
+              <Border x:Name="CardDbus" Grid.Row="2" Grid.Column="0" Classes="glassCard">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="D-Bus Services (Session &amp; System)" FontWeight="SemiBold" Foreground="#7DD3FC" />
+                  <TextBlock x:Name="DiagDbusText" Text="Probing..." TextWrapping="Wrap" FontSize="13" />
+                </StackPanel>
+              </Border>
+              <Border x:Name="CardHardware" Grid.Row="2" Grid.Column="1" Classes="glassCard">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Battery, PipeWire Audio &amp; MPRIS2" FontWeight="SemiBold" Foreground="#7DD3FC" />
+                  <TextBlock x:Name="DiagHardwareText" Text="Probing..." TextWrapping="Wrap" FontSize="13" />
+                </StackPanel>
+              </Border>
+            </Grid>
+
+            <Border x:Name="CardReport" Classes="glassCard">
+              <StackPanel Spacing="6">
+                <TextBlock Text="Raw Markdown Report (ready to paste back for tuning)" FontWeight="SemiBold" Foreground="#7DD3FC" />
+                <TextBox x:Name="ReportTextBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="180" FontFamily="monospace" FontSize="12" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- Tab 2: Cosmos Skia GPU -->
+      <TabItem Header="2. Cosmos Skia GPU">
+        <Grid RowDefinitions="Auto,*" RowSpacing="10" Margin="4,8,4,4">
+          <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8">
+            <Button x:Name="CosmosToggleBtn" Classes="pill" Content="Pause" Click="OnCosmosToggleClick" />
+            <Button Classes="pill" Content="800 Stars" Click="OnCosmosStars800Click" />
+            <Button Classes="pill" Content="1,500 Stars" Click="OnCosmosStars1500Click" />
+            <Button Classes="pill" Content="3,000 Stars" Click="OnCosmosStars3000Click" />
+            <TextBlock x:Name="CosmosMetricsText" VerticalAlignment="Center" FontSize="13" Foreground="#FDE047" Margin="8,0,0,0" Text="Measuring FPS... (drag sky dome to pan)" />
+          </StackPanel>
+          <Border Grid.Row="1" CornerRadius="14" ClipToBounds="True" BorderBrush="#3AFFFFFF" BorderThickness="1">
+            <controls:MiniCosmosCanvas x:Name="CosmosCanvas" />
+          </Border>
+        </Grid>
+      </TabItem>
+
+      <!-- Tab 3: Prism WebKitGTK (Lazy Mounted) -->
+      <TabItem Header="3. Prism WebKitGTK">
+        <Grid RowDefinitions="Auto,*" RowSpacing="10" Margin="4,8,4,4">
+          <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto" ColumnSpacing="6">
+            <Button Grid.Column="0" Classes="pill" Content="Mount WebView" Click="OnMountWebViewClick" />
+            <Button Grid.Column="1" Classes="pill" Content="←" Click="OnWebBackClick" />
+            <Button Grid.Column="2" Classes="pill" Content="→" Click="OnWebForwardClick" />
+            <Button Grid.Column="3" Classes="pill" Content="↻" Click="OnWebReloadClick" />
+            <TextBox x:Name="WebUrlBox" Grid.Column="4" Text="https://example.com" VerticalAlignment="Center" KeyDown="OnWebUrlKeyDown" />
+            <Button Grid.Column="5" Classes="pill" Content="Go" Click="OnWebGoClick" />
+            <Button Grid.Column="6" Classes="pill" Content="Unmount" Click="OnUnmountWebViewClick" />
+          </Grid>
+
+          <Grid Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="8">
+            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6">
+              <Button Classes="pill" Content="Example" Click="OnPresetExampleClick" />
+              <Button Classes="pill" Content="Medium" Click="OnPresetMediumClick" />
+              <Button Classes="pill" Content="Substack" Click="OnPresetSubstackClick" />
+              <Button Classes="pill" Content="GPU / WebGL Check" Click="OnPresetWebGlClick" />
+              <TextBlock x:Name="WebStatusText" VerticalAlignment="Center" FontSize="12" Foreground="#9FB3C8" Margin="8,0,0,0" Text="Idle (0 MB WebKitGTK RAM until mounted)" />
+            </StackPanel>
+
+            <Border x:Name="WebHostBorder" Grid.Row="1" CornerRadius="14" ClipToBounds="True" BorderBrush="#3AFFFFFF" BorderThickness="1" Background="#0F172A">
+              <StackPanel x:Name="WebPlaceholder" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10" Margin="28">
+                <TextBlock Text="Lazy NativeWebView (WebKitGTK) Test Surface" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                <TextBlock Text="WebKitGTK is intentionally NOT loaded at startup so you can isolate Wayland/Skia diagnostics first. Click 'Mount WebView' above to test embedding, cookies, scrolling, and DMABUF behavior." TextWrapping="Wrap" MaxWidth="560" TextAlignment="Center" Foreground="#9FB3C8" />
+                <TextBlock x:Name="WebHintText" Text="" TextWrapping="Wrap" MaxWidth="620" TextAlignment="Center" Foreground="#FBBF24" FontFamily="monospace" FontSize="12" />
+              </StackPanel>
+            </Border>
+          </Grid>
+        </Grid>
+      </TabItem>
+
+      <!-- Tab 4: Skins, Fonts & Fractional Scaling -->
+      <TabItem Header="4. Skins, Fonts &amp; Scaling">
+        <ScrollViewer Margin="4,8,4,4">
+          <StackPanel Spacing="14">
+            <Border x:Name="ScalingCard" Classes="glassCard">
+              <StackPanel Spacing="6">
+                <TextBlock Text="Live Display &amp; Fractional Scaling Telemetry" FontSize="15" FontWeight="SemiBold" Foreground="#7DD3FC" />
+                <TextBlock x:Name="ScalingInfoText" FontSize="14" Text="Waiting for window metrics..." />
+                <TextBlock Text="Resize or drag this window between monitors (especially on Lenovo Yoga Snapdragon / Zorin 18 fractional scaling 125%–200%) to verify sharp vector rendering." FontSize="12" Foreground="#9FB3C8" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+
+            <Border x:Name="TypographyCard" Classes="glassCard">
+              <StackPanel Spacing="10">
+                <TextBlock Text="Bundled Typography Verification (Linked directly from WinUI/Assets/Fonts)" FontSize="15" FontWeight="SemiBold" Foreground="#7DD3FC" />
+                <TextBlock Text="LCARS ANTONIO: PERSONAL LOG // STARDATE 48990.4 — ORBIT CONSTELLATION ONLINE" FontFamily="{StaticResource LcarsFont}" FontSize="26" Foreground="#FFCC99" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <ToggleButton x:Name="LoreenVeilToggle" Content="Loreen Veil: OFF" IsCheckedChanged="OnLoreenVeilChanged" />
+                  <Button x:Name="LoreenPeekBtn" Content="Hold to Peek" PointerPressed="OnLoreenPeekDown" PointerReleased="OnLoreenPeekUp" />
+                </StackPanel>
+                <Border Background="#11000000" CornerRadius="10" Padding="14" BorderBrush="#30FFFFFF" BorderThickness="1">
+                  <TextBlock x:Name="LoreenSampleText"
+                             Text="Adevărul scris cu diacritice românești (ă, â, î, ș, ț) — DayOne Poesis &amp; Loreen Veil sample."
+                             FontSize="20"
+                             TextWrapping="Wrap" />
+                </Border>
+              </StackPanel>
+            </Border>
+
+            <Border x:Name="WidgetConceptCard" Classes="glassCard">
+              <StackPanel Spacing="8">
+                <TextBlock Text="Desktop Widget Surface Preview (Zero-Egress Local Snapshot)" FontSize="15" FontWeight="SemiBold" Foreground="#7DD3FC" />
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+                  <Border Background="#1AFFFFFF" CornerRadius="12" Padding="12">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="READINESS" FontFamily="{StaticResource LcarsFont}" FontSize="12" Foreground="#9FB3C8" />
+                      <TextBlock Text="86%" FontSize="26" FontWeight="Bold" Foreground="#34D399" />
+                      <TextBlock Text="Optimal Recovery" FontSize="11" Foreground="#9FB3C8" />
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#1AFFFFFF" CornerRadius="12" Padding="12">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="HYDRATION" FontFamily="{StaticResource LcarsFont}" FontSize="12" Foreground="#9FB3C8" />
+                      <TextBlock Text="1,750 ml" FontSize="26" FontWeight="Bold" Foreground="#38BDF8" />
+                      <TextBlock Text="70% of daily goal" FontSize="11" Foreground="#9FB3C8" />
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#1AFFFFFF" CornerRadius="12" Padding="12">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="SLEEP" FontFamily="{StaticResource LcarsFont}" FontSize="12" Foreground="#9FB3C8" />
+                      <TextBlock Text="7h 42m" FontSize="26" FontWeight="Bold" Foreground="#A78BFA" />
+                      <TextBlock Text="Score 84 · Deep 1h 31m" FontSize="11" Foreground="#9FB3C8" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+    </TabControl>
+
+    <!-- Row 3: Footer Status Bar -->
+    <Border Grid.Row="3" Padding="16,6" Background="#11000000" BorderBrush="#1FFFFFFF" BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock x:Name="FooterStatusText" Grid.Column="0" FontSize="11" Foreground="#94A3B8" Text="Ready." />
+        <TextBlock x:Name="FooterScalingText" Grid.Column="1" FontSize="11" Foreground="#94A3B8" Text="" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

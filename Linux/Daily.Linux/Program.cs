@@ -1,0 +1,117 @@
+using Avalonia;
+
+namespace Daily.Linux;
+
+public static class SpikeLaunchContext
+{
+    public static string BackendMode { get; set; } = "X11/XWayland (default)";
+    public static bool UseWayland { get; set; }
+    public static bool UseSoftwareRendering { get; set; }
+    public static bool DisableDmabufRequested { get; set; }
+    public static bool AutoGpuGuardEnabled { get; set; } = true;
+    public static bool AutoGpuGuardTriggered { get; set; }
+    public static string AutoGpuGuardReason { get; set; } = "Not needed";
+    public static string[] RawArgs { get; set; } = [];
+    public static DateTimeOffset StartedAtUtc { get; } = DateTimeOffset.UtcNow;
+}
+
+internal static class Program
+{
+    [STAThread]
+    public static void Main(string[] args)
+    {
+        SpikeLaunchContext.RawArgs = args;
+
+        var useWayland = args.Contains("--wayland", StringComparer.OrdinalIgnoreCase);
+        var forceX11 = args.Contains("--x11", StringComparer.OrdinalIgnoreCase);
+        var useSoftware = args.Contains("--software", StringComparer.OrdinalIgnoreCase);
+        var disableDmabuf = args.Contains("--disable-dmabuf", StringComparer.OrdinalIgnoreCase);
+        var noGpuGuard = args.Contains("--no-gpu-guard", StringComparer.OrdinalIgnoreCase);
+
+        if (forceX11)
+            useWayland = false;
+
+        SpikeLaunchContext.UseWayland = useWayland;
+        SpikeLaunchContext.UseSoftwareRendering = useSoftware;
+        SpikeLaunchContext.DisableDmabufRequested = disableDmabuf;
+        SpikeLaunchContext.AutoGpuGuardEnabled = !noGpuGuard;
+        SpikeLaunchContext.BackendMode = useWayland
+            ? "Native Wayland (Avalonia.Wayland)"
+            : (forceX11 ? "X11/XWayland (forced --x11)" : "X11/XWayland (default)");
+
+        if (disableDmabuf)
+        {
+            Environment.SetEnvironmentVariable("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+            SpikeLaunchContext.AutoGpuGuardReason = "Manual --disable-dmabuf flag";
+        }
+        else if (OperatingSystem.IsLinux() && !noGpuGuard)
+        {
+            ApplyAutoGpuGuard();
+        }
+
+        if (useSoftware)
+        {
+            Environment.SetEnvironmentVariable("LIBGL_ALWAYS_SOFTWARE", "1");
+            Environment.SetEnvironmentVariable("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
+        }
+
+        try
+        {
+            SQLitePCL.Batteries_V2.Init();
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[SQLitePCL] Init warning: {ex.Message}");
+        }
+
+        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
+
+    private static void ApplyAutoGpuGuard()
+    {
+        var existing = Environment.GetEnvironmentVariable("WEBKIT_DISABLE_DMABUF_RENDERER");
+        if (!string.IsNullOrEmpty(existing))
+        {
+            SpikeLaunchContext.AutoGpuGuardReason = $"Respecting user env WEBKIT_DISABLE_DMABUF_RENDERER={existing}";
+            return;
+        }
+
+        var sessionType = Environment.GetEnvironmentVariable("XDG_SESSION_TYPE") ?? string.Empty;
+        var waylandDisplay = Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") ?? string.Empty;
+        var isWaylandSession = sessionType.Equals("wayland", StringComparison.OrdinalIgnoreCase)
+                               || !string.IsNullOrWhiteSpace(waylandDisplay);
+
+        var hasNvidia = File.Exists("/proc/driver/nvidia/version")
+                        || Directory.Exists("/sys/module/nvidia")
+                        || Directory.Exists("/sys/module/nvidia_drm");
+
+        if (isWaylandSession && hasNvidia)
+        {
+            Environment.SetEnvironmentVariable("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+            SpikeLaunchContext.AutoGpuGuardTriggered = true;
+            SpikeLaunchContext.AutoGpuGuardReason = "Auto-enabled WEBKIT_DISABLE_DMABUF_RENDERER=1 (NVIDIA + Wayland detected)";
+        }
+    }
+
+    public static AppBuilder BuildAvaloniaApp()
+    {
+        var builder = AppBuilder.Configure<App>()
+            .UsePlatformDetect()
+            .LogToTrace();
+
+        if (SpikeLaunchContext.UseSoftwareRendering)
+        {
+            builder = builder.With(new X11PlatformOptions
+            {
+                RenderingMode = [X11RenderingMode.Software]
+            });
+        }
+
+        if (SpikeLaunchContext.UseWayland)
+        {
+            builder = builder.UseWayland();
+        }
+
+        return builder;
+    }
+}
