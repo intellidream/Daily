@@ -318,7 +318,7 @@ public static class WidgetsHostRunner
             Log($"Parent PID {parentPid} exited while in LinkedToMainApp mode. Shutting down host cleanly.");
             _hostDispatcherQueue?.TryEnqueue(() =>
             {
-                try { DesktopWidgetManager.Instance.HideAll(); } catch { }
+                try { App.Current?.CloseAllSecondaryWindows(); } catch { }
                 CleanupPidFileIfOwned();
                 Environment.Exit(0);
             });
@@ -395,7 +395,8 @@ public static class WidgetsHostRunner
                         try { writer.WriteLine("ok"); } catch { }
                         _hostDispatcherQueue?.TryEnqueue(() =>
                         {
-                            try { DesktopWidgetManager.Instance.HideAll(); } catch { }
+                            // Do NOT call HideAll() here — HideAll() persists DesktopWidgetsEnabled=false!
+                            try { App.Current?.CloseAllSecondaryWindows(); } catch { }
                             CleanupPidFileIfOwned();
                             Environment.Exit(0);
                         });

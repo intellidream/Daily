@@ -646,10 +646,37 @@ public static class WidgetsHostIpc
 
             if (!IsHostRunning()) return;
 
-            var ok = SendCommandWithResponseAsync("shutdown", 600).GetAwaiter().GetResult();
-            if (ok == null)
+            // Execute on a thread-pool thread to guarantee zero UI-thread SynchronizationContext deadlock
+            var sent = Task.Run(() =>
             {
-                SendLegacyOneWayCommandAsync("shutdown", 400).GetAwaiter().GetResult();
+                try
+                {
+                    using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut);
+                    client.Connect(450);
+                    using var writer = new StreamWriter(client, leaveOpen: true) { AutoFlush = true };
+                    writer.WriteLine("shutdown");
+                    return true;
+                }
+                catch
+                {
+                    try
+                    {
+                        using var legacy = new NamedPipeClientStream(".", PipeName, PipeDirection.Out);
+                        legacy.Connect(300);
+                        using var writer = new StreamWriter(legacy, leaveOpen: true) { AutoFlush = true };
+                        writer.WriteLine("shutdown");
+                        return true;
+                    }
+                    catch
+                    {
+                        return false;
+                    }
+                }
+            }).Wait(750);
+
+            if (!sent)
+            {
+                Debug.WriteLine("[WidgetsHostIpc] ShutdownHostIfLinked timed out or pipe unavailable; JobObject/parent watcher will terminate host.");
             }
         }
         catch (Exception ex)

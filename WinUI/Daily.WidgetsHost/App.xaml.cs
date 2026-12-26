@@ -187,7 +187,7 @@ public partial class App : Application
             LogDiagnostic($"Parent PID {parentPid} exited while in LinkedToMainApp mode. Shutting down cleanly.");
             DispatcherQueue?.TryEnqueue(() =>
             {
-                try { DesktopWidgetManager.Instance.HideAll(); } catch { }
+                try { CloseAllSecondaryWindows(); } catch { }
                 Environment.Exit(0);
             });
             await Task.Delay(1000);
@@ -280,7 +280,8 @@ public partial class App : Application
                         try { writer.WriteLine("ok"); } catch { }
                         DispatcherQueue?.TryEnqueue(() =>
                         {
-                            try { DesktopWidgetManager.Instance.HideAll(); } catch { }
+                            // Do NOT call HideAll() here — HideAll() persists DesktopWidgetsEnabled=false!
+                            try { CloseAllSecondaryWindows(); } catch { }
                             Environment.Exit(0);
                         });
                         continue;
