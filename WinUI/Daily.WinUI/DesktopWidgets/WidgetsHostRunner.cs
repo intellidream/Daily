@@ -285,7 +285,7 @@ public static class WidgetsHostRunner
     private static void UpdateRefreshTimerFromSettings()
     {
         if (_refreshTimer == null) return;
-        var mins = Math.Clamp(SettingsService.Load().DesktopWidgetsRefreshMinutes, 5, 120);
+        var mins = Math.Clamp(Daily_WinUI.Services.SettingsService.Load().DesktopWidgetsRefreshMinutes, 5, 120);
         var desired = TimeSpan.FromMinutes(mins);
         if (_refreshTimer.Interval != desired)
         {
@@ -330,7 +330,7 @@ public static class WidgetsHostRunner
 
     private static string BuildStatusJson()
     {
-        var settings = SettingsService.Load();
+        var settings = Daily_WinUI.Services.SettingsService.Load();
         var status = new WidgetsHostStatus
         {
             ProtocolVersion = WidgetsHostIpc.ProtocolVersion,
@@ -422,7 +422,7 @@ public static class WidgetsHostRunner
     private static void HandleIpcCommand(string cmd)
     {
         Log($"[IPC] Handling command: '{cmd}'");
-        SettingsService.Reload();
+        Daily_WinUI.Services.SettingsService.Reload();
 
         if (cmd.Equals("reload_config", StringComparison.OrdinalIgnoreCase) ||
             cmd.Equals("refresh", StringComparison.OrdinalIgnoreCase))
