@@ -81,7 +81,40 @@ public static class SkinManager
         };
     }
 
+    public static string? GetTaskbarOverlayIconPath()
+    {
+        if (!ShouldSyncAppIcon) return null;
+        return CurrentSkin switch
+        {
+            AppUiSkin.LcarsClassic => "Assets/TaskbarOverlayLcarsClassic.ico",
+            AppUiSkin.LcarsPicard => "Assets/TaskbarOverlayLcarsPicard.ico",
+            _ => null
+        };
+    }
+
     private static readonly System.Collections.Generic.Dictionary<IntPtr, (IntPtr Big, IntPtr Small)> _activeHwndIcons = new();
+    private static readonly System.Collections.Generic.Dictionary<IntPtr, IntPtr> _activeOverlayIcons = new();
+    private static readonly Lazy<bool> _isPackagedProcess = new(DetectPackagedProcess);
+    private static ITaskbarList3? _taskbarList;
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetCurrentPackageFullName(ref int packageFullNameLength, StringBuilder? packageFullName);
+
+    private static bool DetectPackagedProcess()
+    {
+        try
+        {
+            int len = 0;
+            int rc = GetCurrentPackageFullName(ref len, null);
+            return rc == 122 /* ERROR_INSUFFICIENT_BUFFER */ || rc == 0 /* ERROR_SUCCESS */;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool IsPackagedProcess => _isPackagedProcess.Value;
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr LoadImageW(IntPtr hInst, string lpszName, uint uType, int cxDesired, int cyDesired, uint fuLoad);
@@ -154,6 +187,7 @@ public static class SkinManager
                         if (prev.Small != IntPtr.Zero && prev.Small != prev.Big && prev.Small != effectiveSmall) DestroyIcon(prev.Small);
                     }
                     _activeHwndIcons[hwnd] = (hBig, hSmall);
+                    ApplyTaskbarOverlay(appWindow);
                     return;
                 }
             }
@@ -169,6 +203,115 @@ public static class SkinManager
         {
             try { appWindow.SetIcon(resolved); } catch { }
         }
+        ApplyTaskbarOverlay(appWindow);
+    }
+
+    /// <summary>
+    /// Applies a crisp 16dip LCARS overlay badge via ITaskbarList3.SetOverlayIcon when running as a
+    /// packaged MSIX app (where Windows 11 locks the base taskbar button to the manifest Square44x44Logo).
+    /// Clears the overlay in Liquid Glass mode, when icon sync is disabled, or when running unpackaged
+    /// (where the full taskbar icon already switches to LCARS).
+    /// </summary>
+    public static void ApplyTaskbarOverlay(AppWindow? appWindow)
+    {
+        if (appWindow == null) return;
+        try
+        {
+            var hwnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(appWindow.Id);
+            if (hwnd == IntPtr.Zero) return;
+
+            var taskbar = GetOrCreateTaskbarList();
+            if (taskbar == null) return;
+
+            string? relPath = IsPackagedProcess ? GetTaskbarOverlayIconPath() : null;
+            if (string.IsNullOrEmpty(relPath))
+            {
+                taskbar.SetOverlayIcon(hwnd, IntPtr.Zero, null);
+                if (_activeOverlayIcons.Remove(hwnd, out var prevClear) && prevClear != IntPtr.Zero)
+                {
+                    DestroyIcon(prevClear);
+                }
+                return;
+            }
+
+            string fullPath = Path.Combine(AppContext.BaseDirectory, relPath.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(fullPath)) return;
+
+            uint dpi = 96u;
+            try { dpi = GetDpiForWindow(hwnd); } catch { }
+            if (dpi == 0) dpi = 96u;
+
+            int overlaySize = 16;
+            try
+            {
+                int sm = GetSystemMetricsForDpi(49 /* SM_CXSMICON */, dpi);
+                if (sm > 0) overlaySize = sm;
+            }
+            catch { }
+
+            IntPtr hOverlay = LoadImageW(IntPtr.Zero, fullPath, 1 /* IMAGE_ICON */, overlaySize, overlaySize, 0x0010 /* LR_LOADFROMFILE */);
+            if (hOverlay == IntPtr.Zero) return;
+
+            string desc = CurrentSkin == AppUiSkin.LcarsClassic ? "LCARS Classic" : "LCARS Picard";
+            taskbar.SetOverlayIcon(hwnd, hOverlay, desc);
+
+            if (_activeOverlayIcons.TryGetValue(hwnd, out var prevOverlay) && prevOverlay != IntPtr.Zero && prevOverlay != hOverlay)
+            {
+                DestroyIcon(prevOverlay);
+            }
+            _activeOverlayIcons[hwnd] = hOverlay;
+        }
+        catch
+        {
+            // Defensive: taskbar COM may not be ready yet during early startup; retried post-activation.
+        }
+    }
+
+    private static ITaskbarList3? GetOrCreateTaskbarList()
+    {
+        if (_taskbarList != null) return _taskbarList;
+        try
+        {
+            var instance = (ITaskbarList3)new TaskbarListClass();
+            instance.HrInit();
+            _taskbarList = instance;
+            return _taskbarList;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    [ComImport, Guid("56FDF344-FD6D-11d0-958A-006097C9A090")]
+    private class TaskbarListClass { }
+
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("EA1AF209-1E73-420A-B6EF-7314510410FF")]
+    private interface ITaskbarList3
+    {
+        // ITaskbarList
+        [PreserveSig] int HrInit();
+        [PreserveSig] int AddTab(IntPtr hwnd);
+        [PreserveSig] int DeleteTab(IntPtr hwnd);
+        [PreserveSig] int ActivateTab(IntPtr hwnd);
+        [PreserveSig] int SetActiveAlt(IntPtr hwnd);
+
+        // ITaskbarList2
+        [PreserveSig] int MarkFullscreenWindow(IntPtr hwnd, [MarshalAs(UnmanagedType.Bool)] bool fFullscreen);
+
+        // ITaskbarList3
+        [PreserveSig] int SetProgressValue(IntPtr hwnd, ulong ullCompleted, ulong ullTotal);
+        [PreserveSig] int SetProgressState(IntPtr hwnd, uint tbpFlags);
+        [PreserveSig] int RegisterTab(IntPtr hwndTab, IntPtr hwndMDI);
+        [PreserveSig] int UnregisterTab(IntPtr hwndTab);
+        [PreserveSig] int SetTabOrder(IntPtr hwndTab, IntPtr hwndInsertBefore);
+        [PreserveSig] int SetTabActive(IntPtr hwndTab, IntPtr hwndMDI, uint dwReserved);
+        [PreserveSig] int ThumbBarAddButtons(IntPtr hwnd, uint cButtons, IntPtr pButtons);
+        [PreserveSig] int ThumbBarUpdateButtons(IntPtr hwnd, uint cButtons, IntPtr pButtons);
+        [PreserveSig] int ThumbBarSetImageList(IntPtr hwnd, IntPtr himl);
+        [PreserveSig] int SetOverlayIcon(IntPtr hwnd, IntPtr hIcon, [MarshalAs(UnmanagedType.LPWStr)] string? pszDescription);
+        [PreserveSig] int SetThumbnailTooltip(IntPtr hwnd, [MarshalAs(UnmanagedType.LPWStr)] string? pszTip);
+        [PreserveSig] int SetThumbnailClip(IntPtr hwnd, IntPtr prcClip);
     }
 
     public static void RefreshAppIcons()
@@ -207,33 +350,46 @@ public static class SkinManager
     {
         try
         {
-            string lnkPath = Path.Combine(
+            string taskbarPinDir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar", "Daily.lnk");
-            if (!File.Exists(lnkPath)) return;
+                "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar");
+            if (!Directory.Exists(taskbarPinDir)) return;
 
             var iconRel = GetWindowIconPath().Replace('/', Path.DirectorySeparatorChar);
             var desiredIcon = Path.Combine(AppContext.BaseDirectory, iconRel);
             if (!File.Exists(desiredIcon)) return;
 
-            var link = (IShellLinkW)new ShellLink();
-            var persist = (IPersistFile)link;
-            persist.Load(lnkPath, 2 /* STGM_READWRITE */);
+            bool updatedAny = false;
+            foreach (string lnkPath in Directory.EnumerateFiles(taskbarPinDir, "*.lnk"))
+            {
+                try
+                {
+                    var link = (IShellLinkW)new ShellLink();
+                    var persist = (IPersistFile)link;
+                    persist.Load(lnkPath, 2 /* STGM_READWRITE */);
 
-            var targetBuf = new StringBuilder(512);
-            link.GetPath(targetBuf, targetBuf.Capacity, IntPtr.Zero, 0);
-            string target = targetBuf.ToString();
-            if (!target.EndsWith("Daily.WinUI.exe", StringComparison.OrdinalIgnoreCase)) return;
+                    var targetBuf = new StringBuilder(512);
+                    link.GetPath(targetBuf, targetBuf.Capacity, IntPtr.Zero, 0);
+                    string target = targetBuf.ToString();
+                    if (!target.EndsWith("Daily.WinUI.exe", StringComparison.OrdinalIgnoreCase)) continue;
 
-            var currentIconBuf = new StringBuilder(512);
-            link.GetIconLocation(currentIconBuf, currentIconBuf.Capacity, out int currentIdx);
-            if (string.Equals(currentIconBuf.ToString(), desiredIcon, StringComparison.OrdinalIgnoreCase) && currentIdx == 0)
-                return;
+                    var currentIconBuf = new StringBuilder(512);
+                    link.GetIconLocation(currentIconBuf, currentIconBuf.Capacity, out int currentIdx);
+                    if (string.Equals(currentIconBuf.ToString(), desiredIcon, StringComparison.OrdinalIgnoreCase) && currentIdx == 0)
+                        continue;
 
-            link.SetIconLocation(desiredIcon, 0);
-            persist.Save(lnkPath, true);
-            SHChangeNotify(0x00002000 /* SHCNE_UPDATEITEM */, 0x0005 /* SHCNF_PATHW */, lnkPath, IntPtr.Zero);
-            SHChangeNotify(0x08000000 /* SHCNE_ASSOCCHANGED */, 0x0000 /* SHCNF_IDLIST */, null, IntPtr.Zero);
+                    link.SetIconLocation(desiredIcon, 0);
+                    persist.Save(lnkPath, true);
+                    SHChangeNotify(0x00002000 /* SHCNE_UPDATEITEM */, 0x0005 /* SHCNF_PATHW */, lnkPath, IntPtr.Zero);
+                    updatedAny = true;
+                }
+                catch { }
+            }
+
+            if (updatedAny)
+            {
+                SHChangeNotify(0x08000000 /* SHCNE_ASSOCCHANGED */, 0x0000 /* SHCNF_IDLIST */, null, IntPtr.Zero);
+            }
         }
         catch
         {

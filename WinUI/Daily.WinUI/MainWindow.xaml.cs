@@ -1741,11 +1741,23 @@ public sealed partial class MainWindow : Window
 
     private DateTime _lastForegroundSyncUtc = DateTime.UtcNow;
     private DateTime _lastHealthForegroundSyncUtc = DateTime.UtcNow;
+    private bool _hasAppliedInitialTaskbarOverlay = false;
 
     private void MainWindow_Activated(object sender, WindowActivatedEventArgs args)
     {
         if (args.WindowActivationState == WindowActivationState.Deactivated)
             return;
+
+        if (!_hasAppliedInitialTaskbarOverlay)
+        {
+            _hasAppliedInitialTaskbarOverlay = true;
+            SkinManager.ApplyTaskbarOverlay(AppWindow);
+            _ = System.Threading.Tasks.Task.Run(async () =>
+            {
+                await System.Threading.Tasks.Task.Delay(700);
+                DispatcherQueue?.TryEnqueue(() => SkinManager.ApplyTaskbarOverlay(AppWindow));
+            });
+        }
 
         var nowUtc = DateTime.UtcNow;
         var rssServiceForResume = App.Current?.Services?.GetService<Daily.Services.IRssFeedService>();

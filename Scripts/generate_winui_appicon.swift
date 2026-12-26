@@ -586,6 +586,59 @@ func renderBanner(plate256: CGImage, width: Int, height: Int, iconRatio: CGFloat
     return ctx.makeImage()!
 }
 
+/// Renders a high-contrast 16–48px circular LCARS badge for Windows 11 ITaskbarList3.SetOverlayIcon
+/// (MSIX packaged mode). Uses a pure black outer separation ring + bold split LCARS ring + bright core
+/// so it stays razor-sharp at 16dip over the Luminous Orbit taskbar icon.
+func renderTaskbarOverlayBadge(_ variant: LcarsVariant, targetSize: Int) -> CGImage {
+    let renderSize = max(128, targetSize * 4)
+    let ctx = makeCtx(renderSize, renderSize)
+    let f = CGFloat(renderSize)
+    let cx = f * 0.5
+    let cy = f * 0.5
+
+    // 1. Solid pure-black outer cutout halo so the badge separates cleanly from the Orbit rings beneath
+    let haloR = f * 0.48
+    ctx.setFillColor(rgb(0x000000, 1.0))
+    ctx.fillEllipse(in: CGRect(x: cx - haloR, y: cy - haloR, width: haloR * 2, height: haloR * 2))
+
+    // 2. Dark obsidian badge core
+    let coreR = f * 0.41
+    ctx.setFillColor(variant == .classicTNG ? rgb(0x110B05, 1.0) : rgb(0x060D1A, 1.0))
+    ctx.fillEllipse(in: CGRect(x: cx - coreR, y: cy - coreR, width: coreR * 2, height: coreR * 2))
+
+    // 3. Bold segmented LCARS outer ring (two vibrant opposite arcs with crisp cardinal breaks)
+    let ringR = f * 0.345
+    let ringStroke = f * 0.125
+    ctx.setLineWidth(ringStroke)
+    ctx.setLineCap(.butt)
+
+    let primaryColor: CGColor = variant == .classicTNG ? rgb(0xFF9900) : rgb(0x55CCFF)
+    let secondaryColor: CGColor = variant == .classicTNG ? rgb(0xCC99CC) : rgb(0xF5A623)
+    let dotColor: CGColor = variant == .classicTNG ? rgb(0xFFDD88) : rgb(0xCCF4FF)
+
+    let arcs: [(CGFloat, CGFloat, CGColor)] = [
+        (14, 166, primaryColor),
+        (194, 346, secondaryColor)
+    ]
+    for (startDeg, endDeg, color) in arcs {
+        let path = CGMutablePath()
+        path.addArc(center: CGPoint(x: cx, y: cy), radius: ringR,
+                    startAngle: startDeg * .pi / 180.0,
+                    endAngle: endDeg * .pi / 180.0,
+                    clockwise: false)
+        ctx.addPath(path)
+        ctx.setStrokeColor(color)
+        ctx.strokePath()
+    }
+
+    // 4. Glowing LCARS sensor center core
+    let dotR = f * 0.145
+    ctx.setFillColor(dotColor)
+    ctx.fillEllipse(in: CGRect(x: cx - dotR, y: cy - dotR, width: dotR * 2, height: dotR * 2))
+
+    return downsampleSquare(ctx.makeImage()!, to: targetSize)
+}
+
 // MARK: - Execution
 print("🪟 Building Windows-11-first supersampled icon suite (\(useTngOrbit ? "TNG Orbit" : "Original Luminous Orbit"))...")
 
@@ -628,6 +681,11 @@ writeICO(entries: traySizes.map { ($0, renderUnplatedOrbit(orbit.transparent, ta
 writeICO(entries: traySizes.map { ($0, renderUnplatedOrbit(orbit.lightTransparent, targetSize: $0)) }, to: winAssetsDir.appendingPathComponent("TrayIconLightTheme.ico"))
 writeICO(entries: traySizes.map { ($0, renderOpticalLcars(.classicTNG, targetSize: $0)) }, to: winAssetsDir.appendingPathComponent("TrayIconLcarsClassic.ico"))
 writeICO(entries: traySizes.map { ($0, renderOpticalLcars(.picard, targetSize: $0)) }, to: winAssetsDir.appendingPathComponent("TrayIconLcarsPicard.ico"))
+
+// 2b. Multi-resolution Taskbar Overlay Badges (.ico) for Windows 11 MSIX ITaskbarList3.SetOverlayIcon
+let overlaySizes = [16, 20, 24, 32, 48]
+writeICO(entries: overlaySizes.map { ($0, renderTaskbarOverlayBadge(.classicTNG, targetSize: $0)) }, to: winAssetsDir.appendingPathComponent("TaskbarOverlayLcarsClassic.ico"))
+writeICO(entries: overlaySizes.map { ($0, renderTaskbarOverlayBadge(.picard, targetSize: $0)) }, to: winAssetsDir.appendingPathComponent("TaskbarOverlayLcarsPicard.ico"))
 
 // 3. In-App Supersampled PNGs (Zero macOS shadow padding!)
 savePNG(orbit.transparent, to: winAssetsDir.appendingPathComponent("OrbitIcon-Transparent.png"))
