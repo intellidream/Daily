@@ -286,7 +286,7 @@ public static class SkinManager
     [ComImport, Guid("56FDF344-FD6D-11d0-958A-006097C9A090")]
     private class TaskbarListClass { }
 
-    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("EA1AF209-1E73-420A-B6EF-7314510410FF")]
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("EA1AFB91-9E28-4B86-90E9-9E9F8A5EEFAF")]
     private interface ITaskbarList3
     {
         // ITaskbarList
