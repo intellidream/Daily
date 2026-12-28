@@ -23,6 +23,9 @@
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
     <PackageReference Include="Supabase" Version="1.1.1" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.13" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.13" />
+    <PackageReference Include="YahooFinanceApi" Version="2.3.3" />
+    <PackageReference Include="AngleSharp" Version="1.5.2" />
   </ItemGroup>
 
   <!-- Shared DayOne/Daily pure C# core (zero duplication, WinUI-safe LINUX_NATIVE guards) -->
@@ -50,7 +53,20 @@
     <Compile Include="..\..\Services\IRssFeedService.cs" Link="Services\Core\IRssFeedService.cs" />
     <Compile Include="..\..\Services\IRenderedHtmlService.cs" Link="Services\Core\IRenderedHtmlService.cs" />
     <Compile Include="..\..\Services\Health\IHealthService.cs" Link="Services\Core\Health\IHealthService.cs" />
+    <Compile Include="..\..\Services\Health\ReadinessEngine.cs" Link="Services\Core\Health\ReadinessEngine.cs" />
     <Compile Include="..\..\Services\SeederService.cs" Link="Services\Core\SeederService.cs" />
+    <!-- Phase 2 Core Daily Hubs (100% pure .NET, zero edits to shared files) -->
+    <Compile Include="..\..\Services\TagdosParser.cs" Link="Services\Core\TagdosParser.cs" />
+    <Compile Include="..\..\Services\TagdosService.cs" Link="Services\Core\TagdosService.cs" />
+    <Compile Include="..\..\Services\Finances\IFinancesService.cs" Link="Services\Core\Finances\IFinancesService.cs" />
+    <Compile Include="..\..\Services\Finances\FinancesService.cs" Link="Services\Core\Finances\FinancesService.cs" />
+    <Compile Include="..\..\Services\Finances\SmartLedgerParser.cs" Link="Services\Core\Finances\SmartLedgerParser.cs" />
+    <Compile Include="..\..\Services\Finances\IMacroService.cs" Link="Services\Core\Finances\IMacroService.cs" />
+    <Compile Include="..\..\Services\Finances\MacroService.cs" Link="Services\Core\Finances\MacroService.cs" />
+    <Compile Include="..\..\Services\Finances\IHeatmapService.cs" Link="Services\Core\Finances\IHeatmapService.cs" />
+    <Compile Include="..\..\Services\Finances\HeatmapService.cs" Link="Services\Core\Finances\HeatmapService.cs" />
+    <Compile Include="..\..\Services\Finances\FinnhubService.cs" Link="Services\Core\Finances\FinnhubService.cs" />
+    <Compile Include="..\..\Services\Finances\YahooFinanceService.cs" Link="Services\Core\Finances\YahooFinanceService.cs" />
   </ItemGroup>
 
   <!-- Reuse verified Daily fonts & Orbit icons directly (zero duplicate binary assets) -->

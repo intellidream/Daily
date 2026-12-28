@@ -16,6 +16,12 @@ public sealed class LinuxAppSettings
     public bool CloseToTray { get; set; } = true;
     public double HabitsWaterTargetLiters { get; set; } = 2.0;
 
+    // Weather preferences
+    public double? LastLatitude { get; set; }
+    public double? LastLongitude { get; set; }
+    public string? LastLocationName { get; set; }
+    public string UnitSystem { get; set; } = "metric"; // "metric" | "imperial"
+
     // Loreen Veil (local visual privacy shield)
     public bool LoreenVeilUnlocked { get; set; } = false;
     public bool LoreenVeilEnabled { get; set; } = false;

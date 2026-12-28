@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
 
@@ -6,10 +7,21 @@ namespace Daily.Linux.Services;
 
 /// <summary>
 /// UTF-8 safe clipboard helper for Linux Wayland & XWayland.
-/// Fixes the Latin-1 STRING conversion bug where Unicode chars (e.g. '·', 'ăâîșț') became '?' on XWayland.
+/// Fixes the Latin-1 STRING conversion bug where Unicode chars (e.g. '·', 'ăâîșț') became '?' on XWayland,
+/// including on stock Ubuntu/Zorin installs without wl-clipboard/xclip via an isolated GTK3 python3 fallback.
 /// </summary>
 public static class LinuxClipboardHelper
 {
+    private const string Gtk3ClipboardScript =
+        "import sys\n" +
+        "import gi\n" +
+        "gi.require_version('Gtk', '3.0')\n" +
+        "from gi.repository import Gtk, Gdk\n" +
+        "text = sys.stdin.buffer.read().decode('utf-8')\n" +
+        "cb = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)\n" +
+        "cb.set_text(text, -1)\n" +
+        "cb.store()\n";
+
     public static async Task<bool> SetTextUtf8Async(TopLevel? topLevel, string text)
     {
         if (string.IsNullOrEmpty(text)) return false;
@@ -24,6 +36,9 @@ public static class LinuxClipboardHelper
                 return true;
 
             if (await TryPipeToCommandAsync("xsel", ["--clipboard", "--input"], text).ConfigureAwait(false))
+                return true;
+
+            if (await TryPipeToCommandAsync("python3", ["-c", Gtk3ClipboardScript], text).ConfigureAwait(false))
                 return true;
         }
 
@@ -48,7 +63,7 @@ public static class LinuxClipboardHelper
                 RedirectStandardError = true,
                 UseShellExecute = false,
                 CreateNoWindow = true,
-                StandardInputEncoding = new System.Text.UTF8Encoding(false)
+                StandardInputEncoding = new UTF8Encoding(false)
             };
             foreach (var arg in args) psi.ArgumentList.Add(arg);
 

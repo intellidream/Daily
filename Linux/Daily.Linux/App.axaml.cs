@@ -8,6 +8,7 @@ using Daily.Configuration;
 using Daily.Linux.Services;
 using Daily.Services;
 using Daily.Services.Auth;
+using Daily.Services.Finances;
 using Daily.Services.Health;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -99,16 +100,27 @@ public partial class App : Application
         services.AddSingleton<ISupabaseSessionGuardian, SupabaseSessionGuardian>();
         services.AddSingleton<LinuxAuthService>();
 
-        // Shared DayOne/Daily C# Core
+        // Shared DayOne/Daily C# Core + Phase 2 Services
+        services.AddLogging();
+        services.AddHttpClient<YahooFinanceService>();
+        services.AddHttpClient<FinnhubService>();
+        services.AddHttpClient<MacroService>();
+        services.AddHttpClient<LinuxWeatherService>();
+
         services.AddSingleton<IDatabaseService>(_ => new DatabaseService(LinuxStoragePaths.DataDir));
-        services.AddSingleton<IHealthService, LinuxStubHealthService>();
+        services.AddSingleton<LinuxHealthService>();
+        services.AddSingleton<IHealthService>(sp => sp.GetRequiredService<LinuxHealthService>());
         services.AddSingleton<IRssFeedService, LinuxStubRssFeedService>();
+        services.AddSingleton<ITagdosService, TagdosService>();
         services.AddSingleton<ISyncService, SyncService>();
         services.AddSingleton<ISeederService, SeederService>();
         services.AddSingleton<IRefreshService, RefreshService>();
         services.AddSingleton<ISettingsService, Daily.Services.SettingsService>();
         services.AddSingleton<IHabitsRepository, HabitsRepository>();
         services.AddSingleton<IHabitsService, HabitsService>();
+        services.AddSingleton<IFinancesService, FinancesService>();
+        services.AddSingleton<IMacroService>(sp => sp.GetRequiredService<MacroService>());
+        services.AddSingleton<IHeatmapService, HeatmapService>();
     }
 
     private sealed class LinuxStoragePathsMarker;

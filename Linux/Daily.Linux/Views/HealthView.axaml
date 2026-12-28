@@ -1,0 +1,107 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Daily.Linux.Controls"
+             x:Class="Daily.Linux.Views.HealthView">
+  <ScrollViewer Margin="16,12,16,76">
+    <StackPanel Spacing="14">
+
+      <!-- Header & Date Navigation -->
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <StackPanel Grid.Column="0" Spacing="2">
+          <TextBlock x:Name="TitleText" Text="Health Studio (Consumer-Only)" FontSize="22" FontWeight="Bold" Foreground="White" />
+          <TextBlock x:Name="SourceText" Text="Canonical telemetry from Supabase · 0 uploads" FontSize="12" Foreground="#9FB3C8" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button Classes="pill" Content="← Prev" Click="OnPrevDayClick" />
+          <Button x:Name="DateBtn" Classes="pill" Content="Today" Click="OnTodayClick" />
+          <Button Classes="pill" Content="Next →" Click="OnNextDayClick" />
+          <Button Classes="pill" Content="Refresh" Click="OnRefreshClick" />
+        </StackPanel>
+      </Grid>
+
+      <!-- Hero Row: Readiness Ring + 4 KPI Cards -->
+      <Grid ColumnDefinitions="230,*" ColumnSpacing="14">
+        <Border x:Name="ReadinessCard" Grid.Column="0" Classes="glassCard">
+          <StackPanel Spacing="4">
+            <controls:ReadinessRingCanvas x:Name="ReadinessRing" Width="180" Height="180" HorizontalAlignment="Center" />
+            <TextBlock x:Name="ReadinessHeadlineText" Text="Loading..." FontSize="12" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" />
+            <TextBlock x:Name="ReadinessSignalsText" Text="" FontSize="11" Foreground="#9FB3C8" TextAlignment="Center" />
+          </StackPanel>
+        </Border>
+
+        <Grid Grid.Column="1" ColumnDefinitions="*,*" RowDefinitions="*,*" ColumnSpacing="12" RowSpacing="12">
+          <Border x:Name="SleepKpiCard" Grid.Row="0" Grid.Column="0" Classes="glassCard">
+            <StackPanel Spacing="4">
+              <TextBlock Text="SLEEP" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#A78BFA" />
+              <TextBlock x:Name="SleepValueText" Text="--" FontSize="26" FontWeight="Bold" Foreground="White" />
+              <TextBlock x:Name="SleepDetailText" Text="Score -- · Deep -- · REM --" FontSize="12" Foreground="#9FB3C8" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+          <Border x:Name="StressKpiCard" Grid.Row="0" Grid.Column="1" Classes="glassCard">
+            <StackPanel Spacing="4">
+              <TextBlock Text="STRESS &amp; RECOVERY" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#FBBF24" />
+              <TextBlock x:Name="StressValueText" Text="--" FontSize="26" FontWeight="Bold" Foreground="White" />
+              <TextBlock x:Name="StressDetailText" Text="Level --" FontSize="12" Foreground="#9FB3C8" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+          <Border x:Name="CardioKpiCard" Grid.Row="1" Grid.Column="0" Classes="glassCard">
+            <StackPanel Spacing="4">
+              <TextBlock Text="CARDIOVASCULAR" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#FB7185" />
+              <TextBlock x:Name="CardioValueText" Text="-- bpm" FontSize="26" FontWeight="Bold" Foreground="White" />
+              <TextBlock x:Name="CardioDetailText" Text="HRV -- ms · SpO2 --%" FontSize="12" Foreground="#9FB3C8" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+          <Border x:Name="ActivityKpiCard" Grid.Row="1" Grid.Column="1" Classes="glassCard">
+            <StackPanel Spacing="4">
+              <TextBlock Text="ACTIVITY" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#34D399" />
+              <TextBlock x:Name="ActivityValueText" Text="-- steps" FontSize="26" FontWeight="Bold" Foreground="White" />
+              <TextBlock x:Name="ActivityDetailText" Text="Active -- kcal · Weight -- kg" FontSize="12" Foreground="#9FB3C8" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Grid>
+
+      <!-- Sleep Hypnogram -->
+      <Border x:Name="HypnogramCard" Classes="glassCard">
+        <StackPanel Spacing="8">
+          <TextBlock Text="SLEEP HYPNOGRAM (SKIA GPU)" FontFamily="{StaticResource LcarsFont}" FontSize="14" Foreground="#A78BFA" />
+          <controls:SleepHypnogramCanvas x:Name="HypnogramCanvas" Height="155" />
+        </StackPanel>
+      </Border>
+
+      <!-- Intraday HR + 7-Day Trends -->
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+        <Border x:Name="HrCard" Grid.Column="0" Classes="glassCard">
+          <StackPanel Spacing="8">
+            <TextBlock Text="INTRADAY HEART RATE (8-DAY RETENTION)" FontFamily="{StaticResource LcarsFont}" FontSize="14" Foreground="#FB7185" />
+            <controls:IntradayHrCanvas x:Name="HrCanvas" Height="165" />
+          </StackPanel>
+        </Border>
+        <Border x:Name="TrendsCard" Grid.Column="1" Classes="glassCard">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Grid.Column="0" Text="7-DAY TRENDS (SCALAR PROJECTION)" FontFamily="{StaticResource LcarsFont}" FontSize="14" Foreground="#38BDF8" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                <Button Classes="navPill" Content="Steps" Click="OnTrendStepsClick" />
+                <Button Classes="navPill" Content="Sleep" Click="OnTrendSleepClick" />
+                <Button Classes="navPill" Content="Stress" Click="OnTrendStressClick" />
+                <Button Classes="navPill" Content="RHR" Click="OnTrendRhrClick" />
+                <Button Classes="navPill" Content="HRV" Click="OnTrendHrvClick" />
+              </StackPanel>
+            </Grid>
+            <controls:WeeklyTrendsCanvas x:Name="TrendsCanvas" Height="165" />
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- Readiness Contributors -->
+      <Border x:Name="ContributorsCard" Classes="glassCard">
+        <StackPanel Spacing="6">
+          <TextBlock Text="READINESS CONTRIBUTORS" FontFamily="{StaticResource LcarsFont}" FontSize="14" Foreground="#34D399" />
+          <TextBlock x:Name="ContributorsText" FontFamily="monospace" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap" Text="Select an authenticated day to view Readiness breakdown." />
+        </StackPanel>
+      </Border>
+
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

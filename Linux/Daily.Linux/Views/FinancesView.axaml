@@ -1,0 +1,83 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Daily.Linux.Views.FinancesView">
+  <Grid RowDefinitions="Auto,*" RowSpacing="10" Margin="16,12,16,76">
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+      <StackPanel Grid.Column="0" Spacing="2">
+        <TextBlock x:Name="TitleText" Text="Finances &amp; SmartLedger" FontSize="22" FontWeight="Bold" Foreground="White" />
+        <TextBlock x:Name="StatusText" Text="Live Supabase SmartLedger + YahooFinance / Macro / Heatmap" FontSize="12" Foreground="#9FB3C8" />
+      </StackPanel>
+      <Button Grid.Column="1" Classes="pill" Content="Refresh All" VerticalAlignment="Center" Click="OnRefreshAllClick" />
+    </Grid>
+
+    <TabControl Grid.Row="1">
+      <!-- Smart Ledger -->
+      <TabItem Header="Smart Ledger">
+        <Grid RowDefinitions="Auto,*" RowSpacing="10" Margin="4,8,4,4">
+          <Border x:Name="LedgerSummaryCard" Grid.Row="0" Classes="glassCard">
+            <StackPanel Spacing="4">
+              <TextBlock Text="SMART LEDGER SUMMARY" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#34D399" />
+              <TextBlock x:Name="LedgerSummaryText" Text="Loading Smart Ledger..." FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+          <Grid Grid.Row="1" ColumnDefinitions="1.4*,*" ColumnSpacing="12">
+            <Border x:Name="LedgerEditorCard" Grid.Column="0" Classes="glassCard">
+              <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+                <TextBlock Grid.Row="0" Text="LEDGER DSL TEXT" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#7DD3FC" />
+                <TextBox x:Name="LedgerTextBox" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap" FontFamily="monospace" FontSize="13" />
+                <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+                  <Button Classes="pill" Content="Save &amp; Sync Ledger" Click="OnSaveLedgerClick" />
+                  <Button Classes="pill" Content="Reload" Click="OnReloadLedgerClick" />
+                </StackPanel>
+              </Grid>
+            </Border>
+            <Border x:Name="LedgerTxCard" Grid.Column="1" Classes="glassCard">
+              <ScrollViewer>
+                <StackPanel Spacing="6">
+                  <TextBlock Text="RECENT TRANSACTIONS" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#FBBF24" />
+                  <TextBlock x:Name="LedgerTxText" FontFamily="monospace" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap" Text="No transactions yet." />
+                </StackPanel>
+              </ScrollViewer>
+            </Border>
+          </Grid>
+        </Grid>
+      </TabItem>
+
+      <!-- Markets & Watchlist -->
+      <TabItem Header="Markets &amp; Watchlist">
+        <ScrollViewer Margin="4,8,4,4">
+          <Border x:Name="MarketsCard" Classes="glassCard">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <TextBox x:Name="TickerBox" Grid.Column="0" PlaceholderText="Quick lookup symbols (e.g. AAPL,MSFT,BTC-USD,EURUSD=X)" />
+                <Button Grid.Column="1" Classes="pill" Content="Load Quotes" Click="OnLoadQuotesClick" />
+                <Button Grid.Column="2" Classes="pill" Content="Watchlist" Click="OnLoadWatchlistClick" />
+              </Grid>
+              <TextBlock x:Name="QuotesListText" FontFamily="monospace" FontSize="13" Foreground="#E2E8F0" TextWrapping="Wrap" Text="Click Watchlist or enter symbols to fetch live quotes." />
+            </StackPanel>
+          </Border>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- Macro & Global Heatmap -->
+      <TabItem Header="Macro &amp; Heatmap">
+        <ScrollViewer Margin="4,8,4,4">
+          <StackPanel Spacing="12">
+            <Border x:Name="MacroCard" Classes="glassCard">
+              <StackPanel Spacing="8">
+                <TextBlock Text="MACRO INDICATORS (OIL · GOLD · DXY · NASDAQ · BTC · VIX)" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#38BDF8" />
+                <TextBlock x:Name="MacroText" FontFamily="monospace" FontSize="13" Foreground="#E2E8F0" TextWrapping="Wrap" Text="Loading macro indicators..." />
+              </StackPanel>
+            </Border>
+            <Border x:Name="HeatmapCard" Classes="glassCard">
+              <StackPanel Spacing="8">
+                <TextBlock Text="GLOBAL ECONOMIC HEATMAP (REAL RATE = POLICY − INFLATION)" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#A78BFA" />
+                <TextBlock x:Name="HeatmapText" FontFamily="monospace" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap" Text="Loading country rates..." />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+  </Grid>
+</UserControl>

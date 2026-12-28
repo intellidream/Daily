@@ -1,0 +1,61 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Daily.Linux.Views.TagdosView">
+  <Grid RowDefinitions="Auto,*" RowSpacing="10" Margin="16,12,16,76">
+    <!-- Top Header -->
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+      <StackPanel Grid.Column="0" Spacing="2">
+        <TextBlock x:Name="TitleText" Text="TagDoS &amp; Notes" FontSize="22" FontWeight="Bold" Foreground="White" />
+        <TextBlock x:Name="StatusText" Text="Local SQLite + incremental Supabase sync" FontSize="12" Foreground="#9FB3C8" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <Button x:Name="ModeStreamsBtn" Classes="pill" Content="Streams" Click="OnModeStreamsClick" />
+        <Button x:Name="ModeNotesBtn" Classes="pill" Content="Quick Notes" Click="OnModeNotesClick" />
+        <Button Classes="pill" Content="Hold to Peek" PointerPressed="OnPeekDown" PointerReleased="OnPeekUp" />
+        <Button Classes="pill" Content="+ New" Click="OnNewItemClick" />
+        <Button Classes="pill" Content="Sync" Click="OnSyncClick" />
+      </StackPanel>
+    </Grid>
+
+    <!-- Dual Pane Workspace -->
+    <Grid Grid.Row="1" ColumnDefinitions="300,*" ColumnSpacing="14">
+      <!-- Left List -->
+      <Border x:Name="ListCard" Grid.Column="0" Classes="glassCard" Padding="10">
+        <ListBox x:Name="ItemsList" Background="Transparent" SelectionChanged="OnItemSelectionChanged" />
+      </Border>
+
+      <!-- Right Editor -->
+      <Border x:Name="EditorCard" Grid.Column="1" Classes="glassCard">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+          <TextBox x:Name="ItemTitleBox" Grid.Row="0" PlaceholderText="Title..." FontSize="16" FontWeight="SemiBold" />
+
+          <ScrollViewer Grid.Row="1">
+            <StackPanel Spacing="10">
+              <StackPanel x:Name="StreamEditorPanel" Spacing="8">
+                <TextBlock Text="PARSED PILLS PREVIEW" FontFamily="{StaticResource LcarsFont}" FontSize="12" Foreground="#38BDF8" />
+                <Border Background="#16000000" CornerRadius="10" Padding="10" BorderBrush="#26FFFFFF" BorderThickness="1">
+                  <TextBlock x:Name="ParsedPreviewText" Text="Select or create a stream." FontSize="13" TextWrapping="Wrap" />
+                </Border>
+                <TextBlock Text="RAW TAGDOS DSL" FontFamily="{StaticResource LcarsFont}" FontSize="12" Foreground="#9FB3C8" />
+                <TextBox x:Name="RawDslBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="180" FontFamily="monospace" FontSize="13" />
+                <TextBlock Text="MEMOS" FontFamily="{StaticResource LcarsFont}" FontSize="12" Foreground="#9FB3C8" />
+                <TextBox x:Name="MemosBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="90" FontSize="13" />
+              </StackPanel>
+
+              <StackPanel x:Name="NoteEditorPanel" IsVisible="False" Spacing="8">
+                <CheckBox x:Name="NotePinnedCheck" Content="Pinned Quick Note" />
+                <TextBox x:Name="NoteContentBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="320" FontSize="14" />
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+
+          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+            <Button Classes="pill" Content="Save &amp; Sync" Click="OnSaveClick" />
+            <Button x:Name="ReminderBtn" Classes="pill" Content="Test Reminder (D-Bus)" Click="OnReminderClick" />
+            <Button Classes="pill" Content="Delete" Click="OnDeleteClick" />
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

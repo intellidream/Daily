@@ -76,7 +76,16 @@ public partial class MainWindow : Window
             UpdateGreeting();
         };
         SettingsPanel.NavStyleChanged += ApplyNavStyle;
-        SettingsPanel.LoreenStateChanged += () => SetFooter("Loreen Veil settings updated.");
+        SettingsPanel.LoreenStateChanged += () =>
+        {
+            TagdosPanel.ApplyLoreenVeil();
+            SetFooter("Loreen Veil settings updated.");
+        };
+
+        WeatherPanel.WeatherUpdated += w => Dispatcher.UIThread.Post(() =>
+        {
+            DashWeatherTileText.Text = $"{w.CityName}: {w.Temperature:0}{w.TempUnitSymbol} · {w.Condition}";
+        });
 
         CosmosCanvas.FrameMetricsUpdated += metrics =>
         {
@@ -219,6 +228,10 @@ public partial class MainWindow : Window
         CosmosCanvas.Skin = skin;
         LoginOverlay.ApplySkin(skin);
         SettingsPanel.ApplySkin(skin);
+        HealthPanel.ApplySkin(skin);
+        TagdosPanel.ApplySkin(skin);
+        FinancesPanel.ApplySkin(skin);
+        WeatherPanel.ApplySkin(skin);
 
         try
         {
@@ -314,11 +327,15 @@ public partial class MainWindow : Window
         LoginOverlay.IsVisible = _activePage == "login";
         DashboardPage.IsVisible = _activePage == "dashboard";
         HabitsPage.IsVisible = _activePage == "habits";
+        HealthPanel.IsVisible = _activePage == "health";
+        TagdosPanel.IsVisible = _activePage == "tagdos";
+        FinancesPanel.IsVisible = _activePage == "finances";
+        WeatherPanel.IsVisible = _activePage == "weather";
         CosmosPage.IsVisible = _activePage == "cosmos";
         PrismPage.IsVisible = _activePage == "prism";
         SettingsPanel.IsVisible = _activePage == "settings";
 
-        var isPlaceholder = _activePage is "health" or "calendar" or "weather" or "finances" or "news" or "tagdos" or "poesis";
+        var isPlaceholder = _activePage is "calendar" or "news" or "poesis";
         PlaceholderPage.IsVisible = isPlaceholder;
 
         FloatingCapsule.IsVisible = _navStyle == "FloatingCapsule" && _activePage != "login";
@@ -327,12 +344,8 @@ public partial class MainWindow : Window
         {
             var (title, desc) = _activePage switch
             {
-                "health" => ("❤️ Health Studio", "Phase 2 — Consumer-only telemetry from Supabase (scalar projections, Skia hypnogram, Readiness Engine)."),
-                "calendar" => ("📅 Calendar", "Phase 2/3 — Custom Avalonia Month/Week/Day/Agenda view + optional Evolution Data Server / CalDAV sync."),
-                "weather" => ("🌤 Weather", "Phase 2 — Reused WeatherClient.cs + GeoClue2 D-Bus location + Skia procedural banners."),
-                "finances" => ("💰 Finances & SmartLedger", "Phase 2 — Reused FinancesService, SmartLedgerParser, Macro, Heatmap & YahooFinance."),
+                "calendar" => ("📅 Calendar", "Phase 3 — Custom Avalonia Month/Week/Day/Agenda view + optional Evolution Data Server / CalDAV sync."),
                 "news" => ("📰 News & Media Intelligence", "Phase 3 — Reused RssFeedService, StoryClusterEngine, Medium/Substack via persistent WebKitGTK."),
-                "tagdos" => ("📝 TagDoS & Notes", "Phase 2 — Reused TagdosService + TagdosParser + persistent D-Bus interactive notifications + Loreen Veil."),
                 "poesis" => ("✒️ Poesis (Personal Log // Folio)", "Phase 3 — Reused PoesisService + literary themes + Loreen Veil + optional whisper.cpp offline RO/EN dictation."),
                 _ => ("DayOne Hub", "Coming soon.")
             };
@@ -342,6 +355,18 @@ public partial class MainWindow : Window
 
         if (_activePage is "dashboard" or "habits")
             _ = RefreshHabitsUiAsync();
+
+        if (_activePage == "health")
+            _ = HealthPanel.LoadDateAsync(forceRefresh: false);
+
+        if (_activePage == "tagdos")
+            _ = TagdosPanel.LoadAsync();
+
+        if (_activePage == "finances")
+            _ = FinancesPanel.EnsureLoadedAsync();
+
+        if (_activePage == "weather")
+            _ = WeatherPanel.EnsureLoadedAsync();
 
         if (_activePage == "settings")
         {
@@ -359,6 +384,9 @@ public partial class MainWindow : Window
         else if (target.Contains("poesis")) NavigateTo("poesis");
         else if (target.Contains("habits")) NavigateTo("habits");
         else if (target.Contains("health")) NavigateTo("health");
+        else if (target.Contains("tagdos")) NavigateTo("tagdos");
+        else if (target.Contains("finances")) NavigateTo("finances");
+        else if (target.Contains("weather")) NavigateTo("weather");
         else if (target.Contains("settings")) NavigateTo("settings");
         else NavigateTo("dashboard");
     }
@@ -383,12 +411,14 @@ public partial class MainWindow : Window
         {
             try
             {
-                await _syncService.SyncAsync(SyncScope.Habits | SyncScope.Preferences);
+                await _syncService.SyncAsync(SyncScope.Habits | SyncScope.Preferences | SyncScope.Finances | SyncScope.Tagdos);
                 Dispatcher.UIThread.Post(() =>
                 {
                     UpdateSyncBadge();
                     SetFooter($"Synced with Supabase at {DateTime.Now:HH:mm:ss}");
                     _ = RefreshHabitsUiAsync();
+                    if (_activePage == "health") _ = HealthPanel.LoadDateAsync(true);
+                    if (_activePage == "tagdos") _ = TagdosPanel.LoadAsync();
                 });
             }
             catch (Exception ex)
@@ -410,6 +440,7 @@ public partial class MainWindow : Window
             s.LoreenVeilEnabled = !s.LoreenVeilEnabled;
         });
         SettingsPanel.LoadSettingsIntoControls();
+        TagdosPanel.ApplyLoreenVeil();
         LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Scan);
         SetFooter(updated.IsLoreenVeilActive ? "Loreen Veil ENABLED" : "Loreen Veil DISABLED");
     }

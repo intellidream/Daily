@@ -190,7 +190,10 @@ public sealed class LinuxDesktopIntegrationService : IDisposable
                 MimeType=x-scheme-handler/com.intellidream.daily.desktop;x-scheme-handler/daily;
                 """;
 
-            await File.WriteAllTextAsync(DesktopFilePath, desktopContent + "\n", Encoding.UTF8).ConfigureAwait(false);
+            await File.WriteAllTextAsync(
+                DesktopFilePath,
+                desktopContent + "\n",
+                new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)).ConfigureAwait(false);
             try
             {
                 File.SetUnixFileMode(DesktopFilePath,

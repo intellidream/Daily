@@ -45,3 +45,9 @@ sudo apt install -y ./Linux/dist/daily-linux_0.2.0-phase1_*.deb
 - **Skins & Audio:** `Liquid Glass`, `LCARS Classic (TNG)`, `LCARS Modern (Picard)`, skin-synced window/tray/`.desktop` icons, PipeWire LCARS chirps (`pw-play`), and **Loreen Veil**.
 - **Live Habits + SQLite WAL:** Real `IHabitsService` hydration (`+250 ml` / `+500 ml` / `+1 Smoke`) synced incrementally with Supabase (`SyncScope.Habits | SyncScope.Preferences`).
 - **Diagnostics Suite (`Settings → Linux Diagnostics`):** OS, GPU, WebKitGTK/WPE, D-Bus, UPower, PipeWire, SQLite WAL, and UTF-8 safe clipboard report export.
+
+## Phase 2 Hubs Included
+- **Health Studio (`Ctrl+3`):** Consumer-only Supabase telemetry (scalar Trends, 8-day HR cutoff), Skia GPU `ReadinessRing`, `SleepHypnogram`, `IntradayHr`, and `WeeklyTrends`.
+- **TagDoS & Notes (`Ctrl+8`):** Live `ITagdosService` Streams + Quick Notes, parsed pills preview, D-Bus reminders, and **Loreen Veil + Hold to Peek**.
+- **Finances & SmartLedger (`Ctrl+6`):** Live `SmartLedgerParser` + DSL editor, Markets/Watchlist quotes, Macro indicators, and Global Economic Heatmap.
+- **Weather (`Ctrl+5`):** OpenWeatherMap (15-min cache, 0 Supabase egress), city search, auto-location, `°C`/`°F`, and procedural Skia atmospheric banner.

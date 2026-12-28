@@ -154,19 +154,19 @@
               <Button Grid.Row="1" Grid.Column="0" Classes="hubTile" Click="OnNavHealthClick">
                 <StackPanel Spacing="2">
                   <TextBlock Text="❤️ Health Studio" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="Phase 2 (consumer-only)" FontSize="11" Foreground="#9FB3C8" />
+                  <TextBlock x:Name="DashHealthTileText" Text="Live Skia charts · Ctrl+3" FontSize="11" Foreground="#9FB3C8" />
                 </StackPanel>
               </Button>
               <Button Grid.Row="1" Grid.Column="1" Classes="hubTile" Click="OnNavTagdosClick">
                 <StackPanel Spacing="2">
                   <TextBlock Text="📝 TagDoS &amp; Notes" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="Phase 2 · Ctrl+8" FontSize="11" Foreground="#9FB3C8" />
+                  <TextBlock x:Name="DashTagdosTileText" Text="Live SQLite &amp; Veil · Ctrl+8" FontSize="11" Foreground="#9FB3C8" />
                 </StackPanel>
               </Button>
               <Button Grid.Row="1" Grid.Column="2" Classes="hubTile" Click="OnNavFinancesClick">
                 <StackPanel Spacing="2">
                   <TextBlock Text="💰 Finances &amp; SmartLedger" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="Phase 2 · Ctrl+6" FontSize="11" Foreground="#9FB3C8" />
+                  <TextBlock Text="Live Ledger &amp; Markets · Ctrl+6" FontSize="11" Foreground="#9FB3C8" />
                 </StackPanel>
               </Button>
               <Button Grid.Row="2" Grid.Column="0" Classes="hubTile" Click="OnNavNewsClick">
@@ -181,10 +181,10 @@
                   <TextBlock Text="Phase 3 · Ctrl+Shift+L" FontSize="11" Foreground="#9FB3C8" />
                 </StackPanel>
               </Button>
-              <Button Grid.Row="2" Grid.Column="2" Classes="hubTile" Click="OnNavCalendarClick">
+              <Button Grid.Row="2" Grid.Column="2" Classes="hubTile" Click="OnNavWeatherClick">
                 <StackPanel Spacing="2">
-                  <TextBlock Text="📅 Calendar &amp; Weather" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="Phase 2/3 · Ctrl+4/5" FontSize="11" Foreground="#9FB3C8" />
+                  <TextBlock Text="🌤 Weather" FontWeight="SemiBold" FontSize="14" />
+                  <TextBlock x:Name="DashWeatherTileText" Text="Live OpenWeather · Ctrl+5" FontSize="11" Foreground="#9FB3C8" />
                 </StackPanel>
               </Button>
             </Grid>
@@ -251,7 +251,13 @@
           </Border>
         </Grid>
 
-        <!-- Page: Placeholder for Phase 2-3 Hubs -->
+        <!-- Page: Phase 2 Live Daily Hubs -->
+        <views:HealthView x:Name="HealthPanel" IsVisible="False" />
+        <views:TagdosView x:Name="TagdosPanel" IsVisible="False" />
+        <views:FinancesView x:Name="FinancesPanel" IsVisible="False" />
+        <views:WeatherView x:Name="WeatherPanel" IsVisible="False" />
+
+        <!-- Page: Placeholder for Phase 3 Hubs -->
         <Grid x:Name="PlaceholderPage" IsVisible="False" Margin="24,24,24,76">
           <Border x:Name="PlaceholderCard" Classes="glassCard" MaxWidth="640" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="28">
             <StackPanel Spacing="12">
@@ -279,7 +285,8 @@
             <Button Classes="navPill" Content="Home" ToolTip.Tip="Dashboard (Ctrl+1)" Click="OnNavDashboardClick" />
             <Button Classes="navPill" Content="Habits" ToolTip.Tip="Habits (Ctrl+2)" Click="OnNavHabitsClick" />
             <Button Classes="navPill" Content="Health" ToolTip.Tip="Health (Ctrl+3)" Click="OnNavHealthClick" />
-            <Button Classes="navPill" Content="News" ToolTip.Tip="News (Ctrl+7)" Click="OnNavNewsClick" />
+            <Button Classes="navPill" Content="Weather" ToolTip.Tip="Weather (Ctrl+5)" Click="OnNavWeatherClick" />
+            <Button Classes="navPill" Content="Finances" ToolTip.Tip="Finances (Ctrl+6)" Click="OnNavFinancesClick" />
             <Button Classes="navPill" Content="TagDoS" ToolTip.Tip="TagDoS (Ctrl+8)" Click="OnNavTagdosClick" />
             <Button Classes="navPill" Content="Cosmos" ToolTip.Tip="Cosmos (Ctrl+9)" Click="OnNavCosmosClick" />
             <Button Classes="navPill" Content="Prism" ToolTip.Tip="Prism (Ctrl+0)" Click="OnNavPrismClick" />

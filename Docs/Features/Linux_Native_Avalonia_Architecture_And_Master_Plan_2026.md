@@ -1,7 +1,7 @@
 # Linux Native (`Daily.Linux`) — Avalonia 12 + .NET 10 Architecture & Master Plan (2026)
 
 **Date:** December 27, 2026  
-**Status:** Architecture Finalized · **Phase 1 Implemented & Cross-Compiled (`linux-x64` & `linux-arm64`)**  
+**Status:** Architecture Finalized · **Phase 2 Implemented & Cross-Compiled (`linux-x64` & `linux-arm64`)**  
 **Target Distributions:** Zorin OS 17 (`x86_64`), Zorin OS 18 (`x86_64`), Zorin OS Meteor Lake + NVIDIA RTX 4070 (`x86_64`), Ubuntu Latest (`arm64`, Lenovo Yoga Snapdragon) — plus general Linux desktop compatibility (KDE Plasma, wlroots, COSMIC, Fedora, Arch).  
 **Primary Stack:** `.NET 10` · `Avalonia UI 12.x` (`Avalonia.Desktop`, `Avalonia.Wayland`, `Avalonia.Controls.WebView` MIT/WebKitGTK, `SkiaSharp` GPU) · `Tmds.DBus.Protocol` · `sqlite-net-base` + `SQLitePCLRaw.bundle_e_sqlite3`
 
@@ -199,3 +199,24 @@ Inherits every Pillar 3 optimization from [`Supabase_Egress_And_Wearable_Retenti
 - **`Views/SettingsView.axaml(.cs)`**: 4 tabs (`Account & Sync`, `Appearance & LCARS`, `Loreen Veil`, `Linux Diagnostics`).
 - **`MainWindow.axaml(.cs)`**: Dual navigation (**Floating Glass Capsule** + **Collapsible Left Sidebar**), `Ctrl+1..0`, `Ctrl+Shift+L`, `Ctrl+Shift+V`, `Ctrl+,`, `Ctrl+R`, `Ctrl+Q`, Close-to-Tray, live **Habits Card & Hub** wired directly to `IHabitsService` + SQLite WAL + incremental `SyncScope.Habits | SyncScope.Preferences`, plus embedded `MiniCosmosCanvas` (Skia GPU) and lazy `NativeWebView` (WebKitGTK).
 - **Packaging:** `Linux/scripts/build-linux.sh` (`daily-linux-x64.tar.gz` & `daily-linux-arm64.tar.gz`) and updated `Linux/scripts/build-deb.sh` (`v0.2.0-phase1`).
+
+---
+
+## 10. Phase 2 Implementation Summary (Dec 28, 2026)
+
+**Scope:** Core Daily Hubs (`Health Studio`, `TagDoS & Notes`, `Finances & SmartLedger`, `Weather`) + `daily.desktop` UTF-8 BOM fix + isolated GTK3 UTF-8 clipboard fallback. **ZERO modifications to shared `Services/`, `Models/`, `WinUI/`, `iOS/`, `MacOS/`, `Android/`, `WatchOS/`, `WearOS/`, or `supabase/`.**
+
+### 10.1 Phase 1 Polish Fixes
+- **Deep-Link UTF-8 BOM Fix (`LinuxDesktopIntegrationService.cs`):** Replaced `Encoding.UTF8` (which emits `\uFEFF` breaking GLib `GKeyFile`) with `new UTF8Encoding(false)` when writing `daily.desktop` — resolves `gio: Failed to load info for handler "daily.desktop"`.
+- **UTF-8 Clipboard Fallback (`LinuxClipboardHelper.cs`):** Added isolated `python3` GTK3 `Gdk.SELECTION_CLIPBOARD` fallback so `·` and Romanian diacritics (`ăâîșț`) copy cleanly on stock Ubuntu/Zorin without `wl-clipboard`/`xclip`.
+
+### 10.2 Shared Core Linked Directly (`Daily.Linux.csproj`)
+- Added NuGet: `Microsoft.Extensions.Http` (`10.0.13`), `YahooFinanceApi` (`2.3.3`), `AngleSharp` (`1.5.2`).
+- Linked directly (100% pure .NET): `TagdosParser`, `TagdosService`, `ReadinessEngine`, `IFinancesService`, `FinancesService`, `SmartLedgerParser`, `IMacroService`, `MacroService`, `IHeatmapService`, `HeatmapService`, `FinnhubService`, `YahooFinanceService`.
+
+### 10.3 New Services, Skia GPU Charts & Hub Views
+- **`LinuxHealthService.cs` + `HealthView.axaml(.cs)` + `Controls/HealthChartsCanvas.cs`:** 100% consumer-only (0 uploads), Pillar 3 scalar `Trends` projection (30-min cache), 8-day intraday HR cutoff preserving 90-day archived curves, disk cache, and 4 GPU Skia charts (`ReadinessRingCanvas`, `SleepHypnogramCanvas`, `IntradayHrCanvas`, `WeeklyTrendsCanvas`).
+- **`TagdosView.axaml(.cs)`:** Live `ITagdosService` dual-pane Streams & Quick Notes editor, parsed pills preview, Memos, D-Bus reminder test notification, and **Loreen Veil + Hold to Peek**.
+- **`FinancesView.axaml(.cs)`:** Live `IFinancesService` **Smart Ledger** (DSL editor + `SmartLedgerParser` summary + transactions), **Markets & Watchlist** (`YahooFinanceApi` / `Finnhub`), and **Macro & Global Heatmap**.
+- **`LinuxWeatherService.cs` + `WeatherView.axaml(.cs)` + `Controls/WeatherBannerCanvas.cs`:** OpenWeatherMap with 15-min memory+disk cache, `ipwho.is` auto-detection, city search, `°C`/`°F` toggle, and procedural Skia atmospheric banner.
+- **`MainWindow.axaml(.cs)`:** Live Phase 2 hub wiring, Dashboard tile updates, `SyncScope.Habits | SyncScope.Preferences | SyncScope.Finances | SyncScope.Tagdos`, and `daily://` deep links for `health`, `tagdos`, `finances`, `weather`.
