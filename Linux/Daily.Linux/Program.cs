@@ -1,4 +1,5 @@
 using Avalonia;
+using Daily.Linux.Services;
 
 namespace Daily.Linux;
 
@@ -12,6 +13,7 @@ public static class SpikeLaunchContext
     public static bool AutoGpuGuardTriggered { get; set; }
     public static string AutoGpuGuardReason { get; set; } = "Not needed";
     public static string[] RawArgs { get; set; } = [];
+    public static string? InitialUri { get; set; }
     public static DateTimeOffset StartedAtUtc { get; } = DateTimeOffset.UtcNow;
 }
 
@@ -21,6 +23,20 @@ internal static class Program
     public static void Main(string[] args)
     {
         SpikeLaunchContext.RawArgs = args;
+
+        // Parse optional XDG overrides before IPC check so isolated dev/test instances don't collide.
+        var dataDirOverride = ReadOptionValue(args, "--data-dir");
+        var configDirOverride = ReadOptionValue(args, "--config-dir");
+        LinuxStoragePaths.ConfigureOverrides(dataDirOverride, configDirOverride);
+        LinuxStoragePaths.EnsureDirectories();
+
+        // Single-instance check: forward URI callback (e.g. OAuth login-callback) or activate running instance.
+        if (LinuxDesktopIntegrationService.TryForwardToRunningInstance(args))
+            return;
+
+        SpikeLaunchContext.InitialUri = args.FirstOrDefault(a =>
+            a.StartsWith("com.intellidream.daily.desktop://", StringComparison.OrdinalIgnoreCase)
+            || a.StartsWith("daily://", StringComparison.OrdinalIgnoreCase));
 
         var useWayland = args.Contains("--wayland", StringComparer.OrdinalIgnoreCase);
         var forceX11 = args.Contains("--x11", StringComparer.OrdinalIgnoreCase);
@@ -65,6 +81,16 @@ internal static class Program
         }
 
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
+
+    private static string? ReadOptionValue(string[] args, string flag)
+    {
+        for (int i = 0; i < args.Length - 1; i++)
+        {
+            if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase))
+                return args[i + 1];
+        }
+        return null;
     }
 
     private static void ApplyAutoGpuGuard()

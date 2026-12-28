@@ -90,6 +90,13 @@ namespace Daily.Services.Auth
                     _lastKnownAccessToken = null;
                     _lastKnownRefreshToken = null;
                 }
+#elif LINUX_NATIVE
+                if (Daily.Linux.Services.LinuxSessionPersistence.AllowDestroySession)
+                {
+                    _explicitlySignedOut = true;
+                    _lastKnownAccessToken = null;
+                    _lastKnownRefreshToken = null;
+                }
 #else
                 _explicitlySignedOut = true;
                 _lastKnownAccessToken = null;
@@ -441,6 +448,17 @@ namespace Daily.Services.Auth
                     {
                         Daily_WinUI.Services.WinUISessionPersistence.AllowDestroySession = false;
                     }
+#elif LINUX_NATIVE
+                    Daily.Linux.Services.LinuxSessionPersistence.AllowDestroySession = true;
+                    try
+                    {
+                        try { await _supabase.Auth.SignOut(); } catch { }
+                        new Daily.Linux.Services.LinuxSessionPersistence().DestroySession();
+                    }
+                    finally
+                    {
+                        Daily.Linux.Services.LinuxSessionPersistence.AllowDestroySession = false;
+                    }
 #endif
                     return false;
                 }
@@ -483,6 +501,15 @@ namespace Daily.Services.Auth
             {
                 return null;
             }
+#elif LINUX_NATIVE
+            try
+            {
+                return new Daily.Linux.Services.LinuxSessionPersistence().LoadSession();
+            }
+            catch
+            {
+                return null;
+            }
 #else
             return null;
 #endif
@@ -497,6 +524,12 @@ namespace Daily.Services.Auth
             try
             {
                 new Daily_WinUI.Services.WinUISessionPersistence().SaveSession(session);
+            }
+            catch { }
+#elif LINUX_NATIVE
+            try
+            {
+                new Daily.Linux.Services.LinuxSessionPersistence().SaveSession(session);
             }
             catch { }
 #endif

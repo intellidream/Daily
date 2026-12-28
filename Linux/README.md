@@ -1,67 +1,47 @@
-# Daily.Linux — Phase 0 Technical Spike
+# Daily.Linux — Native Linux Client (Avalonia 12 + .NET 10)
 
-Native Linux proof-of-concept for **DayOne / Daily** built with **`.NET 10` + `Avalonia UI 12` + `SkiaSharp` + `Avalonia.Controls.WebView` (WebKitGTK) + `Tmds.DBus.Protocol`**.
+Native Linux desktop client for **DayOne / Daily**, sharing the pure `.NET 10` C# core (`Models/`, `Services/`, `SQLite WAL`, `Supabase`) across **Zorin OS 17/18 (`x86_64`)** and **Ubuntu ARM64 (Lenovo Yoga Snapdragon)**.
 
-Full architecture & roadmap: [`Docs/Features/Linux_Native_Avalonia_Architecture_And_Master_Plan_2026.md`](../Docs/Features/Linux_Native_Avalonia_Architecture_And_Master_Plan_2026.md)
+Full architecture, live telemetry & roadmap: [`Docs/Features/Linux_Native_Avalonia_Architecture_And_Master_Plan_2026.md`](../Docs/Features/Linux_Native_Avalonia_Architecture_And_Master_Plan_2026.md)
 
 ## Build Cross-Compiled Bundles (from macOS)
 
 ```bash
-chmod +x Linux/scripts/build-spike.sh Linux/scripts/build-deb.sh
-./Linux/scripts/build-spike.sh all
+./Linux/scripts/build-linux.sh all
 ```
 
 Outputs:
-- `Linux/dist/daily-spike-linux-x64.tar.gz` → **Zorin OS 17 (Intel)**, **Zorin OS 18 (AMD)**, **Zorin OS (Meteor Lake + RTX 4070)**
-- `Linux/dist/daily-spike-linux-arm64.tar.gz` → **Ubuntu Latest ARM64 (Lenovo Yoga Snapdragon)**
+- `Linux/dist/daily-linux-x64.tar.gz` → **Zorin OS 17 (Intel)**, **Zorin OS 18 (AMD)**, **Zorin OS (Meteor Lake + RTX 4070)**
+- `Linux/dist/daily-linux-arm64.tar.gz` → **Ubuntu Latest ARM64 (Lenovo Yoga Snapdragon)**
 
 ## Run on Linux Machines
 
-Copy the matching `.tar.gz` to each machine, extract, and launch:
-
 ```bash
-tar -xzf daily-spike-linux-x64.tar.gz      # or linux-arm64 on Yoga Snapdragon
-cd daily-spike-linux-x64
-
-# 1. Recommended first run (X11/XWayland default + auto NVIDIA DMABUF guard):
+tar -xzf daily-linux-arm64.tar.gz    # or daily-linux-x64.tar.gz
+cd daily-linux-arm64
 ./run.sh
-
-# 2. Test native Wayland backend (Avalonia.Wayland):
-./run.sh --wayland
-
-# 3. Troubleshooting flags (if WebKitGTK or legacy GPU misbehaves):
-./run.sh --disable-dmabuf
-./run.sh --software
-./run.sh --x11
 ```
 
-### Optional Runtime Packages for Tab 3 (Prism WebView)
+> **Note on Wayland vs X11/XWayland:** `./run.sh` (X11/XWayland default) uses Ubuntu/Zorin's preinstalled **WebKitGTK** (`libwebkit2gtk-4.1-0`) and renders crisply at `2.00x` HiDPI (`58.8 FPS` Skia verified on Yoga Snapdragon). Ubuntu 24.04–26.10 dropped `libwpewebkit` from default repos, so `--wayland` is kept strictly opt-in.
 
-If Tab 3 reports WebKitGTK missing (default `./run.sh` X11/XWayland mode):
+### Optional Native `.deb` Package (on Ubuntu / Zorin OS)
+
+Installing as `.deb` registers `daily.desktop`, the `daily://` / `com.intellidream.daily.desktop://` URI handlers, and enables full GNOME Shell notification banners:
 
 ```bash
-sudo apt update && sudo apt install -y libwebkit2gtk-4.1-0
+./Linux/scripts/build-deb.sh arm64 ./daily-linux-arm64   # or amd64 ./daily-linux-x64
+sudo apt install -y ./Linux/dist/daily-linux_0.2.0-phase1_*.deb
 ```
 
-If testing **Native Wayland (`./run.sh --wayland`)**, Avalonia's Wayland WebView requires **WPE WebKit** instead of GTK reparenting:
+### Troubleshooting Flags
+- `./run.sh --disable-dmabuf` — Force disable WebKitGTK DMABUF renderer (auto-enabled on NVIDIA + Wayland)
+- `./run.sh --software` — Software GL rendering fallback for legacy GPUs
+- `./run.sh --data-dir <path> --config-dir <path>` — Isolated test profile
 
-```bash
-sudo apt update && sudo apt install -y libwpewebkit-2.0-1 libwpebackend-fdo-1.0-1
-```
-
-*(Zorin 17, Zorin 18, and Ubuntu ARM64 include WebKitGTK 4.1 or offer both packages in default repos.)*
-
-### Optional `.deb` Build (on Ubuntu / Zorin OS)
-
-```bash
-./Linux/scripts/build-deb.sh amd64 ./daily-spike-linux-x64
-# or on Yoga Snapdragon ARM64:
-./Linux/scripts/build-deb.sh arm64 ./daily-spike-linux-arm64
-```
-
-## What to Test & Report Back
-
-1. **Tab 1 (`Diagnostics & D-Bus`):** Click **Send Test Notification**, then **Copy Markdown Report** and paste it back.
-2. **Tab 2 (`Cosmos Skia GPU`):** Drag the sky dome, switch to `3,000 Stars`, note FPS (especially Zorin 17 Intel vs Zorin 18 AMD vs RTX 4070 vs Yoga Snapdragon).
-3. **Tab 3 (`Prism WebKitGTK`):** Click **Mount WebView**, test `Example`, `Medium`, `Substack`, and `GPU / WebGL Check`.
-4. **Tab 4 (`Skins, Fonts & Scaling`):** Toggle **Liquid Glass / LCARS TNG / LCARS Picard**, verify Tray icon updates, test **Loreen Veil + Hold to Peek**, and check `RenderScaling` on fractional scaling displays.
+## Phase 1 Features Included
+- **Supabase Auth (Zero-Prompt):** Google PKCE (`xdg-open` + Unix IPC callback + manual URL fallback) & Email/Password persisted in `0600` XDG JSON + GNOME Keyring (`secret-tool`) mirror.
+- **Persistent D-Bus (`LinuxDBusService`):** Notification banners with `desktop-entry=daily`, `UPower` battery readout, and `login1.PrepareForSleep` / `ScreenSaver.ActiveChanged` anti-egress sync pause.
+- **Dual Navigation Shell:** Floating Glass Capsule (bottom dock) & Collapsible Sidebar (`Ctrl+1..0`, `Ctrl+Shift+L`, `Ctrl+Shift+V`, `Ctrl+,`, `Ctrl+R`, `Ctrl+Q`, Close-to-Tray).
+- **Skins & Audio:** `Liquid Glass`, `LCARS Classic (TNG)`, `LCARS Modern (Picard)`, skin-synced window/tray/`.desktop` icons, PipeWire LCARS chirps (`pw-play`), and **Loreen Veil**.
+- **Live Habits + SQLite WAL:** Real `IHabitsService` hydration (`+250 ml` / `+500 ml` / `+1 Smoke`) synced incrementally with Supabase (`SyncScope.Habits | SyncScope.Preferences`).
+- **Diagnostics Suite (`Settings → Linux Diagnostics`):** OS, GPU, WebKitGTK/WPE, D-Bus, UPower, PipeWire, SQLite WAL, and UTF-8 safe clipboard report export.

@@ -1,7 +1,7 @@
 # Linux Native (`Daily.Linux`) — Avalonia 12 + .NET 10 Architecture & Master Plan (2026)
 
 **Date:** December 27, 2026  
-**Status:** Architecture Finalized · Phase 0 Technical Spike Scaffolded  
+**Status:** Architecture Finalized · **Phase 1 Implemented & Cross-Compiled (`linux-x64` & `linux-arm64`)**  
 **Target Distributions:** Zorin OS 17 (`x86_64`), Zorin OS 18 (`x86_64`), Zorin OS Meteor Lake + NVIDIA RTX 4070 (`x86_64`), Ubuntu Latest (`arm64`, Lenovo Yoga Snapdragon) — plus general Linux desktop compatibility (KDE Plasma, wlroots, COSMIC, Fedora, Arch).  
 **Primary Stack:** `.NET 10` · `Avalonia UI 12.x` (`Avalonia.Desktop`, `Avalonia.Wayland`, `Avalonia.Controls.WebView` MIT/WebKitGTK, `SkiaSharp` GPU) · `Tmds.DBus.Protocol` · `sqlite-net-base` + `SQLitePCLRaw.bundle_e_sqlite3`
 
@@ -171,3 +171,31 @@ Inherits every Pillar 3 optimization from [`Supabase_Egress_And_Wearable_Retenti
   1. **WebView Backend Split (Wayland vs X11/XWayland):** `Avalonia.Controls.WebView` (`12.1.2`) uses `GtkWebViewAdapter` (**WebKitGTK**, preinstalled on Ubuntu/Zorin) under X11/XWayland (`./run.sh` works out of the box), whereas under Native Wayland (`--wayland`), Wayland prohibits GTK window reparenting and Avalonia requires **WPE WebKit** (`libwpewebkit-2.0-1` + `libwpebackend-fdo-1.0-1`). **Decision implication:** keep X11/XWayland as default unless WPE WebKit passes full Prism parity testing (cookies, Medium/Substack OAuth, DMABUF, content filters).
   2. **Qualcomm `qcom-battmgr` Battery Readout:** The `qcom-x1e` kernel leaves sysfs `capacity` empty (`?%`). **`org.freedesktop.UPower` (`DisplayDevice`)** over the System D-Bus is mandatory as the primary battery telemetry source (with sysfs `energy_now/energy_full` & `charge_now/charge_full` ratio fallback).
   3. **D-Bus Notification Diagnostics:** Spike v0.2 adds explicit `urgency` + `transient` hints via `VariantValue`, preserves D-Bus error messages (no silent `catch {}`), and reads `gsettings get org.gnome.desktop.notifications show-banners` to detect GNOME Do Not Disturb.
+  4. **Phase 0 v0.2 Re-Test (X11/XWayland default, `2026-12-28T20:39Z`):** Confirmed `Loaded OK (https://get.webgl.org/)`, `58.8 FPS` Skia, `2.00x` scaling (`2240×1520` px), `SQLite WAL` (`36.87 ms`), **`Battery: UPower: 43% [Discharging] (6.9 W)`**, and `GNOME show-banners=true`. Identified GNOME Shell notification suppression root cause (ephemeral sender connection closed immediately + missing `.desktop` entry) and XWayland Latin-1 clipboard issue (`·` → `?`). Both are resolved in **Phase 1** (`LinuxDBusService` persistent connection + `daily.desktop` + `LinuxClipboardHelper` UTF-8).
+
+---
+
+## 9. Phase 1 Implementation Summary (Dec 28, 2026)
+
+**Scope:** Native foundation with shared `.NET 10` C# core, zero WinUI/mobile/Supabase regressions.
+
+### 9.1 Shared Core Guards (5 Files — Strictly Additive)
+- [`Services/DatabaseService.cs`](../../Services/DatabaseService.cs): `#if WINUI_NATIVE || LINUX_NATIVE` for path override, `PRAGMA journal_mode=WAL; busy_timeout=5000`, and watermark cleanup.
+- [`Services/SyncService.cs`](../../Services/SyncService.cs): `#elif LINUX_NATIVE` routing preferences/cache to `LinuxStoragePaths`.
+- [`Services/Auth/SupabaseSessionGuardian.cs`](../../Services/Auth/SupabaseSessionGuardian.cs): `#elif LINUX_NATIVE` delegating session guard/load/save/destroy to `LinuxSessionPersistence`.
+- [`Services/HabitsService.cs`](../../Services/HabitsService.cs): `#elif LINUX_NATIVE` guarding `AuthState.SignedOut` with `LinuxSessionPersistence.AllowDestroySession`.
+- [`Services/IRenderedHtmlService.cs`](../../Services/IRenderedHtmlService.cs): `#elif LINUX_NATIVE` aliasing `WebView = Avalonia.Controls.NativeWebView`.
+
+### 9.2 Linux Native Services (`Linux/Daily.Linux/Services/`)
+- **`LinuxStoragePaths.cs`**: Canonical XDG Base Directory paths (`~/.local/share/Daily/Daily.db3`, `~/.config/Daily/settings.json`, `~/.cache/Daily/`, `/run/user/$UID/daily-linux-<user>-ipc.sock`) with `0700`/`0600` permissions.
+- **`LinuxDesktopIntegrationService.cs`**: Auto-installs `~/.local/share/applications/daily.desktop` (`daily://` + `com.intellidream.daily.desktop://`), Orbit icon sync, and single-instance Unix domain socket IPC forwarding (instant OAuth PKCE callback handoff & window activation).
+- **`LinuxDBusService.cs`**: Persistent singleton Session & System D-Bus connections (fixing GNOME Shell sender-disconnect notification cancellation), `desktop-entry="daily"` hint, and live `login1.PrepareForSleep` + `ScreenSaver.ActiveChanged` watchers that pause sync & `SupabaseSessionGuardian` when asleep/locked (**0 idle egress**).
+- **`LinuxClipboardHelper.cs`**: UTF-8 safe clipboard (`wl-copy` / `xclip -target UTF8_STRING` / `xsel` + Avalonia fallback) fixing XWayland `·` / Romanian diacritic corruption.
+- **`LinuxSessionPersistence.cs` & `LinuxAuthService.cs`**: Zero-prompt `0600` JSON + GNOME Keyring (`secret-tool`) mirror; Google PKCE OAuth (+ manual callback URL fallback) and Email/Password sign-in.
+- **`LinuxSettingsService.cs`, `LcarsPalette.cs`, `LinuxSkinManager.cs`, `LinuxLcarsSoundEngine.cs`**: Full 3-skin engine (`Liquid Glass`, `LCARS Classic TNG`, `LCARS Modern Picard`), stardate strip, skin-synced window/tray/`.desktop` icon, and 7-cue synthesized PCM WAV audio played via PipeWire (`pw-play`, with `paplay`/`aplay` fallback).
+
+### 9.3 Shell, Views & Live Data
+- **`Views/LoginView.axaml(.cs)`**: Google PKCE, Email/Password, manual callback fallback, offline diagnostics entry.
+- **`Views/SettingsView.axaml(.cs)`**: 4 tabs (`Account & Sync`, `Appearance & LCARS`, `Loreen Veil`, `Linux Diagnostics`).
+- **`MainWindow.axaml(.cs)`**: Dual navigation (**Floating Glass Capsule** + **Collapsible Left Sidebar**), `Ctrl+1..0`, `Ctrl+Shift+L`, `Ctrl+Shift+V`, `Ctrl+,`, `Ctrl+R`, `Ctrl+Q`, Close-to-Tray, live **Habits Card & Hub** wired directly to `IHabitsService` + SQLite WAL + incremental `SyncScope.Habits | SyncScope.Preferences`, plus embedded `MiniCosmosCanvas` (Skia GPU) and lazy `NativeWebView` (WebKitGTK).
+- **Packaging:** `Linux/scripts/build-linux.sh` (`daily-linux-x64.tar.gz` & `daily-linux-arm64.tar.gz`) and updated `Linux/scripts/build-deb.sh` (`v0.2.0-phase1`).

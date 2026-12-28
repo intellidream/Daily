@@ -1,0 +1,112 @@
+using System.Text.Json;
+
+namespace Daily.Linux.Services;
+
+public sealed class LinuxAppSettings
+{
+    public string UiSkin { get; set; } = AppUiSkinExtensions.LiquidGlassKey;
+    public string NavStyle { get; set; } = "FloatingCapsule"; // "FloatingCapsule" | "Sidebar"
+    public bool SidebarCollapsed { get; set; } = false;
+    public bool LcarsSoundEffectsEnabled { get; set; } = false;
+    public double LcarsSoundVolume { get; set; } = 0.85;
+    public bool LcarsSoundNavEnabled { get; set; } = true;
+    public bool LcarsSoundActionsEnabled { get; set; } = true;
+    public bool LcarsSoundAlertsEnabled { get; set; } = true;
+    public bool SyncAppIconWithSkin { get; set; } = true;
+    public bool CloseToTray { get; set; } = true;
+    public double HabitsWaterTargetLiters { get; set; } = 2.0;
+
+    // Loreen Veil (local visual privacy shield)
+    public bool LoreenVeilUnlocked { get; set; } = false;
+    public bool LoreenVeilEnabled { get; set; } = false;
+    public bool LoreenVeilApplyToTagdos { get; set; } = true;
+    public bool LoreenVeilApplyToNotes { get; set; } = true;
+    public bool LoreenVeilApplyToPoesis { get; set; } = true;
+
+    public int WindowWidth { get; set; } = 1200;
+    public int WindowHeight { get; set; } = 800;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsLoreenVeilActive => LoreenVeilUnlocked && LoreenVeilEnabled;
+}
+
+public static class LinuxSettingsService
+{
+    private static readonly object _sync = new();
+    private static LinuxAppSettings? _cached;
+    private static DateTime _cachedWriteUtc;
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNameCaseInsensitive = true
+    };
+
+    public static LinuxAppSettings Load()
+    {
+        lock (_sync)
+        {
+            var path = LinuxStoragePaths.SettingsFilePath;
+            try
+            {
+                if (File.Exists(path))
+                {
+                    var writeUtc = File.GetLastWriteTimeUtc(path);
+                    if (_cached != null && writeUtc == _cachedWriteUtc)
+                        return _cached;
+
+                    var json = File.ReadAllText(path);
+                    var loaded = JsonSerializer.Deserialize<LinuxAppSettings>(json, JsonOptions);
+                    if (loaded != null)
+                    {
+                        _cached = loaded;
+                        _cachedWriteUtc = writeUtc;
+                        return loaded;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[LinuxSettings] Load warning: {ex.Message}");
+            }
+
+            _cached ??= new LinuxAppSettings();
+            return _cached;
+        }
+    }
+
+    public static void Save(LinuxAppSettings settings)
+    {
+        lock (_sync)
+        {
+            try
+            {
+                LinuxStoragePaths.EnsureDirectories();
+                var path = LinuxStoragePaths.SettingsFilePath;
+                var temp = path + $".{Environment.ProcessId}.tmp";
+                var json = JsonSerializer.Serialize(settings, JsonOptions);
+                File.WriteAllText(temp, json);
+                LinuxStoragePaths.SetPrivateFilePermissions(temp);
+                File.Move(temp, path, overwrite: true);
+                LinuxStoragePaths.SetPrivateFilePermissions(path);
+                _cached = settings;
+                _cachedWriteUtc = File.GetLastWriteTimeUtc(path);
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[LinuxSettings] Save warning: {ex.Message}");
+            }
+        }
+    }
+
+    public static LinuxAppSettings Update(Action<LinuxAppSettings> mutate)
+    {
+        lock (_sync)
+        {
+            var settings = Load();
+            mutate(settings);
+            Save(settings);
+            return settings;
+        }
+    }
+}

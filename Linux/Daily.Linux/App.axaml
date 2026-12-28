@@ -5,26 +5,48 @@
   <Application.Resources>
     <FontFamily x:Key="LcarsFont">avares://Daily.Linux/Assets/Fonts#Antonio</FontFamily>
     <FontFamily x:Key="LoreenFont">avares://Daily.Linux/Assets/Fonts#Loreen</FontFamily>
+    <FontFamily x:Key="TablerFont">avares://Daily.Linux/Assets/Fonts#tabler-icons</FontFamily>
   </Application.Resources>
   <Application.Styles>
     <FluentTheme />
     <Style Selector="Border.glassCard">
       <Setter Property="Background" Value="#1E1A2236" />
-      <Setter Property="BorderBrush" Value="#3AFFFFFF" />
+      <Setter Property="BorderBrush" Value="#32FFFFFF" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="14" />
+      <Setter Property="CornerRadius" Value="16" />
       <Setter Property="Padding" Value="16" />
     </Style>
     <Style Selector="Border.lcarsCard">
-      <Setter Property="Background" Value="#0A0A0A" />
+      <Setter Property="Background" Value="#0A0A0E" />
       <Setter Property="BorderBrush" Value="#FF9900" />
-      <Setter Property="BorderThickness" Value="4,1,1,1" />
+      <Setter Property="BorderThickness" Value="5,1,1,1" />
       <Setter Property="CornerRadius" Value="0,14,14,0" />
       <Setter Property="Padding" Value="16" />
     </Style>
     <Style Selector="Button.pill">
       <Setter Property="CornerRadius" Value="18" />
       <Setter Property="Padding" Value="14,7" />
+    </Style>
+    <Style Selector="Button.navPill">
+      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="Padding" Value="12,7" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.navPill:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#24FFFFFF" />
+    </Style>
+    <Style Selector="Button.hubTile">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Padding" Value="14,12" />
+      <Setter Property="CornerRadius" Value="14" />
+      <Setter Property="Background" Value="#16FFFFFF" />
+      <Setter Property="BorderBrush" Value="#28FFFFFF" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Button.hubTile:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#28FFFFFF" />
     </Style>
   </Application.Styles>
 </Application>

@@ -1,0 +1,103 @@
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Daily.Linux.Services;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Daily.Linux.Views;
+
+public partial class LoginView : UserControl
+{
+    public event Action? Authenticated;
+    public event Action? ContinueOfflineRequested;
+
+    public LoginView()
+    {
+        InitializeComponent();
+        ApplySkin(App.Services.GetRequiredService<LinuxSkinManager>().CurrentSkin);
+    }
+
+    public void ApplySkin(AppUiSkin skin)
+    {
+        try
+        {
+            using var s = AssetLoader.Open(new Uri(LinuxSkinManager.GetOrbitIconUri(skin)));
+            OrbitLogo.Source = new Bitmap(s);
+        }
+        catch { }
+
+        if (skin.IsLcars())
+        {
+            var palette = LcarsPalette.ForSkin(skin);
+            LoginCard.Classes.Remove("glassCard");
+            if (!LoginCard.Classes.Contains("lcarsCard")) LoginCard.Classes.Add("lcarsCard");
+            LoginCard.BorderBrush = new SolidColorBrush(palette.Primary);
+            GoogleBtn.Background = new SolidColorBrush(palette.Primary);
+            GoogleBtn.Foreground = new SolidColorBrush(palette.TextOnBar);
+            if (Avalonia.Application.Current?.Resources["LcarsFont"] is FontFamily font)
+                TitleText.FontFamily = font;
+            TitleText.Text = "DAYONE // AUTHENTICATION";
+        }
+        else
+        {
+            LoginCard.Classes.Remove("lcarsCard");
+            if (!LoginCard.Classes.Contains("glassCard")) LoginCard.Classes.Add("glassCard");
+            LoginCard.BorderBrush = new SolidColorBrush(Color.Parse("#32FFFFFF"));
+            GoogleBtn.Background = new SolidColorBrush(Color.Parse("#2563EB"));
+            GoogleBtn.Foreground = Brushes.White;
+            TitleText.FontFamily = FontFamily.Default;
+            TitleText.Text = "DayOne Daily";
+        }
+    }
+
+    private async void OnGoogleSignInClick(object? sender, RoutedEventArgs e)
+    {
+        LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Engage);
+        SetBusy(true, "Opening system browser for Google PKCE sign-in...");
+        var auth = App.Services.GetRequiredService<LinuxAuthService>();
+        var (ok, msg) = await auth.SignInWithGoogleAsync();
+        SetBusy(false, msg, isError: !ok);
+        if (ok) Authenticated?.Invoke();
+    }
+
+    private async void OnEmailSignInClick(object? sender, RoutedEventArgs e)
+    {
+        LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Confirm);
+        SetBusy(true, "Signing in with email...");
+        var auth = App.Services.GetRequiredService<LinuxAuthService>();
+        var (ok, msg) = await auth.SignInWithEmailPasswordAsync(EmailBox.Text ?? string.Empty, PasswordBox.Text ?? string.Empty);
+        SetBusy(false, msg, isError: !ok);
+        if (ok) Authenticated?.Invoke();
+    }
+
+    private void OnPasswordKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) OnEmailSignInClick(sender, e);
+    }
+
+    private void OnCompleteCallbackClick(object? sender, RoutedEventArgs e)
+    {
+        var completed = LinuxAuthService.TryCompleteOAuthFromCallbackUrl(CallbackUrlBox.Text ?? string.Empty);
+        StatusText.Foreground = new SolidColorBrush(Color.Parse(completed ? "#34D399" : "#F87171"));
+        StatusText.Text = completed
+            ? "OAuth callback accepted — completing sign-in..."
+            : "Could not find ?code=... in that callback URL.";
+    }
+
+    private void OnContinueOfflineClick(object? sender, RoutedEventArgs e)
+    {
+        LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Tab);
+        ContinueOfflineRequested?.Invoke();
+    }
+
+    private void SetBusy(bool busy, string message, bool isError = false)
+    {
+        GoogleBtn.IsEnabled = !busy;
+        EmailSignInBtn.IsEnabled = !busy;
+        StatusText.Foreground = new SolidColorBrush(Color.Parse(isError ? "#F87171" : "#7DD3FC"));
+        StatusText.Text = message;
+    }
+}

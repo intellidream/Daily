@@ -7,6 +7,7 @@ using Avalonia.Platform;
 using Avalonia.Rendering.SceneGraph;
 using Avalonia.Skia;
 using Avalonia.Threading;
+using Daily.Linux.Services;
 using SkiaSharp;
 
 namespace Daily.Linux.Controls;
@@ -25,7 +26,7 @@ public sealed class MiniCosmosCanvas : Control
     private bool _isPlaying = true;
     private bool _isDragging;
     private Point _lastPointer;
-    private SpikeSkin _skin = SpikeSkin.LiquidGlass;
+    private AppUiSkin _skin = AppUiSkin.LiquidGlass;
 
     private readonly DispatcherTimer _timer;
     private readonly Stopwatch _frameClock = new();
@@ -59,7 +60,7 @@ public sealed class MiniCosmosCanvas : Control
         }
     }
 
-    public SpikeSkin Skin
+    public AppUiSkin Skin
     {
         get => _skin;
         set
@@ -234,9 +235,9 @@ public sealed class MiniCosmosCanvas : Control
         private readonly double _yaw;
         private readonly double _pitch;
         private readonly double _satellitePhase;
-        private readonly SpikeSkin _skin;
+        private readonly AppUiSkin _skin;
 
-        public SkyDrawOperation(Rect bounds, Star[] stars, double yaw, double pitch, double satellitePhase, SpikeSkin skin)
+        public SkyDrawOperation(Rect bounds, Star[] stars, double yaw, double pitch, double satellitePhase, AppUiSkin skin)
         {
             _bounds = bounds;
             _stars = stars;
@@ -264,20 +265,20 @@ public sealed class MiniCosmosCanvas : Control
 
             canvas.Save();
 
-            var bgTop = _skin == SpikeSkin.LiquidGlass
+            var bgTop = _skin == AppUiSkin.LiquidGlass
                 ? new SKColor(6, 12, 26)
                 : new SKColor(0, 0, 0);
             var bgBottom = _skin switch
             {
-                SpikeSkin.LcarsClassic => new SKColor(18, 10, 0),
-                SpikeSkin.LcarsPicard => new SKColor(0, 12, 22),
+                AppUiSkin.LcarsClassic => new SKColor(18, 10, 0),
+                AppUiSkin.LcarsPicard => new SKColor(0, 12, 22),
                 _ => new SKColor(14, 24, 48)
             };
 
             var accent = _skin switch
             {
-                SpikeSkin.LcarsClassic => new SKColor(0xFF, 0x99, 0x00),
-                SpikeSkin.LcarsPicard => new SKColor(0x55, 0xCC, 0xFF),
+                AppUiSkin.LcarsClassic => new SKColor(0xFF, 0x99, 0x00),
+                AppUiSkin.LcarsPicard => new SKColor(0x55, 0xCC, 0xFF),
                 _ => new SKColor(0x64, 0xB5, 0xF6)
             };
 

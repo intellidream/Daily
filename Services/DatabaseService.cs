@@ -30,7 +30,7 @@ namespace Daily.Services
 
         public DatabaseService(string? appDataPathOverride)
         {
-#if WINUI_NATIVE
+#if WINUI_NATIVE || LINUX_NATIVE
             _appDataPath = !string.IsNullOrWhiteSpace(appDataPathOverride)
                 ? appDataPathOverride
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DailyApp");
@@ -85,7 +85,7 @@ namespace Daily.Services
 
         private async Task InitializeSchemaAsync()
         {
-#if WINUI_NATIVE
+#if WINUI_NATIVE || LINUX_NATIVE
             try
             {
                 await _connection.ExecuteScalarAsync<string>("PRAGMA journal_mode=WAL;").ConfigureAwait(false);
@@ -280,7 +280,7 @@ namespace Daily.Services
             {
                 try
                 {
-#if WINUI_NATIVE
+#if WINUI_NATIVE || LINUX_NATIVE
                     string file = Path.Combine(_appDataPath, key + ".txt");
                     if (File.Exists(file)) File.Delete(file);
 #else

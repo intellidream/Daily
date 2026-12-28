@@ -1687,6 +1687,12 @@ namespace Daily.Services
             var file = Path.Combine(appDataPath, key + ".txt");
             if (File.Exists(file)) return File.ReadAllText(file);
             return defaultValue;
+#elif LINUX_NATIVE
+            var appDataPath = Daily.Linux.Services.LinuxStoragePaths.DataDir;
+            System.IO.Directory.CreateDirectory(appDataPath);
+            var file = Path.Combine(appDataPath, key + ".txt");
+            if (File.Exists(file)) return File.ReadAllText(file);
+            return defaultValue;
 #else
             return Microsoft.Maui.Storage.Preferences.Default.Get(key, defaultValue);
 #endif
@@ -1699,6 +1705,11 @@ namespace Daily.Services
             System.IO.Directory.CreateDirectory(appDataPath);
             var file = Path.Combine(appDataPath, key + ".txt");
             File.WriteAllText(file, value);
+#elif LINUX_NATIVE
+            var appDataPath = Daily.Linux.Services.LinuxStoragePaths.DataDir;
+            System.IO.Directory.CreateDirectory(appDataPath);
+            var file = Path.Combine(appDataPath, key + ".txt");
+            File.WriteAllText(file, value);
 #else
             Microsoft.Maui.Storage.Preferences.Default.Set(key, value);
 #endif
@@ -1708,6 +1719,10 @@ namespace Daily.Services
         {
 #if WINUI_NATIVE
             var appDataPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DailyApp", "Cache");
+            System.IO.Directory.CreateDirectory(appDataPath);
+            return appDataPath;
+#elif LINUX_NATIVE
+            var appDataPath = Daily.Linux.Services.LinuxStoragePaths.CacheDir;
             System.IO.Directory.CreateDirectory(appDataPath);
             return appDataPath;
 #else

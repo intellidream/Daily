@@ -1,0 +1,180 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Daily.Linux.Views.SettingsView">
+  <TabControl Margin="4">
+
+    <!-- Sub-tab 1: Account & Sync -->
+    <TabItem Header="Account &amp; Sync">
+      <ScrollViewer Margin="4,10,4,10">
+        <StackPanel Spacing="12" MaxWidth="920" HorizontalAlignment="Left">
+          <Border x:Name="AccountCard" Classes="glassCard">
+            <StackPanel Spacing="10">
+              <TextBlock Text="Supabase Account &amp; Session" FontSize="15" FontWeight="SemiBold" Foreground="#7DD3FC" />
+              <TextBlock x:Name="AccountStatusText" Text="Checking session..." TextWrapping="Wrap" FontSize="13" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="OpenLoginBtn" Classes="pill" Content="Sign In" Click="OnOpenLoginClick" />
+                <Button x:Name="SyncNowBtn" Classes="pill" Content="Sync Now (Ctrl+R)" Click="OnSyncNowClick" />
+                <Button x:Name="SignOutBtn" Classes="pill" Content="Sign Out" Click="OnSignOutClick" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <Border x:Name="StorageCard" Classes="glassCard">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Local Storage &amp; Desktop Integration" FontSize="15" FontWeight="SemiBold" Foreground="#7DD3FC" />
+              <TextBlock x:Name="StoragePathsText" FontSize="12" FontFamily="monospace" TextWrapping="Wrap" Foreground="#CBD5E1" />
+              <CheckBox x:Name="CloseToTrayCheck" Content="Close window to System Tray (keep sync &amp; notifications alive)" IsCheckedChanged="OnCloseToTrayChanged" />
+              <TextBlock x:Name="DesktopIntegrationText" FontSize="12" Foreground="#9FB3C8" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </TabItem>
+
+    <!-- Sub-tab 2: Appearance & LCARS -->
+    <TabItem Header="Appearance &amp; LCARS">
+      <ScrollViewer Margin="4,10,4,10">
+        <StackPanel Spacing="12" MaxWidth="920" HorizontalAlignment="Left">
+          <Border x:Name="SkinCard" Classes="glassCard">
+            <StackPanel Spacing="12">
+              <TextBlock Text="Interface Skin Engine" FontSize="15" FontWeight="SemiBold" Foreground="#7DD3FC" />
+              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+                <Button Grid.Column="0" Classes="hubTile" Click="OnSkinGlassClick">
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="Liquid Glass" FontSize="15" FontWeight="SemiBold" />
+                    <TextBlock Text="Frosted translucent dark slate" FontSize="11" Foreground="#9FB3C8" />
+                  </StackPanel>
+                </Button>
+                <Button Grid.Column="1" Classes="hubTile" BorderBrush="#FF9900" Click="OnSkinClassicClick">
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="LCARS CLASSIC (TNG)" FontFamily="{StaticResource LcarsFont}" FontSize="17" Foreground="#FF9900" />
+                    <TextBlock Text="Amber / Peach / OLED #000000" FontSize="11" Foreground="#FFCC99" />
+                  </StackPanel>
+                </Button>
+                <Button Grid.Column="2" Classes="hubTile" BorderBrush="#55CCFF" Click="OnSkinPicardClick">
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="LCARS MODERN (PICARD)" FontFamily="{StaticResource LcarsFont}" FontSize="17" Foreground="#55CCFF" />
+                    <TextBlock Text="Cyan / Gold / Cobalt OLED" FontSize="11" Foreground="#88E0FF" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+              <CheckBox x:Name="SyncIconCheck" Content="Sync window, tray &amp; .desktop icon with active skin" IsCheckedChanged="OnSyncIconChanged" />
+            </StackPanel>
+          </Border>
+
+          <Border x:Name="NavCard" Classes="glassCard">
+            <StackPanel Spacing="10">
+              <TextBlock Text="Navigation Shell Layout" FontSize="15" FontWeight="SemiBold" Foreground="#7DD3FC" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Classes="pill" Content="Floating Glass Capsule (Bottom Dock)" Click="OnNavCapsuleClick" />
+                <Button Classes="pill" Content="Collapsible Sidebar (Left Rail)" Click="OnNavSidebarClick" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <Border x:Name="SfxCard" Classes="glassCard">
+            <StackPanel Spacing="10">
+              <TextBlock Text="LCARS Console Sound Effects (PipeWire / pw-play)" FontSize="15" FontWeight="SemiBold" Foreground="#7DD3FC" />
+              <CheckBox x:Name="LcarsSfxCheck" Content="Enable synthesized LCARS audio cues in LCARS modes" IsCheckedChanged="OnLcarsSfxChanged" />
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                <TextBlock Grid.Column="0" Text="Volume" VerticalAlignment="Center" />
+                <Slider x:Name="LcarsVolumeSlider" Grid.Column="1" Minimum="0.15" Maximum="1.0" Value="0.85" ValueChanged="OnLcarsVolumeChanged" />
+                <Button Grid.Column="2" Classes="pill" Content="Test Chirp" Click="OnTestChirpClick" />
+              </Grid>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </TabItem>
+
+    <!-- Sub-tab 3: Loreen Veil -->
+    <TabItem Header="Loreen Veil">
+      <ScrollViewer Margin="4,10,4,10">
+        <StackPanel Spacing="12" MaxWidth="920" HorizontalAlignment="Left">
+          <Border x:Name="LoreenCard" Classes="glassCard">
+            <StackPanel Spacing="10">
+              <TextBlock Text="Loreen Veil — Local Visual Privacy Shield" FontSize="15" FontWeight="SemiBold" Foreground="#7DD3FC" />
+              <CheckBox x:Name="LoreenUnlockCheck" Content="Unlock Loreen Veil on this Linux device" IsCheckedChanged="OnLoreenSettingChanged" />
+              <CheckBox x:Name="LoreenEnableCheck" Content="Enable Loreen Veil globally (Ctrl+Shift+V)" IsCheckedChanged="OnLoreenSettingChanged" />
+              <StackPanel Orientation="Horizontal" Spacing="16">
+                <CheckBox x:Name="LoreenTagdosCheck" Content="TagDoS" IsCheckedChanged="OnLoreenSettingChanged" />
+                <CheckBox x:Name="LoreenNotesCheck" Content="Notes" IsCheckedChanged="OnLoreenSettingChanged" />
+                <CheckBox x:Name="LoreenPoesisCheck" Content="Poesis" IsCheckedChanged="OnLoreenSettingChanged" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button Classes="pill" Content="Hold to Peek" PointerPressed="OnLoreenPeekDown" PointerReleased="OnLoreenPeekUp" />
+              </StackPanel>
+              <Border Background="#18000000" CornerRadius="10" Padding="14" BorderBrush="#30FFFFFF" BorderThickness="1">
+                <TextBlock x:Name="LoreenPreviewText"
+                           Text="Adevărul scris cu diacritice românești (ă, â, î, ș, ț) — DayOne Poesis &amp; Loreen Veil sample."
+                           FontSize="20"
+                           TextWrapping="Wrap" />
+              </Border>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </TabItem>
+
+    <!-- Sub-tab 4: Linux Diagnostics (Phase 0 Suite) -->
+    <TabItem Header="Linux Diagnostics">
+      <ScrollViewer Margin="4,10,4,10">
+        <StackPanel Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Classes="pill" Content="Refresh Probes" Click="OnRefreshDiagnosticsClick" />
+            <Button Classes="pill" Content="Send Test Notification" Click="OnTestNotificationClick" />
+            <Button Classes="pill" Content="Copy Markdown Report (UTF-8)" Click="OnCopyReportClick" />
+            <TextBlock x:Name="DiagStatusText" VerticalAlignment="Center" FontSize="12" Foreground="#7DD3FC" Margin="6,0,0,0" />
+          </StackPanel>
+
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto" RowSpacing="12">
+            <Border x:Name="DiagCardOs" Grid.Row="0" Grid.Column="0" Classes="glassCard">
+              <StackPanel Spacing="4">
+                <TextBlock Text="OS, Kernel &amp; Runtime" FontWeight="SemiBold" Foreground="#7DD3FC" />
+                <TextBlock x:Name="DiagOsText" Text="Click Refresh Probes or open Diagnostics..." TextWrapping="Wrap" FontSize="13" />
+              </StackPanel>
+            </Border>
+            <Border x:Name="DiagCardDisplay" Grid.Row="0" Grid.Column="1" Classes="glassCard">
+              <StackPanel Spacing="4">
+                <TextBlock Text="Display Server, DPI &amp; Backend" FontWeight="SemiBold" Foreground="#7DD3FC" />
+                <TextBlock x:Name="DiagDisplayText" Text="Probing..." TextWrapping="Wrap" FontSize="13" />
+              </StackPanel>
+            </Border>
+            <Border x:Name="DiagCardGpu" Grid.Row="1" Grid.Column="0" Classes="glassCard">
+              <StackPanel Spacing="4">
+                <TextBlock Text="GPU, Vulkan &amp; WebKit Guard" FontWeight="SemiBold" Foreground="#7DD3FC" />
+                <TextBlock x:Name="DiagGpuText" Text="Probing..." TextWrapping="Wrap" FontSize="13" />
+              </StackPanel>
+            </Border>
+            <Border x:Name="DiagCardSqlite" Grid.Row="1" Grid.Column="1" Classes="glassCard">
+              <StackPanel Spacing="4">
+                <TextBlock Text="SQLite WAL &amp; Local Daemons" FontWeight="SemiBold" Foreground="#7DD3FC" />
+                <TextBlock x:Name="DiagSqliteText" Text="Probing..." TextWrapping="Wrap" FontSize="13" />
+              </StackPanel>
+            </Border>
+            <Border x:Name="DiagCardDbus" Grid.Row="2" Grid.Column="0" Classes="glassCard">
+              <StackPanel Spacing="4">
+                <TextBlock Text="D-Bus Services (Session &amp; System)" FontWeight="SemiBold" Foreground="#7DD3FC" />
+                <TextBlock x:Name="DiagDbusText" Text="Probing..." TextWrapping="Wrap" FontSize="13" />
+              </StackPanel>
+            </Border>
+            <Border x:Name="DiagCardHardware" Grid.Row="2" Grid.Column="1" Classes="glassCard">
+              <StackPanel Spacing="4">
+                <TextBlock Text="Battery (UPower), PipeWire &amp; MPRIS2" FontWeight="SemiBold" Foreground="#7DD3FC" />
+                <TextBlock x:Name="DiagHardwareText" Text="Probing..." TextWrapping="Wrap" FontSize="13" />
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <Border x:Name="DiagCardReport" Classes="glassCard">
+            <StackPanel Spacing="6">
+              <TextBlock Text="Markdown Diagnostic Report" FontWeight="SemiBold" Foreground="#7DD3FC" />
+              <TextBox x:Name="ReportTextBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="170" FontFamily="monospace" FontSize="12" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </TabItem>
+
+  </TabControl>
+</UserControl>

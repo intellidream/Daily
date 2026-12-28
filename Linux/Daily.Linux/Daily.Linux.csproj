@@ -6,7 +6,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Daily.Linux</AssemblyName>
     <RootNamespace>Daily.Linux</RootNamespace>
-    <ApplicationManifest></ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <DefineConstants>$(DefineConstants);LINUX_NATIVE</DefineConstants>
     <RuntimeIdentifiers>linux-x64;linux-arm64</RuntimeIdentifiers>
@@ -22,12 +21,43 @@
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.2" />
     <PackageReference Include="sqlite-net-base" Version="1.9.172" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
+    <PackageReference Include="Supabase" Version="1.1.1" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.13" />
+  </ItemGroup>
+
+  <!-- Shared DayOne/Daily pure C# core (zero duplication, WinUI-safe LINUX_NATIVE guards) -->
+  <ItemGroup>
+    <Compile Include="..\..\Configuration\Secrets.cs" Link="Configuration\Secrets.cs" />
+    <Compile Include="..\..\Models\**\*.cs" Link="Models\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\Services\IDatabaseService.cs" Link="Services\Core\IDatabaseService.cs" />
+    <Compile Include="..\..\Services\DatabaseService.cs" Link="Services\Core\DatabaseService.cs" />
+    <Compile Include="..\..\Services\ISyncService.cs" Link="Services\Core\ISyncService.cs" />
+    <Compile Include="..\..\Services\SyncService.cs" Link="Services\Core\SyncService.cs" />
+    <Compile Include="..\..\Services\Mappers.cs" Link="Services\Core\Mappers.cs" />
+    <Compile Include="..\..\Services\DebugLogger.cs" Link="Services\Core\DebugLogger.cs" />
+    <Compile Include="..\..\Services\Auth\EncryptionHelper.cs" Link="Services\Core\Auth\EncryptionHelper.cs" />
+    <Compile Include="..\..\Services\Auth\ISupabaseSessionGuardian.cs" Link="Services\Core\Auth\ISupabaseSessionGuardian.cs" />
+    <Compile Include="..\..\Services\Auth\SupabaseSessionGuardian.cs" Link="Services\Core\Auth\SupabaseSessionGuardian.cs" />
+    <Compile Include="..\..\Services\IHabitsService.cs" Link="Services\Core\IHabitsService.cs" />
+    <Compile Include="..\..\Services\HabitsService.cs" Link="Services\Core\HabitsService.cs" />
+    <Compile Include="..\..\Services\IHabitsRepository.cs" Link="Services\Core\IHabitsRepository.cs" />
+    <Compile Include="..\..\Services\HabitsRepository.cs" Link="Services\Core\HabitsRepository.cs" />
+    <Compile Include="..\..\Services\IRefreshService.cs" Link="Services\Core\IRefreshService.cs" />
+    <Compile Include="..\..\Services\RefreshService.cs" Link="Services\Core\RefreshService.cs" />
+    <Compile Include="..\..\Services\ISettingsService.cs" Link="Services\Core\ISettingsService.cs" />
+    <Compile Include="..\..\Services\SettingsService.cs" Link="Services\Core\SettingsService.cs" />
+    <Compile Include="..\..\Services\ITagdosService.cs" Link="Services\Core\ITagdosService.cs" />
+    <Compile Include="..\..\Services\IRssFeedService.cs" Link="Services\Core\IRssFeedService.cs" />
+    <Compile Include="..\..\Services\IRenderedHtmlService.cs" Link="Services\Core\IRenderedHtmlService.cs" />
+    <Compile Include="..\..\Services\Health\IHealthService.cs" Link="Services\Core\Health\IHealthService.cs" />
+    <Compile Include="..\..\Services\SeederService.cs" Link="Services\Core\SeederService.cs" />
   </ItemGroup>
 
   <!-- Reuse verified Daily fonts & Orbit icons directly (zero duplicate binary assets) -->
   <ItemGroup>
     <AvaloniaResource Include="..\..\WinUI\Daily.WinUI\Assets\Fonts\Antonio-Regular.ttf" Link="Assets\Fonts\Antonio-Regular.ttf" />
     <AvaloniaResource Include="..\..\WinUI\Daily.WinUI\Assets\Fonts\Loreen-Regular.ttf" Link="Assets\Fonts\Loreen-Regular.ttf" />
+    <AvaloniaResource Include="..\..\WinUI\Daily.WinUI\Assets\Fonts\tabler-icons.ttf" Link="Assets\Fonts\tabler-icons.ttf" />
     <AvaloniaResource Include="..\..\WinUI\Daily.WinUI\Assets\OrbitIcon-256.png" Link="Assets\OrbitIcon-256.png" />
     <AvaloniaResource Include="..\..\WinUI\Daily.WinUI\Assets\OrbitIconLcarsClassic-256.png" Link="Assets\OrbitIconLcarsClassic-256.png" />
     <AvaloniaResource Include="..\..\WinUI\Daily.WinUI\Assets\OrbitIconLcarsPicard-256.png" Link="Assets\OrbitIconLcarsPicard-256.png" />

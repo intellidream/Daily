@@ -103,6 +103,9 @@ namespace Daily.Services
 #if WINUI_NATIVE
                         if (!Daily_WinUI.Services.WinUISessionPersistence.AllowDestroySession)
                             return;
+#elif LINUX_NATIVE
+                        if (!Daily.Linux.Services.LinuxSessionPersistence.AllowDestroySession)
+                            return;
 #endif
                         Task.Run(async () =>
                         {

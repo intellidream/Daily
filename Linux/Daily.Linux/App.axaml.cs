@@ -2,23 +2,28 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
-using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using Avalonia.Threading;
+using Daily.Configuration;
 using Daily.Linux.Services;
+using Daily.Services;
+using Daily.Services.Auth;
+using Daily.Services.Health;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Daily.Linux;
-
-public enum SpikeSkin
-{
-    LiquidGlass,
-    LcarsClassic,
-    LcarsPicard
-}
 
 public partial class App : Application
 {
     private TrayIcon? _trayIcon;
     private MainWindow? _mainWindow;
+    private bool _isExiting;
+
+    public static IServiceProvider Services { get; private set; } = null!;
+    public static bool IsExiting => (Current as App)?._isExiting ?? false;
+    public static bool IsPausedForPower { get; private set; }
+
+    public event Action<bool>? PowerPauseChanged;
 
     public override void Initialize()
     {
@@ -27,71 +32,182 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        var serviceCollection = new ServiceCollection();
+        ConfigureServices(serviceCollection);
+        Services = serviceCollection.BuildServiceProvider();
+
+        var desktopIntegration = Services.GetRequiredService<LinuxDesktopIntegrationService>();
+        var dbus = Services.GetRequiredService<LinuxDBusService>();
+        var skinManager = Services.GetRequiredService<LinuxSkinManager>();
+
+        // Keep IPC server active for single-instance activation & OAuth callbacks.
+        desktopIntegration.StartIpcServer();
+        desktopIntegration.UriReceived += HandleIncomingUri;
+        desktopIntegration.ActivateRequested += () => Dispatcher.UIThread.Post(ShowMainWindow);
+
+        dbus.SleepStateChanged += _ => UpdatePowerPauseState(dbus);
+        dbus.ScreenLockChanged += _ => UpdatePowerPauseState(dbus);
+
+        // Background desktop entry registration & D-Bus signal watchers (zero UI block)
+        _ = Task.Run(async () =>
+        {
+            var settings = LinuxSettingsService.Load();
+            await desktopIntegration.EnsureDesktopIntegrationAsync(skinManager.CurrentSkin, settings.SyncAppIconWithSkin).ConfigureAwait(false);
+            await dbus.StartPowerAndLockWatchersAsync().ConfigureAwait(false);
+        });
+
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             _mainWindow = new MainWindow();
             desktop.MainWindow = _mainWindow;
-            SetupTrayIcon(desktop);
+            SetupTrayIcon(desktop, skinManager);
+
+            desktop.ShutdownRequested += (_, _) =>
+            {
+                _isExiting = true;
+                desktopIntegration.Dispose();
+                _ = dbus.DisposeAsync();
+            };
+
+            if (!string.IsNullOrWhiteSpace(SpikeLaunchContext.InitialUri))
+                HandleIncomingUri(SpikeLaunchContext.InitialUri);
         }
 
         base.OnFrameworkInitializationCompleted();
     }
 
-    public void UpdateTrayIconForSkin(SpikeSkin skin)
+    private static void ConfigureServices(IServiceCollection services)
+    {
+        // Singleton Linux desktop infrastructure
+        services.AddSingleton<LinuxStoragePathsMarker>();
+        services.AddSingleton<LinuxDesktopIntegrationService>();
+        services.AddSingleton<LinuxDBusService>();
+        services.AddSingleton<LinuxSkinManager>();
+
+        // Supabase Client configured with zero-prompt LinuxSessionPersistence
+        services.AddSingleton(_ =>
+        {
+            var options = new Supabase.SupabaseOptions
+            {
+                AutoRefreshToken = true,
+                AutoConnectRealtime = true,
+                SessionHandler = new LinuxSessionPersistence()
+            };
+            return new Supabase.Client(Secrets.SupabaseUrl, Secrets.SupabaseKey, options);
+        });
+
+        services.AddSingleton<ISupabaseSessionGuardian, SupabaseSessionGuardian>();
+        services.AddSingleton<LinuxAuthService>();
+
+        // Shared DayOne/Daily C# Core
+        services.AddSingleton<IDatabaseService>(_ => new DatabaseService(LinuxStoragePaths.DataDir));
+        services.AddSingleton<IHealthService, LinuxStubHealthService>();
+        services.AddSingleton<IRssFeedService, LinuxStubRssFeedService>();
+        services.AddSingleton<ISyncService, SyncService>();
+        services.AddSingleton<ISeederService, SeederService>();
+        services.AddSingleton<IRefreshService, RefreshService>();
+        services.AddSingleton<ISettingsService, Daily.Services.SettingsService>();
+        services.AddSingleton<IHabitsRepository, HabitsRepository>();
+        services.AddSingleton<IHabitsService, HabitsService>();
+    }
+
+    private sealed class LinuxStoragePathsMarker;
+
+    private void UpdatePowerPauseState(LinuxDBusService dbus)
+    {
+        var paused = dbus.IsSleeping || dbus.IsScreenLocked;
+        if (IsPausedForPower == paused) return;
+        IsPausedForPower = paused;
+        PowerPauseChanged?.Invoke(paused);
+    }
+
+    private void HandleIncomingUri(string rawUri)
+    {
+        if (string.IsNullOrWhiteSpace(rawUri)) return;
+
+        // 1. Check OAuth PKCE callback first
+        if (rawUri.Contains("login-callback", StringComparison.OrdinalIgnoreCase)
+            && LinuxAuthService.TryCompleteOAuthFromCallbackUrl(rawUri))
+        {
+            Dispatcher.UIThread.Post(ShowMainWindow);
+            return;
+        }
+
+        // 2. Otherwise dispatch deep link to MainWindow
+        Dispatcher.UIThread.Post(() =>
+        {
+            ShowMainWindow();
+            _mainWindow?.HandleDeepLink(rawUri);
+        });
+    }
+
+    public void ShowMainWindow()
+    {
+        if (_mainWindow == null) return;
+        _mainWindow.Show();
+        if (_mainWindow.WindowState == WindowState.Minimized)
+            _mainWindow.WindowState = WindowState.Normal;
+        _mainWindow.Activate();
+    }
+
+    public void RequestExplicitExit()
+    {
+        _isExiting = true;
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+            desktop.Shutdown();
+    }
+
+    public void UpdateTrayIconForSkin(AppUiSkin skin)
     {
         if (_trayIcon == null) return;
         try
         {
-            var iconUri = GetOrbitIconUri(skin);
+            var settings = LinuxSettingsService.Load();
+            var iconSkin = settings.SyncAppIconWithSkin ? skin : AppUiSkin.LiquidGlass;
+            var iconUri = LinuxSkinManager.GetOrbitIconUri(iconSkin);
             using var stream = AssetLoader.Open(new Uri(iconUri));
             _trayIcon.Icon = new WindowIcon(stream);
         }
         catch { }
     }
 
-    public static string GetOrbitIconUri(SpikeSkin skin) => skin switch
-    {
-        SpikeSkin.LcarsClassic => "avares://Daily.Linux/Assets/OrbitIconLcarsClassic-256.png",
-        SpikeSkin.LcarsPicard => "avares://Daily.Linux/Assets/OrbitIconLcarsPicard-256.png",
-        _ => "avares://Daily.Linux/Assets/OrbitIcon-256.png"
-    };
-
-    private void SetupTrayIcon(IClassicDesktopStyleApplicationLifetime desktop)
+    private void SetupTrayIcon(IClassicDesktopStyleApplicationLifetime desktop, LinuxSkinManager skinManager)
     {
         try
         {
             var menu = new NativeMenu();
 
-            var showItem = new NativeMenuItem("Show DayOne Spike");
-            showItem.Click += (_, _) =>
-            {
-                if (_mainWindow == null) return;
-                _mainWindow.Show();
-                _mainWindow.WindowState = WindowState.Normal;
-                _mainWindow.Activate();
-            };
+            var showItem = new NativeMenuItem("Show DayOne Daily");
+            showItem.Click += (_, _) => ShowMainWindow();
+
+            var syncItem = new NativeMenuItem("Sync Now");
+            syncItem.Click += (_, _) => _mainWindow?.TriggerManualSync();
+
+            var veilItem = new NativeMenuItem("Toggle Loreen Veil");
+            veilItem.Click += (_, _) => _mainWindow?.ToggleLoreenVeil();
 
             var glassItem = new NativeMenuItem("Skin: Liquid Glass");
-            glassItem.Click += (_, _) => _mainWindow?.ApplySkin(SpikeSkin.LiquidGlass);
+            glassItem.Click += (_, _) => skinManager.SetSkin(AppUiSkin.LiquidGlass);
 
             var classicItem = new NativeMenuItem("Skin: LCARS Classic (TNG)");
-            classicItem.Click += (_, _) => _mainWindow?.ApplySkin(SpikeSkin.LcarsClassic);
+            classicItem.Click += (_, _) => skinManager.SetSkin(AppUiSkin.LcarsClassic);
 
             var picardItem = new NativeMenuItem("Skin: LCARS Modern (Picard)");
-            picardItem.Click += (_, _) => _mainWindow?.ApplySkin(SpikeSkin.LcarsPicard);
+            picardItem.Click += (_, _) => skinManager.SetSkin(AppUiSkin.LcarsPicard);
 
             var notifyItem = new NativeMenuItem("Send Test Notification");
             notifyItem.Click += async (_, _) =>
             {
-                await LinuxNotificationService.SendTestNotificationAsync(
-                    "DayOne Daily (Linux Spike)",
-                    "Tray menu D-Bus notification OK!");
+                var dbus = Services.GetRequiredService<LinuxDBusService>();
+                await dbus.SendNotificationAsync("DayOne Daily", "Persistent D-Bus tray notification OK!");
             };
 
-            var quitItem = new NativeMenuItem("Quit");
-            quitItem.Click += (_, _) => desktop.Shutdown();
+            var quitItem = new NativeMenuItem("Quit DayOne");
+            quitItem.Click += (_, _) => RequestExplicitExit();
 
             menu.Items.Add(showItem);
+            menu.Items.Add(syncItem);
+            menu.Items.Add(veilItem);
             menu.Items.Add(new NativeMenuItemSeparator());
             menu.Items.Add(glassItem);
             menu.Items.Add(classicItem);
@@ -101,24 +217,21 @@ public partial class App : Application
             menu.Items.Add(new NativeMenuItemSeparator());
             menu.Items.Add(quitItem);
 
-            using var iconStream = AssetLoader.Open(new Uri(GetOrbitIconUri(SpikeSkin.LiquidGlass)));
+            var settings = LinuxSettingsService.Load();
+            var initialSkin = settings.SyncAppIconWithSkin ? skinManager.CurrentSkin : AppUiSkin.LiquidGlass;
+            using var iconStream = AssetLoader.Open(new Uri(LinuxSkinManager.GetOrbitIconUri(initialSkin)));
+
             _trayIcon = new TrayIcon
             {
                 Icon = new WindowIcon(iconStream),
-                ToolTipText = "DayOne Daily — Phase 0 Linux Spike",
+                ToolTipText = "DayOne Daily — Linux Native",
                 Menu = menu,
                 IsVisible = true
             };
 
-            _trayIcon.Clicked += (_, _) =>
-            {
-                if (_mainWindow == null) return;
-                _mainWindow.Show();
-                _mainWindow.Activate();
-            };
+            _trayIcon.Clicked += (_, _) => ShowMainWindow();
 
-            var icons = new TrayIcons { _trayIcon };
-            TrayIcon.SetIcons(this, icons);
+            TrayIcon.SetIcons(this, new TrayIcons { _trayIcon });
         }
         catch (Exception ex)
         {
