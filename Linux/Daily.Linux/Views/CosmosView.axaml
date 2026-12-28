@@ -1,0 +1,95 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Daily.Linux.Controls"
+             x:Class="Daily.Linux.Views.CosmosView">
+
+  <Grid ColumnDefinitions="*,310" ColumnSpacing="12" Margin="14,10,14,74">
+
+    <!-- Left: Full Real-Sky Skia GPU Planetarium + Floating Time Machine -->
+    <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+
+      <!-- Mode & Layer Toolbar -->
+      <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6">
+        <Button x:Name="HorizonBtn" Classes="pill" Content="3D Horizon" Click="OnHorizonModeClick" />
+        <Button x:Name="ZenithBtn" Classes="pill" Content="360° Zenith" Click="OnZenithModeClick" />
+        <Border Width="1" Background="#30FFFFFF" Margin="4,4" />
+        <ToggleButton x:Name="ConstellationsToggle" Classes="pill" Content="Constellations" IsChecked="True" IsCheckedChanged="OnLayerToggleChanged" />
+        <ToggleButton x:Name="DsosToggle" Classes="pill" Content="DSOs" IsChecked="True" IsCheckedChanged="OnLayerToggleChanged" />
+        <ToggleButton x:Name="MilkyWayToggle" Classes="pill" Content="Milky Way" IsChecked="True" IsCheckedChanged="OnLayerToggleChanged" />
+        <ToggleButton x:Name="LabelsToggle" Classes="pill" Content="Labels" IsChecked="True" IsCheckedChanged="OnLayerToggleChanged" />
+        <ToggleButton x:Name="GridToggle" Classes="pill" Content="Grid" IsChecked="True" IsCheckedChanged="OnLayerToggleChanged" />
+        <TextBlock x:Name="MetricsText" VerticalAlignment="Center" FontSize="11" Foreground="#FDE047" Margin="8,0,0,0" Text="Initializing catalog..." />
+      </StackPanel>
+
+      <!-- Planetarium Dome -->
+      <Border Grid.Row="1" CornerRadius="14" ClipToBounds="True" BorderBrush="#3AFFFFFF" BorderThickness="1" Background="#030712">
+        <controls:CosmosObservatoryCanvas x:Name="SkyCanvas" />
+      </Border>
+
+      <!-- Time Machine Bar -->
+      <Border Grid.Row="2" Classes="glassCard" Padding="10,7">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4">
+            <Button Classes="pill" Content="-24h" Click="OnStepBack24hClick" />
+            <Button Classes="pill" Content="-1h" Click="OnStepBack1hClick" />
+            <Button Classes="pill" Content="-10m" Click="OnStepBack10mClick" />
+            <Button x:Name="PlayBtn" Classes="pill" Content="Play" Click="OnTogglePlayClick" />
+            <Button x:Name="LiveBtn" Classes="pill" Content="LIVE" Click="OnLiveClick" />
+            <Button Classes="pill" Content="+10m" Click="OnStepFwd10mClick" />
+            <Button Classes="pill" Content="+1h" Click="OnStepFwd1hClick" />
+            <Button Classes="pill" Content="+24h" Click="OnStepFwd24hClick" />
+          </StackPanel>
+          <TextBlock x:Name="SimTimeText" Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Center" FontFamily="monospace" FontSize="12" Foreground="#CBD5E1" Text="" />
+          <TextBlock x:Name="LocationBadgeText" Grid.Column="2" VerticalAlignment="Center" FontSize="11" Foreground="#9FB3C8" Text="44.43°N 26.11°E" />
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- Right: Observatory Deck -->
+    <ScrollViewer Grid.Column="1">
+      <StackPanel Spacing="10">
+
+        <Border x:Name="DeckScoreCard" Classes="glassCard" Padding="14">
+          <StackPanel Spacing="6">
+            <TextBlock Text="OBSERVATORY DECK" FontFamily="{StaticResource LcarsFont}" FontSize="14" Foreground="#38BDF8" />
+            <TextBlock x:Name="SkyQualityText" Text="Evaluating ephemeris..." FontSize="18" FontWeight="Bold" Foreground="White" />
+            <TextBlock x:Name="SkyDetailsText" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <Border x:Name="DeckMoonCard" Classes="glassCard" Padding="14">
+          <StackPanel Spacing="4">
+            <TextBlock Text="MOON &amp; TWILIGHT" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#FDE047" />
+            <TextBlock x:Name="MoonSummaryText" FontSize="13" FontWeight="SemiBold" Foreground="White" TextWrapping="Wrap" />
+            <TextBlock x:Name="SunTimesText" FontSize="11" Foreground="#9FB3C8" TextWrapping="Wrap" FontFamily="monospace" />
+          </StackPanel>
+        </Border>
+
+        <Border x:Name="DeckPlanetsCard" Classes="glassCard" Padding="14">
+          <StackPanel Spacing="4">
+            <TextBlock Text="SOLAR SYSTEM RIGHT NOW" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#34D399" />
+            <TextBlock x:Name="PlanetsListText" FontSize="11.5" FontFamily="monospace" Foreground="#E2E8F0" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <Border x:Name="DeckSelectionCard" Classes="glassCard" Padding="14">
+          <StackPanel Spacing="4">
+            <TextBlock Text="SELECTED OBJECT" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#C084FC" />
+            <TextBlock x:Name="SelectedTitleText" Text="Tap any star, planet, or DSO" FontSize="14" FontWeight="SemiBold" Foreground="White" TextWrapping="Wrap" />
+            <TextBlock x:Name="SelectedSubText" FontSize="11" Foreground="#38BDF8" TextWrapping="Wrap" />
+            <TextBlock x:Name="SelectedDetailsText" FontSize="11.5" Foreground="#CBD5E1" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <Border x:Name="DeckCatalogCard" Classes="glassCard" Padding="14">
+          <StackPanel Spacing="4">
+            <TextBlock Text="CATALOG TELEMETRY" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#9FB3C8" />
+            <TextBlock x:Name="CatalogStatsText" FontSize="11" Foreground="#CBD5E1" TextWrapping="Wrap" />
+            <TextBlock Text="Drag sky to pan · Scroll to zoom · Tap object to inspect" FontSize="10.5" Foreground="#94A3B8" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

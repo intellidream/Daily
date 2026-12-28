@@ -182,11 +182,11 @@ public sealed class LinuxDesktopIntegrationService : IDisposable
                 Name=DayOne Daily
                 Comment=DayOne Daily Personal OS & Life Studio
                 Exec={escapedExec} %u
-                Icon=daily
+                Icon={InstalledIconPath}
                 Terminal=false
                 StartupNotify=true
                 Categories=Utility;Productivity;
-                StartupWMClass=Daily.Linux
+                StartupWMClass=daily
                 MimeType=x-scheme-handler/com.intellidream.daily.desktop;x-scheme-handler/daily;
                 """;
 

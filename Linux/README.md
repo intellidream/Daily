@@ -51,3 +51,10 @@ sudo apt install -y ./Linux/dist/daily-linux_0.2.0-phase1_*.deb
 - **TagDoS & Notes (`Ctrl+8`):** Live `ITagdosService` Streams + Quick Notes, parsed pills preview, D-Bus reminders, and **Loreen Veil + Hold to Peek**.
 - **Finances & SmartLedger (`Ctrl+6`):** Live `SmartLedgerParser` + DSL editor, Markets/Watchlist quotes, Macro indicators, and Global Economic Heatmap.
 - **Weather (`Ctrl+5`):** OpenWeatherMap (15-min cache, 0 Supabase egress), city search, auto-location, `°C`/`°F`, and procedural Skia atmospheric banner.
+
+## Phase 3 Life Studio Included
+- **Cosmos Observatory (`Ctrl+9`):** Real Skia GPU planetarium powered by `AstronomyService` + `stars_mag70.bin` (15,544+ stars, 88 constellations, 219 DSOs, Sun/Moon/planets, Milky Way, Time Machine, Bortle class, Observatory Deck).
+- **Poesis (`Ctrl+Shift+L`):** Live `IPoesisService` folio (poems/prose/journal, paper themes, alignment, Loreen Veil + Hold to Peek, Trash/Restore, Stardate, SkiaSharp PNG Poem Card export to `~/Pictures/PoesisCards/`).
+- **News & Media Intelligence (`Ctrl+7`):** Live 3-column RSS reader with `MediaIntelligenceRegistry` bias/factuality enrichment, framing tags, Read Later bookmark, and `Open in Prism →`.
+- **Prism Research Studio (`Ctrl+0`):** `65%/35%` split, up to 6 tabs (single active lazy WebKitGTK), Omnibox, Pinned Speed Dial, Vault sync, `→ TagDoS (#prism)`, `→ Poesis`, and Co-Pilot (local Ollama + offline extractive fallback).
+- **Calendar (`Ctrl+4`):** Custom Avalonia Month Grid, Selected Day Agenda, and quick event CRUD backed by local SQLite.

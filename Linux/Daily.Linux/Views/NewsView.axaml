@@ -1,0 +1,62 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Daily.Linux.Views.NewsView">
+
+  <Grid ColumnDefinitions="230,360,*" ColumnSpacing="12" Margin="14,10,14,74">
+
+    <!-- Column 1: Subscriptions & Feeds -->
+    <Grid Grid.Column="0" RowDefinitions="Auto,Auto,*" RowSpacing="8">
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+        <TextBlock Grid.Column="0" Text="News" FontSize="21" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Classes="pill" Content="↻" ToolTip.Tip="Reload feeds" Click="OnReloadFeedClick" />
+      </Grid>
+      <TextBlock x:Name="IntelBadgeText" Grid.Row="1" FontSize="10.5" Foreground="#38BDF8" Text="Media Intelligence loading..." />
+      <Border x:Name="FeedsCard" Grid.Row="2" Classes="glassCard" Padding="8">
+        <ScrollViewer>
+          <StackPanel x:Name="FeedsListPanel" Spacing="4" />
+        </ScrollViewer>
+      </Border>
+    </Grid>
+
+    <!-- Column 2: Articles Feed + Framing & Bias Tags -->
+    <Grid Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="8">
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+        <TextBox x:Name="SearchBox" Grid.Column="0" PlaceholderText="Filter headlines..." TextChanged="OnSearchChanged" />
+        <TextBlock x:Name="ArticleCountText" Grid.Column="1" VerticalAlignment="Center" FontSize="11" Foreground="#9FB3C8" Text="0" />
+      </Grid>
+      <Border x:Name="ArticlesCard" Grid.Row="1" Classes="glassCard" Padding="8">
+        <ScrollViewer>
+          <StackPanel x:Name="ArticlesListPanel" Spacing="6" />
+        </ScrollViewer>
+      </Border>
+    </Grid>
+
+    <!-- Column 3: Reader & Intelligence Studio -->
+    <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+      <Border x:Name="ReaderToolbarCard" Grid.Row="0" Classes="glassCard" Padding="10,7">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <TextBlock x:Name="OutletProfileText" Grid.Column="0" VerticalAlignment="Center" FontSize="12" Foreground="#38BDF8" Text="Select an article to read" TextTrimming="CharacterEllipsis" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+            <Button x:Name="BookmarkBtn" Classes="pill" Content="☆ Save" Click="OnBookmarkClick" />
+            <Button x:Name="OpenPrismBtn" Classes="pill" Content="Open in Prism →" Click="OnOpenInPrismClick" />
+            <Button x:Name="OpenExternalBtn" Classes="pill" Content="Browser" Click="OnOpenExternalClick" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Border x:Name="ReaderCard" Grid.Row="1" Classes="glassCard" Padding="24,18">
+        <ScrollViewer>
+          <StackPanel Spacing="12">
+            <TextBlock x:Name="ReaderTitleText" Text="Daily News &amp; Media Intelligence" FontSize="22" FontWeight="Bold" Foreground="White" TextWrapping="Wrap" />
+            <TextBlock x:Name="ReaderMetaText" FontSize="12" Foreground="#9FB3C8" TextWrapping="Wrap" />
+            <Border Height="1" Background="#25FFFFFF" />
+            <TextBlock x:Name="ReaderBodyText" FontSize="14.5" LineHeight="24" Foreground="#E2E8F0" TextWrapping="Wrap"
+                       Text="Pick a feed on the left or click Refresh to fetch live headlines. Each outlet is enriched offline via MediaIntelligenceRegistry (200+ European, Romanian &amp; global outlets)." />
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+
+      <TextBlock x:Name="StatusText" Grid.Row="2" FontSize="11.5" Foreground="#9FB3C8" Text="Ready." />
+    </Grid>
+  </Grid>
+</UserControl>

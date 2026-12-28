@@ -132,17 +132,17 @@
             </Grid>
 
             <TextBlock Text="STUDIO HUBS" FontFamily="{StaticResource LcarsFont}" FontSize="14" Foreground="#9FB3C8" Margin="2,4,0,0" />
-            <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="10">
+            <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="10">
               <Button Grid.Row="0" Grid.Column="0" Classes="hubTile" Click="OnNavCosmosClick">
                 <StackPanel Spacing="2">
                   <TextBlock Text="✨ Cosmos Observatory" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="Skia GPU live dome · Ctrl+9" FontSize="11" Foreground="#9FB3C8" />
+                  <TextBlock Text="15k+ stars &amp; ephemeris · Ctrl+9" FontSize="11" Foreground="#9FB3C8" />
                 </StackPanel>
               </Button>
               <Button Grid.Row="0" Grid.Column="1" Classes="hubTile" Click="OnNavPrismClick">
                 <StackPanel Spacing="2">
                   <TextBlock Text="🌐 Prism Web Studio" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="Lazy WebKitGTK · Ctrl+0" FontSize="11" Foreground="#9FB3C8" />
+                  <TextBlock Text="Tabs, Vault &amp; Co-Pilot · Ctrl+0" FontSize="11" Foreground="#9FB3C8" />
                 </StackPanel>
               </Button>
               <Button Grid.Row="0" Grid.Column="2" Classes="hubTile" Click="OnNavHabitsClick">
@@ -172,19 +172,25 @@
               <Button Grid.Row="2" Grid.Column="0" Classes="hubTile" Click="OnNavNewsClick">
                 <StackPanel Spacing="2">
                   <TextBlock Text="📰 News &amp; Briefings" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="Phase 3 · Ctrl+7" FontSize="11" Foreground="#9FB3C8" />
+                  <TextBlock Text="RSS &amp; Media Intel · Ctrl+7" FontSize="11" Foreground="#9FB3C8" />
                 </StackPanel>
               </Button>
               <Button Grid.Row="2" Grid.Column="1" Classes="hubTile" Click="OnNavPoesisClick">
                 <StackPanel Spacing="2">
                   <TextBlock Text="✒️ Poesis (Personal Log)" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="Phase 3 · Ctrl+Shift+L" FontSize="11" Foreground="#9FB3C8" />
+                  <TextBlock Text="Folio, Veil &amp; Cards · Ctrl+Shift+L" FontSize="11" Foreground="#9FB3C8" />
                 </StackPanel>
               </Button>
               <Button Grid.Row="2" Grid.Column="2" Classes="hubTile" Click="OnNavWeatherClick">
                 <StackPanel Spacing="2">
                   <TextBlock Text="🌤 Weather" FontWeight="SemiBold" FontSize="14" />
                   <TextBlock x:Name="DashWeatherTileText" Text="Live OpenWeather · Ctrl+5" FontSize="11" Foreground="#9FB3C8" />
+                </StackPanel>
+              </Button>
+              <Button Grid.Row="3" Grid.Column="0" Classes="hubTile" Click="OnNavCalendarClick">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="📅 Calendar" FontWeight="SemiBold" FontSize="14" />
+                  <TextBlock Text="Month grid &amp; agenda · Ctrl+4" FontSize="11" Foreground="#9FB3C8" />
                 </StackPanel>
               </Button>
             </Grid>
@@ -210,63 +216,16 @@
           </StackPanel>
         </ScrollViewer>
 
-        <!-- Page: Cosmos (Skia GPU Preview) -->
-        <Grid x:Name="CosmosPage" IsVisible="False" RowDefinitions="Auto,*" RowSpacing="10" Margin="16,12,16,76">
-          <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8">
-            <Button x:Name="CosmosToggleBtn" Classes="pill" Content="Pause" Click="OnCosmosToggleClick" />
-            <Button Classes="pill" Content="800 Stars" Click="OnCosmosStars800Click" />
-            <Button Classes="pill" Content="1,500 Stars" Click="OnCosmosStars1500Click" />
-            <Button Classes="pill" Content="3,000 Stars" Click="OnCosmosStars3000Click" />
-            <TextBlock x:Name="CosmosMetricsText" VerticalAlignment="Center" FontSize="13" Foreground="#FDE047" Margin="8,0,0,0" Text="Measuring FPS... (drag sky dome to pan)" />
-          </StackPanel>
-          <Border Grid.Row="1" CornerRadius="14" ClipToBounds="True" BorderBrush="#3AFFFFFF" BorderThickness="1">
-            <controls:MiniCosmosCanvas x:Name="CosmosCanvas" />
-          </Border>
-        </Grid>
-
-        <!-- Page: Prism (Lazy NativeWebView / WebKitGTK) -->
-        <Grid x:Name="PrismPage" IsVisible="False" RowDefinitions="Auto,Auto,*" RowSpacing="8" Margin="16,12,16,76">
-          <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto" ColumnSpacing="6">
-            <Button Grid.Column="0" Classes="pill" Content="Mount WebView" Click="OnMountWebViewClick" />
-            <Button Grid.Column="1" Classes="pill" Content="←" Click="OnWebBackClick" />
-            <Button Grid.Column="2" Classes="pill" Content="→" Click="OnWebForwardClick" />
-            <Button Grid.Column="3" Classes="pill" Content="↻" Click="OnWebReloadClick" />
-            <TextBox x:Name="WebUrlBox" Grid.Column="4" Text="https://example.com" VerticalAlignment="Center" KeyDown="OnWebUrlKeyDown" />
-            <Button Grid.Column="5" Classes="pill" Content="Go" Click="OnWebGoClick" />
-            <Button Grid.Column="6" Classes="pill" Content="Unmount" Click="OnUnmountWebViewClick" />
-          </Grid>
-          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6">
-            <Button Classes="pill" Content="Example" Click="OnPresetExampleClick" />
-            <Button Classes="pill" Content="Medium" Click="OnPresetMediumClick" />
-            <Button Classes="pill" Content="Substack" Click="OnPresetSubstackClick" />
-            <Button Classes="pill" Content="WebGL Check" Click="OnPresetWebGlClick" />
-            <TextBlock x:Name="WebStatusText" VerticalAlignment="Center" FontSize="12" Foreground="#9FB3C8" Margin="8,0,0,0" Text="Idle (0 MB WebKitGTK RAM until mounted)" />
-          </StackPanel>
-          <Border x:Name="WebHostBorder" Grid.Row="2" CornerRadius="14" ClipToBounds="True" BorderBrush="#3AFFFFFF" BorderThickness="1" Background="#0F172A">
-            <StackPanel x:Name="WebPlaceholder" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10" Margin="28">
-              <TextBlock Text="Prism WebKitGTK Engine (Lazy Mounted)" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" />
-              <TextBlock Text="Zero RAM/CPU until mounted. Click 'Mount WebView' to verify persistent WebKitGTK rendering &amp; WebGL." TextWrapping="Wrap" MaxWidth="520" TextAlignment="Center" Foreground="#9FB3C8" />
-              <TextBlock x:Name="WebHintText" Text="" TextWrapping="Wrap" MaxWidth="600" TextAlignment="Center" Foreground="#FBBF24" FontFamily="monospace" FontSize="12" />
-            </StackPanel>
-          </Border>
-        </Grid>
-
-        <!-- Page: Phase 2 Live Daily Hubs -->
+        <!-- Page: Phase 2 & Phase 3 Live Daily Studio Hubs -->
         <views:HealthView x:Name="HealthPanel" IsVisible="False" />
         <views:TagdosView x:Name="TagdosPanel" IsVisible="False" />
         <views:FinancesView x:Name="FinancesPanel" IsVisible="False" />
         <views:WeatherView x:Name="WeatherPanel" IsVisible="False" />
-
-        <!-- Page: Placeholder for Phase 3 Hubs -->
-        <Grid x:Name="PlaceholderPage" IsVisible="False" Margin="24,24,24,76">
-          <Border x:Name="PlaceholderCard" Classes="glassCard" MaxWidth="640" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="28">
-            <StackPanel Spacing="12">
-              <TextBlock x:Name="PlaceholderTitleText" Text="Hub" FontSize="24" FontWeight="Bold" HorizontalAlignment="Center" />
-              <TextBlock x:Name="PlaceholderBodyText" Text="Scheduled for next phase." FontSize="14" Foreground="#CBD5E1" TextWrapping="Wrap" TextAlignment="Center" />
-              <Button Classes="pill" HorizontalAlignment="Center" Content="← Back to Dashboard" Click="OnNavDashboardClick" />
-            </StackPanel>
-          </Border>
-        </Grid>
+        <views:CosmosView x:Name="CosmosPanel" IsVisible="False" />
+        <views:PrismView x:Name="PrismPanel" IsVisible="False" />
+        <views:PoesisView x:Name="PoesisPanel" IsVisible="False" />
+        <views:NewsView x:Name="NewsPanel" IsVisible="False" />
+        <views:CalendarView x:Name="CalendarPanel" IsVisible="False" />
 
         <!-- Page: Settings -->
         <views:SettingsView x:Name="SettingsPanel" IsVisible="False" Margin="12,8,12,72" />
@@ -285,12 +244,15 @@
             <Button Classes="navPill" Content="Home" ToolTip.Tip="Dashboard (Ctrl+1)" Click="OnNavDashboardClick" />
             <Button Classes="navPill" Content="Habits" ToolTip.Tip="Habits (Ctrl+2)" Click="OnNavHabitsClick" />
             <Button Classes="navPill" Content="Health" ToolTip.Tip="Health (Ctrl+3)" Click="OnNavHealthClick" />
+            <Button Classes="navPill" Content="Cal" ToolTip.Tip="Calendar (Ctrl+4)" Click="OnNavCalendarClick" />
             <Button Classes="navPill" Content="Weather" ToolTip.Tip="Weather (Ctrl+5)" Click="OnNavWeatherClick" />
             <Button Classes="navPill" Content="Finances" ToolTip.Tip="Finances (Ctrl+6)" Click="OnNavFinancesClick" />
+            <Button Classes="navPill" Content="News" ToolTip.Tip="News (Ctrl+7)" Click="OnNavNewsClick" />
             <Button Classes="navPill" Content="TagDoS" ToolTip.Tip="TagDoS (Ctrl+8)" Click="OnNavTagdosClick" />
             <Button Classes="navPill" Content="Cosmos" ToolTip.Tip="Cosmos (Ctrl+9)" Click="OnNavCosmosClick" />
             <Button Classes="navPill" Content="Prism" ToolTip.Tip="Prism (Ctrl+0)" Click="OnNavPrismClick" />
-            <Button Classes="navPill" Content="Settings" ToolTip.Tip="Settings (Ctrl+,)" Click="OnOpenSettingsClick" />
+            <Button Classes="navPill" Content="Poesis" ToolTip.Tip="Poesis (Ctrl+Shift+L)" Click="OnNavPoesisClick" />
+            <Button Classes="navPill" Content="⚙" ToolTip.Tip="Settings (Ctrl+,)" Click="OnOpenSettingsClick" />
           </StackPanel>
         </Border>
       </Grid>

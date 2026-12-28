@@ -1,0 +1,70 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Daily.Linux.Views.CalendarView">
+
+  <Grid ColumnDefinitions="*,340" ColumnSpacing="14" Margin="16,12,16,76">
+
+    <!-- Left: Month Grid -->
+    <Grid Grid.Column="0" RowDefinitions="Auto,Auto,*" RowSpacing="8">
+      <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
+        <TextBlock Grid.Column="0" Text="Calendar" FontSize="22" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+        <TextBlock x:Name="MonthTitleText" Grid.Column="1" FontSize="19" FontWeight="SemiBold" Foreground="#38BDF8" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <Button Grid.Column="2" Classes="pill" Content="◀" Click="OnPrevMonthClick" />
+        <Button Grid.Column="3" Classes="pill" Content="Today" Click="OnTodayClick" />
+        <Button Grid.Column="4" Classes="pill" Content="▶" Click="OnNextMonthClick" />
+      </Grid>
+
+      <!-- Weekday Headers -->
+      <UniformGrid Grid.Row="1" Columns="7" Margin="4,0">
+        <TextBlock Text="MON" FontSize="11" Foreground="#9FB3C8" HorizontalAlignment="Center" />
+        <TextBlock Text="TUE" FontSize="11" Foreground="#9FB3C8" HorizontalAlignment="Center" />
+        <TextBlock Text="WED" FontSize="11" Foreground="#9FB3C8" HorizontalAlignment="Center" />
+        <TextBlock Text="THU" FontSize="11" Foreground="#9FB3C8" HorizontalAlignment="Center" />
+        <TextBlock Text="FRI" FontSize="11" Foreground="#9FB3C8" HorizontalAlignment="Center" />
+        <TextBlock Text="SAT" FontSize="11" Foreground="#FBBF24" HorizontalAlignment="Center" />
+        <TextBlock Text="SUN" FontSize="11" Foreground="#FBBF24" HorizontalAlignment="Center" />
+      </UniformGrid>
+
+      <Border x:Name="GridCard" Grid.Row="2" Classes="glassCard" Padding="8">
+        <UniformGrid x:Name="MonthGrid" Columns="7" Rows="6" />
+      </Border>
+    </Grid>
+
+    <!-- Right: Selected Day Agenda & Quick Add -->
+    <ScrollViewer Grid.Column="1">
+      <StackPanel Spacing="12">
+
+        <Border x:Name="AgendaCard" Classes="glassCard" Padding="14">
+          <StackPanel Spacing="8">
+            <TextBlock x:Name="SelectedDayTitleText" Text="Today" FontSize="17" FontWeight="Bold" Foreground="White" />
+            <StackPanel x:Name="DayEventsPanel" Spacing="6" />
+          </StackPanel>
+        </Border>
+
+        <Border x:Name="AddEventCard" Classes="glassCard" Padding="14">
+          <StackPanel Spacing="8">
+            <TextBlock Text="QUICK ADD EVENT" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#34D399" />
+            <TextBox x:Name="EventTitleBox" PlaceholderText="Event title..." />
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+              <TextBox x:Name="StartTimeBox" Grid.Column="0" Text="09:00" PlaceholderText="Start HH:mm" />
+              <TextBox x:Name="EndTimeBox" Grid.Column="1" Text="10:00" PlaceholderText="End HH:mm" />
+            </Grid>
+            <TextBox x:Name="LocationBox" PlaceholderText="Location (optional)" />
+            <CheckBox x:Name="AllDayCheck" Content="All day" />
+            <Button Classes="pill" Content="+ Add Event" HorizontalAlignment="Left" Click="OnAddEventClick" />
+            <TextBlock x:Name="StatusText" FontSize="11" Foreground="#9FB3C8" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <Border x:Name="AccountsCard" Classes="glassCard" Padding="14">
+          <StackPanel Spacing="6">
+            <TextBlock Text="ACCOUNTS" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#9FB3C8" />
+            <StackPanel x:Name="AccountsPanel" Spacing="4" />
+            <TextBlock Text="Local SQLite calendar (Evolution Data Server / CalDAV sync planned for Phase 4)." FontSize="10.5" Foreground="#94A3B8" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

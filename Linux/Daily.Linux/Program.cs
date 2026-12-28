@@ -125,13 +125,15 @@ internal static class Program
             .UsePlatformDetect()
             .LogToTrace();
 
+        var x11Options = new X11PlatformOptions
+        {
+            WmClass = "daily"
+        };
         if (SpikeLaunchContext.UseSoftwareRendering)
         {
-            builder = builder.With(new X11PlatformOptions
-            {
-                RenderingMode = [X11RenderingMode.Software]
-            });
+            x11Options.RenderingMode = [X11RenderingMode.Software];
         }
+        builder = builder.With(x11Options);
 
         if (SpikeLaunchContext.UseWayland)
         {

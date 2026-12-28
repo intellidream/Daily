@@ -1,0 +1,97 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Daily.Linux.Views.PrismView">
+
+  <Grid ColumnDefinitions="65*,35*" ColumnSpacing="12" Margin="14,10,14,74">
+
+    <!-- Left 65%: Multi-Tab Web Studio (Single Active Lazy WebKitGTK) -->
+    <Grid Grid.Column="0" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="7">
+
+      <!-- Tab Bar (up to 6 tabs) -->
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+        <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="TabsBarPanel" Orientation="Horizontal" Spacing="5" />
+        </ScrollViewer>
+        <Button Grid.Column="1" Classes="pill" Content="+ Tab" Click="OnNewTabClick" />
+      </Grid>
+
+      <!-- Omnibox & Navigation -->
+      <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto" ColumnSpacing="5">
+        <Button Grid.Column="0" Classes="pill" Content="←" Click="OnBackClick" />
+        <Button Grid.Column="1" Classes="pill" Content="→" Click="OnForwardClick" />
+        <Button Grid.Column="2" Classes="pill" Content="↻" Click="OnReloadClick" />
+        <TextBox x:Name="OmniboxBox" Grid.Column="3" PlaceholderText="Enter URL or search query (Enter to load)..." KeyDown="OnOmniboxKeyDown" />
+        <Button Grid.Column="4" Classes="pill" Content="Go" Click="OnGoClick" />
+        <Button x:Name="UnmountBtn" Grid.Column="5" Classes="pill" Content="Unmount" ToolTip.Tip="Release WebKitGTK memory" Click="OnUnmountClick" />
+      </Grid>
+
+      <!-- Action Strip -->
+      <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6">
+        <Button Classes="pill" Content="★ Save to Vault" Click="OnSaveToVaultClick" />
+        <Button Classes="pill" Content="Pin Site" Click="OnPinCurrentSiteClick" />
+        <Button Classes="pill" Content="→ TagDoS (#prism)" Click="OnSendToTagdosClick" />
+        <Button Classes="pill" Content="→ Poesis" Click="OnSendToPoesisClick" />
+      </StackPanel>
+
+      <!-- WebView Host / Start Page Speed Dial -->
+      <Border x:Name="WebHostBorder" Grid.Row="3" CornerRadius="14" ClipToBounds="True" BorderBrush="#3AFFFFFF" BorderThickness="1" Background="#0F172A">
+        <ScrollViewer x:Name="StartPagePanel">
+          <StackPanel Margin="24" Spacing="16" HorizontalAlignment="Center" MaxWidth="620">
+            <TextBlock Text="Prism Research Studio" FontSize="22" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
+            <TextBlock Text="Lazy WebKitGTK engine — 0 MB RAM until you open a page. Pick a pinned site or enter a URL above."
+                       FontSize="12.5" Foreground="#9FB3C8" TextWrapping="Wrap" TextAlignment="Center" />
+            <TextBlock x:Name="WaylandHintText" FontSize="11.5" Foreground="#FBBF24" FontFamily="monospace" TextWrapping="Wrap" TextAlignment="Center" IsVisible="False" />
+            <WrapPanel x:Name="PinnedSitesPanel" HorizontalAlignment="Center" />
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+
+      <TextBlock x:Name="StatusText" Grid.Row="4" FontSize="11" Foreground="#9FB3C8" Text="Idle (0 MB WebKitGTK RAM until mounted)." />
+    </Grid>
+
+    <!-- Right 35%: Vault & Co-Pilot Pane -->
+    <Grid Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="8">
+      <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6">
+        <Button x:Name="VaultTabBtn" Classes="pill" Content="Vault" Click="OnShowVaultPaneClick" />
+        <Button x:Name="CoPilotTabBtn" Classes="pill" Content="Co-Pilot" Click="OnShowCoPilotPaneClick" />
+        <Button Classes="pill" Content="Sync" Click="OnSyncVaultClick" />
+      </StackPanel>
+
+      <!-- Vault Pane -->
+      <Border x:Name="VaultPaneCard" Grid.Row="1" Classes="glassCard" Padding="10">
+        <Grid RowDefinitions="Auto,Auto,*" RowSpacing="8">
+          <TextBox x:Name="VaultSearchBox" Grid.Row="0" PlaceholderText="Search saved clips..." TextChanged="OnVaultSearchChanged" />
+          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="4">
+            <Button Classes="pill" Content="All" Tag="all" Click="OnVaultFilterClick" />
+            <Button Classes="pill" Content="Links" Tag="link" Click="OnVaultFilterClick" />
+            <Button Classes="pill" Content="★" Tag="favorites" Click="OnVaultFilterClick" />
+          </StackPanel>
+          <ScrollViewer Grid.Row="2">
+            <StackPanel x:Name="VaultListPanel" Spacing="6" />
+          </ScrollViewer>
+        </Grid>
+      </Border>
+
+      <!-- Co-Pilot Pane -->
+      <Border x:Name="CoPilotPaneCard" Grid.Row="1" Classes="glassCard" Padding="12" IsVisible="False">
+        <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
+          <TextBlock Grid.Row="0" Text="Uses local Ollama (127.0.0.1:11434) when running, else instant offline extractive synthesis."
+                     FontSize="11" Foreground="#9FB3C8" TextWrapping="Wrap" />
+          <WrapPanel Grid.Row="1">
+            <Button Classes="pill" Content="TL;DR" Margin="0,0,4,4" Click="OnCoPilotTldrClick" />
+            <Button Classes="pill" Content="Extract Tasks" Margin="0,0,4,4" Click="OnCoPilotTasksClick" />
+            <Button Classes="pill" Content="Key Facts" Margin="0,0,4,4" Click="OnCoPilotFactsClick" />
+            <Button Classes="pill" Content="Explain" Margin="0,0,4,4" Click="OnCoPilotExplainClick" />
+          </WrapPanel>
+          <ScrollViewer Grid.Row="2">
+            <StackPanel x:Name="CoPilotHistoryPanel" Spacing="8" />
+          </ScrollViewer>
+          <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <TextBox x:Name="CoPilotPromptBox" Grid.Column="0" PlaceholderText="Paste snippet or ask Co-Pilot..." KeyDown="OnCoPilotKeyDown" />
+            <Button Grid.Column="1" Classes="pill" Content="Ask" Click="OnCoPilotExplainClick" />
+          </Grid>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

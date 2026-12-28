@@ -1,0 +1,113 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Daily.Linux.Views.PoesisView">
+
+  <Grid ColumnDefinitions="310,*" ColumnSpacing="14" Margin="16,12,16,76">
+
+    <!-- Left Pane: Folio List & Filters -->
+    <Grid Grid.Column="0" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="8">
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+        <TextBlock Grid.Column="0" Text="Poesis" FontSize="22" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Classes="pill" Content="+ New" Click="OnNewEntryClick" />
+        <Button Grid.Column="2" Classes="pill" Content="Sync" ToolTip.Tip="Sync Poesis with Supabase" Click="OnSyncClick" />
+      </Grid>
+
+      <TextBox x:Name="SearchBox" Grid.Row="1" PlaceholderText="Search poems, prose, journal..." TextChanged="OnSearchChanged" />
+
+      <WrapPanel Grid.Row="2" Orientation="Horizontal">
+        <Button x:Name="FilterAllBtn" Classes="pill" Content="All" Margin="0,0,4,4" Click="OnFilterClick" Tag="all" />
+        <Button x:Name="FilterPoemBtn" Classes="pill" Content="Poems" Margin="0,0,4,4" Click="OnFilterClick" Tag="poem" />
+        <Button x:Name="FilterProseBtn" Classes="pill" Content="Prose" Margin="0,0,4,4" Click="OnFilterClick" Tag="prose" />
+        <Button x:Name="FilterJournalBtn" Classes="pill" Content="Journal" Margin="0,0,4,4" Click="OnFilterClick" Tag="journal" />
+        <Button x:Name="FilterFavBtn" Classes="pill" Content="★" Margin="0,0,4,4" Click="OnFilterClick" Tag="favorites" />
+        <Button x:Name="FilterTrashBtn" Classes="pill" Content="Trash (0)" Margin="0,0,4,4" Click="OnFilterClick" Tag="trash" />
+      </WrapPanel>
+
+      <Border x:Name="ListCard" Grid.Row="3" Classes="glassCard" Padding="8">
+        <ScrollViewer>
+          <StackPanel x:Name="EntriesListPanel" Spacing="6" />
+        </ScrollViewer>
+      </Border>
+    </Grid>
+
+    <!-- Right Pane: Literary Folio Reader / Editor -->
+    <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" RowSpacing="10">
+
+      <!-- Toolbar -->
+      <Border x:Name="ToolbarCard" Grid.Row="0" Classes="glassCard" Padding="10,8">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+            <Button x:Name="ModeToggleBtn" Classes="pill" Content="Edit" Click="OnToggleModeClick" />
+            <ComboBox x:Name="KindCombo" SelectedIndex="0" Width="100" SelectionChanged="OnStyleControlChanged">
+              <ComboBoxItem Content="poem" />
+              <ComboBoxItem Content="prose" />
+              <ComboBoxItem Content="journal" />
+            </ComboBox>
+            <ComboBox x:Name="PaperCombo" SelectedIndex="0" Width="136" SelectionChanged="OnStyleControlChanged">
+              <ComboBoxItem Content="midnight_ink" />
+              <ComboBoxItem Content="warm_parchment" />
+              <ComboBoxItem Content="obsidian_gold" />
+              <ComboBoxItem Content="clean_paper" />
+            </ComboBox>
+            <ComboBox x:Name="AlignCombo" SelectedIndex="1" Width="92" SelectionChanged="OnStyleControlChanged">
+              <ComboBoxItem Content="leading" />
+              <ComboBoxItem Content="center" />
+              <ComboBoxItem Content="trailing" />
+            </ComboBox>
+          </StackPanel>
+
+          <TextBlock x:Name="StardateText" Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Center"
+                     FontFamily="{StaticResource LcarsFont}" FontSize="12" Foreground="#9FB3C8" Text="" />
+
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+            <Button x:Name="FavBtn" Classes="pill" Content="☆" ToolTip.Tip="Favorite" Click="OnFavoriteClick" />
+            <Button x:Name="VeilEntryBtn" Classes="pill" Content="Veil" ToolTip.Tip="Toggle entry Veil" Click="OnVeilEntryClick" />
+            <Button x:Name="ExportCardBtn" Classes="pill" Content="Export PNG" ToolTip.Tip="Render SkiaSharp Poem Card to ~/Pictures/PoesisCards" Click="OnExportCardClick" />
+            <Button x:Name="SaveBtn" Classes="pill" Content="Save" Click="OnSaveClick" />
+            <Button x:Name="DeleteBtn" Classes="pill" Content="Trash" Click="OnDeleteOrRestoreClick" />
+            <Button x:Name="PermDeleteBtn" Classes="pill" Content="Delete Forever" IsVisible="False" Click="OnPermanentDeleteClick" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Folio Paper Surface -->
+      <Border x:Name="PaperSurface" Grid.Row="1" CornerRadius="16" BorderThickness="1" BorderBrush="#32FFFFFF" Background="#0F172A" Padding="34,26">
+        <Grid>
+          <!-- Read Mode -->
+          <ScrollViewer x:Name="ReadModePanel">
+            <StackPanel Spacing="14" MaxWidth="680" HorizontalAlignment="Center">
+              <TextBlock x:Name="ReadTitleText" Text="Select or create an entry" FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock x:Name="ReadSubtitleText" FontSize="14" FontStyle="Italic" Opacity="0.75" TextWrapping="Wrap" />
+              <Border Height="1" Background="#3394A3B8" Margin="0,2" />
+              <TextBlock x:Name="ReadBodyText" FontSize="17" LineHeight="28" TextWrapping="Wrap" />
+              <TextBlock x:Name="ReadMetaText" FontSize="11.5" Opacity="0.65" Margin="0,12,0,0" TextWrapping="Wrap" />
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- Edit Mode -->
+          <Grid x:Name="EditModePanel" IsVisible="False" RowDefinitions="Auto,Auto,*" RowSpacing="10">
+            <TextBox x:Name="TitleEditBox" Grid.Row="0" FontSize="20" FontWeight="SemiBold" PlaceholderText="Title (optional for poems)" />
+            <TextBox x:Name="SubtitleEditBox" Grid.Row="1" FontSize="13" PlaceholderText="Subtitle or epigraph" />
+            <TextBox x:Name="BodyEditBox" Grid.Row="2" AcceptsReturn="True" TextWrapping="Wrap" FontSize="15"
+                     PlaceholderText="Write verse, prose, or a personal log entry..." VerticalContentAlignment="Top" />
+          </Grid>
+
+          <!-- Loreen Veil Overlay (Hold to Peek) -->
+          <Border x:Name="VeilOverlay" IsVisible="False" CornerRadius="14" Background="#F0090E1A"
+                  PointerPressed="OnVeilPeekPressed" PointerReleased="OnVeilPeekReleased">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10">
+              <TextBlock Text="LOREEN VEIL ACTIVE" FontFamily="{StaticResource LcarsFont}" FontSize="20" Foreground="#C084FC" HorizontalAlignment="Center" />
+              <TextBlock Text="Press and hold anywhere on this card to temporarily reveal." FontSize="13" Foreground="#9FB3C8" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+
+      <!-- Footer -->
+      <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+        <TextBlock x:Name="StatusText" Grid.Column="0" FontSize="11.5" Foreground="#9FB3C8" Text="Ready (0 startup egress — tap Sync to pull cloud folio)." />
+        <Button x:Name="EmptyTrashBtn" Grid.Column="1" Classes="pill" Content="Empty Trash" IsVisible="False" Click="OnEmptyTrashClick" />
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

@@ -26,6 +26,7 @@
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.13" />
     <PackageReference Include="YahooFinanceApi" Version="2.3.3" />
     <PackageReference Include="AngleSharp" Version="1.5.2" />
+    <PackageReference Include="SmartReader" Version="0.11.1" />
   </ItemGroup>
 
   <!-- Shared DayOne/Daily pure C# core (zero duplication, WinUI-safe LINUX_NATIVE guards) -->
@@ -67,9 +68,22 @@
     <Compile Include="..\..\Services\Finances\HeatmapService.cs" Link="Services\Core\Finances\HeatmapService.cs" />
     <Compile Include="..\..\Services\Finances\FinnhubService.cs" Link="Services\Core\Finances\FinnhubService.cs" />
     <Compile Include="..\..\Services\Finances\YahooFinanceService.cs" Link="Services\Core\Finances\YahooFinanceService.cs" />
+    <!-- Phase 3 Life Studio Core (Poesis, News/Media Intelligence, Cosmos Ephemeris & Catalog) -->
+    <Compile Include="..\..\Services\IPoesisService.cs" Link="Services\Core\IPoesisService.cs" />
+    <Compile Include="..\..\Services\PoesisService.cs" Link="Services\Core\PoesisService.cs" />
+    <Compile Include="..\..\Services\IRssArticleService.cs" Link="Services\Core\IRssArticleService.cs" />
+    <Compile Include="..\..\Services\RssArticleService.cs" Link="Services\Core\RssArticleService.cs" />
+    <Compile Include="..\..\Services\RssFeedService.cs" Link="Services\Core\RssFeedService.cs" />
+    <Compile Include="..\..\Services\MediaIntelligenceRegistry.cs" Link="Services\Core\MediaIntelligenceRegistry.cs" />
+    <Compile Include="..\..\Services\StoryClusterEngine.cs" Link="Services\Core\StoryClusterEngine.cs" />
+    <Compile Include="..\..\WinUI\Daily.WinUI\Services\Cosmos\AstronomyEngine.cs" Link="Services\Cosmos\AstronomyEngine.cs" />
+    <Compile Include="..\..\WinUI\Daily.WinUI\Services\Cosmos\AstronomyService.cs" Link="Services\Cosmos\AstronomyService.cs" />
+    <Compile Include="..\..\WinUI\Daily.WinUI\Services\Cosmos\SGP4Propagator.cs" Link="Services\Cosmos\SGP4Propagator.cs" />
+    <Compile Include="..\..\WinUI\Daily.WinUI\Services\Cosmos\CosmosCatalogRepository.cs" Link="Services\Cosmos\CosmosCatalogRepository.cs" />
+    <EmbeddedResource Include="..\..\Models\Resources\media_intelligence_seed.json" LogicalName="media_intelligence_seed.json" />
   </ItemGroup>
 
-  <!-- Reuse verified Daily fonts & Orbit icons directly (zero duplicate binary assets) -->
+  <!-- Reuse verified Daily fonts, Orbit icons & Cosmos star catalogs directly -->
   <ItemGroup>
     <AvaloniaResource Include="..\..\WinUI\Daily.WinUI\Assets\Fonts\Antonio-Regular.ttf" Link="Assets\Fonts\Antonio-Regular.ttf" />
     <AvaloniaResource Include="..\..\WinUI\Daily.WinUI\Assets\Fonts\Loreen-Regular.ttf" Link="Assets\Fonts\Loreen-Regular.ttf" />
@@ -77,5 +91,8 @@
     <AvaloniaResource Include="..\..\WinUI\Daily.WinUI\Assets\OrbitIcon-256.png" Link="Assets\OrbitIcon-256.png" />
     <AvaloniaResource Include="..\..\WinUI\Daily.WinUI\Assets\OrbitIconLcarsClassic-256.png" Link="Assets\OrbitIconLcarsClassic-256.png" />
     <AvaloniaResource Include="..\..\WinUI\Daily.WinUI\Assets\OrbitIconLcarsPicard-256.png" Link="Assets\OrbitIconLcarsPicard-256.png" />
+    <Content Include="..\..\WinUI\Daily.WinUI\Assets\Cosmos\**\*.*" Link="Assets\Cosmos\%(RecursiveDir)%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 </Project>

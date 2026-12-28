@@ -10,6 +10,7 @@ using Daily.Services;
 using Daily.Services.Auth;
 using Daily.Services.Finances;
 using Daily.Services.Health;
+using Daily_WinUI.Services.Cosmos;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Daily.Linux;
@@ -110,7 +111,18 @@ public partial class App : Application
         services.AddSingleton<IDatabaseService>(_ => new DatabaseService(LinuxStoragePaths.DataDir));
         services.AddSingleton<LinuxHealthService>();
         services.AddSingleton<IHealthService>(sp => sp.GetRequiredService<LinuxHealthService>());
-        services.AddSingleton<IRssFeedService, LinuxStubRssFeedService>();
+        services.AddSingleton<IRssFeedService>(sp => new RssFeedService(
+            renderedHtmlService: null,
+            databaseService: sp.GetRequiredService<IDatabaseService>(),
+            syncService: sp.GetRequiredService<ISyncService>()));
+        services.AddSingleton<IRssArticleService, RssArticleService>();
+        services.AddSingleton<IPoesisService>(sp => new PoesisService(
+            sp.GetRequiredService<IDatabaseService>(),
+            sp.GetRequiredService<Supabase.Client>()));
+        services.AddSingleton<LinuxPrismService>();
+        services.AddSingleton<LinuxCalendarService>();
+        services.AddSingleton<IAstronomyService>(_ => AstronomyService.Shared);
+        services.AddSingleton(_ => CosmosCatalogRepository.Shared);
         services.AddSingleton<ITagdosService, TagdosService>();
         services.AddSingleton<ISyncService, SyncService>();
         services.AddSingleton<ISeederService, SeederService>();

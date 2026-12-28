@@ -24,10 +24,6 @@ public partial class MainWindow : Window
 
     private string _activePage = "dashboard";
     private string _navStyle = "FloatingCapsule";
-    private double _lastFps;
-    private double _lastFrameMs;
-    private NativeWebView? _webView;
-    private string _webViewStatus = "Idle (not mounted)";
     private DispatcherTimer? _stardateTimer;
     private DispatcherTimer? _periodicSyncTimer;
     private bool _coreInitialized;
@@ -79,6 +75,7 @@ public partial class MainWindow : Window
         SettingsPanel.LoreenStateChanged += () =>
         {
             TagdosPanel.ApplyLoreenVeil();
+            PoesisPanel.ApplyLoreenVeil();
             SetFooter("Loreen Veil settings updated.");
         };
 
@@ -87,14 +84,31 @@ public partial class MainWindow : Window
             DashWeatherTileText.Text = $"{w.CityName}: {w.Temperature:0}{w.TempUnitSymbol} · {w.Condition}";
         });
 
-        CosmosCanvas.FrameMetricsUpdated += metrics =>
+        NewsPanel.OpenInPrismRequested += (url, title) =>
         {
-            _lastFps = metrics.Fps;
-            _lastFrameMs = metrics.FrameMs;
-            Dispatcher.UIThread.Post(() =>
+            NavigateTo("prism");
+            _ = PrismPanel.OpenUrlAsync(url, title);
+        };
+
+        PrismPanel.SendToTagdosRequested += async (title, url) =>
+        {
+            try
             {
-                CosmosMetricsText.Text = $"{metrics.Fps:0.0} FPS · {metrics.FrameMs:0.00} ms/frame · {metrics.StarCount:N0} stars (drag to pan)";
-            });
+                var tagdos = App.Services.GetRequiredService<ITagdosService>();
+                await tagdos.CreateQuickNoteAsync(title, $"{url}\n\n#prism");
+                NavigateTo("tagdos");
+                SetFooter($"Sent '{title}' to TagDoS (#prism).");
+            }
+            catch (Exception ex)
+            {
+                SetFooter($"Send to TagDoS failed: {ex.Message}");
+            }
+        };
+
+        PrismPanel.SendToPoesisRequested += (title, body) =>
+        {
+            NavigateTo("poesis");
+            _ = PoesisPanel.CreateEntryFromExternalAsync(title, body, "journal");
         };
 
         if (Application.Current is App app)
@@ -225,13 +239,17 @@ public partial class MainWindow : Window
 
     public void ApplySkin(AppUiSkin skin)
     {
-        CosmosCanvas.Skin = skin;
         LoginOverlay.ApplySkin(skin);
         SettingsPanel.ApplySkin(skin);
         HealthPanel.ApplySkin(skin);
         TagdosPanel.ApplySkin(skin);
         FinancesPanel.ApplySkin(skin);
         WeatherPanel.ApplySkin(skin);
+        CosmosPanel.ApplySkin(skin);
+        PrismPanel.ApplySkin(skin);
+        PoesisPanel.ApplySkin(skin);
+        NewsPanel.ApplySkin(skin);
+        CalendarPanel.ApplySkin(skin);
 
         try
         {
@@ -248,7 +266,7 @@ public partial class MainWindow : Window
         if (Application.Current is App app)
             app.UpdateTrayIconForSkin(skin);
 
-        var cards = new[] { DashHabitsCard, DashSystemCard, HabitsControlCard, PlaceholderCard };
+        var cards = new[] { DashHabitsCard, DashSystemCard, HabitsControlCard };
         var lcarsFont = Application.Current?.Resources["LcarsFont"] as FontFamily;
 
         if (!skin.IsLcars())
@@ -331,27 +349,14 @@ public partial class MainWindow : Window
         TagdosPanel.IsVisible = _activePage == "tagdos";
         FinancesPanel.IsVisible = _activePage == "finances";
         WeatherPanel.IsVisible = _activePage == "weather";
-        CosmosPage.IsVisible = _activePage == "cosmos";
-        PrismPage.IsVisible = _activePage == "prism";
+        CosmosPanel.IsVisible = _activePage == "cosmos";
+        PrismPanel.IsVisible = _activePage == "prism";
+        PoesisPanel.IsVisible = _activePage == "poesis";
+        NewsPanel.IsVisible = _activePage == "news";
+        CalendarPanel.IsVisible = _activePage == "calendar";
         SettingsPanel.IsVisible = _activePage == "settings";
 
-        var isPlaceholder = _activePage is "calendar" or "news" or "poesis";
-        PlaceholderPage.IsVisible = isPlaceholder;
-
         FloatingCapsule.IsVisible = _navStyle == "FloatingCapsule" && _activePage != "login";
-
-        if (isPlaceholder)
-        {
-            var (title, desc) = _activePage switch
-            {
-                "calendar" => ("📅 Calendar", "Phase 3 — Custom Avalonia Month/Week/Day/Agenda view + optional Evolution Data Server / CalDAV sync."),
-                "news" => ("📰 News & Media Intelligence", "Phase 3 — Reused RssFeedService, StoryClusterEngine, Medium/Substack via persistent WebKitGTK."),
-                "poesis" => ("✒️ Poesis (Personal Log // Folio)", "Phase 3 — Reused PoesisService + literary themes + Loreen Veil + optional whisper.cpp offline RO/EN dictation."),
-                _ => ("DayOne Hub", "Coming soon.")
-            };
-            PlaceholderTitleText.Text = title;
-            PlaceholderBodyText.Text = desc;
-        }
 
         if (_activePage is "dashboard" or "habits")
             _ = RefreshHabitsUiAsync();
@@ -368,6 +373,21 @@ public partial class MainWindow : Window
         if (_activePage == "weather")
             _ = WeatherPanel.EnsureLoadedAsync();
 
+        if (_activePage == "cosmos")
+            _ = CosmosPanel.EnsureLoadedAsync();
+
+        if (_activePage == "prism")
+            _ = PrismPanel.EnsureLoadedAsync();
+
+        if (_activePage == "poesis")
+            _ = PoesisPanel.EnsureLoadedAsync();
+
+        if (_activePage == "news")
+            _ = NewsPanel.EnsureLoadedAsync();
+
+        if (_activePage == "calendar")
+            _ = CalendarPanel.EnsureLoadedAsync();
+
         if (_activePage == "settings")
         {
             SettingsPanel.RefreshAccountSummary();
@@ -382,6 +402,8 @@ public partial class MainWindow : Window
         if (target.Contains("cosmos")) NavigateTo("cosmos");
         else if (target.Contains("prism")) NavigateTo("prism");
         else if (target.Contains("poesis")) NavigateTo("poesis");
+        else if (target.Contains("news")) NavigateTo("news");
+        else if (target.Contains("calendar")) NavigateTo("calendar");
         else if (target.Contains("habits")) NavigateTo("habits");
         else if (target.Contains("health")) NavigateTo("health");
         else if (target.Contains("tagdos")) NavigateTo("tagdos");
@@ -411,7 +433,7 @@ public partial class MainWindow : Window
         {
             try
             {
-                await _syncService.SyncAsync(SyncScope.Habits | SyncScope.Preferences | SyncScope.Finances | SyncScope.Tagdos);
+                await _syncService.SyncAsync(SyncScope.All);
                 Dispatcher.UIThread.Post(() =>
                 {
                     UpdateSyncBadge();
@@ -441,6 +463,7 @@ public partial class MainWindow : Window
         });
         SettingsPanel.LoadSettingsIntoControls();
         TagdosPanel.ApplyLoreenVeil();
+        PoesisPanel.ApplyLoreenVeil();
         LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Scan);
         SetFooter(updated.IsLoreenVeilActive ? "Loreen Veil ENABLED" : "Loreen Veil DISABLED");
     }
@@ -490,9 +513,6 @@ public partial class MainWindow : Window
             $"Battery: {snap.BatterySummary}\n" +
             $"Audio: {snap.AudioVolumeSummary}\n" +
             $"WebKitGTK 4.1={(snap.HasWebKit41 ? "YES" : "NO")} · WPE={(snap.HasWpeWebKit ? "YES" : "NO")}";
-
-        if (SpikeLaunchContext.UseWayland && !snap.HasWpeWebKit && OperatingSystem.IsLinux())
-            WebHintText.Text = "Native Wayland (--wayland) needs WPE WebKit. Launch via ./run.sh (X11/XWayland) to use preinstalled WebKitGTK.";
     }
 
     private async Task RefreshHabitsUiAsync()
@@ -596,7 +616,7 @@ public partial class MainWindow : Window
     private async void OnOpenDiagnosticsClick(object? sender, RoutedEventArgs e)
     {
         NavigateTo("settings");
-        await SettingsPanel.RefreshDiagnosticsAsync(_lastFps, _lastFrameMs, _webViewStatus);
+        await SettingsPanel.RefreshDiagnosticsAsync(CosmosPanel.LastFps, CosmosPanel.LastFrameMs, PrismPanel.WebViewStatus);
     }
 
     // Header quick actions
@@ -616,85 +636,4 @@ public partial class MainWindow : Window
     private async void OnAddWater500Click(object? sender, RoutedEventArgs e) => await AddHabitAsync("water", 500, "ml");
     private async void OnAddSmoke1Click(object? sender, RoutedEventArgs e) => await AddHabitAsync("smokes", 1, "unit");
     private async void OnRefreshHabitsClick(object? sender, RoutedEventArgs e) => await RefreshHabitsUiAsync();
-
-    // Cosmos controls
-    private void OnCosmosToggleClick(object? sender, RoutedEventArgs e)
-    {
-        CosmosCanvas.IsPlaying = !CosmosCanvas.IsPlaying;
-        CosmosToggleBtn.Content = CosmosCanvas.IsPlaying ? "Pause" : "Play";
-    }
-    private void OnCosmosStars800Click(object? sender, RoutedEventArgs e) => CosmosCanvas.StarCount = 800;
-    private void OnCosmosStars1500Click(object? sender, RoutedEventArgs e) => CosmosCanvas.StarCount = 1500;
-    private void OnCosmosStars3000Click(object? sender, RoutedEventArgs e) => CosmosCanvas.StarCount = 3000;
-
-    // Lazy Prism WebKitGTK controls
-    private void OnMountWebViewClick(object? sender, RoutedEventArgs e)
-    {
-        if (_webView != null) { NavigateWebView(WebUrlBox.Text); return; }
-        try
-        {
-            _webView = new NativeWebView();
-            _webView.NavigationCompleted += (_, args) =>
-            {
-                Dispatcher.UIThread.Post(() =>
-                {
-                    _webViewStatus = args.IsSuccess ? $"Loaded OK ({WebUrlBox.Text})" : $"Navigation error ({WebUrlBox.Text})";
-                    WebStatusText.Text = _webViewStatus;
-                });
-            };
-            WebHostBorder.Child = _webView;
-            _webViewStatus = "Mounted NativeWebView";
-            WebStatusText.Text = _webViewStatus;
-            NavigateWebView(WebUrlBox.Text);
-        }
-        catch (Exception ex)
-        {
-            _webView = null;
-            _webViewStatus = $"Mount FAILED: {ex.GetType().Name}: {ex.Message}";
-            WebStatusText.Text = _webViewStatus;
-            WebHintText.Text = $"{_webViewStatus}\nTry ./run.sh (X11/XWayland) or install libwebkit2gtk-4.1-0.";
-            WebHostBorder.Child = WebPlaceholder;
-        }
-    }
-
-    private void OnUnmountWebViewClick(object? sender, RoutedEventArgs e)
-    {
-        if (_webView == null) return;
-        WebHostBorder.Child = WebPlaceholder;
-        _webView = null;
-        _webViewStatus = "Unmounted cleanly";
-        WebStatusText.Text = _webViewStatus;
-    }
-
-    private void NavigateWebView(string? urlText)
-    {
-        if (_webView == null || string.IsNullOrWhiteSpace(urlText)) return;
-        var raw = urlText.Trim();
-        if (!raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-            && !raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-            raw = "https://" + raw;
-        if (Uri.TryCreate(raw, UriKind.Absolute, out var uri))
-        {
-            WebUrlBox.Text = uri.ToString();
-            _webView.Source = uri;
-            WebStatusText.Text = $"Loading {uri}...";
-        }
-    }
-
-    private void OnWebGoClick(object? sender, RoutedEventArgs e) => NavigateWebView(WebUrlBox.Text);
-    private void OnWebUrlKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter)
-        {
-            if (_webView == null) OnMountWebViewClick(sender, e);
-            else NavigateWebView(WebUrlBox.Text);
-        }
-    }
-    private void OnWebBackClick(object? sender, RoutedEventArgs e) { if (_webView?.CanGoBack == true) _webView.GoBack(); }
-    private void OnWebForwardClick(object? sender, RoutedEventArgs e) { if (_webView?.CanGoForward == true) _webView.GoForward(); }
-    private void OnWebReloadClick(object? sender, RoutedEventArgs e) => _webView?.Refresh();
-    private void OnPresetExampleClick(object? sender, RoutedEventArgs e) { WebUrlBox.Text = "https://example.com"; OnMountWebViewClick(sender, e); }
-    private void OnPresetMediumClick(object? sender, RoutedEventArgs e) { WebUrlBox.Text = "https://medium.com"; OnMountWebViewClick(sender, e); }
-    private void OnPresetSubstackClick(object? sender, RoutedEventArgs e) { WebUrlBox.Text = "https://substack.com"; OnMountWebViewClick(sender, e); }
-    private void OnPresetWebGlClick(object? sender, RoutedEventArgs e) { WebUrlBox.Text = "https://get.webgl.org/"; OnMountWebViewClick(sender, e); }
 }
