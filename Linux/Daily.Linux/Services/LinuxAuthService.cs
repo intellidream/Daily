@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using System.Web;
+using System.Net;
 using Supabase.Gotrue;
 using Supabase.Gotrue.Interfaces;
 using static Supabase.Gotrue.Constants;
@@ -14,6 +14,8 @@ public sealed class LinuxAuthService
     public const string OAuthRedirectUri = "com.intellidream.daily.desktop://login-callback";
 
     private readonly Supabase.Client _supabase;
+    private readonly LinuxDesktopIntegrationService _desktopIntegration;
+
     public static volatile TaskCompletionSource<string>? OAuthCallbackTcs;
 
     public bool IsAuthenticated => _supabase.Auth.CurrentSession != null && !string.IsNullOrEmpty(_supabase.Auth.CurrentSession.AccessToken);
@@ -70,9 +72,10 @@ public sealed class LinuxAuthService
         }
     }
 
-    public LinuxAuthService(Supabase.Client supabase)
+    public LinuxAuthService(Supabase.Client supabase, LinuxDesktopIntegrationService desktopIntegration)
     {
         _supabase = supabase;
+        _desktopIntegration = desktopIntegration;
     }
 
     public void AddStateChangedListener(IGotrueClient<User, Session>.AuthEventHandler handler)
@@ -82,25 +85,58 @@ public sealed class LinuxAuthService
         => _supabase.Auth.RemoveStateChangedListener(handler);
 
     /// <summary>
-    /// Extracts the PKCE ?code= parameter from a callback URI (via IPC or manual paste) and completes pending login.
+    /// Extracts the PKCE code (or OAuth error) from either query (?...) or fragment (#...) of a callback URI.
     /// </summary>
     public static bool TryCompleteOAuthFromCallbackUrl(string rawUrl)
     {
         if (string.IsNullOrWhiteSpace(rawUrl)) return false;
         if (!Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var uri)) return false;
 
-        var query = HttpUtility.ParseQueryString(uri.Query);
-        var code = query["code"];
-        if (string.IsNullOrWhiteSpace(code)) return false;
+        var parsed = ParseKeyValues(uri.Query);
+        foreach (var kv in ParseKeyValues(uri.Fragment))
+            parsed.TryAdd(kv.Key, kv.Value);
 
         var tcs = OAuthCallbackTcs;
-        return tcs != null && tcs.TrySetResult(code);
+        if (tcs == null || tcs.Task.IsCompleted) return false;
+
+        if (parsed.TryGetValue("code", out var code) && !string.IsNullOrWhiteSpace(code))
+            return tcs.TrySetResult(code);
+
+        if (parsed.TryGetValue("error", out var err) && !string.IsNullOrWhiteSpace(err))
+        {
+            var desc = parsed.TryGetValue("error_description", out var d) && !string.IsNullOrWhiteSpace(d)
+                ? d
+                : err;
+            return tcs.TrySetException(new InvalidOperationException($"OAuth provider returned error: {desc}"));
+        }
+
+        return false;
+    }
+
+    private static Dictionary<string, string> ParseKeyValues(string raw)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(raw)) return result;
+
+        var trimmed = raw.TrimStart('?', '#');
+        foreach (var part in trimmed.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var eq = part.IndexOf('=');
+            if (eq <= 0) continue;
+            var key = WebUtility.UrlDecode(part[..eq]);
+            var val = WebUtility.UrlDecode(part[(eq + 1)..]);
+            result[key] = val;
+        }
+        return result;
     }
 
     public async Task<(bool Ok, string Message)> SignInWithGoogleAsync()
     {
         try
         {
+            // Ensure daily.desktop + xdg-mime / gio mime finish registering before launching the browser on cold first run.
+            await _desktopIntegration.EnsureDesktopIntegrationTask.ConfigureAwait(false);
+
             var state = await _supabase.Auth.SignIn(Provider.Google, new SignInOptions
             {
                 RedirectTo = OAuthRedirectUri,

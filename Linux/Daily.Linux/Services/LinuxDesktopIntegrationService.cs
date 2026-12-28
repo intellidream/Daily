@@ -14,11 +14,13 @@ public sealed class LinuxDesktopIntegrationService : IDisposable
     private Socket? _listener;
     private CancellationTokenSource? _cts;
     private Task? _acceptLoop;
+    private Task? _registrationTask;
 
     public string DesktopFilePath => Path.Combine(LinuxStoragePaths.LocalApplicationsDir, "daily.desktop");
     public string InstalledIconPath => Path.Combine(LinuxStoragePaths.LocalIconsDir, "daily.png");
     public bool IsDesktopFileRegistered => File.Exists(DesktopFilePath);
     public string? LastStatus { get; private set; }
+    public Task EnsureDesktopIntegrationTask => _registrationTask ?? Task.CompletedTask;
 
     public event Action<string>? UriReceived;
     public event Action? ActivateRequested;
@@ -26,14 +28,14 @@ public sealed class LinuxDesktopIntegrationService : IDisposable
     /// <summary>
     /// If another instance is already listening on the Unix socket, forwards either the URI arg
     /// or an "activate" message and returns true so this secondary process can exit immediately.
+    /// NOTE: Do NOT call File.Exists() on Unix domain sockets — on Linux File.Exists checks S_ISREG
+    /// and always returns false for S_IFSOCK sockets!
     /// </summary>
     public static bool TryForwardToRunningInstance(string[] args)
     {
         if (!OperatingSystem.IsLinux()) return false;
 
         var socketPath = LinuxStoragePaths.IpcSocketPath;
-        if (!File.Exists(socketPath)) return false;
-
         var uriArg = args.FirstOrDefault(a =>
             a.StartsWith("com.intellidream.daily.desktop://", StringComparison.OrdinalIgnoreCase)
             || a.StartsWith("daily://", StringComparison.OrdinalIgnoreCase));
@@ -41,16 +43,30 @@ public sealed class LinuxDesktopIntegrationService : IDisposable
         try
         {
             using var client = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            client.SendTimeout = 1500;
+            client.ReceiveTimeout = 1500;
             client.Connect(new UnixDomainSocketEndPoint(socketPath));
 
             var payload = uriArg != null ? $"uri:{uriArg}\n" : "activate\n";
             var bytes = Encoding.UTF8.GetBytes(payload);
             client.Send(bytes);
+            client.Shutdown(SocketShutdown.Send);
+
+            // Wait briefly for primary instance ack so the kernel delivers bytes before exit.
+            var ackBuf = new byte[16];
+            var ackLen = client.Receive(ackBuf);
+            var ack = ackLen > 0 ? Encoding.UTF8.GetString(ackBuf, 0, ackLen).Trim() : "(empty)";
+
+            LogIpcTrace(uriArg != null
+                ? $"FORWARDED uri scheme={(Uri.TryCreate(uriArg, UriKind.Absolute, out var u) ? u.Scheme + "://" + u.Host : "uri")} ack={ack}"
+                : $"FORWARDED activate ack={ack}");
             return true;
         }
-        catch
+        catch (Exception ex)
         {
-            // Stale socket file — primary instance is gone.
+            if (uriArg != null)
+                LogIpcTrace($"CONNECT_FAILED socket={socketPath} err={ex.GetType().Name}: {ex.Message}");
+            // No active listener (or stale socket file) — continue booting as primary instance.
             return false;
         }
     }
@@ -63,10 +79,12 @@ public sealed class LinuxDesktopIntegrationService : IDisposable
         try
         {
             var socketPath = LinuxStoragePaths.IpcSocketPath;
-            if (File.Exists(socketPath))
+            try
             {
-                try { File.Delete(socketPath); } catch { }
+                if (Path.Exists(socketPath))
+                    File.Delete(socketPath);
             }
+            catch { }
 
             _listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
             _listener.Bind(new UnixDomainSocketEndPoint(socketPath));
@@ -75,10 +93,12 @@ public sealed class LinuxDesktopIntegrationService : IDisposable
             _cts = new CancellationTokenSource();
             var token = _cts.Token;
             _acceptLoop = Task.Run(() => AcceptLoopAsync(_listener, token), token);
+            LogIpcTrace($"LISTENING socket={socketPath} pid={Environment.ProcessId}");
         }
         catch (Exception ex)
         {
             Console.Error.WriteLine($"[LinuxIPC] Failed to bind Unix socket: {ex.Message}");
+            LogIpcTrace($"BIND_FAILED err={ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -89,21 +109,37 @@ public sealed class LinuxDesktopIntegrationService : IDisposable
             try
             {
                 using var client = await listener.AcceptAsync(ct).ConfigureAwait(false);
-                var buf = new byte[4096];
-                var read = await client.ReceiveAsync(buf, SocketFlags.None, ct).ConfigureAwait(false);
-                if (read <= 0) continue;
+                var buf = new byte[8192];
+                using var ms = new MemoryStream();
+                int read;
+                while ((read = await client.ReceiveAsync(buf, SocketFlags.None, ct).ConfigureAwait(false)) > 0)
+                {
+                    ms.Write(buf, 0, read);
+                    if (Array.IndexOf(buf, (byte)'\n', 0, read) >= 0 || ms.Length >= 32768)
+                        break;
+                }
 
-                var msg = Encoding.UTF8.GetString(buf, 0, read).Trim();
+                var msg = Encoding.UTF8.GetString(ms.ToArray()).Trim();
                 if (msg.StartsWith("uri:", StringComparison.Ordinal))
                 {
                     var uri = msg["uri:".Length..].Trim();
                     if (!string.IsNullOrEmpty(uri))
+                    {
+                        LogIpcTrace($"RECEIVED uri scheme={(Uri.TryCreate(uri, UriKind.Absolute, out var u) ? u.Scheme + "://" + u.Host : "uri")}");
                         UriReceived?.Invoke(uri);
+                    }
                 }
                 else if (msg.Equals("activate", StringComparison.OrdinalIgnoreCase))
                 {
+                    LogIpcTrace("RECEIVED activate");
                     ActivateRequested?.Invoke();
                 }
+
+                try
+                {
+                    await client.SendAsync(Encoding.UTF8.GetBytes("OK\n"), SocketFlags.None, ct).ConfigureAwait(false);
+                }
+                catch { }
             }
             catch (OperationCanceledException)
             {
@@ -116,7 +152,13 @@ public sealed class LinuxDesktopIntegrationService : IDisposable
         }
     }
 
-    public async Task EnsureDesktopIntegrationAsync(AppUiSkin skin = AppUiSkin.LiquidGlass, bool syncIconWithSkin = true)
+    public Task EnsureDesktopIntegrationAsync(AppUiSkin skin = AppUiSkin.LiquidGlass, bool syncIconWithSkin = true)
+    {
+        _registrationTask = EnsureDesktopIntegrationCoreAsync(skin, syncIconWithSkin);
+        return _registrationTask;
+    }
+
+    private async Task EnsureDesktopIntegrationCoreAsync(AppUiSkin skin, bool syncIconWithSkin)
     {
         if (!OperatingSystem.IsLinux())
         {
@@ -149,15 +191,19 @@ public sealed class LinuxDesktopIntegrationService : IDisposable
 
             await File.WriteAllTextAsync(DesktopFilePath, desktopContent + "\n", Encoding.UTF8).ConfigureAwait(false);
 
+            await RunBestEffortAsync("update-desktop-database", $"\"{LinuxStoragePaths.LocalApplicationsDir}\"").ConfigureAwait(false);
             await RunBestEffortAsync("xdg-mime", "default daily.desktop x-scheme-handler/com.intellidream.daily.desktop").ConfigureAwait(false);
             await RunBestEffortAsync("xdg-mime", "default daily.desktop x-scheme-handler/daily").ConfigureAwait(false);
-            await RunBestEffortAsync("update-desktop-database", $"\"{LinuxStoragePaths.LocalApplicationsDir}\"").ConfigureAwait(false);
+            await RunBestEffortAsync("gio", "mime x-scheme-handler/com.intellidream.daily.desktop daily.desktop").ConfigureAwait(false);
+            await RunBestEffortAsync("gio", "mime x-scheme-handler/daily daily.desktop").ConfigureAwait(false);
 
-            LastStatus = $"Registered {DesktopFilePath}";
+            LastStatus = $"Registered {DesktopFilePath} (xdg-mime + gio mime)";
+            LogIpcTrace($"REGISTERED desktop={DesktopFilePath} exec={exePath}");
         }
         catch (Exception ex)
         {
             LastStatus = $"Desktop registration warning: {ex.Message}";
+            LogIpcTrace($"REGISTER_FAILED err={ex.Message}");
         }
     }
 
@@ -198,6 +244,17 @@ public sealed class LinuxDesktopIntegrationService : IDisposable
         catch { }
     }
 
+    private static void LogIpcTrace(string line)
+    {
+        try
+        {
+            LinuxStoragePaths.EnsureDirectories();
+            var logPath = Path.Combine(LinuxStoragePaths.CacheDir, "ipc_debug.log");
+            File.AppendAllText(logPath, $"{DateTimeOffset.UtcNow:O} [pid={Environment.ProcessId}] {line}\n");
+        }
+        catch { }
+    }
+
     public void Dispose()
     {
         try { _cts?.Cancel(); } catch { }
@@ -205,7 +262,7 @@ public sealed class LinuxDesktopIntegrationService : IDisposable
         _listener = null;
         try
         {
-            if (OperatingSystem.IsLinux() && File.Exists(LinuxStoragePaths.IpcSocketPath))
+            if (OperatingSystem.IsLinux() && Path.Exists(LinuxStoragePaths.IpcSocketPath))
                 File.Delete(LinuxStoragePaths.IpcSocketPath);
         }
         catch { }

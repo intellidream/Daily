@@ -30,8 +30,8 @@
         </StackPanel>
 
         <StackPanel Spacing="10">
-          <TextBox x:Name="EmailBox" Watermark="you@domain.com" />
-          <TextBox x:Name="PasswordBox" Watermark="Password" PasswordChar="●" KeyDown="OnPasswordKeyDown" />
+          <TextBox x:Name="EmailBox" PlaceholderText="you@domain.com" />
+          <TextBox x:Name="PasswordBox" PlaceholderText="Password" PasswordChar="●" KeyDown="OnPasswordKeyDown" />
           <Button x:Name="EmailSignInBtn"
                   Classes="pill"
                   HorizontalAlignment="Stretch"
@@ -46,7 +46,7 @@
             <TextBlock Text="If your browser doesn't auto-redirect com.intellidream.daily.desktop:// back into DayOne, paste the full callback URL below:"
                        FontSize="11" Foreground="#9FB3C8" TextWrapping="Wrap" />
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-              <TextBox x:Name="CallbackUrlBox" Grid.Column="0" Watermark="com.intellidream.daily.desktop://login-callback?code=..." />
+              <TextBox x:Name="CallbackUrlBox" Grid.Column="0" PlaceholderText="com.intellidream.daily.desktop://login-callback?code=..." />
               <Button Grid.Column="1" Classes="pill" Content="Complete" Click="OnCompleteCallbackClick" />
             </Grid>
           </StackPanel>
