@@ -181,21 +181,28 @@ public sealed class LinuxDesktopIntegrationService : IDisposable
                 Type=Application
                 Name=DayOne Daily
                 Comment=DayOne Daily Personal OS & Life Studio
-                Exec={escapedExec} %U
+                Exec={escapedExec} %u
                 Icon=daily
                 Terminal=false
+                StartupNotify=true
                 Categories=Utility;Productivity;
                 StartupWMClass=Daily.Linux
                 MimeType=x-scheme-handler/com.intellidream.daily.desktop;x-scheme-handler/daily;
                 """;
 
             await File.WriteAllTextAsync(DesktopFilePath, desktopContent + "\n", Encoding.UTF8).ConfigureAwait(false);
+            try
+            {
+                File.SetUnixFileMode(DesktopFilePath,
+                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+            }
+            catch { }
 
-            await RunBestEffortAsync("update-desktop-database", $"\"{LinuxStoragePaths.LocalApplicationsDir}\"").ConfigureAwait(false);
-            await RunBestEffortAsync("xdg-mime", "default daily.desktop x-scheme-handler/com.intellidream.daily.desktop").ConfigureAwait(false);
-            await RunBestEffortAsync("xdg-mime", "default daily.desktop x-scheme-handler/daily").ConfigureAwait(false);
-            await RunBestEffortAsync("gio", "mime x-scheme-handler/com.intellidream.daily.desktop daily.desktop").ConfigureAwait(false);
-            await RunBestEffortAsync("gio", "mime x-scheme-handler/daily daily.desktop").ConfigureAwait(false);
+            await RunBestEffortAsync("update-desktop-database", LinuxStoragePaths.LocalApplicationsDir).ConfigureAwait(false);
+            await RunBestEffortAsync("xdg-mime", "default", "daily.desktop", "x-scheme-handler/com.intellidream.daily.desktop").ConfigureAwait(false);
+            await RunBestEffortAsync("xdg-mime", "default", "daily.desktop", "x-scheme-handler/daily").ConfigureAwait(false);
+            await RunBestEffortAsync("gio", "mime", "x-scheme-handler/com.intellidream.daily.desktop", "daily.desktop").ConfigureAwait(false);
+            await RunBestEffortAsync("gio", "mime", "x-scheme-handler/daily", "daily.desktop").ConfigureAwait(false);
 
             LastStatus = $"Registered {DesktopFilePath} (xdg-mime + gio mime)";
             LogIpcTrace($"REGISTERED desktop={DesktopFilePath} exec={exePath}");
@@ -221,27 +228,34 @@ public sealed class LinuxDesktopIntegrationService : IDisposable
         catch { }
     }
 
-    private static async Task RunBestEffortAsync(string fileName, string arguments)
+    private static async Task RunBestEffortAsync(string fileName, params string[] args)
     {
         try
         {
-            using var p = new Process
+            var psi = new ProcessStartInfo
             {
-                StartInfo = new ProcessStartInfo
-                {
-                    FileName = fileName,
-                    Arguments = arguments,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                }
+                FileName = fileName,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
             };
-            if (!p.Start()) return;
+            foreach (var arg in args) psi.ArgumentList.Add(arg);
+
+            using var p = Process.Start(psi);
+            if (p == null) return;
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
             await p.WaitForExitAsync(cts.Token).ConfigureAwait(false);
+            if (p.ExitCode != 0)
+            {
+                var stderr = (await p.StandardError.ReadToEndAsync(cts.Token).ConfigureAwait(false)).Trim();
+                LogIpcTrace($"CMD_WARN {fileName} {string.Join(' ', args)} exit={p.ExitCode} err={stderr}");
+            }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            LogIpcTrace($"CMD_ERR {fileName} {ex.GetType().Name}: {ex.Message}");
+        }
     }
 
     private static void LogIpcTrace(string line)

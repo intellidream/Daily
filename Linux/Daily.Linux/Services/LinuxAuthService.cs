@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Net;
+using System.Text;
+using Avalonia.Threading;
 using Supabase.Gotrue;
 using Supabase.Gotrue.Interfaces;
 using static Supabase.Gotrue.Constants;
@@ -7,11 +9,14 @@ using static Supabase.Gotrue.Constants;
 namespace Daily.Linux.Services;
 
 /// <summary>
-/// Supabase PKCE Google OAuth + Email/Password authentication service for Daily.Linux.
+/// Supabase PKCE Google OAuth (RFC 8252 Loopback HTTP primary + custom-scheme fallback)
+/// and Email/Password authentication service for Daily.Linux.
 /// </summary>
 public sealed class LinuxAuthService
 {
-    public const string OAuthRedirectUri = "com.intellidream.daily.desktop://login-callback";
+    public const string LoopbackPrefix = "http://127.0.0.1:19855/";
+    public const string LoopbackRedirectUri = "http://127.0.0.1:19855/login-callback";
+    public const string CustomSchemeRedirectUri = "com.intellidream.daily.desktop://login-callback";
 
     private readonly Supabase.Client _supabase;
     private readonly LinuxDesktopIntegrationService _desktopIntegration;
@@ -132,20 +137,45 @@ public sealed class LinuxAuthService
 
     public async Task<(bool Ok, string Message)> SignInWithGoogleAsync()
     {
+        HttpListener? loopback = null;
+        CancellationTokenSource? listenerCts = null;
+        Task? listenerTask = null;
+
         try
         {
-            // Ensure daily.desktop + xdg-mime / gio mime finish registering before launching the browser on cold first run.
-            await _desktopIntegration.EnsureDesktopIntegrationTask.ConfigureAwait(false);
+            // Prefer RFC 8252 loopback HTTP listener (100% immune to browser/Flatpak/Snap scheme quirks).
+            var redirectUri = CustomSchemeRedirectUri;
+            try
+            {
+                loopback = new HttpListener();
+                loopback.Prefixes.Add(LoopbackPrefix);
+                loopback.Start();
+                redirectUri = LoopbackRedirectUri;
+            }
+            catch (Exception bindEx)
+            {
+                Console.Error.WriteLine($"[LinuxAuth] Loopback listener unavailable ({bindEx.Message}); falling back to custom scheme.");
+                try { loopback?.Close(); } catch { }
+                loopback = null;
+                await _desktopIntegration.EnsureDesktopIntegrationTask.ConfigureAwait(false);
+            }
 
             var state = await _supabase.Auth.SignIn(Provider.Google, new SignInOptions
             {
-                RedirectTo = OAuthRedirectUri,
+                RedirectTo = redirectUri,
                 FlowType = OAuthFlowType.PKCE,
                 Scopes = "https://www.googleapis.com/auth/youtube.readonly",
                 QueryParams = new Dictionary<string, string> { { "access_type", "offline" } }
             }).ConfigureAwait(false);
 
             OAuthCallbackTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            if (loopback != null)
+            {
+                listenerCts = new CancellationTokenSource();
+                var ct = listenerCts.Token;
+                listenerTask = Task.Run(() => ServeLoopbackCallbackAsync(loopback, ct), ct);
+            }
 
             OpenSystemBrowser(state.Uri);
 
@@ -172,6 +202,7 @@ public sealed class LinuxAuthService
             if (_supabase.Auth.CurrentSession != null)
             {
                 new LinuxSessionPersistence().SaveSession(_supabase.Auth.CurrentSession);
+                Dispatcher.UIThread.Post(() => (Avalonia.Application.Current as App)?.ShowMainWindow());
                 return (true, $"Signed in as {CurrentUserEmail}");
             }
 
@@ -181,6 +212,134 @@ public sealed class LinuxAuthService
         {
             return (false, $"Google login error: {ex.Message}");
         }
+        finally
+        {
+            if (listenerCts != null)
+            {
+                try { listenerCts.Cancel(); } catch { }
+                listenerCts.Dispose();
+            }
+            if (loopback != null)
+            {
+                try { loopback.Stop(); } catch { }
+                try { loopback.Close(); } catch { }
+            }
+            if (listenerTask != null)
+            {
+                try { await Task.WhenAny(listenerTask, Task.Delay(250)).ConfigureAwait(false); } catch { }
+            }
+        }
+    }
+
+    private static async Task ServeLoopbackCallbackAsync(HttpListener listener, CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested && listener.IsListening)
+        {
+            HttpListenerContext ctx;
+            try
+            {
+                ctx = await listener.GetContextAsync().WaitAsync(ct).ConfigureAwait(false);
+            }
+            catch
+            {
+                break;
+            }
+
+            try
+            {
+                var url = ctx.Request.Url;
+                var path = url?.AbsolutePath ?? "/";
+
+                if (!path.StartsWith("/login-callback", StringComparison.OrdinalIgnoreCase))
+                {
+                    ctx.Response.StatusCode = 404;
+                    ctx.Response.Close();
+                    continue;
+                }
+
+                var rawUrl = url?.ToString() ?? string.Empty;
+                var parsed = ParseKeyValues(url?.Query ?? string.Empty);
+                var hasError = parsed.TryGetValue("error", out var err) && !string.IsNullOrWhiteSpace(err);
+                var hasCode = parsed.TryGetValue("code", out var code) && !string.IsNullOrWhiteSpace(code);
+
+                string html;
+                int statusCode;
+                if (hasCode)
+                {
+                    statusCode = 200;
+                    html = BuildCallbackHtml(
+                        success: true,
+                        heading: "Signed in to DayOne Daily",
+                        detail: "Authentication complete. You can close this browser tab and return to DayOne Daily.");
+                }
+                else if (hasError)
+                {
+                    var desc = parsed.TryGetValue("error_description", out var d) && !string.IsNullOrWhiteSpace(d) ? d : err!;
+                    statusCode = 400;
+                    html = BuildCallbackHtml(
+                        success: false,
+                        heading: "Sign-in was not completed",
+                        detail: WebUtility.HtmlEncode(desc));
+                }
+                else
+                {
+                    statusCode = 400;
+                    html = BuildCallbackHtml(
+                        success: false,
+                        heading: "Missing authorization code",
+                        detail: "No PKCE code was returned to the local callback. Please try again.");
+                }
+
+                var bytes = Encoding.UTF8.GetBytes(html);
+                ctx.Response.StatusCode = statusCode;
+                ctx.Response.ContentType = "text/html; charset=utf-8";
+                ctx.Response.ContentLength64 = bytes.Length;
+                await ctx.Response.OutputStream.WriteAsync(bytes, ct).ConfigureAwait(false);
+                ctx.Response.Close();
+
+                if (hasCode || hasError)
+                {
+                    _ = TryCompleteOAuthFromCallbackUrl(rawUrl);
+                    break;
+                }
+            }
+            catch
+            {
+                try { ctx.Response.Close(); } catch { }
+            }
+        }
+    }
+
+    private static string BuildCallbackHtml(bool success, string heading, string detail)
+    {
+        var accent = success ? "#34D399" : "#F87171";
+        var badge = success ? "✓" : "!";
+        return $$"""
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+              <meta charset="utf-8" />
+              <title>DayOne Daily — Sign In</title>
+              <style>
+                body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0B1120; color: #F8FAFC;
+                       display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+                .card { background: #131C31; border: 1px solid rgba(255,255,255,0.14); border-radius: 18px;
+                        padding: 36px 40px; max-width: 440px; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,0.45); }
+                .badge { width: 52px; height: 52px; border-radius: 50%; background: {{accent}}22; color: {{accent}};
+                         font-size: 28px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 16px; }
+                h1 { margin: 0 0 10px; font-size: 22px; }
+                p { margin: 0; font-size: 14px; color: #9FB3C8; line-height: 1.5; }
+              </style>
+            </head>
+            <body>
+              <div class="card">
+                <div class="badge">{{badge}}</div>
+                <h1>{{heading}}</h1>
+                <p>{{detail}}</p>
+              </div>
+            </body>
+            </html>
+            """;
     }
 
     public async Task<(bool Ok, string Message)> SignInWithEmailPasswordAsync(string email, string password)
