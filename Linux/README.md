@@ -58,3 +58,7 @@ sudo apt install -y ./Linux/dist/daily-linux_0.2.0-phase1_*.deb
 - **News & Media Intelligence (`Ctrl+7`):** Live 3-column RSS reader with `MediaIntelligenceRegistry` bias/factuality enrichment, framing tags, Read Later bookmark, and `Open in Prism →`.
 - **Prism Research Studio (`Ctrl+0`):** `65%/35%` split, up to 6 tabs (single active lazy WebKitGTK), Omnibox, Pinned Speed Dial, Vault sync, `→ TagDoS (#prism)`, `→ Poesis`, and Co-Pilot (local Ollama + offline extractive fallback).
 - **Calendar (`Ctrl+4`):** Custom Avalonia Month Grid, Selected Day Agenda, and quick event CRUD backed by local SQLite.
+
+## Phase 4 Ecosystem Continuity Included
+- **Orbit Constellation & Remote (`Ctrl+Shift+O`):** Live `MPRIS2` media controls, `PipeWire`/`WirePlumber` volume & mute, `UPower` battery, `Lock Screen` & `Find My Linux`, Realtime `orbit_remote:{userId}` fleet commands, 24h **Continuity Inbox** (`orbit_drops`), and **Multi-Cam & OBS** (`127.0.0.1:19847`, Avahi `_orbit-mesh._tcp` scan, optional `v4l2loopback` bridge via `ffmpeg`).
+- **Positron OAP/1 (`Ctrl+Shift+P`):** Full mission dispatch, follow-up prompts, live WebSocket output, unified git diffs, worktree Merge/Discard, HITL Approval banner, Supabase cloud fallback, and bundled Go **`positron-daemon`** with 1-click **`systemd --user`** service installation (`~/.config/systemd/user/positron-daemon.service`).

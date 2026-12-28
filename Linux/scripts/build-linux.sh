@@ -15,7 +15,12 @@ publish_arch() {
   local out_dir="$DIST_ROOT/daily-$rid"
   local archive="$DIST_ROOT/daily-$rid.tar.gz"
 
-  echo "==> Publishing Daily.Linux (Phase 1) for $label ($rid)..."
+  local go_arch="amd64"
+  if [[ "$rid" == "linux-arm64" ]]; then
+    go_arch="arm64"
+  fi
+
+  echo "==> Publishing Daily.Linux (Phase 4) for $label ($rid)..."
   rm -rf "$out_dir" "$archive"
 
   dotnet publish "$PROJECT" \
@@ -25,6 +30,14 @@ publish_arch() {
     -p:PublishSingleFile=false \
     -p:DebugType=none \
     -o "$out_dir"
+
+  if command -v go >/dev/null 2>&1 && [[ -d "$REPO_ROOT/PositronDaemon" ]]; then
+    echo "==> Cross-compiling positron-daemon (linux/$go_arch)..."
+    (cd "$REPO_ROOT/PositronDaemon" && CGO_ENABLED=0 GOOS=linux GOARCH="$go_arch" go build -trimpath -o "$out_dir/positron-daemon" ./cmd/positron-daemon)
+    chmod +x "$out_dir/positron-daemon"
+  else
+    echo "    (Skipping positron-daemon: go not installed)"
+  fi
 
   cat > "$out_dir/run.sh" <<'EOF'
 #!/usr/bin/env bash

@@ -32,6 +32,15 @@ public sealed class LinuxAppSettings
     public int WindowWidth { get; set; } = 1200;
     public int WindowHeight { get; set; } = 800;
 
+    // Phase 4: Orbit Constellation & Positron
+    public string? OrbitDeviceKey { get; set; }
+    public string PositronDaemonUrl { get; set; } = "http://127.0.0.1:19850";
+    public string? PositronDaemonToken { get; set; }
+    public string? PositronDefaultNodeKey { get; set; }
+    public string PositronDefaultProvider { get; set; } = "antigravity";
+    public string PositronDefaultModel { get; set; } = "gemini-3-pro";
+    public string PositronDefaultMode { get; set; } = "safe-worktree";
+
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsLoreenVeilActive => LoreenVeilUnlocked && LoreenVeilEnabled;
 }

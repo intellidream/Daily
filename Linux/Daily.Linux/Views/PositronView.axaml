@@ -1,0 +1,131 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Daily.Linux.Views.PositronView">
+
+  <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10" Margin="16,12,16,74">
+
+    <!-- Top Control Bar -->
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+        <TextBlock Text="Positron (OAP/1)" FontSize="22" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+        <Border CornerRadius="12" Padding="10,4" Background="#1EFFFFFF" VerticalAlignment="Center">
+          <TextBlock x:Name="ConnBadgeText" Text="Offline" FontSize="11.5" Foreground="#38BDF8" />
+        </Border>
+      </StackPanel>
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+        <Button Classes="pill" Content="↻ Refresh" Click="OnRefreshClick" />
+        <Button Classes="pill" Content="Init &amp; Start Daemon" Click="OnStartDaemonClick" />
+        <Button Classes="pill" Content="Install systemd --user" Click="OnInstallSystemdClick" />
+      </StackPanel>
+    </Grid>
+
+    <!-- Daemon Endpoint Expander -->
+    <Expander Grid.Row="1" Header="Daemon Endpoint Override (auto-reads ~/.config/orbit-positron/config.yaml)" IsExpanded="False">
+      <Grid ColumnDefinitions="*,220,Auto" ColumnSpacing="8" Margin="0,6,0,0">
+        <TextBox x:Name="DaemonUrlBox" Grid.Column="0" PlaceholderText="http://127.0.0.1:19850" />
+        <TextBox x:Name="DaemonTokenBox" Grid.Column="1" PasswordChar="•" PlaceholderText="Optional Bearer token" />
+        <Button Grid.Column="2" Classes="pill" Content="Save &amp; Connect" Click="OnSaveEndpointClick" />
+      </Grid>
+    </Expander>
+
+    <!-- Main Split Workspace -->
+    <Grid Grid.Row="2" ColumnDefinitions="340,*" ColumnSpacing="14">
+
+      <!-- Left: Config, Quotas & Missions -->
+      <Grid Grid.Column="0" RowDefinitions="Auto,Auto,*" RowSpacing="10">
+        <Border x:Name="TargetCard" Grid.Row="0" Classes="glassCard" Padding="12">
+          <StackPanel Spacing="6">
+            <TextBlock Text="TARGET &amp; ROUTING" FontFamily="{StaticResource LcarsFont}" FontSize="12.5" Foreground="#38BDF8" />
+            <ComboBox x:Name="ProjectCombo" HorizontalAlignment="Stretch" PlaceholderText="Select project..." />
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+              <ComboBox x:Name="ProviderCombo" Grid.Column="0" SelectedIndex="0" HorizontalAlignment="Stretch">
+                <ComboBoxItem Content="antigravity" />
+                <ComboBoxItem Content="claude" />
+                <ComboBoxItem Content="codex" />
+                <ComboBoxItem Content="copilot" />
+                <ComboBoxItem Content="ollama" />
+              </ComboBox>
+              <ComboBox x:Name="ModeCombo" Grid.Column="1" SelectedIndex="0" HorizontalAlignment="Stretch">
+                <ComboBoxItem Content="safe-worktree" />
+                <ComboBoxItem Content="readonly" />
+                <ComboBoxItem Content="direct" />
+              </ComboBox>
+            </Grid>
+            <TextBox x:Name="ModelBox" Text="gemini-3-pro" PlaceholderText="Model id" />
+          </StackPanel>
+        </Border>
+
+        <Border x:Name="QuotaCard" Grid.Row="1" Classes="glassCard" Padding="12">
+          <StackPanel Spacing="4">
+            <TextBlock Text="QUOTAS" FontFamily="{StaticResource LcarsFont}" FontSize="12.5" Foreground="#FDE047" />
+            <TextBlock x:Name="QuotaSummaryText" Text="No quota snapshot loaded." FontSize="11.5" FontFamily="monospace" Foreground="#CBD5E1" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <Border x:Name="MissionsCard" Grid.Row="2" Classes="glassCard" Padding="10">
+          <ScrollViewer>
+            <StackPanel Spacing="6">
+              <TextBlock Text="MISSIONS" FontFamily="{StaticResource LcarsFont}" FontSize="12.5" Foreground="#C084FC" />
+              <StackPanel x:Name="MissionsListPanel" Spacing="6" />
+            </StackPanel>
+          </ScrollViewer>
+        </Border>
+      </Grid>
+
+      <!-- Right: Composer, Detail & Live Stream / Diff -->
+      <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*" RowSpacing="10">
+        <Border x:Name="ComposerCard" Grid.Row="0" Classes="glassCard" Padding="12">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox x:Name="PromptBox" Grid.Column="0" AcceptsReturn="True" Height="62" TextWrapping="Wrap"
+                     PlaceholderText="Describe an engineering mission (or follow-up for selected mission)..." />
+            <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
+              <Button Classes="pill" Content="Dispatch" Click="OnDispatchClick" />
+              <Button Classes="pill" Content="Follow-Up" Click="OnFollowUpClick" />
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <Border x:Name="DetailCard" Grid.Row="1" Classes="glassCard" Padding="12">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Grid.Column="0" Spacing="2">
+                <TextBlock x:Name="MissionTitleText" Text="Select a mission or dispatch a new one" FontSize="15" FontWeight="SemiBold" Foreground="White" TextWrapping="Wrap" />
+                <TextBlock x:Name="MissionMetaText" Text="" FontSize="11" Foreground="#9FB3C8" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5">
+                <Button Classes="pill" Content="Diff" Click="OnLoadDiffClick" />
+                <Button Classes="pill" Content="Merge" Click="OnMergeClick" />
+                <Button Classes="pill" Content="Discard" Click="OnDiscardClick" />
+                <Button Classes="pill" Content="Cancel" Click="OnCancelClick" />
+              </StackPanel>
+            </Grid>
+
+            <!-- Pending Approval Banner -->
+            <Border x:Name="ApprovalBanner" IsVisible="False" CornerRadius="10" Padding="10,8" Background="#33F59E0B" BorderBrush="#F59E0B" BorderThickness="1">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <StackPanel Grid.Column="0" Spacing="2">
+                  <TextBlock x:Name="ApprovalTitleText" Text="Approval Required" FontWeight="Bold" FontSize="12.5" Foreground="#FDE047" />
+                  <TextBlock x:Name="ApprovalPreviewText" Text="" FontSize="11" FontFamily="monospace" Foreground="White" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <Button Classes="pill" Content="Approve" Click="OnApproveClick" />
+                  <Button Classes="pill" Content="Deny" Click="OnDenyClick" />
+                </StackPanel>
+              </Grid>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <Border x:Name="OutputCard" Grid.Row="2" Classes="glassCard" Padding="12" Background="#070B14">
+          <ScrollViewer>
+            <TextBox x:Name="OutputTextBox" IsReadOnly="True" AcceptsReturn="True" BorderThickness="0" Background="Transparent"
+                     FontFamily="monospace" FontSize="11.5" Foreground="#E2E8F0" TextWrapping="Wrap"
+                     Text="Live OAP/1 stream output and unified git diffs appear here." />
+          </ScrollViewer>
+        </Border>
+      </Grid>
+    </Grid>
+
+    <TextBlock x:Name="StatusText" Grid.Row="3" FontSize="11.5" Foreground="#9FB3C8" Text="Ready." />
+  </Grid>
+</UserControl>

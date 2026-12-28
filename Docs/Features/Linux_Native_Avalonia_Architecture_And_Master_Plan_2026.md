@@ -1,7 +1,7 @@
 # Linux Native (`Daily.Linux`) — Avalonia 12 + .NET 10 Architecture & Master Plan (2026)
 
 **Date:** December 27, 2026  
-**Status:** Architecture Finalized · **Phase 2 Implemented & Cross-Compiled (`linux-x64` & `linux-arm64`)**  
+**Status:** Architecture Finalized · **Phase 4 Implemented & Cross-Compiled (`linux-x64` & `linux-arm64`, incl. bundled `positron-daemon`)**  
 **Target Distributions:** Zorin OS 17 (`x86_64`), Zorin OS 18 (`x86_64`), Zorin OS Meteor Lake + NVIDIA RTX 4070 (`x86_64`), Ubuntu Latest (`arm64`, Lenovo Yoga Snapdragon) — plus general Linux desktop compatibility (KDE Plasma, wlroots, COSMIC, Fedora, Arch).  
 **Primary Stack:** `.NET 10` · `Avalonia UI 12.x` (`Avalonia.Desktop`, `Avalonia.Wayland`, `Avalonia.Controls.WebView` MIT/WebKitGTK, `SkiaSharp` GPU) · `Tmds.DBus.Protocol` · `sqlite-net-base` + `SQLitePCLRaw.bundle_e_sqlite3`
 
@@ -223,7 +223,7 @@ Inherits every Pillar 3 optimization from [`Supabase_Egress_And_Wearable_Retenti
 
 ---
 
-## 9. Phase 3 Life Studio & Bug Fixes (Implemented)
+## 11. Phase 3 Life Studio & Bug Fixes (Implemented & Verified on Yoga ARM64)
 
 - **Scope discipline:** ZERO edits outside `Linux/` and this architecture doc. All 11 shared Phase 3 services/engines compile unmodified via `<Compile Include>` links.
 - **Process / Dock Icon Fix:** Always configure `new X11PlatformOptions { WmClass = "daily" }` in `Program.cs` and write `StartupWMClass=daily` + absolute `Icon={InstalledIconPath}` in `daily.desktop`.
@@ -236,3 +236,22 @@ Inherits every Pillar 3 optimization from [`Supabase_Egress_And_Wearable_Retenti
 - **Calendar (`Services/LinuxCalendarService.cs`, `Views/CalendarView.axaml(.cs)`):** Local SQLite month grid, selected day agenda, quick add event form, and account badges (Evolution Data Server / CalDAV sync planned for Phase 4).
 - **Cross-Compiled Verification:** `dotnet build -c Release --no-restore` (`0 errors`) and `./Linux/scripts/build-linux.sh all` produced `daily-linux-arm64.tar.gz` (`46 MB`) and `daily-linux-x64.tar.gz` (`48 MB`), both confirmed containing `Assets/Cosmos/stars_mag70.bin`.
 - **Upcoming Polish Pass:** After hardware validation across **Zorin OS 17 (Intel)**, **Zorin OS 18 (AMD)**, **Zorin OS (Meteor Lake + RTX 4070)**, and **Ubuntu ARM64 (Yoga Snapdragon)**, Phase 4 (`Orbit Constellation`, `MPRIS2`, `Multi-Cam`, `Positron`) will be paired with a dedicated **Visual & Feature Craftsmanship Polish Pass** to bring Linux UI depth closer to iOS/macOS/Android/WinUI.
+
+### 11.1 Live Verification on Yoga Snapdragon (`MUBUNTU`, Ubuntu 26.10 ARM64) — Dec 28, 2026 (`23:29Z`)
+- **Verified Working:** Copy report to clipboard (`OK`), `daily://` deep linking (`OK`), persistent D-Bus notifications (`GNOME show-banners=true`), `UPower` battery (`74% [Discharging] (5.7 W)`), PipeWire (`0.81`), SQLite WAL (`ok`, `69.38 ms`), `2.00x` HiDPI (`2440×1568` px), WebKitGTK 4.1 (`YES`).
+- **Minor fix carried into Phase 4:** Replaced `·` separators with `|` in `LinuxDiagnosticsService.FormatReport` so stock XWayland clipboard without `wl-clipboard`/`xclip` never degrades `·` to `?`.
+
+---
+
+## 12. Phase 4 Implementation Summary — Ecosystem Continuity (Dec 29, 2026)
+
+**Scope:** `Orbit Constellation`, `MPRIS2` / `PipeWire` / `UPower` local system remote, `Multi-Cam` + `OrbitLocalObsMjpegServer` + optional `v4l2loopback`, and `Positron (OAP/1)` with cross-compiled `positron-daemon` + `systemd --user` support. Zero edits to `iOS/`, `MacOS/`, `Android/`, `WatchOS/`, `WearOS/`, `DailyCore/`, `WinUI/`, `Services/`, or `supabase/`.
+
+- **Additive Enum Guard (`Models/OrbitConstellationModels.cs`):** Added `OrbitDevicePlatform.Linux` (`"linux"`, glyph `\uE756`). Per Section 5.1 safety contract, `LinuxOrbitConstellationService` reads `orbit_devices`, reads/writes `orbit_drops`, and broadcasts on `orbit_remote:{userId}` — **never** upserting `platform = 'linux'` into `orbit_devices` until strict Swift/Kotlin enums ship.
+- **`LinuxSystemControlService.cs`:** Pure managed D-Bus `MPRIS2` (`org.mpris.MediaPlayer2.*` metadata + Play/Pause/Next/Prev, `playerctl` fallback), `PipeWire` / `WirePlumber` (`wpctl`, `pactl` fallback), `UPower DisplayDevice` battery + wattage, `loginctl`/`ScreenSaver` lock, `login1` suspend, and 3-chime + critical D-Bus **Find My Linux** ping.
+- **`LinuxOrbitConstellationService.cs`:** Persistent `orbit_device_key`, Realtime channel `orbit_remote:{userId}` (event `"cmd"`, matching ecosystem wire format), rolling `cmd_id` dedup + TTL check, full remote action dispatch (`media_control`, `volume_set`, `lock_screen`, `find_ping`, `loreen_veil`, `screen_director`, `prism_beam`, `clipboard`, `nudge`, `orbit_drop`), and automatic pause/resume on `PowerPauseChanged`.
+- **`LinuxMultiCamService.cs`:** Links shared pure-.NET `OrbitLocalObsMjpegServer.cs` (`127.0.0.1:19847`), Avahi mDNS discovery (`avahi-browse -t -r -p _orbit-mesh._tcp`), direct MJPEG ingest + ~15fps live preview, and Linux-exclusive `v4l2loopback` virtual webcam bridge via `ffmpeg`.
+- **`LinuxPositronService.cs`:** Full `OAP/1` client auto-reading `~/.config/orbit-positron/config.yaml`, LAN/localhost HTTP + WebSocket mission streaming (0 bytes Supabase streaming egress), Supabase REST fallback (`positron_nodes`, `positron_missions`), `--init-config` launcher, and `systemd --user` unit installer (`~/.config/systemd/user/positron-daemon.service`).
+- **Views (`OrbitView.axaml(.cs)`, `PositronView.axaml(.cs)`):** 3-tab Orbit hub (`Constellation & Remote`, `Continuity Inbox`, `Multi-Cam & OBS`) and full Positron mission/diff/approval studio wired into `MainWindow` (`Ctrl+Shift+O`, `Ctrl+Shift+P`, deep links `daily://orbit`, `daily://constellation`, `daily://multicam`, `daily://positron`).
+- **Packaging (`build-linux.sh`, `build-deb.sh`):** Automatically cross-compiles pure Go `positron-daemon` (`CGO_ENABLED=0`) for `linux/amd64` and `linux/arm64` into both release bundles; bumped `.deb` version to `0.4.0-phase4` with `StartupWMClass=daily` and `Suggests: avahi-utils, ffmpeg, v4l2loopback-dkms, playerctl`.
+- **Verified Cross-Compiled Artifacts:** `daily-linux-arm64.tar.gz` (**52 MB**) and `daily-linux-x64.tar.gz` (**55 MB**), both confirmed containing `Daily.Linux`, `positron-daemon`, and `Assets/Cosmos/stars_mag70.bin`.

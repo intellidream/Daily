@@ -121,6 +121,10 @@ public partial class App : Application
             sp.GetRequiredService<Supabase.Client>()));
         services.AddSingleton<LinuxPrismService>();
         services.AddSingleton<LinuxCalendarService>();
+        services.AddSingleton<LinuxSystemControlService>();
+        services.AddSingleton<LinuxOrbitConstellationService>();
+        services.AddSingleton<LinuxMultiCamService>();
+        services.AddSingleton<LinuxPositronService>();
         services.AddSingleton<IAstronomyService>(_ => AstronomyService.Shared);
         services.AddSingleton(_ => CosmosCatalogRepository.Shared);
         services.AddSingleton<ITagdosService, TagdosService>();

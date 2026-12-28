@@ -80,6 +80,8 @@
     <Compile Include="..\..\WinUI\Daily.WinUI\Services\Cosmos\AstronomyService.cs" Link="Services\Cosmos\AstronomyService.cs" />
     <Compile Include="..\..\WinUI\Daily.WinUI\Services\Cosmos\SGP4Propagator.cs" Link="Services\Cosmos\SGP4Propagator.cs" />
     <Compile Include="..\..\WinUI\Daily.WinUI\Services\Cosmos\CosmosCatalogRepository.cs" Link="Services\Cosmos\CosmosCatalogRepository.cs" />
+    <!-- Phase 4 Ecosystem Continuity (Pure .NET Local OBS MJPEG Server) -->
+    <Compile Include="..\..\WinUI\Daily.WinUI\Services\OrbitLocalObsMjpegServer.cs" Link="Services\Orbit\OrbitLocalObsMjpegServer.cs" />
     <EmbeddedResource Include="..\..\Models\Resources\media_intelligence_seed.json" LogicalName="media_intelligence_seed.json" />
   </ItemGroup>
 

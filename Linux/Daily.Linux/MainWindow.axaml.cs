@@ -21,6 +21,7 @@ public partial class MainWindow : Window
     private readonly ISyncService _syncService;
     private readonly IHabitsService _habitsService;
     private readonly ISupabaseSessionGuardian _sessionGuardian;
+    private readonly LinuxOrbitConstellationService _orbitService;
 
     private string _activePage = "dashboard";
     private string _navStyle = "FloatingCapsule";
@@ -38,6 +39,7 @@ public partial class MainWindow : Window
         _syncService = App.Services.GetRequiredService<ISyncService>();
         _habitsService = App.Services.GetRequiredService<IHabitsService>();
         _sessionGuardian = App.Services.GetRequiredService<ISupabaseSessionGuardian>();
+        _orbitService = App.Services.GetRequiredService<LinuxOrbitConstellationService>();
 
         _skinManager.SkinChanged += skin => Dispatcher.UIThread.Post(() => ApplySkin(skin));
 
@@ -111,12 +113,48 @@ public partial class MainWindow : Window
             _ = PoesisPanel.CreateEntryFromExternalAsync(title, body, "journal");
         };
 
+        OrbitPanel.OpenInPrismRequested += (url, title) =>
+        {
+            NavigateTo("prism");
+            _ = PrismPanel.OpenUrlAsync(url, title);
+        };
+        OrbitPanel.SendToTagdosRequested += async (title, body) =>
+        {
+            try
+            {
+                var tagdos = App.Services.GetRequiredService<ITagdosService>();
+                await tagdos.CreateQuickNoteAsync(title, body);
+                NavigateTo("tagdos");
+                SetFooter($"Sent '{title}' to TagDoS.");
+            }
+            catch (Exception ex)
+            {
+                SetFooter($"Send to TagDoS failed: {ex.Message}");
+            }
+        };
+
+        _orbitService.NavigateRequested += mod => Dispatcher.UIThread.Post(() => NavigateTo(mod));
+        _orbitService.PrismBeamRequested += (url, title) => Dispatcher.UIThread.Post(() =>
+        {
+            NavigateTo("prism");
+            _ = PrismPanel.OpenUrlAsync(url, title);
+        });
+        _orbitService.LoreenVeilRequested += () => Dispatcher.UIThread.Post(ToggleLoreenVeil);
+
         if (Application.Current is App app)
         {
             app.PowerPauseChanged += paused => Dispatcher.UIThread.Post(() =>
             {
-                if (paused) _sessionGuardian.StopBackgroundGuardian();
-                else if (_authService.IsAuthenticated) _sessionGuardian.StartBackgroundGuardian();
+                if (paused)
+                {
+                    _sessionGuardian.StopBackgroundGuardian();
+                    _ = _orbitService.StopAsync();
+                }
+                else if (_authService.IsAuthenticated)
+                {
+                    _sessionGuardian.StartBackgroundGuardian();
+                    _ = _orbitService.StartAsync();
+                }
 
                 UpdateSyncBadge();
                 SetFooter(paused ? "System locked/sleeping — sync paused (0 egress)." : "System resumed — sync active.");
@@ -199,6 +237,7 @@ public partial class MainWindow : Window
         {
             await _habitsService.InitializeAsync(forceRecreateRealtime: false);
             await RefreshHabitsUiAsync();
+            _ = _orbitService.StartAsync();
             TriggerManualSync();
         }
         catch (Exception ex)
@@ -250,6 +289,8 @@ public partial class MainWindow : Window
         PoesisPanel.ApplySkin(skin);
         NewsPanel.ApplySkin(skin);
         CalendarPanel.ApplySkin(skin);
+        OrbitPanel.ApplySkin(skin);
+        PositronPanel.ApplySkin(skin);
 
         try
         {
@@ -354,6 +395,8 @@ public partial class MainWindow : Window
         PoesisPanel.IsVisible = _activePage == "poesis";
         NewsPanel.IsVisible = _activePage == "news";
         CalendarPanel.IsVisible = _activePage == "calendar";
+        OrbitPanel.IsVisible = _activePage == "orbit";
+        PositronPanel.IsVisible = _activePage == "positron";
         SettingsPanel.IsVisible = _activePage == "settings";
 
         FloatingCapsule.IsVisible = _navStyle == "FloatingCapsule" && _activePage != "login";
@@ -388,6 +431,12 @@ public partial class MainWindow : Window
         if (_activePage == "calendar")
             _ = CalendarPanel.EnsureLoadedAsync();
 
+        if (_activePage == "orbit")
+            _ = OrbitPanel.EnsureLoadedAsync();
+
+        if (_activePage == "positron")
+            _ = PositronPanel.EnsureLoadedAsync();
+
         if (_activePage == "settings")
         {
             SettingsPanel.RefreshAccountSummary();
@@ -404,6 +453,8 @@ public partial class MainWindow : Window
         else if (target.Contains("poesis")) NavigateTo("poesis");
         else if (target.Contains("news")) NavigateTo("news");
         else if (target.Contains("calendar")) NavigateTo("calendar");
+        else if (target.Contains("orbit") || target.Contains("constellation") || target.Contains("multicam")) NavigateTo("orbit");
+        else if (target.Contains("positron")) NavigateTo("positron");
         else if (target.Contains("habits")) NavigateTo("habits");
         else if (target.Contains("health")) NavigateTo("health");
         else if (target.Contains("tagdos")) NavigateTo("tagdos");
@@ -590,6 +641,8 @@ public partial class MainWindow : Window
             case Key.D9: NavigateTo("cosmos"); e.Handled = true; break;
             case Key.D0: NavigateTo("prism"); e.Handled = true; break;
             case Key.L when shift: NavigateTo("poesis"); e.Handled = true; break;
+            case Key.O when shift: NavigateTo("orbit"); e.Handled = true; break;
+            case Key.P when shift: NavigateTo("positron"); e.Handled = true; break;
             case Key.V when shift: ToggleLoreenVeil(); e.Handled = true; break;
             case Key.OemComma: NavigateTo("settings"); e.Handled = true; break;
             case Key.R: TriggerManualSync(); e.Handled = true; break;
@@ -611,6 +664,8 @@ public partial class MainWindow : Window
     private void OnNavCosmosClick(object? sender, RoutedEventArgs e) => NavigateTo("cosmos");
     private void OnNavPrismClick(object? sender, RoutedEventArgs e) => NavigateTo("prism");
     private void OnNavPoesisClick(object? sender, RoutedEventArgs e) => NavigateTo("poesis");
+    private void OnNavOrbitClick(object? sender, RoutedEventArgs e) => NavigateTo("orbit");
+    private void OnNavPositronClick(object? sender, RoutedEventArgs e) => NavigateTo("positron");
     private void OnOpenSettingsClick(object? sender, RoutedEventArgs e) => NavigateTo("settings");
 
     private async void OnOpenDiagnosticsClick(object? sender, RoutedEventArgs e)

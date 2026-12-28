@@ -18,7 +18,7 @@ esac
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC_DIR="${2:-$SCRIPT_DIR/../dist/daily-$RID}"
-VERSION="0.2.0-phase1"
+VERSION="0.4.0-phase4"
 STAGE="$(mktemp -d)"
 OUT_DEB="$SCRIPT_DIR/../dist/daily-linux_${VERSION}_${DEB_ARCH}.deb"
 
@@ -38,6 +38,9 @@ mkdir -p "$(dirname "$OUT_DEB")"
 
 cp -a "$SRC_DIR/." "$STAGE/opt/daily-linux/"
 chmod +x "$STAGE/opt/daily-linux/Daily.Linux" "$STAGE/opt/daily-linux/run.sh"
+if [[ -f "$STAGE/opt/daily-linux/positron-daemon" ]]; then
+  chmod +x "$STAGE/opt/daily-linux/positron-daemon"
+fi
 
 ln -s "/opt/daily-linux/run.sh" "$STAGE/usr/local/bin/daily"
 if [[ -f "$SRC_DIR/daily-icon.png" ]]; then
@@ -50,10 +53,10 @@ Type=Application
 Name=DayOne Daily
 Comment=DayOne Daily Personal OS & Life Studio
 Exec=/opt/daily-linux/run.sh %U
-Icon=daily
+Icon=/usr/share/icons/hicolor/256x256/apps/daily.png
 Terminal=false
 Categories=Utility;Productivity;
-StartupWMClass=Daily.Linux
+StartupWMClass=daily
 MimeType=x-scheme-handler/com.intellidream.daily.desktop;x-scheme-handler/daily;
 EOF
 
@@ -66,6 +69,7 @@ Architecture: ${DEB_ARCH}
 Maintainer: Intellidream <dev@intellidream.com>
 Depends: libc6, libfontconfig1, libice6, libsm6, libstdc++6, libx11-6, libxi6
 Recommends: libwebkit2gtk-4.1-0, libsecret-tools, libnotify4, pipewire-bin, wl-clipboard, xclip
+Suggests: avahi-utils, ffmpeg, v4l2loopback-dkms, playerctl
 Description: DayOne Daily Linux Native (Avalonia 12 + .NET 10)
  Native Linux desktop client for Zorin OS and Ubuntu ARM64 with shared C# core,
  SQLite WAL, Supabase sync, Liquid Glass & LCARS skins, Loreen Veil, and D-Bus integration.

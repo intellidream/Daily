@@ -15,7 +15,8 @@ public enum OrbitDevicePlatform
     Macos,
     Windows,
     Watchos,
-    Wearos
+    Wearos,
+    Linux
 }
 
 public static class OrbitDevicePlatformExtensions
@@ -28,6 +29,7 @@ public static class OrbitDevicePlatformExtensions
         OrbitDevicePlatform.Windows => "windows",
         OrbitDevicePlatform.Watchos => "watchos",
         OrbitDevicePlatform.Wearos => "wearos",
+        OrbitDevicePlatform.Linux => "linux",
         _ => "windows"
     };
 
@@ -39,6 +41,7 @@ public static class OrbitDevicePlatformExtensions
         "windows" => OrbitDevicePlatform.Windows,
         "watchos" => OrbitDevicePlatform.Watchos,
         "wearos" => OrbitDevicePlatform.Wearos,
+        "linux" => OrbitDevicePlatform.Linux,
         _ => OrbitDevicePlatform.Windows
     };
 
@@ -48,6 +51,7 @@ public static class OrbitDevicePlatformExtensions
         OrbitDevicePlatform.Macos => "\uE7F8",
         OrbitDevicePlatform.Windows => "\uE7F4",
         OrbitDevicePlatform.Watchos or OrbitDevicePlatform.Wearos => "\uE916",
+        OrbitDevicePlatform.Linux => "\uE756",
         _ => "\uE7F4"
     };
 }

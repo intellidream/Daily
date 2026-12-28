@@ -72,6 +72,8 @@
             <Button Classes="navPill" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="✨  Cosmos (Ctrl+9)" Click="OnNavCosmosClick" />
             <Button Classes="navPill" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="🌐  Prism (Ctrl+0)" Click="OnNavPrismClick" />
             <Button Classes="navPill" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="✒️  Poesis (Ctrl+⇧+L)" Click="OnNavPoesisClick" />
+            <Button Classes="navPill" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="🛰️  Orbit (Ctrl+⇧+O)" Click="OnNavOrbitClick" />
+            <Button Classes="navPill" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="🤖  Positron (Ctrl+⇧+P)" Click="OnNavPositronClick" />
             <Border Height="1" Background="#20FFFFFF" Margin="4,8" />
             <Button Classes="navPill" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="⚙️  Settings (Ctrl+,)" Click="OnOpenSettingsClick" />
           </StackPanel>
@@ -193,6 +195,18 @@
                   <TextBlock Text="Month grid &amp; agenda · Ctrl+4" FontSize="11" Foreground="#9FB3C8" />
                 </StackPanel>
               </Button>
+              <Button Grid.Row="3" Grid.Column="1" Classes="hubTile" Click="OnNavOrbitClick">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="🛰️ Orbit Constellation" FontWeight="SemiBold" FontSize="14" />
+                  <TextBlock Text="MPRIS2, Drops &amp; Multi-Cam · Ctrl+⇧+O" FontSize="11" Foreground="#9FB3C8" />
+                </StackPanel>
+              </Button>
+              <Button Grid.Row="3" Grid.Column="2" Classes="hubTile" Click="OnNavPositronClick">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="🤖 Positron (OAP/1)" FontWeight="SemiBold" FontSize="14" />
+                  <TextBlock Text="Daemon &amp; Worktrees · Ctrl+⇧+P" FontSize="11" Foreground="#9FB3C8" />
+                </StackPanel>
+              </Button>
             </Grid>
           </StackPanel>
         </ScrollViewer>
@@ -226,6 +240,8 @@
         <views:PoesisView x:Name="PoesisPanel" IsVisible="False" />
         <views:NewsView x:Name="NewsPanel" IsVisible="False" />
         <views:CalendarView x:Name="CalendarPanel" IsVisible="False" />
+        <views:OrbitView x:Name="OrbitPanel" IsVisible="False" />
+        <views:PositronView x:Name="PositronPanel" IsVisible="False" />
 
         <!-- Page: Settings -->
         <views:SettingsView x:Name="SettingsPanel" IsVisible="False" Margin="12,8,12,72" />
