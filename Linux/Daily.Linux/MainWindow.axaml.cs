@@ -151,7 +151,7 @@ public partial class MainWindow : Window
 
         var gpuLines = snap.Gpus.Count > 0 ? string.Join("\n", snap.Gpus) : "None detected";
         DiagGpuText.Text =
-            $"{gpuLines}\nNVIDIA Driver: {snap.NvidiaDriver}\nVulkan ICDs: {snap.VulkanIcdCount}\nDMABUF env: {snap.WebKitDmabufEnv}\nGuard: {snap.GpuGuardStatus}\nWebKitGTK 4.1={YesNo(snap.HasWebKit41)} · 6.0={YesNo(snap.HasWebKit60)} · GTK3={YesNo(snap.HasGtk3)} · GTK4={YesNo(snap.HasGtk4)}";
+            $"{gpuLines}\nNVIDIA Driver: {snap.NvidiaDriver}\nVulkan ICDs: {snap.VulkanIcdCount}\nDMABUF env: {snap.WebKitDmabufEnv}\nGuard: {snap.GpuGuardStatus}\nWebKitGTK 4.1={YesNo(snap.HasWebKit41)} · 6.0={YesNo(snap.HasWebKit60)} · WPE WebKit={YesNo(snap.HasWpeWebKit)} · GTK3={YesNo(snap.HasGtk3)} · GTK4={YesNo(snap.HasGtk4)}";
 
         DiagSqliteText.Text =
             $"DB: {snap.SqlitePath}\nJournal: {snap.SqliteJournalMode} · quick_check: {snap.SqliteQuickCheck}\nRound-trip: {snap.SqliteRoundTripMs:0.00} ms" +
@@ -160,7 +160,8 @@ public partial class MainWindow : Window
 
         DiagDbusText.Text =
             $"Session Bus: {YesNo(snap.SessionBusConnected)} · System Bus: {YesNo(snap.SystemBusConnected)}\n" +
-            $"Notifications: {YesNo(snap.HasNotifications)} · Keyring (libsecret): {YesNo(snap.HasSecretsKeyring)}\n" +
+            $"Notifications: {YesNo(snap.HasNotifications)} (GNOME Banners={snap.GnomeBannersSetting})\n" +
+            $"Keyring (libsecret): {YesNo(snap.HasSecretsKeyring)}\n" +
             $"ScreenSaver: {YesNo(snap.HasScreenSaver)} · MutterIdle: {YesNo(snap.HasMutterIdleMonitor)}\n" +
             $"Tray (StatusNotifier): {YesNo(snap.HasStatusNotifierTray)}\n" +
             $"UPower: {YesNo(snap.HasUPower)} · login1: {YesNo(snap.HasLogin1)} · Avahi: {YesNo(snap.HasAvahi)}";
@@ -169,13 +170,19 @@ public partial class MainWindow : Window
         DiagHardwareText.Text =
             $"Battery: {snap.BatterySummary}\nAudio: {snap.AudioVolumeSummary}\nMPRIS2 Players: {mprisText}";
 
-        if (!snap.HasWebKit41 && !snap.HasWebKit60 && OperatingSystem.IsLinux())
+        if (SpikeLaunchContext.UseWayland && !snap.HasWpeWebKit && OperatingSystem.IsLinux())
+        {
+            WebHintText.Text =
+                "Native Wayland (--wayland) requires WPE WebKit:\nsudo apt update && sudo apt install -y libwpewebkit-2.0-1 libwpebackend-fdo-1.0-1\nOr launch via ./run.sh (X11/XWayland) to use preinstalled WebKitGTK.";
+        }
+        else if (!snap.HasWebKit41 && !snap.HasWebKit60 && OperatingSystem.IsLinux())
         {
             WebHintText.Text = "WebKitGTK missing! Install via:\nsudo apt update && sudo apt install -y libwebkit2gtk-4.1-0";
         }
-        else if (snap.HasWebKit41 || snap.HasWebKit60)
+        else if (snap.HasWebKit41 || snap.HasWebKit60 || snap.HasWpeWebKit)
         {
-            WebHintText.Text = $"WebKitGTK detected (4.1={YesNo(snap.HasWebKit41)}, 6.0={YesNo(snap.HasWebKit60)}). Ready to mount!";
+            WebHintText.Text =
+                $"WebKit detected (GTK 4.1={YesNo(snap.HasWebKit41)}, GTK 6.0={YesNo(snap.HasWebKit60)}, WPE={YesNo(snap.HasWpeWebKit)}). Ready to mount!";
         }
 
         UpdateReportBox();
@@ -206,8 +213,11 @@ public partial class MainWindow : Window
     {
         var (ok, detail) = await LinuxNotificationService.SendTestNotificationAsync(
             "DayOne Daily — Phase 0 Spike",
-            $"Desktop notification check OK ({SpikeLaunchContext.BackendMode})");
-        ActionStatusText.Text = ok ? $"OK: {detail}" : $"FAIL: {detail}";
+            $"Desktop notification check OK ({SpikeLaunchContext.BackendMode})",
+            urgency: 2);
+        var msg = ok ? $"OK: {detail}" : $"FAIL: {detail}";
+        ActionStatusText.Text = msg;
+        FooterStatusText.Text = msg;
     }
 
     private async void OnCopyReportClick(object? sender, RoutedEventArgs e)

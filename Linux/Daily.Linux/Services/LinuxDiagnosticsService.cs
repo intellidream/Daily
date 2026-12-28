@@ -29,11 +29,13 @@ public sealed record DiagnosticSnapshot(
     int VulkanIcdCount,
     bool HasWebKit41,
     bool HasWebKit60,
+    bool HasWpeWebKit,
     bool HasGtk3,
     bool HasGtk4,
     bool SessionBusConnected,
     bool SystemBusConnected,
     bool HasNotifications,
+    string GnomeBannersSetting,
     bool HasSecretsKeyring,
     bool HasScreenSaver,
     bool HasMutterIdleMonitor,
@@ -85,13 +87,15 @@ public static class LinuxDiagnosticsService
         var dbusTask = OperatingSystem.IsLinux()
             ? ProbeDBusAsync(ct)
             : Task.FromResult(DBusProbeResult.Unavailable);
+        var bannersTask = LinuxNotificationService.ReadGnomeShowBannersAsync(ct);
+        var batteryTask = ProbeBatterySummaryAsync(ct);
         var ollamaTask = ProbeHttpAsync("http://127.0.0.1:11434/api/tags", "Ollama", ct);
         var positronTask = ProbeHttpAsync("http://127.0.0.1:19850/v1/health", "Positron", ct);
         var sqliteTask = BenchmarkSqliteAsync();
 
         await Task.WhenAll(
             kernelTask, glibcTask, ldconfigTask, lspciTask,
-            audioTask, dbusTask, ollamaTask, positronTask, sqliteTask).ConfigureAwait(false);
+            audioTask, dbusTask, bannersTask, batteryTask, ollamaTask, positronTask, sqliteTask).ConfigureAwait(false);
 
         var kernel = FirstLine(kernelTask.Result, Environment.OSVersion.VersionString);
         var glibc = FirstLine(glibcTask.Result, "unknown");
@@ -129,11 +133,14 @@ public static class LinuxDiagnosticsService
             VulkanIcdCount: vulkanIcdCount,
             HasWebKit41: ldconfig.Contains("libwebkit2gtk-4.1", StringComparison.OrdinalIgnoreCase),
             HasWebKit60: ldconfig.Contains("libwebkitgtk-6.0", StringComparison.OrdinalIgnoreCase),
+            HasWpeWebKit: ldconfig.Contains("libWPEWebKit-2.0", StringComparison.OrdinalIgnoreCase)
+                          && ldconfig.Contains("libWPEBackend-fdo", StringComparison.OrdinalIgnoreCase),
             HasGtk3: ldconfig.Contains("libgtk-3.so", StringComparison.OrdinalIgnoreCase),
             HasGtk4: ldconfig.Contains("libgtk-4.so", StringComparison.OrdinalIgnoreCase),
             SessionBusConnected: dbus.SessionConnected,
             SystemBusConnected: dbus.SystemConnected,
             HasNotifications: dbus.HasNotifications,
+            GnomeBannersSetting: bannersTask.Result,
             HasSecretsKeyring: dbus.HasSecrets,
             HasScreenSaver: dbus.HasScreenSaver,
             HasMutterIdleMonitor: dbus.HasMutterIdleMonitor,
@@ -142,7 +149,7 @@ public static class LinuxDiagnosticsService
             HasLogin1: dbus.HasLogin1,
             HasAvahi: dbus.HasAvahi,
             ActiveMprisPlayers: dbus.MprisPlayers,
-            BatterySummary: ReadBatterySummary(),
+            BatterySummary: batteryTask.Result,
             AudioVolumeSummary: audioTask.Result,
             OllamaStatus: ollamaTask.Result,
             PositronStatus: positronTask.Result,
@@ -169,11 +176,11 @@ public static class LinuxDiagnosticsService
         sb.AppendLine($"- **WEBKIT_DISABLE_DMABUF_RENDERER:** `{s.WebKitDmabufEnv}` ({s.GpuGuardStatus})");
         sb.AppendLine($"- **GPUs ({s.Gpus.Count}):** {(s.Gpus.Count == 0 ? "none detected" : string.Join(" | ", s.Gpus))}");
         sb.AppendLine($"- **NVIDIA Driver:** `{s.NvidiaDriver}` · **Vulkan ICDs:** `{s.VulkanIcdCount}`");
-        sb.AppendLine($"- **Native Libs:** WebKitGTK 4.1=`{Bool(s.HasWebKit41)}` · WebKitGTK 6.0=`{Bool(s.HasWebKit60)}` · GTK3=`{Bool(s.HasGtk3)}` · GTK4=`{Bool(s.HasGtk4)}`");
+        sb.AppendLine($"- **Native Libs:** WebKitGTK 4.1=`{Bool(s.HasWebKit41)}` · WebKitGTK 6.0=`{Bool(s.HasWebKit60)}` · WPE WebKit=`{Bool(s.HasWpeWebKit)}` · GTK3=`{Bool(s.HasGtk3)}` · GTK4=`{Bool(s.HasGtk4)}`");
         sb.AppendLine($"- **WebView Status:** {webViewStatus}");
         sb.AppendLine($"- **Cosmos Skia GPU:** `{lastFps:0.0} FPS` (`{lastFrameMs:0.00} ms/frame`)");
         sb.AppendLine($"- **SQLite WAL:** `{s.SqliteJournalMode}` · quick_check=`{s.SqliteQuickCheck}` · round-trip=`{s.SqliteRoundTripMs:0.00} ms` {(s.SqliteError != null ? $"ERROR: {s.SqliteError}" : "")}");
-        sb.AppendLine($"- **D-Bus Session:** `{Bool(s.SessionBusConnected)}` (Notifications=`{Bool(s.HasNotifications)}`, Secrets=`{Bool(s.HasSecretsKeyring)}`, ScreenSaver=`{Bool(s.HasScreenSaver)}`, MutterIdle=`{Bool(s.HasMutterIdleMonitor)}`, Tray=`{Bool(s.HasStatusNotifierTray)}`)");
+        sb.AppendLine($"- **D-Bus Session:** `{Bool(s.SessionBusConnected)}` (Notifications=`{Bool(s.HasNotifications)}`, GNOME show-banners=`{s.GnomeBannersSetting}`, Secrets=`{Bool(s.HasSecretsKeyring)}`, ScreenSaver=`{Bool(s.HasScreenSaver)}`, MutterIdle=`{Bool(s.HasMutterIdleMonitor)}`, Tray=`{Bool(s.HasStatusNotifierTray)}`)");
         sb.AppendLine($"- **D-Bus System:** `{Bool(s.SystemBusConnected)}` (UPower=`{Bool(s.HasUPower)}`, login1=`{Bool(s.HasLogin1)}`, Avahi=`{Bool(s.HasAvahi)}`)");
         sb.AppendLine($"- **MPRIS2 Players:** {(s.ActiveMprisPlayers.Count == 0 ? "none active" : string.Join(", ", s.ActiveMprisPlayers))}");
         sb.AppendLine($"- **Battery:** {s.BatterySummary}");
@@ -264,7 +271,78 @@ public static class LinuxDiagnosticsService
         catch { return 0; }
     }
 
-    private static string ReadBatterySummary()
+    private static async Task<string> ProbeBatterySummaryAsync(CancellationToken ct)
+    {
+        if (!OperatingSystem.IsLinux())
+            return "N/A (non-Linux host)";
+
+        // Primary: UPower DisplayDevice over D-Bus System bus (works reliably on Qualcomm qcom-battmgr & modern laptops)
+        try
+        {
+            var address = DBusAddress.System;
+            if (!string.IsNullOrEmpty(address))
+            {
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                cts.CancelAfter(TimeSpan.FromSeconds(2));
+
+                using var connection = new DBusConnection(address);
+                await connection.ConnectAsync().AsTask().WaitAsync(cts.Token).ConfigureAwait(false);
+
+                static MessageBuffer BuildGetAllMessage(DBusConnection conn)
+                {
+                    using var writer = conn.GetMessageWriter();
+                    writer.WriteMethodCallHeader(
+                        destination: "org.freedesktop.UPower",
+                        path: "/org/freedesktop/UPower/devices/DisplayDevice",
+                        @interface: "org.freedesktop.DBus.Properties",
+                        member: "GetAll",
+                        signature: "s");
+                    writer.WriteString("org.freedesktop.UPower.Device");
+                    return writer.CreateMessage();
+                }
+
+                var props = await connection.CallMethodAsync(
+                    BuildGetAllMessage(connection),
+                    static (Message msg, object? _) =>
+                    {
+                        var reader = msg.GetBodyReader();
+                        return reader.ReadDictionaryOfStringToVariantValue();
+                    },
+                    null).WaitAsync(cts.Token).ConfigureAwait(false);
+
+                var isPresent = props.TryGetValue("IsPresent", out var presentVar) && presentVar.GetBool();
+                if (isPresent)
+                {
+                    var pct = props.TryGetValue("Percentage", out var pctVar) ? pctVar.GetDouble() : double.NaN;
+                    var stateCode = props.TryGetValue("State", out var stateVar) ? stateVar.GetUInt32() : 0u;
+                    var energyRate = props.TryGetValue("EnergyRate", out var rateVar) ? rateVar.GetDouble() : 0.0;
+
+                    var stateLabel = stateCode switch
+                    {
+                        1 => "Charging",
+                        2 => "Discharging",
+                        3 => "Empty",
+                        4 => "Fully Charged",
+                        5 => "Pending Charge",
+                        6 => "Pending Discharge",
+                        _ => "Unknown"
+                    };
+
+                    var pctText = double.IsNaN(pct) ? "?" : $"{pct:0}";
+                    var wattsText = energyRate > 0.05 ? $" ({energyRate:0.0} W)" : string.Empty;
+                    return $"UPower: {pctText}% [{stateLabel}]{wattsText}";
+                }
+            }
+        }
+        catch
+        {
+            // Fall through to sysfs fallback below.
+        }
+
+        return ReadSysfsBatterySummary();
+    }
+
+    private static string ReadSysfsBatterySummary()
     {
         const string dir = "/sys/class/power_supply";
         if (!Directory.Exists(dir)) return "N/A";
@@ -280,7 +358,14 @@ public static class LinuxDiagnosticsService
             foreach (var bat in bats)
             {
                 var name = Path.GetFileName(bat);
-                var cap = TryReadText(Path.Combine(bat, "capacity")) ?? "?";
+                var cap = TryReadText(Path.Combine(bat, "capacity"));
+                if (string.IsNullOrWhiteSpace(cap))
+                {
+                    cap = TryComputeRatioPercent(Path.Combine(bat, "energy_now"), Path.Combine(bat, "energy_full"))
+                          ?? TryComputeRatioPercent(Path.Combine(bat, "charge_now"), Path.Combine(bat, "charge_full"))
+                          ?? "?";
+                }
+
                 var status = TryReadText(Path.Combine(bat, "status")) ?? "?";
                 var powerRaw = TryReadText(Path.Combine(bat, "power_now"));
                 var watts = "";
@@ -294,6 +379,18 @@ public static class LinuxDiagnosticsService
         {
             return $"Error ({ex.Message})";
         }
+    }
+
+    private static string? TryComputeRatioPercent(string nowPath, string fullPath)
+    {
+        var nowRaw = TryReadText(nowPath);
+        var fullRaw = TryReadText(fullPath);
+        if (double.TryParse(nowRaw, out var now) && double.TryParse(fullRaw, out var full) && full > 0)
+        {
+            var pct = Math.Clamp(now / full * 100.0, 0.0, 100.0);
+            return $"{pct:0}";
+        }
+        return null;
     }
 
     private static async Task<string> ProbeAudioVolumeAsync(CancellationToken ct)

@@ -156,3 +156,18 @@ Inherits every Pillar 3 optimization from [`Supabase_Egress_And_Wearable_Retenti
 | **Phase 4** | Ecosystem Continuity: Update `OrbitDevicePlatform` enums across Swift/Kotlin/C# + Supabase `orbit_devices` migration; implement D-Bus `MPRIS2`, `PipeWire`, `UPower`, `login1` sleep pause, Avahi Multi-Cam + `OrbitLocalObsMjpegServer` (+ optional `v4l2loopback`), `positron-daemon` `systemd --user` integration | Seamless cross-device Presence, Loreen Veil, Prism Beam, Find My Linux, Multi-Cam Director & Positron OAP/1. |
 | **Phase 5** | Local AI & SmartBriefing: `Ollama` auto-detect + `LLamaSharp` (`CUDA 12` RTX 4070 / `Vulkan` AMD & Adreno / `CPU` fallback) + offline extractive fallback | Verified on RTX 4070 (CUDA) and AMD 350 / Snapdragon. |
 | **Phase 6** | Desktop Widgets & Polish: `daily-widgets@intellidream.com` GNOME Shell extension (Zorin/Ubuntu Wayland) + `daily --widgets-host` (`wlr-layer-shell` for KDE/Hyprland/COSMIC), GNOME Search Provider, CLI commands, `.deb` CI builds (`amd64` + `arm64`) | Automated `.deb` installation & zero-egress widget updates verified across all 4 targets. |
+
+---
+
+## 8. Phase 0 Live Hardware Telemetry Log
+
+### 8.1 Lenovo Yoga Snapdragon X Elite — Ubuntu 26.10 (`arm64`) · Dec 28, 2026
+- **OS / Kernel / `glibc`:** Ubuntu 26.10 (`ubuntu` 26.10) · `7.3.0-38-qcom-x1e` (`Arm64`) · `glibc 2.44`
+- **Display & Scaling:** `wayland` (`ubuntu:GNOME`, `wayland-0` / `:0`), `1120×760` DIP · **`2240×1520` px (`2.00x`)** HiDPI scaling crisp under both X11/XWayland and `--wayland`.
+- **GPU & Cosmos Skia:** `card1: driver=msm_dpu`, `11` Vulkan ICDs · **`62.5 FPS` (`16.01 ms/frame`)** smooth Skia rendering.
+- **SQLite WAL:** `wal`, `quick_check=ok`, cold round-trip `69.74 ms`.
+- **D-Bus & Hardware Services:** Session (`Notifications`, `Secrets`, `ScreenSaver`, `MutterIdle`, `Tray`) = **`YES`**; System (`UPower`, `login1`, `Avahi`) = **`YES`**; Audio = `PipeWire (Volume: 0.81)`.
+- **Key Architectural Findings Verified Live:**
+  1. **WebView Backend Split (Wayland vs X11/XWayland):** `Avalonia.Controls.WebView` (`12.1.2`) uses `GtkWebViewAdapter` (**WebKitGTK**, preinstalled on Ubuntu/Zorin) under X11/XWayland (`./run.sh` works out of the box), whereas under Native Wayland (`--wayland`), Wayland prohibits GTK window reparenting and Avalonia requires **WPE WebKit** (`libwpewebkit-2.0-1` + `libwpebackend-fdo-1.0-1`). **Decision implication:** keep X11/XWayland as default unless WPE WebKit passes full Prism parity testing (cookies, Medium/Substack OAuth, DMABUF, content filters).
+  2. **Qualcomm `qcom-battmgr` Battery Readout:** The `qcom-x1e` kernel leaves sysfs `capacity` empty (`?%`). **`org.freedesktop.UPower` (`DisplayDevice`)** over the System D-Bus is mandatory as the primary battery telemetry source (with sysfs `energy_now/energy_full` & `charge_now/charge_full` ratio fallback).
+  3. **D-Bus Notification Diagnostics:** Spike v0.2 adds explicit `urgency` + `transient` hints via `VariantValue`, preserves D-Bus error messages (no silent `catch {}`), and reads `gsettings get org.gnome.desktop.notifications show-banners` to detect GNOME Do Not Disturb.

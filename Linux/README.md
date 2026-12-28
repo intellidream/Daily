@@ -35,15 +35,21 @@ cd daily-spike-linux-x64
 ./run.sh --x11
 ```
 
-### Optional Runtime Package for Tab 3 (Prism WebKitGTK)
+### Optional Runtime Packages for Tab 3 (Prism WebView)
 
-If Tab 3 reports WebKitGTK missing:
+If Tab 3 reports WebKitGTK missing (default `./run.sh` X11/XWayland mode):
 
 ```bash
 sudo apt update && sudo apt install -y libwebkit2gtk-4.1-0
 ```
 
-*(Zorin 17, Zorin 18, and Ubuntu ARM64 usually have it or offer it in default repos.)*
+If testing **Native Wayland (`./run.sh --wayland`)**, Avalonia's Wayland WebView requires **WPE WebKit** instead of GTK reparenting:
+
+```bash
+sudo apt update && sudo apt install -y libwpewebkit-2.0-1 libwpebackend-fdo-1.0-1
+```
+
+*(Zorin 17, Zorin 18, and Ubuntu ARM64 include WebKitGTK 4.1 or offer both packages in default repos.)*
 
 ### Optional `.deb` Build (on Ubuntu / Zorin OS)
 
