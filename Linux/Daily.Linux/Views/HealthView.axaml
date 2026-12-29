@@ -1,107 +1,69 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:controls="clr-namespace:Daily.Linux.Controls"
              x:Class="Daily.Linux.Views.HealthView">
-  <ScrollViewer Margin="16,12,16,76">
-    <StackPanel Spacing="14">
+  <Grid RowDefinitions="Auto,*">
 
-      <!-- Header & Date Navigation -->
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-        <StackPanel Grid.Column="0" Spacing="2">
-          <TextBlock x:Name="TitleText" Text="Health Studio (Consumer-Only)" FontSize="22" FontWeight="Bold" Foreground="White" />
-          <TextBlock x:Name="SourceText" Text="Canonical telemetry from Supabase · 0 uploads" FontSize="12" Foreground="#9FB3C8" />
-        </StackPanel>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <Button Classes="pill" Content="← Prev" Click="OnPrevDayClick" />
-          <Button x:Name="DateBtn" Classes="pill" Content="Today" Click="OnTodayClick" />
-          <Button Classes="pill" Content="Next →" Click="OnNextDayClick" />
-          <Button Classes="pill" Content="Refresh" Click="OnRefreshClick" />
-        </StackPanel>
-      </Grid>
+    <!-- Pinned Header Bar (Back, Day Navigator, Source Device Menu) -->
+    <StackPanel Grid.Row="0" Margin="20,10,20,10" Spacing="6">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+        <!-- Back Button -->
+        <Button x:Name="BackBtn" Grid.Column="0" Classes="glassCircle" Width="36" Height="36" Padding="0"
+                ToolTip.Tip="Back to Dashboard" Click="OnBackClick" />
 
-      <!-- Hero Row: Readiness Ring + 4 KPI Cards -->
-      <Grid ColumnDefinitions="230,*" ColumnSpacing="14">
-        <Border x:Name="ReadinessCard" Grid.Column="0" Classes="glassCard">
-          <StackPanel Spacing="4">
-            <controls:ReadinessRingCanvas x:Name="ReadinessRing" Width="180" Height="180" HorizontalAlignment="Center" />
-            <TextBlock x:Name="ReadinessHeadlineText" Text="Loading..." FontSize="12" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" />
-            <TextBlock x:Name="ReadinessSignalsText" Text="" FontSize="11" Foreground="#9FB3C8" TextAlignment="Center" />
+        <!-- Centered Day Navigator Pill -->
+        <Border x:Name="DayNavBorder" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                Background="#12FFFFFF" BorderBrush="#1FFFFFFF" BorderThickness="1" CornerRadius="18" Padding="6,3">
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button x:Name="PrevDayBtn" Classes="glassCircle" Width="26" Height="26" Padding="0" Click="OnPrevDayClick" />
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="6,0">
+              <ContentControl x:Name="CalIconHost" VerticalAlignment="Center" />
+              <TextBlock x:Name="DateTitleText" Text="Today" FontSize="13.5" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+            </StackPanel>
+            <Button x:Name="TodayJumpBtn" IsVisible="False" Classes="quickChip" Padding="8,2" Content="Today"
+                    FontSize="10.5" FontWeight="Bold" Foreground="#00E5FF" Click="OnTodayClick" />
+            <Button x:Name="NextDayBtn" Classes="glassCircle" Width="26" Height="26" Padding="0" Click="OnNextDayClick" />
           </StackPanel>
         </Border>
 
-        <Grid Grid.Column="1" ColumnDefinitions="*,*" RowDefinitions="*,*" ColumnSpacing="12" RowSpacing="12">
-          <Border x:Name="SleepKpiCard" Grid.Row="0" Grid.Column="0" Classes="glassCard">
-            <StackPanel Spacing="4">
-              <TextBlock Text="SLEEP" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#A78BFA" />
-              <TextBlock x:Name="SleepValueText" Text="--" FontSize="26" FontWeight="Bold" Foreground="White" />
-              <TextBlock x:Name="SleepDetailText" Text="Score -- · Deep -- · REM --" FontSize="12" Foreground="#9FB3C8" TextWrapping="Wrap" />
-            </StackPanel>
-          </Border>
-          <Border x:Name="StressKpiCard" Grid.Row="0" Grid.Column="1" Classes="glassCard">
-            <StackPanel Spacing="4">
-              <TextBlock Text="STRESS &amp; RECOVERY" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#FBBF24" />
-              <TextBlock x:Name="StressValueText" Text="--" FontSize="26" FontWeight="Bold" Foreground="White" />
-              <TextBlock x:Name="StressDetailText" Text="Level --" FontSize="12" Foreground="#9FB3C8" TextWrapping="Wrap" />
-            </StackPanel>
-          </Border>
-          <Border x:Name="CardioKpiCard" Grid.Row="1" Grid.Column="0" Classes="glassCard">
-            <StackPanel Spacing="4">
-              <TextBlock Text="CARDIOVASCULAR" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#FB7185" />
-              <TextBlock x:Name="CardioValueText" Text="-- bpm" FontSize="26" FontWeight="Bold" Foreground="White" />
-              <TextBlock x:Name="CardioDetailText" Text="HRV -- ms · SpO2 --%" FontSize="12" Foreground="#9FB3C8" TextWrapping="Wrap" />
-            </StackPanel>
-          </Border>
-          <Border x:Name="ActivityKpiCard" Grid.Row="1" Grid.Column="1" Classes="glassCard">
-            <StackPanel Spacing="4">
-              <TextBlock Text="ACTIVITY" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#34D399" />
-              <TextBlock x:Name="ActivityValueText" Text="-- steps" FontSize="26" FontWeight="Bold" Foreground="White" />
-              <TextBlock x:Name="ActivityDetailText" Text="Active -- kcal · Weight -- kg" FontSize="12" Foreground="#9FB3C8" TextWrapping="Wrap" />
-            </StackPanel>
-          </Border>
-        </Grid>
+        <!-- Right: Refresh + Source Filter -->
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button x:Name="RefreshBtn" Classes="glassCircle" Width="36" Height="36" Padding="0"
+                  ToolTip.Tip="Refresh telemetry" Click="OnRefreshClick" />
+          <Button x:Name="DeviceFilterBtn" Classes="glassCircle" Width="36" Height="36" Padding="0"
+                  ToolTip.Tip="Filter by source device" Click="OnToggleDeviceMenuClick" />
+        </StackPanel>
       </Grid>
 
-      <!-- Sleep Hypnogram -->
-      <Border x:Name="HypnogramCard" Classes="glassCard">
-        <StackPanel Spacing="8">
-          <TextBlock Text="SLEEP HYPNOGRAM (SKIA GPU)" FontFamily="{StaticResource LcarsFont}" FontSize="14" Foreground="#A78BFA" />
-          <controls:SleepHypnogramCanvas x:Name="HypnogramCanvas" Height="155" />
-        </StackPanel>
-      </Border>
-
-      <!-- Intraday HR + 7-Day Trends -->
-      <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
-        <Border x:Name="HrCard" Grid.Column="0" Classes="glassCard">
-          <StackPanel Spacing="8">
-            <TextBlock Text="INTRADAY HEART RATE (8-DAY RETENTION)" FontFamily="{StaticResource LcarsFont}" FontSize="14" Foreground="#FB7185" />
-            <controls:IntradayHrCanvas x:Name="HrCanvas" Height="165" />
-          </StackPanel>
-        </Border>
-        <Border x:Name="TrendsCard" Grid.Column="1" Classes="glassCard">
-          <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Grid.Column="0" Text="7-DAY TRENDS (SCALAR PROJECTION)" FontFamily="{StaticResource LcarsFont}" FontSize="14" Foreground="#38BDF8" VerticalAlignment="Center" />
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-                <Button Classes="navPill" Content="Steps" Click="OnTrendStepsClick" />
-                <Button Classes="navPill" Content="Sleep" Click="OnTrendSleepClick" />
-                <Button Classes="navPill" Content="Stress" Click="OnTrendStressClick" />
-                <Button Classes="navPill" Content="RHR" Click="OnTrendRhrClick" />
-                <Button Classes="navPill" Content="HRV" Click="OnTrendHrvClick" />
-              </StackPanel>
-            </Grid>
-            <controls:WeeklyTrendsCanvas x:Name="TrendsCanvas" Height="165" />
-          </StackPanel>
-        </Border>
+      <!-- LCARS Segmented Rule -->
+      <Grid x:Name="LcarsHeaderRule" IsVisible="False" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <Border Grid.Column="0" Height="3" CornerRadius="1.5" Background="#FF9900" VerticalAlignment="Center" />
+        <TextBlock x:Name="LcarsHeaderLabel" Grid.Column="1" Text="BIOMETRICS // SICKBAY" FontFamily="{StaticResource LcarsFont}"
+                   FontSize="11" FontWeight="Bold" Foreground="#FF9900" />
       </Grid>
-
-      <!-- Readiness Contributors -->
-      <Border x:Name="ContributorsCard" Classes="glassCard">
-        <StackPanel Spacing="6">
-          <TextBlock Text="READINESS CONTRIBUTORS" FontFamily="{StaticResource LcarsFont}" FontSize="14" Foreground="#34D399" />
-          <TextBlock x:Name="ContributorsText" FontFamily="monospace" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap" Text="Select an authenticated day to view Readiness breakdown." />
-        </StackPanel>
-      </Border>
-
     </StackPanel>
-  </ScrollViewer>
+
+    <!-- Main Scrollable Body -->
+    <ScrollViewer x:Name="MainScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="20,4,20,104" Spacing="16" MaxWidth="980" HorizontalAlignment="Stretch">
+
+        <!-- Sub-Tab Switcher (Overview, Readiness, Sleep, Stress, Vitals, Trends) -->
+        <Border x:Name="SubTabHost" Background="#0DFFFFFF" BorderBrush="#18FFFFFF" BorderThickness="1" CornerRadius="20" Padding="4">
+          <Grid x:Name="SubTabGrid" ColumnDefinitions="*,*,*,*,*,*" ColumnSpacing="4" />
+        </Border>
+
+        <!-- Dynamic Active Sub-Tab Container -->
+        <TextBlock x:Name="StatusBannerText" IsVisible="False" FontSize="12" Foreground="#9FB3C8" HorizontalAlignment="Center" />
+        <StackPanel x:Name="ContentHost" Spacing="16" />
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- Source Device Filter Dropdown Overlay -->
+    <Border x:Name="DeviceMenuScrim" Grid.RowSpan="2" IsVisible="False" Background="#66000000" PointerPressed="OnDeviceMenuScrimPressed">
+      <Border x:Name="DeviceMenuCard" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,56,20,0" Width="256"
+              Background="#F20A1222" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="18" Padding="8">
+        <StackPanel x:Name="DeviceMenuList" Spacing="2" />
+      </Border>
+    </Border>
+
+  </Grid>
 </UserControl>

@@ -295,8 +295,24 @@ Inherits every Pillar 3 optimization from [`Supabase_Egress_And_Wearable_Retenti
   - Updated `DashboardView.axaml.cs` quick chips to emit exact metadata JSON (`{"drink":"Coffee"}`, `{"drink":"Small Water"}`, `{"drink":"Large Water"}`, `{"type":"Cigarette"}`, `{"type":"Heated Tobacco"}`) so stratified wave layers and smoke breakdown stay synchronized with macOS.
 - **Verified Bundles:** `daily-linux-arm64.tar.gz` (**52 MB**) & `daily-linux-x64.tar.gz` (**55 MB**), 0 build errors.
 
-### 13.3 Remaining Feature-by-Feature Polish Roadmap (Before Phase 5 & 6)
-- **Sprint 3 — Health Studio:** Readiness / Sleep / Stress / Trends sub-tabs, polished Hypnogram, HR curve, Hourly Steps histogram, Monkey Mascot stress gauge, `VitalMetricTile` grid & `DeviceOriginBadge`.
+### 13.3 Polish Sprint 3 — Health Studio (Implemented)
+- **Skia GPU Biometric Canvases (`Controls/HealthChartsCanvas.cs`):**
+  - **`DualActivityRingsCanvas`** (`HealthMainView.activityHeroCard`): Concentric cyan Steps (`/ 10,000`) & coral-orange Active Calories (`/ 550`) rings with centered pink heart glyph.
+  - **`ReadinessRingCanvas`** (`ReadinessStudioView`): Linear-gradient status arc (`ReadinessStatusHelper.GetColorHex`) with compact mode for overview preview cards.
+  - **`SleepScoreRingCanvas`** (`SleepStudioView`): 80×80 radial sweep gradient (cyan → blue → purple) with score & quality rating.
+  - **`HourlyStepsHistogramCanvas`** (`HourlyStepsHistogramView.swift`): 24-hour cadence bars (`>=1000` cyan, `>=250` blue, `<250` translucent white) with peak activity callout.
+  - **`SleepHypnogramCanvas`** (`SleepHypnogramView.swift`) + **`StageProportionBarCanvas`**: 4-level clinical hypnogram (`Awake`, `REM`, `Light`, `Deep`) with dashed vertical hour grid lines, live hover stage inspection readout (`StageInspected` event), bedtime/asleep/wake ticks, and proportional fallback bar.
+  - **`IntradayHrCanvas`** (`HeartRateCurveView.swift`) + **`HrZonesBarCanvas`**: Gradient area HR curve with dashed RHR reference line and multi-segment 4-zone intensity bar.
+  - **`IntradayStressCanvas`** (`StressStudioView.swift`): Rounded capsule vertical timeline bars colored by autonomic load (`#00E5FF` / `#00FFB2` / `#FFA726` / `#FF5252`).
+  - **`WeeklyTrendsCanvas`** (`HealthTrendsView.swift`): Multi-metric rounded capsule bars supporting Readiness, Stress, fluctuating (normalized min–max), and cumulative modes with partial-day opacity.
+  - **`MonkeyMascotCanvas`** (`MonkeyMascotView.swift`): Expressive procedural vector mascot (caramel coat, peach mask, ear wiggle, mood-driven eyes/mouth, zen cyan leaf / busy bubble / overheated ice pack) with self-settling 4-cycle breath halo (0% idle CPU).
+- **Full 6-Tab Health Studio (`Views/HealthView.axaml(.cs)`):**
+  - Pinned header bar (circular Back button, centered Day Navigator pill with `Today` jump, Refresh, Source Device filter dropdown colored via `DeviceColorPalette`) + crisp stroked vector icons (`VectorIcons.ChevronLeft`, `Refresh`, `Watch` added).
+  - Exact 6 sub-tabs: **`Overview`**, **`Readiness`** (3 pillars + weighted contributors + baselines + `DeviceOriginBadge`), **`Sleep`** (split-night segment chips, score ring, `SleepVerdictCard`, `SleepAdviceCard`, interactive hypnogram, 2×2 architecture grid, daytime naps), **`Stress`** (animated Monkey mascot dial, Autonomic Tone Balance dual bar, 2×2 physiological drivers, intraday stress rhythm, **Interactive Guided Autonomic Breathwork Studio** with 4 protocols & automatic pause on tab exit, Monkey's Golden Rules), **`Vitals`** (HR curve, 4 zones, sensor vitals grid), **`Trends`** (7-day evolution cards with AVG/HIGH/LOW/TOTAL|LATEST stats).
+  - Strictly consumer-only (0 Supabase uploads; scalar-only Trends; 8-day HR cutoff).
+- **Wiring:** `MainWindow.axaml.cs` now wires `HealthPanel.NavigateBackRequested` and calls `HealthPanel.StopTransientAnimations()` when navigating away from Health.
+
+### 13.4 Remaining Feature-by-Feature Polish Roadmap (Before Phase 5 & 6)
 - **Sprint 4 — Weather & Cosmos:** Atmospheric `WeatherDetailView` + hourly carousel + daily forecast + city search sheet; `CosmosDetailView` Observatory Deck polish, object thumbnails, search bar & Moon/Jupiter inspectors.
 - **Sprint 5 — Finances & TagDoS:** `FinancesMainView` tabs (`Money`, `Stocks`, `World`), `SmartLedger` inline quick-adjust & item editor; `TagdosNotesHubView` interactive colored pill chips, Active Memo panel, task import & inline pill editor.
 - **Sprint 6 — News & Prism:** `NewsFeedView` `BiasSpectrumBar`, `SourceTransparencyPopover`, `PerspectivesComparisonPane`, Smart Recommendations carousel, `NewsFeedsManagementSheet`; `PrismMainView` full-research toggle, sleeker tab strip, refined Vault & Co-Pilot split pane.
