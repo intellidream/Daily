@@ -110,6 +110,8 @@ public partial class MainWindow : Window
         WeatherPanel.NavigateToCosmosRequested += () => NavigateTo("cosmos");
         CosmosPanel.NavigateBackRequested += () => NavigateTo("dashboard");
         CosmosPanel.NavigateToWeatherRequested += () => NavigateTo("weather");
+        FinancesPanel.NavigateBackRequested += () => NavigateTo("dashboard");
+        TagdosPanel.NavigateBackRequested += () => NavigateTo("dashboard");
 
         SettingsPanel.OpenLoginRequested += () => NavigateTo("login");
         SettingsPanel.SyncNowRequested += TriggerManualSync;

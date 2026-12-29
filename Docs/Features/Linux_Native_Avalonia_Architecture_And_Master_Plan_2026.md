@@ -323,8 +323,21 @@ Inherits every Pillar 3 optimization from [`Supabase_Egress_And_Wearable_Retenti
   - Rebuilt `CosmosView` to match `CosmosDetailView.swift`: responsive split Sky Dome + collapsible 364px Observatory Deck, floating Top HUD (Back, Weather shortcut, live heading readout, Night-Vision, Layers popover, Split/Full-Bleed, Catalog Search), Zoom Presets strip (`85°/45°/22°/12°` + `Atmosphere` + `Planisphere`), floating Target Inspector card, Time Machine console (`1×/15×/60×/600×`), clickable Solar System centering rows, and Circadian Skyglow card.
 - **Icons & Wiring (`Controls/VectorIcons.cs`, `MainWindow.axaml.cs`):** Added 11 crisp stroked icons (`Search`, `MapPin`, `Layers`, `Crosshair`, `Eye`, `Maximize`, `Close`, `Wind`, `Cloud`, `Thermometer`, `Sunrise`), wired Back/cross-hub Weather ↔ Cosmos navigation, and called `CosmosPanel.PauseWhenHidden()` when leaving Cosmos.
 
-### 13.5 Remaining Feature-by-Feature Polish Roadmap (Before Phase 5 & 6)
-- **Sprint 5 — Finances & TagDoS:** `FinancesMainView` tabs (`Money`, `Stocks`, `World`), `SmartLedger` inline quick-adjust & item editor; `TagdosNotesHubView` interactive colored pill chips, Active Memo panel, task import & inline pill editor.
+### 13.5 Polish Sprint 5 — Finances & TagDoS Studios (Implemented)
+- **Finances Studio (`Views/FinancesView.axaml(.cs)`):**
+  - Pinned header bar (circular Back button, **`Money | Stocks | World`** green-gradient switcher matching `FinancesMainView.swift`, LCARS `TREASURY // LEDGER` rule, Refresh).
+  - **`Money` tab**: Net Worth Hero Card (`36px` total, green EUR estimate, `Edit Ledger` pill, `DEPOZITE` / `SOLD` / `INCOMING` / `DENTIST` badges), dynamic section cards (`+ Adaugă` pill, section totals + raw units), inline `[-]`/`[+]` steppers (`SmartLedgerParser.AdjustItemAmount` + Supabase save), percentage-of-section progress bars, clickable note chips, and **3 modal overlays**: **Quick Adjust** (1-tap scaled/unscaled delta chips, exact raw DSL input with live Lei preview, notes edit, delete), **Add Ledger Category**, and **Raw DSL Editor** (`Recalculate Totals` + save).
+  - **`Stocks` tab**: Market filter pills (`All | Equity | Crypto | Forex`), ticker lookup + Watchlist loader, rich quote cards with `% change` pill, `DAY RANGE`, and compact `VOLUME` (`K/M/B`).
+  - **`World` tab**: **Global Pulse (6 Core Pillars)** cards with tinted `Insight` strips + **Global Real Rates (`Rate − Inflation`)** heatmap with pink→orange→green scale legend and real-rate pills.
+- **TagDoS & Notes Hub (`Views/TagdosView.axaml(.cs)`):**
+  - Pinned header bar (Back, title, Hold-to-Peek **Loreen Veil**, `Import`, `+ New`, `Sync`) + horizontal selector bar (**`All` | `S1..SN` | `Quick Notes`**) with active counts matching `TagdosNotesHubView.swift`.
+  - **`All` overview**: Stream glass cards with semantic colored pill chips + pinned Quick Notes preview strip.
+  - **Individual Stream**: Editable title (Rename/Delete modal), active tags/groups count, in-place **`Raw DSL` toggle**, D-Bus reminder trigger, cluster cards with semantic pill chips (`Urgent` `#FF2D55`, `Financial` `#00E676`, `TemporalOrMetric` `#FF9500`, `Standard` `#00E5FF`, `Completed` strikethrough + green check, leading star badge), per-cluster `+ Tag`, and collapsible **`Active Memos`** editor card.
+  - **`Quick Notes` tab**: Pinned-first glass list + editor pane (Title, Pin toggle, Content, Save/Delete), fully Loreen Veil aware.
+  - **4 modal overlays**: **Pill Actions** (`Complete`, `Move to Front`, `Recycle to Back`, `Delete`, `Save Text`), **Add Tag**, **Rename/Delete Stream**, and **Import External Tasks** (`Append` / `New Stream` / `Replace` via `TagdosParser.PrepareImportItem`).
+- **Icons & Wiring (`Controls/VectorIcons.cs`, `MainWindow.axaml.cs`):** Added 11 crisp stroked icons (`Plus`, `Minus`, `Edit`, `Trash`, `Sliders`, `Download`, `Pin`, `Globe`, `TrendingUp`, `Wallet`, `Star`) and wired Back navigation for both hubs.
+
+### 13.6 Remaining Feature-by-Feature Polish Roadmap (Before Phase 5 & 6)
 - **Sprint 6 — News & Prism:** `NewsFeedView` `BiasSpectrumBar`, `SourceTransparencyPopover`, `PerspectivesComparisonPane`, Smart Recommendations carousel, `NewsFeedsManagementSheet`; `PrismMainView` full-research toggle, sleeker tab strip, refined Vault & Co-Pilot split pane.
 - **Sprint 7 — Poesis & Calendar:** `PoesisMainView` literary Folio reader polish, paper texture cards, collection sidebar, inline Poem Card preview modal; `Calendar` Week/Day/Agenda polish + richer event editor.
 - **Sprint 8 — Orbit, Positron, Settings & Login:** `Orbit` Constellation popover + Multi-Cam Director grid polish; `Positron` quota bars, mission diff syntax colors & setup sheet; `Settings` macOS-style grouped sections + `LoginView` aurora welcome screen.

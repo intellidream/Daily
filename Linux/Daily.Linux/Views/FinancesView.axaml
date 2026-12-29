@@ -1,83 +1,147 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Daily.Linux.Views.FinancesView">
-  <Grid RowDefinitions="Auto,*" RowSpacing="10" Margin="16,12,16,76">
-    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="10">
-      <StackPanel Grid.Column="0" Spacing="2">
-        <TextBlock x:Name="TitleText" Text="Finances &amp; SmartLedger" FontSize="22" FontWeight="Bold" Foreground="White" />
-        <TextBlock x:Name="StatusText" Text="Live Supabase SmartLedger + YahooFinance / Macro / Heatmap" FontSize="12" Foreground="#9FB3C8" />
+  <Grid RowDefinitions="Auto,*">
+
+    <!-- Pinned Header Bar (Back, Money/Stocks/World Switcher, Refresh) -->
+    <StackPanel Grid.Row="0" Margin="20,10,20,10" Spacing="6">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+        <Button x:Name="BackBtn" Grid.Column="0" Classes="glassCircle" Width="36" Height="36" Padding="0"
+                ToolTip.Tip="Back to Dashboard" Click="OnBackClick" />
+
+        <Border x:Name="SubTabHost" Grid.Column="1" HorizontalAlignment="Center" MaxWidth="440" MinWidth="280"
+                Background="#14FFFFFF" BorderBrush="#1FFFFFFF" BorderThickness="1" CornerRadius="20" Padding="3">
+          <Grid x:Name="SubTabGrid" ColumnDefinitions="*,*,*" ColumnSpacing="4" />
+        </Border>
+
+        <Button x:Name="RefreshBtn" Grid.Column="2" Classes="glassCircle" Width="36" Height="36" Padding="0"
+                ToolTip.Tip="Refresh all finances" Click="OnRefreshAllClick" />
+      </Grid>
+
+      <Grid x:Name="LcarsHeaderRule" IsVisible="False" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <Border Grid.Column="0" Height="3" CornerRadius="1.5" Background="#FF9900" VerticalAlignment="Center" />
+        <TextBlock x:Name="LcarsHeaderLabel" Grid.Column="1" Text="TREASURY // LEDGER" FontFamily="{StaticResource LcarsFont}"
+                   FontSize="11" FontWeight="Bold" Foreground="#FF9900" />
+      </Grid>
+    </StackPanel>
+
+    <!-- Main Scrollable Content -->
+    <ScrollViewer x:Name="MainScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="20,4,20,104" Spacing="18" MaxWidth="980" HorizontalAlignment="Stretch">
+        <TextBlock x:Name="StatusText" FontSize="11.5" Foreground="#9FB3C8" IsVisible="False" HorizontalAlignment="Center" />
+        <StackPanel x:Name="ContentHost" Spacing="18" />
       </StackPanel>
-      <Button Grid.Column="1" Classes="pill" Content="Refresh All" VerticalAlignment="Center" Click="OnRefreshAllClick" />
-    </Grid>
+    </ScrollViewer>
 
-    <TabControl Grid.Row="1">
-      <!-- Smart Ledger -->
-      <TabItem Header="Smart Ledger">
-        <Grid RowDefinitions="Auto,*" RowSpacing="10" Margin="4,8,4,4">
-          <Border x:Name="LedgerSummaryCard" Grid.Row="0" Classes="glassCard">
-            <StackPanel Spacing="4">
-              <TextBlock Text="SMART LEDGER SUMMARY" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#34D399" />
-              <TextBlock x:Name="LedgerSummaryText" Text="Loading Smart Ledger..." FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+    <!-- Modal 1: SmartLedger Quick Adjust Overlay -->
+    <Border x:Name="QuickAdjustScrim" Grid.RowSpan="2" IsVisible="False" Background="#9902050B" PointerPressed="OnQuickAdjustScrimPressed">
+      <Border Width="450" MaxHeight="620" HorizontalAlignment="Center" VerticalAlignment="Center"
+              Background="#F50B1324" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="22" Padding="20">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="14">
+            <Grid ColumnDefinitions="*,Auto">
+              <Border x:Name="QaSectionBadge" CornerRadius="10" Padding="9,3" HorizontalAlignment="Left">
+                <TextBlock x:Name="QaSectionText" FontSize="10" FontWeight="Bold" />
+              </Border>
+              <Button x:Name="QaCloseBtn" Grid.Column="1" Classes="glassCircle" Width="30" Height="30" Padding="0" Click="OnCloseQuickAdjustClick" />
+            </Grid>
+
+            <StackPanel Spacing="2" HorizontalAlignment="Center">
+              <TextBlock x:Name="QaTitleText" FontSize="18" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
+              <TextBlock x:Name="QaAmountHeroText" FontSize="32" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
+              <TextBlock x:Name="QaUnitHintText" FontSize="11.5" Foreground="#9FB3C8" HorizontalAlignment="Center" />
             </StackPanel>
-          </Border>
-          <Grid Grid.Row="1" ColumnDefinitions="1.4*,*" ColumnSpacing="12">
-            <Border x:Name="LedgerEditorCard" Grid.Column="0" Classes="glassCard">
-              <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
-                <TextBlock Grid.Row="0" Text="LEDGER DSL TEXT" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#7DD3FC" />
-                <TextBox x:Name="LedgerTextBox" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap" FontFamily="monospace" FontSize="13" />
-                <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
-                  <Button Classes="pill" Content="Save &amp; Sync Ledger" Click="OnSaveLedgerClick" />
-                  <Button Classes="pill" Content="Reload" Click="OnReloadLedgerClick" />
-                </StackPanel>
-              </Grid>
-            </Border>
-            <Border x:Name="LedgerTxCard" Grid.Column="1" Classes="glassCard">
-              <ScrollViewer>
-                <StackPanel Spacing="6">
-                  <TextBlock Text="RECENT TRANSACTIONS" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#FBBF24" />
-                  <TextBlock x:Name="LedgerTxText" FontFamily="monospace" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap" Text="No transactions yet." />
-                </StackPanel>
-              </ScrollViewer>
-            </Border>
-          </Grid>
-        </Grid>
-      </TabItem>
 
-      <!-- Markets & Watchlist -->
-      <TabItem Header="Markets &amp; Watchlist">
-        <ScrollViewer Margin="4,8,4,4">
-          <Border x:Name="MarketsCard" Classes="glassCard">
-            <StackPanel Spacing="10">
-              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                <TextBox x:Name="TickerBox" Grid.Column="0" PlaceholderText="Quick lookup symbols (e.g. AAPL,MSFT,BTC-USD,EURUSD=X)" />
-                <Button Grid.Column="1" Classes="pill" Content="Load Quotes" Click="OnLoadQuotesClick" />
-                <Button Grid.Column="2" Classes="pill" Content="Watchlist" Click="OnLoadWatchlistClick" />
-              </Grid>
-              <TextBlock x:Name="QuotesListText" FontFamily="monospace" FontSize="13" Foreground="#E2E8F0" TextWrapping="Wrap" Text="Click Watchlist or enter symbols to fetch live quotes." />
+            <StackPanel Spacing="6">
+              <TextBlock Text="QUICK ADJUST" FontSize="10" FontWeight="Bold" Foreground="#FBBF24" />
+              <WrapPanel x:Name="QaDeltaChipsPanel" />
             </StackPanel>
-          </Border>
-        </ScrollViewer>
-      </TabItem>
 
-      <!-- Macro & Global Heatmap -->
-      <TabItem Header="Macro &amp; Heatmap">
-        <ScrollViewer Margin="4,8,4,4">
-          <StackPanel Spacing="12">
-            <Border x:Name="MacroCard" Classes="glassCard">
-              <StackPanel Spacing="8">
-                <TextBlock Text="MACRO INDICATORS (OIL · GOLD · DXY · NASDAQ · BTC · VIX)" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#38BDF8" />
-                <TextBlock x:Name="MacroText" FontFamily="monospace" FontSize="13" Foreground="#E2E8F0" TextWrapping="Wrap" Text="Loading macro indicators..." />
-              </StackPanel>
-            </Border>
-            <Border x:Name="HeatmapCard" Classes="glassCard">
-              <StackPanel Spacing="8">
-                <TextBlock Text="GLOBAL ECONOMIC HEATMAP (REAL RATE = POLICY − INFLATION)" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#A78BFA" />
-                <TextBlock x:Name="HeatmapText" FontFamily="monospace" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap" Text="Loading country rates..." />
-              </StackPanel>
-            </Border>
+            <StackPanel Spacing="6">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock x:Name="QaAmountLabel" Text="RAW DSL VALUE (1 = 100 LEI)" FontSize="10" FontWeight="Bold" Foreground="#9FB3C8" />
+                <TextBlock x:Name="QaLivePreviewText" Grid.Column="1" FontSize="11.5" FontWeight="Bold" Foreground="#00E676" />
+              </Grid>
+              <TextBox x:Name="QaAmountBox" FontSize="16" FontWeight="Bold" TextChanged="OnQaAmountChanged" />
+            </StackPanel>
+
+            <StackPanel Spacing="6">
+              <TextBlock Text="NOTES (PARENTHESES)" FontSize="10" FontWeight="Bold" Foreground="#9FB3C8" />
+              <TextBox x:Name="QaNotesBox" PlaceholderText="e.g. 40/45, Edn/3..." FontSize="13.5" />
+            </StackPanel>
+
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="0,4,0,0">
+              <Button x:Name="QaDeleteBtn" Grid.Column="0" Content="Delete" Background="#24FF2D55" BorderBrush="#59FF2D55"
+                      BorderThickness="1" Foreground="#FF2D55" CornerRadius="14" Padding="14,9" FontWeight="Bold" Click="OnQaDeleteClick" />
+              <Button Grid.Column="2" Content="Save &amp; Sync" Background="#3300E676" BorderBrush="#6600E676"
+                      BorderThickness="1" Foreground="#00E676" CornerRadius="14" Padding="18,9" FontWeight="Bold" Click="OnQaSaveClick" />
+            </Grid>
           </StackPanel>
         </ScrollViewer>
-      </TabItem>
-    </TabControl>
+      </Border>
+    </Border>
+
+    <!-- Modal 2: Add Ledger Item Overlay -->
+    <Border x:Name="AddItemScrim" Grid.RowSpan="2" IsVisible="False" Background="#9902050B" PointerPressed="OnAddItemScrimPressed">
+      <Border Width="440" HorizontalAlignment="Center" VerticalAlignment="Center"
+              Background="#F50B1324" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="22" Padding="20">
+        <StackPanel Spacing="14">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="Add Ledger Category" FontSize="18" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+            <Button x:Name="AddCloseBtn" Grid.Column="1" Classes="glassCircle" Width="30" Height="30" Padding="0" Click="OnCloseAddItemClick" />
+          </Grid>
+
+          <StackPanel Spacing="6">
+            <TextBlock Text="TARGET SECTION" FontSize="10" FontWeight="Bold" Foreground="#9FB3C8" />
+            <StackPanel x:Name="AddSectionPills" Orientation="Horizontal" Spacing="6" />
+          </StackPanel>
+
+          <StackPanel Spacing="6">
+            <TextBlock Text="CATEGORY NAME" FontSize="10" FontWeight="Bold" Foreground="#9FB3C8" />
+            <TextBox x:Name="AddNameBox" PlaceholderText="e.g. Gym, Restaurant, Bonus..." />
+          </StackPanel>
+
+          <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock x:Name="AddAmountLabel" Text="RAW DSL VALUE (1 = 100 LEI)" FontSize="10" FontWeight="Bold" Foreground="#9FB3C8" />
+              <TextBlock x:Name="AddPreviewText" Grid.Column="1" FontSize="11.5" FontWeight="Bold" Foreground="#00E676" />
+            </Grid>
+            <TextBox x:Name="AddAmountBox" PlaceholderText="e.g. 15 (= 1.500 Lei)" TextChanged="OnAddAmountChanged" />
+          </StackPanel>
+
+          <StackPanel Spacing="6">
+            <TextBlock Text="OPTIONAL NOTE" FontSize="10" FontWeight="Bold" Foreground="#9FB3C8" />
+            <TextBox x:Name="AddNoteBox" PlaceholderText="e.g. Monthly, WorldClass..." />
+          </StackPanel>
+
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,4,0,0">
+            <Button Grid.Column="1" Classes="pill" Content="Cancel" Click="OnCloseAddItemClick" />
+            <Button Grid.Column="2" Content="Add &amp; Sync" Background="#3300E676" BorderBrush="#6600E676"
+                    BorderThickness="1" Foreground="#00E676" CornerRadius="14" Padding="18,8" FontWeight="Bold" Click="OnAddSubmitClick" />
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- Modal 3: Raw SmartLedger DSL Editor Overlay -->
+    <Border x:Name="RawEditorScrim" Grid.RowSpan="2" IsVisible="False" Background="#9902050B" PointerPressed="OnRawEditorScrimPressed">
+      <Border Width="700" Height="560" HorizontalAlignment="Center" VerticalAlignment="Center"
+              Background="#F50B1324" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="22" Padding="20">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+            <TextBlock Text="Smart Ledger DSL Editor" FontSize="18" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+            <Button x:Name="RawCloseBtn" Grid.Column="1" Classes="glassCircle" Width="30" Height="30" Padding="0" Click="OnCloseRawEditorClick" />
+          </Grid>
+          <TextBox x:Name="RawLedgerBox" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap" FontFamily="monospace" FontSize="13" />
+          <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+            <Button Grid.Column="0" Classes="pill" Content="Recalculate Totals" Click="OnRawRecalcClick" />
+            <Button Grid.Column="2" Classes="pill" Content="Close" Click="OnCloseRawEditorClick" />
+            <Button Grid.Column="3" Content="Save &amp; Sync" Background="#3300E676" BorderBrush="#6600E676"
+                    BorderThickness="1" Foreground="#00E676" CornerRadius="14" Padding="18,8" FontWeight="Bold" Click="OnRawSaveClick" />
+          </Grid>
+        </Grid>
+      </Border>
+    </Border>
+
   </Grid>
 </UserControl>

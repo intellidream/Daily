@@ -1,61 +1,137 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Daily.Linux.Views.TagdosView">
-  <Grid RowDefinitions="Auto,*" RowSpacing="10" Margin="16,12,16,76">
-    <!-- Top Header -->
-    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="10">
-      <StackPanel Grid.Column="0" Spacing="2">
-        <TextBlock x:Name="TitleText" Text="TagDoS &amp; Notes" FontSize="22" FontWeight="Bold" Foreground="White" />
-        <TextBlock x:Name="StatusText" Text="Local SQLite + incremental Supabase sync" FontSize="12" Foreground="#9FB3C8" />
-      </StackPanel>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-        <Button x:Name="ModeStreamsBtn" Classes="pill" Content="Streams" Click="OnModeStreamsClick" />
-        <Button x:Name="ModeNotesBtn" Classes="pill" Content="Quick Notes" Click="OnModeNotesClick" />
-        <Button Classes="pill" Content="Hold to Peek" PointerPressed="OnPeekDown" PointerReleased="OnPeekUp" />
-        <Button Classes="pill" Content="+ New" Click="OnNewItemClick" />
-        <Button Classes="pill" Content="Sync" Click="OnSyncClick" />
-      </StackPanel>
-    </Grid>
+  <Grid RowDefinitions="Auto,Auto,*">
 
-    <!-- Dual Pane Workspace -->
-    <Grid Grid.Row="1" ColumnDefinitions="300,*" ColumnSpacing="14">
-      <!-- Left List -->
-      <Border x:Name="ListCard" Grid.Column="0" Classes="glassCard" Padding="10">
-        <ListBox x:Name="ItemsList" Background="Transparent" SelectionChanged="OnItemSelectionChanged" />
+    <!-- Pinned Header Bar -->
+    <StackPanel Grid.Row="0" Margin="20,10,20,8" Spacing="6">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+        <Button x:Name="BackBtn" Grid.Column="0" Classes="glassCircle" Width="36" Height="36" Padding="0"
+                ToolTip.Tip="Back to Dashboard" Click="OnBackClick" />
+
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+          <TextBlock x:Name="TitleText" Text="TagDoS &amp; Notes" FontSize="19" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
+          <TextBlock x:Name="StatusText" Text="Local SQLite + incremental Supabase sync" FontSize="11" Foreground="#9FB3C8" HorizontalAlignment="Center" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button x:Name="PeekBtn" Classes="glassCircle" Width="34" Height="34" Padding="0"
+                  ToolTip.Tip="Hold to peek through Loreen Veil" PointerPressed="OnPeekDown" PointerReleased="OnPeekUp" />
+          <Button x:Name="ImportOpenBtn" Classes="quickChip" Height="34" Padding="11,0" Content="Import"
+                  FontSize="11.5" FontWeight="SemiBold" Foreground="#00E5FF" Click="OnOpenImportClick" />
+          <Button x:Name="NewStreamBtn" Classes="quickChip" Height="34" Padding="11,0" Content="+ New"
+                  FontSize="11.5" FontWeight="SemiBold" Foreground="#00E676" Click="OnNewItemClick" />
+          <Button x:Name="SyncBtn" Classes="glassCircle" Width="34" Height="34" Padding="0"
+                  ToolTip.Tip="Sync with Supabase" Click="OnSyncClick" />
+        </StackPanel>
+      </Grid>
+
+      <Grid x:Name="LcarsHeaderRule" IsVisible="False" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <Border Grid.Column="0" Height="3" CornerRadius="1.5" Background="#FF9900" VerticalAlignment="Center" />
+        <TextBlock x:Name="LcarsHeaderLabel" Grid.Column="1" Text="OPERATIONS // TAGDOS" FontFamily="{StaticResource LcarsFont}"
+                   FontSize="11" FontWeight="Bold" Foreground="#FF9900" />
+      </Grid>
+    </StackPanel>
+
+    <!-- Horizontal Stream Selector Bar (All + S1..SN + Quick Notes) -->
+    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="20,0,20,10">
+      <StackPanel x:Name="SelectorBar" Orientation="Horizontal" Spacing="6" />
+    </ScrollViewer>
+
+    <!-- Main Content Body -->
+    <ScrollViewer x:Name="MainScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto">
+      <StackPanel x:Name="ContentHost" Margin="20,2,20,104" Spacing="16" MaxWidth="980" HorizontalAlignment="Stretch" />
+    </ScrollViewer>
+
+    <!-- Modal 1: Pill Action Sheet -->
+    <Border x:Name="PillModalScrim" Grid.RowSpan="3" IsVisible="False" Background="#9902050B" PointerPressed="OnPillModalScrimPressed">
+      <Border Width="430" HorizontalAlignment="Center" VerticalAlignment="Center"
+              Background="#F50B1324" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="22" Padding="20">
+        <StackPanel Spacing="14">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock x:Name="PillModalTitle" Text="Edit Tag Pill" FontSize="17" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+            <Button x:Name="PillModalCloseBtn" Grid.Column="1" Classes="glassCircle" Width="30" Height="30" Padding="0" Click="OnClosePillModalClick" />
+          </Grid>
+
+          <TextBox x:Name="PillEditBox" FontSize="15" FontWeight="SemiBold" PlaceholderText="Tag text..." />
+
+          <WrapPanel>
+            <Button x:Name="PillToggleCompleteBtn" Classes="quickChip" Content="Complete" Margin="0,0,8,8" Padding="13,7" Foreground="#00E676" Click="OnPillToggleCompleteClick" />
+            <Button Classes="quickChip" Content="Move to Front" Margin="0,0,8,8" Padding="13,7" Foreground="#FF9500" Click="OnPillMoveFrontClick" />
+            <Button Classes="quickChip" Content="Recycle to Back" Margin="0,0,8,8" Padding="13,7" Foreground="#93C5FD" Click="OnPillRecycleBackClick" />
+          </WrapPanel>
+
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+            <Button Grid.Column="0" Content="Delete Pill" Background="#24FF2D55" BorderBrush="#59FF2D55"
+                    BorderThickness="1" Foreground="#FF2D55" CornerRadius="14" Padding="14,8" FontWeight="Bold" Click="OnPillDeleteClick" />
+            <Button Grid.Column="2" Content="Save Text" Background="#3300E5FF" BorderBrush="#6600E5FF"
+                    BorderThickness="1" Foreground="#00E5FF" CornerRadius="14" Padding="16,8" FontWeight="Bold" Click="OnPillSaveTextClick" />
+          </Grid>
+        </StackPanel>
       </Border>
+    </Border>
 
-      <!-- Right Editor -->
-      <Border x:Name="EditorCard" Grid.Column="1" Classes="glassCard">
-        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
-          <TextBox x:Name="ItemTitleBox" Grid.Row="0" PlaceholderText="Title..." FontSize="16" FontWeight="SemiBold" />
-
-          <ScrollViewer Grid.Row="1">
-            <StackPanel Spacing="10">
-              <StackPanel x:Name="StreamEditorPanel" Spacing="8">
-                <TextBlock Text="PARSED PILLS PREVIEW" FontFamily="{StaticResource LcarsFont}" FontSize="12" Foreground="#38BDF8" />
-                <Border Background="#16000000" CornerRadius="10" Padding="10" BorderBrush="#26FFFFFF" BorderThickness="1">
-                  <TextBlock x:Name="ParsedPreviewText" Text="Select or create a stream." FontSize="13" TextWrapping="Wrap" />
-                </Border>
-                <TextBlock Text="RAW TAGDOS DSL" FontFamily="{StaticResource LcarsFont}" FontSize="12" Foreground="#9FB3C8" />
-                <TextBox x:Name="RawDslBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="180" FontFamily="monospace" FontSize="13" />
-                <TextBlock Text="MEMOS" FontFamily="{StaticResource LcarsFont}" FontSize="12" Foreground="#9FB3C8" />
-                <TextBox x:Name="MemosBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="90" FontSize="13" />
-              </StackPanel>
-
-              <StackPanel x:Name="NoteEditorPanel" IsVisible="False" Spacing="8">
-                <CheckBox x:Name="NotePinnedCheck" Content="Pinned Quick Note" />
-                <TextBox x:Name="NoteContentBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="320" FontSize="14" />
-              </StackPanel>
-            </StackPanel>
-          </ScrollViewer>
-
-          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
-            <Button Classes="pill" Content="Save &amp; Sync" Click="OnSaveClick" />
-            <Button x:Name="ReminderBtn" Classes="pill" Content="Test Reminder (D-Bus)" Click="OnReminderClick" />
-            <Button Classes="pill" Content="Delete" Click="OnDeleteClick" />
-          </StackPanel>
-        </Grid>
+    <!-- Modal 2: Add Tag Pill -->
+    <Border x:Name="AddTagScrim" Grid.RowSpan="3" IsVisible="False" Background="#9902050B" PointerPressed="OnAddTagScrimPressed">
+      <Border Width="420" HorizontalAlignment="Center" VerticalAlignment="Center"
+              Background="#F50B1324" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="22" Padding="20">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock x:Name="AddTagHeaderText" Text="Add Tag Pill" FontSize="17" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+            <Button x:Name="AddTagCloseBtn" Grid.Column="1" Classes="glassCircle" Width="30" Height="30" Padding="0" Click="OnCloseAddTagClick" />
+          </Grid>
+          <TextBox x:Name="AddTagInputBox" PlaceholderText="e.g. !UrgentTask, $250, CallMom..." KeyDown="OnAddTagKeyDown" />
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <Button Grid.Column="1" Classes="pill" Content="Cancel" Click="OnCloseAddTagClick" />
+            <Button Grid.Column="2" Content="Add Tag" Background="#3300E5FF" BorderBrush="#6600E5FF"
+                    BorderThickness="1" Foreground="#00E5FF" CornerRadius="14" Padding="16,8" FontWeight="Bold" Click="OnAddTagSubmitClick" />
+          </Grid>
+        </StackPanel>
       </Border>
-    </Grid>
+    </Border>
+
+    <!-- Modal 3: Rename Stream -->
+    <Border x:Name="RenameScrim" Grid.RowSpan="3" IsVisible="False" Background="#9902050B" PointerPressed="OnRenameScrimPressed">
+      <Border Width="420" HorizontalAlignment="Center" VerticalAlignment="Center"
+              Background="#F50B1324" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="22" Padding="20">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="Rename Stream" FontSize="17" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+            <Button x:Name="RenameCloseBtn" Grid.Column="1" Classes="glassCircle" Width="30" Height="30" Padding="0" Click="OnCloseRenameClick" />
+          </Grid>
+          <TextBox x:Name="RenameInputBox" PlaceholderText="Stream title..." />
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <Button Grid.Column="0" Content="Delete Stream" Background="#24FF2D55" BorderBrush="#59FF2D55"
+                    BorderThickness="1" Foreground="#FF2D55" CornerRadius="14" Padding="14,8" FontWeight="Bold" Click="OnDeleteStreamConfirmClick" />
+            <Button Grid.Column="2" Content="Save" Background="#3300E676" BorderBrush="#6600E676"
+                    BorderThickness="1" Foreground="#00E676" CornerRadius="14" Padding="18,8" FontWeight="Bold" Click="OnRenameSubmitClick" />
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- Modal 4: Import External Tasks -->
+    <Border x:Name="ImportScrim" Grid.RowSpan="3" IsVisible="False" Background="#9902050B" PointerPressed="OnImportScrimPressed">
+      <Border Width="520" MaxHeight="560" HorizontalAlignment="Center" VerticalAlignment="Center"
+              Background="#F50B1324" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="22" Padding="20">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="Import Tasks into TagDoS" FontSize="17" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+            <Button x:Name="ImportCloseBtn" Grid.Column="1" Classes="glassCircle" Width="30" Height="30" Padding="0" Click="OnCloseImportClick" />
+          </Grid>
+          <TextBlock Text="Paste one task or TagDoS DSL cluster per line. Mnemonics &amp; memo lines are extracted automatically." FontSize="11.5" Foreground="#9FB3C8" TextWrapping="Wrap" />
+          <StackPanel x:Name="ImportModePills" Orientation="Horizontal" Spacing="6" />
+          <TextBox x:Name="ImportNewTitleBox" IsVisible="False" PlaceholderText="New stream title..." />
+          <TextBox x:Name="ImportInputBox" AcceptsReturn="True" TextWrapping="Wrap" Height="210" FontFamily="monospace" FontSize="12.5"
+                   PlaceholderText="Pay electricity bill&#10;Buy groceries / Fresh&#10;!Dentist appointment" />
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <Button Grid.Column="1" Classes="pill" Content="Cancel" Click="OnCloseImportClick" />
+            <Button Grid.Column="2" Content="Import &amp; Sync" Background="#3300E676" BorderBrush="#6600E676"
+                    BorderThickness="1" Foreground="#00E676" CornerRadius="14" Padding="18,8" FontWeight="Bold" Click="OnImportSubmitClick" />
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Border>
+
   </Grid>
 </UserControl>
