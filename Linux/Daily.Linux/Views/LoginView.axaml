@@ -1,70 +1,97 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="Daily.Linux.Views.LoginView">
-  <Grid HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24">
-    <Border x:Name="LoginCard" Classes="glassCard" Width="460" Padding="32">
-      <StackPanel Spacing="18">
-        <StackPanel Orientation="Horizontal" Spacing="14" HorizontalAlignment="Center">
-          <Image x:Name="OrbitLogo" Width="52" Height="52" />
-          <StackPanel VerticalAlignment="Center" Spacing="2">
-            <TextBlock x:Name="TitleText" Text="DayOne Daily" FontSize="26" FontWeight="Bold" Foreground="White" />
-            <TextBlock Text="Linux Native Personal OS · Avalonia 12" FontSize="12" Foreground="#9FB3C8" />
+             x:Class="Daily.Linux.Views.LoginView"
+             Background="Transparent">
+  <Grid RowDefinitions="Auto,*">
+    <!-- Optional LCARS Access Rule -->
+    <Grid x:Name="LcarsHeaderRule" Grid.Row="0" IsVisible="False" ColumnDefinitions="Auto,*" Height="20" Margin="20,14,20,0">
+      <Border x:Name="LcarsBadge" Grid.Column="0" Background="#FF9900" CornerRadius="10,0,0,10" Padding="14,2">
+        <TextBlock x:Name="LcarsRuleText" Text="DAYONE // ACCESS TERMINAL" Foreground="Black" FontSize="10.5" FontWeight="Bold" VerticalAlignment="Center" />
+      </Border>
+      <Border x:Name="LcarsBar" Grid.Column="1" Height="5" Background="#FF9900" CornerRadius="0,3,3,0" VerticalAlignment="Center" Margin="6,0,0,0" />
+    </Grid>
+
+    <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="20" Margin="24">
+      <!-- Hero Brand Header with Aurora Halo -->
+      <StackPanel Spacing="6" HorizontalAlignment="Center">
+        <Grid Width="86" Height="86" HorizontalAlignment="Center">
+          <Ellipse x:Name="AuroraHalo" Width="86" Height="86" Opacity="0.45">
+            <Ellipse.Fill>
+              <RadialGradientBrush>
+                <GradientStop Color="#8800E5FF" Offset="0" />
+                <GradientStop Color="#332563EB" Offset="0.55" />
+                <GradientStop Color="#00000000" Offset="1" />
+              </RadialGradientBrush>
+            </Ellipse.Fill>
+          </Ellipse>
+          <Image x:Name="OrbitLogo" Width="56" Height="56" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Grid>
+        <TextBlock x:Name="TitleText" Text="DayOne" FontSize="34" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
+        <TextBlock x:Name="SubtitleText" Text="Your personal Linux operating studio" FontSize="13" Foreground="#9FB3C8" HorizontalAlignment="Center" />
+      </StackPanel>
+
+      <!-- Liquid Glass Auth Card -->
+      <Border x:Name="LoginCard" Classes="glassCard" Width="420" CornerRadius="22" Padding="28,24"
+              BoxShadow="0 22 54 0 #99000000">
+        <StackPanel Spacing="15">
+          <StackPanel Spacing="3" HorizontalAlignment="Center">
+            <TextBlock Text="Welcome" FontSize="20" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" />
+            <TextBlock Text="Sign in to sync your data across devices" FontSize="12.5" Foreground="#9FB3C8" HorizontalAlignment="Center" />
           </StackPanel>
-        </StackPanel>
 
-        <Button x:Name="GoogleBtn"
-                Classes="pill"
-                HorizontalAlignment="Stretch"
-                HorizontalContentAlignment="Center"
-                Padding="16,11"
-                Background="#2563EB"
-                Foreground="White"
-                FontWeight="SemiBold"
-                Content="Sign in with Google (PKCE Browser)"
-                Click="OnGoogleSignInClick" />
-
-        <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" Opacity="0.65">
-          <Border Height="1" Width="110" Background="#40FFFFFF" VerticalAlignment="Center" />
-          <TextBlock Text="OR EMAIL" FontSize="11" Foreground="#9FB3C8" />
-          <Border Height="1" Width="110" Background="#40FFFFFF" VerticalAlignment="Center" />
-        </StackPanel>
-
-        <StackPanel Spacing="10">
-          <TextBox x:Name="EmailBox" PlaceholderText="you@domain.com" />
-          <TextBox x:Name="PasswordBox" PlaceholderText="Password" PasswordChar="●" KeyDown="OnPasswordKeyDown" />
-          <Button x:Name="EmailSignInBtn"
-                  Classes="pill"
+          <Button x:Name="GoogleBtn"
                   HorizontalAlignment="Stretch"
                   HorizontalContentAlignment="Center"
-                  Padding="16,10"
-                  Content="Sign in with Email"
-                  Click="OnEmailSignInClick" />
-        </StackPanel>
+                  CornerRadius="12"
+                  Padding="16,12"
+                  Background="#F8FAFC"
+                  Foreground="#0F172A"
+                  FontSize="14"
+                  FontWeight="Bold"
+                  Content="Sign in with Google"
+                  Click="OnGoogleSignInClick" />
 
-        <Expander Header="Manual OAuth callback URL (fallback)" IsExpanded="False">
-          <StackPanel Spacing="8" Margin="0,8,0,0">
-            <TextBlock Text="If your browser doesn't auto-redirect http://127.0.0.1:19855/login-callback (or com.intellidream.daily.desktop://) back into DayOne, paste the full callback URL below:"
-                       FontSize="11" Foreground="#9FB3C8" TextWrapping="Wrap" />
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-              <TextBox x:Name="CallbackUrlBox" Grid.Column="0" PlaceholderText="http://127.0.0.1:19855/login-callback?code=..." />
-              <Button Grid.Column="1" Classes="pill" Content="Complete" Click="OnCompleteCallbackClick" />
-            </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" Opacity="0.6">
+            <Border Height="1" Width="110" Background="#40FFFFFF" VerticalAlignment="Center" />
+            <TextBlock Text="OR EMAIL" FontSize="10.5" Foreground="#9FB3C8" LetterSpacing="0.8" />
+            <Border Height="1" Width="110" Background="#40FFFFFF" VerticalAlignment="Center" />
           </StackPanel>
-        </Expander>
 
-        <TextBlock x:Name="StatusText"
-                   FontSize="12"
-                   Foreground="#7DD3FC"
-                   TextWrapping="Wrap"
-                   TextAlignment="Center"
-                   MinHeight="18" />
+          <StackPanel Spacing="9">
+            <TextBox x:Name="EmailBox" PlaceholderText="you@domain.com" CornerRadius="11" Background="#16FFFFFF" BorderBrush="#2AFFFFFF" Padding="12,9" />
+            <TextBox x:Name="PasswordBox" PlaceholderText="Password" PasswordChar="●" CornerRadius="11" Background="#16FFFFFF" BorderBrush="#2AFFFFFF" Padding="12,9" KeyDown="OnPasswordKeyDown" />
+            <Button x:Name="EmailSignInBtn"
+                    Classes="pill"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center"
+                    CornerRadius="11"
+                    Padding="16,10"
+                    Background="#2838BDF8"
+                    BorderBrush="#5538BDF8"
+                    BorderThickness="1"
+                    Foreground="White"
+                    FontWeight="SemiBold"
+                    Content="Sign in with Email"
+                    Click="OnEmailSignInClick" />
+          </StackPanel>
 
-        <Button Classes="navPill"
-                HorizontalAlignment="Center"
-                Foreground="#9FB3C8"
-                Content="Continue Offline / Open Diagnostics →"
-                Click="OnContinueOfflineClick" />
-      </StackPanel>
-    </Border>
+          <Expander Header="Manual OAuth callback URL (fallback)" IsExpanded="False" FontSize="11.5">
+            <StackPanel Spacing="8" Margin="0,8,0,0">
+              <TextBlock Text="If your browser doesn't auto-redirect back to DayOne, paste the full callback URL below:"
+                         FontSize="11" Foreground="#9FB3C8" TextWrapping="Wrap" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <TextBox x:Name="CallbackUrlBox" Grid.Column="0" PlaceholderText="http://127.0.0.1:19855/login-callback?code=..." CornerRadius="9" FontSize="11.5" />
+                <Button Grid.Column="1" Classes="pill" Content="Complete" Click="OnCompleteCallbackClick" />
+              </Grid>
+            </StackPanel>
+          </Expander>
+
+          <TextBlock x:Name="StatusText" FontSize="12" Foreground="#7DD3FC" TextWrapping="Wrap" TextAlignment="Center" MinHeight="16" />
+        </StackPanel>
+      </Border>
+
+      <Button Classes="navPill" HorizontalAlignment="Center" Foreground="#9FB3C8" FontSize="12.5"
+              Content="Continue without signing in →" Click="OnContinueOfflineClick" />
+    </StackPanel>
   </Grid>
 </UserControl>

@@ -1,60 +1,109 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="Daily.Linux.Views.SettingsView">
-  <TabControl Margin="4">
+             x:Class="Daily.Linux.Views.SettingsView"
+             Background="Transparent">
+  <Grid RowDefinitions="Auto,Auto,*">
+    <!-- Pinned macOS Settings Header -->
+    <StackPanel Grid.Row="0" Margin="20,14,20,8" Spacing="8">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <Button x:Name="BackBtn" Grid.Column="0" Click="OnBackClick" Width="34" Height="34" Padding="0" CornerRadius="17"
+                Background="#1FFFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1"
+                HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+        <StackPanel Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="1">
+          <TextBlock x:Name="SettingsHeaderTitle" Text="Settings" FontSize="19" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
+          <TextBlock x:Name="SettingsHeaderSubtitle" Text="Preferences, Appearance &amp; Diagnostics" FontSize="11" Foreground="#9FB3C8" HorizontalAlignment="Center" />
+        </StackPanel>
+        <Border Grid.Column="2" Width="34" />
+      </Grid>
 
-    <!-- Sub-tab 1: Account & Sync -->
-    <TabItem Header="Account &amp; Sync">
-      <ScrollViewer Margin="4,10,4,10">
-        <StackPanel Spacing="12" MaxWidth="920" HorizontalAlignment="Left">
-          <Border x:Name="AccountCard" Classes="glassCard">
-            <StackPanel Spacing="10">
-              <TextBlock Text="Supabase Account &amp; Session" FontSize="15" FontWeight="SemiBold" Foreground="#7DD3FC" />
-              <TextBlock x:Name="AccountStatusText" Text="Checking session..." TextWrapping="Wrap" FontSize="13" />
+      <Grid x:Name="LcarsHeaderRule" IsVisible="False" ColumnDefinitions="Auto,*" Height="18">
+        <Border x:Name="LcarsBadge" Grid.Column="0" Background="#FF9900" CornerRadius="9,0,0,9" Padding="10,1">
+          <TextBlock Text="SYSTEMS // CONFIG" Foreground="Black" FontSize="9.5" FontWeight="Bold" VerticalAlignment="Center" />
+        </Border>
+        <Border x:Name="LcarsBar" Grid.Column="1" Height="4" Background="#FF9900" Margin="5,0,0,0" VerticalAlignment="Center" />
+      </Grid>
+    </StackPanel>
+
+    <!-- 5-Pill Section Switcher -->
+    <Border Grid.Row="1" Margin="20,0,20,10" HorizontalAlignment="Center" CornerRadius="16"
+            Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="4">
+      <StackPanel x:Name="SectionTabsPanel" Orientation="Horizontal" Spacing="3" />
+    </Border>
+
+    <!-- Scrollable Section Content -->
+    <ScrollViewer Grid.Row="2" Padding="20,4,20,96">
+      <StackPanel MaxWidth="900" HorizontalAlignment="Center" Spacing="14">
+
+        <!-- Section 1: Account & Sync -->
+        <StackPanel x:Name="SectionAccount" Spacing="14">
+          <Border x:Name="AccountCard" Classes="glassCard" Padding="20">
+            <StackPanel Spacing="12">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                <Border Width="48" Height="48" CornerRadius="24" Background="#2838BDF8" BorderBrush="#5538BDF8" BorderThickness="1">
+                  <TextBlock x:Name="AccountAvatarText" Text="D" FontSize="20" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                  <TextBlock Text="Supabase Account &amp; Cloud Sync" FontSize="15" FontWeight="Bold" Foreground="White" />
+                  <TextBlock x:Name="AccountStatusText" Text="Checking session..." TextWrapping="Wrap" FontSize="12.5" Foreground="#CBD5E1" />
+                </StackPanel>
+              </Grid>
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="OpenLoginBtn" Classes="pill" Content="Sign In" Click="OnOpenLoginClick" />
+                <Button x:Name="OpenLoginBtn" Classes="pill" Content="Sign In" Click="OnOpenLoginClick" Background="#3338BDF8" Foreground="White" FontWeight="SemiBold" />
                 <Button x:Name="SyncNowBtn" Classes="pill" Content="Sync Now (Ctrl+R)" Click="OnSyncNowClick" />
-                <Button x:Name="SignOutBtn" Classes="pill" Content="Sign Out" Click="OnSignOutClick" />
+                <Button x:Name="SignOutBtn" Classes="pill" Content="Sign Out" Click="OnSignOutClick" Background="#28FF453A" Foreground="#FF9E98" />
               </StackPanel>
             </StackPanel>
           </Border>
 
-          <Border x:Name="StorageCard" Classes="glassCard">
-            <StackPanel Spacing="8">
-              <TextBlock Text="Local Storage &amp; Desktop Integration" FontSize="15" FontWeight="SemiBold" Foreground="#7DD3FC" />
-              <TextBlock x:Name="StoragePathsText" FontSize="12" FontFamily="monospace" TextWrapping="Wrap" Foreground="#CBD5E1" />
+          <Border x:Name="StorageCard" Classes="glassCard" Padding="20">
+            <StackPanel Spacing="10">
+              <TextBlock Text="Local Storage &amp; Desktop Integration" FontSize="14.5" FontWeight="Bold" Foreground="#7DD3FC" />
+              <Border CornerRadius="10" Background="#12000000" BorderBrush="#1FFFFFFF" BorderThickness="1" Padding="12">
+                <TextBlock x:Name="StoragePathsText" FontSize="11.5" FontFamily="monospace" TextWrapping="Wrap" Foreground="#CBD5E1" />
+              </Border>
               <CheckBox x:Name="CloseToTrayCheck" Content="Close window to System Tray (keep sync &amp; notifications alive)" IsCheckedChanged="OnCloseToTrayChanged" />
-              <TextBlock x:Name="DesktopIntegrationText" FontSize="12" Foreground="#9FB3C8" TextWrapping="Wrap" />
+              <TextBlock x:Name="DesktopIntegrationText" FontSize="11.5" Foreground="#9FB3C8" TextWrapping="Wrap" />
             </StackPanel>
           </Border>
         </StackPanel>
-      </ScrollViewer>
-    </TabItem>
 
-    <!-- Sub-tab 2: Appearance & LCARS -->
-    <TabItem Header="Appearance &amp; LCARS">
-      <ScrollViewer Margin="4,10,4,10">
-        <StackPanel Spacing="12" MaxWidth="920" HorizontalAlignment="Left">
-          <Border x:Name="SkinCard" Classes="glassCard">
-            <StackPanel Spacing="12">
-              <TextBlock Text="Interface Skin Engine" FontSize="15" FontWeight="SemiBold" Foreground="#7DD3FC" />
-              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
-                <Button Grid.Column="0" Classes="hubTile" Click="OnSkinGlassClick">
-                  <StackPanel Spacing="4">
-                    <TextBlock Text="Liquid Glass" FontSize="15" FontWeight="SemiBold" />
-                    <TextBlock Text="Frosted translucent dark slate" FontSize="11" Foreground="#9FB3C8" />
+        <!-- Section 2: Appearance & LCARS -->
+        <StackPanel x:Name="SectionAppearance" IsVisible="False" Spacing="14">
+          <Border x:Name="SkinCard" Classes="glassCard" Padding="20">
+            <StackPanel Spacing="14">
+              <TextBlock Text="Interface Skin Engine" FontSize="15" FontWeight="Bold" Foreground="#7DD3FC" />
+              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+                <Button x:Name="SkinGlassBtn" Grid.Column="0" Classes="hubTile" Click="OnSkinGlassClick" Padding="14">
+                  <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <Border Width="18" Height="10" CornerRadius="5" Background="#00E5FF" />
+                      <Border Width="18" Height="10" CornerRadius="5" Background="#4A9EFF" />
+                      <Border Width="18" Height="10" CornerRadius="5" Background="#1E293B" />
+                    </StackPanel>
+                    <TextBlock Text="Liquid Glass" FontSize="15" FontWeight="Bold" Foreground="White" />
+                    <TextBlock Text="Frosted dark slate translucency" FontSize="11" Foreground="#9FB3C8" />
                   </StackPanel>
                 </Button>
-                <Button Grid.Column="1" Classes="hubTile" BorderBrush="#FF9900" Click="OnSkinClassicClick">
-                  <StackPanel Spacing="4">
-                    <TextBlock Text="LCARS CLASSIC (TNG)" FontFamily="{StaticResource LcarsFont}" FontSize="17" Foreground="#FF9900" />
-                    <TextBlock Text="Amber / Peach / OLED #000000" FontSize="11" Foreground="#FFCC99" />
+                <Button x:Name="SkinClassicBtn" Grid.Column="1" Classes="hubTile" Click="OnSkinClassicClick" Padding="14">
+                  <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <Border Width="18" Height="10" CornerRadius="5" Background="#FF9900" />
+                      <Border Width="18" Height="10" CornerRadius="5" Background="#CC99CC" />
+                      <Border Width="18" Height="10" CornerRadius="5" Background="#FFCC99" />
+                    </StackPanel>
+                    <TextBlock Text="LCARS CLASSIC" FontFamily="{StaticResource LcarsFont}" FontSize="17" Foreground="#FF9900" />
+                    <TextBlock Text="TNG Amber / Peach / OLED" FontSize="11" Foreground="#FFCC99" />
                   </StackPanel>
                 </Button>
-                <Button Grid.Column="2" Classes="hubTile" BorderBrush="#55CCFF" Click="OnSkinPicardClick">
-                  <StackPanel Spacing="4">
-                    <TextBlock Text="LCARS MODERN (PICARD)" FontFamily="{StaticResource LcarsFont}" FontSize="17" Foreground="#55CCFF" />
-                    <TextBlock Text="Cyan / Gold / Cobalt OLED" FontSize="11" Foreground="#88E0FF" />
+                <Button x:Name="SkinPicardBtn" Grid.Column="2" Classes="hubTile" Click="OnSkinPicardClick" Padding="14">
+                  <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <Border Width="18" Height="10" CornerRadius="5" Background="#55CCFF" />
+                      <Border Width="18" Height="10" CornerRadius="5" Background="#FFD580" />
+                      <Border Width="18" Height="10" CornerRadius="5" Background="#2B6CB0" />
+                    </StackPanel>
+                    <TextBlock Text="LCARS PICARD" FontFamily="{StaticResource LcarsFont}" FontSize="17" Foreground="#55CCFF" />
+                    <TextBlock Text="Modern Cyan / Gold / Cobalt" FontSize="11" Foreground="#88E0FF" />
                   </StackPanel>
                 </Button>
               </Grid>
@@ -62,64 +111,102 @@
             </StackPanel>
           </Border>
 
-          <Border x:Name="NavCard" Classes="glassCard">
+          <Border x:Name="NavCard" Classes="glassCard" Padding="20">
             <StackPanel Spacing="10">
-              <TextBlock Text="Navigation Shell Layout" FontSize="15" FontWeight="SemiBold" Foreground="#7DD3FC" />
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button Classes="pill" Content="Floating Glass Capsule (Bottom Dock)" Click="OnNavCapsuleClick" />
-                <Button Classes="pill" Content="Collapsible Sidebar (Left Rail)" Click="OnNavSidebarClick" />
-              </StackPanel>
+              <TextBlock Text="Navigation Shell Layout" FontSize="14.5" FontWeight="Bold" Foreground="#7DD3FC" />
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                <Button x:Name="NavCapsuleBtn" Grid.Column="0" Click="OnNavCapsuleClick" CornerRadius="12" Padding="14,12"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="#14FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Floating Glass Capsule" FontWeight="Bold" FontSize="13" Foreground="White" />
+                    <TextBlock Text="Minimalist bottom dock with quick pills" FontSize="11" Foreground="#9FB3C8" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="NavSidebarBtn" Grid.Column="1" Click="OnNavSidebarClick" CornerRadius="12" Padding="14,12"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="#14FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Collapsible Left Sidebar" FontWeight="Bold" FontSize="13" Foreground="White" />
+                    <TextBlock Text="Full desktop rail with all module shortcuts" FontSize="11" Foreground="#9FB3C8" />
+                  </StackPanel>
+                </Button>
+              </Grid>
             </StackPanel>
           </Border>
 
-          <Border x:Name="SfxCard" Classes="glassCard">
+          <Border x:Name="SfxCard" Classes="glassCard" Padding="20">
             <StackPanel Spacing="10">
-              <TextBlock Text="LCARS Console Sound Effects (PipeWire / pw-play)" FontSize="15" FontWeight="SemiBold" Foreground="#7DD3FC" />
+              <TextBlock Text="LCARS Console Sound Effects (PipeWire)" FontSize="14.5" FontWeight="Bold" Foreground="#7DD3FC" />
               <CheckBox x:Name="LcarsSfxCheck" Content="Enable synthesized LCARS audio cues in LCARS modes" IsCheckedChanged="OnLcarsSfxChanged" />
-              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                <TextBlock Grid.Column="0" Text="Volume" VerticalAlignment="Center" />
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                <TextBlock Grid.Column="0" Text="Volume" VerticalAlignment="Center" Foreground="#CBD5E1" />
                 <Slider x:Name="LcarsVolumeSlider" Grid.Column="1" Minimum="0.15" Maximum="1.0" Value="0.85" ValueChanged="OnLcarsVolumeChanged" />
                 <Button Grid.Column="2" Classes="pill" Content="Test Chirp" Click="OnTestChirpClick" />
               </Grid>
             </StackPanel>
           </Border>
         </StackPanel>
-      </ScrollViewer>
-    </TabItem>
 
-    <!-- Sub-tab 3: Loreen Veil -->
-    <TabItem Header="Loreen Veil">
-      <ScrollViewer Margin="4,10,4,10">
-        <StackPanel Spacing="12" MaxWidth="920" HorizontalAlignment="Left">
-          <Border x:Name="LoreenCard" Classes="glassCard">
-            <StackPanel Spacing="10">
-              <TextBlock Text="Loreen Veil — Local Visual Privacy Shield" FontSize="15" FontWeight="SemiBold" Foreground="#7DD3FC" />
+        <!-- Section 3: Loreen Veil -->
+        <StackPanel x:Name="SectionLoreen" IsVisible="False" Spacing="14">
+          <Border x:Name="LoreenCard" Classes="glassCard" Padding="20">
+            <StackPanel Spacing="12">
+              <TextBlock Text="Loreen Veil — Local Visual Privacy Shield" FontSize="15" FontWeight="Bold" Foreground="#C4B5FD" />
               <CheckBox x:Name="LoreenUnlockCheck" Content="Unlock Loreen Veil on this Linux device" IsCheckedChanged="OnLoreenSettingChanged" />
               <CheckBox x:Name="LoreenEnableCheck" Content="Enable Loreen Veil globally (Ctrl+Shift+V)" IsCheckedChanged="OnLoreenSettingChanged" />
-              <StackPanel Orientation="Horizontal" Spacing="16">
+              <StackPanel Orientation="Horizontal" Spacing="18">
                 <CheckBox x:Name="LoreenTagdosCheck" Content="TagDoS" IsCheckedChanged="OnLoreenSettingChanged" />
                 <CheckBox x:Name="LoreenNotesCheck" Content="Notes" IsCheckedChanged="OnLoreenSettingChanged" />
                 <CheckBox x:Name="LoreenPoesisCheck" Content="Poesis" IsCheckedChanged="OnLoreenSettingChanged" />
               </StackPanel>
-              <StackPanel Orientation="Horizontal" Spacing="10">
-                <Button Classes="pill" Content="Hold to Peek" PointerPressed="OnLoreenPeekDown" PointerReleased="OnLoreenPeekUp" />
-              </StackPanel>
-              <Border Background="#18000000" CornerRadius="10" Padding="14" BorderBrush="#30FFFFFF" BorderThickness="1">
+              <Button Classes="pill" Content="Hold to Peek" HorizontalAlignment="Left" PointerPressed="OnLoreenPeekDown" PointerReleased="OnLoreenPeekUp" />
+              <Border Background="#1E000000" CornerRadius="12" Padding="18" BorderBrush="#33C4B5FD" BorderThickness="1">
                 <TextBlock x:Name="LoreenPreviewText"
                            Text="Adevărul scris cu diacritice românești (ă, â, î, ș, ț) — DayOne Poesis &amp; Loreen Veil sample."
-                           FontSize="20"
-                           TextWrapping="Wrap" />
+                           FontSize="21" Foreground="White" TextWrapping="Wrap" />
               </Border>
             </StackPanel>
           </Border>
         </StackPanel>
-      </ScrollViewer>
-    </TabItem>
 
-    <!-- Sub-tab 4: Linux Diagnostics (Phase 0 Suite) -->
-    <TabItem Header="Linux Diagnostics">
-      <ScrollViewer Margin="4,10,4,10">
-        <StackPanel Spacing="12">
+        <!-- Section 4: Workspace Preferences & About -->
+        <StackPanel x:Name="SectionWorkspace" IsVisible="False" Spacing="14">
+          <Border x:Name="WorkspaceCard" Classes="glassCard" Padding="20">
+            <StackPanel Spacing="12">
+              <TextBlock Text="Workspace &amp; Reader Preferences" FontSize="15" FontWeight="Bold" Foreground="#7DD3FC" />
+              <CheckBox x:Name="DualPaneCheck" Content="Use Dual-Pane Co-Pilot Workspace on wide windows" IsCheckedChanged="OnWorkspacePrefChanged" />
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBlock Text="News Reader Theme" FontSize="12" Foreground="#9FB3C8" />
+                  <ComboBox x:Name="NewsThemeCombo" HorizontalAlignment="Stretch" SelectionChanged="OnWorkspaceComboChanged">
+                    <ComboBoxItem Content="dark" />
+                    <ComboBoxItem Content="sepia" />
+                  </ComboBox>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Text="Prism Default Search Engine" FontSize="12" Foreground="#9FB3C8" />
+                  <ComboBox x:Name="PrismEngineCombo" HorizontalAlignment="Stretch" SelectionChanged="OnWorkspaceComboChanged">
+                    <ComboBoxItem Content="google" />
+                    <ComboBoxItem Content="duckduckgo" />
+                    <ComboBoxItem Content="brave" />
+                    <ComboBoxItem Content="perplexity" />
+                  </ComboBox>
+                </StackPanel>
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <Border x:Name="AboutCard" Classes="glassCard" Padding="20">
+            <StackPanel Spacing="6">
+              <TextBlock Text="DayOne Daily · Linux Native" FontSize="16" FontWeight="Bold" Foreground="White" />
+              <TextBlock Text=".NET 10 · Avalonia UI 12.2.2 · SkiaSharp · AngleSharp · SQLite WAL · D-Bus Native" FontSize="12" Foreground="#7DD3FC" />
+              <TextBlock Text="Local-first personal operating studio engineered for Zorin OS 17/18 (x86_64) and Ubuntu (arm64 / Snapdragon X Elite) with zero startup egress."
+                         FontSize="12" Foreground="#9FB3C8" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <!-- Section 5: Linux Diagnostics -->
+        <StackPanel x:Name="SectionDiagnostics" IsVisible="False" Spacing="12">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Button Classes="pill" Content="Refresh Probes" Click="OnRefreshDiagnosticsClick" />
             <Button Classes="pill" Content="Send Test Notification" Click="OnTestNotificationClick" />
@@ -128,53 +215,53 @@
           </StackPanel>
 
           <Grid ColumnDefinitions="*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto" RowSpacing="12">
-            <Border x:Name="DiagCardOs" Grid.Row="0" Grid.Column="0" Classes="glassCard">
+            <Border x:Name="DiagCardOs" Grid.Row="0" Grid.Column="0" Classes="glassCard" Padding="14">
               <StackPanel Spacing="4">
                 <TextBlock Text="OS, Kernel &amp; Runtime" FontWeight="SemiBold" Foreground="#7DD3FC" />
-                <TextBlock x:Name="DiagOsText" Text="Click Refresh Probes or open Diagnostics..." TextWrapping="Wrap" FontSize="13" />
+                <TextBlock x:Name="DiagOsText" Text="Click Refresh Probes..." TextWrapping="Wrap" FontSize="12.5" />
               </StackPanel>
             </Border>
-            <Border x:Name="DiagCardDisplay" Grid.Row="0" Grid.Column="1" Classes="glassCard">
+            <Border x:Name="DiagCardDisplay" Grid.Row="0" Grid.Column="1" Classes="glassCard" Padding="14">
               <StackPanel Spacing="4">
                 <TextBlock Text="Display Server, DPI &amp; Backend" FontWeight="SemiBold" Foreground="#7DD3FC" />
-                <TextBlock x:Name="DiagDisplayText" Text="Probing..." TextWrapping="Wrap" FontSize="13" />
+                <TextBlock x:Name="DiagDisplayText" Text="Probing..." TextWrapping="Wrap" FontSize="12.5" />
               </StackPanel>
             </Border>
-            <Border x:Name="DiagCardGpu" Grid.Row="1" Grid.Column="0" Classes="glassCard">
+            <Border x:Name="DiagCardGpu" Grid.Row="1" Grid.Column="0" Classes="glassCard" Padding="14">
               <StackPanel Spacing="4">
                 <TextBlock Text="GPU, Vulkan &amp; WebKit Guard" FontWeight="SemiBold" Foreground="#7DD3FC" />
-                <TextBlock x:Name="DiagGpuText" Text="Probing..." TextWrapping="Wrap" FontSize="13" />
+                <TextBlock x:Name="DiagGpuText" Text="Probing..." TextWrapping="Wrap" FontSize="12.5" />
               </StackPanel>
             </Border>
-            <Border x:Name="DiagCardSqlite" Grid.Row="1" Grid.Column="1" Classes="glassCard">
+            <Border x:Name="DiagCardSqlite" Grid.Row="1" Grid.Column="1" Classes="glassCard" Padding="14">
               <StackPanel Spacing="4">
                 <TextBlock Text="SQLite WAL &amp; Local Daemons" FontWeight="SemiBold" Foreground="#7DD3FC" />
-                <TextBlock x:Name="DiagSqliteText" Text="Probing..." TextWrapping="Wrap" FontSize="13" />
+                <TextBlock x:Name="DiagSqliteText" Text="Probing..." TextWrapping="Wrap" FontSize="12.5" />
               </StackPanel>
             </Border>
-            <Border x:Name="DiagCardDbus" Grid.Row="2" Grid.Column="0" Classes="glassCard">
+            <Border x:Name="DiagCardDbus" Grid.Row="2" Grid.Column="0" Classes="glassCard" Padding="14">
               <StackPanel Spacing="4">
                 <TextBlock Text="D-Bus Services (Session &amp; System)" FontWeight="SemiBold" Foreground="#7DD3FC" />
-                <TextBlock x:Name="DiagDbusText" Text="Probing..." TextWrapping="Wrap" FontSize="13" />
+                <TextBlock x:Name="DiagDbusText" Text="Probing..." TextWrapping="Wrap" FontSize="12.5" />
               </StackPanel>
             </Border>
-            <Border x:Name="DiagCardHardware" Grid.Row="2" Grid.Column="1" Classes="glassCard">
+            <Border x:Name="DiagCardHardware" Grid.Row="2" Grid.Column="1" Classes="glassCard" Padding="14">
               <StackPanel Spacing="4">
                 <TextBlock Text="Battery (UPower), PipeWire &amp; MPRIS2" FontWeight="SemiBold" Foreground="#7DD3FC" />
-                <TextBlock x:Name="DiagHardwareText" Text="Probing..." TextWrapping="Wrap" FontSize="13" />
+                <TextBlock x:Name="DiagHardwareText" Text="Probing..." TextWrapping="Wrap" FontSize="12.5" />
               </StackPanel>
             </Border>
           </Grid>
 
-          <Border x:Name="DiagCardReport" Classes="glassCard">
+          <Border x:Name="DiagCardReport" Classes="glassCard" Padding="14">
             <StackPanel Spacing="6">
               <TextBlock Text="Markdown Diagnostic Report" FontWeight="SemiBold" Foreground="#7DD3FC" />
               <TextBox x:Name="ReportTextBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="170" FontFamily="monospace" FontSize="12" />
             </StackPanel>
           </Border>
         </StackPanel>
-      </ScrollViewer>
-    </TabItem>
 
-  </TabControl>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
 </UserControl>

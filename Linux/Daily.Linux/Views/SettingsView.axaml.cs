@@ -3,28 +3,81 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Daily.Linux.Controls;
 using Daily.Linux.Services;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Daily.Linux.Views;
 
+/// <summary>
+/// Polished macOS-parity Settings Studio with 5-pill section switcher, visual Skin cards,
+/// Navigation shell cards, Loreen Veil cipher studio, Workspace prefs, and Phase 0 Diagnostics.
+/// </summary>
 public partial class SettingsView : UserControl
 {
-    private DiagnosticSnapshot? _lastSnapshot;
     private bool _loadingSettings;
     private bool _loreenPeeking;
+    private string _activeSection = "account";
+    private AppUiSkin _skin = AppUiSkin.LiquidGlass;
 
+    public event Action? NavigateBackRequested;
     public event Action? OpenLoginRequested;
     public event Action? SyncNowRequested;
     public event Action? SignedOut;
     public event Action<string>? NavStyleChanged;
+    public event Action<bool>? DualPaneChanged;
     public event Action? LoreenStateChanged;
 
     public SettingsView()
     {
         InitializeComponent();
+        BackBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronLeft, 15, Brushes.White, 2.2);
+        RenderSectionTabs();
         LoadSettingsIntoControls();
         RefreshAccountSummary();
+    }
+
+    private void RenderSectionTabs()
+    {
+        SectionTabsPanel.Children.Clear();
+        var defs = new (string Id, string Label)[]
+        {
+            ("account", "Account & Sync"),
+            ("appearance", "Appearance"),
+            ("loreen", "Loreen Veil"),
+            ("workspace", "Workspace"),
+            ("diagnostics", "Diagnostics")
+        };
+        bool isLcars = _skin.IsLcars();
+        var lp = LcarsPalette.ForSkin(_skin);
+
+        foreach (var (id, label) in defs)
+        {
+            bool active = _activeSection == id;
+            var btn = new Button
+            {
+                Content = label,
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(12, 5),
+                FontSize = 12,
+                FontWeight = active ? FontWeight.Bold : FontWeight.Medium,
+                Foreground = active ? (isLcars ? Brushes.Black : Brushes.White) : new SolidColorBrush(Color.Parse("#A8BDD3")),
+                Background = active ? (isLcars ? new SolidColorBrush(lp.Primary) : new SolidColorBrush(Color.Parse("#4400E5FF"))) : Brushes.Transparent,
+                BorderThickness = new Thickness(0)
+            };
+            btn.Click += async (_, _) =>
+            {
+                _activeSection = id;
+                SectionAccount.IsVisible = id == "account";
+                SectionAppearance.IsVisible = id == "appearance";
+                SectionLoreen.IsVisible = id == "loreen";
+                SectionWorkspace.IsVisible = id == "workspace";
+                SectionDiagnostics.IsVisible = id == "diagnostics";
+                RenderSectionTabs();
+                if (id == "diagnostics") await RefreshDiagnosticsAsync();
+            };
+            SectionTabsPanel.Children.Add(btn);
+        }
     }
 
     public void LoadSettingsIntoControls()
@@ -42,6 +95,18 @@ public partial class SettingsView : UserControl
             LoreenTagdosCheck.IsChecked = s.LoreenVeilApplyToTagdos;
             LoreenNotesCheck.IsChecked = s.LoreenVeilApplyToNotes;
             LoreenPoesisCheck.IsChecked = s.LoreenVeilApplyToPoesis;
+            DualPaneCheck.IsChecked = s.UseDualPaneWorkspace;
+
+            NewsThemeCombo.SelectedIndex = string.Equals(s.NewsReaderTheme, "sepia", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+            PrismEngineCombo.SelectedIndex = s.PrismSearchEngine switch
+            {
+                "duckduckgo" => 1,
+                "brave" => 2,
+                "perplexity" => 3,
+                _ => 0
+            };
+
+            HighlightNavButtons(s.NavStyle);
 
             StoragePathsText.Text =
                 $"DB:       {LinuxStoragePaths.DatabasePath}\n" +
@@ -67,8 +132,10 @@ public partial class SettingsView : UserControl
         var auth = App.Services.GetRequiredService<LinuxAuthService>();
         if (auth.IsAuthenticated)
         {
+            var name = auth.CurrentUserDisplayName ?? auth.CurrentUserEmail ?? "User";
+            AccountAvatarText.Text = name[..1].ToUpperInvariant();
             AccountStatusText.Text =
-                $"Signed in: {auth.CurrentUserDisplayName ?? auth.CurrentUserEmail} ({auth.CurrentUserEmail})\n" +
+                $"{name} ({auth.CurrentUserEmail})\n" +
                 $"User ID: {auth.CurrentUserId}\n" +
                 $"Session store: 0600 XDG JSON + GNOME Keyring mirror (zero-prompt)";
             OpenLoginBtn.IsVisible = false;
@@ -77,7 +144,8 @@ public partial class SettingsView : UserControl
         }
         else
         {
-            AccountStatusText.Text = "Not signed in (offline mode). Sign in to enable incremental Supabase sync for Habits & Settings.";
+            AccountAvatarText.Text = "D";
+            AccountStatusText.Text = "Not signed in (offline mode). Sign in to enable incremental Supabase sync across your devices.";
             OpenLoginBtn.IsVisible = true;
             SignOutBtn.IsVisible = false;
             SyncNowBtn.IsVisible = false;
@@ -86,20 +154,28 @@ public partial class SettingsView : UserControl
 
     public void ApplySkin(AppUiSkin skin)
     {
+        _skin = skin;
+        bool isLcars = skin.IsLcars();
+        LcarsHeaderRule.IsVisible = isLcars;
+        SettingsHeaderTitle.Text = isLcars ? "SYSTEMS // CONFIG" : "Settings";
+        SettingsHeaderSubtitle.Text = isLcars ? "PREFERENCES · AUDIO · CLOUD LINK" : "Preferences, Appearance & Diagnostics";
+
         var cards = new[]
         {
-            AccountCard, StorageCard, SkinCard, NavCard, SfxCard, LoreenCard,
+            AccountCard, StorageCard, SkinCard, NavCard, SfxCard, LoreenCard, WorkspaceCard, AboutCard,
             DiagCardOs, DiagCardDisplay, DiagCardGpu, DiagCardSqlite, DiagCardDbus, DiagCardHardware, DiagCardReport
         };
 
-        if (skin.IsLcars())
+        var lp = LcarsPalette.ForSkin(skin);
+        if (isLcars)
         {
-            var p = LcarsPalette.ForSkin(skin);
+            LcarsBadge.Background = new SolidColorBrush(lp.Primary);
+            LcarsBar.Background = new SolidColorBrush(lp.Accent);
             foreach (var c in cards)
             {
                 c.Classes.Remove("glassCard");
                 if (!c.Classes.Contains("lcarsCard")) c.Classes.Add("lcarsCard");
-                c.BorderBrush = new SolidColorBrush(p.Primary);
+                c.BorderBrush = new SolidColorBrush(lp.Primary);
             }
         }
         else
@@ -108,17 +184,32 @@ public partial class SettingsView : UserControl
             {
                 c.Classes.Remove("lcarsCard");
                 if (!c.Classes.Contains("glassCard")) c.Classes.Add("glassCard");
-                c.BorderBrush = new SolidColorBrush(Color.Parse("#32FFFFFF"));
+                c.BorderBrush = new SolidColorBrush(Color.Parse("#2AFFFFFF"));
             }
         }
+
+        SkinGlassBtn.BorderBrush = new SolidColorBrush(Color.Parse(skin == AppUiSkin.LiquidGlass ? "#00E5FF" : "#26FFFFFF"));
+        SkinGlassBtn.BorderThickness = new Thickness(skin == AppUiSkin.LiquidGlass ? 2 : 1);
+        SkinClassicBtn.BorderBrush = new SolidColorBrush(Color.Parse(skin == AppUiSkin.LcarsClassic ? "#FF9900" : "#55FF9900"));
+        SkinClassicBtn.BorderThickness = new Thickness(skin == AppUiSkin.LcarsClassic ? 2 : 1);
+        SkinPicardBtn.BorderBrush = new SolidColorBrush(Color.Parse(skin == AppUiSkin.LcarsPicard ? "#55CCFF" : "#5555CCFF"));
+        SkinPicardBtn.BorderThickness = new Thickness(skin == AppUiSkin.LcarsPicard ? 2 : 1);
+        RenderSectionTabs();
+    }
+
+    private void HighlightNavButtons(string style)
+    {
+        bool sidebar = string.Equals(style, "Sidebar", StringComparison.OrdinalIgnoreCase);
+        NavCapsuleBtn.BorderBrush = new SolidColorBrush(Color.Parse(!sidebar ? "#00E5FF" : "#26FFFFFF"));
+        NavCapsuleBtn.Background = new SolidColorBrush(Color.Parse(!sidebar ? "#2400E5FF" : "#14FFFFFF"));
+        NavSidebarBtn.BorderBrush = new SolidColorBrush(Color.Parse(sidebar ? "#00E5FF" : "#26FFFFFF"));
+        NavSidebarBtn.Background = new SolidColorBrush(Color.Parse(sidebar ? "#2400E5FF" : "#14FFFFFF"));
     }
 
     public async Task RefreshDiagnosticsAsync(double lastFps = 0, double lastFrameMs = 0, string webViewStatus = "Lazy / idle")
     {
         DiagStatusText.Text = "Probing system...";
         var snap = await LinuxDiagnosticsService.CaptureAsync();
-        _lastSnapshot = snap;
-
         var top = TopLevel.GetTopLevel(this);
         var scaling = top?.RenderScaling ?? 1.0;
         var dip = top?.Bounds.Size ?? new Size(1200, 800);
@@ -146,41 +237,22 @@ public partial class SettingsView : UserControl
     }
 
     private static string YesNo(bool v) => v ? "YES" : "NO";
-
+    private void OnBackClick(object? sender, RoutedEventArgs e) => NavigateBackRequested?.Invoke();
     private void OnOpenLoginClick(object? sender, RoutedEventArgs e) => OpenLoginRequested?.Invoke();
     private void OnSyncNowClick(object? sender, RoutedEventArgs e) => SyncNowRequested?.Invoke();
 
     private async void OnSignOutClick(object? sender, RoutedEventArgs e)
     {
         LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Back);
-        var auth = App.Services.GetRequiredService<LinuxAuthService>();
-        await auth.SignOutAsync();
+        await App.Services.GetRequiredService<LinuxAuthService>().SignOutAsync();
         RefreshAccountSummary();
         SignedOut?.Invoke();
     }
 
-    private void OnCloseToTrayChanged(object? sender, RoutedEventArgs e)
-    {
-        if (_loadingSettings) return;
-        LinuxSettingsService.Update(s => s.CloseToTray = CloseToTrayCheck.IsChecked == true);
-    }
-
-    private void OnSkinGlassClick(object? sender, RoutedEventArgs e)
-    {
-        App.Services.GetRequiredService<LinuxSkinManager>().SetSkin(AppUiSkin.LiquidGlass);
-    }
-
-    private void OnSkinClassicClick(object? sender, RoutedEventArgs e)
-    {
-        App.Services.GetRequiredService<LinuxSkinManager>().SetSkin(AppUiSkin.LcarsClassic);
-        LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Engage);
-    }
-
-    private void OnSkinPicardClick(object? sender, RoutedEventArgs e)
-    {
-        App.Services.GetRequiredService<LinuxSkinManager>().SetSkin(AppUiSkin.LcarsPicard);
-        LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Engage);
-    }
+    private void OnCloseToTrayChanged(object? sender, RoutedEventArgs e) { if (!_loadingSettings) LinuxSettingsService.Update(s => s.CloseToTray = CloseToTrayCheck.IsChecked == true); }
+    private void OnSkinGlassClick(object? sender, RoutedEventArgs e) => App.Services.GetRequiredService<LinuxSkinManager>().SetSkin(AppUiSkin.LiquidGlass);
+    private void OnSkinClassicClick(object? sender, RoutedEventArgs e) { App.Services.GetRequiredService<LinuxSkinManager>().SetSkin(AppUiSkin.LcarsClassic); LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Engage); }
+    private void OnSkinPicardClick(object? sender, RoutedEventArgs e) { App.Services.GetRequiredService<LinuxSkinManager>().SetSkin(AppUiSkin.LcarsPicard); LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Engage); }
 
     private void OnSyncIconChanged(object? sender, RoutedEventArgs e)
     {
@@ -189,35 +261,27 @@ public partial class SettingsView : UserControl
         App.Services.GetRequiredService<LinuxSkinManager>().SyncDesktopIconPreference();
     }
 
-    private void OnNavCapsuleClick(object? sender, RoutedEventArgs e)
-    {
-        LinuxSettingsService.Update(s => s.NavStyle = "FloatingCapsule");
-        LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Tab);
-        NavStyleChanged?.Invoke("FloatingCapsule");
-    }
+    private void OnNavCapsuleClick(object? sender, RoutedEventArgs e) { LinuxSettingsService.Update(s => s.NavStyle = "FloatingCapsule"); HighlightNavButtons("FloatingCapsule"); LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Tab); NavStyleChanged?.Invoke("FloatingCapsule"); }
+    private void OnNavSidebarClick(object? sender, RoutedEventArgs e) { LinuxSettingsService.Update(s => s.NavStyle = "Sidebar"); HighlightNavButtons("Sidebar"); LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Tab); NavStyleChanged?.Invoke("Sidebar"); }
 
-    private void OnNavSidebarClick(object? sender, RoutedEventArgs e)
-    {
-        LinuxSettingsService.Update(s => s.NavStyle = "Sidebar");
-        LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Tab);
-        NavStyleChanged?.Invoke("Sidebar");
-    }
+    private void OnLcarsSfxChanged(object? sender, RoutedEventArgs e) { if (!_loadingSettings) LinuxSettingsService.Update(s => s.LcarsSoundEffectsEnabled = LcarsSfxCheck.IsChecked == true); }
+    private void OnLcarsVolumeChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e) { if (!_loadingSettings) LinuxSettingsService.Update(s => s.LcarsSoundVolume = e.NewValue); }
+    private void OnTestChirpClick(object? sender, RoutedEventArgs e) => LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Engage, forcePreview: true);
 
-    private void OnLcarsSfxChanged(object? sender, RoutedEventArgs e)
+    private void OnWorkspacePrefChanged(object? sender, RoutedEventArgs e)
     {
         if (_loadingSettings) return;
-        LinuxSettingsService.Update(s => s.LcarsSoundEffectsEnabled = LcarsSfxCheck.IsChecked == true);
+        bool dual = DualPaneCheck.IsChecked == true;
+        LinuxSettingsService.Update(s => s.UseDualPaneWorkspace = dual);
+        DualPaneChanged?.Invoke(dual);
     }
 
-    private void OnLcarsVolumeChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    private void OnWorkspaceComboChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_loadingSettings) return;
-        LinuxSettingsService.Update(s => s.LcarsSoundVolume = e.NewValue);
-    }
-
-    private void OnTestChirpClick(object? sender, RoutedEventArgs e)
-    {
-        LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Engage, forcePreview: true);
+        var theme = (NewsThemeCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "dark";
+        var eng = (PrismEngineCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "google";
+        LinuxSettingsService.Update(s => { s.NewsReaderTheme = theme; s.PrismSearchEngine = eng; });
     }
 
     private void OnLoreenSettingChanged(object? sender, RoutedEventArgs e)
@@ -235,17 +299,8 @@ public partial class SettingsView : UserControl
         LoreenStateChanged?.Invoke();
     }
 
-    private void OnLoreenPeekDown(object? sender, PointerPressedEventArgs e)
-    {
-        _loreenPeeking = true;
-        UpdateLoreenPreview();
-    }
-
-    private void OnLoreenPeekUp(object? sender, PointerReleasedEventArgs e)
-    {
-        _loreenPeeking = false;
-        UpdateLoreenPreview();
-    }
+    private void OnLoreenPeekDown(object? sender, PointerPressedEventArgs e) { _loreenPeeking = true; UpdateLoreenPreview(); }
+    private void OnLoreenPeekUp(object? sender, PointerReleasedEventArgs e) { _loreenPeeking = false; UpdateLoreenPreview(); }
 
     private void UpdateLoreenPreview()
     {
@@ -267,20 +322,14 @@ public partial class SettingsView : UserControl
     private async void OnTestNotificationClick(object? sender, RoutedEventArgs e)
     {
         var dbus = App.Services.GetRequiredService<LinuxDBusService>();
-        var (ok, detail) = await dbus.SendNotificationAsync(
-            "DayOne Daily",
-            $"Persistent D-Bus notification check OK ({SpikeLaunchContext.BackendMode})",
-            urgency: 1);
+        var (ok, detail) = await dbus.SendNotificationAsync("DayOne Daily", $"Persistent D-Bus notification check OK ({SpikeLaunchContext.BackendMode})", urgency: 1);
         DiagStatusText.Text = ok ? $"OK: {detail}" : $"FAIL: {detail}";
     }
 
     private async void OnCopyReportClick(object? sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(ReportTextBox.Text))
-            await RefreshDiagnosticsAsync();
-
-        var top = TopLevel.GetTopLevel(this);
-        var ok = await LinuxClipboardHelper.SetTextUtf8Async(top, ReportTextBox.Text ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(ReportTextBox.Text)) await RefreshDiagnosticsAsync();
+        var ok = await LinuxClipboardHelper.SetTextUtf8Async(TopLevel.GetTopLevel(this), ReportTextBox.Text ?? string.Empty);
         DiagStatusText.Text = ok ? "Copied UTF-8 Markdown report!" : "Clipboard unavailable";
     }
 }

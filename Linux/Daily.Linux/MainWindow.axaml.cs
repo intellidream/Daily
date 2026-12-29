@@ -115,8 +115,14 @@ public partial class MainWindow : Window
         FinancesPanel.NavigateBackRequested += () => NavigateTo("dashboard");
         TagdosPanel.NavigateBackRequested += () => NavigateTo("dashboard");
 
+        SettingsPanel.NavigateBackRequested += () => NavigateTo("dashboard");
         SettingsPanel.OpenLoginRequested += () => NavigateTo("login");
         SettingsPanel.SyncNowRequested += TriggerManualSync;
+        SettingsPanel.DualPaneChanged += enabled =>
+        {
+            _dualPaneEnabled = enabled;
+            UpdateWorkspaceLayout();
+        };
         SettingsPanel.SignedOut += () =>
         {
             UpdateSyncBadge();
@@ -186,6 +192,7 @@ public partial class MainWindow : Window
 
         CalendarPanel.NavigateBackRequested += () => NavigateTo("dashboard");
 
+        OrbitPanel.NavigateBackRequested += () => NavigateTo("dashboard");
         OrbitPanel.OpenInPrismRequested += (url, title) =>
         {
             NavigateTo("prism");
@@ -203,6 +210,7 @@ public partial class MainWindow : Window
             catch (Exception ex) { SetFooter($"Send to TagDoS failed: {ex.Message}"); }
         };
 
+        PositronPanel.NavigateBackRequested += () => NavigateTo("dashboard");
         _orbitService.NavigateRequested += mod => Dispatcher.UIThread.Post(() => NavigateTo(mod));
         _orbitService.PrismBeamRequested += (url, title) => Dispatcher.UIThread.Post(() =>
         {

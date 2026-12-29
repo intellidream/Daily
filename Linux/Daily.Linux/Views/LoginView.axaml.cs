@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -9,6 +10,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Daily.Linux.Views;
 
+/// <summary>
+/// Polished macOS-parity Aurora Welcome &amp; Login screen with PKCE OAuth,
+/// Email auth, manual callback fallback, and Liquid Glass / LCARS theming.
+/// </summary>
 public partial class LoginView : UserControl
 {
     public event Action? Authenticated;
@@ -32,24 +37,37 @@ public partial class LoginView : UserControl
         if (skin.IsLcars())
         {
             var palette = LcarsPalette.ForSkin(skin);
+            LcarsHeaderRule.IsVisible = true;
+            LcarsBadge.Background = new SolidColorBrush(palette.Primary);
+            LcarsBar.Background = new SolidColorBrush(palette.Accent);
+            LcarsRuleText.Text = $"DAYONE // ACCESS · STARDATE {LcarsStardate.NowString()}";
+            AuroraHalo.IsVisible = false;
+
             LoginCard.Classes.Remove("glassCard");
             if (!LoginCard.Classes.Contains("lcarsCard")) LoginCard.Classes.Add("lcarsCard");
             LoginCard.BorderBrush = new SolidColorBrush(palette.Primary);
             GoogleBtn.Background = new SolidColorBrush(palette.Primary);
             GoogleBtn.Foreground = new SolidColorBrush(palette.TextOnBar);
-            if (Avalonia.Application.Current?.Resources["LcarsFont"] is FontFamily font)
+            if (Application.Current?.Resources["LcarsFont"] is FontFamily font)
                 TitleText.FontFamily = font;
-            TitleText.Text = "DAYONE // AUTHENTICATION";
+            TitleText.Text = "DAYONE";
+            TitleText.Foreground = new SolidColorBrush(palette.Primary);
+            SubtitleText.Text = "LCARS ACCESS TERMINAL";
         }
         else
         {
+            LcarsHeaderRule.IsVisible = false;
+            AuroraHalo.IsVisible = true;
+
             LoginCard.Classes.Remove("lcarsCard");
             if (!LoginCard.Classes.Contains("glassCard")) LoginCard.Classes.Add("glassCard");
-            LoginCard.BorderBrush = new SolidColorBrush(Color.Parse("#32FFFFFF"));
-            GoogleBtn.Background = new SolidColorBrush(Color.Parse("#2563EB"));
-            GoogleBtn.Foreground = Brushes.White;
+            LoginCard.BorderBrush = new SolidColorBrush(Color.Parse("#2EFFFFFF"));
+            GoogleBtn.Background = new SolidColorBrush(Color.Parse("#F8FAFC"));
+            GoogleBtn.Foreground = new SolidColorBrush(Color.Parse("#0F172A"));
             TitleText.FontFamily = FontFamily.Default;
-            TitleText.Text = "DayOne Daily";
+            TitleText.Text = "DayOne";
+            TitleText.Foreground = Brushes.White;
+            SubtitleText.Text = "Your personal Linux operating studio";
         }
     }
 

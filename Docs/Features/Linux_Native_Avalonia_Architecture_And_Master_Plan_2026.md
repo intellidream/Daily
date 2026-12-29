@@ -376,5 +376,22 @@ Inherits every Pillar 3 optimization from [`Supabase_Egress_And_Wearable_Retenti
   - Rebuilt `CalendarView` with pinned header (`Month | Week | Day | Agenda` switcher, live search, `‹ Today ›`, `.ics` export, `+ Event`), collapsible left sidebar (**Mini Month Navigator**, **My Calendars** filter + `+ Add` modal, **Tasks** checklist), **Week & Day hourly timelines** (`06:00–23:00`) with live red current-time indicator line, **Agenda** 30-day grouped feed, rich **`EventEditorModal`** (Create/Edit/Delete, duration pills `30m/1h/2h`, date shift, 8 color swatches), **`NewCalendarModal`**, and floating Toast notifications.
 - **Icons (`Controls/VectorIcons.cs`):** Added `AlignLeft`, `AlignCenter`, `AlignRight`, `ArrowUp`, `ArrowDown`, `ImageIcon`, `Clock`, `ListView`, `ExportCard`.
 
-### 13.8 Remaining Feature-by-Feature Polish Roadmap (Before Phase 5 & 6)
-- **Sprint 8 — Orbit, Positron, Settings & Login:** `Orbit` Constellation popover + Multi-Cam Director grid polish; `Positron` quota bars, mission diff syntax colors & setup sheet; `Settings` macOS-style grouped sections + `LoginView` aurora welcome screen.
+### 13.8 Polish Sprint 8 — Orbit Constellation, Positron Command Center, Settings Studio & Login Welcome (Implemented — All Polish Sprints 1–8 Complete!)
+- **Orbit Constellation & Multi-Cam Director (`Views/OrbitView.axaml(.cs)`):**
+  - Pinned header with Back button, live connection status dot (`Realtime Live` / `Offline`), segmented switcher (`Constellation | Continuity Inbox (badge) | Multi-Cam Director`), and Refresh.
+  - Local remote deck: circular stroked MPRIS2 media buttons, PipeWire volume slider & mute pill, Linux device card with live UPower battery progress bar, `Find My Linux`, and `Lock Screen`.
+  - Rich **Fleet Device** cards with online dot, visual battery progress bars, remote controls, and **`Drop →`** shortcut pre-targeting Continuity Inbox.
+  - **Continuity Inbox** with **`Paste Clipboard`** button (`LinuxClipboardHelper.GetTextUtf8Async`) + 24h incoming drops cards.
+  - **Multi-Cam Director**: dark Program Monitor with **`ON AIR` / `STANDBY`** live badge, OBS status pill, Avahi `_orbit-mesh._tcp` scan, direct MJPEG stream, and `v4l2loopback` virtual webcam controls + floating Toast notifications.
+- **Positron Command Center (`Views/PositronView.axaml(.cs)`):**
+  - Pinned header with Back button, OAP/1 connection dot, Refresh, and **`Setup & Daemon`** modal (`Init & Start Local Daemon`, `Install systemd --user`, Endpoint URL & Bearer token).
+  - **4 Visual Quota Bars** (`Gemini 5h`, `Gemini Wk`, `3P 5h`, `3P Wk`) with color thresholds (`<65%` cyan, `65–85%` amber, `>=85%` red).
+  - Mission rail filter pills (`All | Active | Approval | Done`), amber Pending Approval banner (`Approve`/`Deny`), and **`Stream | Diff`** toggle with **syntax-colored unified git diff viewer** (`+` green, `-` red, `@@` cyan, headers bold white).
+- **Settings Studio (`Views/SettingsView.axaml(.cs)`):**
+  - Pinned macOS `Settings` / `SYSTEMS // CONFIG` header with Back button, LCARS segmented rule, and **5-pill section switcher** (`Account & Sync | Appearance | Loreen Veil | Workspace | Diagnostics`).
+  - Centered `MaxWidth=900` grouped glass cards: Profile avatar header, **3 Visual Skin Preview Cards** with mini color swatches, **Navigation Shell Cards** (`Floating Glass Capsule` vs `Collapsible Left Sidebar`), **LCARS Audio SFX**, **Loreen Veil** cipher preview, **Workspace Preferences** (Dual-Pane toggle wired live to `MainWindow`, News Reader theme, Prism search engine + About DayOne Linux card), and all **6 Phase 0 Diagnostics cards** + UTF-8 Markdown export.
+- **Login Aurora Welcome (`Views/LoginView.axaml(.cs)`):**
+  - Radial cyan/blue aurora halo behind Orbit emblem, optional LCARS `DAYONE // ACCESS · STARDATE` rule, sleek `Width=420` Liquid Glass auth card with high-contrast **`Sign in with Google`**, Email/Password inputs, manual OAuth callback fallback expander, and `"Continue without signing in →"`.
+- **MainWindow Wiring (`MainWindow.axaml.cs`):** Wired `NavigateBackRequested` for `Orbit`, `Positron`, and `Settings`, plus live `DualPaneChanged` from `Settings`.
+
+> **Polish Milestone Reached:** Sprints 1–8 are now complete across every single module in `Daily.Linux`. Ready to resume **Phase 5 (Local AI)** and **Phase 6 (Desktop Widgets)** when requested.

@@ -1,24 +1,33 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Daily.Linux.Controls;
 using Daily.Linux.Services;
 using Daily.Models;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Daily.Linux.Views;
 
+/// <summary>
+/// Polished Orbit Constellation, Continuity Inbox &amp; Multi-Cam Director Studio.
+/// </summary>
 public partial class OrbitView : UserControl
 {
     private readonly LinuxOrbitConstellationService _orbit;
     private readonly LinuxSystemControlService _sysControl;
     private readonly LinuxMultiCamService _multiCam;
+    private AppUiSkin _skin = AppUiSkin.LiquidGlass;
+    private string _activeTab = "fleet"; // "fleet" | "inbox" | "cam"
     private bool _suppressVolumeEvent;
     private bool _loaded;
+    private DispatcherTimer? _toastTimer;
 
+    public event Action? NavigateBackRequested;
     public event Action<string, string>? OpenInPrismRequested;
     public event Action<string, string>? SendToTagdosRequested;
 
@@ -37,15 +46,36 @@ public partial class OrbitView : UserControl
             {
                 using var ms = new MemoryStream(jpeg);
                 CamPreviewImage.Source = new Bitmap(ms);
-                CamPreviewHintText.IsVisible = false;
+                CamPreviewHintPanel.IsVisible = false;
+                OnAirBadge.Background = new SolidColorBrush(Color.Parse("#CCFF3B30"));
+                OnAirDot.Fill = Brushes.White;
+                OnAirText.Text = "ON AIR";
             }
             catch { }
         });
+
+        MountIcons();
+        RenderModeTabs();
+    }
+
+    private void MountIcons()
+    {
+        var white = Brushes.White;
+        var cyan = new SolidColorBrush(Color.Parse("#38BDF8"));
+        var green = new SolidColorBrush(Color.Parse("#34D399"));
+        BackBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronLeft, 14, white, 2.2);
+        HeaderIconHost.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Orbit, 20, cyan, 1.9);
+        RefreshBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Refresh, 13.5, new SolidColorBrush(Color.Parse("#C8D8EA")), 1.9);
+        MediaPrevBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.SkipPrev, 14, white, 1.9);
+        MediaPlayBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Play, 17, white, 2.0);
+        MediaNextBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.SkipNext, 14, white, 1.9);
+        AudioIconHost.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Volume, 14, green, 1.9);
+        CamIconHost.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Radio, 34, new SolidColorBrush(Color.Parse("#6638BDF8")), 1.6);
     }
 
     public async Task EnsureLoadedAsync()
     {
-        LocalDeviceKeyText.Text = $"Device Key: {_orbit.LocalDeviceKey} ({_orbit.LocalDisplayName})";
+        LocalDeviceKeyText.Text = $"{_orbit.LocalDisplayName} · {_orbit.LocalDeviceKey}";
         if (!_loaded)
         {
             _loaded = true;
@@ -56,6 +86,7 @@ public partial class OrbitView : UserControl
 
     public void ApplySkin(AppUiSkin skin)
     {
+        _skin = skin;
         var cards = new[] { LocalMediaCard, LocalAudioCard, LocalPowerCard, FleetCard, DropComposerCard, DropsListCard, ObsCard, AvahiCard, StreamInputCard, V4l2Card, PreviewCard };
         foreach (var c in cards)
         {
@@ -70,8 +101,65 @@ public partial class OrbitView : UserControl
             {
                 c.Classes.Remove("lcarsCard");
                 if (!c.Classes.Contains("glassCard")) c.Classes.Add("glassCard");
-                c.BorderBrush = new SolidColorBrush(Color.Parse("#32FFFFFF"));
+                c.BorderBrush = new SolidColorBrush(Color.Parse("#2AFFFFFF"));
             }
+        }
+        RenderModeTabs();
+    }
+
+    private void RenderModeTabs()
+    {
+        ModeTabsPanel.Children.Clear();
+        int drops = _orbit.IncomingDrops.Count;
+        var defs = new (string Id, string Label, int Badge)[]
+        {
+            ("fleet", "Constellation", 0),
+            ("inbox", "Continuity Inbox", drops),
+            ("cam", "Multi-Cam Director", 0)
+        };
+        var lp = LcarsPalette.ForSkin(_skin);
+        bool isLcars = _skin.IsLcars();
+
+        foreach (var (id, label, badge) in defs)
+        {
+            bool active = _activeTab == id;
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+            sp.Children.Add(new TextBlock
+            {
+                Text = label,
+                FontSize = 12,
+                FontWeight = active ? FontWeight.Bold : FontWeight.Medium,
+                Foreground = active ? (isLcars ? Brushes.Black : Brushes.White) : new SolidColorBrush(Color.Parse("#A8BDD3"))
+            });
+            if (badge > 0)
+            {
+                sp.Children.Add(new Border
+                {
+                    CornerRadius = new CornerRadius(8),
+                    Padding = new Thickness(5, 1),
+                    Background = new SolidColorBrush(Color.Parse(active ? "#33000000" : "#3334D399")),
+                    Child = new TextBlock { Text = badge.ToString(), FontSize = 10, FontWeight = FontWeight.Bold, Foreground = Brushes.White }
+                });
+            }
+
+            var btn = new Button
+            {
+                Content = sp,
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(13, 5),
+                Background = active ? (isLcars ? new SolidColorBrush(lp.Primary) : new SolidColorBrush(Color.Parse("#4400E5FF"))) : Brushes.Transparent,
+                BorderThickness = new Thickness(0)
+            };
+            btn.Click += (_, _) =>
+            {
+                _activeTab = id;
+                FleetTabPanel.IsVisible = id == "fleet";
+                InboxTabPanel.IsVisible = id == "inbox";
+                CamTabPanel.IsVisible = id == "cam";
+                if (id == "cam") RenderMultiCamState();
+                RenderModeTabs();
+            };
+            ModeTabsPanel.Children.Add(btn);
         }
     }
 
@@ -102,80 +190,109 @@ public partial class OrbitView : UserControl
         _suppressVolumeEvent = true;
         VolumeSlider.Value = Math.Clamp(audio.VolumePct, 0, 100);
         _suppressVolumeEvent = false;
-        AudioPctText.Text = audio.IsMuted ? "MUTED" : $"{audio.VolumePct}% ({audio.Backend})";
+        AudioPctText.Text = audio.IsMuted ? "MUTED" : $"{audio.VolumePct}%";
         MuteBtn.Content = audio.IsMuted ? "Unmute" : "Mute";
 
         var bat = await _sysControl.GetBatteryStatusAsync();
         LocalBatteryText.Text = bat.Summary;
+        var pctMatch = System.Text.RegularExpressions.Regex.Match(bat.Summary ?? "", @"(\d{1,3})%");
+        if (pctMatch.Success && int.TryParse(pctMatch.Groups[1].Value, out var pct))
+        {
+            LocalBatteryBar.Width = Math.Clamp(pct, 4, 100) * 3.0;
+            LocalBatteryBar.Background = new SolidColorBrush(Color.Parse(pct < 20 ? "#FF453A" : (pct < 45 ? "#FBBF24" : "#34D399")));
+        }
     }
 
     private void RenderOrbitState()
     {
         ConnBadgeText.Text = _orbit.IsConnected ? "Realtime Live" : "Offline / REST";
-        if (!string.IsNullOrWhiteSpace(_orbit.LastToast)) StatusText.Text = _orbit.LastToast;
+        ConnDot.Fill = new SolidColorBrush(Color.Parse(_orbit.IsConnected ? "#34D399" : "#64748B"));
+        if (!string.IsNullOrWhiteSpace(_orbit.LastToast)) ShowToast(_orbit.LastToast);
+        RenderModeTabs();
 
-        // Target dropdown
         DropTargetCombo.Items.Clear();
         DropTargetCombo.Items.Add(new ComboBoxItem { Content = "All Devices", Tag = "all" });
         foreach (var d in _orbit.FleetDevices)
             DropTargetCombo.Items.Add(new ComboBoxItem { Content = $"{d.DisplayName} ({d.Platform})", Tag = d.DeviceKey });
         DropTargetCombo.SelectedIndex = 0;
 
-        // Fleet cards
+        FleetCountText.Text = $"{_orbit.FleetDevices.Count} device{(_orbit.FleetDevices.Count == 1 ? "" : "s")}";
         FleetListPanel.Children.Clear();
         if (_orbit.FleetDevices.Count == 0)
         {
-            FleetListPanel.Children.Add(new TextBlock
+            FleetListPanel.Children.Add(new Border
             {
-                Text = "No other Orbit devices found. Sign in to Supabase to discover your iPhone, Mac, Pixel, Fold, Windows, and Watches.",
-                FontSize = 12,
-                Foreground = new SolidColorBrush(Color.Parse("#9FB3C8")),
-                TextWrapping = TextWrapping.Wrap
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(18),
+                Background = new SolidColorBrush(Color.Parse("#10FFFFFF")),
+                Child = new TextBlock
+                {
+                    Text = "No other Orbit devices found yet. Sign in to Supabase to discover your iPhone, Mac, Pixel, Fold, Windows, and Watches.",
+                    FontSize = 12.5,
+                    Foreground = new SolidColorBrush(Color.Parse("#9FB3C8")),
+                    TextWrapping = TextWrapping.Wrap
+                }
             });
         }
         else
         {
             foreach (var d in _orbit.FleetDevices)
             {
-                var dotColor = d.IsOnline ? "#34D399" : "#64748B";
-                var batStr = d.BatteryPct.HasValue ? $" · {d.BatteryPct}% ({d.BatteryState})" : "";
-                var modStr = !string.IsNullOrWhiteSpace(d.ActiveModule) ? $" · {d.ActiveModule}" : "";
+                var dotHex = d.IsOnline ? "#34D399" : "#64748B";
+                var batPct = d.BatteryPct;
+                var batHex = !batPct.HasValue ? "#64748B" : (batPct.Value < 20 ? "#FF453A" : (batPct.Value < 45 ? "#FBBF24" : "#34D399"));
+
+                var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 8 };
+                header.Children.Add(new Ellipse { Width = 9, Height = 9, Fill = new SolidColorBrush(Color.Parse(dotHex)), VerticalAlignment = VerticalAlignment.Center });
+                var titleStack = new StackPanel { Spacing = 1 };
+                titleStack.Children.Add(new TextBlock { Text = d.DisplayName, FontSize = 14.5, FontWeight = FontWeight.Bold, Foreground = Brushes.White });
+                titleStack.Children.Add(new TextBlock { Text = $"{d.Platform} · {d.State.DisplayLabel()}" + (!string.IsNullOrWhiteSpace(d.ActiveModule) ? $" · {d.ActiveModule}" : ""), FontSize = 11, Foreground = new SolidColorBrush(Color.Parse("#9FB3C8")) });
+                Grid.SetColumn(titleStack, 1); header.Children.Add(titleStack);
+
+                if (batPct.HasValue)
+                {
+                    var batStack = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center, MinWidth = 74 };
+                    batStack.Children.Add(new TextBlock { Text = $"{batPct}% {d.BatteryState}", FontSize = 10.5, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(Color.Parse(batHex)), HorizontalAlignment = HorizontalAlignment.Right });
+                    batStack.Children.Add(new Border
+                    {
+                        Height = 5,
+                        Width = 74,
+                        CornerRadius = new CornerRadius(2.5),
+                        Background = new SolidColorBrush(Color.Parse("#22FFFFFF")),
+                        ClipToBounds = true,
+                        Child = new Border { Width = Math.Clamp(batPct.Value, 4, 100) * 0.74, HorizontalAlignment = HorizontalAlignment.Left, Background = new SolidColorBrush(Color.Parse(batHex)), CornerRadius = new CornerRadius(2.5) }
+                    });
+                    Grid.SetColumn(batStack, 2); header.Children.Add(batStack);
+                }
 
                 var actions = new WrapPanel { Orientation = Orientation.Horizontal };
                 actions.Children.Add(MakeActionChip("Nudge", async () => await _orbit.SendCommandAsync(d.DeviceKey, "nudge")));
                 actions.Children.Add(MakeActionChip("Find Ring", async () => await _orbit.SendCommandAsync(d.DeviceKey, "find_ping")));
-                actions.Children.Add(MakeActionChip("Toggle Veil", async () => await _orbit.SendCommandAsync(d.DeviceKey, "loreen_veil")));
+                actions.Children.Add(MakeActionChip("Veil", async () => await _orbit.SendCommandAsync(d.DeviceKey, "loreen_veil")));
                 actions.Children.Add(MakeActionChip("Play/Pause", async () => await _orbit.SendCommandAsync(d.DeviceKey, "media_control", new() { ["op"] = "playpause" })));
                 actions.Children.Add(MakeActionChip("Vol -", async () => await _orbit.SendCommandAsync(d.DeviceKey, "volume_set", new() { ["delta"] = "-10" })));
                 actions.Children.Add(MakeActionChip("Vol +", async () => await _orbit.SendCommandAsync(d.DeviceKey, "volume_set", new() { ["delta"] = "10" })));
                 actions.Children.Add(MakeActionChip("Lock", async () => await _orbit.SendCommandAsync(d.DeviceKey, "lock_screen")));
+                actions.Children.Add(MakeActionChip("Drop →", () =>
+                {
+                    _activeTab = "inbox";
+                    FleetTabPanel.IsVisible = false; InboxTabPanel.IsVisible = true; CamTabPanel.IsVisible = false;
+                    RenderModeTabs();
+                    foreach (var item in DropTargetCombo.Items)
+                    {
+                        if (item is ComboBoxItem ci && ci.Tag?.ToString() == d.DeviceKey)
+                        { DropTargetCombo.SelectedItem = ci; break; }
+                    }
+                }));
 
                 FleetListPanel.Children.Add(new Border
                 {
-                    CornerRadius = new CornerRadius(12),
-                    Padding = new Thickness(12, 10),
+                    CornerRadius = new CornerRadius(14),
+                    Padding = new Thickness(14, 12),
                     Background = new SolidColorBrush(Color.Parse("#14FFFFFF")),
-                    BorderBrush = new SolidColorBrush(Color.Parse("#24FFFFFF")),
+                    BorderBrush = new SolidColorBrush(Color.Parse(d.IsOnline ? "#4434D399" : "#22FFFFFF")),
                     BorderThickness = new Thickness(1),
-                    Child = new StackPanel
-                    {
-                        Spacing = 6,
-                        Children =
-                        {
-                            new StackPanel
-                            {
-                                Orientation = Orientation.Horizontal,
-                                Spacing = 8,
-                                Children =
-                                {
-                                    new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Color.Parse(dotColor)), VerticalAlignment = VerticalAlignment.Center },
-                                    new TextBlock { Text = d.DisplayName, FontWeight = FontWeight.SemiBold, FontSize = 14, Foreground = Brushes.White },
-                                    new TextBlock { Text = $"{d.Platform} · {d.State.DisplayLabel()}{batStr}{modStr}", FontSize = 11.5, Foreground = new SolidColorBrush(Color.Parse("#9FB3C8")), VerticalAlignment = VerticalAlignment.Center }
-                                }
-                            },
-                            actions
-                        }
-                    }
+                    Child = new StackPanel { Spacing = 10, Children = { header, actions } }
                 });
             }
         }
@@ -184,12 +301,7 @@ public partial class OrbitView : UserControl
         DropsListPanel.Children.Clear();
         if (_orbit.IncomingDrops.Count == 0)
         {
-            DropsListPanel.Children.Add(new TextBlock
-            {
-                Text = "Inbox empty — no pending 24h drops.",
-                FontSize = 12,
-                Foreground = new SolidColorBrush(Color.Parse("#9FB3C8"))
-            });
+            DropsListPanel.Children.Add(new TextBlock { Text = "Inbox empty — no pending 24h drops.", FontSize = 12.5, Foreground = new SolidColorBrush(Color.Parse("#9FB3C8")) });
         }
         else
         {
@@ -202,7 +314,7 @@ public partial class OrbitView : UserControl
                 {
                     var text = !string.IsNullOrWhiteSpace(drop.Url) ? drop.Url! : (drop.ContentText ?? drop.Title ?? "");
                     await LinuxClipboardHelper.SetTextUtf8Async(TopLevel.GetTopLevel(this), text);
-                    StatusText.Text = "Copied drop content.";
+                    ShowToast("Copied drop content");
                 }));
                 btns.Children.Add(MakeActionChip("→ TagDoS", () =>
                 {
@@ -213,17 +325,17 @@ public partial class OrbitView : UserControl
 
                 DropsListPanel.Children.Add(new Border
                 {
-                    CornerRadius = new CornerRadius(10),
-                    Padding = new Thickness(11, 9),
+                    CornerRadius = new CornerRadius(12),
+                    Padding = new Thickness(12, 10),
                     Background = new SolidColorBrush(Color.Parse("#14FFFFFF")),
                     BorderBrush = new SolidColorBrush(Color.Parse("#22FFFFFF")),
                     BorderThickness = new Thickness(1),
                     Child = new StackPanel
                     {
-                        Spacing = 4,
+                        Spacing = 5,
                         Children =
                         {
-                            new TextBlock { Text = $"{drop.DisplayTypeLabel} · from {drop.SourceDeviceName}", FontSize = 10.5, Foreground = new SolidColorBrush(Color.Parse("#38BDF8")) },
+                            new TextBlock { Text = $"{drop.DisplayTypeLabel} · from {drop.SourceDeviceName}", FontSize = 10.5, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#38BDF8")) },
                             new TextBlock { Text = drop.DisplayPreview, FontSize = 12.5, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap },
                             btns
                         }
@@ -235,55 +347,50 @@ public partial class OrbitView : UserControl
 
     private void RenderMultiCamState()
     {
-        ObsUrlText.Text = _multiCam.IsServerRunning && _multiCam.ActiveObsUrl != null
-            ? $"RUNNING: {_multiCam.ActiveObsUrl}"
-            : "Stopped (127.0.0.1:19847)";
+        bool running = _multiCam.IsServerRunning && _multiCam.ActiveObsUrl != null;
+        ObsUrlText.Text = running ? _multiCam.ActiveObsUrl! : "Stopped (127.0.0.1:19847)";
+        ObsStatusBadge.Text = running ? "LIVE" : "IDLE";
+        ObsStatusBadge.Foreground = new SolidColorBrush(Color.Parse(running ? "#34D399" : "#9FB3C8"));
+        ObsStatusPill.Background = new SolidColorBrush(Color.Parse(running ? "#2834D399" : "#22FFFFFF"));
 
         var v4 = _multiCam.ProbeV4l2Loopback();
         V4l2StatusText.Text =
-            $"v4l2loopback kernel module: {(v4.ModuleLoaded ? "LOADED" : "not loaded")} | ffmpeg: {(v4.HasFfmpeg ? "YES" : "NO")}\n" +
+            $"v4l2loopback: {(v4.ModuleLoaded ? "LOADED" : "not loaded")} · ffmpeg: {(v4.HasFfmpeg ? "YES" : "NO")}\n" +
             $"Devices: {(v4.VideoDevices.Count == 0 ? "none" : string.Join(", ", v4.VideoDevices))}" +
             (v4.BridgeRunning ? $"\nBridge ACTIVE → {v4.ActiveDevice}" : "");
 
         if (!string.IsNullOrWhiteSpace(_multiCam.LastStatus))
-            StatusText.Text = _multiCam.LastStatus;
+            ShowToast(_multiCam.LastStatus);
+    }
+
+    private void ResetMonitorStandby()
+    {
+        CamPreviewHintPanel.IsVisible = true;
+        OnAirBadge.Background = new SolidColorBrush(Color.Parse("#88334155"));
+        OnAirDot.Fill = new SolidColorBrush(Color.Parse("#94A3B8"));
+        OnAirText.Text = "STANDBY";
     }
 
     private static Button MakeActionChip(string label, Func<Task> action)
     {
-        var b = new Button { Content = label, FontSize = 11, Padding = new Thickness(8, 3), Margin = new Thickness(0, 0, 5, 4), CornerRadius = new CornerRadius(10) };
+        var b = new Button { Content = label, FontSize = 11, Padding = new Thickness(9, 4), Margin = new Thickness(0, 0, 5, 5), CornerRadius = new CornerRadius(9), Background = new SolidColorBrush(Color.Parse("#1AFFFFFF")), BorderBrush = new SolidColorBrush(Color.Parse("#24FFFFFF")), BorderThickness = new Thickness(1), Foreground = Brushes.White };
         b.Click += async (_, _) => await action();
         return b;
     }
 
     private static Button MakeActionChip(string label, Action action)
     {
-        var b = new Button { Content = label, FontSize = 11, Padding = new Thickness(8, 3), Margin = new Thickness(0, 0, 5, 4), CornerRadius = new CornerRadius(10) };
+        var b = new Button { Content = label, FontSize = 11, Padding = new Thickness(9, 4), Margin = new Thickness(0, 0, 5, 5), CornerRadius = new CornerRadius(9), Background = new SolidColorBrush(Color.Parse("#1AFFFFFF")), BorderBrush = new SolidColorBrush(Color.Parse("#24FFFFFF")), BorderThickness = new Thickness(1), Foreground = Brushes.White };
         b.Click += (_, _) => action();
         return b;
     }
 
-    // Tab switching
-    private void OnShowFleetTabClick(object? sender, RoutedEventArgs e)
-    {
-        FleetTabPanel.IsVisible = true; InboxTabPanel.IsVisible = false; CamTabPanel.IsVisible = false;
-    }
-    private void OnShowInboxTabClick(object? sender, RoutedEventArgs e)
-    {
-        FleetTabPanel.IsVisible = false; InboxTabPanel.IsVisible = true; CamTabPanel.IsVisible = false;
-    }
-    private void OnShowCamTabClick(object? sender, RoutedEventArgs e)
-    {
-        FleetTabPanel.IsVisible = false; InboxTabPanel.IsVisible = false; CamTabPanel.IsVisible = true;
-        RenderMultiCamState();
-    }
-
+    private void OnBackClick(object? sender, RoutedEventArgs e) => NavigateBackRequested?.Invoke();
     private async void OnRefreshClick(object? sender, RoutedEventArgs e) => await RefreshAllAsync();
 
-    // Local Remote actions
-    private async void OnMediaPrevClick(object? sender, RoutedEventArgs e) { StatusText.Text = (await _sysControl.SendMediaCommandAsync("prev")).Message; await RefreshLocalHardwareAsync(); }
-    private async void OnMediaPlayPauseClick(object? sender, RoutedEventArgs e) { StatusText.Text = (await _sysControl.SendMediaCommandAsync("playpause")).Message; await RefreshLocalHardwareAsync(); }
-    private async void OnMediaNextClick(object? sender, RoutedEventArgs e) { StatusText.Text = (await _sysControl.SendMediaCommandAsync("next")).Message; await RefreshLocalHardwareAsync(); }
+    private async void OnMediaPrevClick(object? sender, RoutedEventArgs e) { ShowToast((await _sysControl.SendMediaCommandAsync("prev")).Message); await RefreshLocalHardwareAsync(); }
+    private async void OnMediaPlayPauseClick(object? sender, RoutedEventArgs e) { ShowToast((await _sysControl.SendMediaCommandAsync("playpause")).Message); await RefreshLocalHardwareAsync(); }
+    private async void OnMediaNextClick(object? sender, RoutedEventArgs e) { ShowToast((await _sysControl.SendMediaCommandAsync("next")).Message); await RefreshLocalHardwareAsync(); }
 
     private async void OnVolumeSliderChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
@@ -292,31 +399,38 @@ public partial class OrbitView : UserControl
         await _sysControl.SetVolumePercentAsync(pct);
         AudioPctText.Text = $"{pct}%";
     }
-    private async void OnVolDownClick(object? sender, RoutedEventArgs e) { StatusText.Text = (await _sysControl.AdjustVolumeAsync(-10)).Message; await RefreshLocalHardwareAsync(); }
-    private async void OnVolUpClick(object? sender, RoutedEventArgs e) { StatusText.Text = (await _sysControl.AdjustVolumeAsync(10)).Message; await RefreshLocalHardwareAsync(); }
-    private async void OnToggleMuteClick(object? sender, RoutedEventArgs e) { StatusText.Text = (await _sysControl.ToggleMuteAsync()).Message; await RefreshLocalHardwareAsync(); }
-    private async void OnTestFindRingClick(object? sender, RoutedEventArgs e) { await _sysControl.TriggerFindRingAsync("Local Test"); StatusText.Text = "Find My Linux chime + critical notification sent."; }
-    private async void OnLockLocalClick(object? sender, RoutedEventArgs e) { StatusText.Text = (await _sysControl.LockSessionAsync()).Message; }
+    private async void OnVolDownClick(object? sender, RoutedEventArgs e) { ShowToast((await _sysControl.AdjustVolumeAsync(-10)).Message); await RefreshLocalHardwareAsync(); }
+    private async void OnVolUpClick(object? sender, RoutedEventArgs e) { ShowToast((await _sysControl.AdjustVolumeAsync(10)).Message); await RefreshLocalHardwareAsync(); }
+    private async void OnToggleMuteClick(object? sender, RoutedEventArgs e) { ShowToast((await _sysControl.ToggleMuteAsync()).Message); await RefreshLocalHardwareAsync(); }
+    private async void OnTestFindRingClick(object? sender, RoutedEventArgs e) { await _sysControl.TriggerFindRingAsync("Local Test"); ShowToast("Find My Linux chime sent"); }
+    private async void OnLockLocalClick(object? sender, RoutedEventArgs e) { ShowToast((await _sysControl.LockSessionAsync()).Message); }
 
-    // Drops composer
+    private async void OnPasteClipboardClick(object? sender, RoutedEventArgs e)
+    {
+        var txt = (await LinuxClipboardHelper.GetTextUtf8Async(TopLevel.GetTopLevel(this)))?.Trim();
+        if (string.IsNullOrWhiteSpace(txt)) { ShowToast("Clipboard is empty"); return; }
+        if (Uri.TryCreate(txt, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https") DropUrlBox.Text = txt;
+        else DropTextBox.Text = txt;
+        ShowToast("Pasted from clipboard");
+    }
+
     private async void OnSendDropClick(object? sender, RoutedEventArgs e)
     {
         var target = (DropTargetCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString();
         var type = (DropTypeCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "clipboard_text";
         var res = await _orbit.SendDropAsync(target, type, DropTitleBox.Text, DropUrlBox.Text, DropTextBox.Text);
-        StatusText.Text = res.Message;
+        ShowToast(res.Message);
         if (res.Ok) { DropTitleBox.Text = ""; DropUrlBox.Text = ""; DropTextBox.Text = ""; }
     }
 
-    // Multi-Cam & OBS
     private void OnStartObsClick(object? sender, RoutedEventArgs e) => _multiCam.StartObsServer();
-    private void OnStopObsClick(object? sender, RoutedEventArgs e) { _multiCam.StopObsServer(); CamPreviewHintText.IsVisible = true; }
+    private void OnStopObsClick(object? sender, RoutedEventArgs e) { _multiCam.StopObsServer(); ResetMonitorStandby(); }
     private async void OnCopyObsUrlClick(object? sender, RoutedEventArgs e)
     {
         if (_multiCam.ActiveObsUrl != null)
         {
             await LinuxClipboardHelper.SetTextUtf8Async(TopLevel.GetTopLevel(this), _multiCam.ActiveObsUrl);
-            StatusText.Text = "Copied OBS MJPEG URL to clipboard.";
+            ShowToast("Copied OBS MJPEG URL");
         }
     }
     private async void OnScanLanClick(object? sender, RoutedEventArgs e)
@@ -330,7 +444,7 @@ public partial class OrbitView : UserControl
         }
         foreach (var p in peers)
         {
-            var b = new Button { Content = $"{p.Name} ({p.Host}:{p.Port})", HorizontalAlignment = HorizontalAlignment.Stretch, FontSize = 11.5 };
+            var b = new Button { Content = $"{p.Name} ({p.Host}:{p.Port})", HorizontalAlignment = HorizontalAlignment.Stretch, FontSize = 11.5, CornerRadius = new CornerRadius(8) };
             b.Click += (_, _) =>
             {
                 MjpegUrlBox.Text = $"http://{p.Host}:{p.Port}/cam.mjpeg";
@@ -339,12 +453,18 @@ public partial class OrbitView : UserControl
             LanPeersPanel.Children.Add(b);
         }
     }
-    private void OnConnectStreamClick(object? sender, RoutedEventArgs e)
-    {
-        if (!string.IsNullOrWhiteSpace(MjpegUrlBox.Text))
-            _multiCam.StartMjpegIngest("cam", MjpegUrlBox.Text);
-    }
-    private void OnDisconnectStreamClick(object? sender, RoutedEventArgs e) { _multiCam.StopIngest(); CamPreviewHintText.IsVisible = true; }
+    private void OnConnectStreamClick(object? sender, RoutedEventArgs e) { if (!string.IsNullOrWhiteSpace(MjpegUrlBox.Text)) _multiCam.StartMjpegIngest("cam", MjpegUrlBox.Text); }
+    private void OnDisconnectStreamClick(object? sender, RoutedEventArgs e) { _multiCam.StopIngest(); ResetMonitorStandby(); }
     private void OnStartV4l2Click(object? sender, RoutedEventArgs e) => _multiCam.StartV4l2Bridge(V4l2DeviceBox.Text?.Trim() ?? "/dev/video10");
     private void OnStopV4l2Click(object? sender, RoutedEventArgs e) => _multiCam.StopV4l2Bridge();
+
+    private void ShowToast(string msg)
+    {
+        ToastText.Text = msg;
+        ToastBanner.IsVisible = true;
+        _toastTimer?.Stop();
+        _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.4) };
+        _toastTimer.Tick += (_, _) => { ToastBanner.IsVisible = false; _toastTimer?.Stop(); };
+        _toastTimer.Start();
+    }
 }

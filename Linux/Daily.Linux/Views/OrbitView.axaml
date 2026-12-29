@@ -1,172 +1,232 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="Daily.Linux.Views.OrbitView">
-
-  <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Margin="16,12,16,74">
-
-    <!-- Header & Mode Tabs -->
-    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
-        <TextBlock Text="Orbit Constellation" FontSize="22" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" Margin="0,0,8,0" />
-        <Button x:Name="TabFleetBtn" Classes="pill" Content="Constellation &amp; Remote" Click="OnShowFleetTabClick" />
-        <Button x:Name="TabInboxBtn" Classes="pill" Content="Continuity Inbox" Click="OnShowInboxTabClick" />
-        <Button x:Name="TabCamBtn" Classes="pill" Content="Multi-Cam &amp; OBS" Click="OnShowCamTabClick" />
-      </StackPanel>
-      <Border Grid.Column="2" CornerRadius="12" Padding="10,4" Background="#1EFFFFFF" VerticalAlignment="Center">
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <TextBlock x:Name="ConnBadgeText" Text="Offline" FontSize="11.5" Foreground="#CBD5E1" VerticalAlignment="Center" />
-          <Button Classes="pill" Content="↻ Refresh" Click="OnRefreshClick" />
-        </StackPanel>
-      </Border>
-    </Grid>
-
-    <!-- Tab 1: Constellation & Local Remote Deck -->
-    <Grid x:Name="FleetTabPanel" Grid.Row="1" ColumnDefinitions="360,*" ColumnSpacing="14">
-
-      <!-- Left: This Linux Machine -->
-      <ScrollViewer Grid.Column="0">
-        <StackPanel Spacing="12">
-          <Border x:Name="LocalMediaCard" Classes="glassCard" Padding="16">
-            <StackPanel Spacing="8">
-              <TextBlock Text="MPRIS2 NOW PLAYING (LINUX)" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#38BDF8" />
-              <TextBlock x:Name="MediaTitleText" Text="No active media player" FontSize="15" FontWeight="SemiBold" Foreground="White" TextWrapping="Wrap" />
-              <TextBlock x:Name="MediaArtistText" Text="Open Spotify, Chrome, Firefox, or VLC" FontSize="12" Foreground="#9FB3C8" TextWrapping="Wrap" />
-              <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0">
-                <Button Classes="pill" Content="⏮ Prev" Click="OnMediaPrevClick" />
-                <Button Classes="pill" Content="⏯ Play/Pause" Click="OnMediaPlayPauseClick" />
-                <Button Classes="pill" Content="⏭ Next" Click="OnMediaNextClick" />
-              </StackPanel>
+             x:Class="Daily.Linux.Views.OrbitView"
+             Background="Transparent">
+  <Grid RowDefinitions="Auto,*">
+    <!-- Pinned Header Bar -->
+    <Border Grid.Row="0" Padding="20,14,20,10" Background="Transparent">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <Button x:Name="BackBtn" Click="OnBackClick" Width="32" Height="32" Padding="0" CornerRadius="16"
+                  Background="#1FFFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1"
+                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+          <ContentControl x:Name="HeaderIconHost" VerticalAlignment="Center" />
+          <StackPanel VerticalAlignment="Center" Spacing="1">
+            <TextBlock Text="Orbit Constellation" FontSize="20" FontWeight="Bold" Foreground="White" />
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Ellipse x:Name="ConnDot" Width="7" Height="7" Fill="#64748B" VerticalAlignment="Center" />
+              <TextBlock x:Name="ConnBadgeText" Text="Offline" FontSize="11" Foreground="#9FB3C8" />
             </StackPanel>
-          </Border>
+          </StackPanel>
+        </StackPanel>
 
-          <Border x:Name="LocalAudioCard" Classes="glassCard" Padding="16">
-            <StackPanel Spacing="8">
+        <!-- Segmented Tab Switcher -->
+        <Border Grid.Column="1" HorizontalAlignment="Center" CornerRadius="16" Background="#14FFFFFF"
+                BorderBrush="#24FFFFFF" BorderThickness="1" Padding="4">
+          <StackPanel x:Name="ModeTabsPanel" Orientation="Horizontal" Spacing="3" />
+        </Border>
+
+        <Button x:Name="RefreshBtn" Grid.Column="2" Click="OnRefreshClick" Width="32" Height="32" Padding="0" CornerRadius="16"
+                Background="#18FFFFFF" BorderBrush="#2AFFFFFF" BorderThickness="1"
+                HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <!-- Body -->
+    <Grid Grid.Row="1" Margin="20,0,20,76">
+      <!-- Tab 1: Constellation & Local Remote Deck -->
+      <Grid x:Name="FleetTabPanel" ColumnDefinitions="360,*" ColumnSpacing="14">
+        <ScrollViewer Grid.Column="0">
+          <StackPanel Spacing="12">
+            <!-- MPRIS2 Now Playing -->
+            <Border x:Name="LocalMediaCard" Classes="glassCard" Padding="16">
+              <StackPanel Spacing="10">
+                <TextBlock Text="NOW PLAYING · MPRIS2" FontSize="10.5" FontWeight="Bold" Foreground="#38BDF8" LetterSpacing="0.8" />
+                <TextBlock x:Name="MediaTitleText" Text="No active media player" FontSize="15" FontWeight="Bold" Foreground="White" TextWrapping="Wrap" />
+                <TextBlock x:Name="MediaArtistText" Text="Open Spotify, Chrome, Firefox, or VLC" FontSize="12" Foreground="#9FB3C8" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" Margin="0,4,0,0">
+                  <Button x:Name="MediaPrevBtn" Click="OnMediaPrevClick" Width="36" Height="36" Padding="0" CornerRadius="18"
+                          Background="#18FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1"
+                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+                  <Button x:Name="MediaPlayBtn" Click="OnMediaPlayPauseClick" Width="44" Height="44" Padding="0" CornerRadius="22"
+                          Background="#3338BDF8" BorderBrush="#6638BDF8" BorderThickness="1"
+                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+                  <Button x:Name="MediaNextBtn" Click="OnMediaNextClick" Width="36" Height="36" Padding="0" CornerRadius="18"
+                          Background="#18FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1"
+                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <!-- PipeWire Audio -->
+            <Border x:Name="LocalAudioCard" Classes="glassCard" Padding="16">
+              <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                  <ContentControl x:Name="AudioIconHost" Grid.Column="0" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="PIPEWIRE AUDIO" FontSize="10.5" FontWeight="Bold" Foreground="#34D399" LetterSpacing="0.8" VerticalAlignment="Center" />
+                  <Border Grid.Column="2" CornerRadius="8" Background="#1C34D399" Padding="8,2">
+                    <TextBlock x:Name="AudioPctText" Text="--%" FontSize="11.5" FontWeight="Bold" Foreground="#A7F3D0" />
+                  </Border>
+                </Grid>
+                <Slider x:Name="VolumeSlider" Minimum="0" Maximum="100" Value="50" ValueChanged="OnVolumeSliderChanged" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Button Classes="pill" Content="−10%" Click="OnVolDownClick" FontSize="11.5" Padding="10,5" />
+                  <Button x:Name="MuteBtn" Classes="pill" Content="Mute" Click="OnToggleMuteClick" FontSize="11.5" Padding="12,5" />
+                  <Button Classes="pill" Content="+10%" Click="OnVolUpClick" FontSize="11.5" Padding="10,5" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <!-- This Linux Device -->
+            <Border x:Name="LocalPowerCard" Classes="glassCard" Padding="16">
+              <StackPanel Spacing="8">
+                <TextBlock Text="THIS LINUX DEVICE" FontSize="10.5" FontWeight="Bold" Foreground="#FBBF24" LetterSpacing="0.8" />
+                <Border CornerRadius="8" Background="#12FFFFFF" Padding="8,5">
+                  <TextBlock x:Name="LocalDeviceKeyText" Text="" FontSize="10.5" FontFamily="monospace" Foreground="#CBD5E1" TextWrapping="Wrap" />
+                </Border>
+                <TextBlock x:Name="LocalBatteryText" Text="Battery: probing UPower..." FontSize="12.5" Foreground="White" />
+                <Border Height="6" CornerRadius="3" Background="#20FFFFFF" ClipToBounds="True">
+                  <Border x:Name="LocalBatteryBar" HorizontalAlignment="Left" Width="120" CornerRadius="3" Background="#34D399" />
+                </Border>
+                <TextBlock Text="Read-only on orbit_devices until strict Swift/Kotlin enums add linux." FontSize="10" Foreground="#7F95AD" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,0,0">
+                  <Button Classes="pill" Content="Find My Linux" Click="OnTestFindRingClick" FontSize="11.5" Padding="11,5" />
+                  <Button Classes="pill" Content="Lock Screen" Click="OnLockLocalClick" FontSize="11.5" Padding="11,5" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- Right: Fleet Devices -->
+        <Border x:Name="FleetCard" Grid.Column="1" Classes="glassCard" Padding="16">
+          <ScrollViewer>
+            <StackPanel Spacing="10">
               <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Grid.Column="0" Text="PIPEWIRE AUDIO" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#34D399" />
-                <TextBlock x:Name="AudioPctText" Grid.Column="1" Text="--%" FontSize="12.5" FontWeight="SemiBold" Foreground="White" />
+                <TextBlock Text="ORBIT FLEET DEVICES" FontSize="11" FontWeight="Bold" Foreground="#C084FC" LetterSpacing="0.8" VerticalAlignment="Center" />
+                <TextBlock x:Name="FleetCountText" Grid.Column="1" Text="0 devices" FontSize="11.5" Foreground="#9FB3C8" />
               </Grid>
-              <Slider x:Name="VolumeSlider" Minimum="0" Maximum="100" Value="50" ValueChanged="OnVolumeSliderChanged" />
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <Button Classes="pill" Content="Vol -10%" Click="OnVolDownClick" />
-                <Button x:Name="MuteBtn" Classes="pill" Content="Mute" Click="OnToggleMuteClick" />
-                <Button Classes="pill" Content="Vol +10%" Click="OnVolUpClick" />
-              </StackPanel>
+              <StackPanel x:Name="FleetListPanel" Spacing="10" />
             </StackPanel>
-          </Border>
+          </ScrollViewer>
+        </Border>
+      </Grid>
 
-          <Border x:Name="LocalPowerCard" Classes="glassCard" Padding="16">
-            <StackPanel Spacing="8">
-              <TextBlock Text="THIS LINUX DEVICE" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#FBBF24" />
-              <TextBlock x:Name="LocalDeviceKeyText" Text="" FontSize="10.5" FontFamily="monospace" Foreground="#94A3B8" TextWrapping="Wrap" />
-              <TextBlock x:Name="LocalBatteryText" Text="Battery: probing UPower..." FontSize="12.5" Foreground="White" />
-              <TextBlock Text="Read-only on orbit_devices until strict Swift/Kotlin enums add linux." FontSize="10.5" Foreground="#94A3B8" TextWrapping="Wrap" />
-              <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0">
-                <Button Classes="pill" Content="Find My Linux" Click="OnTestFindRingClick" />
-                <Button Classes="pill" Content="Lock Screen" Click="OnLockLocalClick" />
-              </StackPanel>
-            </StackPanel>
-          </Border>
-        </StackPanel>
-      </ScrollViewer>
-
-      <!-- Right: Fleet Devices -->
-      <Border x:Name="FleetCard" Grid.Column="1" Classes="glassCard" Padding="14">
-        <ScrollViewer>
+      <!-- Tab 2: Continuity Inbox -->
+      <Grid x:Name="InboxTabPanel" ColumnDefinitions="360,*" ColumnSpacing="14" IsVisible="False">
+        <Border x:Name="DropComposerCard" Grid.Column="0" Classes="glassCard" Padding="16" VerticalAlignment="Top">
           <StackPanel Spacing="10">
-            <TextBlock Text="ORBIT FLEET DEVICES" FontFamily="{StaticResource LcarsFont}" FontSize="14" Foreground="#C084FC" />
-            <StackPanel x:Name="FleetListPanel" Spacing="8" />
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="SEND ORBIT DROP" FontSize="11" FontWeight="Bold" Foreground="#38BDF8" LetterSpacing="0.8" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Click="OnPasteClipboardClick" Content="Paste Clipboard" CornerRadius="8" Padding="9,3"
+                      Background="#18FFFFFF" Foreground="#C8F7FF" FontSize="10.5" />
+            </Grid>
+            <ComboBox x:Name="DropTargetCombo" HorizontalAlignment="Stretch" />
+            <ComboBox x:Name="DropTypeCombo" SelectedIndex="0" HorizontalAlignment="Stretch">
+              <ComboBoxItem Content="link" />
+              <ComboBoxItem Content="prism_beam" />
+              <ComboBoxItem Content="clipboard_text" />
+              <ComboBoxItem Content="quick_note" />
+            </ComboBox>
+            <TextBox x:Name="DropTitleBox" PlaceholderText="Title (optional)" Background="#14FFFFFF" CornerRadius="10" />
+            <TextBox x:Name="DropUrlBox" PlaceholderText="https://... (for link / prism_beam)" Background="#14FFFFFF" CornerRadius="10" />
+            <TextBox x:Name="DropTextBox" PlaceholderText="Text or note content..." AcceptsReturn="True" Height="96" TextWrapping="Wrap" Background="#14FFFFFF" CornerRadius="10" />
+            <Button Classes="pill" Content="Send Drop →" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    Background="#3300E5FF" BorderBrush="#6600E5FF" BorderThickness="1" Foreground="White" FontWeight="Bold"
+                    Padding="12,8" Click="OnSendDropClick" />
+          </StackPanel>
+        </Border>
+
+        <Border x:Name="DropsListCard" Grid.Column="1" Classes="glassCard" Padding="16">
+          <ScrollViewer>
+            <StackPanel Spacing="10">
+              <TextBlock Text="INCOMING 24H DROPS" FontSize="11" FontWeight="Bold" Foreground="#34D399" LetterSpacing="0.8" />
+              <StackPanel x:Name="DropsListPanel" Spacing="8" />
+            </StackPanel>
+          </ScrollViewer>
+        </Border>
+      </Grid>
+
+      <!-- Tab 3: Multi-Cam Director -->
+      <Grid x:Name="CamTabPanel" ColumnDefinitions="370,*" ColumnSpacing="14" IsVisible="False">
+        <ScrollViewer Grid.Column="0">
+          <StackPanel Spacing="12">
+            <Border x:Name="ObsCard" Classes="glassCard" Padding="14">
+              <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="LOCAL OBS MJPEG SERVER" FontSize="10.5" FontWeight="Bold" Foreground="#38BDF8" LetterSpacing="0.8" />
+                  <Border x:Name="ObsStatusPill" Grid.Column="1" CornerRadius="6" Padding="6,1" Background="#22FFFFFF">
+                    <TextBlock x:Name="ObsStatusBadge" Text="IDLE" FontSize="9.5" FontWeight="Bold" Foreground="#9FB3C8" />
+                  </Border>
+                </Grid>
+                <TextBlock x:Name="ObsUrlText" Text="Stopped (127.0.0.1:19847)" FontSize="11" FontFamily="monospace" Foreground="#CBD5E1" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Button Classes="pill" Content="Start" Click="OnStartObsClick" FontSize="11.5" Padding="12,5" />
+                  <Button Classes="pill" Content="Stop" Click="OnStopObsClick" FontSize="11.5" Padding="12,5" />
+                  <Button Classes="pill" Content="Copy URL" Click="OnCopyObsUrlClick" FontSize="11.5" Padding="10,5" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <Border x:Name="AvahiCard" Classes="glassCard" Padding="14">
+              <StackPanel Spacing="8">
+                <TextBlock Text="LAN DISCOVERY · AVAHI" FontSize="10.5" FontWeight="Bold" Foreground="#34D399" LetterSpacing="0.8" />
+                <Button Classes="pill" Content="Scan _orbit-mesh._tcp" HorizontalAlignment="Left" Click="OnScanLanClick" FontSize="11.5" />
+                <StackPanel x:Name="LanPeersPanel" Spacing="4" />
+              </StackPanel>
+            </Border>
+
+            <Border x:Name="StreamInputCard" Classes="glassCard" Padding="14">
+              <StackPanel Spacing="8">
+                <TextBlock Text="DIRECT MJPEG STREAM" FontSize="10.5" FontWeight="Bold" Foreground="#FBBF24" LetterSpacing="0.8" />
+                <TextBox x:Name="MjpegUrlBox" PlaceholderText="http://192.168.1.x:19848/cam.mjpeg" Background="#14FFFFFF" CornerRadius="9" FontSize="12" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Button Classes="pill" Content="Connect" Click="OnConnectStreamClick" FontSize="11.5" />
+                  <Button Classes="pill" Content="Disconnect" Click="OnDisconnectStreamClick" FontSize="11.5" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <Border x:Name="V4l2Card" Classes="glassCard" Padding="14">
+              <StackPanel Spacing="8">
+                <TextBlock Text="VIRTUAL WEBCAM · v4l2loopback" FontSize="10.5" FontWeight="Bold" Foreground="#C084FC" LetterSpacing="0.8" />
+                <TextBlock x:Name="V4l2StatusText" Text="Not probed yet." FontSize="11" Foreground="#CBD5E1" TextWrapping="Wrap" />
+                <TextBox x:Name="V4l2DeviceBox" Text="/dev/video10" PlaceholderText="/dev/video10" Background="#14FFFFFF" CornerRadius="9" FontSize="12" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Button Classes="pill" Content="Start Bridge" Click="OnStartV4l2Click" FontSize="11.5" />
+                  <Button Classes="pill" Content="Stop Bridge" Click="OnStopV4l2Click" FontSize="11.5" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
           </StackPanel>
         </ScrollViewer>
+
+        <!-- Studio Program Monitor -->
+        <Border x:Name="PreviewCard" Grid.Column="1" Classes="glassCard" Padding="0" ClipToBounds="True" Background="#050811">
+          <Grid>
+            <Image x:Name="CamPreviewImage" Stretch="Uniform" />
+            <StackPanel x:Name="CamPreviewHintPanel" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
+              <ContentControl x:Name="CamIconHost" HorizontalAlignment="Center" />
+              <TextBlock Text="Program Monitor · Standby" FontSize="15" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" />
+              <TextBlock Text="Start OBS Server or connect a LAN/phone MJPEG feed." FontSize="12" Foreground="#8FA5BC" HorizontalAlignment="Center" />
+            </StackPanel>
+            <Border x:Name="OnAirBadge" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14"
+                    CornerRadius="8" Padding="10,4" Background="#88334155">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Ellipse x:Name="OnAirDot" Width="7" Height="7" Fill="#94A3B8" VerticalAlignment="Center" />
+                <TextBlock x:Name="OnAirText" Text="STANDBY" FontSize="10.5" FontWeight="Bold" Foreground="White" LetterSpacing="0.8" />
+              </StackPanel>
+            </Border>
+          </Grid>
+        </Border>
+      </Grid>
+
+      <!-- Floating Toast Pill -->
+      <Border x:Name="ToastBanner" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+              Margin="0,0,0,12" CornerRadius="18" Background="#EE101C30" BorderBrush="#5500E5FF" BorderThickness="1"
+              Padding="16,8" BoxShadow="0 10 24 0 #88000000">
+        <TextBlock x:Name="ToastText" Text="" FontSize="12" FontWeight="SemiBold" Foreground="White" />
       </Border>
     </Grid>
-
-    <!-- Tab 2: Continuity Inbox -->
-    <Grid x:Name="InboxTabPanel" Grid.Row="1" ColumnDefinitions="360,*" ColumnSpacing="14" IsVisible="False">
-      <Border x:Name="DropComposerCard" Grid.Column="0" Classes="glassCard" Padding="16" VerticalAlignment="Top">
-        <StackPanel Spacing="10">
-          <TextBlock Text="SEND ORBIT DROP" FontFamily="{StaticResource LcarsFont}" FontSize="14" Foreground="#38BDF8" />
-          <ComboBox x:Name="DropTargetCombo" HorizontalAlignment="Stretch" />
-          <ComboBox x:Name="DropTypeCombo" SelectedIndex="0" HorizontalAlignment="Stretch">
-            <ComboBoxItem Content="link" />
-            <ComboBoxItem Content="prism_beam" />
-            <ComboBoxItem Content="clipboard_text" />
-            <ComboBoxItem Content="quick_note" />
-          </ComboBox>
-          <TextBox x:Name="DropTitleBox" PlaceholderText="Title (optional)" />
-          <TextBox x:Name="DropUrlBox" PlaceholderText="https://... (for link / prism_beam)" />
-          <TextBox x:Name="DropTextBox" PlaceholderText="Text or note content..." AcceptsReturn="True" Height="88" TextWrapping="Wrap" />
-          <Button Classes="pill" Content="Send Drop →" HorizontalAlignment="Left" Click="OnSendDropClick" />
-        </StackPanel>
-      </Border>
-
-      <Border x:Name="DropsListCard" Grid.Column="1" Classes="glassCard" Padding="14">
-        <ScrollViewer>
-          <StackPanel Spacing="8">
-            <TextBlock Text="INCOMING 24H DROPS" FontFamily="{StaticResource LcarsFont}" FontSize="14" Foreground="#34D399" />
-            <StackPanel x:Name="DropsListPanel" Spacing="8" />
-          </StackPanel>
-        </ScrollViewer>
-      </Border>
-    </Grid>
-
-    <!-- Tab 3: Multi-Cam, OBS & v4l2loopback -->
-    <Grid x:Name="CamTabPanel" Grid.Row="1" ColumnDefinitions="380,*" ColumnSpacing="14" IsVisible="False">
-      <ScrollViewer Grid.Column="0">
-        <StackPanel Spacing="12">
-          <Border x:Name="ObsCard" Classes="glassCard" Padding="14">
-            <StackPanel Spacing="8">
-              <TextBlock Text="LOCAL OBS MJPEG SERVER" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#38BDF8" />
-              <TextBlock x:Name="ObsUrlText" Text="Stopped (127.0.0.1:19847)" FontSize="11.5" FontFamily="monospace" Foreground="#CBD5E1" TextWrapping="Wrap" />
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <Button Classes="pill" Content="Start Server" Click="OnStartObsClick" />
-                <Button Classes="pill" Content="Stop" Click="OnStopObsClick" />
-                <Button Classes="pill" Content="Copy URL" Click="OnCopyObsUrlClick" />
-              </StackPanel>
-            </StackPanel>
-          </Border>
-
-          <Border x:Name="AvahiCard" Classes="glassCard" Padding="14">
-            <StackPanel Spacing="8">
-              <TextBlock Text="LAN DISCOVERY (AVAHI _orbit-mesh._tcp)" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#34D399" />
-              <Button Classes="pill" Content="Scan LAN Peers" HorizontalAlignment="Left" Click="OnScanLanClick" />
-              <StackPanel x:Name="LanPeersPanel" Spacing="4" />
-            </StackPanel>
-          </Border>
-
-          <Border x:Name="StreamInputCard" Classes="glassCard" Padding="14">
-            <StackPanel Spacing="8">
-              <TextBlock Text="DIRECT MJPEG STREAM" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#FBBF24" />
-              <TextBox x:Name="MjpegUrlBox" PlaceholderText="http://192.168.1.x:19848/cam.mjpeg" />
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <Button Classes="pill" Content="Connect" Click="OnConnectStreamClick" />
-                <Button Classes="pill" Content="Disconnect" Click="OnDisconnectStreamClick" />
-              </StackPanel>
-            </StackPanel>
-          </Border>
-
-          <Border x:Name="V4l2Card" Classes="glassCard" Padding="14">
-            <StackPanel Spacing="8">
-              <TextBlock Text="VIRTUAL WEBCAM (v4l2loopback)" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#C084FC" />
-              <TextBlock x:Name="V4l2StatusText" Text="Not probed yet." FontSize="11.5" Foreground="#CBD5E1" TextWrapping="Wrap" />
-              <TextBox x:Name="V4l2DeviceBox" Text="/dev/video10" PlaceholderText="/dev/video10" />
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <Button Classes="pill" Content="Start Bridge" Click="OnStartV4l2Click" />
-                <Button Classes="pill" Content="Stop Bridge" Click="OnStopV4l2Click" />
-              </StackPanel>
-            </StackPanel>
-          </Border>
-        </StackPanel>
-      </ScrollViewer>
-
-      <Border x:Name="PreviewCard" Grid.Column="1" Classes="glassCard" Padding="10" Background="#050811">
-        <Grid>
-          <Image x:Name="CamPreviewImage" Stretch="Uniform" />
-          <TextBlock x:Name="CamPreviewHintText" Text="No active MJPEG camera feed. Start OBS Server or connect a phone stream."
-                     VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="#9FB3C8" FontSize="13" TextWrapping="Wrap" />
-        </Grid>
-      </Border>
-    </Grid>
-
-    <TextBlock x:Name="StatusText" Grid.Row="2" FontSize="11.5" Foreground="#9FB3C8" Text="Ready." />
   </Grid>
 </UserControl>
