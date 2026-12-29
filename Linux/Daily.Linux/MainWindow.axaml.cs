@@ -71,7 +71,11 @@ public partial class MainWindow : Window
         MountChromeIcons();
 
         _skinManager.SkinChanged += skin => Dispatcher.UIThread.Post(() => ApplySkin(skin));
-        _habitsService.OnHabitsUpdated += () => Dispatcher.UIThread.Post(() => _ = RefreshHabitsUiAsync());
+        _habitsService.OnHabitsUpdated += () => Dispatcher.UIThread.Post(() =>
+        {
+            _ = MasterDashboard.RefreshHabitsCardAsync();
+            if (_activePage == "habits") _ = HabitsPanel.RefreshAsync();
+        });
         _orbitService.StateChanged += () => Dispatcher.UIThread.Post(UpdateOrbitToolbarBadge);
 
         _authService.AddStateChangedListener((sender, state) =>
@@ -100,6 +104,7 @@ public partial class MainWindow : Window
         MasterDashboard.VeilToggleRequested += ToggleLoreenVeil;
         MasterDashboard.SettingsRequested += () => NavigateTo("settings");
         CompanionPane.NavigateRequested += NavigateTo;
+        HabitsPanel.NavigateBackRequested += () => NavigateTo("dashboard");
 
         SettingsPanel.OpenLoginRequested += () => NavigateTo("login");
         SettingsPanel.SyncNowRequested += TriggerManualSync;
@@ -272,7 +277,7 @@ public partial class MainWindow : Window
         try
         {
             await _habitsService.InitializeAsync(forceRecreateRealtime: false);
-            await RefreshHabitsUiAsync();
+            await MasterDashboard.RefreshHabitsCardAsync();
             _ = _orbitService.StartAsync();
             TriggerManualSync();
         }
@@ -314,6 +319,7 @@ public partial class MainWindow : Window
         CanvasBackdrop.Skin = skin;
         MasterDashboard.ApplySkin(skin);
         CompanionPane.ApplySkin(skin);
+        HabitsPanel.ApplySkin(skin);
         LoginOverlay.ApplySkin(skin);
         SettingsPanel.ApplySkin(skin);
         HealthPanel.ApplySkin(skin);
@@ -371,8 +377,6 @@ public partial class MainWindow : Window
             CapsuleLcarsRightCap.IsVisible = true;
             CapsuleLcarsLeftCap.Background = new SolidColorBrush(p.Secondary);
             CapsuleLcarsRightCap.Background = new SolidColorBrush(p.Accent);
-
-            LiquidGlassCardStyle.ApplyTo(HabitsControlCard, skin, 20);
         }
         else
         {
@@ -395,8 +399,6 @@ public partial class MainWindow : Window
             FloatingCapsule.BoxShadow = BoxShadows.Parse("0 8 20 0 #73000000");
             CapsuleLcarsLeftCap.IsVisible = false;
             CapsuleLcarsRightCap.IsVisible = false;
-
-            LiquidGlassCardStyle.ApplyTo(HabitsControlCard, skin, 20);
         }
 
         RebuildSidebarItems();
@@ -622,7 +624,7 @@ public partial class MainWindow : Window
         LinuxLcarsSoundEngine.Play(_activePage == "dashboard" ? LcarsSoundEffect.Back : LcarsSoundEffect.Tab);
 
         LoginOverlay.IsVisible = _activePage == "login";
-        HabitsPage.IsVisible = _activePage == "habits";
+        HabitsPanel.IsVisible = _activePage == "habits";
         HealthPanel.IsVisible = _activePage == "health";
         TagdosPanel.IsVisible = _activePage == "tagdos";
         FinancesPanel.IsVisible = _activePage == "finances";
@@ -646,7 +648,7 @@ public partial class MainWindow : Window
             _ = MasterDashboard.RefreshAllCardsAsync(false);
             _ = CompanionPane.RefreshAsync();
         }
-        if (_activePage == "habits") _ = RefreshHabitsUiAsync();
+        if (_activePage == "habits") _ = HabitsPanel.EnsureLoadedAsync();
         if (_activePage == "health") _ = HealthPanel.LoadDateAsync(forceRefresh: false);
         if (_activePage == "tagdos") _ = TagdosPanel.LoadAsync();
         if (_activePage == "finances") _ = FinancesPanel.EnsureLoadedAsync();
@@ -711,7 +713,7 @@ public partial class MainWindow : Window
                     SetFooter($"Synced with Supabase at {DateTime.Now:HH:mm:ss}");
                     _ = MasterDashboard.RefreshAllCardsAsync(true);
                     _ = CompanionPane.RefreshAsync();
-                    if (_activePage == "habits") _ = RefreshHabitsUiAsync();
+                    if (_activePage == "habits") _ = HabitsPanel.RefreshAsync();
                     if (_activePage == "health") _ = HealthPanel.LoadDateAsync(true);
                     if (_activePage == "tagdos") _ = TagdosPanel.LoadAsync();
                 });
@@ -788,52 +790,6 @@ public partial class MainWindow : Window
         FooterScalingText.Text = $"{s:0.00}x | {px.Width}x{px.Height}px | {SpikeLaunchContext.BackendMode}";
     }
 
-    private async Task RefreshHabitsUiAsync()
-    {
-        try
-        {
-            var today = DateTime.Today;
-            var waterGoal = await _habitsService.GetGoalAsync("water");
-            var waterTotal = await _habitsService.GetDailyProgressAsync("water", today);
-            var smokeLogs = await _habitsService.GetLogsAsync("smokes", today);
-            var waterLogs = await _habitsService.GetLogsAsync("water", today);
-
-            var targetMl = waterGoal.TargetValue > 0
-                ? (waterGoal.Unit?.Equals("L", StringComparison.OrdinalIgnoreCase) == true ? waterGoal.TargetValue * 1000 : waterGoal.TargetValue)
-                : LinuxSettingsService.Load().HabitsWaterTargetLiters * 1000;
-
-            var waterDisplayMl = waterGoal.Unit?.Equals("L", StringComparison.OrdinalIgnoreCase) == true
-                ? waterTotal * 1000
-                : waterTotal;
-
-            HabitsSummaryText.Text =
-                $"Today ({today:yyyy-MM-dd}): Water = {waterDisplayMl:0} ml / {targetMl:N0} ml ({waterLogs.Count} entries) | Smokes = {smokeLogs.Count} entries";
-
-            var lines = waterLogs.Concat(smokeLogs)
-                .OrderByDescending(l => l.LoggedAt)
-                .Take(20)
-                .Select(l => $"{l.LoggedAt.ToLocalTime():HH:mm}  {l.HabitType,-7}  {l.Value} {l.Unit}")
-                .ToList();
-            HabitsLogsListText.Text = lines.Count == 0
-                ? "No habit entries logged today yet."
-                : string.Join("\n", lines);
-        }
-        catch (Exception ex) { HabitsSummaryText.Text = $"Habits read warning: {ex.Message}"; }
-    }
-
-    private async Task AddHabitAsync(string type, double value, string unit)
-    {
-        try
-        {
-            await _habitsService.AddLogAsync(type, value, unit, DateTime.UtcNow);
-            LinuxLcarsSoundEngine.Play(type == "smokes" ? LcarsSoundEffect.Alert : LcarsSoundEffect.Confirm);
-            await RefreshHabitsUiAsync();
-            await MasterDashboard.RefreshHabitsCardAsync();
-            SetFooter($"Logged {value} {unit} ({type}) to local SQLite.");
-        }
-        catch (Exception ex) { SetFooter($"Habit log error: {ex.Message}"); }
-    }
-
     private void OnGlobalKeyDown(object? sender, KeyEventArgs e)
     {
         var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
@@ -877,11 +833,4 @@ public partial class MainWindow : Window
     private void OnOpenSettingsClick(object? sender, RoutedEventArgs e) => NavigateTo("settings");
     private void OnQuickVeilClick(object? sender, RoutedEventArgs e) => ToggleLoreenVeil();
     private void OnQuickSyncClick(object? sender, RoutedEventArgs e) => TriggerManualSync();
-
-    private async void OnAddCoffee100Click(object? sender, RoutedEventArgs e) => await AddHabitAsync("water", 100, "ml");
-    private async void OnAddWater150Click(object? sender, RoutedEventArgs e) => await AddHabitAsync("water", 150, "ml");
-    private async void OnAddWater250Click(object? sender, RoutedEventArgs e) => await AddHabitAsync("water", 250, "ml");
-    private async void OnAddWater500Click(object? sender, RoutedEventArgs e) => await AddHabitAsync("water", 500, "ml");
-    private async void OnAddSmoke1Click(object? sender, RoutedEventArgs e) => await AddHabitAsync("smokes", 1, "unit");
-    private async void OnRefreshHabitsClick(object? sender, RoutedEventArgs e) => await RefreshHabitsUiAsync();
 }

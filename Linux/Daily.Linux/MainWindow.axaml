@@ -134,28 +134,8 @@
           <Grid x:Name="DetailPane" Grid.Column="2">
             <views:CompanionPaneView x:Name="CompanionPane" IsVisible="False" />
 
-            <!-- Live Habits Studio View -->
-            <ScrollViewer x:Name="HabitsPage" IsVisible="False" Margin="20,16,20,86">
-              <StackPanel Spacing="14" MaxWidth="860" HorizontalAlignment="Left">
-                <TextBlock Text="Habits &amp; Cravings Studio" FontSize="24" FontWeight="Bold" Foreground="White" />
-                <Border x:Name="HabitsControlCard" Classes="glassCard">
-                  <StackPanel Spacing="12">
-                    <TextBlock x:Name="HabitsSummaryText" Text="Loading today's habit logs..." FontSize="14" Foreground="White" TextWrapping="Wrap" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Button Classes="pill" Content="+100 ml Coffee" Click="OnAddCoffee100Click" />
-                      <Button Classes="pill" Content="+150 ml Water" Click="OnAddWater150Click" />
-                      <Button Classes="pill" Content="+250 ml Water" Click="OnAddWater250Click" />
-                      <Button Classes="pill" Content="+500 ml Bottle" Click="OnAddWater500Click" />
-                      <Button Classes="pill" Content="+1 Smoke" Click="OnAddSmoke1Click" />
-                      <Button Classes="pill" Content="Refresh" Click="OnRefreshHabitsClick" />
-                    </StackPanel>
-                    <TextBlock x:Name="HabitsLogsListText" FontFamily="monospace" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap" />
-                  </StackPanel>
-                </Border>
-              </StackPanel>
-            </ScrollViewer>
-
-            <!-- Phase 2, 3 & 4 Studio Views -->
+            <!-- Phase 1–4 Polished Studio Views -->
+            <views:HabitsView x:Name="HabitsPanel" IsVisible="False" />
             <views:HealthView x:Name="HealthPanel" IsVisible="False" />
             <views:TagdosView x:Name="TagdosPanel" IsVisible="False" />
             <views:FinancesView x:Name="FinancesPanel" IsVisible="False" />

@@ -373,9 +373,9 @@ public partial class DashboardView : UserControl
         catch { }
     }
 
-    private async Task LogHabitAsync(string type, double value, string unit)
+    private async Task LogHabitAsync(string type, double value, string unit, string metadataJson)
     {
-        await _habits.AddLogAsync(type, value, unit, DateTime.UtcNow);
+        await _habits.AddLogAsync(type, value, unit, DateTime.UtcNow, metadataJson);
         LinuxLcarsSoundEngine.Play(type == "smokes" ? LcarsSoundEffect.Alert : LcarsSoundEffect.Confirm);
         await RefreshHabitsCardAsync();
     }
@@ -396,11 +396,11 @@ public partial class DashboardView : UserControl
     private void OnOpenOrbitClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("orbit");
     private void OnOpenPositronClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("positron");
 
-    private async void OnCoffee100Click(object? sender, RoutedEventArgs e) => await LogHabitAsync("water", 100, "ml");
-    private async void OnWater150Click(object? sender, RoutedEventArgs e) => await LogHabitAsync("water", 150, "ml");
-    private async void OnWater300Click(object? sender, RoutedEventArgs e) => await LogHabitAsync("water", 300, "ml");
-    private async void OnSmokeCigClick(object? sender, RoutedEventArgs e) => await LogHabitAsync("smokes", 1, "unit");
-    private async void OnSmokeHeatClick(object? sender, RoutedEventArgs e) => await LogHabitAsync("smokes", 1, "heated");
+    private async void OnCoffee100Click(object? sender, RoutedEventArgs e) => await LogHabitAsync("water", 100, "ml", "{\"drink\":\"Coffee\"}");
+    private async void OnWater150Click(object? sender, RoutedEventArgs e) => await LogHabitAsync("water", 150, "ml", "{\"drink\":\"Small Water\"}");
+    private async void OnWater300Click(object? sender, RoutedEventArgs e) => await LogHabitAsync("water", 300, "ml", "{\"drink\":\"Large Water\"}");
+    private async void OnSmokeCigClick(object? sender, RoutedEventArgs e) => await LogHabitAsync("smokes", 1, "unit", "{\"type\":\"Cigarette\"}");
+    private async void OnSmokeHeatClick(object? sender, RoutedEventArgs e) => await LogHabitAsync("smokes", 1, "unit", "{\"type\":\"Heated Tobacco\"}");
 
     private async void OnQuickPlayPauseClick(object? sender, RoutedEventArgs e)
     {

@@ -279,8 +279,23 @@ Inherits every Pillar 3 optimization from [`Supabase_Egress_And_Wearable_Retenti
   - Upgraded **Floating Glass Capsule** (exact 5 primary tabs: `Dashboard`, `Money`, `TagDoS`, `Health`, `Habits`; inactive icon-only, active glowing cyan→blue gradient pill; LCARS pure-black bar with end-caps).
 - **Verified Bundles:** `daily-linux-arm64.tar.gz` (**52 MB**) & `daily-linux-x64.tar.gz` (**55 MB**), 0 build errors.
 
-### 13.2 Remaining Feature-by-Feature Polish Roadmap (Before Phase 5 & 6)
-- **Sprint 2 — Habits Studio:** Wave liquid animation (`WaterProgressWaveView`), Lungs gauge (`SmokesLungsGaugeView`), Quick Action Grid, History & Heatmap calendar.
+### 13.2 Polish Sprint 2 — Habits Studio (Implemented)
+- **Skia GPU Hero Gauges (`Controls/HabitsGaugesCanvas.cs`):**
+  - **`WaterProgressWaveCanvas`** (port of `WaterProgressWaveView.swift`): Ambient radial glow, frosted glass vessel, multi-liquid stratified dual out-of-phase sine waves (Water bottom `#00E5FF`/`#4A9EFF`, Tea middle `#84CC16`/`#3F6212`, Coffee top `#F59E0B`/`#92400E`), 2.5s surge animation settling cleanly to 0% idle CPU, segmented outer progress ring, central readout, and beverage breakdown strip.
+  - **`SmokesLungsGaugeCanvas`** (port of `SmokesLungsGaugeView.swift`): Anatomical Vector Lungs + bronchial airway tree `SKPath` interpolating smoothly from pink `#FF6B8B` → dusty rose → ashen gray `#78716C` → dark slate `#4B5563` → charcoal `#27272A` with subtle breath-pulse animation, 252° segmented outer arc by smoke type, and strict today-only craving badge.
+- **Habits Studio (`Views/HabitsView.axaml(.cs)`):**
+  - Matches `HabitsMainView.swift`, `HabitQuickActionGrid.swift`, `HabitHistoryAndHeatmapView.swift`, and `HabitGuidanceSheet.swift`.
+  - Pinned top Day Navigator (`◀`, calendar date pill, `Today` jump, `▶`, Back button, Guidance sparkles trigger) + `Bubbles` / `Smokes` segmented pill switcher (authentic LCARS pills in LCARS skin).
+  - Hero Skia gauges with 10s craving-badge refresh timer (strictly paused when hidden or not on Today/Smokes).
+  - Quick Logging Grid with **`1x|2x|3x|5x` multiplier bar**, inline **Custom** water form, exact 6 Bubbles presets (`{"drink":"..."}` metadata), 4 Smokes presets (`{"type":"..."}` metadata), and glowing **`Craving Emergency Protocol (4D)`** banner.
+  - Collapsible Daily Logs Timeline with delete wired to `IHabitsService.DeleteLogAsync`, **7-Day Performance** rounded gradient bar chart, **Smokes Financial & Recovery Savings** card (`GetSmokesFinancialsAsync` — Money Saved RON, Cigs Avoided, Life Regained), **16-Week (112-day) Consistency Heatmap** (`GetConsistencyAsync` with interactive tooltip & legend), and **Today's Beverage Breakdown**.
+  - Integrated **Scientific Guidance & 4D Craving Recovery Overlay** (Circadian Hydration 5 slots, 4-level Armstrong Urine Scale, Drink Hydration Index, interactive 5-Min Delay Countdown Timer, 4D steps, Recovery Milestones).
+- **Wiring & Cross-Platform Metadata Parity:**
+  - Replaced legacy inline `HabitsPage` in `MainWindow.axaml(.cs)` with `<views:HabitsView x:Name="HabitsPanel" />` (`NavigateBackRequested`, `ApplySkin`, `EnsureLoadedAsync`).
+  - Updated `DashboardView.axaml.cs` quick chips to emit exact metadata JSON (`{"drink":"Coffee"}`, `{"drink":"Small Water"}`, `{"drink":"Large Water"}`, `{"type":"Cigarette"}`, `{"type":"Heated Tobacco"}`) so stratified wave layers and smoke breakdown stay synchronized with macOS.
+- **Verified Bundles:** `daily-linux-arm64.tar.gz` (**52 MB**) & `daily-linux-x64.tar.gz` (**55 MB**), 0 build errors.
+
+### 13.3 Remaining Feature-by-Feature Polish Roadmap (Before Phase 5 & 6)
 - **Sprint 3 — Health Studio:** Readiness / Sleep / Stress / Trends sub-tabs, polished Hypnogram, HR curve, Hourly Steps histogram, Monkey Mascot stress gauge, `VitalMetricTile` grid & `DeviceOriginBadge`.
 - **Sprint 4 — Weather & Cosmos:** Atmospheric `WeatherDetailView` + hourly carousel + daily forecast + city search sheet; `CosmosDetailView` Observatory Deck polish, object thumbnails, search bar & Moon/Jupiter inspectors.
 - **Sprint 5 — Finances & TagDoS:** `FinancesMainView` tabs (`Money`, `Stocks`, `World`), `SmartLedger` inline quick-adjust & item editor; `TagdosNotesHubView` interactive colored pill chips, Active Memo panel, task import & inline pill editor.

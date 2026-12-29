@@ -1,0 +1,260 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Daily.Linux.Controls"
+             x:Class="Daily.Linux.Views.HabitsView">
+
+  <Grid>
+    <!-- Main Studio Layout -->
+    <Grid RowDefinitions="Auto,*" Margin="18,10,18,0">
+
+      <!-- Pinned Top Day Navigator & Guidance Header -->
+      <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,10">
+        <Button x:Name="BackBtn" Grid.Column="0" Classes="glassCircle" Width="36" Height="36"
+                ToolTip.Tip="Back to Dashboard" Click="OnBackClick" />
+
+        <!-- Centered Date Navigator Capsule -->
+        <Border Grid.Column="1" HorizontalAlignment="Center" CornerRadius="18" Padding="6,4"
+                Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1">
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button Classes="chromeBtn" Content="◀" Height="24" MinWidth="24" Padding="4,0" Click="OnPrevDayClick" />
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="4,0">
+              <Border x:Name="CalIconHost" VerticalAlignment="Center" />
+              <TextBlock x:Name="DateTitleText" Text="Today" FontSize="13.5" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+            </StackPanel>
+            <Button x:Name="TodayJumpBtn" Classes="quickChip" Content="Today" IsVisible="False"
+                    Background="#2800E5FF" BorderBrush="#5500E5FF" Foreground="#00E5FF" Click="OnTodayClick" />
+            <Button x:Name="NextDayBtn" Classes="chromeBtn" Content="▶" Height="24" MinWidth="24" Padding="4,0" Click="OnNextDayClick" />
+          </StackPanel>
+        </Border>
+
+        <Button x:Name="GuidanceBtn" Grid.Column="2" Classes="glassCircle" Width="36" Height="36"
+                ToolTip.Tip="Scientific Guidance &amp; 4D Protocol" Click="OnOpenGuidanceClick" />
+      </Grid>
+
+      <!-- Scrollable Habits Studio Body -->
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="18" MaxWidth="760" HorizontalAlignment="Center" Margin="0,4,0,100">
+
+          <!-- Bubbles vs Smokes Switcher -->
+          <Border CornerRadius="24" Padding="4" Background="#12FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1" HorizontalAlignment="Center" MinWidth="320">
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="4">
+              <Button x:Name="SwitchWaterBtn" Grid.Column="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                      CornerRadius="20" Padding="18,9" Click="OnSwitchWaterClick">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Border x:Name="SwitchWaterIcon" VerticalAlignment="Center" />
+                  <TextBlock Text="Bubbles" FontSize="13" FontWeight="Bold" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="SwitchSmokesBtn" Grid.Column="1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                      CornerRadius="20" Padding="18,9" Click="OnSwitchSmokesClick">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Border x:Name="SwitchSmokesIcon" VerticalAlignment="Center" />
+                  <TextBlock Text="Smokes" FontSize="13" FontWeight="Bold" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </Grid>
+          </Border>
+
+          <!-- Hero Visual Gauge -->
+          <Grid HorizontalAlignment="Center">
+            <controls:WaterProgressWaveCanvas x:Name="WaterWaveGauge" IsVisible="True" />
+            <controls:SmokesLungsGaugeCanvas x:Name="SmokesLungsGauge" IsVisible="False" />
+          </Grid>
+
+          <!-- Quick Action Grid + Multiplier Selector -->
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
+              <TextBlock x:Name="QuickHeaderLabel" Grid.Column="0" Text="QUICK INTAKE" FontSize="11" FontWeight="Bold" Foreground="#99FFFFFF" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
+                <Button x:Name="Mult1Btn" Classes="quickChip" Content="1x" Tag="1" Click="OnMultiplierClick" />
+                <Button x:Name="Mult2Btn" Classes="quickChip" Content="2x" Tag="2" Click="OnMultiplierClick" />
+                <Button x:Name="Mult3Btn" Classes="quickChip" Content="3x" Tag="3" Click="OnMultiplierClick" />
+                <Button x:Name="Mult5Btn" Classes="quickChip" Content="5x" Tag="5" Click="OnMultiplierClick" />
+              </StackPanel>
+              <Button x:Name="CustomToggleBtn" Grid.Column="3" Classes="quickChip" Content="+ Custom"
+                      Background="#1E00E5FF" BorderBrush="#4400E5FF" Foreground="#00E5FF" Click="OnToggleCustomClick" />
+            </Grid>
+
+            <!-- Inline Custom Water Form -->
+            <Border x:Name="CustomWaterCard" Classes="glassCard" IsVisible="False" Padding="12">
+              <Grid ColumnDefinitions="130,*,Auto" ColumnSpacing="8">
+                <TextBox x:Name="CustomMlBox" Grid.Column="0" PlaceholderText="ml (e.g. 400)" />
+                <TextBox x:Name="CustomDrinkBox" Grid.Column="1" Text="Water" PlaceholderText="Drink name" />
+                <Button Grid.Column="2" Classes="pill" Content="Log" Click="OnLogCustomWaterClick" />
+              </Grid>
+            </Border>
+
+            <!-- Bubbles 2x3 Grid -->
+            <UniformGrid x:Name="WaterPresetsGrid" Columns="3" />
+
+            <!-- Smokes 2x2 Grid + 4D Emergency Banner -->
+            <StackPanel x:Name="SmokesPresetsPanel" IsVisible="False" Spacing="10">
+              <UniformGrid x:Name="SmokesPresetsGrid" Columns="2" />
+
+              <Button Classes="dashCard" Click="OnOpen4DEmergencyClick">
+                <Border CornerRadius="14" Padding="14,12" BorderThickness="1" BorderBrush="#6600FFB2">
+                  <Border.Background>
+                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                      <GradientStop Color="#3300FFB2" Offset="0.0" />
+                      <GradientStop Color="#404A9EFF" Offset="1.0" />
+                    </LinearGradientBrush>
+                  </Border.Background>
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                    <Border x:Name="EmergencyIconHost" Grid.Column="0" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                      <TextBlock Text="Craving Emergency Protocol (4D)" FontSize="13.5" FontWeight="Bold" Foreground="White" />
+                      <TextBlock Text="Delay · Deep Breathe · Drink Water · Distract" FontSize="10.5" Foreground="#B3FFFFFF" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Text="5:00 →" FontSize="12" FontWeight="Bold" Foreground="#00FFB2" VerticalAlignment="Center" />
+                  </Grid>
+                </Border>
+              </Button>
+            </StackPanel>
+          </StackPanel>
+
+          <!-- Collapsible Daily Logs Timeline -->
+          <Border x:Name="LogsCard" Classes="glassCard" Padding="16">
+            <StackPanel Spacing="10">
+              <Button Classes="dashCard" Click="OnToggleLogsClick">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                  <TextBlock x:Name="LogsTitleText" Grid.Column="0" Text="TODAY'S LOGS" FontSize="11" FontWeight="Bold" Foreground="#99FFFFFF" />
+                  <TextBlock x:Name="LogsCountText" Grid.Column="2" Text="0 entries" FontSize="11" FontWeight="SemiBold" Foreground="#99FFFFFF" />
+                  <TextBlock x:Name="LogsChevronText" Grid.Column="3" Text="▾" FontSize="12" Foreground="#99FFFFFF" />
+                </Grid>
+              </Button>
+              <StackPanel x:Name="LogsListPanel" IsVisible="False" Spacing="8" />
+            </StackPanel>
+          </Border>
+
+          <!-- 7-Day Performance Bar Chart -->
+          <Border x:Name="TrendCard" Classes="glassCard" Padding="16">
+            <StackPanel Spacing="12">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="1">
+                  <TextBlock Text="7-DAY PERFORMANCE" FontSize="10.5" FontWeight="Bold" Foreground="#88FFFFFF" />
+                  <TextBlock x:Name="TrendSubtitleText" Text="Hydration Volume" FontSize="15" FontWeight="Bold" Foreground="White" />
+                </StackPanel>
+                <TextBlock x:Name="TrendGoalText" Grid.Column="1" Text="Goal: 2000 ml" FontSize="11" FontWeight="SemiBold" Foreground="#00E5FF" VerticalAlignment="Center" />
+              </Grid>
+              <Grid x:Name="TrendBarsGrid" ColumnDefinitions="*,*,*,*,*,*,*" ColumnSpacing="10" Height="128" />
+            </StackPanel>
+          </Border>
+
+          <!-- Smokes Financial & Recovery Savings Card -->
+          <Border x:Name="FinancialCard" Classes="glassCard" IsVisible="False" Padding="16" BorderBrush="#9900FFB2" BorderThickness="1.5">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="1">
+                  <TextBlock Text="FINANCIAL &amp; RECOVERY SAVINGS" FontSize="10.5" FontWeight="Bold" Foreground="#88FFFFFF" />
+                  <TextBlock Text="30-Day Milestones" FontSize="15" FontWeight="Bold" Foreground="White" />
+                </StackPanel>
+                <TextBlock x:Name="FinDaysText" Grid.Column="1" Text="30 days tracked" FontSize="11" Foreground="#00FFB2" VerticalAlignment="Center" />
+              </Grid>
+              <Grid ColumnDefinitions="*,1,*,1,*" ColumnSpacing="12">
+                <StackPanel Grid.Column="0" Spacing="2">
+                  <TextBlock Text="MONEY SAVED" FontSize="9.5" FontWeight="Bold" Foreground="#88FFFFFF" />
+                  <TextBlock x:Name="FinMoneyText" Text="0 RON" FontSize="17" FontWeight="Bold" Foreground="#00FFB2" />
+                </StackPanel>
+                <Rectangle Grid.Column="1" Fill="#24FFFFFF" Height="32" />
+                <StackPanel Grid.Column="2" Spacing="2">
+                  <TextBlock Text="CIGS AVOIDED" FontSize="9.5" FontWeight="Bold" Foreground="#88FFFFFF" />
+                  <TextBlock x:Name="FinAvoidedText" Text="0" FontSize="17" FontWeight="Bold" Foreground="#00E5FF" />
+                </StackPanel>
+                <Rectangle Grid.Column="3" Fill="#24FFFFFF" Height="32" />
+                <StackPanel Grid.Column="4" Spacing="2">
+                  <TextBlock Text="LIFE REGAINED" FontSize="9.5" FontWeight="Bold" Foreground="#88FFFFFF" />
+                  <TextBlock x:Name="FinLifeText" Text="0h" FontSize="17" FontWeight="Bold" Foreground="#FFB800" />
+                </StackPanel>
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- 16-Week Consistency Heatmap -->
+          <Border x:Name="HeatmapCard" Classes="glassCard" Padding="16">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="1">
+                  <TextBlock Text="CONSISTENCY HEATMAP" FontSize="10.5" FontWeight="Bold" Foreground="#88FFFFFF" />
+                  <TextBlock x:Name="HeatmapSubtitleText" Text="Hydration Consistency (16 Weeks)" FontSize="15" FontWeight="Bold" Foreground="White" />
+                </StackPanel>
+                <StackPanel x:Name="HeatmapLegendPanel" Grid.Column="1" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" />
+              </Grid>
+              <Border x:Name="HeatmapTooltipBanner" IsVisible="False" CornerRadius="8" Padding="10,5" Background="#16FFFFFF">
+                <TextBlock x:Name="HeatmapTooltipText" FontSize="11.5" FontWeight="SemiBold" Foreground="#00E5FF" />
+              </Border>
+              <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="HeatmapWeeksPanel" Orientation="Horizontal" Spacing="4" />
+              </ScrollViewer>
+            </StackPanel>
+          </Border>
+
+          <!-- Today's Beverage Breakdown -->
+          <Border x:Name="BreakdownCard" Classes="glassCard" IsVisible="False" Padding="16">
+            <StackPanel Spacing="8">
+              <TextBlock Text="TODAY'S BEVERAGE BREAKDOWN" FontSize="10.5" FontWeight="Bold" Foreground="#88FFFFFF" />
+              <StackPanel x:Name="BreakdownListPanel" Spacing="6" />
+            </StackPanel>
+          </Border>
+
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- ================================================================ -->
+    <!-- Scientific Guidance & 4D Craving Recovery Overlay                -->
+    <!-- ================================================================ -->
+    <Border x:Name="GuidanceOverlay" IsVisible="False" Background="#D8030609" Padding="24">
+      <Border Classes="glassCard" MaxWidth="640" MaxHeight="720" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="20">
+        <Grid RowDefinitions="Auto,Auto,*" RowSpacing="14">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Text="Scientific Guidance" FontSize="20" FontWeight="Bold" Foreground="White" />
+            <Button Grid.Column="1" Classes="pill" Content="Done" Click="OnCloseGuidanceClick" />
+          </Grid>
+
+          <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="8">
+            <Button x:Name="GuideWaterTabBtn" Grid.Column="0" Classes="pill" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    Content="Circadian Hydration" Click="OnGuideWaterTabClick" />
+            <Button x:Name="GuideSmokesTabBtn" Grid.Column="1" Classes="pill" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    Content="Craving Recovery (4D)" Click="OnGuideSmokesTabClick" />
+          </Grid>
+
+          <ScrollViewer Grid.Row="2">
+            <StackPanel>
+              <!-- Hydration Guidance Content -->
+              <StackPanel x:Name="GuideWaterContent" Spacing="14">
+                <TextBlock Text="DIURNAL CIRCADIAN SCHEDULE" FontSize="11" FontWeight="Bold" Foreground="#00E5FF" />
+                <StackPanel x:Name="CircadianSlotsPanel" Spacing="8" />
+                <Rectangle Height="1" Fill="#1EFFFFFF" Margin="0,4" />
+                <TextBlock Text="ARMSTRONG URINE SCALE" FontSize="11" FontWeight="Bold" Foreground="#FFB800" />
+                <StackPanel x:Name="ArmstrongPanel" Spacing="6" />
+                <Rectangle Height="1" Fill="#1EFFFFFF" Margin="0,4" />
+                <TextBlock Text="DRINK HYDRATION INDEX (DHI)" FontSize="11" FontWeight="Bold" Foreground="#4A9EFF" />
+                <StackPanel x:Name="DhiPanel" Spacing="5" />
+              </StackPanel>
+
+              <!-- 4D Craving Recovery Content -->
+              <StackPanel x:Name="GuideSmokesContent" IsVisible="False" Spacing="14">
+                <Border CornerRadius="14" Padding="14" Background="#1600FFB2" BorderBrush="#4400FFB2" BorderThickness="1">
+                  <StackPanel Spacing="8" HorizontalAlignment="Center">
+                    <TextBlock Text="5-MINUTE CRAVING DELAY TIMER" FontSize="10.5" FontWeight="Bold" Foreground="#00FFB2" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="DelayTimerText" Text="05:00" FontSize="38" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                      <Button x:Name="DelayToggleBtn" Classes="pill" Content="Start 5-Min Delay" Background="#3300FFB2" Click="OnToggleDelayTimerClick" />
+                      <Button Classes="pill" Content="Reset" Click="OnResetDelayTimerClick" />
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+
+                <TextBlock Text="4D CRAVING PROTOCOL" FontSize="11" FontWeight="Bold" Foreground="#00FFB2" />
+                <StackPanel x:Name="FourDsPanel" Spacing="8" />
+                <Rectangle Height="1" Fill="#1EFFFFFF" Margin="0,4" />
+                <TextBlock Text="SCIENTIFIC RECOVERY MILESTONES" FontSize="11" FontWeight="Bold" Foreground="#00E5FF" />
+                <StackPanel x:Name="MilestonesPanel" Spacing="8" />
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+    </Border>
+  </Grid>
+</UserControl>
