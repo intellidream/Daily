@@ -49,6 +49,7 @@ public partial class MainWindow : Window
     private bool _sidebarOpen;
     private bool _dualPaneEnabled = true;
     private bool _prismFullResearchMode;
+    private bool _poesisFullStudioMode;
     private DispatcherTimer? _stardateTimer;
     private DispatcherTimer? _periodicSyncTimer;
     private bool _coreInitialized;
@@ -164,6 +165,26 @@ public partial class MainWindow : Window
             NavigateTo("poesis");
             _ = PoesisPanel.CreateEntryFromExternalAsync(title, body, "journal");
         };
+
+        PoesisPanel.NavigateBackRequested += () => NavigateTo("dashboard");
+        PoesisPanel.FullStudioModeChanged += full =>
+        {
+            _poesisFullStudioMode = full;
+            UpdateWorkspaceLayout();
+        };
+        PoesisPanel.SendToTagdosRequested += async (title, body) =>
+        {
+            try
+            {
+                var tagdos = App.Services.GetRequiredService<ITagdosService>();
+                await tagdos.CreateQuickNoteAsync(title, body);
+                NavigateTo("tagdos");
+                SetFooter($"Sent '{title}' to TagDoS.");
+            }
+            catch (Exception ex) { SetFooter($"Send to TagDoS failed: {ex.Message}"); }
+        };
+
+        CalendarPanel.NavigateBackRequested += () => NavigateTo("dashboard");
 
         OrbitPanel.OpenInPrismRequested += (url, title) =>
         {
@@ -554,7 +575,9 @@ public partial class MainWindow : Window
         NavSidebar.IsVisible = _sidebarOpen && _activePage != "login";
 
         var isLogin = _activePage == "login";
-        var isFullBleed = _activePage is "cosmos" or "positron" or "login" || (_activePage == "prism" && _prismFullResearchMode);
+        var isFullBleed = _activePage is "cosmos" or "positron" or "login"
+                          || (_activePage == "prism" && _prismFullResearchMode)
+                          || (_activePage == "poesis" && _poesisFullStudioMode);
         var wideEnough = Bounds.Width <= 0 || Bounds.Width >= 960;
         var showDual = _dualPaneEnabled && wideEnough && !isFullBleed;
 

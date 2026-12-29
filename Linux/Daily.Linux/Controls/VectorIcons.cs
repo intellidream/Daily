@@ -88,6 +88,15 @@ public static class VectorIcons
     public const string AlertTriangle = "M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0zM12 9v4M12 17h.01";
     public const string Scale = "M12 3v18M5 8h14M5 8l-3 7h6l-3-7zm14 0l-3 7h6l-3-7zM8 21h8";
     public const string Tag = "M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82zM7 7h.01";
+    public const string AlignLeft = "M17 10H3M21 6H3M21 14H3M17 18H3";
+    public const string AlignCenter = "M18 10H6M21 6H3M21 14H3M18 18H6";
+    public const string AlignRight = "M21 10H7M21 6H3M21 14H3M21 18H7";
+    public const string ArrowUp = "M12 19V5M5 12l7-7 7 7";
+    public const string ArrowDown = "M12 5v14M19 12l-7 7-7-7";
+    public const string ImageIcon = "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 15l-5-5L5 21";
+    public const string Clock = "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2";
+    public const string ListView = "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01";
+    public const string ExportCard = "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12";
 
     public static PathIcon CreateIcon(string pathData, double size, IBrush stroke, double strokeWidth = 1.9, bool filled = false)
     {

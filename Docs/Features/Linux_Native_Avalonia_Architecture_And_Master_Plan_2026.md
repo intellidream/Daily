@@ -363,6 +363,18 @@ Inherits every Pillar 3 optimization from [`Supabase_Egress_And_Wearable_Retenti
     - Aurora Start Page with **UTF-8 Clipboard URL Quick-Open banner** (`LinuxClipboardHelper.GetTextUtf8Async`), search bar + engine chips, Speed Dial with real async favicons + unpin + `+ Pin Site` modal, Recent History strip, and floating Toast notifications.
 - **Icons (`Controls/VectorIcons.cs`):** Added `History`, `Folder`, `Shield`, `Copy`, `Send`, `Undo`, `PanelRight`, `LayoutList`, `AlertTriangle`, `Scale`, `Tag`.
 
-### 13.7 Remaining Feature-by-Feature Polish Roadmap (Before Phase 5 & 6)
-- **Sprint 7 — Poesis & Calendar:** `PoesisMainView` literary Folio reader polish, paper texture cards, collection sidebar, inline Poem Card preview modal; `Calendar` Week/Day/Agenda polish + richer event editor.
+### 13.7 Polish Sprint 7 — Poesis Literary Folio Studio & Calendar Multi-View Studio (Implemented)
+- **Poesis Literary Folio Studio (`Views/PoesisView.axaml(.cs)`, `MainWindow.axaml.cs`):**
+  - Full port of `PoesisMainView.swift`, `PoesisFolioReaderView.swift`, `PoesisEditorSheet.swift`, and `PoesisPoemCardRenderer.swift`:
+    - **Exact 5 macOS Paper Themes**: `Midnight` (`#0B1020→#131C33`), `Parchment` (`#F5EFE1→#EAE0CB`), `Obsidian` (`#0D0B09→#191510`), `Aurora` (`#0F172A→#18243D`), `Velvet` (`#1E1218→#2D1924`) with vertical gradients, matching ink/muted/accent tokens, and inline 5-swatch picker.
+    - **Left Folio Column (`320px`, collapsible in Zen Mode)**: Back button, `PERSONAL LOG` LCARS rule, Full-Studio expand toggle wired to `MainWindow` (`FullStudioModeChanged`), **Reorder Mode** (`↑`/`↓`), Loreen Peek toggle, Sync, `+ New`, search capsule, filters (`All`, `Poem`, `Prose`, `Journal`, `Drafts`, `★`, `Trash (N)` w/ 30-day banner & `Empty Trash`), and **Folio Collections** strip + `NewCollectionModal`.
+    - **Right Literary Folio Reader**: `LoreenFont` cipher rendering when veiled (matching macOS — no crude black cover box!), 3-button verse alignment (`L`/`C`/`R`), **`✦` stanza dividers** for poems, **Drop Cap** for prose/journal, tags & mood pills, footer stamp (`verses · stanzas · SD {stardate}` + `ContextMeta`), `→ TagDoS` quick-note export, Trash, and `Edit`.
+    - **In-Place Rich Editor Overlay**: Kind selector, Title, multi-line Epigraph/Subtitle, full-height Body, bottom bar with Paper swatches, Font (`serif`/`sans`/`mono`), Size (`small`/`medium`/`large`), Align, `Drop Cap`, `✦ Divider`, `Loreen Veil`, Collection picker, Tags, and Mood chips.
+    - **Interactive Poem Card Export Preview Modal**: live preview with Paper swatches, Align, Aspect (`Auto`/`4:5`/`1:1`), `LCARS`, `Stardate`, and `Context` toggles; **`Save PNG`** renders high-DPI SkiaSharp PNG to `~/Pictures/PoesisCards/`.
+- **Calendar Multi-View Studio (`Services/LinuxCalendarService.cs`, `Views/CalendarView.axaml(.cs)`):**
+  - Expanded `LinuxCalendarService` with **Accounts CRUD** (`AddLocalCalendarAsync`, `ToggleAccountActiveAsync`, `DeleteAccountAsync`), range/search queries, **`LocalCalendarTodo` Tasks** CRUD, and **RFC 5545 `.ics` export** (`~/Documents/DailyCalendar_*.ics`).
+  - Rebuilt `CalendarView` with pinned header (`Month | Week | Day | Agenda` switcher, live search, `‹ Today ›`, `.ics` export, `+ Event`), collapsible left sidebar (**Mini Month Navigator**, **My Calendars** filter + `+ Add` modal, **Tasks** checklist), **Week & Day hourly timelines** (`06:00–23:00`) with live red current-time indicator line, **Agenda** 30-day grouped feed, rich **`EventEditorModal`** (Create/Edit/Delete, duration pills `30m/1h/2h`, date shift, 8 color swatches), **`NewCalendarModal`**, and floating Toast notifications.
+- **Icons (`Controls/VectorIcons.cs`):** Added `AlignLeft`, `AlignCenter`, `AlignRight`, `ArrowUp`, `ArrowDown`, `ImageIcon`, `Clock`, `ListView`, `ExportCard`.
+
+### 13.8 Remaining Feature-by-Feature Polish Roadmap (Before Phase 5 & 6)
 - **Sprint 8 — Orbit, Positron, Settings & Login:** `Orbit` Constellation popover + Multi-Cam Director grid polish; `Positron` quota bars, mission diff syntax colors & setup sheet; `Settings` macOS-style grouped sections + `LoginView` aurora welcome screen.
