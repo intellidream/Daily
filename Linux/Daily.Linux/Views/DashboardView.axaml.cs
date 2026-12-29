@@ -1,0 +1,410 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Daily.Linux.Controls;
+using Daily.Linux.Services;
+using Daily.Models;
+using Daily.Models.Health;
+using Daily.Services;
+using Daily.Services.Finances;
+using Daily_WinUI.Services.Cosmos;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Daily.Linux.Views;
+
+public partial class DashboardView : UserControl
+{
+    private readonly LinuxAuthService _auth;
+    private readonly IHabitsService _habits;
+    private readonly LinuxWeatherService _weather;
+    private readonly LinuxHealthService _health;
+    private readonly IFinancesService _finances;
+    private readonly ITagdosService _tagdos;
+    private readonly IRssFeedService _rss;
+    private readonly IPoesisService _poesis;
+    private readonly LinuxPrismService _prism;
+    private readonly LinuxSystemControlService _sysControl;
+    private readonly LinuxOrbitConstellationService _orbit;
+    private readonly IAstronomyService _astro = AstronomyService.Shared;
+    private readonly CosmosCatalogRepository _catalog = CosmosCatalogRepository.Shared;
+
+    public event Action<string>? NavigateRequested;
+    public event Action? SyncRequested;
+    public event Action? VeilToggleRequested;
+    public event Action? SettingsRequested;
+
+    public DashboardView()
+    {
+        InitializeComponent();
+
+        _auth = App.Services.GetRequiredService<LinuxAuthService>();
+        _habits = App.Services.GetRequiredService<IHabitsService>();
+        _weather = App.Services.GetRequiredService<LinuxWeatherService>();
+        _health = App.Services.GetRequiredService<LinuxHealthService>();
+        _finances = App.Services.GetRequiredService<IFinancesService>();
+        _tagdos = App.Services.GetRequiredService<ITagdosService>();
+        _rss = App.Services.GetRequiredService<IRssFeedService>();
+        _poesis = App.Services.GetRequiredService<IPoesisService>();
+        _prism = App.Services.GetRequiredService<LinuxPrismService>();
+        _sysControl = App.Services.GetRequiredService<LinuxSystemControlService>();
+        _orbit = App.Services.GetRequiredService<LinuxOrbitConstellationService>();
+
+        MountVectorIcons();
+
+        _habits.OnHabitsUpdated += () => Dispatcher.UIThread.Post(() => _ = RefreshHabitsCardAsync());
+        _tagdos.DataChanged += (_, _) => Dispatcher.UIThread.Post(() => _ = RefreshTagdosCardAsync());
+        _rss.OnItemsUpdated += () => Dispatcher.UIThread.Post(RefreshNewsCard);
+        _orbit.StateChanged += () => Dispatcher.UIThread.Post(() => _ = RefreshSystemCardAsync());
+    }
+
+    private void MountVectorIcons()
+    {
+        HeroSyncBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Sync, 16, Brushes.White);
+        HeroVeilBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Veil, 16, Brushes.White);
+        HeroSettingsBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Settings, 16, Brushes.White);
+        QuickPlayBtn.Content = VectorIcons.CreateFillIcon(VectorIcons.Play, 12, new SolidColorBrush(Color.Parse("#00E5FF")));
+
+        WeatherIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Weather, 14, new SolidColorBrush(Color.Parse("#00E5FF")));
+        WeatherChevronHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronRight, 11, new SolidColorBrush(Color.Parse("#88FFFFFF")));
+
+        HabitsIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Drop, 13, new SolidColorBrush(Color.Parse("#00E5FF")));
+        HabitsChevronHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronRight, 11, new SolidColorBrush(Color.Parse("#00E5FF")));
+        WaterRingIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Drop, 12, new SolidColorBrush(Color.Parse("#00E5FF")));
+        SmokesRingIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Flame, 12, new SolidColorBrush(Color.Parse("#00FFB2")));
+
+        HealthIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Heart, 13, new SolidColorBrush(Color.Parse("#FF2D55")));
+        MoneyIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Finances, 13, new SolidColorBrush(Color.Parse("#00E676")));
+        TagdosIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Tagdos, 13, new SolidColorBrush(Color.Parse("#AF52DE")));
+        CosmosIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Moon, 13, new SolidColorBrush(Color.Parse("#FDE047")));
+        NewsIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.News, 13, new SolidColorBrush(Color.Parse("#4A9EFF")));
+        PoesisIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Poesis, 13, new SolidColorBrush(Color.Parse("#C084FC")));
+        PrismIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Prism, 13, new SolidColorBrush(Color.Parse("#38BDF8")));
+        OrbitIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Orbit, 13, new SolidColorBrush(Color.Parse("#00E5FF")));
+    }
+
+    public void UpdateGreeting()
+    {
+        var dateUpper = DateTime.Now.ToString("ddd, MMM d").ToUpperInvariant();
+        var first = _auth.CurrentUserFirstName;
+        var name = string.IsNullOrWhiteSpace(first) ? "Friend" : first;
+
+        HeroDatePillText.Text = dateUpper;
+        HeroGreetingText.Text = $"Hi, {name}!";
+        HeroAvatarInitial.Text = name[..1].ToUpperInvariant();
+        HeroStatusDot.Background = new SolidColorBrush(Color.Parse(_auth.IsAuthenticated ? "#00E676" : "#64748B"));
+
+        LcarsHeroDateText.Text = dateUpper;
+        LcarsHeroGreetingText.Text = $"HI, {name.ToUpperInvariant()}";
+        LcarsHeroStardateText.Text = $"STARDATE {LcarsStardate.NowString()} · LCARS";
+    }
+
+    public void ApplySkin(AppUiSkin skin)
+    {
+        var isLcars = skin.IsLcars();
+        GlassHeroBanner.IsVisible = !isLcars;
+        LcarsHeroPanel.IsVisible = isLcars;
+        WeatherCodeText.IsVisible = isLcars && LinuxSettingsService.Load().LcarsPanelCodesEnabled;
+
+        if (isLcars)
+        {
+            var p = LcarsPalette.ForSkin(skin);
+            LcarsHeroElbow.Background = new SolidColorBrush(p.Primary);
+            LcarsHeroTopRule.Background = new SolidColorBrush(p.Accent);
+            LcarsHeroLeftBar.Background = new SolidColorBrush(p.Highlight);
+            LcarsHeroDateText.Foreground = new SolidColorBrush(p.Primary);
+            LcarsHeroGreetingText.Foreground = new SolidColorBrush(p.TextPrimary);
+            LcarsHeroStardateText.Text = $"STARDATE {LcarsStardate.NowString()} · {skin.ShortLabel()}";
+        }
+
+        var cards = new[] { WeatherCard, HabitsCard, HealthCard, MoneyCard, TagdosCard, CosmosCard, NewsCard, PoesisCard, PrismCard, SystemOrbitCard };
+        foreach (var c in cards)
+            LiquidGlassCardStyle.ApplyTo(c, skin, 20, keepPadding: true);
+
+        UpdateGreeting();
+    }
+
+    public void ApplyLoreenVeil()
+    {
+        _ = RefreshTagdosCardAsync();
+        _ = RefreshPoesisCardAsync();
+    }
+
+    public async Task RefreshAllCardsAsync(bool forceNetwork = false)
+    {
+        UpdateGreeting();
+        await Task.WhenAll(
+            RefreshHabitsCardAsync(),
+            RefreshWeatherCardAsync(forceNetwork),
+            RefreshHealthCardAsync(forceNetwork),
+            RefreshFinancesCardAsync(),
+            RefreshTagdosCardAsync(),
+            RefreshCosmosCardAsync(),
+            RefreshPoesisCardAsync(),
+            RefreshPrismCardAsync(),
+            RefreshSystemCardAsync());
+        RefreshNewsCard();
+    }
+
+    public async Task RefreshHabitsCardAsync()
+    {
+        try
+        {
+            var today = DateTime.Today;
+            var waterGoal = await _habits.GetGoalAsync("water");
+            var waterTotal = await _habits.GetDailyProgressAsync("water", today);
+            var smokeLogs = await _habits.GetLogsAsync("smokes", today);
+
+            var targetMl = waterGoal.TargetValue > 0
+                ? (waterGoal.Unit?.Equals("L", StringComparison.OrdinalIgnoreCase) == true ? waterGoal.TargetValue * 1000 : waterGoal.TargetValue)
+                : LinuxSettingsService.Load().HabitsWaterTargetLiters * 1000;
+            var waterMl = waterGoal.Unit?.Equals("L", StringComparison.OrdinalIgnoreCase) == true
+                ? waterTotal * 1000
+                : waterTotal;
+
+            var waterPct = Math.Clamp(waterMl / Math.Max(targetMl, 1), 0, 1);
+            var waterMet = waterMl >= targetMl;
+            WaterValueText.Text = $"{waterMl:0}";
+            WaterGoalText.Text = $"/ {targetMl:0} ml";
+            WaterRing.Progress = waterPct;
+            WaterRing.StartColor = Color.Parse(waterMet ? "#00FFB2" : "#00E5FF");
+            WaterRing.EndColor = Color.Parse(waterMet ? "#00E5FF" : "#0077B6");
+            WaterRingIconHost.Child = VectorIcons.CreateFillIcon(
+                waterMet ? VectorIcons.Check : VectorIcons.Drop, 12,
+                new SolidColorBrush(Color.Parse(waterMet ? "#00FFB2" : "#00E5FF")));
+
+            var baseline = Math.Max(1.0, LinuxSettingsService.Load().HabitsSmokesBaseline);
+            var smokes = smokeLogs.Count;
+            var smokePct = Math.Clamp(smokes / baseline, 0, 1);
+            var over = smokes > baseline;
+            var warn = !over && smokes >= baseline * 0.8;
+            var sStart = over ? "#FF3B30" : (warn ? "#FFB800" : "#00FFB2");
+            var sEnd = over ? "#FF9500" : (warn ? "#FF9500" : "#00E5FF");
+
+            SmokesValueText.Text = $"{smokes}";
+            SmokesValueText.Foreground = new SolidColorBrush(Color.Parse(sStart));
+            SmokesGoalText.Text = $"/ {baseline:0} max";
+            SmokesRing.Progress = smokePct;
+            SmokesRing.StartColor = Color.Parse(sStart);
+            SmokesRing.EndColor = Color.Parse(sEnd);
+            SmokesRingIconHost.Child = VectorIcons.CreateFillIcon(
+                VectorIcons.Flame, 12, new SolidColorBrush(Color.Parse(sStart)));
+        }
+        catch { }
+    }
+
+    private async Task RefreshWeatherCardAsync(bool force)
+    {
+        try
+        {
+            var settings = LinuxSettingsService.Load();
+            if (!settings.LastLatitude.HasValue || !settings.LastLongitude.HasValue)
+            {
+                WeatherLocText.Text = "Auto-detect";
+                return;
+            }
+            var snap = await _weather.GetWeatherAsync(settings.LastLatitude.Value, settings.LastLongitude.Value, settings.UnitSystem, force);
+            if (snap == null) return;
+            WeatherLocText.Text = snap.CityName;
+            WeatherTempText.Text = $"{snap.Temperature:0}";
+            WeatherDescText.Text = snap.Description;
+            WeatherHiLoText.Text = $"Feels {snap.FeelsLike:0}{snap.TempUnitSymbol} | Clouds {snap.Clouds}%";
+            WeatherHumidityText.Text = $"Humidity {snap.Humidity}%";
+            WeatherWindText.Text = $"{snap.WindSpeed:0.0} {snap.WindUnitLabel}";
+        }
+        catch { }
+    }
+
+    private async Task RefreshHealthCardAsync(bool force)
+    {
+        try
+        {
+            var sum = await _health.GetDailySummaryAsync(DateTime.Today, forceRefresh: force);
+            if (sum == null) return;
+            var steps = (int)Math.Round((double)(sum.Steps ?? 0));
+            StepsValueText.Text = steps > 0 ? $"{steps:N0}" : "--";
+            var pct = Math.Clamp(steps / 10000.0, 0, 1);
+            StepsProgressFill.Width = Math.Max(4, pct * 150.0);
+
+            if (sum.SleepAsleepS.HasValue && sum.SleepAsleepS.Value > 0)
+            {
+                var ts = TimeSpan.FromSeconds(sum.SleepAsleepS.Value);
+                SleepValueText.Text = $"{(int)ts.TotalHours}h {ts.Minutes}m";
+            }
+            if (sum.ActiveKcal.HasValue && sum.ActiveKcal.Value > 0)
+                KcalValueText.Text = $"{sum.ActiveKcal.Value:0} kcal";
+
+            if (sum.SleepScore.HasValue)
+            {
+                var score = (int)Math.Round((double)sum.SleepScore.Value);
+                ReadinessText.Text = $"{score}";
+                var col = score >= 80 ? "#00E676" : (score >= 60 ? "#FFD166" : "#FF6B6B");
+                ReadinessText.Foreground = new SolidColorBrush(Color.Parse(col));
+                ReadinessPill.Background = new SolidColorBrush(Color.Parse(col)) { Opacity = 0.16 };
+            }
+        }
+        catch { }
+    }
+
+    private async Task RefreshFinancesCardAsync()
+    {
+        try
+        {
+            var latest = await _finances.GetSmartLedgerAsync(false);
+            if (latest == null || string.IsNullOrWhiteSpace(latest.LedgerText)) return;
+            var parsed = SmartLedgerParser.Parse(latest.LedgerText);
+            NetWorthValueText.Text = $"{parsed.NetWorth:N0} RON";
+            NetWorthEurText.Text = $"{parsed.NetWorthEUR:N0} EUR";
+            MoneyFooterText.Text = $"In {parsed.IncomingTotal:N0} | Out {parsed.OutgoingTotal:N0}";
+        }
+        catch { }
+    }
+
+    private async Task RefreshTagdosCardAsync()
+    {
+        try
+        {
+            var streams = await _tagdos.GetStreamsAsync();
+            var s1 = streams.FirstOrDefault();
+            if (s1 == null) return;
+            var activePills = s1.Clusters.SelectMany(c => c.Pills).Where(p => !p.IsCompleted).ToList();
+            TagdosCountBadge.Text = $"{activePills.Count} tags";
+
+            var s = LinuxSettingsService.Load();
+            var veiled = s.IsLoreenVeilActive && s.LoreenVeilApplyToTagdos;
+            var veilFont = Application.Current?.Resources["LoreenFont"] as FontFamily;
+
+            var focus = activePills.FirstOrDefault();
+            if (focus != null)
+            {
+                TagdosFocusText.Text = focus.Text;
+                TagdosFocusText.FontFamily = (veiled && veilFont != null) ? veilFont : FontFamily.Default;
+                var hex = focus.Type switch
+                {
+                    TagDoPillType.Financial => "#00E676",
+                    TagDoPillType.Urgent => "#FF2D55",
+                    TagDoPillType.TemporalOrMetric => "#FF9500",
+                    _ => "#00E5FF"
+                };
+                TagdosFocusText.Foreground = new SolidColorBrush(Color.Parse(hex));
+                TagdosFocusPill.BorderBrush = new SolidColorBrush(Color.Parse(hex)) { Opacity = 0.45 };
+                TagdosFocusPill.Background = new SolidColorBrush(Color.Parse(hex)) { Opacity = 0.14 };
+
+                var next = activePills.Skip(1).FirstOrDefault();
+                TagdosNextText.Text = next != null ? $"Then: {next.Text}" : "Focus stream active";
+                TagdosNextText.FontFamily = (veiled && veilFont != null) ? veilFont : FontFamily.Default;
+            }
+            else
+            {
+                TagdosFocusText.Text = "All Done!";
+                TagdosNextText.Text = "Zero pending tags in primary stream.";
+            }
+        }
+        catch { }
+    }
+
+    private async Task RefreshCosmosCardAsync()
+    {
+        try
+        {
+            var settings = LinuxSettingsService.Load();
+            var lat = settings.LastLatitude ?? 44.4323;
+            var lon = settings.LastLongitude ?? 26.1063;
+            var moon = _astro.GetMoonPhase(DateTime.UtcNow, lat, lon);
+            var bortle = _catalog.IsLoaded ? _catalog.GetBortleClass(lat, lon) : 5;
+            CosmosMoonText.Text = $"{moon.Description}";
+            CosmosSubText.Text = $"{moon.IlluminationPercent}% lit · Bortle {bortle} · 15.5k stars";
+        }
+        catch { }
+    }
+
+    private void RefreshNewsCard()
+    {
+        var item = _rss.Items.FirstOrDefault();
+        if (item == null) return;
+        NewsHeadlineText.Text = item.Title ?? "Latest News";
+        NewsSubText.Text = $"{item.PublicationName ?? _rss.CurrentFeed?.Name ?? "RSS"}";
+    }
+
+    private async Task RefreshPoesisCardAsync()
+    {
+        try
+        {
+            var entries = await _poesis.GetActiveEntriesAsync();
+            var latest = entries.FirstOrDefault();
+            if (latest == null) return;
+            var s = LinuxSettingsService.Load();
+            var veiled = (s.IsLoreenVeilActive && s.LoreenVeilApplyToPoesis) || latest.IsVeiled;
+            var veilFont = Application.Current?.Resources["LoreenFont"] as FontFamily;
+            PoesisTitleText.Text = latest.DisplayTitle;
+            PoesisTitleText.FontFamily = (veiled && veilFont != null) ? veilFont : FontFamily.Default;
+            PoesisSubText.Text = $"{entries.Count} entries · STARDATE {latest.Stardate}";
+        }
+        catch { }
+    }
+
+    private async Task RefreshPrismCardAsync()
+    {
+        try
+        {
+            var clips = await _prism.GetClipsAsync();
+            PrismValueText.Text = $"{clips.Count} saved clip{(clips.Count == 1 ? "" : "s")}";
+            PrismSubText.Text = "WebKitGTK · Ollama Co-Pilot";
+        }
+        catch { }
+    }
+
+    private async Task RefreshSystemCardAsync()
+    {
+        try
+        {
+            var bat = await _sysControl.GetBatteryStatusAsync();
+            var audio = await _sysControl.GetAudioStateAsync();
+            var players = await _sysControl.GetActivePlayersAsync();
+            var online = _orbit.FleetDevices.Count(d => d.IsOnline);
+
+            SystemBatteryText.Text = $"{bat.Summary} | Orbit: {online} online";
+            var p = players.FirstOrDefault();
+            SystemMediaText.Text = p != null && !string.IsNullOrWhiteSpace(p.Title)
+                ? $"{p.Identity}: {p.Title} | Audio {(audio.IsMuted ? "Muted" : audio.VolumePct + "%")}"
+                : $"PipeWire: {(audio.IsMuted ? "Muted" : audio.VolumePct + "%")} | MPRIS2 standby";
+        }
+        catch { }
+    }
+
+    private async Task LogHabitAsync(string type, double value, string unit)
+    {
+        await _habits.AddLogAsync(type, value, unit, DateTime.UtcNow);
+        LinuxLcarsSoundEngine.Play(type == "smokes" ? LcarsSoundEffect.Alert : LcarsSoundEffect.Confirm);
+        await RefreshHabitsCardAsync();
+    }
+
+    private void OnSyncClick(object? sender, RoutedEventArgs e) => SyncRequested?.Invoke();
+    private void OnVeilClick(object? sender, RoutedEventArgs e) => VeilToggleRequested?.Invoke();
+    private void OnSettingsClick(object? sender, RoutedEventArgs e) => SettingsRequested?.Invoke();
+
+    private void OnOpenWeatherClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("weather");
+    private void OnOpenHabitsClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("habits");
+    private void OnOpenHealthClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("health");
+    private void OnOpenFinancesClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("finances");
+    private void OnOpenTagdosClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("tagdos");
+    private void OnOpenCosmosClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("cosmos");
+    private void OnOpenNewsClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("news");
+    private void OnOpenPoesisClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("poesis");
+    private void OnOpenPrismClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("prism");
+    private void OnOpenOrbitClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("orbit");
+    private void OnOpenPositronClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("positron");
+
+    private async void OnCoffee100Click(object? sender, RoutedEventArgs e) => await LogHabitAsync("water", 100, "ml");
+    private async void OnWater150Click(object? sender, RoutedEventArgs e) => await LogHabitAsync("water", 150, "ml");
+    private async void OnWater300Click(object? sender, RoutedEventArgs e) => await LogHabitAsync("water", 300, "ml");
+    private async void OnSmokeCigClick(object? sender, RoutedEventArgs e) => await LogHabitAsync("smokes", 1, "unit");
+    private async void OnSmokeHeatClick(object? sender, RoutedEventArgs e) => await LogHabitAsync("smokes", 1, "heated");
+
+    private async void OnQuickPlayPauseClick(object? sender, RoutedEventArgs e)
+    {
+        await _sysControl.SendMediaCommandAsync("playpause");
+        await RefreshSystemCardAsync();
+    }
+}

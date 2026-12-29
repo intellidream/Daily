@@ -4,282 +4,203 @@
         xmlns:views="clr-namespace:Daily.Linux.Views"
         x:Class="Daily.Linux.MainWindow"
         Title="DayOne Daily"
-        Width="1220"
-        Height="800"
-        MinWidth="860"
-        MinHeight="580"
+        Width="1360"
+        Height="860"
+        MinWidth="520"
+        MinHeight="620"
         WindowStartupLocation="CenterScreen"
-        Background="#0B1120">
+        Background="#030609">
 
-  <Grid RowDefinitions="Auto,Auto,*,Auto">
+  <Grid>
+    <!-- Layer 0: Full-bleed macOS LiquidGlassBackground / OLED Black LCARS -->
+    <controls:LiquidGlassBackdrop x:Name="CanvasBackdrop" />
 
-    <!-- Row 0: LCARS Telemetry Strip -->
-    <Border x:Name="LcarsStrip" Grid.Row="0" IsVisible="False" Padding="14,6" Background="#000000">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
-        <Border x:Name="LcarsElbow" Grid.Column="0" CornerRadius="14,0,0,14" Background="#FF9900" Padding="16,4">
-          <TextBlock x:Name="LcarsBadgeText" Text="DAYONE // LINUX" FontFamily="{StaticResource LcarsFont}" FontWeight="Bold" FontSize="14" Foreground="#000000" />
-        </Border>
-        <Border x:Name="LcarsRule" Grid.Column="1" Height="10" VerticalAlignment="Center" CornerRadius="5" Background="#CC99CC" />
-        <TextBlock x:Name="LcarsStardateText" Grid.Column="2" VerticalAlignment="Center" FontFamily="{StaticResource LcarsFont}" FontSize="13" Foreground="#99CCFF" Text="STARDATE 60990.0" />
-        <Border x:Name="LcarsStatusCap" Grid.Column="3" CornerRadius="0,12,12,0" Background="#99CCFF" Padding="12,4">
-          <TextBlock x:Name="LcarsStatusCapText" Text="OFFLINE" FontFamily="{StaticResource LcarsFont}" FontWeight="Bold" FontSize="13" Foreground="#000000" />
-        </Border>
-      </Grid>
-    </Border>
+    <!-- Layer 1: App Shell -->
+    <Grid RowDefinitions="Auto,*,Auto">
 
-    <!-- Row 1: Header Bar -->
-    <Border x:Name="HeaderBar" Grid.Row="1" Padding="16,10" BorderBrush="#22FFFFFF" BorderThickness="0,0,0,1">
-      <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="12">
-        <Button x:Name="SidebarToggleBtn" Grid.Column="0" Classes="navPill" Content="☰" ToolTip.Tip="Toggle Sidebar" Click="OnToggleSidebarClick" />
-        <Image x:Name="HeaderOrbitIcon" Grid.Column="1" Width="32" Height="32" VerticalAlignment="Center" />
-        <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="1">
-          <TextBlock x:Name="HeaderTitleText" Text="DayOne Daily" FontSize="17" FontWeight="SemiBold" Foreground="White" />
-          <TextBlock x:Name="HeaderSubtitleText" Text="Initializing core services..." FontSize="11" Foreground="#9FB3C8" />
-        </StackPanel>
-        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <Border x:Name="SyncBadge" CornerRadius="12" Padding="10,4" Background="#1EFFFFFF" VerticalAlignment="Center">
-            <TextBlock x:Name="SyncBadgeText" Text="Offline" FontSize="11" Foreground="#CBD5E1" />
-          </Border>
-          <Button Classes="pill" Content="Veil" ToolTip.Tip="Toggle Loreen Veil (Ctrl+Shift+V)" Click="OnQuickVeilClick" />
-          <Button Classes="pill" Content="Sync" ToolTip.Tip="Sync Now (Ctrl+R)" Click="OnQuickSyncClick" />
-          <Button Classes="pill" Content="Settings" ToolTip.Tip="Settings (Ctrl+,)" Click="OnOpenSettingsClick" />
-        </StackPanel>
-      </Grid>
-    </Border>
-
-    <!-- Row 2: Main Body (Optional Left Sidebar + Active Content + Optional Floating Capsule Overlay) -->
-    <Grid Grid.Row="2" ColumnDefinitions="Auto,*">
-
-      <!-- Collapsible Left Sidebar -->
-      <Border x:Name="NavSidebar"
-              Grid.Column="0"
-              IsVisible="False"
-              Width="196"
-              Padding="10,12"
-              Background="#180F172A"
-              BorderBrush="#22FFFFFF"
-              BorderThickness="0,0,1,0">
-        <ScrollViewer>
-          <StackPanel Spacing="4">
-            <Button Classes="navPill" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="🏠  Dashboard (Ctrl+1)" Click="OnNavDashboardClick" />
-            <Button Classes="navPill" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="💧  Habits (Ctrl+2)" Click="OnNavHabitsClick" />
-            <Button Classes="navPill" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="❤️  Health (Ctrl+3)" Click="OnNavHealthClick" />
-            <Button Classes="navPill" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="📅  Calendar (Ctrl+4)" Click="OnNavCalendarClick" />
-            <Button Classes="navPill" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="🌤  Weather (Ctrl+5)" Click="OnNavWeatherClick" />
-            <Button Classes="navPill" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="💰  Finances (Ctrl+6)" Click="OnNavFinancesClick" />
-            <Button Classes="navPill" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="📰  News (Ctrl+7)" Click="OnNavNewsClick" />
-            <Button Classes="navPill" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="📝  TagDoS (Ctrl+8)" Click="OnNavTagdosClick" />
-            <Button Classes="navPill" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="✨  Cosmos (Ctrl+9)" Click="OnNavCosmosClick" />
-            <Button Classes="navPill" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="🌐  Prism (Ctrl+0)" Click="OnNavPrismClick" />
-            <Button Classes="navPill" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="✒️  Poesis (Ctrl+⇧+L)" Click="OnNavPoesisClick" />
-            <Button Classes="navPill" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="🛰️  Orbit (Ctrl+⇧+O)" Click="OnNavOrbitClick" />
-            <Button Classes="navPill" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="🤖  Positron (Ctrl+⇧+P)" Click="OnNavPositronClick" />
-            <Border Height="1" Background="#20FFFFFF" Margin="4,8" />
-            <Button Classes="navPill" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="⚙️  Settings (Ctrl+,)" Click="OnOpenSettingsClick" />
+      <!-- Row 0: Slim macOS Top Chrome Bar + Optional LCARS Segmented Bar -->
+      <Border x:Name="HeaderBar" Grid.Row="0" Padding="12,7" Background="Transparent" BorderBrush="#14FFFFFF" BorderThickness="0,0,0,1">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+          <!-- Left Chrome Controls (Sidebar, Dual-Pane, Orbit Live Pill) -->
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+            <Button x:Name="SidebarToggleBtn" Classes="chromeBtn" ToolTip.Tip="Toggle Sidebar (Ctrl+S)" Click="OnToggleSidebarClick" />
+            <Button x:Name="DualPaneToggleBtn" Classes="chromeBtn" ToolTip.Tip="Toggle Dual-Pane Co-Pilot (Ctrl+D)" Click="OnToggleDualPaneClick" />
+            <Button x:Name="OrbitToolbarBtn" Classes="chromeBtn" ToolTip.Tip="Orbit Constellation (Ctrl+Shift+O)" Click="OnNavOrbitClick">
+              <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                <Border x:Name="OrbitToolbarIconHost" VerticalAlignment="Center" />
+                <TextBlock x:Name="OrbitOnlineCountText" Text="0" FontSize="11" FontWeight="Bold" Foreground="#00E5FF" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
           </StackPanel>
-        </ScrollViewer>
-      </Border>
 
-      <!-- Active Workspace Content -->
-      <Grid Grid.Column="1">
+          <!-- Center: LCARS Segmented Telemetry Rule (hidden in Liquid Glass) -->
+          <Grid x:Name="LcarsStrip" Grid.Column="1" IsVisible="False" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="5" VerticalAlignment="Center">
+            <Border x:Name="LcarsElbow" Grid.Column="0" CornerRadius="10,2,2,10" Background="#FF9900" Padding="10,2">
+              <TextBlock x:Name="LcarsBadgeText" Text="DASHBOARD" FontFamily="{StaticResource LcarsFont}" FontWeight="Bold" FontSize="12" Foreground="#000000" />
+            </Border>
+            <Border x:Name="LcarsRule" Grid.Column="1" Height="10" VerticalAlignment="Center" CornerRadius="3" Background="#CC99CC" />
+            <TextBlock x:Name="LcarsStardateText" Grid.Column="2" VerticalAlignment="Center" FontFamily="{StaticResource LcarsFont}" FontSize="11.5" Foreground="#99CCFF" Text="STARDATE 60991.0" />
+            <Border x:Name="LcarsStatusCap" Grid.Column="3" CornerRadius="2,10,10,2" Background="#99CCFF" Padding="10,2">
+              <TextBlock x:Name="LcarsStatusCapText" Text="OFFLINE" FontFamily="{StaticResource LcarsFont}" FontWeight="Bold" FontSize="11.5" Foreground="#000000" />
+            </Border>
+          </Grid>
 
-        <!-- Overlay: Login View -->
-        <views:LoginView x:Name="LoginOverlay" IsVisible="False" />
-
-        <!-- Page: Dashboard -->
-        <ScrollViewer x:Name="DashboardPage" IsVisible="False" Margin="18,16,18,76">
-          <StackPanel Spacing="14">
-            <StackPanel Spacing="2">
-              <TextBlock x:Name="GreetingText" Text="Welcome to DayOne Daily" FontSize="26" FontWeight="Bold" Foreground="White" />
-              <TextBlock x:Name="SubGreetingText" Text="Phase 1 Native Foundation · Shared .NET 10 Core + SQLite WAL + Persistent D-Bus" FontSize="13" Foreground="#9FB3C8" />
-            </StackPanel>
-
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
-              <!-- Live Habits Card (real IHabitsService + SQLite + Supabase sync) -->
-              <Border x:Name="DashHabitsCard" Grid.Column="0" Classes="glassCard">
-                <StackPanel Spacing="10">
-                  <TextBlock Text="TODAY'S HABITS (LIVE SQLITE + SUPABASE)" FontFamily="{StaticResource LcarsFont}" FontSize="14" Foreground="#38BDF8" />
-                  <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-                    <StackPanel Grid.Column="0" Spacing="2">
-                      <TextBlock Text="Hydration" FontSize="12" Foreground="#9FB3C8" />
-                      <TextBlock x:Name="DashWaterValueText" Text="0 ml" FontSize="26" FontWeight="Bold" Foreground="#38BDF8" />
-                      <TextBlock x:Name="DashWaterGoalText" Text="Target: 2,000 ml" FontSize="11" Foreground="#9FB3C8" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Spacing="2">
-                      <TextBlock Text="Smokes" FontSize="12" Foreground="#9FB3C8" />
-                      <TextBlock x:Name="DashSmokesValueText" Text="0" FontSize="26" FontWeight="Bold" Foreground="#FBBF24" />
-                      <TextBlock x:Name="DashSmokesHintText" Text="Smoke-Free Today!" FontSize="11" Foreground="#34D399" />
-                    </StackPanel>
-                  </Grid>
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button x:Name="AddWaterBtn" Classes="pill" Content="+250 ml Water" Click="OnAddWater250Click" />
-                    <Button x:Name="AddSmokeBtn" Classes="pill" Content="+1 Smoke" Click="OnAddSmoke1Click" />
-                    <Button Classes="pill" Content="Open Habits →" Click="OnNavHabitsClick" />
-                  </StackPanel>
-                </StackPanel>
-              </Border>
-
-              <!-- System & Power Telemetry Card -->
-              <Border x:Name="DashSystemCard" Grid.Column="1" Classes="glassCard">
-                <StackPanel Spacing="8">
-                  <TextBlock Text="LINUX SYSTEM &amp; POWER" FontFamily="{StaticResource LcarsFont}" FontSize="14" Foreground="#34D399" />
-                  <TextBlock x:Name="DashSystemText" Text="Probing UPower, PipeWire &amp; OS..." FontSize="13" TextWrapping="Wrap" />
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Classes="pill" Content="Refresh" Click="OnRefreshSystemCardClick" />
-                    <Button Classes="pill" Content="Test Notification" Click="OnQuickNotifyClick" />
-                    <Button Classes="pill" Content="Diagnostics →" Click="OnOpenDiagnosticsClick" />
-                  </StackPanel>
-                </StackPanel>
-              </Border>
-            </Grid>
-
-            <TextBlock Text="STUDIO HUBS" FontFamily="{StaticResource LcarsFont}" FontSize="14" Foreground="#9FB3C8" Margin="2,4,0,0" />
-            <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="10">
-              <Button Grid.Row="0" Grid.Column="0" Classes="hubTile" Click="OnNavCosmosClick">
-                <StackPanel Spacing="2">
-                  <TextBlock Text="✨ Cosmos Observatory" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="15k+ stars &amp; ephemeris · Ctrl+9" FontSize="11" Foreground="#9FB3C8" />
-                </StackPanel>
-              </Button>
-              <Button Grid.Row="0" Grid.Column="1" Classes="hubTile" Click="OnNavPrismClick">
-                <StackPanel Spacing="2">
-                  <TextBlock Text="🌐 Prism Web Studio" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="Tabs, Vault &amp; Co-Pilot · Ctrl+0" FontSize="11" Foreground="#9FB3C8" />
-                </StackPanel>
-              </Button>
-              <Button Grid.Row="0" Grid.Column="2" Classes="hubTile" Click="OnNavHabitsClick">
-                <StackPanel Spacing="2">
-                  <TextBlock Text="💧 Habits Tracker" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="Live SQLite &amp; Sync · Ctrl+2" FontSize="11" Foreground="#9FB3C8" />
-                </StackPanel>
-              </Button>
-              <Button Grid.Row="1" Grid.Column="0" Classes="hubTile" Click="OnNavHealthClick">
-                <StackPanel Spacing="2">
-                  <TextBlock Text="❤️ Health Studio" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock x:Name="DashHealthTileText" Text="Live Skia charts · Ctrl+3" FontSize="11" Foreground="#9FB3C8" />
-                </StackPanel>
-              </Button>
-              <Button Grid.Row="1" Grid.Column="1" Classes="hubTile" Click="OnNavTagdosClick">
-                <StackPanel Spacing="2">
-                  <TextBlock Text="📝 TagDoS &amp; Notes" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock x:Name="DashTagdosTileText" Text="Live SQLite &amp; Veil · Ctrl+8" FontSize="11" Foreground="#9FB3C8" />
-                </StackPanel>
-              </Button>
-              <Button Grid.Row="1" Grid.Column="2" Classes="hubTile" Click="OnNavFinancesClick">
-                <StackPanel Spacing="2">
-                  <TextBlock Text="💰 Finances &amp; SmartLedger" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="Live Ledger &amp; Markets · Ctrl+6" FontSize="11" Foreground="#9FB3C8" />
-                </StackPanel>
-              </Button>
-              <Button Grid.Row="2" Grid.Column="0" Classes="hubTile" Click="OnNavNewsClick">
-                <StackPanel Spacing="2">
-                  <TextBlock Text="📰 News &amp; Briefings" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="RSS &amp; Media Intel · Ctrl+7" FontSize="11" Foreground="#9FB3C8" />
-                </StackPanel>
-              </Button>
-              <Button Grid.Row="2" Grid.Column="1" Classes="hubTile" Click="OnNavPoesisClick">
-                <StackPanel Spacing="2">
-                  <TextBlock Text="✒️ Poesis (Personal Log)" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="Folio, Veil &amp; Cards · Ctrl+Shift+L" FontSize="11" Foreground="#9FB3C8" />
-                </StackPanel>
-              </Button>
-              <Button Grid.Row="2" Grid.Column="2" Classes="hubTile" Click="OnNavWeatherClick">
-                <StackPanel Spacing="2">
-                  <TextBlock Text="🌤 Weather" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock x:Name="DashWeatherTileText" Text="Live OpenWeather · Ctrl+5" FontSize="11" Foreground="#9FB3C8" />
-                </StackPanel>
-              </Button>
-              <Button Grid.Row="3" Grid.Column="0" Classes="hubTile" Click="OnNavCalendarClick">
-                <StackPanel Spacing="2">
-                  <TextBlock Text="📅 Calendar" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="Month grid &amp; agenda · Ctrl+4" FontSize="11" Foreground="#9FB3C8" />
-                </StackPanel>
-              </Button>
-              <Button Grid.Row="3" Grid.Column="1" Classes="hubTile" Click="OnNavOrbitClick">
-                <StackPanel Spacing="2">
-                  <TextBlock Text="🛰️ Orbit Constellation" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="MPRIS2, Drops &amp; Multi-Cam · Ctrl+⇧+O" FontSize="11" Foreground="#9FB3C8" />
-                </StackPanel>
-              </Button>
-              <Button Grid.Row="3" Grid.Column="2" Classes="hubTile" Click="OnNavPositronClick">
-                <StackPanel Spacing="2">
-                  <TextBlock Text="🤖 Positron (OAP/1)" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="Daemon &amp; Worktrees · Ctrl+⇧+P" FontSize="11" Foreground="#9FB3C8" />
-                </StackPanel>
-              </Button>
-            </Grid>
-          </StackPanel>
-        </ScrollViewer>
-
-        <!-- Page: Habits (Live Phase 1 View) -->
-        <ScrollViewer x:Name="HabitsPage" IsVisible="False" Margin="18,16,18,76">
-          <StackPanel Spacing="14" MaxWidth="920" HorizontalAlignment="Left">
-            <TextBlock Text="Habits Studio (Live SQLite WAL + Supabase Sync)" FontSize="22" FontWeight="Bold" Foreground="White" />
-            <Border x:Name="HabitsControlCard" Classes="glassCard">
-              <StackPanel Spacing="12">
-                <TextBlock x:Name="HabitsSummaryText" Text="Loading today's habit logs..." FontSize="14" TextWrapping="Wrap" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Classes="pill" Content="+250 ml Water" Click="OnAddWater250Click" />
-                  <Button Classes="pill" Content="+500 ml Water" Click="OnAddWater500Click" />
-                  <Button Classes="pill" Content="+1 Smoke" Click="OnAddSmoke1Click" />
-                  <Button Classes="pill" Content="Refresh" Click="OnRefreshHabitsClick" />
-                </StackPanel>
-                <TextBlock x:Name="HabitsLogsListText" FontFamily="monospace" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap" />
+          <!-- Right Quick Actions -->
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+            <Border x:Name="SyncBadge" CornerRadius="11" Padding="8,3" Background="#16FFFFFF" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <Ellipse x:Name="SyncDot" Width="6" Height="6" Fill="#64748B" VerticalAlignment="Center" />
+                <TextBlock x:Name="SyncBadgeText" Text="Offline" FontSize="10.5" Foreground="#CBD5E1" />
               </StackPanel>
             </Border>
+            <Button x:Name="TopVeilBtn" Classes="chromeBtn" ToolTip.Tip="Toggle Loreen Veil (Ctrl+Shift+V)" Click="OnQuickVeilClick" />
+            <Button x:Name="TopSyncBtn" Classes="chromeBtn" ToolTip.Tip="Sync All (Ctrl+R)" Click="OnQuickSyncClick" />
+            <Button x:Name="TopSettingsBtn" Classes="chromeBtn" ToolTip.Tip="Settings (Ctrl+,)" Click="OnOpenSettingsClick" />
           </StackPanel>
-        </ScrollViewer>
+        </Grid>
+      </Border>
 
-        <!-- Page: Phase 2 & Phase 3 Live Daily Studio Hubs -->
-        <views:HealthView x:Name="HealthPanel" IsVisible="False" />
-        <views:TagdosView x:Name="TagdosPanel" IsVisible="False" />
-        <views:FinancesView x:Name="FinancesPanel" IsVisible="False" />
-        <views:WeatherView x:Name="WeatherPanel" IsVisible="False" />
-        <views:CosmosView x:Name="CosmosPanel" IsVisible="False" />
-        <views:PrismView x:Name="PrismPanel" IsVisible="False" />
-        <views:PoesisView x:Name="PoesisPanel" IsVisible="False" />
-        <views:NewsView x:Name="NewsPanel" IsVisible="False" />
-        <views:CalendarView x:Name="CalendarPanel" IsVisible="False" />
-        <views:OrbitView x:Name="OrbitPanel" IsVisible="False" />
-        <views:PositronView x:Name="PositronPanel" IsVisible="False" />
+      <!-- Row 1: Main Body (Optional Collapsible Sidebar + Dual-Pane Workspace) -->
+      <Grid Grid.Row="1" ColumnDefinitions="Auto,*">
 
-        <!-- Page: Settings -->
-        <views:SettingsView x:Name="SettingsPanel" IsVisible="False" Margin="12,8,12,72" />
+        <!-- Collapsible macOS-Style Left Sidebar (220px) -->
+        <Border x:Name="NavSidebar"
+                Grid.Column="0"
+                IsVisible="False"
+                Width="220"
+                Background="#CC070D19"
+                BorderBrush="#1AFFFFFF"
+                BorderThickness="0,0,1,0">
+          <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="10,14,10,12">
+            <!-- Sidebar Header -->
+            <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9" Margin="6,2,4,12">
+              <Border Grid.Column="0" Width="30" Height="30" CornerRadius="15" Background="#2400E5FF">
+                <Border x:Name="SidebarLogoHost" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <TextBlock x:Name="SidebarBrandText" Grid.Column="1" Text="DayOne" FontSize="17" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+              <Button x:Name="SidebarCollapseBtn" Grid.Column="2" Classes="chromeBtn" ToolTip.Tip="Collapse Sidebar (Ctrl+S)" Click="OnToggleSidebarClick" />
+            </Grid>
 
-        <!-- Floating Glass Capsule (Bottom Dock Navigation) -->
-        <Border x:Name="FloatingCapsule"
-                VerticalAlignment="Bottom"
-                HorizontalAlignment="Center"
-                Margin="0,0,0,14"
-                CornerRadius="26"
-                Padding="8,5"
-                Background="#CC0F172A"
-                BorderBrush="#40FFFFFF"
-                BorderThickness="1">
-          <StackPanel Orientation="Horizontal" Spacing="2">
-            <Button Classes="navPill" Content="Home" ToolTip.Tip="Dashboard (Ctrl+1)" Click="OnNavDashboardClick" />
-            <Button Classes="navPill" Content="Habits" ToolTip.Tip="Habits (Ctrl+2)" Click="OnNavHabitsClick" />
-            <Button Classes="navPill" Content="Health" ToolTip.Tip="Health (Ctrl+3)" Click="OnNavHealthClick" />
-            <Button Classes="navPill" Content="Cal" ToolTip.Tip="Calendar (Ctrl+4)" Click="OnNavCalendarClick" />
-            <Button Classes="navPill" Content="Weather" ToolTip.Tip="Weather (Ctrl+5)" Click="OnNavWeatherClick" />
-            <Button Classes="navPill" Content="Finances" ToolTip.Tip="Finances (Ctrl+6)" Click="OnNavFinancesClick" />
-            <Button Classes="navPill" Content="News" ToolTip.Tip="News (Ctrl+7)" Click="OnNavNewsClick" />
-            <Button Classes="navPill" Content="TagDoS" ToolTip.Tip="TagDoS (Ctrl+8)" Click="OnNavTagdosClick" />
-            <Button Classes="navPill" Content="Cosmos" ToolTip.Tip="Cosmos (Ctrl+9)" Click="OnNavCosmosClick" />
-            <Button Classes="navPill" Content="Prism" ToolTip.Tip="Prism (Ctrl+0)" Click="OnNavPrismClick" />
-            <Button Classes="navPill" Content="Poesis" ToolTip.Tip="Poesis (Ctrl+Shift+L)" Click="OnNavPoesisClick" />
-            <Button Classes="navPill" Content="⚙" ToolTip.Tip="Settings (Ctrl+,)" Click="OnOpenSettingsClick" />
-          </StackPanel>
+            <Rectangle x:Name="SidebarTopDivider" Grid.Row="1" Height="1" Fill="#1EFFFFFF" Margin="4,0,4,10" />
+
+            <!-- Vector Nav Items (built dynamically in code-behind for crisp skin & active state parity) -->
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+              <StackPanel x:Name="SidebarItemsPanel" Spacing="2" />
+            </ScrollViewer>
+
+            <!-- User Profile Footer Card -->
+            <Border x:Name="SidebarUserCard" Grid.Row="3" CornerRadius="12" Padding="10,8" Margin="2,10,2,0"
+                    Background="#14FFFFFF" BorderBrush="#1EFFFFFF" BorderThickness="1">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
+                <Border Grid.Column="0" Width="28" Height="28" CornerRadius="14">
+                  <Border.Background>
+                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                      <GradientStop Color="#4A9EFF" Offset="0.0" />
+                      <GradientStop Color="#00E5FF" Offset="1.0" />
+                    </LinearGradientBrush>
+                  </Border.Background>
+                  <TextBlock x:Name="SidebarAvatarInitial" Text="D" FontSize="12" FontWeight="Bold" Foreground="White"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                  <TextBlock x:Name="SidebarUserNameText" Text="Offline User" FontSize="12" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis" />
+                  <TextBlock x:Name="SidebarUserEmailText" Text="Sign in via Settings" FontSize="10" Foreground="#88FFFFFF" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </Grid>
+            </Border>
+          </Grid>
         </Border>
-      </Grid>
-    </Grid>
 
-    <!-- Row 3: Footer Status Bar -->
-    <Border Grid.Row="3" Padding="16,5" Background="#16000000" BorderBrush="#1FFFFFFF" BorderThickness="0,1,0,0">
-      <Grid ColumnDefinitions="*,Auto">
-        <TextBlock x:Name="FooterStatusText" Grid.Column="0" FontSize="11" Foreground="#94A3B8" Text="Ready." />
-        <TextBlock x:Name="FooterScalingText" Grid.Column="1" FontSize="11" Foreground="#94A3B8" Text="" />
+        <!-- Dual-Pane / Single-Column Workspace Area -->
+        <Grid x:Name="WorkspaceGrid" Grid.Column="1" ColumnDefinitions="450,1,*">
+
+          <!-- Master Column: Single-Instance Modular Dashboard + FloatingGlassCapsule -->
+          <Grid x:Name="MasterPane" Grid.Column="0">
+            <views:DashboardView x:Name="MasterDashboard" />
+          </Grid>
+
+          <!-- Vertical Glass Crease / LCARS Conduit Divider -->
+          <Grid x:Name="WorkspaceDivider" Grid.Column="1">
+            <Rectangle x:Name="GlassDividerLine" Fill="#16FFFFFF" Width="1" />
+            <Grid x:Name="LcarsDividerConduit" IsVisible="False" RowDefinitions="60,*,80,36" Width="3">
+              <Rectangle Grid.Row="0" Fill="#FF9900" Margin="0,0,0,2" />
+              <Rectangle Grid.Row="1" Fill="#FFCC99" Margin="0,0,0,2" />
+              <Rectangle Grid.Row="2" Fill="#CC99CC" Margin="0,0,0,2" />
+              <Rectangle Grid.Row="3" Fill="#99CCFF" />
+            </Grid>
+          </Grid>
+
+          <!-- Detail Column: Companion Pane or Active Studio / Hub -->
+          <Grid x:Name="DetailPane" Grid.Column="2">
+            <views:CompanionPaneView x:Name="CompanionPane" IsVisible="False" />
+
+            <!-- Live Habits Studio View -->
+            <ScrollViewer x:Name="HabitsPage" IsVisible="False" Margin="20,16,20,86">
+              <StackPanel Spacing="14" MaxWidth="860" HorizontalAlignment="Left">
+                <TextBlock Text="Habits &amp; Cravings Studio" FontSize="24" FontWeight="Bold" Foreground="White" />
+                <Border x:Name="HabitsControlCard" Classes="glassCard">
+                  <StackPanel Spacing="12">
+                    <TextBlock x:Name="HabitsSummaryText" Text="Loading today's habit logs..." FontSize="14" Foreground="White" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Button Classes="pill" Content="+100 ml Coffee" Click="OnAddCoffee100Click" />
+                      <Button Classes="pill" Content="+150 ml Water" Click="OnAddWater150Click" />
+                      <Button Classes="pill" Content="+250 ml Water" Click="OnAddWater250Click" />
+                      <Button Classes="pill" Content="+500 ml Bottle" Click="OnAddWater500Click" />
+                      <Button Classes="pill" Content="+1 Smoke" Click="OnAddSmoke1Click" />
+                      <Button Classes="pill" Content="Refresh" Click="OnRefreshHabitsClick" />
+                    </StackPanel>
+                    <TextBlock x:Name="HabitsLogsListText" FontFamily="monospace" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </ScrollViewer>
+
+            <!-- Phase 2, 3 & 4 Studio Views -->
+            <views:HealthView x:Name="HealthPanel" IsVisible="False" />
+            <views:TagdosView x:Name="TagdosPanel" IsVisible="False" />
+            <views:FinancesView x:Name="FinancesPanel" IsVisible="False" />
+            <views:WeatherView x:Name="WeatherPanel" IsVisible="False" />
+            <views:CosmosView x:Name="CosmosPanel" IsVisible="False" />
+            <views:PrismView x:Name="PrismPanel" IsVisible="False" />
+            <views:PoesisView x:Name="PoesisPanel" IsVisible="False" />
+            <views:NewsView x:Name="NewsPanel" IsVisible="False" />
+            <views:CalendarView x:Name="CalendarPanel" IsVisible="False" />
+            <views:OrbitView x:Name="OrbitPanel" IsVisible="False" />
+            <views:PositronView x:Name="PositronPanel" IsVisible="False" />
+            <views:SettingsView x:Name="SettingsPanel" IsVisible="False" Margin="12,8,12,72" />
+          </Grid>
+
+          <!-- FloatingGlassCapsule (anchored cleanly at bottom of MasterPane in Dual-Pane or full width in Single-Column) -->
+          <Border x:Name="FloatingCapsule"
+                  Grid.Column="0"
+                  VerticalAlignment="Bottom"
+                  HorizontalAlignment="Center"
+                  Margin="0,0,0,18"
+                  CornerRadius="28"
+                  Padding="7,5"
+                  Background="#B8050A14"
+                  BorderBrush="{StaticResource GlassCardBorder}"
+                  BorderThickness="1"
+                  BoxShadow="0 8 20 0 #73000000">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <Border x:Name="CapsuleLcarsLeftCap" IsVisible="False" Width="10" Height="30" CornerRadius="14,2,2,14" Background="#FFCC99" />
+              <StackPanel x:Name="CapsuleTabsPanel" Orientation="Horizontal" Spacing="4" />
+              <Border x:Name="CapsuleLcarsRightCap" IsVisible="False" Width="10" Height="30" CornerRadius="2,14,14,2" Background="#CC99CC" />
+            </StackPanel>
+          </Border>
+
+          <!-- Login Overlay (spans entire WorkspaceGrid) -->
+          <views:LoginView x:Name="LoginOverlay" Grid.ColumnSpan="3" IsVisible="False" />
+        </Grid>
       </Grid>
-    </Border>
+
+      <!-- Row 2: Subtle Status Bar -->
+      <Border Grid.Row="2" Padding="14,4" Background="#40000000" BorderBrush="#12FFFFFF" BorderThickness="0,1,0,0">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock x:Name="FooterStatusText" Grid.Column="0" FontSize="10.5" Foreground="#8894A3B8" Text="Ready." />
+          <TextBlock x:Name="FooterScalingText" Grid.Column="1" FontSize="10.5" Foreground="#8894A3B8" Text="" />
+        </Grid>
+      </Border>
+    </Grid>
   </Grid>
 </Window>

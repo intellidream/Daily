@@ -1,0 +1,96 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+
+namespace Daily.Linux.Controls;
+
+/// <summary>
+/// Crisp 24x24 vector icon catalog (Lucide/SF-inspired paths) replacing raw emojis across
+/// Daily.Linux chrome, sidebar, floating glass capsule, and dashboard cards.
+/// </summary>
+public static class VectorIcons
+{
+    public const string Dashboard = "M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z";
+    public const string Finances = "M20 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zM16 14a1.5 1.5 0 1 1 0 .01M2 7V5a2 2 0 0 1 2-2h14v4";
+    public const string Tagdos = "M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11";
+    public const string Poesis = "M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2zM8 7h8M8 11h6";
+    public const string Health = "M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z";
+    public const string Habits = "M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z";
+    public const string Weather = "M12 3v1M12 20v1M4.22 4.22l.7.7M17.5 17.5l.7.7M1 12h1M22 12h1M4.22 19.78l.7-.7M17.5 6.5l.7-.7M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z";
+    public const string Cosmos = "M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79zM19 3l.6 1.4L21 5l-1.4.6L19 7l-.6-1.4L17 5l1.4-.6L19 3z";
+    public const string News = "M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2M18 14h-8M15 18h-5M10 6h8v4h-8V6z";
+    public const string Prism = "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.24 5.76l-2.12 6.36-6.36 2.12 2.12-6.36 6.36-2.12z";
+    public const string Positron = "M4 4h16v16H4zM9 9h6v6H9zM9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3";
+    public const string Orbit = "M12 12a2 2 0 1 0 0 .01M4.93 19.07a10 10 0 0 1 0-14.14M19.07 4.93a10 10 0 0 1 0 14.14M7.76 16.24a6 6 0 0 1 0-8.48M16.24 7.76a6 6 0 0 1 0 8.48";
+    public const string Calendar = "M3 4h18v18H3zM16 2v4M8 2v4M3 10h18";
+    public const string Settings = "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.42 1.09H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z";
+    public const string Sidebar = "M3 3h18v18H3zM9 3v18";
+    public const string DualPane = "M3 3h18v18H3zM11 3v18";
+    public const string Sync = "M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15";
+    public const string Veil = "M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19M1 1l22 22M14.12 14.12a3 3 0 1 1-4.24-4.24";
+    public const string Sparkles = "M12 2l2.1 5.9L20 10l-5.9 2.1L12 18l-2.1-5.9L4 10l5.9-2.1L12 2zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z";
+    public const string Drop = "M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z";
+    public const string Flame = "M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z";
+    public const string Coffee = "M18 8h1a4 4 0 0 1 0 8h-1M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8zM6 1v3M10 1v3M14 1v3";
+    public const string Bolt = "M13 2L3 14h9l-1 8 10-12h-9l1-8z";
+    public const string Heart = "M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z";
+    public const string Moon = "M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z";
+    public const string Sun = "M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0z";
+    public const string ChevronRight = "M9 18l6-6-6-6";
+    public const string Check = "M20 6L9 17l-5-5";
+    public const string Bell = "M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0";
+    public const string Lock = "M5 11h14v11H5zM7 11V7a5 5 0 0 1 10 0v4";
+    public const string Play = "M5 3l14 9-14 9V3z";
+    public const string Pause = "M6 4h4v16H6zM14 4h4v16h-4z";
+    public const string SkipPrev = "M19 20L9 12l10-8v16zM5 19V5";
+    public const string SkipNext = "M5 4l10 8-10 8V4zM19 5v14";
+    public const string Volume = "M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14";
+    public const string Cpu = "M4 4h16v16H4zM9 9h6v6H9zM9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3";
+    public const string Radio = "M12 12a2 2 0 1 0 0 .01M4.93 19.07a10 10 0 0 1 0-14.14M19.07 4.93a10 10 0 0 1 0 14.14";
+
+    public static PathIcon CreateIcon(string pathData, double size, IBrush stroke, double strokeWidth = 1.9, bool filled = false)
+    {
+        return new PathIcon
+        {
+            Data = StreamGeometry.Parse(pathData),
+            Width = size,
+            Height = size,
+            Foreground = stroke
+        };
+    }
+
+    /// <summary>
+    /// Crisp stroked 24x24 vector icon (preferred over PathIcon fill for line-art consistency).
+    /// </summary>
+    public static Avalonia.Controls.Shapes.Path CreateStrokeIcon(string pathData, double size, IBrush stroke, double strokeThickness = 1.85)
+    {
+        return new Avalonia.Controls.Shapes.Path
+        {
+            Data = StreamGeometry.Parse(pathData),
+            Stroke = stroke,
+            StrokeThickness = strokeThickness,
+            StrokeLineCap = PenLineCap.Round,
+            StrokeJoin = PenLineJoin.Round,
+            Fill = Brushes.Transparent,
+            Stretch = Stretch.Uniform,
+            Width = size,
+            Height = size,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center
+        };
+    }
+
+    public static Avalonia.Controls.Shapes.Path CreateFillIcon(string pathData, double size, IBrush fill)
+    {
+        return new Avalonia.Controls.Shapes.Path
+        {
+            Data = StreamGeometry.Parse(pathData),
+            Fill = fill,
+            Stretch = Stretch.Uniform,
+            Width = size,
+            Height = size,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center
+        };
+    }
+}

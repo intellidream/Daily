@@ -1,0 +1,394 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Daily.Linux.Controls"
+             x:Class="Daily.Linux.Views.DashboardView">
+
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Spacing="14" Margin="16,12,16,96">
+
+      <!-- ================================================================ -->
+      <!-- 1A. Liquid Glass Hero HeaderGreetingView (macOS parity)          -->
+      <!-- ================================================================ -->
+      <Border x:Name="GlassHeroBanner"
+              CornerRadius="24"
+              Padding="18,16"
+              BorderThickness="1.2"
+              BorderBrush="{StaticResource HeroAuroraBorder}"
+              BoxShadow="0 6 16 0 #48000000">
+        <Border.Background>
+          <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+            <GradientStop Color="#C90A1428" Offset="0.0" />
+            <GradientStop Color="#BF091B30" Offset="0.50" />
+            <GradientStop Color="#BD151430" Offset="1.0" />
+          </LinearGradientBrush>
+        </Border.Background>
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="13">
+          <!-- Gradient-Ringed Avatar + Live Sync Dot -->
+          <Button Grid.Column="0" Classes="dashCard" Width="48" Height="48" Click="OnSettingsClick" ToolTip.Tip="Account &amp; Settings">
+            <Grid Width="48" Height="48">
+              <Border CornerRadius="24" BorderThickness="2" Padding="2">
+                <Border.BorderBrush>
+                  <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                    <GradientStop Color="#00E5FF" Offset="0.0" />
+                    <GradientStop Color="#4A9EFF" Offset="0.5" />
+                    <GradientStop Color="#AF52DE" Offset="1.0" />
+                  </LinearGradientBrush>
+                </Border.BorderBrush>
+                <Border CornerRadius="22">
+                  <Border.Background>
+                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                      <GradientStop Color="#884A9EFF" Offset="0.0" />
+                      <GradientStop Color="#5500E5FF" Offset="1.0" />
+                    </LinearGradientBrush>
+                  </Border.Background>
+                  <TextBlock x:Name="HeroAvatarInitial" Text="D" FontSize="19" FontWeight="Bold" Foreground="White"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+              </Border>
+              <Border x:Name="HeroStatusDot" Width="11" Height="11" CornerRadius="6"
+                      Background="#00E676" BorderBrush="#030609" BorderThickness="2"
+                      HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,0" />
+            </Grid>
+          </Button>
+
+          <!-- Date Micro Pill + Greeting -->
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="5">
+            <Border HorizontalAlignment="Left" CornerRadius="10" Padding="8,3"
+                    Background="#1F00E5FF" BorderBrush="#4000E5FF" BorderThickness="0.8">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <Ellipse Width="5" Height="5" Fill="#00E5FF" VerticalAlignment="Center" />
+                <TextBlock x:Name="HeroDatePillText" Text="TUE, DEC 29" FontSize="9.5" FontWeight="Bold" Foreground="#00E5FF" />
+              </StackPanel>
+            </Border>
+            <TextBlock x:Name="HeroGreetingText" Text="Hi, Friend!" FontSize="23" FontWeight="Bold" Foreground="White" />
+          </StackPanel>
+
+          <!-- 3 Circular Glass Action Buttons -->
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+            <Button x:Name="HeroSyncBtn" Classes="glassCircle" ToolTip.Tip="Sync All (Ctrl+R)" Click="OnSyncClick" />
+            <Button x:Name="HeroVeilBtn" Classes="glassCircle" ToolTip.Tip="Toggle Loreen Veil (Ctrl+Shift+V)" Click="OnVeilClick" />
+            <Button x:Name="HeroSettingsBtn" Classes="glassCircle" ToolTip.Tip="Settings (Ctrl+,)" Click="OnSettingsClick" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- ================================================================ -->
+      <!-- 1B. LCARS Hero Header + Command Deck (shown only in LCARS mode)  -->
+      <!-- ================================================================ -->
+      <StackPanel x:Name="LcarsHeroPanel" IsVisible="False" Spacing="4">
+        <Grid ColumnDefinitions="44,*" ColumnSpacing="3">
+          <Border x:Name="LcarsHeroElbow" Grid.Column="0" Height="22" CornerRadius="14,0,0,0" Background="#FF9900" />
+          <Border x:Name="LcarsHeroTopRule" Grid.Column="1" Height="22" CornerRadius="0,11,11,0" Background="#CC99CC" Padding="10,0">
+            <TextBlock x:Name="LcarsHeroStardateText" Text="STARDATE 60991.0 · LCARS TNG" FontFamily="{StaticResource LcarsFont}"
+                       FontSize="12" FontWeight="Bold" Foreground="Black" VerticalAlignment="Center" />
+          </Border>
+        </Grid>
+        <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="10" Margin="0,2">
+          <Border x:Name="LcarsHeroLeftBar" Grid.Column="0" Background="#99CCFF" CornerRadius="2" />
+          <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+            <TextBlock x:Name="LcarsHeroDateText" Text="TUE, DEC 29" FontFamily="{StaticResource LcarsFont}" FontSize="11" FontWeight="Bold" Foreground="#FF9900" />
+            <TextBlock x:Name="LcarsHeroGreetingText" Text="HI, FRIEND" FontFamily="{StaticResource LcarsFont}" FontSize="26" FontWeight="Bold" Foreground="#FFEECC" />
+          </StackPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+            <Button x:Name="LcarsSyncBtn" Classes="quickChip" Content="SYNC" Background="#55CCFF" Foreground="Black" BorderThickness="0" Click="OnSyncClick" />
+            <Button x:Name="LcarsVeilBtn" Classes="quickChip" Content="VEIL" Background="#CC99CC" Foreground="Black" BorderThickness="0" Click="OnVeilClick" />
+            <Button x:Name="LcarsCfgBtn" Classes="quickChip" Content="CFG" Background="#FFCC99" Foreground="Black" BorderThickness="0" Click="OnSettingsClick" />
+          </StackPanel>
+        </Grid>
+        <!-- LCARS Command Deck Quick Strip -->
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,2,0,0">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Button Classes="quickChip" Content="+150 ML" FontFamily="{StaticResource LcarsFont}" Background="#FF9900" Foreground="Black" BorderThickness="0" CornerRadius="12,3,3,12" Click="OnWater150Click" />
+            <Button Classes="quickChip" Content="+1 SMOKE" FontFamily="{StaticResource LcarsFont}" Background="#CC4444" Foreground="White" BorderThickness="0" CornerRadius="12,3,3,12" Click="OnSmokeCigClick" />
+            <Button Classes="quickChip" Content="HEALTH" FontFamily="{StaticResource LcarsFont}" Background="#FFCC99" Foreground="Black" BorderThickness="0" CornerRadius="12,3,3,12" Click="OnOpenHealthClick" />
+            <Button Classes="quickChip" Content="MONEY" FontFamily="{StaticResource LcarsFont}" Background="#CC99CC" Foreground="Black" BorderThickness="0" CornerRadius="12,3,3,12" Click="OnOpenFinancesClick" />
+            <Button Classes="quickChip" Content="TAGDOS" FontFamily="{StaticResource LcarsFont}" Background="#99CCFF" Foreground="Black" BorderThickness="0" CornerRadius="12,3,3,12" Click="OnOpenTagdosClick" />
+          </StackPanel>
+        </ScrollViewer>
+      </StackPanel>
+
+      <!-- ================================================================ -->
+      <!-- 2. Modular Card: Weather (Wide 2x1, 01-MET)                      -->
+      <!-- ================================================================ -->
+      <Button Classes="dashCard" Click="OnOpenWeatherClick">
+        <Border x:Name="WeatherCard" Classes="glassCard" Padding="17,15">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="7">
+                <Border x:Name="WeatherIconHost" VerticalAlignment="Center" />
+                <TextBlock Text="Weather" FontSize="13.5" FontWeight="SemiBold" Foreground="#00E5FF" VerticalAlignment="Center" />
+              </StackPanel>
+              <TextBlock x:Name="WeatherCodeText" Grid.Column="1" Text="01-MET" FontFamily="{StaticResource LcarsFont}" FontSize="9.5"
+                         Foreground="#66FFFFFF" HorizontalAlignment="Right" Margin="0,0,8,0" IsVisible="False" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <TextBlock x:Name="WeatherLocText" Text="Loading..." FontSize="11" Foreground="#99FFFFFF" />
+                <Border x:Name="WeatherChevronHost" VerticalAlignment="Center" />
+              </StackPanel>
+            </Grid>
+
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="1">
+                <TextBlock x:Name="WeatherTempText" Text="--" FontSize="44" FontWeight="Thin" Foreground="White" LineHeight="46" />
+                <TextBlock Text="°" FontSize="24" FontWeight="Light" Foreground="#DDFFFFFF" Margin="0,4,0,0" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                <TextBlock x:Name="WeatherDescText" Text="Tap to load weather" FontSize="15" FontWeight="Medium" Foreground="White" />
+                <TextBlock x:Name="WeatherHiLoText" Text="Real-time OpenWeatherMap" FontSize="11.5" Foreground="#99FFFFFF" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="3">
+                <TextBlock x:Name="WeatherHumidityText" Text="" FontSize="11" FontWeight="SemiBold" Foreground="#00E5FF" HorizontalAlignment="Right" />
+                <TextBlock x:Name="WeatherWindText" Text="" FontSize="11" Foreground="#99FFFFFF" HorizontalAlignment="Right" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+      </Button>
+
+      <!-- ================================================================ -->
+      <!-- 3. Modular Card: Habits & Cravings (Wide 2x1, 06-HAB, Skia Rings)-->
+      <!-- ================================================================ -->
+      <Border x:Name="HabitsCard" Classes="glassCard" Padding="17,15">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <Button Grid.Column="0" Classes="dashCard" Click="OnOpenHabitsClick">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <Border x:Name="HabitsIconHost" VerticalAlignment="Center" />
+                <TextBlock Text="Habits &amp; Cravings" FontSize="13.5" FontWeight="SemiBold" Foreground="#00E5FF" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Grid.Column="2" Classes="dashCard" Click="OnOpenHabitsClick">
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <TextBlock Text="Open Hub" FontSize="11" FontWeight="SemiBold" Foreground="#00E5FF" />
+                <Border x:Name="HabitsChevronHost" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </Grid>
+
+          <!-- Dual Rings Row -->
+          <Grid ColumnDefinitions="*,1,*" ColumnSpacing="12">
+            <!-- Water Ring -->
+            <Grid Grid.Column="0" ColumnDefinitions="Auto,*" ColumnSpacing="10">
+              <Grid Grid.Column="0" Width="42" Height="42">
+                <controls:CircularProgressRing x:Name="WaterRing" Width="42" Height="42" StartColor="#00E5FF" EndColor="#0077B6" StrokeThickness="3.8" />
+                <Border x:Name="WaterRingIconHost" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Grid>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                <TextBlock Text="BUBBLES" FontSize="9.5" FontWeight="Bold" Foreground="#88FFFFFF" />
+                <StackPanel Orientation="Horizontal" Spacing="3">
+                  <TextBlock x:Name="WaterValueText" Text="0" FontSize="17" FontWeight="Bold" Foreground="White" />
+                  <TextBlock x:Name="WaterGoalText" Text="/ 2000 ml" FontSize="11" Foreground="#88FFFFFF" VerticalAlignment="Bottom" Margin="0,0,0,2" />
+                </StackPanel>
+              </StackPanel>
+            </Grid>
+
+            <Rectangle Grid.Column="1" Fill="#24FFFFFF" Height="34" VerticalAlignment="Center" />
+
+            <!-- Smokes Ring -->
+            <Grid Grid.Column="2" ColumnDefinitions="Auto,*" ColumnSpacing="10">
+              <Grid Grid.Column="0" Width="42" Height="42">
+                <controls:CircularProgressRing x:Name="SmokesRing" Width="42" Height="42" StartColor="#00FFB2" EndColor="#00E5FF" StrokeThickness="3.8" />
+                <Border x:Name="SmokesRingIconHost" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Grid>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                <TextBlock Text="SMOKES" FontSize="9.5" FontWeight="Bold" Foreground="#88FFFFFF" />
+                <StackPanel Orientation="Horizontal" Spacing="3">
+                  <TextBlock x:Name="SmokesValueText" Text="0" FontSize="17" FontWeight="Bold" Foreground="#00FFB2" />
+                  <TextBlock x:Name="SmokesGoalText" Text="/ 10 max" FontSize="11" Foreground="#88FFFFFF" VerticalAlignment="Bottom" Margin="0,0,0,2" />
+                </StackPanel>
+              </StackPanel>
+            </Grid>
+          </Grid>
+
+          <!-- Quick Intake Chips (exact macOS parity) -->
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+              <Button Classes="quickChip" Content="100" ToolTip.Tip="+100 ml Coffee" Background="#20F59E0B" BorderBrush="#4CF59E0B" Foreground="#FBBF24" Click="OnCoffee100Click" />
+              <Button Classes="quickChip" Content="150" ToolTip.Tip="+150 ml Small Water" Background="#2000E5FF" BorderBrush="#4C00E5FF" Foreground="#00E5FF" Click="OnWater150Click" />
+              <Button Classes="quickChip" Content="300" ToolTip.Tip="+300 ml Large Water" Background="#2000E5FF" BorderBrush="#4C00E5FF" Foreground="#00E5FF" Click="OnWater300Click" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+              <Button Classes="quickChip" Content="Cig" ToolTip.Tip="+1 Cigarette" Background="#20EF4444" BorderBrush="#4CEF4444" Foreground="#F87171" Click="OnSmokeCigClick" />
+              <Button Classes="quickChip" Content="Heat" ToolTip.Tip="+1 Heated" Background="#203B82F6" BorderBrush="#4C3B82F6" Foreground="#60A5FA" Click="OnSmokeHeatClick" />
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- ================================================================ -->
+      <!-- 4. Modular Pair Row: Health (1x1) + Money (1x1)                  -->
+      <!-- ================================================================ -->
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+        <!-- Health 1x1 -->
+        <Button Grid.Column="0" Classes="dashCard" Click="OnOpenHealthClick">
+          <Border x:Name="HealthCard" Classes="glassCard" Padding="15,14" MinHeight="152">
+            <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="8">
+              <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5">
+                  <Border x:Name="HealthIconHost" VerticalAlignment="Center" />
+                  <TextBlock Text="Health" FontSize="12.5" FontWeight="SemiBold" Foreground="#FF2D55" VerticalAlignment="Center" />
+                </StackPanel>
+                <Border x:Name="ReadinessPill" Grid.Column="2" CornerRadius="10" Padding="6,2" Background="#2200E676">
+                  <TextBlock x:Name="ReadinessText" Text="--" FontSize="10" FontWeight="Bold" Foreground="#00E676" />
+                </Border>
+              </Grid>
+
+              <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="1">
+                <TextBlock Text="STEPS" FontSize="8.5" FontWeight="Bold" Foreground="#88FFFFFF" />
+                <TextBlock x:Name="StepsValueText" Text="--" FontSize="26" FontWeight="Bold" Foreground="White" />
+              </StackPanel>
+
+              <Border Grid.Row="2" Height="5" CornerRadius="3" Background="#1FFFFFFF" ClipToBounds="True">
+                <Border x:Name="StepsProgressFill" HorizontalAlignment="Left" Width="0" CornerRadius="3">
+                  <Border.Background>
+                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                      <GradientStop Color="#FF2D55" Offset="0.0" />
+                      <GradientStop Color="#00E5FF" Offset="1.0" />
+                    </LinearGradientBrush>
+                  </Border.Background>
+                </Border>
+              </Border>
+
+              <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto">
+                <TextBlock x:Name="SleepValueText" Grid.Column="0" Text="--" FontSize="11" FontWeight="SemiBold" Foreground="#00E5FF" />
+                <TextBlock x:Name="KcalValueText" Grid.Column="2" Text="" FontSize="10.5" FontWeight="SemiBold" Foreground="#FF9500" />
+              </Grid>
+            </Grid>
+          </Border>
+        </Button>
+
+        <!-- Money 1x1 -->
+        <Button Grid.Column="1" Classes="dashCard" Click="OnOpenFinancesClick">
+          <Border x:Name="MoneyCard" Classes="glassCard" Padding="15,14" MinHeight="152">
+            <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+              <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5">
+                  <Border x:Name="MoneyIconHost" VerticalAlignment="Center" />
+                  <TextBlock Text="Money" FontSize="12.5" FontWeight="SemiBold" Foreground="#00E676" VerticalAlignment="Center" />
+                </StackPanel>
+                <Border Grid.Column="2" CornerRadius="10" Padding="6,2" Background="#2200E5FF">
+                  <TextBlock x:Name="NetWorthEurText" Text="-- EUR" FontSize="9.5" FontWeight="Bold" Foreground="#00E5FF" />
+                </Border>
+              </Grid>
+
+              <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="1">
+                <TextBlock Text="NET WORTH" FontSize="8.5" FontWeight="Bold" Foreground="#88FFFFFF" />
+                <TextBlock x:Name="NetWorthValueText" Text="--" FontSize="23" FontWeight="Bold" Foreground="White" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+
+              <TextBlock x:Name="MoneyFooterText" Grid.Row="2" Text="Smart Ledger &amp; Markets" FontSize="10" Foreground="#99FFFFFF" TextTrimming="CharacterEllipsis" />
+            </Grid>
+          </Border>
+        </Button>
+      </Grid>
+
+      <!-- ================================================================ -->
+      <!-- 5. Modular Card: TagDoS & Notes (Wide 2x1, 08-OPS, Veil-aware)   -->
+      <!-- ================================================================ -->
+      <Button Classes="dashCard" Click="OnOpenTagdosClick">
+        <Border x:Name="TagdosCard" Classes="glassCard" Padding="16,14">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+                <Border x:Name="TagdosIconHost" VerticalAlignment="Center" />
+                <TextBlock Text="TagDoS &amp; Notes" FontSize="13.5" FontWeight="SemiBold" Foreground="#AF52DE" VerticalAlignment="Center" />
+              </StackPanel>
+              <Border Grid.Column="2" CornerRadius="10" Padding="7,2" Background="#16FFFFFF">
+                <TextBlock x:Name="TagdosCountBadge" Text="0 tags" FontSize="9.5" FontWeight="Bold" Foreground="#B3FFFFFF" />
+              </Border>
+            </Grid>
+            <TextBlock Text="CURRENT FOCUS" FontSize="8.5" FontWeight="Bold" Foreground="#73FFFFFF" />
+            <Border x:Name="TagdosFocusPill" HorizontalAlignment="Left" CornerRadius="12" Padding="10,4"
+                    Background="#2400E5FF" BorderBrush="#5900E5FF" BorderThickness="1">
+              <TextBlock x:Name="TagdosFocusText" Text="Tap to open your TagDoS streams" FontSize="14" FontWeight="Bold" Foreground="#00E5FF" TextTrimming="CharacterEllipsis" MaxWidth="360" />
+            </Border>
+            <TextBlock x:Name="TagdosNextText" Text="" FontSize="10.5" Foreground="#88FFFFFF" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </Border>
+      </Button>
+
+      <!-- ================================================================ -->
+      <!-- 6. Modular Pair Row: Cosmos (1x1) + News (1x1)                   -->
+      <!-- ================================================================ -->
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+        <Button Grid.Column="0" Classes="dashCard" Click="OnOpenCosmosClick">
+          <Border x:Name="CosmosCard" Classes="glassCard" Padding="15,14" MinHeight="126">
+            <StackPanel Spacing="6">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <Border x:Name="CosmosIconHost" VerticalAlignment="Center" />
+                <TextBlock Text="Cosmos" FontSize="12.5" FontWeight="SemiBold" Foreground="#FDE047" VerticalAlignment="Center" />
+              </StackPanel>
+              <TextBlock x:Name="CosmosMoonText" Text="Moon Phase" FontSize="14.5" FontWeight="Bold" Foreground="White" TextTrimming="CharacterEllipsis" />
+              <TextBlock x:Name="CosmosSubText" Text="15,544+ stars · Bortle" FontSize="10.5" Foreground="#99FFFFFF" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+        </Button>
+
+        <Button Grid.Column="1" Classes="dashCard" Click="OnOpenNewsClick">
+          <Border x:Name="NewsCard" Classes="glassCard" Padding="15,14" MinHeight="126">
+            <StackPanel Spacing="6">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <Border x:Name="NewsIconHost" VerticalAlignment="Center" />
+                <TextBlock Text="News" FontSize="12.5" FontWeight="SemiBold" Foreground="#4A9EFF" VerticalAlignment="Center" />
+              </StackPanel>
+              <TextBlock x:Name="NewsHeadlineText" Text="Briefings &amp; RSS" FontSize="12.5" FontWeight="SemiBold" Foreground="White" TextWrapping="Wrap" MaxLines="2" />
+              <TextBlock x:Name="NewsSubText" Text="Media Intelligence" FontSize="10" Foreground="#99FFFFFF" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </Border>
+        </Button>
+      </Grid>
+
+      <!-- ================================================================ -->
+      <!-- 7. Compact Studio Pair Row: Poesis + Prism                       -->
+      <!-- ================================================================ -->
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+        <Button Grid.Column="0" Classes="dashCard" Click="OnOpenPoesisClick">
+          <Border x:Name="PoesisCard" Classes="glassCard" Padding="14,12" MinHeight="104">
+            <StackPanel Spacing="5">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <Border x:Name="PoesisIconHost" VerticalAlignment="Center" />
+                <TextBlock Text="Poesis" FontSize="12.5" FontWeight="SemiBold" Foreground="#C084FC" VerticalAlignment="Center" />
+              </StackPanel>
+              <TextBlock x:Name="PoesisTitleText" Text="Personal Log" FontSize="12.5" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis" />
+              <TextBlock x:Name="PoesisSubText" Text="Folio · Loreen Veil" FontSize="10" Foreground="#99FFFFFF" />
+            </StackPanel>
+          </Border>
+        </Button>
+
+        <Button Grid.Column="1" Classes="dashCard" Click="OnOpenPrismClick">
+          <Border x:Name="PrismCard" Classes="glassCard" Padding="14,12" MinHeight="104">
+            <StackPanel Spacing="5">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <Border x:Name="PrismIconHost" VerticalAlignment="Center" />
+                <TextBlock Text="Prism" FontSize="12.5" FontWeight="SemiBold" Foreground="#38BDF8" VerticalAlignment="Center" />
+              </StackPanel>
+              <TextBlock x:Name="PrismValueText" Text="Research Vault" FontSize="12.5" FontWeight="SemiBold" Foreground="White" />
+              <TextBlock x:Name="PrismSubText" Text="WebKitGTK · Co-Pilot" FontSize="10" Foreground="#99FFFFFF" />
+            </StackPanel>
+          </Border>
+        </Button>
+      </Grid>
+
+      <!-- ================================================================ -->
+      <!-- 8. Linux System, Orbit & Positron Glance (Wide 2x1, 13-SYS)      -->
+      <!-- ================================================================ -->
+      <Border x:Name="SystemOrbitCard" Classes="glassCard" Padding="16,13">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <StackPanel Grid.Column="0" Spacing="4">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Border x:Name="OrbitIconHost" VerticalAlignment="Center" />
+              <TextBlock Text="Orbit &amp; Linux Telemetry" FontSize="12.5" FontWeight="SemiBold" Foreground="#00E5FF" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock x:Name="SystemBatteryText" Text="UPower: probing..." FontSize="11.5" Foreground="#E2E8F0" />
+            <TextBlock x:Name="SystemMediaText" Text="PipeWire · MPRIS2 standby" FontSize="10.5" Foreground="#99FFFFFF" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button x:Name="QuickPlayBtn" Classes="glassCircle" Width="34" Height="34" ToolTip.Tip="MPRIS2 Play/Pause" Click="OnQuickPlayPauseClick" />
+            <Button Classes="quickChip" Content="Orbit" Background="#1F00E5FF" BorderBrush="#4000E5FF" Foreground="#00E5FF" Click="OnOpenOrbitClick" />
+            <Button Classes="quickChip" Content="Positron" Background="#1FAF52DE" BorderBrush="#40AF52DE" Foreground="#C084FC" Click="OnOpenPositronClick" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

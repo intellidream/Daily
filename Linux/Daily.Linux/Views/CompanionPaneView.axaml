@@ -1,0 +1,119 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Daily.Linux.Views.CompanionPaneView">
+
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Spacing="16" Margin="24,20,24,40" MaxWidth="760" HorizontalAlignment="Center">
+
+      <!-- Ambient Co-Pilot Welcome -->
+      <StackPanel Spacing="6" Margin="0,6,0,2">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Border x:Name="EmblemIconHost" VerticalAlignment="Center" />
+          <TextBlock x:Name="TimeClockText" Text="00:00" FontSize="36" FontWeight="Thin" Foreground="White" />
+          <TextBlock x:Name="StardateBadgeText" Text="STARDATE 60991.0" FontFamily="{StaticResource LcarsFont}" FontSize="12"
+                     Foreground="#00E5FF" VerticalAlignment="Bottom" Margin="4,0,0,8" />
+        </StackPanel>
+        <TextBlock Text="DayOne Studio Workspace · Select any hub on the left or launch a studio below."
+                   FontSize="13" Foreground="#99FFFFFF" TextWrapping="Wrap" />
+      </StackPanel>
+
+      <!-- Studio Launch Grid (crisp vector icon tiles) -->
+      <TextBlock Text="STUDIOS &amp; CONTINUITY" FontFamily="{StaticResource LcarsFont}" FontSize="11.5" Foreground="#88FFFFFF" />
+      <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="10">
+        <Button Grid.Row="0" Grid.Column="0" Classes="hubTile" Click="OnCosmosClick">
+          <StackPanel Spacing="6">
+            <Border x:Name="TileCosmosIcon" HorizontalAlignment="Left" />
+            <TextBlock Text="Cosmos" FontSize="13.5" FontWeight="SemiBold" Foreground="White" />
+            <TextBlock Text="15k+ stars · Ctrl+9" FontSize="10.5" Foreground="#88FFFFFF" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Row="0" Grid.Column="1" Classes="hubTile" Click="OnPrismClick">
+          <StackPanel Spacing="6">
+            <Border x:Name="TilePrismIcon" HorizontalAlignment="Left" />
+            <TextBlock Text="Prism" FontSize="13.5" FontWeight="SemiBold" Foreground="White" />
+            <TextBlock Text="WebKitGTK · Ctrl+0" FontSize="10.5" Foreground="#88FFFFFF" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Row="0" Grid.Column="2" Classes="hubTile" Click="OnPoesisClick">
+          <StackPanel Spacing="6">
+            <Border x:Name="TilePoesisIcon" HorizontalAlignment="Left" />
+            <TextBlock Text="Poesis" FontSize="13.5" FontWeight="SemiBold" Foreground="White" />
+            <TextBlock Text="Folio · Ctrl+⇧+L" FontSize="10.5" Foreground="#88FFFFFF" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Row="1" Grid.Column="0" Classes="hubTile" Click="OnNewsClick">
+          <StackPanel Spacing="6">
+            <Border x:Name="TileNewsIcon" HorizontalAlignment="Left" />
+            <TextBlock Text="News" FontSize="13.5" FontWeight="SemiBold" Foreground="White" />
+            <TextBlock Text="Media Intel · Ctrl+7" FontSize="10.5" Foreground="#88FFFFFF" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Row="1" Grid.Column="1" Classes="hubTile" Click="OnCalendarClick">
+          <StackPanel Spacing="6">
+            <Border x:Name="TileCalIcon" HorizontalAlignment="Left" />
+            <TextBlock Text="Calendar" FontSize="13.5" FontWeight="SemiBold" Foreground="White" />
+            <TextBlock Text="Month grid · Ctrl+4" FontSize="10.5" Foreground="#88FFFFFF" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Row="1" Grid.Column="2" Classes="hubTile" Click="OnWeatherClick">
+          <StackPanel Spacing="6">
+            <Border x:Name="TileWeatherIcon" HorizontalAlignment="Left" />
+            <TextBlock Text="Weather" FontSize="13.5" FontWeight="SemiBold" Foreground="White" />
+            <TextBlock Text="OpenWeather · Ctrl+5" FontSize="10.5" Foreground="#88FFFFFF" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Row="2" Grid.Column="0" Classes="hubTile" Click="OnOrbitClick">
+          <StackPanel Spacing="6">
+            <Border x:Name="TileOrbitIcon" HorizontalAlignment="Left" />
+            <TextBlock Text="Orbit" FontSize="13.5" FontWeight="SemiBold" Foreground="White" />
+            <TextBlock Text="Mesh &amp; Cam · Ctrl+⇧+O" FontSize="10.5" Foreground="#88FFFFFF" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Row="2" Grid.Column="1" Classes="hubTile" Click="OnPositronClick">
+          <StackPanel Spacing="6">
+            <Border x:Name="TilePositronIcon" HorizontalAlignment="Left" />
+            <TextBlock Text="Positron" FontSize="13.5" FontWeight="SemiBold" Foreground="White" />
+            <TextBlock Text="OAP/1 · Ctrl+⇧+P" FontSize="10.5" Foreground="#88FFFFFF" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Row="2" Grid.Column="2" Classes="hubTile" Click="OnSettingsClick">
+          <StackPanel Spacing="6">
+            <Border x:Name="TileSettingsIcon" HorizontalAlignment="Left" />
+            <TextBlock Text="Settings" FontSize="13.5" FontWeight="SemiBold" Foreground="White" />
+            <TextBlock Text="Skins &amp; Diag · Ctrl+," FontSize="10.5" Foreground="#88FFFFFF" />
+          </StackPanel>
+        </Button>
+      </Grid>
+
+      <!-- Today's Agenda Preview -->
+      <Border x:Name="AgendaCard" Classes="glassCard" Padding="16">
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Text="TODAY'S AGENDA" FontFamily="{StaticResource LcarsFont}" FontSize="12.5" Foreground="#00E5FF" />
+            <Button Grid.Column="1" Classes="dashCard" Click="OnCalendarClick">
+              <TextBlock Text="Open Calendar →" FontSize="11" Foreground="#00E5FF" />
+            </Button>
+          </Grid>
+          <StackPanel x:Name="AgendaListPanel" Spacing="5" />
+        </StackPanel>
+      </Border>
+
+      <!-- Live Linux Media & Remote Deck -->
+      <Border x:Name="MediaCard" Classes="glassCard" Padding="16">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <StackPanel Grid.Column="0" Spacing="3">
+            <TextBlock Text="LINUX MEDIA &amp; REMOTE" FontFamily="{StaticResource LcarsFont}" FontSize="12" Foreground="#34D399" />
+            <TextBlock x:Name="NowPlayingText" Text="No active MPRIS2 player" FontSize="13.5" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="AudioStatusText" Text="PipeWire ready" FontSize="11" Foreground="#99FFFFFF" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button x:Name="PrevBtn" Classes="glassCircle" Width="34" Height="34" Click="OnPrevClick" />
+            <Button x:Name="PlayBtn" Classes="glassCircle" Width="38" Height="38" Click="OnPlayPauseClick" />
+            <Button x:Name="NextBtn" Classes="glassCircle" Width="34" Height="34" Click="OnNextClick" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

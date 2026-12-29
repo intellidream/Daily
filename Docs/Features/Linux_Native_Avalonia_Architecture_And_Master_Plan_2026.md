@@ -255,3 +255,35 @@ Inherits every Pillar 3 optimization from [`Supabase_Egress_And_Wearable_Retenti
 - **Views (`OrbitView.axaml(.cs)`, `PositronView.axaml(.cs)`):** 3-tab Orbit hub (`Constellation & Remote`, `Continuity Inbox`, `Multi-Cam & OBS`) and full Positron mission/diff/approval studio wired into `MainWindow` (`Ctrl+Shift+O`, `Ctrl+Shift+P`, deep links `daily://orbit`, `daily://constellation`, `daily://multicam`, `daily://positron`).
 - **Packaging (`build-linux.sh`, `build-deb.sh`):** Automatically cross-compiles pure Go `positron-daemon` (`CGO_ENABLED=0`) for `linux/amd64` and `linux/arm64` into both release bundles; bumped `.deb` version to `0.4.0-phase4` with `StartupWMClass=daily` and `Suggests: avahi-utils, ffmpeg, v4l2loopback-dkms, playerctl`.
 - **Verified Cross-Compiled Artifacts:** `daily-linux-arm64.tar.gz` (**52 MB**) and `daily-linux-x64.tar.gz` (**55 MB**), both confirmed containing `Daily.Linux`, `positron-daemon`, and `Assets/Cosmos/stars_mag70.bin`.
+
+---
+
+## 13. macOS-Parity Visual & Feature Craftsmanship Polish Plan
+
+**Decision (Dec 29, 2026):** Pause Phase 5 (Local AI) and Phase 6 (Desktop Widgets) to bring **every hub & chrome element** on Linux to exact **macOS (`MacOS/Daily/`)** visual and interaction parity — even when that diverges from `WinUI` layout sharing.
+
+### 13.1 Polish Sprint 1 — Design System, Dual-Pane Co-Pilot Shell & Living Modular Dashboard (Implemented)
+- **Design System (`App.axaml`, `LiquidGlassBackdrop.cs`, `LiquidGlassCard.cs`, `CircularProgressRing.cs`, `VectorIcons.cs`):**
+  - Exact macOS `ThemeColors.swift` tokens (`#00E5FF` cyan, `#4A9EFF` blue, `#FF2D55` pink, `#AF52DE` purple, `#00E676` green, `#FF9500` orange).
+  - Exact Skia GPU `LiquidGlassBackground.swift` 4-stop deep navy vertical gradient (`#030609 → #050F1A → #0D1A35 → #132B4A`) + top-center screen-blend radial ambient glow (or pure `#000000` OLED in LCARS).
+  - Exact `GlassCard.swift` acrylic `#BF080F1E` fill, 4-stop diagonal specular border, soft drop shadow; asymmetric `CornerRadius(18,4,4,18)` + 5px left bar in LCARS.
+  - Custom Skia GPU **`CircularProgressRing`** with linear gradient arc & subtle glow.
+  - **`VectorIcons.cs`**: 38 crisp 24×24 SVG vector paths replacing raw emojis across chrome, sidebar, capsule, and dashboard cards.
+- **Living Modular `DashboardView` (`Views/DashboardView.axaml(.cs)`):**
+  - Aurora **`HeaderGreetingView`** (`CornerRadius=24`, gradient-ringed avatar + green sync dot, cyan date micro-pill, 3 circular glass action buttons) + authentic **LCARS Hero & Command Deck** (`+150 ML`, `+1 SMOKE`, `HEALTH`, `MONEY`, `TAGDOS`).
+  - Live glance cards pulling real data: **Weather (`01-MET`)**, **Habits & Cravings (`06-HAB`)** with dual Skia progress rings & macOS quick chips (`100`, `150`, `300`, `Cig`, `Heat`), **Health (`04-BIO`)**, **Money (`07-FIN`)**, **TagDoS (`08-OPS`, Loreen Veil aware)**, **Cosmos (`09-COS`)**, **News (`05-NEW`)**, **Poesis (`11-POE`)**, **Prism (`10-PRI`)**, and **Orbit & Linux Telemetry (`13-SYS`)**.
+- **Dual-Pane Co-Pilot Shell (`MainWindow.axaml(.cs)`, `CompanionPaneView.axaml(.cs)`):**
+  - Slim transparent Top Chrome Bar (`Sidebar Ctrl+S`, `Dual-Pane Ctrl+D`, `Orbit live pill`, LCARS top segmented bar, `Veil`, `Sync`, `Settings`).
+  - Authentic 220px **macOS Collapsible Sidebar** with vector icons, active gradient pills, monospace shortcuts (`^1..^0`, `^⇧L`, `^⇧O`, `^⇧P`, `^,`), and bottom User Profile card.
+  - Single-instance `DashboardView` in left Master column (`450px`) + `1px` glass crease (or `3px` 4-segment LCARS conduit) + Detail Pane (`CompanionPaneView` on Dashboard, or active Studio view). Auto-collapses cleanly below `960px`.
+  - Upgraded **Floating Glass Capsule** (exact 5 primary tabs: `Dashboard`, `Money`, `TagDoS`, `Health`, `Habits`; inactive icon-only, active glowing cyan→blue gradient pill; LCARS pure-black bar with end-caps).
+- **Verified Bundles:** `daily-linux-arm64.tar.gz` (**52 MB**) & `daily-linux-x64.tar.gz` (**55 MB**), 0 build errors.
+
+### 13.2 Remaining Feature-by-Feature Polish Roadmap (Before Phase 5 & 6)
+- **Sprint 2 — Habits Studio:** Wave liquid animation (`WaterProgressWaveView`), Lungs gauge (`SmokesLungsGaugeView`), Quick Action Grid, History & Heatmap calendar.
+- **Sprint 3 — Health Studio:** Readiness / Sleep / Stress / Trends sub-tabs, polished Hypnogram, HR curve, Hourly Steps histogram, Monkey Mascot stress gauge, `VitalMetricTile` grid & `DeviceOriginBadge`.
+- **Sprint 4 — Weather & Cosmos:** Atmospheric `WeatherDetailView` + hourly carousel + daily forecast + city search sheet; `CosmosDetailView` Observatory Deck polish, object thumbnails, search bar & Moon/Jupiter inspectors.
+- **Sprint 5 — Finances & TagDoS:** `FinancesMainView` tabs (`Money`, `Stocks`, `World`), `SmartLedger` inline quick-adjust & item editor; `TagdosNotesHubView` interactive colored pill chips, Active Memo panel, task import & inline pill editor.
+- **Sprint 6 — News & Prism:** `NewsFeedView` `BiasSpectrumBar`, `SourceTransparencyPopover`, `PerspectivesComparisonPane`, Smart Recommendations carousel, `NewsFeedsManagementSheet`; `PrismMainView` full-research toggle, sleeker tab strip, refined Vault & Co-Pilot split pane.
+- **Sprint 7 — Poesis & Calendar:** `PoesisMainView` literary Folio reader polish, paper texture cards, collection sidebar, inline Poem Card preview modal; `Calendar` Week/Day/Agenda polish + richer event editor.
+- **Sprint 8 — Orbit, Positron, Settings & Login:** `Orbit` Constellation popover + Multi-Cam Director grid polish; `Positron` quota bars, mission diff syntax colors & setup sheet; `Settings` macOS-style grouped sections + `LoginView` aurora welcome screen.

@@ -3,50 +3,212 @@
              x:Class="Daily.Linux.App"
              RequestedThemeVariant="Dark">
   <Application.Resources>
+    <!-- Brand Fonts -->
     <FontFamily x:Key="LcarsFont">avares://Daily.Linux/Assets/Fonts#Antonio</FontFamily>
     <FontFamily x:Key="LoreenFont">avares://Daily.Linux/Assets/Fonts#Loreen</FontFamily>
     <FontFamily x:Key="TablerFont">avares://Daily.Linux/Assets/Fonts#tabler-icons</FontFamily>
+
+    <!-- macOS ThemeColors.swift Exact Tokens -->
+    <Color x:Key="AccentCyanColor">#00E5FF</Color>
+    <Color x:Key="AccentBlueColor">#4A9EFF</Color>
+    <Color x:Key="AccentPinkColor">#FF2D55</Color>
+    <Color x:Key="AccentPurpleColor">#AF52DE</Color>
+    <Color x:Key="AccentGreenColor">#00E676</Color>
+    <Color x:Key="AccentOrangeColor">#FF9500</Color>
+    <Color x:Key="PanelSurfaceColor">#090F1E</Color>
+    <Color x:Key="PanelElevatedColor">#0D182E</Color>
+
+    <SolidColorBrush x:Key="AccentCyan" Color="#00E5FF" />
+    <SolidColorBrush x:Key="AccentBlue" Color="#4A9EFF" />
+    <SolidColorBrush x:Key="AccentPink" Color="#FF2D55" />
+    <SolidColorBrush x:Key="AccentPurple" Color="#AF52DE" />
+    <SolidColorBrush x:Key="AccentGreen" Color="#00E676" />
+    <SolidColorBrush x:Key="AccentOrange" Color="#FF9500" />
+    <SolidColorBrush x:Key="TextMuted" Color="#B3FFFFFF" />
+    <SolidColorBrush x:Key="TextSubtle" Color="#73FFFFFF" />
+
+    <!-- Specular Glass Brushes (matching GlassCard.swift) -->
+    <LinearGradientBrush x:Key="GlassCardFill" StartPoint="0%,0%" EndPoint="100%,100%">
+      <GradientStop Color="#C90C1426" Offset="0.0" />
+      <GradientStop Color="#BF080F1E" Offset="0.55" />
+      <GradientStop Color="#B5060C18" Offset="1.0" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="GlassCardBorder" StartPoint="0%,0%" EndPoint="100%,100%">
+      <GradientStop Color="#59FFFFFF" Offset="0.0" />
+      <GradientStop Color="#1AFFFFFF" Offset="0.35" />
+      <GradientStop Color="#05FFFFFF" Offset="0.65" />
+      <GradientStop Color="#2EFFFFFF" Offset="1.0" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="HeroAuroraFill" StartPoint="0%,0%" EndPoint="100%,100%">
+      <GradientStop Color="#2400E5FF" Offset="0.0" />
+      <GradientStop Color="#144A9EFF" Offset="0.45" />
+      <GradientStop Color="#128A2BE2" Offset="0.85" />
+      <GradientStop Color="#08FFFFFF" Offset="1.0" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="HeroAuroraBorder" StartPoint="0%,0%" EndPoint="100%,100%">
+      <GradientStop Color="#8CFFFFFF" Offset="0.0" />
+      <GradientStop Color="#7300E5FF" Offset="0.30" />
+      <GradientStop Color="#404A9EFF" Offset="0.60" />
+      <GradientStop Color="#1FFFFFFF" Offset="1.0" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="ActivePillGradient" StartPoint="0%,0%" EndPoint="100%,100%">
+      <GradientStop Color="#B34A9EFF" Offset="0.0" />
+      <GradientStop Color="#7300E5FF" Offset="1.0" />
+    </LinearGradientBrush>
   </Application.Resources>
+
   <Application.Styles>
     <FluentTheme />
+
+    <!-- macOS Liquid Glass Card -->
     <Style Selector="Border.glassCard">
-      <Setter Property="Background" Value="#1E1A2236" />
-      <Setter Property="BorderBrush" Value="#32FFFFFF" />
+      <Setter Property="Background" Value="{StaticResource GlassCardFill}" />
+      <Setter Property="BorderBrush" Value="{StaticResource GlassCardBorder}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="CornerRadius" Value="20" />
       <Setter Property="Padding" Value="16" />
+      <Setter Property="BoxShadow" Value="0 6 14 0 #47000000" />
     </Style>
+
+    <!-- LCARS Asymmetric Panel Card -->
     <Style Selector="Border.lcarsCard">
-      <Setter Property="Background" Value="#0A0A0E" />
+      <Setter Property="Background" Value="#0D0D12" />
       <Setter Property="BorderBrush" Value="#FF9900" />
       <Setter Property="BorderThickness" Value="5,1,1,1" />
-      <Setter Property="CornerRadius" Value="0,14,14,0" />
+      <Setter Property="CornerRadius" Value="18,4,4,18" />
       <Setter Property="Padding" Value="16" />
+      <Setter Property="BoxShadow" Value="none" />
     </Style>
+
+    <!-- Interactive Dashboard Card Button -->
+    <Style Selector="Button.dashCard">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.dashCard:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.dashCard:pressed">
+      <Setter Property="Opacity" Value="0.90" />
+    </Style>
+
+    <!-- Circular Glass Action Button (40x40 macOS Header style) -->
+    <Style Selector="Button.glassCircle">
+      <Setter Property="Width" Value="38" />
+      <Setter Property="Height" Value="38" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="19" />
+      <Setter Property="Background" Value="#B8090F1E" />
+      <Setter Property="BorderBrush" Value="#48FFFFFF" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.glassCircle:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#30FFFFFF" />
+      <Setter Property="BorderBrush" Value="#8000E5FF" />
+    </Style>
+
+    <!-- Chrome Toolbar Icon Button -->
+    <Style Selector="Button.chromeBtn">
+      <Setter Property="Height" Value="30" />
+      <Setter Property="MinWidth" Value="30" />
+      <Setter Property="Padding" Value="7,0" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.chromeBtn:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#1EFFFFFF" />
+    </Style>
+
+    <!-- General Pill Button -->
     <Style Selector="Button.pill">
-      <Setter Property="CornerRadius" Value="18" />
-      <Setter Property="Padding" Value="14,7" />
-    </Style>
-    <Style Selector="Button.navPill">
       <Setter Property="CornerRadius" Value="16" />
-      <Setter Property="Padding" Value="12,7" />
+      <Setter Property="Padding" Value="12,6" />
+      <Setter Property="Background" Value="#1BFFFFFF" />
+      <Setter Property="BorderBrush" Value="#2AFFFFFF" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="#F1F5F9" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.pill:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#2EFFFFFF" />
+      <Setter Property="BorderBrush" Value="#55FFFFFF" />
+    </Style>
+
+    <!-- Quick Action Micro Chip (Habits / Remote) -->
+    <Style Selector="Button.quickChip">
+      <Setter Property="CornerRadius" Value="14" />
+      <Setter Property="Padding" Value="8,4" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+
+    <!-- Capsule Navigation Item -->
+    <Style Selector="Button.navPill">
+      <Setter Property="CornerRadius" Value="18" />
+      <Setter Property="Padding" Value="10,7" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
     </Style>
     <Style Selector="Button.navPill:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#24FFFFFF" />
+      <Setter Property="Background" Value="#18FFFFFF" />
     </Style>
+
+    <!-- Sidebar Nav Item -->
+    <Style Selector="Button.sidebarItem">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="11,8" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.sidebarItem:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#14FFFFFF" />
+    </Style>
+
+    <!-- Legacy Hub Tile upgraded to Liquid Glass -->
     <Style Selector="Button.hubTile">
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Left" />
       <Setter Property="Padding" Value="14,12" />
-      <Setter Property="CornerRadius" Value="14" />
-      <Setter Property="Background" Value="#16FFFFFF" />
-      <Setter Property="BorderBrush" Value="#28FFFFFF" />
+      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="Background" Value="#BF080F1E" />
+      <Setter Property="BorderBrush" Value="#30FFFFFF" />
       <Setter Property="BorderThickness" Value="1" />
     </Style>
     <Style Selector="Button.hubTile:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#28FFFFFF" />
+      <Setter Property="Background" Value="#D90D182E" />
+      <Setter Property="BorderBrush" Value="#6000E5FF" />
+    </Style>
+
+    <!-- Refined Dark Glass TextBox & ComboBox -->
+    <Style Selector="TextBox">
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Background" Value="#88090F1E" />
+      <Setter Property="BorderBrush" Value="#28FFFFFF" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="10,7" />
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Background" Value="#99090F1E" />
+      <Setter Property="BorderBrush" Value="#28FFFFFF" />
+      <Setter Property="BorderThickness" Value="1" />
     </Style>
   </Application.Styles>
 </Application>

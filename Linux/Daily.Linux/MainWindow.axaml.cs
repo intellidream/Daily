@@ -2,10 +2,12 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using Daily.Linux.Controls;
 using Daily.Linux.Services;
 using Daily.Services;
 using Daily.Services.Auth;
@@ -15,6 +17,26 @@ namespace Daily.Linux;
 
 public partial class MainWindow : Window
 {
+    private sealed record NavDef(string Id, string Label, string IconPath, string Shortcut, bool IsPrimary);
+
+    private static readonly NavDef[] AllNavItems =
+    [
+        new("dashboard", "Dashboard", VectorIcons.Dashboard, "^1", true),
+        new("finances", "Money", VectorIcons.Finances, "^2", true),
+        new("tagdos", "TagDoS", VectorIcons.Tagdos, "^3", true),
+        new("poesis", "Poesis", VectorIcons.Poesis, "^⇧L", false),
+        new("health", "Health", VectorIcons.Health, "^4", true),
+        new("habits", "Habits", VectorIcons.Habits, "^5", true),
+        new("calendar", "Calendar", VectorIcons.Calendar, "^6", false),
+        new("weather", "Weather", VectorIcons.Weather, "^7", false),
+        new("news", "News", VectorIcons.News, "^8", false),
+        new("cosmos", "Cosmos", VectorIcons.Cosmos, "^9", false),
+        new("prism", "Prism", VectorIcons.Prism, "^0", false),
+        new("orbit", "Orbit", VectorIcons.Orbit, "^⇧O", false),
+        new("positron", "Positron", VectorIcons.Positron, "^⇧P", false),
+        new("settings", "Settings", VectorIcons.Settings, "^,", false)
+    ];
+
     private readonly LinuxSkinManager _skinManager;
     private readonly LinuxAuthService _authService;
     private readonly IDatabaseService _dbService;
@@ -24,7 +46,8 @@ public partial class MainWindow : Window
     private readonly LinuxOrbitConstellationService _orbitService;
 
     private string _activePage = "dashboard";
-    private string _navStyle = "FloatingCapsule";
+    private bool _sidebarOpen;
+    private bool _dualPaneEnabled = true;
     private DispatcherTimer? _stardateTimer;
     private DispatcherTimer? _periodicSyncTimer;
     private bool _coreInitialized;
@@ -41,9 +64,15 @@ public partial class MainWindow : Window
         _sessionGuardian = App.Services.GetRequiredService<ISupabaseSessionGuardian>();
         _orbitService = App.Services.GetRequiredService<LinuxOrbitConstellationService>();
 
-        _skinManager.SkinChanged += skin => Dispatcher.UIThread.Post(() => ApplySkin(skin));
+        var settings = LinuxSettingsService.Load();
+        _sidebarOpen = string.Equals(settings.NavStyle, "Sidebar", StringComparison.OrdinalIgnoreCase);
+        _dualPaneEnabled = settings.UseDualPaneWorkspace;
 
+        MountChromeIcons();
+
+        _skinManager.SkinChanged += skin => Dispatcher.UIThread.Post(() => ApplySkin(skin));
         _habitsService.OnHabitsUpdated += () => Dispatcher.UIThread.Post(() => _ = RefreshHabitsUiAsync());
+        _orbitService.StateChanged += () => Dispatcher.UIThread.Post(UpdateOrbitToolbarBadge);
 
         _authService.AddStateChangedListener((sender, state) =>
         {
@@ -51,40 +80,46 @@ public partial class MainWindow : Window
             {
                 SettingsPanel.RefreshAccountSummary();
                 UpdateSyncBadge();
+                UpdateUserProfileChrome();
                 if (state == Supabase.Gotrue.Constants.AuthState.SignedIn)
-                {
                     _ = InitializeAuthenticatedSyncAsync();
-                }
             });
         });
 
         LoginOverlay.Authenticated += () =>
         {
             SettingsPanel.RefreshAccountSummary();
+            UpdateUserProfileChrome();
             NavigateTo("dashboard");
             _ = InitializeAuthenticatedSyncAsync();
         };
         LoginOverlay.ContinueOfflineRequested += () => NavigateTo("dashboard");
+
+        MasterDashboard.NavigateRequested += NavigateTo;
+        MasterDashboard.SyncRequested += TriggerManualSync;
+        MasterDashboard.VeilToggleRequested += ToggleLoreenVeil;
+        MasterDashboard.SettingsRequested += () => NavigateTo("settings");
+        CompanionPane.NavigateRequested += NavigateTo;
 
         SettingsPanel.OpenLoginRequested += () => NavigateTo("login");
         SettingsPanel.SyncNowRequested += TriggerManualSync;
         SettingsPanel.SignedOut += () =>
         {
             UpdateSyncBadge();
-            UpdateGreeting();
+            UpdateUserProfileChrome();
         };
-        SettingsPanel.NavStyleChanged += ApplyNavStyle;
+        SettingsPanel.NavStyleChanged += style =>
+        {
+            _sidebarOpen = string.Equals(style, "Sidebar", StringComparison.OrdinalIgnoreCase);
+            UpdateWorkspaceLayout();
+        };
         SettingsPanel.LoreenStateChanged += () =>
         {
             TagdosPanel.ApplyLoreenVeil();
             PoesisPanel.ApplyLoreenVeil();
+            MasterDashboard.ApplyLoreenVeil();
             SetFooter("Loreen Veil settings updated.");
         };
-
-        WeatherPanel.WeatherUpdated += w => Dispatcher.UIThread.Post(() =>
-        {
-            DashWeatherTileText.Text = $"{w.CityName}: {w.Temperature:0}{w.TempUnitSymbol} · {w.Condition}";
-        });
 
         NewsPanel.OpenInPrismRequested += (url, title) =>
         {
@@ -101,10 +136,7 @@ public partial class MainWindow : Window
                 NavigateTo("tagdos");
                 SetFooter($"Sent '{title}' to TagDoS (#prism).");
             }
-            catch (Exception ex)
-            {
-                SetFooter($"Send to TagDoS failed: {ex.Message}");
-            }
+            catch (Exception ex) { SetFooter($"Send to TagDoS failed: {ex.Message}"); }
         };
 
         PrismPanel.SendToPoesisRequested += (title, body) =>
@@ -127,10 +159,7 @@ public partial class MainWindow : Window
                 NavigateTo("tagdos");
                 SetFooter($"Sent '{title}' to TagDoS.");
             }
-            catch (Exception ex)
-            {
-                SetFooter($"Send to TagDoS failed: {ex.Message}");
-            }
+            catch (Exception ex) { SetFooter($"Send to TagDoS failed: {ex.Message}"); }
         };
 
         _orbitService.NavigateRequested += mod => Dispatcher.UIThread.Post(() => NavigateTo(mod));
@@ -155,22 +184,34 @@ public partial class MainWindow : Window
                     _sessionGuardian.StartBackgroundGuardian();
                     _ = _orbitService.StartAsync();
                 }
-
                 UpdateSyncBadge();
                 SetFooter(paused ? "System locked/sleeping — sync paused (0 egress)." : "System resumed — sync active.");
             });
         }
 
-        var settings = LinuxSettingsService.Load();
-        _navStyle = settings.NavStyle;
-        ApplyNavStyle(_navStyle);
         ApplySkin(_skinManager.CurrentSkin);
+        UpdateWorkspaceLayout();
 
         KeyDown += OnGlobalKeyDown;
-        Resized += (_, _) => UpdateScalingFooter();
+        Resized += (_, _) => { UpdateScalingFooter(); UpdateWorkspaceLayout(); };
         ScalingChanged += (_, _) => UpdateScalingFooter();
         Closing += OnWindowClosing;
         Opened += async (_, _) => await OnWindowOpenedAsync();
+    }
+
+    private void MountChromeIcons()
+    {
+        var white = new SolidColorBrush(Color.Parse("#D9FFFFFF"));
+        var cyan = new SolidColorBrush(Color.Parse("#00E5FF"));
+        SidebarToggleBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Sidebar, 15, white);
+        SidebarCollapseBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Sidebar, 14, white);
+        DualPaneToggleBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.DualPane, 15, _dualPaneEnabled ? cyan : white);
+        OrbitToolbarIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Orbit, 14, cyan);
+        SidebarLogoHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Sparkles, 15, cyan);
+
+        TopVeilBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Veil, 14, white);
+        TopSyncBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Sync, 14, white);
+        TopSettingsBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Settings, 14, white);
     }
 
     private async Task OnWindowOpenedAsync()
@@ -183,12 +224,8 @@ public partial class MainWindow : Window
             await _dbService.InitializeAsync();
             SetFooter($"SQLite WAL ready: {LinuxStoragePaths.DatabasePath}");
         }
-        catch (Exception ex)
-        {
-            SetFooter($"SQLite init error: {ex.Message}");
-        }
+        catch (Exception ex) { SetFooter($"SQLite init error: {ex.Message}"); }
 
-        // Hydrate persisted Supabase session (zero-prompt)
         try
         {
             var hydrated = await _sessionGuardian.HydrateOrRefreshOnStartupAsync();
@@ -202,15 +239,12 @@ public partial class MainWindow : Window
                 SetFooter("Offline with cached session.");
             }
         }
-        catch (Exception ex)
-        {
-            Console.Error.WriteLine($"[MainWindow] Session restore warning: {ex.Message}");
-        }
+        catch (Exception ex) { Console.Error.WriteLine($"[MainWindow] Session restore warning: {ex.Message}"); }
 
-        UpdateGreeting();
+        UpdateUserProfileChrome();
         UpdateSyncBadge();
+        UpdateOrbitToolbarBadge();
         SettingsPanel.RefreshAccountSummary();
-        _ = RefreshSystemCardAsync();
 
         if (_authService.IsAuthenticated)
         {
@@ -219,9 +253,11 @@ public partial class MainWindow : Window
         }
         else
         {
-            // Keep Dashboard fast & accessible or show LoginOverlay cleanly
             NavigateTo("login");
         }
+
+        _ = MasterDashboard.RefreshAllCardsAsync(forceNetwork: false);
+        _ = CompanionPane.RefreshAsync();
     }
 
     private async Task InitializeAuthenticatedSyncAsync()
@@ -240,10 +276,7 @@ public partial class MainWindow : Window
             _ = _orbitService.StartAsync();
             TriggerManualSync();
         }
-        catch (Exception ex)
-        {
-            SetFooter($"Sync init warning: {ex.Message}");
-        }
+        catch (Exception ex) { SetFooter($"Sync init warning: {ex.Message}"); }
     }
 
     private void StartTimers()
@@ -256,7 +289,6 @@ public partial class MainWindow : Window
         };
         _stardateTimer.Start();
 
-        // 15-minute fallback sync cadence (matches Daily pillar 3 anti-egress policy; pauses on sleep/lock!)
         _periodicSyncTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(15) };
         _periodicSyncTimer.Tick += (_, _) =>
         {
@@ -278,6 +310,10 @@ public partial class MainWindow : Window
 
     public void ApplySkin(AppUiSkin skin)
     {
+        var isLcars = skin.IsLcars();
+        CanvasBackdrop.Skin = skin;
+        MasterDashboard.ApplySkin(skin);
+        CompanionPane.ApplySkin(skin);
         LoginOverlay.ApplySkin(skin);
         SettingsPanel.ApplySkin(skin);
         HealthPanel.ApplySkin(skin);
@@ -298,37 +334,14 @@ public partial class MainWindow : Window
             var iconSkin = settings.SyncAppIconWithSkin ? skin : AppUiSkin.LiquidGlass;
             var iconUri = LinuxSkinManager.GetOrbitIconUri(iconSkin);
             using var s1 = AssetLoader.Open(new Uri(iconUri));
-            HeaderOrbitIcon.Source = new Bitmap(s1);
-            using var s2 = AssetLoader.Open(new Uri(iconUri));
-            Icon = new WindowIcon(s2);
+            Icon = new WindowIcon(s1);
         }
         catch { }
 
         if (Application.Current is App app)
             app.UpdateTrayIconForSkin(skin);
 
-        var cards = new[] { DashHabitsCard, DashSystemCard, HabitsControlCard };
-        var lcarsFont = Application.Current?.Resources["LcarsFont"] as FontFamily;
-
-        if (!skin.IsLcars())
-        {
-            Background = new SolidColorBrush(Color.Parse("#0B1120"));
-            LcarsStrip.IsVisible = false;
-            HeaderTitleText.FontFamily = FontFamily.Default;
-            HeaderTitleText.Text = "DayOne Daily";
-            HeaderSubtitleText.Foreground = new SolidColorBrush(Color.Parse("#9FB3C8"));
-            FloatingCapsule.Background = new SolidColorBrush(Color.Parse("#CC0F172A"));
-            FloatingCapsule.BorderBrush = new SolidColorBrush(Color.Parse("#40FFFFFF"));
-            FloatingCapsule.CornerRadius = new CornerRadius(26);
-
-            foreach (var c in cards)
-            {
-                c.Classes.Remove("lcarsCard");
-                if (!c.Classes.Contains("glassCard")) c.Classes.Add("glassCard");
-                c.BorderBrush = new SolidColorBrush(Color.Parse("#32FFFFFF"));
-            }
-        }
-        else
+        if (isLcars)
         {
             var p = LcarsPalette.ForSkin(skin);
             Background = new SolidColorBrush(Colors.Black);
@@ -336,55 +349,279 @@ public partial class MainWindow : Window
             LcarsElbow.Background = new SolidColorBrush(p.Primary);
             LcarsRule.Background = new SolidColorBrush(p.Accent);
             LcarsStatusCap.Background = new SolidColorBrush(p.Highlight);
-            LcarsBadgeText.Text = skin == AppUiSkin.LcarsClassic ? "DAYONE // LCARS TNG" : "DAYONE // LCARS PICARD";
             LcarsStardateText.Foreground = new SolidColorBrush(p.Highlight);
             LcarsStardateText.Text = $"STARDATE {LcarsStardate.NowString()}";
+            LcarsBadgeText.Text = _activePage.ToUpperInvariant();
 
-            if (lcarsFont != null) HeaderTitleText.FontFamily = lcarsFont;
-            HeaderTitleText.Text = skin == AppUiSkin.LcarsClassic ? "COMMAND DECK // LINUX" : "OPERATIONS CONSOLE // LINUX";
-            HeaderSubtitleText.Foreground = new SolidColorBrush(p.Primary);
+            NavSidebar.Background = new SolidColorBrush(Colors.Black);
+            NavSidebar.BorderBrush = new SolidColorBrush(p.Primary);
+            SidebarBrandText.Text = $"DAYONE // {skin.ShortLabel()}";
+            if (Application.Current?.Resources["LcarsFont"] is FontFamily lf) SidebarBrandText.FontFamily = lf;
+            SidebarBrandText.Foreground = new SolidColorBrush(p.Primary);
+            SidebarTopDivider.Fill = new SolidColorBrush(p.Primary) { Opacity = 0.4 };
+
+            GlassDividerLine.IsVisible = false;
+            LcarsDividerConduit.IsVisible = true;
+
             FloatingCapsule.Background = new SolidColorBrush(Colors.Black);
             FloatingCapsule.BorderBrush = new SolidColorBrush(p.Primary);
-            FloatingCapsule.CornerRadius = new CornerRadius(6, 22, 22, 6);
+            FloatingCapsule.BorderThickness = new Thickness(1.5);
+            FloatingCapsule.BoxShadow = default;
+            CapsuleLcarsLeftCap.IsVisible = true;
+            CapsuleLcarsRightCap.IsVisible = true;
+            CapsuleLcarsLeftCap.Background = new SolidColorBrush(p.Secondary);
+            CapsuleLcarsRightCap.Background = new SolidColorBrush(p.Accent);
 
-            foreach (var c in cards)
-            {
-                c.Classes.Remove("glassCard");
-                if (!c.Classes.Contains("lcarsCard")) c.Classes.Add("lcarsCard");
-                c.BorderBrush = new SolidColorBrush(p.Primary);
-            }
+            LiquidGlassCardStyle.ApplyTo(HabitsControlCard, skin, 20);
+        }
+        else
+        {
+            Background = new SolidColorBrush(Color.Parse("#030609"));
+            LcarsStrip.IsVisible = false;
+
+            NavSidebar.Background = new SolidColorBrush(Color.Parse("#CC070D19"));
+            NavSidebar.BorderBrush = new SolidColorBrush(Color.Parse("#1AFFFFFF"));
+            SidebarBrandText.Text = "DayOne";
+            SidebarBrandText.FontFamily = FontFamily.Default;
+            SidebarBrandText.Foreground = Brushes.White;
+            SidebarTopDivider.Fill = new SolidColorBrush(Color.Parse("#1EFFFFFF"));
+
+            GlassDividerLine.IsVisible = true;
+            LcarsDividerConduit.IsVisible = false;
+
+            FloatingCapsule.Background = new SolidColorBrush(Color.Parse("#B8050A14"));
+            FloatingCapsule.BorderBrush = LiquidGlassCardStyle.GlassBorder;
+            FloatingCapsule.BorderThickness = new Thickness(1);
+            FloatingCapsule.BoxShadow = BoxShadows.Parse("0 8 20 0 #73000000");
+            CapsuleLcarsLeftCap.IsVisible = false;
+            CapsuleLcarsRightCap.IsVisible = false;
+
+            LiquidGlassCardStyle.ApplyTo(HabitsControlCard, skin, 20);
         }
 
+        RebuildSidebarItems();
+        RebuildCapsuleTabs();
         UpdateSyncBadge();
-        UpdateGreeting();
     }
 
-    private void ApplyNavStyle(string navStyle)
+    private void RebuildSidebarItems()
     {
-        _navStyle = string.Equals(navStyle, "Sidebar", StringComparison.OrdinalIgnoreCase)
-            ? "Sidebar"
-            : "FloatingCapsule";
+        SidebarItemsPanel.Children.Clear();
+        var skin = _skinManager.CurrentSkin;
+        var isLcars = skin.IsLcars();
+        var p = LcarsPalette.ForSkin(skin);
+        var lcarsFont = Application.Current?.Resources["LcarsFont"] as FontFamily;
 
-        var showSidebar = _navStyle == "Sidebar";
-        NavSidebar.IsVisible = showSidebar;
-        FloatingCapsule.IsVisible = !showSidebar && _activePage != "login";
+        for (int i = 0; i < AllNavItems.Length; i++)
+        {
+            var item = AllNavItems[i];
+            var isSel = _activePage == item.Id;
+
+            IBrush iconColor = isLcars
+                ? (isSel ? Brushes.Black : new SolidColorBrush(p.Primary))
+                : (isSel ? Brushes.White : new SolidColorBrush(Color.Parse("#B0FFFFFF")));
+
+            IBrush textColor = isLcars
+                ? (isSel ? Brushes.Black : new SolidColorBrush(p.TextPrimary))
+                : (isSel ? Brushes.White : new SolidColorBrush(Color.Parse("#D0FFFFFF")));
+
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 10 };
+            var icon = VectorIcons.CreateStrokeIcon(item.IconPath, 15, iconColor);
+            Grid.SetColumn(icon, 0);
+            row.Children.Add(icon);
+
+            var lbl = new TextBlock
+            {
+                Text = isLcars ? item.Label.ToUpperInvariant() : item.Label,
+                FontSize = isLcars ? 13 : 12.5,
+                FontWeight = isSel ? FontWeight.Bold : FontWeight.Medium,
+                FontFamily = (isLcars && lcarsFont != null) ? lcarsFont : FontFamily.Default,
+                Foreground = textColor,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(lbl, 1);
+            row.Children.Add(lbl);
+
+            var sc = new TextBlock
+            {
+                Text = item.Shortcut,
+                FontSize = 9.5,
+                FontFamily = new FontFamily("monospace"),
+                Foreground = isSel ? new SolidColorBrush(isLcars ? Color.Parse("#AA000000") : Color.Parse("#CCFFFFFF")) : new SolidColorBrush(Color.Parse("#66FFFFFF")),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(sc, 2);
+            row.Children.Add(sc);
+
+            var btn = new Button
+            {
+                Classes = { "sidebarItem" },
+                Content = row
+            };
+            if (isSel)
+            {
+                btn.Background = isLcars
+                    ? new SolidColorBrush(p.Primary)
+                    : (Application.Current?.Resources["ActivePillGradient"] as IBrush ?? new SolidColorBrush(Color.Parse("#6600E5FF")));
+                btn.CornerRadius = isLcars ? new CornerRadius(12, 3, 3, 12) : new CornerRadius(10);
+            }
+            btn.Click += (_, _) => NavigateTo(item.Id);
+            SidebarItemsPanel.Children.Add(btn);
+        }
+    }
+
+    private void RebuildCapsuleTabs()
+    {
+        CapsuleTabsPanel.Children.Clear();
+        var skin = _skinManager.CurrentSkin;
+        var isLcars = skin.IsLcars();
+        var p = LcarsPalette.ForSkin(skin);
+        var lcarsFont = Application.Current?.Resources["LcarsFont"] as FontFamily;
+
+        var primary = AllNavItems.Where(x => x.IsPrimary).ToList();
+        for (int i = 0; i < primary.Count; i++)
+        {
+            var item = primary[i];
+            var isSel = _activePage == item.Id;
+
+            IBrush iconColor = isLcars
+                ? (isSel ? Brushes.Black : new SolidColorBrush(p.Primary))
+                : (isSel ? Brushes.White : new SolidColorBrush(Color.Parse("#99FFFFFF")));
+
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+            sp.Children.Add(VectorIcons.CreateStrokeIcon(item.IconPath, 14, iconColor));
+            if (isSel)
+            {
+                sp.Children.Add(new TextBlock
+                {
+                    Text = isLcars ? item.Label.ToUpperInvariant() : item.Label,
+                    FontSize = isLcars ? 13 : 12.5,
+                    FontWeight = FontWeight.Bold,
+                    FontFamily = (isLcars && lcarsFont != null) ? lcarsFont : FontFamily.Default,
+                    Foreground = isLcars ? Brushes.Black : Brushes.White,
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+            }
+
+            var btn = new Button
+            {
+                Classes = { "navPill" },
+                Content = sp,
+                Padding = isSel ? new Thickness(13, 7) : new Thickness(10, 7),
+                CornerRadius = isLcars ? new CornerRadius(4) : new CornerRadius(18)
+            };
+            ToolTip.SetTip(btn, $"{item.Label} ({item.Shortcut})");
+
+            if (isSel)
+            {
+                btn.Background = isLcars
+                    ? new SolidColorBrush(p.Primary)
+                    : (Application.Current?.Resources["ActivePillGradient"] as IBrush ?? new SolidColorBrush(Color.Parse("#8800E5FF")));
+                btn.BorderBrush = isLcars ? Brushes.Transparent : new SolidColorBrush(Color.Parse("#73FFFFFF"));
+                btn.BorderThickness = new Thickness(isLcars ? 0 : 1);
+            }
+            else if (isLcars)
+            {
+                btn.Background = new SolidColorBrush(p.SurfaceElevated);
+                btn.BorderBrush = new SolidColorBrush(p.Primary) { Opacity = 0.45 };
+                btn.BorderThickness = new Thickness(1);
+            }
+
+            btn.Click += (_, _) => NavigateTo(item.Id);
+            CapsuleTabsPanel.Children.Add(btn);
+        }
+    }
+
+    private void UpdateWorkspaceLayout()
+    {
+        NavSidebar.IsVisible = _sidebarOpen && _activePage != "login";
+
+        var isLogin = _activePage == "login";
+        var isFullBleed = _activePage is "cosmos" or "positron" or "login";
+        var wideEnough = Bounds.Width <= 0 || Bounds.Width >= 960;
+        var showDual = _dualPaneEnabled && wideEnough && !isFullBleed;
+
+        DualPaneToggleBtn.Content = VectorIcons.CreateStrokeIcon(
+            VectorIcons.DualPane, 15,
+            new SolidColorBrush(Color.Parse(_dualPaneEnabled ? "#00E5FF" : "#D9FFFFFF")));
+
+        var masterCol = WorkspaceGrid.ColumnDefinitions[0];
+        var dividerCol = WorkspaceGrid.ColumnDefinitions[1];
+        var detailCol = WorkspaceGrid.ColumnDefinitions[2];
+
+        if (isLogin)
+        {
+            masterCol.Width = new GridLength(0);
+            dividerCol.Width = new GridLength(0);
+            detailCol.Width = new GridLength(1, GridUnitType.Star);
+            MasterPane.IsVisible = false;
+            WorkspaceDivider.IsVisible = false;
+            DetailPane.IsVisible = true;
+            FloatingCapsule.IsVisible = false;
+        }
+        else if (showDual)
+        {
+            masterCol.Width = new GridLength(450);
+            dividerCol.Width = new GridLength(_skinManager.CurrentSkin.IsLcars() ? 3 : 1);
+            detailCol.Width = new GridLength(1, GridUnitType.Star);
+            MasterPane.IsVisible = true;
+            WorkspaceDivider.IsVisible = true;
+            DetailPane.IsVisible = true;
+            CompanionPane.IsVisible = _activePage == "dashboard";
+            Grid.SetColumn(FloatingCapsule, 0);
+            Grid.SetColumnSpan(FloatingCapsule, 1);
+            FloatingCapsule.IsVisible = !_sidebarOpen;
+        }
+        else if (_activePage == "dashboard")
+        {
+            masterCol.Width = new GridLength(1, GridUnitType.Star);
+            dividerCol.Width = new GridLength(0);
+            detailCol.Width = new GridLength(0);
+            MasterPane.IsVisible = true;
+            WorkspaceDivider.IsVisible = false;
+            DetailPane.IsVisible = false;
+            CompanionPane.IsVisible = false;
+            Grid.SetColumn(FloatingCapsule, 0);
+            Grid.SetColumnSpan(FloatingCapsule, 3);
+            FloatingCapsule.IsVisible = !_sidebarOpen;
+        }
+        else
+        {
+            masterCol.Width = new GridLength(0);
+            dividerCol.Width = new GridLength(0);
+            detailCol.Width = new GridLength(1, GridUnitType.Star);
+            MasterPane.IsVisible = false;
+            WorkspaceDivider.IsVisible = false;
+            DetailPane.IsVisible = true;
+            CompanionPane.IsVisible = false;
+            Grid.SetColumn(FloatingCapsule, 0);
+            Grid.SetColumnSpan(FloatingCapsule, 3);
+            FloatingCapsule.IsVisible = !_sidebarOpen && !isFullBleed;
+        }
     }
 
     private void OnToggleSidebarClick(object? sender, RoutedEventArgs e)
     {
-        var next = NavSidebar.IsVisible ? "FloatingCapsule" : "Sidebar";
-        LinuxSettingsService.Update(s => s.NavStyle = next);
+        _sidebarOpen = !_sidebarOpen;
+        LinuxSettingsService.Update(s => s.NavStyle = _sidebarOpen ? "Sidebar" : "FloatingCapsule");
         LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Tab);
-        ApplyNavStyle(next);
+        UpdateWorkspaceLayout();
+    }
+
+    private void OnToggleDualPaneClick(object? sender, RoutedEventArgs e)
+    {
+        _dualPaneEnabled = !_dualPaneEnabled;
+        LinuxSettingsService.Update(s => s.UseDualPaneWorkspace = _dualPaneEnabled);
+        LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Confirm);
+        UpdateWorkspaceLayout();
     }
 
     public void NavigateTo(string page)
     {
         _activePage = page.ToLowerInvariant();
-        LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Tab);
+        LinuxLcarsSoundEngine.Play(_activePage == "dashboard" ? LcarsSoundEffect.Back : LcarsSoundEffect.Tab);
 
         LoginOverlay.IsVisible = _activePage == "login";
-        DashboardPage.IsVisible = _activePage == "dashboard";
         HabitsPage.IsVisible = _activePage == "habits";
         HealthPanel.IsVisible = _activePage == "health";
         TagdosPanel.IsVisible = _activePage == "tagdos";
@@ -399,44 +636,28 @@ public partial class MainWindow : Window
         PositronPanel.IsVisible = _activePage == "positron";
         SettingsPanel.IsVisible = _activePage == "settings";
 
-        FloatingCapsule.IsVisible = _navStyle == "FloatingCapsule" && _activePage != "login";
+        LcarsBadgeText.Text = _activePage.ToUpperInvariant();
+        UpdateWorkspaceLayout();
+        RebuildSidebarItems();
+        RebuildCapsuleTabs();
 
-        if (_activePage is "dashboard" or "habits")
-            _ = RefreshHabitsUiAsync();
-
-        if (_activePage == "health")
-            _ = HealthPanel.LoadDateAsync(forceRefresh: false);
-
-        if (_activePage == "tagdos")
-            _ = TagdosPanel.LoadAsync();
-
-        if (_activePage == "finances")
-            _ = FinancesPanel.EnsureLoadedAsync();
-
-        if (_activePage == "weather")
-            _ = WeatherPanel.EnsureLoadedAsync();
-
-        if (_activePage == "cosmos")
-            _ = CosmosPanel.EnsureLoadedAsync();
-
-        if (_activePage == "prism")
-            _ = PrismPanel.EnsureLoadedAsync();
-
-        if (_activePage == "poesis")
-            _ = PoesisPanel.EnsureLoadedAsync();
-
-        if (_activePage == "news")
-            _ = NewsPanel.EnsureLoadedAsync();
-
-        if (_activePage == "calendar")
-            _ = CalendarPanel.EnsureLoadedAsync();
-
-        if (_activePage == "orbit")
-            _ = OrbitPanel.EnsureLoadedAsync();
-
-        if (_activePage == "positron")
-            _ = PositronPanel.EnsureLoadedAsync();
-
+        if (_activePage == "dashboard")
+        {
+            _ = MasterDashboard.RefreshAllCardsAsync(false);
+            _ = CompanionPane.RefreshAsync();
+        }
+        if (_activePage == "habits") _ = RefreshHabitsUiAsync();
+        if (_activePage == "health") _ = HealthPanel.LoadDateAsync(forceRefresh: false);
+        if (_activePage == "tagdos") _ = TagdosPanel.LoadAsync();
+        if (_activePage == "finances") _ = FinancesPanel.EnsureLoadedAsync();
+        if (_activePage == "weather") _ = WeatherPanel.EnsureLoadedAsync();
+        if (_activePage == "cosmos") _ = CosmosPanel.EnsureLoadedAsync();
+        if (_activePage == "prism") _ = PrismPanel.EnsureLoadedAsync();
+        if (_activePage == "poesis") _ = PoesisPanel.EnsureLoadedAsync();
+        if (_activePage == "news") _ = NewsPanel.EnsureLoadedAsync();
+        if (_activePage == "calendar") _ = CalendarPanel.EnsureLoadedAsync();
+        if (_activePage == "orbit") _ = OrbitPanel.EnsureLoadedAsync();
+        if (_activePage == "positron") _ = PositronPanel.EnsureLoadedAsync();
         if (_activePage == "settings")
         {
             SettingsPanel.RefreshAccountSummary();
@@ -471,7 +692,6 @@ public partial class MainWindow : Window
             SetFooter("Offline mode — sign in via Settings to sync with Supabase.");
             return;
         }
-
         if (App.IsPausedForPower)
         {
             SetFooter("Sync skipped — system is sleeping/locked.");
@@ -489,7 +709,9 @@ public partial class MainWindow : Window
                 {
                     UpdateSyncBadge();
                     SetFooter($"Synced with Supabase at {DateTime.Now:HH:mm:ss}");
-                    _ = RefreshHabitsUiAsync();
+                    _ = MasterDashboard.RefreshAllCardsAsync(true);
+                    _ = CompanionPane.RefreshAsync();
+                    if (_activePage == "habits") _ = RefreshHabitsUiAsync();
                     if (_activePage == "health") _ = HealthPanel.LoadDateAsync(true);
                     if (_activePage == "tagdos") _ = TagdosPanel.LoadAsync();
                 });
@@ -515,55 +737,55 @@ public partial class MainWindow : Window
         SettingsPanel.LoadSettingsIntoControls();
         TagdosPanel.ApplyLoreenVeil();
         PoesisPanel.ApplyLoreenVeil();
+        MasterDashboard.ApplyLoreenVeil();
         LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Scan);
         SetFooter(updated.IsLoreenVeilActive ? "Loreen Veil ENABLED" : "Loreen Veil DISABLED");
     }
 
-    private void UpdateGreeting()
+    private void UpdateUserProfileChrome()
     {
-        var hour = DateTime.Now.Hour;
-        var salutation = hour < 12 ? "Good morning" : (hour < 18 ? "Good afternoon" : "Good evening");
         var first = _authService.CurrentUserFirstName;
-        GreetingText.Text = string.IsNullOrWhiteSpace(first) ? salutation : $"{salutation}, {first}";
-        HeaderSubtitleText.Text = _authService.IsAuthenticated
-            ? $"{_authService.CurrentUserEmail} · {_skinManager.CurrentSkin.DisplayName()}"
-            : $"Offline mode · {_skinManager.CurrentSkin.DisplayName()}";
+        var name = string.IsNullOrWhiteSpace(first) ? "Offline User" : first;
+        SidebarUserNameText.Text = name;
+        SidebarUserEmailText.Text = _authService.IsAuthenticated ? (_authService.CurrentUserEmail ?? "Signed in") : "Sign in via Settings";
+        SidebarAvatarInitial.Text = name[..1].ToUpperInvariant();
+        MasterDashboard.UpdateGreeting();
     }
 
     private void UpdateSyncBadge()
     {
         if (App.IsPausedForPower)
         {
-            SyncBadgeText.Text = "Paused (Sleep)";
+            SyncBadgeText.Text = "Paused";
+            SyncDot.Fill = new SolidColorBrush(Color.Parse("#F59E0B"));
             LcarsStatusCapText.Text = "SLEEP";
         }
         else if (_authService.IsAuthenticated)
         {
             SyncBadgeText.Text = "Online";
+            SyncDot.Fill = new SolidColorBrush(Color.Parse("#00E676"));
             LcarsStatusCapText.Text = "ONLINE";
         }
         else
         {
             SyncBadgeText.Text = "Offline";
+            SyncDot.Fill = new SolidColorBrush(Color.Parse("#64748B"));
             LcarsStatusCapText.Text = "OFFLINE";
         }
+    }
+
+    private void UpdateOrbitToolbarBadge()
+    {
+        var online = _orbitService.FleetDevices.Count(d => d.IsOnline);
+        var drops = _orbitService.IncomingDrops.Count;
+        OrbitOnlineCountText.Text = drops > 0 ? $"{online} · {drops}" : $"{online}";
     }
 
     private void UpdateScalingFooter()
     {
         var s = RenderScaling;
         var px = new PixelSize((int)Math.Round(Bounds.Width * s), (int)Math.Round(Bounds.Height * s));
-        FooterScalingText.Text = $"{s:0.00}x · {px.Width}×{px.Height}px · {SpikeLaunchContext.BackendMode}";
-    }
-
-    private async Task RefreshSystemCardAsync()
-    {
-        var snap = await LinuxDiagnosticsService.CaptureAsync();
-        DashSystemText.Text =
-            $"{snap.OsPrettyName} ({snap.Architecture})\n" +
-            $"Battery: {snap.BatterySummary}\n" +
-            $"Audio: {snap.AudioVolumeSummary}\n" +
-            $"WebKitGTK 4.1={(snap.HasWebKit41 ? "YES" : "NO")} · WPE={(snap.HasWpeWebKit ? "YES" : "NO")}";
+        FooterScalingText.Text = $"{s:0.00}x | {px.Width}x{px.Height}px | {SpikeLaunchContext.BackendMode}";
     }
 
     private async Task RefreshHabitsUiAsync()
@@ -584,27 +806,19 @@ public partial class MainWindow : Window
                 ? waterTotal * 1000
                 : waterTotal;
 
-            DashWaterValueText.Text = $"{waterDisplayMl:0} ml";
-            DashWaterGoalText.Text = $"Target: {targetMl:N0} ml";
-            DashSmokesValueText.Text = $"{smokeLogs.Count}";
-            DashSmokesHintText.Text = smokeLogs.Count == 0 ? "Smoke-Free Today! 🌟" : $"{smokeLogs.Count} logged today";
-
             HabitsSummaryText.Text =
-                $"Today ({today:yyyy-MM-dd}): Water = {waterDisplayMl:0} ml / {targetMl:N0} ml ({waterLogs.Count} entries) · Smokes = {smokeLogs.Count} entries";
+                $"Today ({today:yyyy-MM-dd}): Water = {waterDisplayMl:0} ml / {targetMl:N0} ml ({waterLogs.Count} entries) | Smokes = {smokeLogs.Count} entries";
 
             var lines = waterLogs.Concat(smokeLogs)
                 .OrderByDescending(l => l.LoggedAt)
-                .Take(16)
+                .Take(20)
                 .Select(l => $"{l.LoggedAt.ToLocalTime():HH:mm}  {l.HabitType,-7}  {l.Value} {l.Unit}")
                 .ToList();
             HabitsLogsListText.Text = lines.Count == 0
                 ? "No habit entries logged today yet."
                 : string.Join("\n", lines);
         }
-        catch (Exception ex)
-        {
-            HabitsSummaryText.Text = $"Habits read warning: {ex.Message}";
-        }
+        catch (Exception ex) { HabitsSummaryText.Text = $"Habits read warning: {ex.Message}"; }
     }
 
     private async Task AddHabitAsync(string type, double value, string unit)
@@ -612,34 +826,41 @@ public partial class MainWindow : Window
         try
         {
             await _habitsService.AddLogAsync(type, value, unit, DateTime.UtcNow);
-            LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Confirm);
+            LinuxLcarsSoundEngine.Play(type == "smokes" ? LcarsSoundEffect.Alert : LcarsSoundEffect.Confirm);
             await RefreshHabitsUiAsync();
-            SetFooter($"Logged {value} {unit} ({type}) to local SQLite" + (_authService.IsAuthenticated ? " + queued Supabase push." : " (offline)."));
+            await MasterDashboard.RefreshHabitsCardAsync();
+            SetFooter($"Logged {value} {unit} ({type}) to local SQLite.");
         }
-        catch (Exception ex)
-        {
-            SetFooter($"Habit log error: {ex.Message}");
-        }
+        catch (Exception ex) { SetFooter($"Habit log error: {ex.Message}"); }
     }
 
     private void OnGlobalKeyDown(object? sender, KeyEventArgs e)
     {
         var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+
+        if (e.Key == Key.Escape && _dualPaneEnabled && _activePage != "dashboard" && _activePage != "login")
+        {
+            NavigateTo("dashboard");
+            e.Handled = true;
+            return;
+        }
         if (!ctrl) return;
 
         switch (e.Key)
         {
             case Key.D1: NavigateTo("dashboard"); e.Handled = true; break;
-            case Key.D2: NavigateTo("habits"); e.Handled = true; break;
-            case Key.D3: NavigateTo("health"); e.Handled = true; break;
-            case Key.D4: NavigateTo("calendar"); e.Handled = true; break;
-            case Key.D5: NavigateTo("weather"); e.Handled = true; break;
-            case Key.D6: NavigateTo("finances"); e.Handled = true; break;
-            case Key.D7: NavigateTo("news"); e.Handled = true; break;
-            case Key.D8: NavigateTo("tagdos"); e.Handled = true; break;
+            case Key.D2: NavigateTo("finances"); e.Handled = true; break;
+            case Key.D3: NavigateTo("tagdos"); e.Handled = true; break;
+            case Key.D4: NavigateTo("health"); e.Handled = true; break;
+            case Key.D5: NavigateTo("habits"); e.Handled = true; break;
+            case Key.D6: NavigateTo("calendar"); e.Handled = true; break;
+            case Key.D7: NavigateTo("weather"); e.Handled = true; break;
+            case Key.D8: NavigateTo("news"); e.Handled = true; break;
             case Key.D9: NavigateTo("cosmos"); e.Handled = true; break;
             case Key.D0: NavigateTo("prism"); e.Handled = true; break;
+            case Key.S: OnToggleSidebarClick(sender, e); e.Handled = true; break;
+            case Key.D: OnToggleDualPaneClick(sender, e); e.Handled = true; break;
             case Key.L when shift: NavigateTo("poesis"); e.Handled = true; break;
             case Key.O when shift: NavigateTo("orbit"); e.Handled = true; break;
             case Key.P when shift: NavigateTo("positron"); e.Handled = true; break;
@@ -652,41 +873,13 @@ public partial class MainWindow : Window
 
     private void SetFooter(string text) => FooterStatusText.Text = text;
 
-    // Navigation buttons
-    private void OnNavDashboardClick(object? sender, RoutedEventArgs e) => NavigateTo("dashboard");
-    private void OnNavHabitsClick(object? sender, RoutedEventArgs e) => NavigateTo("habits");
-    private void OnNavHealthClick(object? sender, RoutedEventArgs e) => NavigateTo("health");
-    private void OnNavCalendarClick(object? sender, RoutedEventArgs e) => NavigateTo("calendar");
-    private void OnNavWeatherClick(object? sender, RoutedEventArgs e) => NavigateTo("weather");
-    private void OnNavFinancesClick(object? sender, RoutedEventArgs e) => NavigateTo("finances");
-    private void OnNavNewsClick(object? sender, RoutedEventArgs e) => NavigateTo("news");
-    private void OnNavTagdosClick(object? sender, RoutedEventArgs e) => NavigateTo("tagdos");
-    private void OnNavCosmosClick(object? sender, RoutedEventArgs e) => NavigateTo("cosmos");
-    private void OnNavPrismClick(object? sender, RoutedEventArgs e) => NavigateTo("prism");
-    private void OnNavPoesisClick(object? sender, RoutedEventArgs e) => NavigateTo("poesis");
     private void OnNavOrbitClick(object? sender, RoutedEventArgs e) => NavigateTo("orbit");
-    private void OnNavPositronClick(object? sender, RoutedEventArgs e) => NavigateTo("positron");
     private void OnOpenSettingsClick(object? sender, RoutedEventArgs e) => NavigateTo("settings");
-
-    private async void OnOpenDiagnosticsClick(object? sender, RoutedEventArgs e)
-    {
-        NavigateTo("settings");
-        await SettingsPanel.RefreshDiagnosticsAsync(CosmosPanel.LastFps, CosmosPanel.LastFrameMs, PrismPanel.WebViewStatus);
-    }
-
-    // Header quick actions
     private void OnQuickVeilClick(object? sender, RoutedEventArgs e) => ToggleLoreenVeil();
     private void OnQuickSyncClick(object? sender, RoutedEventArgs e) => TriggerManualSync();
-    private async void OnRefreshSystemCardClick(object? sender, RoutedEventArgs e) => await RefreshSystemCardAsync();
 
-    private async void OnQuickNotifyClick(object? sender, RoutedEventArgs e)
-    {
-        var dbus = App.Services.GetRequiredService<LinuxDBusService>();
-        var (ok, detail) = await dbus.SendNotificationAsync("DayOne Daily", "Persistent D-Bus notification check OK!");
-        SetFooter(ok ? $"OK: {detail}" : $"FAIL: {detail}");
-    }
-
-    // Habits quick actions
+    private async void OnAddCoffee100Click(object? sender, RoutedEventArgs e) => await AddHabitAsync("water", 100, "ml");
+    private async void OnAddWater150Click(object? sender, RoutedEventArgs e) => await AddHabitAsync("water", 150, "ml");
     private async void OnAddWater250Click(object? sender, RoutedEventArgs e) => await AddHabitAsync("water", 250, "ml");
     private async void OnAddWater500Click(object? sender, RoutedEventArgs e) => await AddHabitAsync("water", 500, "ml");
     private async void OnAddSmoke1Click(object? sender, RoutedEventArgs e) => await AddHabitAsync("smokes", 1, "unit");

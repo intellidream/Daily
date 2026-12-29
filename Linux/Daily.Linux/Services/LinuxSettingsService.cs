@@ -14,7 +14,11 @@ public sealed class LinuxAppSettings
     public bool LcarsSoundAlertsEnabled { get; set; } = true;
     public bool SyncAppIconWithSkin { get; set; } = true;
     public bool CloseToTray { get; set; } = true;
+    public bool UseDualPaneWorkspace { get; set; } = true;
+    public bool LcarsPanelCodesEnabled { get; set; } = true;
+    public bool LcarsCommandDeckEnabled { get; set; } = true;
     public double HabitsWaterTargetLiters { get; set; } = 2.0;
+    public double HabitsSmokesBaseline { get; set; } = 10;
 
     // Weather preferences
     public double? LastLatitude { get; set; }
