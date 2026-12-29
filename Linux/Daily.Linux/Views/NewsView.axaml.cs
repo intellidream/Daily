@@ -1201,10 +1201,19 @@ public partial class NewsView : UserControl
         {
             SourceModal.IsVisible = false;
             ReaderOverlay.IsVisible = false;
+            UpdateReaderWebViewAirspace();
             OpenInPrismRequested?.Invoke($"https://{outlet.Domain}", outlet.DisplayName);
         };
         SourceModalContentPanel.Children.Add(openBtn);
         SourceModal.IsVisible = true;
+        UpdateReaderWebViewAirspace();
+    }
+
+    private void UpdateReaderWebViewAirspace()
+    {
+        if (_readerWebView == null) return;
+        bool anyModal = SourceModal.IsVisible || MediaDietModal.IsVisible || ManageFeedsModal.IsVisible;
+        _readerWebView.IsVisible = ReaderOverlay.IsVisible && !anyModal;
     }
 
     private void RenderMediaDietModal()
@@ -1500,9 +1509,10 @@ public partial class NewsView : UserControl
     {
         RenderMediaDietModal();
         MediaDietModal.IsVisible = true;
+        UpdateReaderWebViewAirspace();
     }
 
-    private void OnCloseMediaDietClick(object? sender, RoutedEventArgs e) => MediaDietModal.IsVisible = false;
+    private void OnCloseMediaDietClick(object? sender, RoutedEventArgs e) { MediaDietModal.IsVisible = false; UpdateReaderWebViewAirspace(); }
 
     private void OnResetMediaDietClick(object? sender, RoutedEventArgs e)
     {
@@ -1511,16 +1521,17 @@ public partial class NewsView : UserControl
         RenderMediaDietModal();
     }
 
-    private void OnCloseSourceModalClick(object? sender, RoutedEventArgs e) => SourceModal.IsVisible = false;
+    private void OnCloseSourceModalClick(object? sender, RoutedEventArgs e) { SourceModal.IsVisible = false; UpdateReaderWebViewAirspace(); }
 
     private void OnOpenManageFeedsClick(object? sender, RoutedEventArgs e)
     {
         RenderManageFeedsList();
         AddFeedStatusText.Text = "";
         ManageFeedsModal.IsVisible = true;
+        UpdateReaderWebViewAirspace();
     }
 
-    private void OnCloseManageFeedsClick(object? sender, RoutedEventArgs e) => ManageFeedsModal.IsVisible = false;
+    private void OnCloseManageFeedsClick(object? sender, RoutedEventArgs e) { ManageFeedsModal.IsVisible = false; UpdateReaderWebViewAirspace(); }
 
     private async void OnAddFeedSubmitClick(object? sender, RoutedEventArgs e)
     {

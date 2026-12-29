@@ -212,106 +212,106 @@
 
       <!-- Docked Right Side Studio Pane (starts CLOSED for wide macOS browsing canvas) -->
       <Border x:Name="DockedStudioHost" Grid.Column="2" IsVisible="False" Width="360" Margin="10,0,0,0"
-              CornerRadius="18" Background="#E60B1120" BorderBrush="#2CFFFFFF" BorderThickness="1" />
-    </Grid>
-
-    <!-- Reusable Side Studio Inner Content (moved dynamically between DockedStudioHost & FloatingStudioHost) -->
-    <Border x:Name="SideStudioInner" IsVisible="False" Padding="14">
-      <Grid RowDefinitions="Auto,*">
-        <!-- Studio Header: Co-Pilot | Vault + Dock/Float + Close -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,12">
-          <Border Grid.Column="0" CornerRadius="12" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1" Padding="3" HorizontalAlignment="Left">
-            <StackPanel Orientation="Horizontal" Spacing="3">
-              <Button x:Name="StudioCoPilotTabBtn" Click="OnShowCoPilotTabClick" CornerRadius="9" Padding="11,5" FontSize="12" FontWeight="SemiBold" Content="Co-Pilot" />
-              <Button x:Name="StudioVaultTabBtn" Click="OnShowVaultTabClick" CornerRadius="9" Padding="11,5" FontSize="12" FontWeight="SemiBold" Content="Vault" />
-            </StackPanel>
-          </Border>
-          <Button x:Name="DockFloatToggleBtn" Grid.Column="1" Click="OnToggleDockFloatClick" Width="28" Height="28" Padding="0" CornerRadius="10"
-                  Margin="6,0,4,0" Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1"
-                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
-          <Button Grid.Column="2" Click="OnToggleSideStudioClick" Content="×" Width="28" Height="28" Padding="0" CornerRadius="10"
-                  Background="#16FFFFFF" BorderThickness="0" Foreground="White" FontSize="15"
-                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
-        </Grid>
-
-        <!-- CO-PILOT TAB -->
-        <Grid x:Name="CoPilotPane" Grid.Row="1" RowDefinitions="Auto,Auto,*,Auto">
-          <Border Grid.Row="0" CornerRadius="12" Background="#1400E5FF" BorderBrush="#3300E5FF" BorderThickness="1" Padding="10,7" Margin="0,0,0,10">
-            <Grid ColumnDefinitions="*,Auto">
-              <StackPanel Spacing="1">
-                <TextBlock Text="ACTIVE PAGE CONTEXT" FontSize="9.5" FontWeight="Bold" Foreground="#7FB5FF" LetterSpacing="0.7" />
-                <TextBlock x:Name="CoPilotContextTitle" Text="Start Page (navigate to read live text)" FontSize="11.5" Foreground="White" TextTrimming="CharacterEllipsis" />
-              </StackPanel>
-              <Button Grid.Column="1" Click="OnRefreshPageContextClick" Content="Read" CornerRadius="8" Padding="8,4"
-                      Background="#24FFFFFF" Foreground="White" FontSize="11" VerticalAlignment="Center" />
+              CornerRadius="18" Background="#E60B1120" BorderBrush="#2CFFFFFF" BorderThickness="1">
+        <!-- Reusable Side Studio Inner Content (moved dynamically between DockedStudioHost & FloatingStudioHost) -->
+        <Border x:Name="SideStudioInner" IsVisible="False" Padding="14">
+          <Grid RowDefinitions="Auto,*">
+            <!-- Studio Header: Co-Pilot | Vault + Dock/Float + Close -->
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,12">
+              <Border Grid.Column="0" CornerRadius="12" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1" Padding="3" HorizontalAlignment="Left">
+                <StackPanel Orientation="Horizontal" Spacing="3">
+                  <Button x:Name="StudioCoPilotTabBtn" Click="OnShowCoPilotTabClick" CornerRadius="9" Padding="11,5" FontSize="12" FontWeight="SemiBold" Content="Co-Pilot" />
+                  <Button x:Name="StudioVaultTabBtn" Click="OnShowVaultTabClick" CornerRadius="9" Padding="11,5" FontSize="12" FontWeight="SemiBold" Content="Vault" />
+                </StackPanel>
+              </Border>
+              <Button x:Name="DockFloatToggleBtn" Grid.Column="1" Click="OnToggleDockFloatClick" Width="28" Height="28" Padding="0" CornerRadius="10"
+                      Margin="6,0,4,0" Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1"
+                      HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+              <Button Grid.Column="2" Click="OnToggleSideStudioClick" Content="×" Width="28" Height="28" Padding="0" CornerRadius="10"
+                      Background="#16FFFFFF" BorderThickness="0" Foreground="White" FontSize="15"
+                      HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
             </Grid>
-          </Border>
 
-          <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
-            <Button Click="OnQuickTldrClick" Content="TL;DR" Margin="0,0,6,6" Padding="10,5" CornerRadius="10" Background="#1E00E5FF" BorderBrush="#4400E5FF" BorderThickness="1" Foreground="White" FontSize="11.5" FontWeight="SemiBold" />
-            <Button Click="OnQuickTasksClick" Content="Tasks" Margin="0,0,6,6" Padding="10,5" CornerRadius="10" Background="#1AFFFFFF" BorderBrush="#28FFFFFF" BorderThickness="1" Foreground="White" FontSize="11.5" FontWeight="SemiBold" />
-            <Button Click="OnQuickFactsClick" Content="Key Facts" Margin="0,0,6,6" Padding="10,5" CornerRadius="10" Background="#1AFFFFFF" BorderBrush="#28FFFFFF" BorderThickness="1" Foreground="White" FontSize="11.5" FontWeight="SemiBold" />
-            <Button Click="OnQuickExplainClick" Content="Explain Selection" Margin="0,0,6,6" Padding="10,5" CornerRadius="10" Background="#1AAF52DE" BorderBrush="#44AF52DE" BorderThickness="1" Foreground="White" FontSize="11.5" FontWeight="SemiBold" />
-          </WrapPanel>
+            <!-- CO-PILOT TAB -->
+            <Grid x:Name="CoPilotPane" Grid.Row="1" RowDefinitions="Auto,Auto,*,Auto">
+              <Border Grid.Row="0" CornerRadius="12" Background="#1400E5FF" BorderBrush="#3300E5FF" BorderThickness="1" Padding="10,7" Margin="0,0,0,10">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="1">
+                    <TextBlock Text="ACTIVE PAGE CONTEXT" FontSize="9.5" FontWeight="Bold" Foreground="#7FB5FF" LetterSpacing="0.7" />
+                    <TextBlock x:Name="CoPilotContextTitle" Text="Start Page (navigate to read live text)" FontSize="11.5" Foreground="White" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                  <Button Grid.Column="1" Click="OnRefreshPageContextClick" Content="Read" CornerRadius="8" Padding="8,4"
+                          Background="#24FFFFFF" Foreground="White" FontSize="11" VerticalAlignment="Center" />
+                </Grid>
+              </Border>
 
-          <ScrollViewer Grid.Row="2" Padding="0,0,4,0">
-            <StackPanel x:Name="CoPilotTurnsPanel" Spacing="10" />
-          </ScrollViewer>
+              <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
+                <Button Click="OnQuickTldrClick" Content="TL;DR" Margin="0,0,6,6" Padding="10,5" CornerRadius="10" Background="#1E00E5FF" BorderBrush="#4400E5FF" BorderThickness="1" Foreground="White" FontSize="11.5" FontWeight="SemiBold" />
+                <Button Click="OnQuickTasksClick" Content="Tasks" Margin="0,0,6,6" Padding="10,5" CornerRadius="10" Background="#1AFFFFFF" BorderBrush="#28FFFFFF" BorderThickness="1" Foreground="White" FontSize="11.5" FontWeight="SemiBold" />
+                <Button Click="OnQuickFactsClick" Content="Key Facts" Margin="0,0,6,6" Padding="10,5" CornerRadius="10" Background="#1AFFFFFF" BorderBrush="#28FFFFFF" BorderThickness="1" Foreground="White" FontSize="11.5" FontWeight="SemiBold" />
+                <Button Click="OnQuickExplainClick" Content="Explain Selection" Margin="0,0,6,6" Padding="10,5" CornerRadius="10" Background="#1AAF52DE" BorderBrush="#44AF52DE" BorderThickness="1" Foreground="White" FontSize="11.5" FontWeight="SemiBold" />
+              </WrapPanel>
 
-          <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="0,10,0,0" ColumnSpacing="6">
-            <TextBox x:Name="CoPilotPromptBox" Grid.Column="0" PlaceholderText="Ask Co-Pilot about this page..."
-                     Background="#18FFFFFF" BorderBrush="#2EFFFFFF" Foreground="White" CornerRadius="12" FontSize="12.5"
-                     KeyDown="OnCoPilotPromptKeyDown" />
-            <Button x:Name="CoPilotSendBtn" Grid.Column="1" Click="OnCoPilotSendClick" Content="Ask"
-                    Background="#3300E5FF" BorderBrush="#6600E5FF" BorderThickness="1" Foreground="White"
-                    CornerRadius="12" Padding="14,7" FontSize="12.5" FontWeight="SemiBold" />
-          </Grid>
-        </Grid>
+              <ScrollViewer Grid.Row="2" Padding="0,0,4,0">
+                <StackPanel x:Name="CoPilotTurnsPanel" Spacing="10" />
+              </ScrollViewer>
 
-        <!-- VAULT TAB -->
-        <Grid x:Name="VaultPane" Grid.Row="1" IsVisible="False" RowDefinitions="Auto,Auto,Auto,Auto,*">
-          <!-- Search + Sync + Bulk + Trash -->
-          <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4" Margin="0,0,0,8">
-            <TextBox x:Name="VaultSearchBox" Grid.Column="0" PlaceholderText="Search clips, tags..."
-                     Background="#16FFFFFF" BorderBrush="#28FFFFFF" Foreground="White" CornerRadius="10" FontSize="12"
-                     TextChanged="OnVaultSearchChanged" />
-            <Button x:Name="VaultBulkToggleBtn" Grid.Column="1" Click="OnToggleBulkSelectClick" Width="30" Height="30" Padding="0" CornerRadius="9"
-                    Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1"
-                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
-            <Button x:Name="VaultTrashBtn" Grid.Column="2" Click="OnOpenTrashModalClick" Width="30" Height="30" Padding="0" CornerRadius="9"
-                    Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1"
-                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
-            <Button x:Name="SyncVaultBtn" Grid.Column="3" Click="OnSyncVaultClick" Width="30" Height="30" Padding="0" CornerRadius="9"
-                    Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1"
-                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
-          </Grid>
-
-          <!-- Folders Strip -->
-          <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,0,0,7">
-            <StackPanel x:Name="VaultFoldersStrip" Orientation="Horizontal" Spacing="5" />
-          </ScrollViewer>
-
-          <!-- Type Filters -->
-          <WrapPanel Grid.Row="2" x:Name="VaultTypeFiltersPanel" Orientation="Horizontal" Margin="0,0,0,6" />
-
-          <!-- Dynamic Tag Chips + Bulk Action Bar -->
-          <StackPanel Grid.Row="3" Spacing="6" Margin="0,0,0,6">
-            <WrapPanel x:Name="VaultTagsPanel" Orientation="Horizontal" />
-            <Border x:Name="BulkActionBar" IsVisible="False" CornerRadius="10" Background="#28FF453A" BorderBrush="#55FF453A" BorderThickness="1" Padding="10,6">
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock x:Name="BulkCountText" Text="0 selected" FontSize="11.5" Foreground="White" VerticalAlignment="Center" />
-                <Button Grid.Column="1" Click="OnBulkDeleteConfirmClick" Content="Move to Trash" CornerRadius="8" Padding="10,4"
-                        Background="#AAFF453A" Foreground="White" FontSize="11" FontWeight="SemiBold" />
+              <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="0,10,0,0" ColumnSpacing="6">
+                <TextBox x:Name="CoPilotPromptBox" Grid.Column="0" PlaceholderText="Ask Co-Pilot about this page..."
+                         Background="#18FFFFFF" BorderBrush="#2EFFFFFF" Foreground="White" CornerRadius="12" FontSize="12.5"
+                         KeyDown="OnCoPilotPromptKeyDown" />
+                <Button x:Name="CoPilotSendBtn" Grid.Column="1" Click="OnCoPilotSendClick" Content="Ask"
+                        Background="#3300E5FF" BorderBrush="#6600E5FF" BorderThickness="1" Foreground="White"
+                        CornerRadius="12" Padding="14,7" FontSize="12.5" FontWeight="SemiBold" />
               </Grid>
-            </Border>
-          </StackPanel>
+            </Grid>
 
-          <ScrollViewer Grid.Row="4" Padding="0,0,4,0">
-            <StackPanel x:Name="VaultListPanel" Spacing="8" />
-          </ScrollViewer>
-        </Grid>
-      </Grid>
-    </Border>
+            <!-- VAULT TAB -->
+            <Grid x:Name="VaultPane" Grid.Row="1" IsVisible="False" RowDefinitions="Auto,Auto,Auto,Auto,*">
+              <!-- Search + Sync + Bulk + Trash -->
+              <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4" Margin="0,0,0,8">
+                <TextBox x:Name="VaultSearchBox" Grid.Column="0" PlaceholderText="Search clips, tags..."
+                         Background="#16FFFFFF" BorderBrush="#28FFFFFF" Foreground="White" CornerRadius="10" FontSize="12"
+                         TextChanged="OnVaultSearchChanged" />
+                <Button x:Name="VaultBulkToggleBtn" Grid.Column="1" Click="OnToggleBulkSelectClick" Width="30" Height="30" Padding="0" CornerRadius="9"
+                        Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1"
+                        HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+                <Button x:Name="VaultTrashBtn" Grid.Column="2" Click="OnOpenTrashModalClick" Width="30" Height="30" Padding="0" CornerRadius="9"
+                        Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1"
+                        HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+                <Button x:Name="SyncVaultBtn" Grid.Column="3" Click="OnSyncVaultClick" Width="30" Height="30" Padding="0" CornerRadius="9"
+                        Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1"
+                        HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+              </Grid>
+
+              <!-- Folders Strip -->
+              <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,0,0,7">
+                <StackPanel x:Name="VaultFoldersStrip" Orientation="Horizontal" Spacing="5" />
+              </ScrollViewer>
+
+              <!-- Type Filters -->
+              <WrapPanel Grid.Row="2" x:Name="VaultTypeFiltersPanel" Orientation="Horizontal" Margin="0,0,0,6" />
+
+              <!-- Dynamic Tag Chips + Bulk Action Bar -->
+              <StackPanel Grid.Row="3" Spacing="6" Margin="0,0,0,6">
+                <WrapPanel x:Name="VaultTagsPanel" Orientation="Horizontal" />
+                <Border x:Name="BulkActionBar" IsVisible="False" CornerRadius="10" Background="#28FF453A" BorderBrush="#55FF453A" BorderThickness="1" Padding="10,6">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock x:Name="BulkCountText" Text="0 selected" FontSize="11.5" Foreground="White" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Click="OnBulkDeleteConfirmClick" Content="Move to Trash" CornerRadius="8" Padding="10,4"
+                            Background="#AAFF453A" Foreground="White" FontSize="11" FontWeight="SemiBold" />
+                  </Grid>
+                </Border>
+              </StackPanel>
+
+              <ScrollViewer Grid.Row="4" Padding="0,0,4,0">
+                <StackPanel x:Name="VaultListPanel" Spacing="8" />
+              </ScrollViewer>
+            </Grid>
+          </Grid>
+        </Border>
+      </Border>
+    </Grid>
 
     <!-- ══════════════════════════════════════════════════════════════════ -->
     <!-- Modals: History / Vault Trash / Folder / Clip Editor / Add Pin     -->

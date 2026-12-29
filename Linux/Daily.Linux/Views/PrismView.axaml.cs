@@ -551,12 +551,15 @@ public partial class PrismView : UserControl
 
     private void MountSideStudioHost()
     {
-        if (SideStudioInner.Parent is Border oldParent) oldParent.Child = null;
+        if (SideStudioInner.Parent is Border oldBorder) oldBorder.Child = null;
+        else if (SideStudioInner.Parent is Panel oldPanel) oldPanel.Children.Remove(SideStudioInner);
+
         if (!_sideStudioOpen)
         {
             DockedStudioHost.IsVisible = false;
             FloatingStudioHost.IsVisible = false;
             SideStudioInner.IsVisible = false;
+            WebHostBorder.Margin = new Thickness(0);
             return;
         }
         SideStudioInner.IsVisible = true;
@@ -565,13 +568,30 @@ public partial class PrismView : UserControl
             DockedStudioHost.IsVisible = false;
             FloatingStudioHost.Child = SideStudioInner;
             FloatingStudioHost.IsVisible = true;
+            // X11 NativeWebView airspace guard: avoid painting native surface over floating studio
+            WebHostBorder.Margin = _webView != null && WebHostBorder.Child == _webView
+                ? new Thickness(0, 0, 376, 0)
+                : new Thickness(0);
         }
         else
         {
             FloatingStudioHost.IsVisible = false;
             DockedStudioHost.Child = SideStudioInner;
             DockedStudioHost.IsVisible = true;
+            WebHostBorder.Margin = new Thickness(0);
         }
+    }
+
+    private void UpdateWebViewModalAirspace()
+    {
+        if (_webView == null) return;
+        bool anyModal = HistoryModal.IsVisible || TrashModal.IsVisible || FolderModal.IsVisible
+                        || ClipEditorModal.IsVisible || AddPinModal.IsVisible;
+        _webView.IsVisible = !anyModal;
+        if (_sideStudioOpen && _sideStudioFloating && WebHostBorder.Child == _webView && !anyModal)
+            WebHostBorder.Margin = new Thickness(0, 0, 376, 0);
+        else
+            WebHostBorder.Margin = new Thickness(0);
     }
 
     private void UpdateStudioTabButtons()
@@ -802,7 +822,8 @@ public partial class PrismView : UserControl
     {
         bool active = string.Equals(_vaultFolderId, id, StringComparison.OrdinalIgnoreCase);
         var sp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
-        sp.Children.Add(new Ellipse { Width = 7, Height = 7, Fill = new SolidColorBrush(Color.Parse(hex)) });
+        var dotColor = Color.TryParse(hex, out var parsedDot) ? parsedDot : Color.Parse("#0A84FF");
+        sp.Children.Add(new Ellipse { Width = 7, Height = 7, Fill = new SolidColorBrush(dotColor) });
         sp.Children.Add(new TextBlock { Text = label, FontSize = 11, FontWeight = active ? FontWeight.Bold : FontWeight.Normal, Foreground = Brushes.White });
         var btn = new Button
         {
@@ -1123,8 +1144,8 @@ public partial class PrismView : UserControl
     private async void OnSyncVaultClick(object? sender, RoutedEventArgs e) { await _prism.SyncWithSupabaseAsync(force: true); ShowToast("Vault synced"); }
 
     // Modals: History, Trash, Folder, Clip Editor, Add Pin
-    private async void OnOpenHistoryClick(object? sender, RoutedEventArgs e) { await RenderHistoryModalAsync(); HistoryModal.IsVisible = true; }
-    private void OnCloseHistoryClick(object? sender, RoutedEventArgs e) => HistoryModal.IsVisible = false;
+    private async void OnOpenHistoryClick(object? sender, RoutedEventArgs e) { await RenderHistoryModalAsync(); HistoryModal.IsVisible = true; UpdateWebViewModalAirspace(); }
+    private void OnCloseHistoryClick(object? sender, RoutedEventArgs e) { HistoryModal.IsVisible = false; UpdateWebViewModalAirspace(); }
     private async void OnHistorySearchChanged(object? sender, TextChangedEventArgs e) => await RenderHistoryModalAsync();
     private async void OnClearHistoryHourClick(object? sender, RoutedEventArgs e) { await _prism.ClearHistoryAsync(PrismHistoryClearRange.LastHour); await RenderHistoryModalAsync(); }
     private async void OnClearHistoryTodayClick(object? sender, RoutedEventArgs e) { await _prism.ClearHistoryAsync(PrismHistoryClearRange.Today); await RenderHistoryModalAsync(); }
@@ -1153,13 +1174,13 @@ public partial class PrismView : UserControl
                     }
                 }
             };
-            btn.Click += (_, _) => { HistoryModal.IsVisible = false; NavigateActiveTab(h.Url); };
+            btn.Click += (_, _) => { HistoryModal.IsVisible = false; UpdateWebViewModalAirspace(); NavigateActiveTab(h.Url); };
             HistoryListPanel.Children.Add(btn);
         }
     }
 
-    private async void OnOpenTrashModalClick(object? sender, RoutedEventArgs e) { await RenderTrashModalAsync(); TrashModal.IsVisible = true; }
-    private void OnCloseTrashModalClick(object? sender, RoutedEventArgs e) => TrashModal.IsVisible = false;
+    private async void OnOpenTrashModalClick(object? sender, RoutedEventArgs e) { await RenderTrashModalAsync(); TrashModal.IsVisible = true; UpdateWebViewModalAirspace(); }
+    private void OnCloseTrashModalClick(object? sender, RoutedEventArgs e) { TrashModal.IsVisible = false; UpdateWebViewModalAirspace(); }
     private async void OnEmptyTrashClick(object? sender, RoutedEventArgs e) { await _prism.EmptyTrashAsync(); await RenderTrashModalAsync(); ShowToast("Trash emptied"); }
 
     private async Task RenderTrashModalAsync()
@@ -1194,6 +1215,7 @@ public partial class PrismView : UserControl
         FolderDeleteBtn.IsVisible = folder != null;
         RenderFolderSwatches();
         FolderModal.IsVisible = true;
+        UpdateWebViewModalAirspace();
     }
 
     private void RenderFolderSwatches()
@@ -1202,13 +1224,14 @@ public partial class PrismView : UserControl
         foreach (var hex in PrismFolder.PaletteHexes)
         {
             bool sel = string.Equals(_editingFolderColor, hex, StringComparison.OrdinalIgnoreCase);
+            var swatchColor = Color.TryParse(hex, out var sc) ? sc : Color.Parse("#0A84FF");
             var btn = new Button
             {
                 Width = 28,
                 Height = 28,
                 Margin = new Thickness(0, 0, 6, 6),
                 CornerRadius = new CornerRadius(14),
-                Background = new SolidColorBrush(Color.Parse(hex)),
+                Background = new SolidColorBrush(swatchColor),
                 BorderBrush = sel ? Brushes.White : Brushes.Transparent,
                 BorderThickness = new Thickness(sel ? 2.5 : 0)
             };
@@ -1217,19 +1240,21 @@ public partial class PrismView : UserControl
         }
     }
 
-    private void OnCloseFolderModalClick(object? sender, RoutedEventArgs e) => FolderModal.IsVisible = false;
+    private void OnCloseFolderModalClick(object? sender, RoutedEventArgs e) { FolderModal.IsVisible = false; UpdateWebViewModalAirspace(); }
     private async void OnSaveFolderClick(object? sender, RoutedEventArgs e)
     {
         var name = FolderNameBox.Text?.Trim() ?? PrismFolder.DefaultName;
         if (_editingFolder == null) await _prism.CreateFolderAsync(name, _editingFolderColor);
         else await _prism.RenameOrRecolorFolderAsync(_editingFolder.Id, name, _editingFolderColor);
         FolderModal.IsVisible = false;
+        UpdateWebViewModalAirspace();
     }
     private async void OnDeleteFolderConfirmClick(object? sender, RoutedEventArgs e)
     {
         if (_editingFolder != null) await _prism.DeleteFolderAsync(_editingFolder.Id, moveClipsToUnfiled: true);
         FolderModal.IsVisible = false;
         _vaultFolderId = "__all__";
+        UpdateWebViewModalAirspace();
     }
 
     private sealed record FolderChoice(string? Id, string Name) { public override string ToString() => Name; }
@@ -1245,9 +1270,10 @@ public partial class PrismView : UserControl
         ClipFolderCombo.ItemsSource = choices;
         ClipFolderCombo.SelectedItem = choices.FirstOrDefault(c => c.Id == clip.FolderId) ?? choices[0];
         ClipEditorModal.IsVisible = true;
+        UpdateWebViewModalAirspace();
     }
 
-    private void OnCloseClipEditorClick(object? sender, RoutedEventArgs e) => ClipEditorModal.IsVisible = false;
+    private void OnCloseClipEditorClick(object? sender, RoutedEventArgs e) { ClipEditorModal.IsVisible = false; UpdateWebViewModalAirspace(); }
     private async void OnSaveClipEditorClick(object? sender, RoutedEventArgs e)
     {
         if (_editingClip == null) return;
@@ -1255,17 +1281,19 @@ public partial class PrismView : UserControl
         var folderId = (ClipFolderCombo.SelectedItem as FolderChoice)?.Id;
         await _prism.UpdateClipMetadataAsync(_editingClip.Id, ClipTitleBox.Text ?? _editingClip.Title, ClipNoteBox.Text ?? "", tags, folderId);
         ClipEditorModal.IsVisible = false;
+        UpdateWebViewModalAirspace();
         ShowToast("Clip updated");
     }
 
-    private void OnOpenAddPinModalClick(object? sender, RoutedEventArgs e) { PinTitleBox.Text = ""; PinUrlBox.Text = ""; AddPinModal.IsVisible = true; }
-    private void OnCloseAddPinModalClick(object? sender, RoutedEventArgs e) => AddPinModal.IsVisible = false;
+    private void OnOpenAddPinModalClick(object? sender, RoutedEventArgs e) { PinTitleBox.Text = ""; PinUrlBox.Text = ""; AddPinModal.IsVisible = true; UpdateWebViewModalAirspace(); }
+    private void OnCloseAddPinModalClick(object? sender, RoutedEventArgs e) { AddPinModal.IsVisible = false; UpdateWebViewModalAirspace(); }
     private async void OnSavePinClick(object? sender, RoutedEventArgs e)
     {
         var url = PinUrlBox.Text?.Trim() ?? "";
         if (string.IsNullOrWhiteSpace(url)) return;
         await _prism.PinSiteAsync(url, PinTitleBox.Text?.Trim() ?? "");
         AddPinModal.IsVisible = false;
+        UpdateWebViewModalAirspace();
         ShowToast("Pinned to Speed Dial");
     }
 
