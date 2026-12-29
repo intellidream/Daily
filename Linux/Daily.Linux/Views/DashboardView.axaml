@@ -34,15 +34,18 @@
                     <GradientStop Color="#AF52DE" Offset="1.0" />
                   </LinearGradientBrush>
                 </Border.BorderBrush>
-                <Border CornerRadius="22">
+                <Border CornerRadius="22" ClipToBounds="True">
                   <Border.Background>
                     <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
                       <GradientStop Color="#884A9EFF" Offset="0.0" />
                       <GradientStop Color="#5500E5FF" Offset="1.0" />
                     </LinearGradientBrush>
                   </Border.Background>
-                  <TextBlock x:Name="HeroAvatarInitial" Text="D" FontSize="19" FontWeight="Bold" Foreground="White"
-                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  <Grid>
+                    <TextBlock x:Name="HeroAvatarInitial" Text="D" FontSize="19" FontWeight="Bold" Foreground="White"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <Image x:Name="HeroAvatarImage" IsVisible="False" Stretch="UniformToFill" />
+                  </Grid>
                 </Border>
               </Border>
               <Border x:Name="HeroStatusDot" Width="11" Height="11" CornerRadius="6"
@@ -108,9 +111,35 @@
       </StackPanel>
 
       <!-- ================================================================ -->
+      <!-- 1C. Smart Briefing Diurnal Strip (Phase 5)                       -->
+      <!-- ================================================================ -->
+      <Button x:Name="SmartBriefingStripBtn" Classes="dashCard" Click="OnOpenBriefingClick">
+        <Border x:Name="BriefingStripBorder" CornerRadius="16" Padding="14,10" BorderThickness="1" BorderBrush="#4400E5FF">
+          <Border.Background>
+            <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+              <GradientStop Color="#2200E5FF" Offset="0.0" />
+              <GradientStop Color="#20AF52DE" Offset="1.0" />
+            </LinearGradientBrush>
+          </Border.Background>
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+            <Border Grid.Column="0" Width="28" Height="28" CornerRadius="14" Background="#2C00E5FF">
+              <Border x:Name="BriefingSparkleHost" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+              <TextBlock x:Name="BriefingStripTitle" Text="SMART BRIEFING" FontSize="10.5" FontWeight="Bold" Foreground="#00E5FF" LetterSpacing="0.8" />
+              <TextBlock x:Name="BriefingStripSub" Text="Tap for your personalized pulse across weather, habits, agenda &amp; markets" FontSize="11" Foreground="#CBD5E1" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <Border Grid.Column="2" CornerRadius="10" Padding="9,4" Background="#28FFFFFF" VerticalAlignment="Center">
+              <TextBlock Text="Open ↗" FontSize="10.5" FontWeight="Bold" Foreground="White" />
+            </Border>
+          </Grid>
+        </Border>
+      </Button>
+
+      <!-- ================================================================ -->
       <!-- 2. Modular Card: Weather (Wide 2x1, 01-MET)                      -->
       <!-- ================================================================ -->
-      <Button Classes="dashCard" Click="OnOpenWeatherClick">
+      <Button x:Name="WeatherCardBtn" Classes="dashCard" Click="OnOpenWeatherClick">
         <Border x:Name="WeatherCard" Classes="glassCard" Padding="17,15">
           <StackPanel Spacing="10">
             <Grid ColumnDefinitions="Auto,*,Auto">
@@ -217,9 +246,9 @@
       <!-- ================================================================ -->
       <!-- 4. Modular Pair Row: Health (1x1) + Money (1x1)                  -->
       <!-- ================================================================ -->
-      <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+      <Grid x:Name="PairRowHealthMoney" ColumnDefinitions="*,*" ColumnSpacing="12">
         <!-- Health 1x1 -->
-        <Button Grid.Column="0" Classes="dashCard" Click="OnOpenHealthClick">
+        <Button x:Name="HealthCardBtn" Grid.Column="0" Classes="dashCard" Click="OnOpenHealthClick">
           <Border x:Name="HealthCard" Classes="glassCard" Padding="15,14" MinHeight="152">
             <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="8">
               <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto">
@@ -257,7 +286,7 @@
         </Button>
 
         <!-- Money 1x1 -->
-        <Button Grid.Column="1" Classes="dashCard" Click="OnOpenFinancesClick">
+        <Button x:Name="MoneyCardBtn" Grid.Column="1" Classes="dashCard" Click="OnOpenFinancesClick">
           <Border x:Name="MoneyCard" Classes="glassCard" Padding="15,14" MinHeight="152">
             <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
               <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto">
@@ -284,7 +313,7 @@
       <!-- ================================================================ -->
       <!-- 5. Modular Card: TagDoS & Notes (Wide 2x1, 08-OPS, Veil-aware)   -->
       <!-- ================================================================ -->
-      <Button Classes="dashCard" Click="OnOpenTagdosClick">
+      <Button x:Name="TagdosCardBtn" Classes="dashCard" Click="OnOpenTagdosClick">
         <Border x:Name="TagdosCard" Classes="glassCard" Padding="16,14">
           <StackPanel Spacing="8">
             <Grid ColumnDefinitions="Auto,*,Auto">
@@ -309,8 +338,8 @@
       <!-- ================================================================ -->
       <!-- 6. Modular Pair Row: Cosmos (1x1) + News (1x1)                   -->
       <!-- ================================================================ -->
-      <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-        <Button Grid.Column="0" Classes="dashCard" Click="OnOpenCosmosClick">
+      <Grid x:Name="PairRowCosmosNews" ColumnDefinitions="*,*" ColumnSpacing="12">
+        <Button x:Name="CosmosCardBtn" Grid.Column="0" Classes="dashCard" Click="OnOpenCosmosClick">
           <Border x:Name="CosmosCard" Classes="glassCard" Padding="15,14" MinHeight="126">
             <StackPanel Spacing="6">
               <StackPanel Orientation="Horizontal" Spacing="5">
@@ -323,7 +352,7 @@
           </Border>
         </Button>
 
-        <Button Grid.Column="1" Classes="dashCard" Click="OnOpenNewsClick">
+        <Button x:Name="NewsCardBtn" Grid.Column="1" Classes="dashCard" Click="OnOpenNewsClick">
           <Border x:Name="NewsCard" Classes="glassCard" Padding="15,14" MinHeight="126">
             <StackPanel Spacing="6">
               <StackPanel Orientation="Horizontal" Spacing="5">
@@ -341,7 +370,7 @@
       <!-- 7. Compact Studio Pair Row: Poesis + Prism                       -->
       <!-- ================================================================ -->
       <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-        <Button Grid.Column="0" Classes="dashCard" Click="OnOpenPoesisClick">
+        <Button x:Name="PoesisCardBtn" Grid.Column="0" Classes="dashCard" Click="OnOpenPoesisClick">
           <Border x:Name="PoesisCard" Classes="glassCard" Padding="14,12" MinHeight="104">
             <StackPanel Spacing="5">
               <StackPanel Orientation="Horizontal" Spacing="5">

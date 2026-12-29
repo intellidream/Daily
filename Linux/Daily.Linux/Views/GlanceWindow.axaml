@@ -1,0 +1,176 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Daily.Linux.Views.GlanceWindow"
+        Title="DayOne Glance"
+        Width="368"
+        Height="612"
+        CanResize="False"
+        WindowDecorations="None"
+        ShowInTaskbar="False"
+        Topmost="True"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent">
+  <Border x:Name="OuterShell" CornerRadius="22" Margin="6" Padding="0"
+          Background="#EE081020" BorderBrush="#4400E5FF" BorderThickness="1.2"
+          BoxShadow="0 16 40 0 #B0000000" ClipToBounds="True">
+    <Grid RowDefinitions="Auto,*,Auto">
+      <!-- Draggable Top Header -->
+      <Border Grid.Row="0" Padding="14,12,12,10" Background="#40000000" BorderBrush="#1CFFFFFF" BorderThickness="0,0,0,1"
+              PointerPressed="OnHeaderDragPressed">
+        <StackPanel Spacing="5">
+          <Grid x:Name="LcarsHeaderRule" IsVisible="False" ColumnDefinitions="Auto,*" Height="12">
+            <Border x:Name="LcarsRuleCap" Grid.Column="0" Background="#FF9900" CornerRadius="6,0,0,6" Padding="8,0">
+              <TextBlock x:Name="LcarsStardateText" Text="GLANCE" Foreground="Black" FontSize="8.5" FontWeight="Bold" VerticalAlignment="Center" />
+            </Border>
+            <Border x:Name="LcarsRuleBar" Grid.Column="1" Height="3" Background="#FF9900" Margin="4,0,0,0" VerticalAlignment="Center" />
+          </Grid>
+
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <!-- Real Circular User Avatar -->
+            <Border Grid.Column="0" Width="28" Height="28" CornerRadius="14" ClipToBounds="True"
+                    Background="#3300E5FF" BorderBrush="#6600E5FF" BorderThickness="1">
+              <Grid>
+                <TextBlock x:Name="AvatarInitialText" Text="D" FontSize="12" FontWeight="Bold" Foreground="White"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Image x:Name="AvatarImage" IsVisible="False" Stretch="UniformToFill" />
+              </Grid>
+            </Border>
+
+            <TextBlock x:Name="TitleText" Grid.Column="1" Text="DayOne Glance" FontSize="14.5" FontWeight="Bold"
+                       Foreground="White" VerticalAlignment="Center" />
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <Button x:Name="VeilToggleBtn" Click="OnToggleVeilClick" Width="26" Height="26" Padding="0" CornerRadius="13"
+                      Background="#18FFFFFF" BorderThickness="0"
+                      HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+              <Button Click="OnOpenFullAppClick" Content="Full App ↗" CornerRadius="11" Padding="9,4"
+                      Background="#2400E5FF" BorderBrush="#5500E5FF" BorderThickness="1"
+                      Foreground="#C8F7FF" FontSize="10.5" FontWeight="Bold" />
+              <Button Click="OnHideClick" Content="×" Width="24" Height="24" Padding="0" CornerRadius="12"
+                      Background="#14FFFFFF" BorderThickness="0" Foreground="#CBD5E1" FontSize="14"
+                      HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- Scrollable Companion Body (MenuBarCompanionView.swift parity) -->
+      <ScrollViewer Grid.Row="1" Padding="12,10,12,10">
+        <StackPanel Spacing="9">
+          <!-- 1. Weather & Vitals Row -->
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+            <Button Grid.Column="0" Classes="dashCard" Click="OnJumpWeatherClick">
+              <Border CornerRadius="13" Padding="10,9" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="WEATHER" FontSize="9" FontWeight="Bold" Foreground="#00E5FF" LetterSpacing="0.7" />
+                  <TextBlock x:Name="WeatherTempText" Text="--°" FontSize="22" FontWeight="Bold" Foreground="White" />
+                  <TextBlock x:Name="WeatherCityText" Text="Loading..." FontSize="10.5" Foreground="#9FB3C8" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </Border>
+            </Button>
+
+            <Button Grid.Column="1" Classes="dashCard" Click="OnJumpHealthClick">
+              <Border CornerRadius="13" Padding="10,9" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="VITALS" FontSize="9" FontWeight="Bold" Foreground="#FF2D55" LetterSpacing="0.7" />
+                  <TextBlock x:Name="HealthBpmText" Text="-- bpm" FontSize="20" FontWeight="Bold" Foreground="White" />
+                  <TextBlock x:Name="HealthStepsText" Text="-- steps" FontSize="10.5" Foreground="#9FB3C8" />
+                </StackPanel>
+              </Border>
+            </Button>
+          </Grid>
+
+          <!-- 2. Cosmos Night Sky Glance -->
+          <Button Classes="dashCard" Click="OnJumpCosmosClick">
+            <Border CornerRadius="13" Padding="11,8" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                <ContentControl x:Name="MoonIconHost" Grid.Column="0" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Spacing="1">
+                  <TextBlock x:Name="CosmosMoonText" Text="Moon Phase" FontSize="12" FontWeight="SemiBold" Foreground="White" />
+                  <TextBlock x:Name="CosmosSubText" Text="Night Sky Observatory" FontSize="10" Foreground="#9FB3C8" />
+                </StackPanel>
+                <TextBlock x:Name="CosmosIllumText" Grid.Column="2" Text="--%" FontSize="12" FontWeight="Bold" Foreground="#FDE047" VerticalAlignment="Center" />
+              </Grid>
+            </Border>
+          </Button>
+
+          <!-- 3. Orbit & Media Quick Strip -->
+          <Border CornerRadius="13" Padding="11,8" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="5">
+              <StackPanel Grid.Column="0" Spacing="1" VerticalAlignment="Center">
+                <TextBlock x:Name="OrbitStatusText" Text="Orbit Mesh · 0 online" FontSize="10.5" FontWeight="Bold" Foreground="#34D399" />
+                <TextBlock x:Name="MediaTitleText" Text="No MPRIS2 player" FontSize="10.5" Foreground="#CBD5E1" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+              <Button Grid.Column="1" Click="OnMediaPlayClick" Width="26" Height="26" Padding="0" CornerRadius="13" Background="#1EFFFFFF" x:Name="MediaPlayBtn" />
+              <Button Grid.Column="2" Click="OnMediaNextClick" Width="26" Height="26" Padding="0" CornerRadius="13" Background="#1EFFFFFF" x:Name="MediaNextBtn" />
+              <Button Grid.Column="3" Click="OnMuteClick" Width="26" Height="26" Padding="0" CornerRadius="13" Background="#1EFFFFFF" x:Name="MuteBtn" />
+            </Grid>
+          </Border>
+
+          <!-- 4. Hydration Quick Log -->
+          <Border CornerRadius="13" Padding="11,9" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+            <StackPanel Spacing="6">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="HYDRATION" FontSize="9.5" FontWeight="Bold" Foreground="#00E5FF" LetterSpacing="0.7" />
+                <TextBlock x:Name="WaterSummaryText" Grid.Column="1" Text="0.00 / 2.0 L" FontSize="11" FontWeight="Bold" Foreground="White" />
+              </Grid>
+              <Border Height="6" CornerRadius="3" Background="#20FFFFFF" ClipToBounds="True">
+                <Border x:Name="WaterBarFill" HorizontalAlignment="Left" Width="4" CornerRadius="3" Background="#00E5FF" />
+              </Border>
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button Classes="quickChip" Content="+150ml" Background="#2600E5FF" BorderBrush="#5500E5FF" Foreground="White" Click="OnWater150Click" />
+                <Button Classes="quickChip" Content="+250ml" Background="#2600E5FF" BorderBrush="#5500E5FF" Foreground="White" Click="OnWater250Click" />
+                <Button Classes="quickChip" Content="+500ml" Background="#2600E5FF" BorderBrush="#5500E5FF" Foreground="White" Click="OnWater500Click" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- 5. Smokes & Cravings Quick Log -->
+          <Border CornerRadius="13" Padding="11,9" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+              <StackPanel Grid.Column="0" Spacing="1" VerticalAlignment="Center">
+                <TextBlock Text="CRAVINGS &amp; SMOKES" FontSize="9.5" FontWeight="Bold" Foreground="#00FFB2" LetterSpacing="0.7" />
+                <TextBlock x:Name="SmokesStatusText" Text="Smoke-Free Today! 🌟" FontSize="11.5" FontWeight="SemiBold" Foreground="White" />
+              </StackPanel>
+              <Button Grid.Column="1" Classes="quickChip" Content="+1 Cig" Background="#28FF453A" BorderBrush="#55FF453A" Foreground="#FFD1CE" Click="OnSmokeAddClick" />
+              <Button Grid.Column="2" Classes="quickChip" Content="Breathe" Background="#2800E676" BorderBrush="#5500E676" Foreground="#A7F3D0" Click="OnJumpHealthClick" />
+            </Grid>
+          </Border>
+
+          <!-- 6. TagDoS Quick Entry -->
+          <Border CornerRadius="13" Padding="11,9" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+            <StackPanel Spacing="6">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="TAGDOS QUICK ENTRY" FontSize="9.5" FontWeight="Bold" Foreground="#AF52DE" LetterSpacing="0.7" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
+                  <Button x:Name="ModeNoteBtn" Click="OnModeNoteClick" Content="Note" CornerRadius="7" Padding="7,2" FontSize="10" />
+                  <Button x:Name="ModeTagBtn" Click="OnModeTagClick" Content="TagDo" CornerRadius="7" Padding="7,2" FontSize="10" />
+                </StackPanel>
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                <TextBox x:Name="QuickEntryBox" Grid.Column="0" PlaceholderText="Capture thought or task..." FontSize="11.5"
+                         Background="#18FFFFFF" BorderBrush="#28FFFFFF" CornerRadius="9" KeyDown="OnQuickEntryKeyDown" />
+                <Button Grid.Column="1" Click="OnQuickSaveClick" Content="Save" CornerRadius="9" Padding="10,5"
+                        Background="#33AF52DE" Foreground="White" FontSize="11" FontWeight="Bold" />
+              </Grid>
+              <TextBlock x:Name="SaveFeedbackText" IsVisible="False" FontSize="10.5" Foreground="#34D399" />
+            </StackPanel>
+          </Border>
+
+          <!-- 7. Quick Jump 4x2 Grid -->
+          <UniformGrid Columns="4" Rows="2" x:Name="QuickJumpGrid" />
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Footer -->
+      <Border Grid.Row="2" Padding="12,8" Background="#36000000" BorderBrush="#18FFFFFF" BorderThickness="0,1,0,0">
+        <Grid ColumnDefinitions="*,Auto">
+          <Button Grid.Column="0" Click="OnToggleWidgetsClick" Content="Toggle Widgets" Background="Transparent" BorderThickness="0"
+                  HorizontalAlignment="Left" Foreground="#9FB3C8" FontSize="11" Padding="4,2" />
+          <Button Grid.Column="1" Click="OnExitClick" Content="Exit DayOne" Background="Transparent" BorderThickness="0"
+                  Foreground="#FF8A80" FontSize="11" FontWeight="SemiBold" Padding="4,2" />
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</Window>

@@ -6,6 +6,7 @@ using Avalonia.Platform;
 using Avalonia.Threading;
 using Daily.Configuration;
 using Daily.Linux.Services;
+using Daily.Linux.Views;
 using Daily.Services;
 using Daily.Services.Auth;
 using Daily.Services.Finances;
@@ -19,6 +20,7 @@ public partial class App : Application
 {
     private TrayIcon? _trayIcon;
     private MainWindow? _mainWindow;
+    private GlanceWindow? _glanceWindow;
     private bool _isExiting;
 
     public static IServiceProvider Services { get; private set; } = null!;
@@ -60,13 +62,28 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            var widgetHost = Services.GetRequiredService<LinuxWidgetHostService>();
+            widgetHost.OpenRouteRequested += route => Dispatcher.UIThread.Post(() =>
+            {
+                ShowMainWindow();
+                _mainWindow?.NavigateTo(route);
+            });
+            skinManager.SkinChanged += skin => Dispatcher.UIThread.Post(() =>
+            {
+                _glanceWindow?.ApplySkin(skin);
+                widgetHost.ApplySkin(skin);
+            });
+
             _mainWindow = new MainWindow();
             desktop.MainWindow = _mainWindow;
             SetupTrayIcon(desktop, skinManager);
+            widgetHost.RestoreEnabledWidgets();
 
             desktop.ShutdownRequested += (_, _) =>
             {
                 _isExiting = true;
+                try { _glanceWindow?.Close(); } catch { }
+                widgetHost.CloseAll();
                 desktopIntegration.Dispose();
                 _ = dbus.DisposeAsync();
             };
@@ -107,6 +124,10 @@ public partial class App : Application
         services.AddHttpClient<FinnhubService>();
         services.AddHttpClient<MacroService>();
         services.AddHttpClient<LinuxWeatherService>();
+        services.AddHttpClient<LinuxUserAvatarService>();
+        services.AddSingleton<LinuxLocalAiService>();
+        services.AddSingleton<LinuxSmartBriefingService>();
+        services.AddSingleton<LinuxWidgetHostService>();
 
         services.AddSingleton<IDatabaseService>(_ => new DatabaseService(LinuxStoragePaths.DataDir));
         services.AddSingleton<LinuxHealthService>();
@@ -162,12 +183,60 @@ public partial class App : Application
             return;
         }
 
-        // 2. Otherwise dispatch deep link to MainWindow
+        // 2. Otherwise dispatch deep link to MainWindow or Glance
+        if (rawUri.Contains("glance", StringComparison.OrdinalIgnoreCase))
+        {
+            Dispatcher.UIThread.Post(ShowGlanceWindow);
+            return;
+        }
+        if (rawUri.Contains("briefing", StringComparison.OrdinalIgnoreCase))
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                ShowMainWindow();
+                _mainWindow?.OpenSmartBriefing(forceRefresh: false);
+            });
+            return;
+        }
+
         Dispatcher.UIThread.Post(() =>
         {
             ShowMainWindow();
             _mainWindow?.HandleDeepLink(rawUri);
         });
+    }
+
+    public void ShowGlanceWindow()
+    {
+        if (_glanceWindow == null)
+        {
+            _glanceWindow = new GlanceWindow();
+            _glanceWindow.OpenFullAppRequested += route =>
+            {
+                ShowMainWindow();
+                _mainWindow?.NavigateTo(route);
+            };
+            _glanceWindow.OpenBriefingRequested += () =>
+            {
+                ShowMainWindow();
+                _mainWindow?.OpenSmartBriefing(forceRefresh: false);
+            };
+            _glanceWindow.ToggleVeilRequested += () => _mainWindow?.ToggleLoreenVeil();
+            _glanceWindow.ExitAppRequested += RequestExplicitExit;
+        }
+        _glanceWindow.ApplySkin(Services.GetRequiredService<LinuxSkinManager>().CurrentSkin);
+        _glanceWindow.PositionNearTopRight();
+        _glanceWindow.Show();
+        _glanceWindow.Activate();
+        _ = _glanceWindow.RefreshDataAsync();
+    }
+
+    public void ToggleGlanceWindow()
+    {
+        if (_glanceWindow != null && _glanceWindow.IsVisible)
+            _glanceWindow.Hide();
+        else
+            ShowGlanceWindow();
     }
 
     public void ShowMainWindow()
@@ -206,8 +275,17 @@ public partial class App : Application
         {
             var menu = new NativeMenu();
 
-            var showItem = new NativeMenuItem("Show DayOne Daily");
+            var glanceItem = new NativeMenuItem("Open DayOne Glance");
+            glanceItem.Click += (_, _) => ToggleGlanceWindow();
+
+            var showItem = new NativeMenuItem("Open Full DayOne");
             showItem.Click += (_, _) => ShowMainWindow();
+
+            var briefItem = new NativeMenuItem("Smart Briefing");
+            briefItem.Click += (_, _) => { ShowMainWindow(); _mainWindow?.OpenSmartBriefing(false); };
+
+            var widgetsItem = new NativeMenuItem("Toggle Desktop Widgets");
+            widgetsItem.Click += (_, _) => Services.GetRequiredService<LinuxWidgetHostService>().ToggleAnyWidget();
 
             var syncItem = new NativeMenuItem("Sync Now");
             syncItem.Click += (_, _) => _mainWindow?.TriggerManualSync();
@@ -234,7 +312,11 @@ public partial class App : Application
             var quitItem = new NativeMenuItem("Quit DayOne");
             quitItem.Click += (_, _) => RequestExplicitExit();
 
+            menu.Items.Add(glanceItem);
             menu.Items.Add(showItem);
+            menu.Items.Add(briefItem);
+            menu.Items.Add(widgetsItem);
+            menu.Items.Add(new NativeMenuItemSeparator());
             menu.Items.Add(syncItem);
             menu.Items.Add(veilItem);
             menu.Items.Add(new NativeMenuItemSeparator());
@@ -258,7 +340,13 @@ public partial class App : Application
                 IsVisible = true
             };
 
-            _trayIcon.Clicked += (_, _) => ShowMainWindow();
+            _trayIcon.Clicked += (_, _) =>
+            {
+                if (LinuxSettingsService.Load().GlanceOpenOnTrayClick)
+                    ToggleGlanceWindow();
+                else
+                    ShowMainWindow();
+            };
 
             TrayIcon.SetIcons(this, new TrayIcons { _trayIcon });
         }

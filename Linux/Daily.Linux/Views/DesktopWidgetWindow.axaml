@@ -1,0 +1,41 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Daily.Linux.Views.DesktopWidgetWindow"
+        Title="DayOne Widget"
+        Width="330"
+        Height="178"
+        CanResize="False"
+        WindowDecorations="None"
+        ShowInTaskbar="False"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent">
+  <Border x:Name="WidgetShell" CornerRadius="20" Margin="4" Padding="14,12"
+          Background="#DC0A1222" BorderBrush="#3800E5FF" BorderThickness="1.1"
+          BoxShadow="0 12 28 0 #99000000" ClipToBounds="True"
+          PointerPressed="OnDragPressed" PointerReleased="OnDragReleased">
+    <Grid RowDefinitions="Auto,*">
+      <!-- Subtle Draggable Widget Header -->
+      <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,6">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Border x:Name="HeaderAccentDot" Width="7" Height="7" CornerRadius="4" Background="#00E5FF" VerticalAlignment="Center" />
+          <TextBlock x:Name="HeaderTitleText" Text="DAYONE" FontSize="9.5" FontWeight="Bold" Foreground="#00E5FF" LetterSpacing="0.8" VerticalAlignment="Center" />
+        </StackPanel>
+        <TextBlock x:Name="HeaderMetaText" Grid.Column="1" Text="" FontSize="9.5" Foreground="#88A0B8"
+                   HorizontalAlignment="Right" Margin="0,0,6,0" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+          <Button x:Name="OpenBtn" Content="↗" Width="20" Height="20" Padding="0" CornerRadius="10"
+                  Background="#1CFFFFFF" BorderThickness="0" Foreground="#CFE6FF" FontSize="10"
+                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                  ToolTip.Tip="Open in DayOne" Click="OnOpenClick" />
+          <Button x:Name="CloseBtn" Content="×" Width="20" Height="20" Padding="0" CornerRadius="10"
+                  Background="#18FFFFFF" BorderThickness="0" Foreground="#9FB3C8" FontSize="12"
+                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                  ToolTip.Tip="Hide Widget" Click="OnCloseClick" />
+        </StackPanel>
+      </Grid>
+
+      <!-- Dynamic Body Content for kind: glance | habits | weather_cosmos | tagdos -->
+      <ContentControl x:Name="BodyHost" Grid.Row="1" />
+    </Grid>
+  </Border>
+</Window>

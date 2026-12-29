@@ -17,6 +17,7 @@ namespace Daily.Linux.Views;
 public partial class DashboardView : UserControl
 {
     private readonly LinuxAuthService _auth;
+    private readonly LinuxUserAvatarService _avatar;
     private readonly IHabitsService _habits;
     private readonly LinuxWeatherService _weather;
     private readonly LinuxHealthService _health;
@@ -34,12 +35,14 @@ public partial class DashboardView : UserControl
     public event Action? SyncRequested;
     public event Action? VeilToggleRequested;
     public event Action? SettingsRequested;
+    public event Action? OpenBriefingRequested;
 
     public DashboardView()
     {
         InitializeComponent();
 
         _auth = App.Services.GetRequiredService<LinuxAuthService>();
+        _avatar = App.Services.GetRequiredService<LinuxUserAvatarService>();
         _habits = App.Services.GetRequiredService<IHabitsService>();
         _weather = App.Services.GetRequiredService<LinuxWeatherService>();
         _health = App.Services.GetRequiredService<LinuxHealthService>();
@@ -57,6 +60,9 @@ public partial class DashboardView : UserControl
         _tagdos.DataChanged += (_, _) => Dispatcher.UIThread.Post(() => _ = RefreshTagdosCardAsync());
         _rss.OnItemsUpdated += () => Dispatcher.UIThread.Post(RefreshNewsCard);
         _orbit.StateChanged += () => Dispatcher.UIThread.Post(() => _ = RefreshSystemCardAsync());
+        _avatar.AvatarChanged += bmp => Dispatcher.UIThread.Post(() => ApplyHeroAvatar(bmp));
+        ApplyHeroAvatar(_avatar.CurrentAvatar);
+        ApplyDashboardVisibility();
     }
 
     private void MountVectorIcons()
@@ -82,6 +88,39 @@ public partial class DashboardView : UserControl
         PoesisIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Poesis, 13, new SolidColorBrush(Color.Parse("#C084FC")));
         PrismIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Prism, 13, new SolidColorBrush(Color.Parse("#38BDF8")));
         OrbitIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Orbit, 13, new SolidColorBrush(Color.Parse("#00E5FF")));
+        BriefingSparkleHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Sparkles, 13, new SolidColorBrush(Color.Parse("#00E5FF")));
+    }
+
+    private void ApplyHeroAvatar(Avalonia.Media.Imaging.Bitmap? bmp)
+    {
+        if (bmp != null)
+        {
+            HeroAvatarImage.Source = bmp;
+            HeroAvatarImage.IsVisible = true;
+            HeroAvatarInitial.IsVisible = false;
+        }
+        else
+        {
+            HeroAvatarImage.IsVisible = false;
+            HeroAvatarInitial.IsVisible = true;
+        }
+    }
+
+    public void ApplyDashboardVisibility()
+    {
+        var s = LinuxSettingsService.Load();
+        SmartBriefingStripBtn.IsVisible = s.SmartBriefingEnabled;
+        BriefingStripTitle.Text = $"{LinuxSmartBriefingService.CurrentSlot().ToString().ToUpperInvariant()} BRIEFING";
+        WeatherCardBtn.IsVisible = s.ShowDashboardWeather;
+        HabitsCard.IsVisible = s.ShowDashboardHabits;
+        HealthCardBtn.IsVisible = s.ShowDashboardHealth;
+        MoneyCardBtn.IsVisible = s.ShowDashboardFinances;
+        PairRowHealthMoney.IsVisible = s.ShowDashboardHealth || s.ShowDashboardFinances;
+        TagdosCardBtn.IsVisible = s.ShowDashboardTagdos;
+        CosmosCardBtn.IsVisible = s.ShowDashboardCosmos;
+        NewsCardBtn.IsVisible = s.ShowDashboardNews;
+        PairRowCosmosNews.IsVisible = s.ShowDashboardCosmos || s.ShowDashboardNews;
+        PoesisCardBtn.IsVisible = s.ShowDashboardPoesis;
     }
 
     public void UpdateGreeting()
@@ -93,6 +132,7 @@ public partial class DashboardView : UserControl
         HeroDatePillText.Text = dateUpper;
         HeroGreetingText.Text = $"Hi, {name}!";
         HeroAvatarInitial.Text = name[..1].ToUpperInvariant();
+        ApplyHeroAvatar(_avatar.CurrentAvatar);
         HeroStatusDot.Background = new SolidColorBrush(Color.Parse(_auth.IsAuthenticated ? "#00E676" : "#64748B"));
 
         LcarsHeroDateText.Text = dateUpper;
@@ -383,6 +423,7 @@ public partial class DashboardView : UserControl
     private void OnSyncClick(object? sender, RoutedEventArgs e) => SyncRequested?.Invoke();
     private void OnVeilClick(object? sender, RoutedEventArgs e) => VeilToggleRequested?.Invoke();
     private void OnSettingsClick(object? sender, RoutedEventArgs e) => SettingsRequested?.Invoke();
+    private void OnOpenBriefingClick(object? sender, RoutedEventArgs e) => OpenBriefingRequested?.Invoke();
 
     private void OnOpenWeatherClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("weather");
     private void OnOpenHabitsClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("habits");

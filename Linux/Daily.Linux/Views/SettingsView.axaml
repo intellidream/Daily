@@ -11,7 +11,7 @@
                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
         <StackPanel Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="1">
           <TextBlock x:Name="SettingsHeaderTitle" Text="Settings" FontSize="19" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
-          <TextBlock x:Name="SettingsHeaderSubtitle" Text="Preferences, Appearance &amp; Diagnostics" FontSize="11" Foreground="#9FB3C8" HorizontalAlignment="Center" />
+          <TextBlock x:Name="SettingsHeaderSubtitle" Text="Preferences, Smart AI, Widgets &amp; Diagnostics" FontSize="11" Foreground="#9FB3C8" HorizontalAlignment="Center" />
         </StackPanel>
         <Border Grid.Column="2" Width="34" />
       </Grid>
@@ -24,32 +24,54 @@
       </Grid>
     </StackPanel>
 
-    <!-- 5-Pill Section Switcher -->
-    <Border Grid.Row="1" Margin="20,0,20,10" HorizontalAlignment="Center" CornerRadius="16"
-            Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="4">
-      <StackPanel x:Name="SectionTabsPanel" Orientation="Horizontal" Spacing="3" />
-    </Border>
+    <!-- 7-Pill Section Switcher -->
+    <ScrollViewer Grid.Row="1" Margin="16,0,16,10" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+      <Border HorizontalAlignment="Center" CornerRadius="16"
+              Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="4">
+        <StackPanel x:Name="SectionTabsPanel" Orientation="Horizontal" Spacing="3" />
+      </Border>
+    </ScrollViewer>
 
     <!-- Scrollable Section Content -->
     <ScrollViewer Grid.Row="2" Padding="20,4,20,96">
-      <StackPanel MaxWidth="900" HorizontalAlignment="Center" Spacing="14">
+      <StackPanel MaxWidth="920" HorizontalAlignment="Center" Spacing="14">
 
         <!-- Section 1: Account & Sync -->
         <StackPanel x:Name="SectionAccount" Spacing="14">
           <Border x:Name="AccountCard" Classes="glassCard" Padding="20">
-            <StackPanel Spacing="12">
-              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
-                <Border Width="48" Height="48" CornerRadius="24" Background="#2838BDF8" BorderBrush="#5538BDF8" BorderThickness="1">
-                  <TextBlock x:Name="AccountAvatarText" Text="D" FontSize="20" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
+            <StackPanel Spacing="14">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                <!-- Real 54x54 User Photo with glowing gradient border + provider dot -->
+                <Grid Grid.Column="0" Width="56" Height="56">
+                  <Border Width="54" Height="54" CornerRadius="27" Padding="2" BorderThickness="2">
+                    <Border.BorderBrush>
+                      <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                        <GradientStop Color="#00E5FF" Offset="0.0" />
+                        <GradientStop Color="#4A9EFF" Offset="0.5" />
+                        <GradientStop Color="#AF52DE" Offset="1.0" />
+                      </LinearGradientBrush>
+                    </Border.BorderBrush>
+                    <Border CornerRadius="25" ClipToBounds="True" Background="#2838BDF8">
+                      <Grid>
+                        <TextBlock x:Name="AccountAvatarText" Text="D" FontSize="22" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Image x:Name="AccountAvatarImage" IsVisible="False" Stretch="UniformToFill" />
+                      </Grid>
+                    </Border>
+                  </Border>
+                  <Border x:Name="AccountProviderDot" Width="13" Height="13" CornerRadius="7"
+                          Background="#00E676" BorderBrush="#060B18" BorderThickness="2"
+                          HorizontalAlignment="Right" VerticalAlignment="Bottom" />
+                </Grid>
+
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                  <TextBlock Text="Supabase Account &amp; Cloud Sync" FontSize="15" FontWeight="Bold" Foreground="White" />
+                  <TextBlock Text="Supabase Account &amp; Cloud Sync" FontSize="15.5" FontWeight="Bold" Foreground="White" />
                   <TextBlock x:Name="AccountStatusText" Text="Checking session..." TextWrapping="Wrap" FontSize="12.5" Foreground="#CBD5E1" />
                 </StackPanel>
               </Grid>
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button x:Name="OpenLoginBtn" Classes="pill" Content="Sign In" Click="OnOpenLoginClick" Background="#3338BDF8" Foreground="White" FontWeight="SemiBold" />
                 <Button x:Name="SyncNowBtn" Classes="pill" Content="Sync Now (Ctrl+R)" Click="OnSyncNowClick" />
+                <Button x:Name="RefreshAvatarBtn" Classes="pill" Content="Refresh Photo" Click="OnRefreshAvatarClick" />
                 <Button x:Name="SignOutBtn" Classes="pill" Content="Sign Out" Click="OnSignOutClick" Background="#28FF453A" Foreground="#FF9E98" />
               </StackPanel>
             </StackPanel>
@@ -130,6 +152,11 @@
                   </StackPanel>
                 </Button>
               </Grid>
+              <CheckBox x:Name="DualPaneCheck" Content="Use Dual-Pane Co-Pilot Workspace on wide windows" IsCheckedChanged="OnWorkspacePrefChanged" />
+              <StackPanel Orientation="Horizontal" Spacing="18">
+                <CheckBox x:Name="LcarsCodesCheck" Content="Show LCARS Panel Codes (01-MET)" IsCheckedChanged="OnLcarsDisplayChanged" />
+                <CheckBox x:Name="LcarsDeckCheck" Content="Show LCARS Command Deck" IsCheckedChanged="OnLcarsDisplayChanged" />
+              </StackPanel>
             </StackPanel>
           </Border>
 
@@ -146,7 +173,193 @@
           </Border>
         </StackPanel>
 
-        <!-- Section 3: Loreen Veil -->
+        <!-- Section 3: Features & Dashboard Cards (macOS FeaturesSettingsSection parity) -->
+        <StackPanel x:Name="SectionFeatures" IsVisible="False" Spacing="14">
+          <Border x:Name="FeaturesCard" Classes="glassCard" Padding="20">
+            <StackPanel Spacing="13">
+              <TextBlock Text="Weather, Habits &amp; Reader Preferences" FontSize="15" FontWeight="Bold" Foreground="#7DD3FC" />
+              <CheckBox x:Name="WeatherAutoLocCheck" Content="Always auto-detect Weather location on refresh (IP fallback)" IsCheckedChanged="OnFeaturePrefChanged" />
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBlock Text="Weather Units" FontSize="12" Foreground="#9FB3C8" />
+                  <ComboBox x:Name="WeatherUnitsCombo" HorizontalAlignment="Stretch" SelectionChanged="OnWorkspaceComboChanged">
+                    <ComboBoxItem Content="metric" />
+                    <ComboBoxItem Content="imperial" />
+                  </ComboBox>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Text="News Reader Theme" FontSize="12" Foreground="#9FB3C8" />
+                  <ComboBox x:Name="NewsThemeCombo" HorizontalAlignment="Stretch" SelectionChanged="OnWorkspaceComboChanged">
+                    <ComboBoxItem Content="dark" />
+                    <ComboBoxItem Content="sepia" />
+                  </ComboBox>
+                </StackPanel>
+              </Grid>
+
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBlock Text="Daily Hydration Target (Liters)" FontSize="12" Foreground="#9FB3C8" />
+                  <Slider x:Name="WaterTargetSlider" Minimum="1.0" Maximum="5.0" TickFrequency="0.25" IsSnapToTickEnabled="True" ValueChanged="OnHabitsTargetChanged" />
+                  <TextBlock x:Name="WaterTargetLabel" Text="2.0 L / day" FontSize="11.5" Foreground="#00E5FF" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Text="Daily Smokes Baseline (max)" FontSize="12" Foreground="#9FB3C8" />
+                  <Slider x:Name="SmokesBaselineSlider" Minimum="1" Maximum="30" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="OnHabitsTargetChanged" />
+                  <TextBlock x:Name="SmokesBaselineLabel" Text="10 / day" FontSize="11.5" Foreground="#00FFB2" />
+                </StackPanel>
+              </Grid>
+
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBlock Text="News Reader Font Scale" FontSize="12" Foreground="#9FB3C8" />
+                  <Slider x:Name="NewsFontScaleSlider" Minimum="0.8" Maximum="1.5" TickFrequency="0.1" IsSnapToTickEnabled="True" ValueChanged="OnNewsFontScaleChanged" />
+                  <TextBlock x:Name="NewsFontScaleLabel" Text="1.0x" FontSize="11.5" Foreground="#CBD5E1" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Text="Prism Default Search Engine" FontSize="12" Foreground="#9FB3C8" />
+                  <ComboBox x:Name="PrismEngineCombo" HorizontalAlignment="Stretch" SelectionChanged="OnWorkspaceComboChanged">
+                    <ComboBoxItem Content="google" />
+                    <ComboBoxItem Content="duckduckgo" />
+                    <ComboBoxItem Content="brave" />
+                    <ComboBoxItem Content="perplexity" />
+                  </ComboBox>
+                </StackPanel>
+              </Grid>
+              <CheckBox x:Name="PrismVerticalTabsCheck" Content="Prism: Prefer Vertical Tab Sidebar" IsCheckedChanged="OnFeaturePrefChanged" />
+            </StackPanel>
+          </Border>
+
+          <Border x:Name="DashCardsCard" Classes="glassCard" Padding="20">
+            <StackPanel Spacing="10">
+              <TextBlock Text="Dashboard Card Visibility" FontSize="14.5" FontWeight="Bold" Foreground="#7DD3FC" />
+              <UniformGrid Columns="4" Rows="2">
+                <CheckBox x:Name="ShowWeatherCheck" Content="Weather" IsCheckedChanged="OnDashboardVisibilityChanged" />
+                <CheckBox x:Name="ShowHabitsCheck" Content="Habits" IsCheckedChanged="OnDashboardVisibilityChanged" />
+                <CheckBox x:Name="ShowHealthCheck" Content="Health" IsCheckedChanged="OnDashboardVisibilityChanged" />
+                <CheckBox x:Name="ShowFinancesCheck" Content="Money" IsCheckedChanged="OnDashboardVisibilityChanged" />
+                <CheckBox x:Name="ShowTagdosCheck" Content="TagDoS" IsCheckedChanged="OnDashboardVisibilityChanged" />
+                <CheckBox x:Name="ShowCosmosCheck" Content="Cosmos" IsCheckedChanged="OnDashboardVisibilityChanged" />
+                <CheckBox x:Name="ShowNewsCheck" Content="News" IsCheckedChanged="OnDashboardVisibilityChanged" />
+                <CheckBox x:Name="ShowPoesisCheck" Content="Poesis" IsCheckedChanged="OnDashboardVisibilityChanged" />
+              </UniformGrid>
+            </StackPanel>
+          </Border>
+
+          <Border x:Name="AboutCard" Classes="glassCard" Padding="20">
+            <StackPanel Spacing="6">
+              <TextBlock Text="DayOne Daily · Linux Native" FontSize="16" FontWeight="Bold" Foreground="White" />
+              <TextBlock Text=".NET 10 · Avalonia UI 12.2.2 · SkiaSharp · AngleSharp · SQLite WAL · D-Bus Native" FontSize="12" Foreground="#7DD3FC" />
+              <TextBlock Text="Local-first personal operating studio engineered for Zorin OS 17/18 (x86_64) and Ubuntu (arm64 / Snapdragon X Elite) with zero startup egress."
+                         FontSize="12" Foreground="#9FB3C8" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <!-- Section 4: Smart AI & Briefings (Phase 5) -->
+        <StackPanel x:Name="SectionSmartAi" IsVisible="False" Spacing="14">
+          <Border x:Name="BriefingSettingsCard" Classes="glassCard" Padding="20">
+            <StackPanel Spacing="11">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Smart Periodic Briefings" FontSize="15" FontWeight="Bold" Foreground="#00E5FF" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="pill" Content="Preview Current Briefing ↗" Click="OnPreviewBriefingClick"
+                        Background="#2800E5FF" Foreground="#D4F9FF" FontWeight="SemiBold" />
+              </Grid>
+              <CheckBox x:Name="BriefingEnabledCheck" Content="Enable diurnal Smart Briefings (Morning / Midday / Evening / Night)" IsCheckedChanged="OnBriefingPrefChanged" />
+              <CheckBox x:Name="BriefingAutoMorningCheck" Content="Auto-present Morning Briefing once per day after sign-in" IsCheckedChanged="OnBriefingPrefChanged" />
+              <CheckBox x:Name="BriefingNotifyCheck" Content="Send D-Bus notification when a scheduled briefing is ready" IsCheckedChanged="OnBriefingPrefChanged" />
+            </StackPanel>
+          </Border>
+
+          <Border x:Name="OllamaCard" Classes="glassCard" Padding="20">
+            <StackPanel Spacing="12">
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                <Ellipse x:Name="OllamaStatusDot" Grid.Column="0" Width="10" Height="10" Fill="#64748B" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="Local Ollama Engine (Private, Zero Cloud Egress)" FontSize="14.5" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+                <Button Grid.Column="2" Classes="pill" Content="Probe Daemon" Click="OnProbeOllamaClick" />
+              </Grid>
+              <TextBlock x:Name="OllamaStatusText" Text="Click Probe Daemon to detect local models on :11434." FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBlock Text="Ollama Endpoint URL" FontSize="11.5" Foreground="#9FB3C8" />
+                  <TextBox x:Name="OllamaUrlBox" PlaceholderText="http://127.0.0.1:11434" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4" MinWidth="200">
+                  <TextBlock Text="Active Model" FontSize="11.5" Foreground="#9FB3C8" />
+                  <ComboBox x:Name="OllamaModelCombo" HorizontalAlignment="Stretch" SelectionChanged="OnOllamaModelChanged" />
+                </StackPanel>
+              </Grid>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Classes="pill" Content="Save Endpoint" Click="OnSaveAiSettingsClick" />
+                <Button Classes="pill" Content="Pull llama3.2:3b" Click="OnPullLlamaClick" />
+                <Button Classes="pill" Content="Pull qwen2.5:3b" Click="OnPullQwenClick" />
+                <Button Classes="pill" Content="Pull gemma3:4b" Click="OnPullGemmaClick" />
+              </StackPanel>
+              <TextBlock x:Name="OllamaPullStatusText" FontSize="11.5" Foreground="#7DD3FC" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+
+          <Border x:Name="GeminiCard" Classes="glassCard" Padding="20">
+            <StackPanel Spacing="10">
+              <TextBlock Text="Optional Cloud Enrichment (Gemini 2.5 Flash)" FontSize="14.5" FontWeight="Bold" Foreground="#C4B5FD" />
+              <TextBlock Text="Used only as a 4-second fallback when local Ollama is offline. Leave empty for 100% on-device synthesis."
+                         FontSize="12" Foreground="#9FB3C8" TextWrapping="Wrap" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <TextBox x:Name="GeminiKeyBox" Grid.Column="0" PasswordChar="•" PlaceholderText="AIza... (optional)" />
+                <Button Grid.Column="1" Classes="pill" Content="Save Key" Click="OnSaveAiSettingsClick" />
+              </Grid>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <!-- Section 5: Widgets & Glance (Phase 6) -->
+        <StackPanel x:Name="SectionWidgets" IsVisible="False" Spacing="14">
+          <Border x:Name="GlanceSettingsCard" Classes="glassCard" Padding="20">
+            <StackPanel Spacing="11">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="DayOne Glance Popover" FontSize="15" FontWeight="Bold" Foreground="#00E5FF" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="pill" Content="Open DayOne Glance (Ctrl+Shift+G)" Click="OnOpenGlanceClick"
+                        Background="#2800E5FF" Foreground="#D4F9FF" FontWeight="SemiBold" />
+              </Grid>
+              <CheckBox x:Name="GlanceTrayClickCheck" Content="Tray left-click opens DayOne Glance popover instead of full window" IsCheckedChanged="OnWidgetPrefChanged" />
+            </StackPanel>
+          </Border>
+
+          <Border x:Name="WidgetsCard" Classes="glassCard" Padding="20">
+            <StackPanel Spacing="12">
+              <TextBlock Text="Desktop Widgets (Translucent &amp; Draggable)" FontSize="14.5" FontWeight="Bold" Foreground="#7DD3FC" />
+              <UniformGrid Columns="2" Rows="2">
+                <CheckBox x:Name="WidgetGlanceCheck" Content="Glance Summary (330×178)" IsCheckedChanged="OnWidgetToggleChanged" />
+                <CheckBox x:Name="WidgetHabitsCheck" Content="Habits &amp; Water Quick Log (316×158)" IsCheckedChanged="OnWidgetToggleChanged" />
+                <CheckBox x:Name="WidgetWeatherCosmosCheck" Content="Weather &amp; Cosmos Moon (326×170)" IsCheckedChanged="OnWidgetToggleChanged" />
+                <CheckBox x:Name="WidgetTagdosCheck" Content="TagDoS Focus Stack (326×196)" IsCheckedChanged="OnWidgetToggleChanged" />
+              </UniformGrid>
+              <StackPanel Orientation="Horizontal" Spacing="18">
+                <CheckBox x:Name="WidgetsTopmostCheck" Content="Always on Top" IsCheckedChanged="OnWidgetPrefChanged" />
+                <CheckBox x:Name="WidgetsLockCheck" Content="Lock Positions" IsCheckedChanged="OnWidgetPrefChanged" />
+                <Button Classes="pill" Content="Reset Positions" Click="OnResetWidgetPositionsClick" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <Border x:Name="GnomeExtCard" Classes="glassCard" Padding="20">
+            <StackPanel Spacing="10">
+              <TextBlock Text="GNOME Shell 45–49 Top-Bar Companion Extension" FontSize="14.5" FontWeight="Bold" Foreground="#34D399" />
+              <TextBlock Text="Reads the local widget snapshot JSON with zero extra network egress and adds live Weather/Hydration + quick deep links to your top bar."
+                         FontSize="12" Foreground="#9FB3C8" TextWrapping="Wrap" />
+              <Border CornerRadius="9" Background="#12000000" BorderBrush="#1FFFFFFF" BorderThickness="1" Padding="10">
+                <TextBlock x:Name="WidgetSnapshotPathText" FontSize="11.5" FontFamily="monospace" Foreground="#CBD5E1" TextWrapping="Wrap" />
+              </Border>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Classes="pill" Content="Install GNOME Top-Bar Companion Extension" Click="OnInstallGnomeExtClick"
+                        Background="#2800E676" Foreground="#A7F3D0" FontWeight="SemiBold" />
+                <Button Classes="pill" Content="Refresh Snapshot Now" Click="OnRefreshSnapshotClick" />
+              </StackPanel>
+              <TextBlock x:Name="GnomeExtStatusText" FontSize="11.5" Foreground="#7DD3FC" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <!-- Section 6: Loreen Veil -->
         <StackPanel x:Name="SectionLoreen" IsVisible="False" Spacing="14">
           <Border x:Name="LoreenCard" Classes="glassCard" Padding="20">
             <StackPanel Spacing="12">
@@ -168,44 +381,7 @@
           </Border>
         </StackPanel>
 
-        <!-- Section 4: Workspace Preferences & About -->
-        <StackPanel x:Name="SectionWorkspace" IsVisible="False" Spacing="14">
-          <Border x:Name="WorkspaceCard" Classes="glassCard" Padding="20">
-            <StackPanel Spacing="12">
-              <TextBlock Text="Workspace &amp; Reader Preferences" FontSize="15" FontWeight="Bold" Foreground="#7DD3FC" />
-              <CheckBox x:Name="DualPaneCheck" Content="Use Dual-Pane Co-Pilot Workspace on wide windows" IsCheckedChanged="OnWorkspacePrefChanged" />
-              <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
-                <StackPanel Grid.Column="0" Spacing="4">
-                  <TextBlock Text="News Reader Theme" FontSize="12" Foreground="#9FB3C8" />
-                  <ComboBox x:Name="NewsThemeCombo" HorizontalAlignment="Stretch" SelectionChanged="OnWorkspaceComboChanged">
-                    <ComboBoxItem Content="dark" />
-                    <ComboBoxItem Content="sepia" />
-                  </ComboBox>
-                </StackPanel>
-                <StackPanel Grid.Column="1" Spacing="4">
-                  <TextBlock Text="Prism Default Search Engine" FontSize="12" Foreground="#9FB3C8" />
-                  <ComboBox x:Name="PrismEngineCombo" HorizontalAlignment="Stretch" SelectionChanged="OnWorkspaceComboChanged">
-                    <ComboBoxItem Content="google" />
-                    <ComboBoxItem Content="duckduckgo" />
-                    <ComboBoxItem Content="brave" />
-                    <ComboBoxItem Content="perplexity" />
-                  </ComboBox>
-                </StackPanel>
-              </Grid>
-            </StackPanel>
-          </Border>
-
-          <Border x:Name="AboutCard" Classes="glassCard" Padding="20">
-            <StackPanel Spacing="6">
-              <TextBlock Text="DayOne Daily · Linux Native" FontSize="16" FontWeight="Bold" Foreground="White" />
-              <TextBlock Text=".NET 10 · Avalonia UI 12.2.2 · SkiaSharp · AngleSharp · SQLite WAL · D-Bus Native" FontSize="12" Foreground="#7DD3FC" />
-              <TextBlock Text="Local-first personal operating studio engineered for Zorin OS 17/18 (x86_64) and Ubuntu (arm64 / Snapdragon X Elite) with zero startup egress."
-                         FontSize="12" Foreground="#9FB3C8" TextWrapping="Wrap" />
-            </StackPanel>
-          </Border>
-        </StackPanel>
-
-        <!-- Section 5: Linux Diagnostics -->
+        <!-- Section 7: Linux Diagnostics -->
         <StackPanel x:Name="SectionDiagnostics" IsVisible="False" Spacing="12">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Button Classes="pill" Content="Refresh Probes" Click="OnRefreshDiagnosticsClick" />

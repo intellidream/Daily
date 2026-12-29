@@ -3,6 +3,8 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using Daily.Linux.Controls;
 using Daily.Linux.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,8 +12,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Daily.Linux.Views;
 
 /// <summary>
-/// Polished macOS-parity Settings Studio with 5-pill section switcher, visual Skin cards,
-/// Navigation shell cards, Loreen Veil cipher studio, Workspace prefs, and Phase 0 Diagnostics.
+/// Full macOS-parity Settings Studio with 7-pill section switcher:
+/// Account | Appearance | Features | Smart AI | Widgets | Loreen Veil | Diagnostics.
 /// </summary>
 public partial class SettingsView : UserControl
 {
@@ -19,6 +21,9 @@ public partial class SettingsView : UserControl
     private bool _loreenPeeking;
     private string _activeSection = "account";
     private AppUiSkin _skin = AppUiSkin.LiquidGlass;
+    private readonly LinuxUserAvatarService _avatar;
+    private readonly LinuxLocalAiService _localAi;
+    private readonly LinuxWidgetHostService _widgets;
 
     public event Action? NavigateBackRequested;
     public event Action? OpenLoginRequested;
@@ -27,10 +32,17 @@ public partial class SettingsView : UserControl
     public event Action<string>? NavStyleChanged;
     public event Action<bool>? DualPaneChanged;
     public event Action? LoreenStateChanged;
+    public event Action? DashboardVisibilityChanged;
+    public event Action? OpenBriefingRequested;
 
     public SettingsView()
     {
         InitializeComponent();
+        _avatar = App.Services.GetRequiredService<LinuxUserAvatarService>();
+        _localAi = App.Services.GetRequiredService<LinuxLocalAiService>();
+        _widgets = App.Services.GetRequiredService<LinuxWidgetHostService>();
+        _avatar.AvatarChanged += bmp => Dispatcher.UIThread.Post(() => ApplyAvatar(bmp));
+
         BackBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronLeft, 15, Brushes.White, 2.2);
         RenderSectionTabs();
         LoadSettingsIntoControls();
@@ -42,10 +54,12 @@ public partial class SettingsView : UserControl
         SectionTabsPanel.Children.Clear();
         var defs = new (string Id, string Label)[]
         {
-            ("account", "Account & Sync"),
+            ("account", "Account"),
             ("appearance", "Appearance"),
+            ("features", "Features"),
+            ("ai", "Smart AI"),
+            ("widgets", "Widgets"),
             ("loreen", "Loreen Veil"),
-            ("workspace", "Workspace"),
             ("diagnostics", "Diagnostics")
         };
         bool isLcars = _skin.IsLcars();
@@ -70,10 +84,13 @@ public partial class SettingsView : UserControl
                 _activeSection = id;
                 SectionAccount.IsVisible = id == "account";
                 SectionAppearance.IsVisible = id == "appearance";
+                SectionFeatures.IsVisible = id == "features";
+                SectionSmartAi.IsVisible = id == "ai";
+                SectionWidgets.IsVisible = id == "widgets";
                 SectionLoreen.IsVisible = id == "loreen";
-                SectionWorkspace.IsVisible = id == "workspace";
                 SectionDiagnostics.IsVisible = id == "diagnostics";
                 RenderSectionTabs();
+                if (id == "ai") await ProbeOllamaAsync();
                 if (id == "diagnostics") await RefreshDiagnosticsAsync();
             };
             SectionTabsPanel.Children.Add(btn);
@@ -90,13 +107,13 @@ public partial class SettingsView : UserControl
             SyncIconCheck.IsChecked = s.SyncAppIconWithSkin;
             LcarsSfxCheck.IsChecked = s.LcarsSoundEffectsEnabled;
             LcarsVolumeSlider.Value = Math.Clamp(s.LcarsSoundVolume, 0.15, 1.0);
-            LoreenUnlockCheck.IsChecked = s.LoreenVeilUnlocked;
-            LoreenEnableCheck.IsChecked = s.LoreenVeilEnabled;
-            LoreenTagdosCheck.IsChecked = s.LoreenVeilApplyToTagdos;
-            LoreenNotesCheck.IsChecked = s.LoreenVeilApplyToNotes;
-            LoreenPoesisCheck.IsChecked = s.LoreenVeilApplyToPoesis;
+            LcarsCodesCheck.IsChecked = s.LcarsPanelCodesEnabled;
+            LcarsDeckCheck.IsChecked = s.LcarsCommandDeckEnabled;
             DualPaneCheck.IsChecked = s.UseDualPaneWorkspace;
 
+            // Features
+            WeatherAutoLocCheck.IsChecked = s.WeatherAlwaysAutoLocation;
+            WeatherUnitsCombo.SelectedIndex = string.Equals(s.UnitSystem, "imperial", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
             NewsThemeCombo.SelectedIndex = string.Equals(s.NewsReaderTheme, "sepia", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
             PrismEngineCombo.SelectedIndex = s.PrismSearchEngine switch
             {
@@ -105,6 +122,46 @@ public partial class SettingsView : UserControl
                 "perplexity" => 3,
                 _ => 0
             };
+            PrismVerticalTabsCheck.IsChecked = s.PrismVerticalTabs;
+            WaterTargetSlider.Value = Math.Clamp(s.HabitsWaterTargetLiters, 1.0, 5.0);
+            WaterTargetLabel.Text = $"{WaterTargetSlider.Value:0.00} L / day";
+            SmokesBaselineSlider.Value = Math.Clamp(s.HabitsSmokesBaseline, 1, 30);
+            SmokesBaselineLabel.Text = $"{SmokesBaselineSlider.Value:0} / day";
+            NewsFontScaleSlider.Value = Math.Clamp(s.NewsReaderFontScale, 0.8, 1.5);
+            NewsFontScaleLabel.Text = $"{NewsFontScaleSlider.Value:0.0}x";
+
+            ShowWeatherCheck.IsChecked = s.ShowDashboardWeather;
+            ShowHabitsCheck.IsChecked = s.ShowDashboardHabits;
+            ShowHealthCheck.IsChecked = s.ShowDashboardHealth;
+            ShowFinancesCheck.IsChecked = s.ShowDashboardFinances;
+            ShowTagdosCheck.IsChecked = s.ShowDashboardTagdos;
+            ShowCosmosCheck.IsChecked = s.ShowDashboardCosmos;
+            ShowNewsCheck.IsChecked = s.ShowDashboardNews;
+            ShowPoesisCheck.IsChecked = s.ShowDashboardPoesis;
+
+            // Smart AI (Phase 5)
+            BriefingEnabledCheck.IsChecked = s.SmartBriefingEnabled;
+            BriefingAutoMorningCheck.IsChecked = s.SmartBriefingAutoMorning;
+            BriefingNotifyCheck.IsChecked = s.SmartBriefingNotifications;
+            OllamaUrlBox.Text = s.OllamaBaseUrl;
+            GeminiKeyBox.Text = s.GeminiApiKey;
+
+            // Widgets & Glance (Phase 6)
+            GlanceTrayClickCheck.IsChecked = s.GlanceOpenOnTrayClick;
+            WidgetsTopmostCheck.IsChecked = s.WidgetsAlwaysOnTop;
+            WidgetsLockCheck.IsChecked = s.WidgetsLockPositions;
+            WidgetGlanceCheck.IsChecked = _widgets.IsWidgetEnabled("glance");
+            WidgetHabitsCheck.IsChecked = _widgets.IsWidgetEnabled("habits");
+            WidgetWeatherCosmosCheck.IsChecked = _widgets.IsWidgetEnabled("weather_cosmos");
+            WidgetTagdosCheck.IsChecked = _widgets.IsWidgetEnabled("tagdos");
+            WidgetSnapshotPathText.Text = LinuxWidgetHostService.SnapshotFilePath;
+
+            // Loreen Veil
+            LoreenUnlockCheck.IsChecked = s.LoreenVeilUnlocked;
+            LoreenEnableCheck.IsChecked = s.LoreenVeilEnabled;
+            LoreenTagdosCheck.IsChecked = s.LoreenVeilApplyToTagdos;
+            LoreenNotesCheck.IsChecked = s.LoreenVeilApplyToNotes;
+            LoreenPoesisCheck.IsChecked = s.LoreenVeilApplyToPoesis;
 
             HighlightNavButtons(s.NavStyle);
 
@@ -134,6 +191,7 @@ public partial class SettingsView : UserControl
         {
             var name = auth.CurrentUserDisplayName ?? auth.CurrentUserEmail ?? "User";
             AccountAvatarText.Text = name[..1].ToUpperInvariant();
+            AccountProviderDot.Background = new SolidColorBrush(Color.Parse("#00E676"));
             AccountStatusText.Text =
                 $"{name} ({auth.CurrentUserEmail})\n" +
                 $"User ID: {auth.CurrentUserId}\n" +
@@ -141,14 +199,33 @@ public partial class SettingsView : UserControl
             OpenLoginBtn.IsVisible = false;
             SignOutBtn.IsVisible = true;
             SyncNowBtn.IsVisible = true;
+            RefreshAvatarBtn.IsVisible = true;
         }
         else
         {
             AccountAvatarText.Text = "D";
+            AccountProviderDot.Background = new SolidColorBrush(Color.Parse("#64748B"));
             AccountStatusText.Text = "Not signed in (offline mode). Sign in to enable incremental Supabase sync across your devices.";
             OpenLoginBtn.IsVisible = true;
             SignOutBtn.IsVisible = false;
             SyncNowBtn.IsVisible = false;
+            RefreshAvatarBtn.IsVisible = false;
+        }
+        ApplyAvatar(_avatar.CurrentAvatar);
+    }
+
+    private void ApplyAvatar(Bitmap? bmp)
+    {
+        if (bmp != null)
+        {
+            AccountAvatarImage.Source = bmp;
+            AccountAvatarImage.IsVisible = true;
+            AccountAvatarText.IsVisible = false;
+        }
+        else
+        {
+            AccountAvatarImage.IsVisible = false;
+            AccountAvatarText.IsVisible = true;
         }
     }
 
@@ -158,11 +235,12 @@ public partial class SettingsView : UserControl
         bool isLcars = skin.IsLcars();
         LcarsHeaderRule.IsVisible = isLcars;
         SettingsHeaderTitle.Text = isLcars ? "SYSTEMS // CONFIG" : "Settings";
-        SettingsHeaderSubtitle.Text = isLcars ? "PREFERENCES · AUDIO · CLOUD LINK" : "Preferences, Appearance & Diagnostics";
+        SettingsHeaderSubtitle.Text = isLcars ? "PREFERENCES · AI · WIDGETS · CLOUD" : "Preferences, Smart AI, Widgets & Diagnostics";
 
         var cards = new[]
         {
-            AccountCard, StorageCard, SkinCard, NavCard, SfxCard, LoreenCard, WorkspaceCard, AboutCard,
+            AccountCard, StorageCard, SkinCard, NavCard, SfxCard, FeaturesCard, DashCardsCard, AboutCard,
+            BriefingSettingsCard, OllamaCard, GeminiCard, GlanceSettingsCard, WidgetsCard, GnomeExtCard, LoreenCard,
             DiagCardOs, DiagCardDisplay, DiagCardGpu, DiagCardSqlite, DiagCardDbus, DiagCardHardware, DiagCardReport
         };
 
@@ -206,6 +284,30 @@ public partial class SettingsView : UserControl
         NavSidebarBtn.Background = new SolidColorBrush(Color.Parse(sidebar ? "#2400E5FF" : "#14FFFFFF"));
     }
 
+    private async Task ProbeOllamaAsync()
+    {
+        OllamaStatusText.Text = "Probing Ollama daemon...";
+        var st = await _localAi.ProbeOllamaAsync();
+        OllamaStatusDot.Fill = new SolidColorBrush(Color.Parse(st.IsOnline ? "#00E676" : "#F59E0B"));
+        OllamaStatusText.Text = st.Summary;
+        _loadingSettings = true;
+        try
+        {
+            OllamaModelCombo.ItemsSource = st.Models;
+            if (!string.IsNullOrWhiteSpace(st.ActiveModel))
+                OllamaModelCombo.SelectedItem = st.ActiveModel;
+        }
+        finally { _loadingSettings = false; }
+    }
+
+    private async Task PullModelAsync(string modelName)
+    {
+        OllamaPullStatusText.Text = $"Starting pull for {modelName}...";
+        var (ok, msg) = await _localAi.PullModelAsync(modelName, p => Dispatcher.UIThread.Post(() => OllamaPullStatusText.Text = p));
+        OllamaPullStatusText.Text = ok ? $"OK: {msg}" : msg;
+        await ProbeOllamaAsync();
+    }
+
     public async Task RefreshDiagnosticsAsync(double lastFps = 0, double lastFrameMs = 0, string webViewStatus = "Lazy / idle")
     {
         DiagStatusText.Text = "Probing system...";
@@ -240,11 +342,13 @@ public partial class SettingsView : UserControl
     private void OnBackClick(object? sender, RoutedEventArgs e) => NavigateBackRequested?.Invoke();
     private void OnOpenLoginClick(object? sender, RoutedEventArgs e) => OpenLoginRequested?.Invoke();
     private void OnSyncNowClick(object? sender, RoutedEventArgs e) => SyncNowRequested?.Invoke();
+    private async void OnRefreshAvatarClick(object? sender, RoutedEventArgs e) => await _avatar.RefreshAvatarAsync(force: true);
 
     private async void OnSignOutClick(object? sender, RoutedEventArgs e)
     {
         LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Back);
         await App.Services.GetRequiredService<LinuxAuthService>().SignOutAsync();
+        _avatar.ClearAvatar();
         RefreshAccountSummary();
         SignedOut?.Invoke();
     }
@@ -264,6 +368,17 @@ public partial class SettingsView : UserControl
     private void OnNavCapsuleClick(object? sender, RoutedEventArgs e) { LinuxSettingsService.Update(s => s.NavStyle = "FloatingCapsule"); HighlightNavButtons("FloatingCapsule"); LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Tab); NavStyleChanged?.Invoke("FloatingCapsule"); }
     private void OnNavSidebarClick(object? sender, RoutedEventArgs e) { LinuxSettingsService.Update(s => s.NavStyle = "Sidebar"); HighlightNavButtons("Sidebar"); LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Tab); NavStyleChanged?.Invoke("Sidebar"); }
 
+    private void OnLcarsDisplayChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings) return;
+        LinuxSettingsService.Update(s =>
+        {
+            s.LcarsPanelCodesEnabled = LcarsCodesCheck.IsChecked == true;
+            s.LcarsCommandDeckEnabled = LcarsDeckCheck.IsChecked == true;
+        });
+        DashboardVisibilityChanged?.Invoke();
+    }
+
     private void OnLcarsSfxChanged(object? sender, RoutedEventArgs e) { if (!_loadingSettings) LinuxSettingsService.Update(s => s.LcarsSoundEffectsEnabled = LcarsSfxCheck.IsChecked == true); }
     private void OnLcarsVolumeChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e) { if (!_loadingSettings) LinuxSettingsService.Update(s => s.LcarsSoundVolume = e.NewValue); }
     private void OnTestChirpClick(object? sender, RoutedEventArgs e) => LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Engage, forcePreview: true);
@@ -276,14 +391,139 @@ public partial class SettingsView : UserControl
         DualPaneChanged?.Invoke(dual);
     }
 
+    private void OnFeaturePrefChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings) return;
+        LinuxSettingsService.Update(s =>
+        {
+            s.WeatherAlwaysAutoLocation = WeatherAutoLocCheck.IsChecked == true;
+            s.PrismVerticalTabs = PrismVerticalTabsCheck.IsChecked == true;
+        });
+    }
+
+    private void OnHabitsTargetChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (_loadingSettings) return;
+        var water = Math.Round(WaterTargetSlider.Value, 2);
+        var smokes = Math.Round(SmokesBaselineSlider.Value, 0);
+        WaterTargetLabel.Text = $"{water:0.00} L / day";
+        SmokesBaselineLabel.Text = $"{smokes:0} / day";
+        LinuxSettingsService.Update(s =>
+        {
+            s.HabitsWaterTargetLiters = water;
+            s.HabitsSmokesBaseline = smokes;
+        });
+    }
+
+    private void OnNewsFontScaleChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (_loadingSettings) return;
+        var scale = Math.Round(NewsFontScaleSlider.Value, 1);
+        NewsFontScaleLabel.Text = $"{scale:0.0}x";
+        LinuxSettingsService.Update(s => s.NewsReaderFontScale = scale);
+    }
+
     private void OnWorkspaceComboChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_loadingSettings) return;
+        var units = (WeatherUnitsCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "metric";
         var theme = (NewsThemeCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "dark";
         var eng = (PrismEngineCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "google";
-        LinuxSettingsService.Update(s => { s.NewsReaderTheme = theme; s.PrismSearchEngine = eng; });
+        LinuxSettingsService.Update(s => { s.UnitSystem = units; s.NewsReaderTheme = theme; s.PrismSearchEngine = eng; });
     }
 
+    private void OnDashboardVisibilityChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings) return;
+        LinuxSettingsService.Update(s =>
+        {
+            s.ShowDashboardWeather = ShowWeatherCheck.IsChecked == true;
+            s.ShowDashboardHabits = ShowHabitsCheck.IsChecked == true;
+            s.ShowDashboardHealth = ShowHealthCheck.IsChecked == true;
+            s.ShowDashboardFinances = ShowFinancesCheck.IsChecked == true;
+            s.ShowDashboardTagdos = ShowTagdosCheck.IsChecked == true;
+            s.ShowDashboardCosmos = ShowCosmosCheck.IsChecked == true;
+            s.ShowDashboardNews = ShowNewsCheck.IsChecked == true;
+            s.ShowDashboardPoesis = ShowPoesisCheck.IsChecked == true;
+        });
+        DashboardVisibilityChanged?.Invoke();
+    }
+
+    // Phase 5: Smart AI & Briefings
+    private void OnBriefingPrefChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings) return;
+        LinuxSettingsService.Update(s =>
+        {
+            s.SmartBriefingEnabled = BriefingEnabledCheck.IsChecked == true;
+            s.SmartBriefingAutoMorning = BriefingAutoMorningCheck.IsChecked == true;
+            s.SmartBriefingNotifications = BriefingNotifyCheck.IsChecked == true;
+        });
+        DashboardVisibilityChanged?.Invoke();
+    }
+
+    private void OnPreviewBriefingClick(object? sender, RoutedEventArgs e) => OpenBriefingRequested?.Invoke();
+    private async void OnProbeOllamaClick(object? sender, RoutedEventArgs e) => await ProbeOllamaAsync();
+    private async void OnPullLlamaClick(object? sender, RoutedEventArgs e) => await PullModelAsync("llama3.2:3b");
+    private async void OnPullQwenClick(object? sender, RoutedEventArgs e) => await PullModelAsync("qwen2.5:3b");
+    private async void OnPullGemmaClick(object? sender, RoutedEventArgs e) => await PullModelAsync("gemma3:4b");
+
+    private void OnOllamaModelChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingSettings) return;
+        var model = OllamaModelCombo.SelectedItem?.ToString();
+        if (!string.IsNullOrWhiteSpace(model))
+            LinuxSettingsService.Update(s => s.OllamaPreferredModel = model);
+    }
+
+    private void OnSaveAiSettingsClick(object? sender, RoutedEventArgs e)
+    {
+        var url = string.IsNullOrWhiteSpace(OllamaUrlBox.Text) ? "http://127.0.0.1:11434" : OllamaUrlBox.Text.Trim();
+        var key = GeminiKeyBox.Text?.Trim() ?? "";
+        LinuxSettingsService.Update(s =>
+        {
+            s.OllamaBaseUrl = url;
+            s.GeminiApiKey = key;
+        });
+        OllamaPullStatusText.Text = "Saved AI endpoint & key settings.";
+    }
+
+    // Phase 6: DayOne Glance & Desktop Widgets
+    private void OnOpenGlanceClick(object? sender, RoutedEventArgs e) => (Application.Current as App)?.ShowGlanceWindow();
+
+    private void OnWidgetPrefChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings) return;
+        bool trayGlance = GlanceTrayClickCheck.IsChecked == true;
+        bool top = WidgetsTopmostCheck.IsChecked == true;
+        bool locked = WidgetsLockCheck.IsChecked == true;
+        LinuxSettingsService.Update(s => s.GlanceOpenOnTrayClick = trayGlance);
+        _widgets.UpdateOptions(top, locked);
+    }
+
+    private void OnWidgetToggleChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings) return;
+        _widgets.SetWidgetEnabled("glance", WidgetGlanceCheck.IsChecked == true);
+        _widgets.SetWidgetEnabled("habits", WidgetHabitsCheck.IsChecked == true);
+        _widgets.SetWidgetEnabled("weather_cosmos", WidgetWeatherCosmosCheck.IsChecked == true);
+        _widgets.SetWidgetEnabled("tagdos", WidgetTagdosCheck.IsChecked == true);
+    }
+
+    private void OnResetWidgetPositionsClick(object? sender, RoutedEventArgs e) => _widgets.ResetWidgetPositions();
+    private async void OnRefreshSnapshotClick(object? sender, RoutedEventArgs e)
+    {
+        await _widgets.RefreshAllWidgetsAsync();
+        GnomeExtStatusText.Text = $"Refreshed snapshot at {DateTime.Now:HH:mm:ss}";
+    }
+
+    private async void OnInstallGnomeExtClick(object? sender, RoutedEventArgs e)
+    {
+        var (_, msg) = await LinuxWidgetHostService.InstallGnomeCompanionExtensionAsync();
+        GnomeExtStatusText.Text = msg;
+    }
+
+    // Loreen Veil
     private void OnLoreenSettingChanged(object? sender, RoutedEventArgs e)
     {
         if (_loadingSettings) return;

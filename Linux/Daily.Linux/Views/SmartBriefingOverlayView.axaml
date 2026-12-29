@@ -1,0 +1,82 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Daily.Linux.Views.SmartBriefingOverlayView">
+  <Grid x:Name="RootBackdrop" Background="#F0060B18" PointerPressed="OnBackdropPressed">
+    <!-- Ambient Aurora Glow -->
+    <Ellipse x:Name="AuroraTopLeft" Width="560" Height="560" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-180,-180,0,0" IsHitTestVisible="False" Opacity="0.35">
+      <Ellipse.Fill>
+        <RadialGradientBrush>
+          <GradientStop Color="#8800E5FF" Offset="0" />
+          <GradientStop Color="#224A9EFF" Offset="0.55" />
+          <GradientStop Color="#00000000" Offset="1" />
+        </RadialGradientBrush>
+      </Ellipse.Fill>
+    </Ellipse>
+    <Ellipse x:Name="AuroraBottomRight" Width="520" Height="520" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-160,-160" IsHitTestVisible="False" Opacity="0.30">
+      <Ellipse.Fill>
+        <RadialGradientBrush>
+          <GradientStop Color="#88AF52DE" Offset="0" />
+          <GradientStop Color="#22FF2D55" Offset="0.55" />
+          <GradientStop Color="#00000000" Offset="1" />
+        </RadialGradientBrush>
+      </Ellipse.Fill>
+    </Ellipse>
+
+    <Grid RowDefinitions="Auto,*,Auto" MaxWidth="740" HorizontalAlignment="Stretch" Margin="28,24,28,26">
+      <!-- Top Bar -->
+      <StackPanel Grid.Row="0" Spacing="8" Margin="0,0,0,16">
+        <Grid x:Name="LcarsRule" IsVisible="False" ColumnDefinitions="Auto,*" Height="18">
+          <Border x:Name="LcarsBadge" Grid.Column="0" Background="#FF9900" CornerRadius="9,0,0,9" Padding="12,1">
+            <TextBlock x:Name="LcarsRuleText" Text="CAPTAIN'S LOG // BRIEFING" Foreground="Black" FontSize="10" FontWeight="Bold" VerticalAlignment="Center" />
+          </Border>
+          <Border x:Name="LcarsBar" Grid.Column="1" Height="4" Background="#FF9900" Margin="6,0,0,0" VerticalAlignment="Center" />
+        </Grid>
+
+        <Grid ColumnDefinitions="*,Auto">
+          <Border Grid.Column="0" HorizontalAlignment="Left" CornerRadius="18" Padding="15,8"
+                  Background="#CC0C1528" BorderBrush="#5500E5FF" BorderThickness="1">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <ContentControl x:Name="SparkleIconHost" VerticalAlignment="Center" />
+              <TextBlock x:Name="GreetingText" Text="Good morning" FontSize="15" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+              <Border CornerRadius="8" Padding="7,2" Background="#2200E5FF" VerticalAlignment="Center">
+                <TextBlock x:Name="EngineBadgeText" Text="On-Device Engine" FontSize="10" FontWeight="SemiBold" Foreground="#9BEFFF" />
+              </Border>
+            </StackPanel>
+          </Border>
+
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+            <Button x:Name="RefreshBtn" Click="OnRefreshClick" Width="34" Height="34" Padding="0" CornerRadius="17"
+                    Background="#1FFFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+            <Button Click="OnCloseClick" Content="×" Width="34" Height="34" Padding="0" CornerRadius="17"
+                    Background="#1FFFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1" Foreground="White" FontSize="18"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+          </StackPanel>
+        </Grid>
+      </StackPanel>
+
+      <!-- Sequential Cards Stream -->
+      <ScrollViewer x:Name="BriefingScroll" Grid.Row="1" Padding="0,0,4,0">
+        <StackPanel x:Name="CardsPanel" Spacing="12">
+          <Border x:Name="LoadingCard" CornerRadius="18" Padding="24" Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1">
+            <TextBlock Text="Synthesizing your diurnal Smart Briefing..." FontSize="14" Foreground="#C8D8EA" HorizontalAlignment="Center" />
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Footer Action Bar -->
+      <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,16,0,0">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Click="OnCopyClick" Content="Copy Brief" CornerRadius="12" Padding="12,7" Background="#1AFFFFFF" Foreground="#D0DFEE" FontSize="12" />
+          <Button Click="OnSavePoesisClick" Content="→ Poesis" CornerRadius="12" Padding="12,7" Background="#1AFFFFFF" Foreground="#C4B5FD" FontSize="12" />
+          <Button Click="OnSendTagdosClick" Content="→ TagDoS" CornerRadius="12" Padding="12,7" Background="#1AFFFFFF" Foreground="#9BEFFF" FontSize="12" />
+          <TextBlock x:Name="HintText" Text="Tap anywhere to reveal instantly" FontSize="11" Foreground="#7F95AD" VerticalAlignment="Center" Margin="6,0,0,0" />
+        </StackPanel>
+
+        <Button x:Name="PrimaryCtaBtn" Grid.Column="1" Click="OnCloseClick" Content="Let's Start the Day"
+                CornerRadius="16" Padding="20,9" Background="#4400E5FF" BorderBrush="#8800E5FF" BorderThickness="1"
+                Foreground="White" FontSize="13" FontWeight="Bold" />
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

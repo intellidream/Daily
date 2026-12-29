@@ -44,6 +44,9 @@ public partial class MainWindow : Window
     private readonly IHabitsService _habitsService;
     private readonly ISupabaseSessionGuardian _sessionGuardian;
     private readonly LinuxOrbitConstellationService _orbitService;
+    private readonly LinuxUserAvatarService _avatarService;
+    private readonly LinuxSmartBriefingService _briefingService;
+    private readonly LinuxWidgetHostService _widgetHost;
 
     private string _activePage = "dashboard";
     private bool _sidebarOpen;
@@ -65,6 +68,9 @@ public partial class MainWindow : Window
         _habitsService = App.Services.GetRequiredService<IHabitsService>();
         _sessionGuardian = App.Services.GetRequiredService<ISupabaseSessionGuardian>();
         _orbitService = App.Services.GetRequiredService<LinuxOrbitConstellationService>();
+        _avatarService = App.Services.GetRequiredService<LinuxUserAvatarService>();
+        _briefingService = App.Services.GetRequiredService<LinuxSmartBriefingService>();
+        _widgetHost = App.Services.GetRequiredService<LinuxWidgetHostService>();
 
         var settings = LinuxSettingsService.Load();
         _sidebarOpen = string.Equals(settings.NavStyle, "Sidebar", StringComparison.OrdinalIgnoreCase);
@@ -72,6 +78,7 @@ public partial class MainWindow : Window
 
         MountChromeIcons();
 
+        _avatarService.AvatarChanged += bmp => Dispatcher.UIThread.Post(() => ApplyAvatarBitmaps(bmp));
         _skinManager.SkinChanged += skin => Dispatcher.UIThread.Post(() => ApplySkin(skin));
         _habitsService.OnHabitsUpdated += () => Dispatcher.UIThread.Post(() =>
         {
@@ -105,6 +112,25 @@ public partial class MainWindow : Window
         MasterDashboard.SyncRequested += TriggerManualSync;
         MasterDashboard.VeilToggleRequested += ToggleLoreenVeil;
         MasterDashboard.SettingsRequested += () => NavigateTo("settings");
+        MasterDashboard.OpenBriefingRequested += () => OpenSmartBriefing(forceRefresh: false);
+
+        BriefingOverlay.SaveToPoesisRequested += (title, body) =>
+        {
+            NavigateTo("poesis");
+            _ = PoesisPanel.CreateEntryFromExternalAsync(title, body, "journal");
+        };
+        BriefingOverlay.SendToTagdosRequested += async (title, body) =>
+        {
+            try
+            {
+                var tagdos = App.Services.GetRequiredService<ITagdosService>();
+                await tagdos.CreateQuickNoteAsync(title, body);
+                NavigateTo("tagdos");
+                SetFooter($"Saved '{title}' to TagDoS.");
+            }
+            catch (Exception ex) { SetFooter($"Briefing → TagDoS failed: {ex.Message}"); }
+        };
+        BriefingOverlay.Closed += () => SetFooter("Smart Briefing dismissed.");
         CompanionPane.NavigateRequested += NavigateTo;
         HabitsPanel.NavigateBackRequested += () => NavigateTo("dashboard");
         HealthPanel.NavigateBackRequested += () => NavigateTo("dashboard");
@@ -125,9 +151,12 @@ public partial class MainWindow : Window
         };
         SettingsPanel.SignedOut += () =>
         {
+            _avatarService.ClearAvatar();
             UpdateSyncBadge();
             UpdateUserProfileChrome();
         };
+        SettingsPanel.DashboardVisibilityChanged += () => MasterDashboard.ApplyDashboardVisibility();
+        SettingsPanel.OpenBriefingRequested += () => OpenSmartBriefing(forceRefresh: false);
         SettingsPanel.NavStyleChanged += style =>
         {
             _sidebarOpen = string.Equals(style, "Sidebar", StringComparison.OrdinalIgnoreCase);
@@ -258,9 +287,12 @@ public partial class MainWindow : Window
         OrbitToolbarIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Orbit, 14, cyan);
         SidebarLogoHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Sparkles, 15, cyan);
 
+        TopGlanceBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Layers, 14, cyan);
+        TopBriefingBtn.Content = VectorIcons.CreateFillIcon(VectorIcons.Sparkles, 13.5, new SolidColorBrush(Color.Parse("#FDE047")));
         TopVeilBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Veil, 14, white);
         TopSyncBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Sync, 14, white);
         TopSettingsBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Settings, 14, white);
+        ApplyAvatarBitmaps(_avatarService.CurrentAvatar);
     }
 
     private async Task OnWindowOpenedAsync()
@@ -307,6 +339,14 @@ public partial class MainWindow : Window
 
         _ = MasterDashboard.RefreshAllCardsAsync(forceNetwork: false);
         _ = CompanionPane.RefreshAsync();
+        _ = _avatarService.RefreshAvatarAsync();
+        _ = _widgetHost.RefreshAllWidgetsAsync();
+
+        if (_authService.IsAuthenticated && _briefingService.ShouldAutoPresentMorningBriefing())
+        {
+            await Task.Delay(600);
+            OpenSmartBriefing(forceRefresh: false);
+        }
     }
 
     private async Task InitializeAuthenticatedSyncAsync()
@@ -322,6 +362,7 @@ public partial class MainWindow : Window
         {
             await _habitsService.InitializeAsync(forceRecreateRealtime: false);
             await MasterDashboard.RefreshHabitsCardAsync();
+            _ = _avatarService.RefreshAvatarAsync();
             _ = _orbitService.StartAsync();
             TriggerManualSync();
         }
@@ -377,6 +418,7 @@ public partial class MainWindow : Window
         CalendarPanel.ApplySkin(skin);
         OrbitPanel.ApplySkin(skin);
         PositronPanel.ApplySkin(skin);
+        BriefingOverlay.ApplySkin(skin);
 
         try
         {
@@ -801,8 +843,37 @@ public partial class MainWindow : Window
         var name = string.IsNullOrWhiteSpace(first) ? "Offline User" : first;
         SidebarUserNameText.Text = name;
         SidebarUserEmailText.Text = _authService.IsAuthenticated ? (_authService.CurrentUserEmail ?? "Signed in") : "Sign in via Settings";
-        SidebarAvatarInitial.Text = name[..1].ToUpperInvariant();
+        var initial = name[..1].ToUpperInvariant();
+        SidebarAvatarInitial.Text = initial;
+        TopAvatarInitial.Text = initial;
+        ApplyAvatarBitmaps(_avatarService.CurrentAvatar);
         MasterDashboard.UpdateGreeting();
+    }
+
+    private void ApplyAvatarBitmaps(Bitmap? bmp)
+    {
+        if (bmp != null)
+        {
+            TopAvatarImage.Source = bmp;
+            TopAvatarImage.IsVisible = true;
+            TopAvatarInitial.IsVisible = false;
+            SidebarAvatarImage.Source = bmp;
+            SidebarAvatarImage.IsVisible = true;
+            SidebarAvatarInitial.IsVisible = false;
+        }
+        else
+        {
+            TopAvatarImage.IsVisible = false;
+            TopAvatarInitial.IsVisible = true;
+            SidebarAvatarImage.IsVisible = false;
+            SidebarAvatarInitial.IsVisible = true;
+        }
+    }
+
+    public void OpenSmartBriefing(bool forceRefresh = false)
+    {
+        BriefingOverlay.ApplySkin(_skinManager.CurrentSkin);
+        _ = BriefingOverlay.PresentAsync(forceRefresh);
     }
 
     private void UpdateSyncBadge()
@@ -872,6 +943,8 @@ public partial class MainWindow : Window
             case Key.O when shift: NavigateTo("orbit"); e.Handled = true; break;
             case Key.P when shift: NavigateTo("positron"); e.Handled = true; break;
             case Key.V when shift: ToggleLoreenVeil(); e.Handled = true; break;
+            case Key.G when shift: (Application.Current as App)?.ToggleGlanceWindow(); e.Handled = true; break;
+            case Key.B when shift: OpenSmartBriefing(false); e.Handled = true; break;
             case Key.OemComma: NavigateTo("settings"); e.Handled = true; break;
             case Key.R: TriggerManualSync(); e.Handled = true; break;
             case Key.Q: (Application.Current as App)?.RequestExplicitExit(); e.Handled = true; break;
@@ -882,6 +955,8 @@ public partial class MainWindow : Window
 
     private void OnNavOrbitClick(object? sender, RoutedEventArgs e) => NavigateTo("orbit");
     private void OnOpenSettingsClick(object? sender, RoutedEventArgs e) => NavigateTo("settings");
+    private void OnToggleGlanceClick(object? sender, RoutedEventArgs e) => (Application.Current as App)?.ToggleGlanceWindow();
+    private void OnOpenBriefingClick(object? sender, RoutedEventArgs e) => OpenSmartBriefing(false);
     private void OnQuickVeilClick(object? sender, RoutedEventArgs e) => ToggleLoreenVeil();
     private void OnQuickSyncClick(object? sender, RoutedEventArgs e) => TriggerManualSync();
 }

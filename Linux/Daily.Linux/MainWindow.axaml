@@ -53,9 +53,27 @@
                 <TextBlock x:Name="SyncBadgeText" Text="Offline" FontSize="10.5" Foreground="#CBD5E1" />
               </StackPanel>
             </Border>
+            <Button x:Name="TopGlanceBtn" Classes="chromeBtn" ToolTip.Tip="DayOne Glance Popover (Ctrl+Shift+G)" Click="OnToggleGlanceClick" />
+            <Button x:Name="TopBriefingBtn" Classes="chromeBtn" ToolTip.Tip="Smart Briefing (Ctrl+Shift+B)" Click="OnOpenBriefingClick" />
             <Button x:Name="TopVeilBtn" Classes="chromeBtn" ToolTip.Tip="Toggle Loreen Veil (Ctrl+Shift+V)" Click="OnQuickVeilClick" />
             <Button x:Name="TopSyncBtn" Classes="chromeBtn" ToolTip.Tip="Sync All (Ctrl+R)" Click="OnQuickSyncClick" />
             <Button x:Name="TopSettingsBtn" Classes="chromeBtn" ToolTip.Tip="Settings (Ctrl+,)" Click="OnOpenSettingsClick" />
+            <Button x:Name="TopAvatarBtn" Click="OnOpenSettingsClick" Width="28" Height="28" Padding="0" Margin="2,0,0,0"
+                    CornerRadius="14" Background="Transparent" BorderThickness="0" ToolTip.Tip="Account &amp; Profile">
+              <Border Width="28" Height="28" CornerRadius="14" ClipToBounds="True" BorderBrush="#6600E5FF" BorderThickness="1.2">
+                <Border.Background>
+                  <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                    <GradientStop Color="#4A9EFF" Offset="0.0" />
+                    <GradientStop Color="#00E5FF" Offset="1.0" />
+                  </LinearGradientBrush>
+                </Border.Background>
+                <Grid>
+                  <TextBlock x:Name="TopAvatarInitial" Text="D" FontSize="11.5" FontWeight="Bold" Foreground="White"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  <Image x:Name="TopAvatarImage" IsVisible="False" Stretch="UniformToFill" />
+                </Grid>
+              </Border>
+            </Button>
           </StackPanel>
         </Grid>
       </Border>
@@ -88,26 +106,31 @@
               <StackPanel x:Name="SidebarItemsPanel" Spacing="2" />
             </ScrollViewer>
 
-            <!-- User Profile Footer Card -->
-            <Border x:Name="SidebarUserCard" Grid.Row="3" CornerRadius="12" Padding="10,8" Margin="2,10,2,0"
-                    Background="#14FFFFFF" BorderBrush="#1EFFFFFF" BorderThickness="1">
-              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
-                <Border Grid.Column="0" Width="28" Height="28" CornerRadius="14">
-                  <Border.Background>
-                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-                      <GradientStop Color="#4A9EFF" Offset="0.0" />
-                      <GradientStop Color="#00E5FF" Offset="1.0" />
-                    </LinearGradientBrush>
-                  </Border.Background>
-                  <TextBlock x:Name="SidebarAvatarInitial" Text="D" FontSize="12" FontWeight="Bold" Foreground="White"
-                             HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                  <TextBlock x:Name="SidebarUserNameText" Text="Offline User" FontSize="12" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis" />
-                  <TextBlock x:Name="SidebarUserEmailText" Text="Sign in via Settings" FontSize="10" Foreground="#88FFFFFF" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-              </Grid>
-            </Border>
+            <!-- User Profile Footer Card (clickable → Settings) -->
+            <Button Grid.Row="3" Classes="dashCard" Click="OnOpenSettingsClick" Margin="2,10,2,0" ToolTip.Tip="Account &amp; Settings">
+              <Border x:Name="SidebarUserCard" CornerRadius="12" Padding="10,8"
+                      Background="#14FFFFFF" BorderBrush="#1EFFFFFF" BorderThickness="1">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
+                  <Border Grid.Column="0" Width="28" Height="28" CornerRadius="14" ClipToBounds="True" BorderBrush="#4400E5FF" BorderThickness="1">
+                    <Border.Background>
+                      <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                        <GradientStop Color="#4A9EFF" Offset="0.0" />
+                        <GradientStop Color="#00E5FF" Offset="1.0" />
+                      </LinearGradientBrush>
+                    </Border.Background>
+                    <Grid>
+                      <TextBlock x:Name="SidebarAvatarInitial" Text="D" FontSize="12" FontWeight="Bold" Foreground="White"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      <Image x:Name="SidebarAvatarImage" IsVisible="False" Stretch="UniformToFill" />
+                    </Grid>
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                    <TextBlock x:Name="SidebarUserNameText" Text="Offline User" FontSize="12" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="SidebarUserEmailText" Text="Sign in via Settings" FontSize="10" Foreground="#88FFFFFF" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+            </Button>
           </Grid>
         </Border>
 
@@ -168,6 +191,9 @@
               <Border x:Name="CapsuleLcarsRightCap" IsVisible="False" Width="10" Height="30" CornerRadius="2,14,14,2" Background="#CC99CC" />
             </StackPanel>
           </Border>
+
+          <!-- Smart Briefing Overlay (Phase 5) -->
+          <views:SmartBriefingOverlayView x:Name="BriefingOverlay" Grid.ColumnSpan="3" IsVisible="False" />
 
           <!-- Login Overlay (spans entire WorkspaceGrid) -->
           <views:LoginView x:Name="LoginOverlay" Grid.ColumnSpan="3" IsVisible="False" />

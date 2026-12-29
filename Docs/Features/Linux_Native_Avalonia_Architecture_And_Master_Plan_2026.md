@@ -394,4 +394,56 @@ Inherits every Pillar 3 optimization from [`Supabase_Egress_And_Wearable_Retenti
   - Radial cyan/blue aurora halo behind Orbit emblem, optional LCARS `DAYONE // ACCESS · STARDATE` rule, sleek `Width=420` Liquid Glass auth card with high-contrast **`Sign in with Google`**, Email/Password inputs, manual OAuth callback fallback expander, and `"Continue without signing in →"`.
 - **MainWindow Wiring (`MainWindow.axaml.cs`):** Wired `NavigateBackRequested` for `Orbit`, `Positron`, and `Settings`, plus live `DualPaneChanged` from `Settings`.
 
-> **Polish Milestone Reached:** Sprints 1–8 are now complete across every single module in `Daily.Linux`. Ready to resume **Phase 5 (Local AI)** and **Phase 6 (Desktop Widgets)** when requested.
+> **Polish Milestone Reached:** Sprints 1–8 are now complete across every single module in `Daily.Linux`.
+
+---
+
+## 14. Phase 5 — Local AI Engine & Smart Periodic Briefing (Implemented)
+
+- **Local AI Service (`Linux/Daily.Linux/Services/LinuxLocalAiService.cs`):**
+  - Probes local Ollama daemon (`http://127.0.0.1:11434/api/tags`, 2.5s timeout) and discovers installed models.
+  - Streams `/api/pull` downloads with live `%` progress callbacks for recommended local models (`llama3.2:3b`, `qwen2.5:3b`, `gemma3:4b`).
+  - Optional Gemini 2.5 Flash enrichment fallback (`4.2s` strict timeout) when Ollama is offline and a user-supplied key is configured.
+  - Deterministic zero-egress on-device synthesis guaranteed whenever both Ollama and Gemini are unavailable.
+- **Smart Periodic Briefing Engine (`Linux/Daily.Linux/Services/LinuxSmartBriefingService.cs`):**
+  - 4 diurnal slots: `Morning` (`05:00–11:59`), `Midday` (`12:00–16:59`), `Evening` (`17:00–21:59`), `Night` (`22:00–04:59`).
+  - Aggregates local cached snapshots across **Weather**, **Habits**, **Health**, **Calendar & Tasks**, **TagDoS**, **Finances**, and **News** with **zero extra Supabase egress**.
+  - 45-minute disk cache at `~/.cache/Daily/briefing_YYYY-MM-DD_<slot>.json`.
+  - Auto-present morning check (`ShouldAutoPresentMorningBriefing` / `MarkMorningBriefingPresented`) plus optional D-Bus notification (`SendBriefingNotificationIfEnabledAsync`).
+- **Smart Briefing Overlay (`Linux/Daily.Linux/Views/SmartBriefingOverlayView.axaml(.cs)`):**
+  - Full-area Aurora (Liquid Glass) / OLED (LCARS) overlay mounted in `MainWindow` (`Ctrl+Shift+B`, top-bar Sparkles button, Dashboard diurnal strip, or `daily://briefing` deep link).
+  - Sequential card reveal with word-by-word typewriter animation, luminous active border, click/tap to reveal instantly, `Copy Brief`, `→ Poesis`, `→ TagDoS`, and diurnal CTA (`Let's Start the Day` / `Continue Day` / `Wind Down` / `Rest Well`).
+
+---
+
+## 15. Phase 6 — DayOne Glance, Desktop Widgets, User Profile Photo, 7-Section Settings & HUNNICUT Live Verification (Implemented)
+
+- **User Profile Photo (`Linux/Daily.Linux/Services/LinuxUserAvatarService.cs`):**
+  - Downloads and caches the Supabase user avatar locally at `~/.cache/Daily/user_avatar.img` (+ `.url` metadata) for instant zero-latency rendering on cold start.
+  - Displayed across **Top Chrome (`28×28`)**, **Sidebar Footer (`28×28`)**, **Dashboard Hero Ring (`48×48`)**, **DayOne Glance (`28×28`)**, and **Settings Account Card (`54×54`)** with glowing gradient ring, provider dot, `Refresh Photo`, and automatic clear on sign-out.
+- **DayOne Glance Companion Popover (`Linux/Daily.Linux/Views/GlanceWindow.axaml(.cs)`):**
+  - Frameless translucent `368×612` companion popover matching `MacOS/Daily/Views/MenuBar/MenuBarCompanionView.swift` (`WindowDecorations="None"`, draggable header, LCARS & Liquid Glass themes).
+  - Live Weather & Vitals tiles, Cosmos Moon phase, Orbit Mesh + MPRIS2/PipeWire controls, Hydration (`+150ml`/`+250ml`/`+500ml`), Smokes (`+1 Cig`/`Breathe`), TagDoS Quick Entry (`Note | TagDo`), 4×2 quick-jump grid, `Toggle Widgets`, and `Exit DayOne`.
+  - Accessible via tray left-click (configurable), tray menu, top-bar icon, `Ctrl+Shift+G`, or `daily://glance`.
+- **Desktop Widgets & GNOME Companion (`Views/DesktopWidgetWindow.axaml(.cs)`, `Services/LinuxWidgetHostService.cs`):**
+  - 4 frameless translucent draggable desktop widget kinds: **`glance`** (`330×178`), **`habits`** (`316×158` w/ live `+250ml` & `+1`), **`weather_cosmos`** (`326×170`), and **`tagdos`** (`326×196`).
+  - Saves `(X, Y)` coordinates when unlocked; supports `Always on Top`, `Lock Positions`, `Reset Positions`, and live skin sync.
+  - Exports local snapshot JSON at `~/.cache/Daily/widget_snapshot.json` (zero extra network egress).
+  - One-click installer for GNOME Shell **45–50** ESM top-bar companion extension at `~/.local/share/gnome-shell/extensions/daily-widgets@intellidream.com/` (`metadata.json` + `extension.js`).
+- **7-Section Settings Studio (`Linux/Daily.Linux/Views/SettingsView.axaml(.cs)`):**
+  - Expanded from 5 to **7 macOS-style pill sections**: **`Account | Appearance | Features | Smart AI | Widgets | Loreen Veil | Diagnostics`**.
+  - Added full **Features** controls (Weather auto-location & units, Habits water target & smokes baseline, News theme & font scale, Prism search engine & vertical tabs, 8 Dashboard card visibility toggles), **Smart AI** (Briefing toggles, Ollama probe/pull/model picker, optional Gemini key, preview), **Widgets & Glance** (tray behavior, 4 widget switches, topmost/lock/reset, GNOME extension installer), and live **LCARS panel code / command deck** toggles.
+- **Dashboard Visibility & Diurnal Strip (`Views/DashboardView.axaml(.cs)`):**
+  - Added Smart Briefing diurnal strip below the Hero banner, circular Hero avatar photo rendering, and `ApplyDashboardVisibility()` honoring user preferences.
+- **Build & Packaging Verification:**
+  - `dotnet build Linux/Daily.Linux/Daily.Linux.csproj -c Release --nologo` → **`0 Error(s)`** and **0** new Avalonia/C# warnings (`WindowDecorations="None"`, parameterless `DesktopWidgetWindow` ctor, renamed `WidgetPositionChanged` event).
+  - `./Linux/scripts/build-linux.sh all` → packaged `Linux/dist/daily-linux-arm64.tar.gz` (`53 MB`) and `Linux/dist/daily-linux-x64.tar.gz` (`55 MB`).
+- **Live Verification on Parallels VM `HUNNICUT` (`Ubuntu 26.04 ARM64`):**
+  - Deployed and launched `daily-linux-arm64.tar.gz` inside `parallels`'s graphical session (`PID 23852`).
+  - Zero crashes / zero unhandled exceptions in `/tmp/daily_hunnicut.log`.
+  - Authenticated session restored and synced cleanly (`19` RSS subscriptions pulled).
+  - Unix socket IPC verified directly: `daily://glance -> OK` and `daily://briefing -> OK`.
+  - Local caches confirmed populated in `~/.cache/Daily/`: `user_avatar.img` (`4.1 KB`), `widget_snapshot.json` (`502 B`, live Bucharest `3°C`, `fog`, `78 steps`, `Waning Gibbous 59%`, `Smoke-Free Today!`, `51` active TagDoS), `briefing_2026-12-30_night.json` (`1.6 KB`, `"Quiet night, Mihai"`, 5 cards via `On-Device Engine`).
+  - Note: `prlctl capture` returned a blank frame because the VM display was idle-blanked/locked; no destructive unlock attempts were made.
+
+> **All Phases 0–6 & Polish Sprints 1–8 Complete** on `Daily.Linux` (`x86_64` & `arm64`).

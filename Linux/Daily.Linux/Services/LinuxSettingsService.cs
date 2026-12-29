@@ -52,8 +52,41 @@ public sealed class LinuxAppSettings
     public bool PrismVerticalTabs { get; set; } = false;
     public bool PrismSideStudioFloating { get; set; } = false;
 
+    // Features & Dashboard card visibility
+    public bool WeatherAlwaysAutoLocation { get; set; } = true;
+    public bool ShowDashboardWeather { get; set; } = true;
+    public bool ShowDashboardHabits { get; set; } = true;
+    public bool ShowDashboardHealth { get; set; } = true;
+    public bool ShowDashboardFinances { get; set; } = true;
+    public bool ShowDashboardTagdos { get; set; } = true;
+    public bool ShowDashboardCosmos { get; set; } = true;
+    public bool ShowDashboardNews { get; set; } = true;
+    public bool ShowDashboardPoesis { get; set; } = true;
+
+    // Phase 5: Smart Briefing & Local AI
+    public bool SmartBriefingEnabled { get; set; } = true;
+    public bool SmartBriefingAutoMorning { get; set; } = true;
+    public bool SmartBriefingNotifications { get; set; } = true;
+    public string OllamaBaseUrl { get; set; } = "http://127.0.0.1:11434";
+    public string OllamaPreferredModel { get; set; } = "";
+    public string GeminiApiKey { get; set; } = "";
+    public string? LastAutoMorningBriefingDate { get; set; }
+
+    // Phase 6: DayOne Glance & Desktop Widgets
+    public bool GlanceOpenOnTrayClick { get; set; } = true;
+    public bool WidgetsAlwaysOnTop { get; set; } = false;
+    public bool WidgetsLockPositions { get; set; } = false;
+    public Dictionary<string, WidgetPlacement> EnabledWidgets { get; set; } = new();
+
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsLoreenVeilActive => LoreenVeilUnlocked && LoreenVeilEnabled;
+}
+
+public sealed class WidgetPlacement
+{
+    public bool Enabled { get; set; }
+    public int X { get; set; } = 48;
+    public int Y { get; set; } = 72;
 }
 
 public static class LinuxSettingsService
