@@ -48,6 +48,9 @@ public sealed class CosmosObservatoryCanvas : Control
     public bool ShowLabels { get; set; } = true;
     public bool ShowGrid { get; set; } = true;
     public bool ShowMilkyWay { get; set; } = true;
+    public bool ShowAtmosphere { get; set; } = true;
+    public bool NightVisionMode { get; set; }
+    public string? SelectedTitle { get; set; }
     public DateTime SimulationTimeUtc { get; set; } = DateTime.UtcNow;
     public bool IsLiveTime { get; set; } = true;
     public bool IsPlaying { get; set; }
@@ -57,6 +60,19 @@ public sealed class CosmosObservatoryCanvas : Control
     public event Action<CosmosFrameMetrics>? FrameMetricsUpdated;
     public event Action<SelectedSkyObject?>? ObjectSelected;
     public event Action<DateTime>? SimulationTimeChanged;
+    public event Action? CameraChanged;
+
+    public void FocusOn(double azDeg, double altDeg, double? fovDeg = null)
+    {
+        IsZenithMode = false;
+        CameraAzimuthDeg = ((azDeg % 360.0) + 360.0) % 360.0;
+        CameraAltitudeDeg = Math.Clamp(altDeg, -20.0, 89.0);
+        if (fovDeg.HasValue) FovDegrees = Math.Clamp(fovDeg.Value, 12.0, 125.0);
+        CameraChanged?.Invoke();
+        InvalidateVisual();
+    }
+
+    public void StopTimer() => _timer.Stop();
 
     private List<(Point ScreenPos, SelectedSkyObject Info)> _hitTargets = [];
 
@@ -176,6 +192,7 @@ public sealed class CosmosObservatoryCanvas : Control
             CameraAzimuthDeg = (CameraAzimuthDeg - dx * scale + 360.0) % 360.0;
             CameraAltitudeDeg = Math.Clamp(CameraAltitudeDeg + dy * scale, -20.0, 89.0);
         }
+        CameraChanged?.Invoke();
         InvalidateVisual();
     }
 
@@ -206,6 +223,7 @@ public sealed class CosmosObservatoryCanvas : Control
     {
         if (IsZenithMode) return;
         FovDegrees = Math.Clamp(FovDegrees - e.Delta.Y * 6.0, 12.0, 125.0);
+        CameraChanged?.Invoke();
         InvalidateVisual();
         e.Handled = true;
     }
@@ -242,6 +260,9 @@ public sealed class CosmosObservatoryCanvas : Control
             ShowLabels,
             ShowGrid,
             ShowMilkyWay,
+            ShowAtmosphere,
+            NightVisionMode,
+            SelectedTitle,
             IsZenithMode,
             Skin,
             hits);
@@ -261,6 +282,9 @@ public sealed class CosmosObservatoryCanvas : Control
         bool showLabels,
         bool showGrid,
         bool showMilkyWay,
+        bool showAtmosphere,
+        bool nightVision,
+        string? selectedTitle,
         bool isZenithMode,
         AppUiSkin skin,
         List<(Point, SelectedSkyObject)> hitTargets) : ICustomDrawOperation
@@ -284,7 +308,12 @@ public sealed class CosmosObservatoryCanvas : Control
 
             // 1. Circadian Sky Gradient (Night / Astronomical / Nautical / Civil / Day)
             SKColor zenithColor, horizonColor;
-            if (sunAlt < -18)
+            if (nightVision)
+            {
+                zenithColor = SKColor.Parse("#080000");
+                horizonColor = SKColor.Parse("#240404");
+            }
+            else if (!showAtmosphere || sunAlt < -18)
             {
                 zenithColor = skin.IsLcars() ? SKColor.Parse("#000000") : SKColor.Parse("#030712");
                 horizonColor = skin.IsLcars() ? SKColor.Parse("#110A00") : SKColor.Parse("#0C1930");
@@ -316,7 +345,8 @@ public sealed class CosmosObservatoryCanvas : Control
             }
 
             // 2. Milky Way isophote glow
-            if (showMilkyWay && catalog.MilkyWayLayers.Count > 0 && sunAlt < 0)
+            var effectiveDark = !showAtmosphere || sunAlt < 0;
+            if (showMilkyWay && catalog.MilkyWayLayers.Count > 0 && effectiveDark)
             {
                 using var mwPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2.2f };
                 foreach (var layer in catalog.MilkyWayLayers)
@@ -444,7 +474,7 @@ public sealed class CosmosObservatoryCanvas : Control
             using var starFont = new SKFont(SKTypeface.Default, 10.5f);
             using var starLabelPaint = new SKPaint { Color = new SKColor(226, 232, 240, 215), IsAntialias = true };
 
-            var dayDim = sunAlt > 2 ? 0.16f : (sunAlt > -6 ? 0.55f : 1.0f);
+            var dayDim = (!showAtmosphere || nightVision) ? 1.0f : (sunAlt > 2 ? 0.16f : (sunAlt > -6 ? 0.55f : 1.0f));
             var magLimit = proj.FovDegrees < 35 ? 7.2f : (proj.FovDegrees < 75 ? 6.2f : 5.4f);
 
             for (int i = 0; i < packed.Count; i++)
@@ -455,9 +485,9 @@ public sealed class CosmosObservatoryCanvas : Control
                 if (pt is not { IsVisible: true }) continue;
 
                 var argb = packed.PackedArgbColors[i];
-                var r = (byte)((argb >> 16) & 0xFF);
-                var g = (byte)((argb >> 8) & 0xFF);
-                var b = (byte)(argb & 0xFF);
+                var r = nightVision ? (byte)255 : (byte)((argb >> 16) & 0xFF);
+                var g = nightVision ? (byte)75 : (byte)((argb >> 8) & 0xFF);
+                var b = nightVision ? (byte)60 : (byte)(argb & 0xFF);
 
                 var radius = Math.Clamp((float)(3.6 - mag * 0.45), 0.7f, 4.4f);
                 var alpha = (byte)Math.Clamp((1.15 - mag / (magLimit + 1.5)) * 255.0 * dayDim, 30, 255);
@@ -473,7 +503,7 @@ public sealed class CosmosObservatoryCanvas : Control
 
                 if (showLabels && mag <= 1.9 && catalog.StarDesignationsByHip.TryGetValue(packed.HipIds[i], out var desig) && !string.IsNullOrWhiteSpace(desig.Name))
                 {
-                    canvas.DrawText(desig.Name, (float)pt.Value.X + radius + 3, (float)pt.Value.Y + 3, starLabelPaint);
+                    canvas.DrawText(desig.Name, (float)pt.Value.X + radius + 3, (float)pt.Value.Y + 3, SKTextAlign.Left, starFont, starLabelPaint);
                     hitTargets.Add((new Point(pt.Value.X, pt.Value.Y), new SelectedSkyObject(
                         desig.Name,
                         "Star",
@@ -483,16 +513,17 @@ public sealed class CosmosObservatoryCanvas : Control
             }
 
             // 6. Messier & Caldwell Deep-Sky Objects
-            if (showDsos && catalog.DeepSkyObjects.Count > 0 && sunAlt < 0)
+            if (showDsos && catalog.DeepSkyObjects.Count > 0 && effectiveDark)
             {
                 using var dsoPaint = new SKPaint
                 {
-                    Color = new SKColor(192, 132, 252, 185),
+                    Color = nightVision ? new SKColor(255, 80, 60, 185) : new SKColor(192, 132, 252, 185),
                     IsAntialias = true,
                     Style = SKPaintStyle.Stroke,
                     StrokeWidth = 1.2f
                 };
-                using var dsoLabelPaint = new SKPaint { Color = new SKColor(216, 180, 254, 195), IsAntialias = true };
+                using var dsoFont = new SKFont(SKTypeface.Default, 10f);
+                using var dsoLabelPaint = new SKPaint { Color = nightVision ? new SKColor(255, 110, 90, 200) : new SKColor(216, 180, 254, 195), IsAntialias = true };
                 foreach (var d in catalog.DeepSkyObjects)
                 {
                     if (d.VisualMag > 9.0 && proj.FovDegrees > 65) continue;
@@ -503,7 +534,7 @@ public sealed class CosmosObservatoryCanvas : Control
                     var rad = Math.Clamp((float)(d.MajorAxisArcmin * 0.16), 3.0f, 10.0f);
                     canvas.DrawOval((float)pt.Value.X, (float)pt.Value.Y, rad, rad * 0.7f, dsoPaint);
                     if (showLabels && d.VisualMag <= 6.5)
-                        canvas.DrawText(d.Id, (float)pt.Value.X + rad + 3, (float)pt.Value.Y + 3, dsoLabelPaint);
+                        canvas.DrawText(d.Id, (float)pt.Value.X + rad + 3, (float)pt.Value.Y + 3, SKTextAlign.Left, dsoFont, dsoLabelPaint);
 
                     hitTargets.Add((new Point(pt.Value.X, pt.Value.Y), new SelectedSkyObject(
                         string.IsNullOrWhiteSpace(d.Name) ? d.Id : $"{d.Id} · {d.Name}",
@@ -556,7 +587,25 @@ public sealed class CosmosObservatoryCanvas : Control
                     (p.IlluminatedFraction.HasValue ? $"\nIllumination: {p.IlluminatedFraction.Value * 100:0}%" : ""))));
             }
 
-            // 8. Fallback notice if catalog assets failed to load
+            // 8. Selected target reticle
+            if (!string.IsNullOrWhiteSpace(selectedTitle))
+            {
+                var match = hitTargets.FirstOrDefault(t => string.Equals(t.Item2.Title, selectedTitle, StringComparison.OrdinalIgnoreCase));
+                if (match.Item2 != null)
+                {
+                    var rx = (float)match.Item1.X;
+                    var ry = (float)match.Item1.Y;
+                    var retCol = nightVision ? SKColor.Parse("#FF3B30") : SKColor.Parse("#00E5FF");
+                    using var retPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.6f, Color = retCol };
+                    canvas.DrawCircle(rx, ry, 18f, retPaint);
+                    canvas.DrawLine(rx - 26f, ry, rx - 14f, ry, retPaint);
+                    canvas.DrawLine(rx + 14f, ry, rx + 26f, ry, retPaint);
+                    canvas.DrawLine(rx, ry - 26f, rx, ry - 14f, retPaint);
+                    canvas.DrawLine(rx, ry + 14f, rx, ry + 26f, retPaint);
+                }
+            }
+
+            // 9. Fallback notice if catalog assets failed to load
             if (packed.Count == 0)
             {
                 using var warnFont = new SKFont(SKTypeface.Default, 13f);

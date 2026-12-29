@@ -15,7 +15,7 @@ public sealed record LinuxLocationResult(string Name, string? State, string Coun
 
 public sealed record LinuxHourlyForecastItem(DateTime TimeLocal, double Temp, string Icon, string Description, double PopPercent);
 
-public sealed record LinuxDailyForecastItem(DateTime Date, double TempMin, double TempMax, string Icon, string Description, int Humidity, double WindSpeed);
+public sealed record LinuxDailyForecastItem(DateTime Date, double TempMin, double TempMax, string Icon, string Description, int Humidity, double WindSpeed, double PopMax = 0);
 
 public sealed class LinuxWeatherSnapshot
 {
@@ -25,11 +25,16 @@ public sealed class LinuxWeatherSnapshot
     public double Longitude { get; set; }
     public string UnitSystem { get; set; } = "metric";
     public double Temperature { get; set; }
+    public double TempMin { get; set; }
+    public double TempMax { get; set; }
     public double FeelsLike { get; set; }
     public int Humidity { get; set; }
     public int Pressure { get; set; }
     public double WindSpeed { get; set; }
+    public int WindDeg { get; set; }
+    public int VisibilityMeters { get; set; } = 10000;
     public int Clouds { get; set; }
+    public string LocationSource { get; set; } = "IP";
     public string Condition { get; set; } = "Clear";
     public string Description { get; set; } = "Clear sky";
     public string Icon { get; set; } = "01d";
@@ -42,6 +47,15 @@ public sealed class LinuxWeatherSnapshot
     public bool IsNight => Icon.EndsWith('n');
     public string TempUnitSymbol => UnitSystem == "imperial" ? "°F" : "°C";
     public string WindUnitLabel => UnitSystem == "imperial" ? "mph" : "m/s";
+    public string WindCardinalDirection
+    {
+        get
+        {
+            string[] dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+            var idx = (int)Math.Round(((WindDeg % 360) + 360) % 360 / 45.0) % 8;
+            return dirs[idx];
+        }
+    }
 }
 
 /// <summary>
@@ -184,11 +198,16 @@ public sealed class LinuxWeatherService
                 Longitude = lon,
                 UnitSystem = normUnit,
                 Temperature = main.GetProperty("temp").GetDouble(),
+                TempMin = main.TryGetProperty("temp_min", out var tmin) ? tmin.GetDouble() : main.GetProperty("temp").GetDouble(),
+                TempMax = main.TryGetProperty("temp_max", out var tmax) ? tmax.GetDouble() : main.GetProperty("temp").GetDouble(),
                 FeelsLike = main.GetProperty("feels_like").GetDouble(),
                 Humidity = main.GetProperty("humidity").GetInt32(),
                 Pressure = main.GetProperty("pressure").GetInt32(),
                 WindSpeed = wind.TryGetProperty("speed", out var ws) ? ws.GetDouble() : 0,
+                WindDeg = wind.TryGetProperty("deg", out var wdDeg) ? wdDeg.GetInt32() : 0,
+                VisibilityMeters = c.TryGetProperty("visibility", out var vis) ? vis.GetInt32() : 10000,
                 Clouds = c.TryGetProperty("clouds", out var cl) && cl.TryGetProperty("all", out var al) ? al.GetInt32() : 0,
+                LocationSource = !string.IsNullOrWhiteSpace(LinuxSettingsService.Load().LastLocationName) ? "Manual" : "IP",
                 Condition = w0.ValueKind == JsonValueKind.Object && w0.TryGetProperty("main", out var wm) ? wm.GetString() ?? "Clear" : "Clear",
                 Description = w0.ValueKind == JsonValueKind.Object && w0.TryGetProperty("description", out var wd) ? wd.GetString() ?? "" : "",
                 Icon = w0.ValueKind == JsonValueKind.Object && w0.TryGetProperty("icon", out var wi) ? wi.GetString() ?? "01d" : "01d",
@@ -224,7 +243,8 @@ public sealed class LinuxWeatherService
                             Icon: w?.Icon ?? "01d",
                             Description: w?.Description ?? "",
                             Humidity: (int)g.Average(i => i.Main?.Humidity ?? 0),
-                            WindSpeed: g.Average(i => i.Wind?.Speed ?? 0));
+                            WindSpeed: g.Average(i => i.Wind?.Speed ?? 0),
+                            PopMax: g.Max(i => i.Pop));
                     })
                     .ToList();
             }

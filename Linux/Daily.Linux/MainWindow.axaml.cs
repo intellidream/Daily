@@ -106,6 +106,10 @@ public partial class MainWindow : Window
         CompanionPane.NavigateRequested += NavigateTo;
         HabitsPanel.NavigateBackRequested += () => NavigateTo("dashboard");
         HealthPanel.NavigateBackRequested += () => NavigateTo("dashboard");
+        WeatherPanel.NavigateBackRequested += () => NavigateTo("dashboard");
+        WeatherPanel.NavigateToCosmosRequested += () => NavigateTo("cosmos");
+        CosmosPanel.NavigateBackRequested += () => NavigateTo("dashboard");
+        CosmosPanel.NavigateToWeatherRequested += () => NavigateTo("weather");
 
         SettingsPanel.OpenLoginRequested += () => NavigateTo("login");
         SettingsPanel.SyncNowRequested += TriggerManualSync;
@@ -625,6 +629,8 @@ public partial class MainWindow : Window
         _activePage = page.ToLowerInvariant();
         if (prev == "health" && _activePage != "health")
             HealthPanel.StopTransientAnimations();
+        if (prev == "cosmos" && _activePage != "cosmos")
+            CosmosPanel.PauseWhenHidden();
         LinuxLcarsSoundEngine.Play(_activePage == "dashboard" ? LcarsSoundEffect.Back : LcarsSoundEffect.Tab);
 
         LoginOverlay.IsVisible = _activePage == "login";

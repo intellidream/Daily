@@ -2,56 +2,150 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:Daily.Linux.Controls"
              x:Class="Daily.Linux.Views.WeatherView">
-  <ScrollViewer Margin="16,12,16,76">
-    <StackPanel Spacing="14">
+  <Grid RowDefinitions="Auto,*">
 
-      <!-- Search Bar -->
-      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
-        <TextBox x:Name="SearchBox" Grid.Column="0" PlaceholderText="Search city (e.g. Bucharest, London, Tokyo)..." KeyDown="OnSearchKeyDown" />
-        <Button Grid.Column="1" Classes="pill" Content="Search" Click="OnSearchClick" />
-        <Button Grid.Column="2" Classes="pill" Content="Auto-Detect" Click="OnAutoDetectClick" />
-        <Button x:Name="UnitToggleBtn" Grid.Column="3" Classes="pill" Content="°C / °F" Click="OnToggleUnitClick" />
-        <Button Grid.Column="4" Classes="pill" Content="Refresh" Click="OnRefreshClick" />
+    <!-- Pinned Top Location Bar -->
+    <StackPanel Grid.Row="0" Margin="20,10,20,10" Spacing="6">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+        <!-- Back Button -->
+        <Button x:Name="BackBtn" Grid.Column="0" Classes="glassCircle" Width="36" Height="36" Padding="0"
+                ToolTip.Tip="Back to Dashboard" Click="OnBackClick" />
+
+        <!-- Centered Location + Source Pill + Date -->
+        <StackPanel Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="1">
+          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+            <TextBlock x:Name="LocationTitleText" Text="Weather" FontSize="18" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+            <Border x:Name="SourceBadge" CornerRadius="10" Background="#2B00E5FF" Padding="7,2" VerticalAlignment="Center">
+              <TextBlock x:Name="SourceBadgeText" Text="IP" FontSize="9.5" FontWeight="Bold" Foreground="#00E5FF" />
+            </Border>
+          </StackPanel>
+          <TextBlock x:Name="DateSubtitleText" Text="" FontSize="11.5" Foreground="#9FB3C8" HorizontalAlignment="Center" />
+        </StackPanel>
+
+        <!-- Right Quick Action Cluster -->
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button x:Name="AutoLocBtn" Classes="glassCircle" Width="34" Height="34" Padding="0"
+                  ToolTip.Tip="Auto-detect location" Click="OnAutoDetectClick" />
+          <Button x:Name="CosmosBtn" Classes="glassCircle" Width="34" Height="34" Padding="0"
+                  ToolTip.Tip="Open Cosmos Observatory" Click="OnOpenCosmosClick" />
+          <Button x:Name="UnitToggleBtn" Classes="quickChip" Padding="10,0" Height="34" Content="°C"
+                  FontSize="12" FontWeight="Bold" Foreground="#00E5FF" ToolTip.Tip="Switch °C / °F" Click="OnToggleUnitClick" />
+          <Button x:Name="RefreshBtn" Classes="glassCircle" Width="34" Height="34" Padding="0"
+                  ToolTip.Tip="Refresh weather" Click="OnRefreshClick" />
+          <Button x:Name="SearchOpenBtn" Classes="glassCircle" Width="34" Height="34" Padding="0"
+                  ToolTip.Tip="Search city" Click="OnOpenSearchOverlayClick" />
+        </StackPanel>
       </Grid>
 
-      <!-- Search Results Strip -->
-      <WrapPanel x:Name="SearchResultsPanel" IsVisible="False" />
+      <!-- LCARS Segmented Rule -->
+      <Grid x:Name="LcarsHeaderRule" IsVisible="False" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <Border Grid.Column="0" Height="3" CornerRadius="1.5" Background="#FF9900" VerticalAlignment="Center" />
+        <TextBlock x:Name="LcarsHeaderLabel" Grid.Column="1" Text="METEOROLOGY // ENV" FontFamily="{StaticResource LcarsFont}"
+                   FontSize="11" FontWeight="Bold" Foreground="#FF9900" />
+      </Grid>
+    </StackPanel>
 
-      <!-- Hero Atmospheric Banner -->
-      <Border x:Name="HeroCard" CornerRadius="18" ClipToBounds="True" Height="210" BorderBrush="#32FFFFFF" BorderThickness="1">
-        <Grid>
-          <controls:WeatherBannerCanvas x:Name="BannerCanvas" />
-          <Grid Margin="26,22" ColumnDefinitions="*,Auto">
-            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="4">
-              <TextBlock x:Name="CityText" Text="Loading Weather..." FontSize="26" FontWeight="Bold" Foreground="White" />
-              <TextBlock x:Name="ConditionText" Text="" FontSize="15" Foreground="#E2E8F0" />
-              <TextBlock x:Name="DetailsText" Text="" FontSize="13" Foreground="#CBD5E1" Margin="0,6,0,0" />
-            </StackPanel>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="2">
-              <TextBlock x:Name="TempText" Text="--°" FontSize="58" FontWeight="Bold" Foreground="White" HorizontalAlignment="Right" />
-              <TextBlock x:Name="FeelsText" Text="" FontSize="12" Foreground="#CBD5E1" HorizontalAlignment="Right" />
+    <!-- Main Scrollable Weather Body -->
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="20,6,20,104" Spacing="16" MaxWidth="980" HorizontalAlignment="Stretch">
+
+        <!-- Hero Weather Card -->
+        <Border x:Name="HeroCard" CornerRadius="24" ClipToBounds="True" BorderBrush="#33FFFFFF" BorderThickness="1">
+          <Grid>
+            <controls:WeatherBannerCanvas x:Name="BannerCanvas" />
+            <Border Background="#28050A18" />
+            <StackPanel Margin="24,20" Spacing="14">
+              <!-- Top Condition + High/Low Pill -->
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock x:Name="ConditionText" Grid.Column="0" Text="Loading Weather..." FontSize="17" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center" />
+                <Border Grid.Column="1" Background="#1AFFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="14" Padding="11,5">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <TextBlock x:Name="TempMinText" Text="↓ --°" FontSize="12.5" FontWeight="Bold" Foreground="#93C5FD" />
+                    <TextBlock x:Name="TempMaxText" Text="↑ --°" FontSize="12.5" FontWeight="Bold" Foreground="#FFD166" />
+                  </StackPanel>
+                </Border>
+              </Grid>
+
+              <!-- Middle Giant Temp + Multicolored Weather Glyph -->
+              <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+                <StackPanel Grid.Column="0" Spacing="2">
+                  <TextBlock x:Name="TempText" Text="--°" FontSize="66" FontWeight="Bold" Foreground="White" LineHeight="70" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="FEELS LIKE" FontSize="10" FontWeight="Bold" Foreground="#A0FFFFFF" VerticalAlignment="Center" />
+                    <TextBlock x:Name="FeelsText" Text="--°" FontSize="14" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+                  </StackPanel>
+                </StackPanel>
+                <controls:WeatherGlyphCanvas x:Name="HeroGlyph" Grid.Column="1" Width="92" Height="92" VerticalAlignment="Center" />
+              </Grid>
             </StackPanel>
           </Grid>
-        </Grid>
-      </Border>
+        </Border>
 
-      <!-- Hourly Strip -->
-      <Border x:Name="HourlyCard" Classes="glassCard">
-        <StackPanel Spacing="8">
-          <TextBlock Text="NEXT 24 HOURS" FontFamily="{StaticResource LcarsFont}" FontSize="14" Foreground="#38BDF8" />
-          <TextBlock x:Name="HourlyText" FontFamily="monospace" FontSize="13" Foreground="#E2E8F0" TextWrapping="Wrap" Text="Loading forecast..." />
+        <!-- 24-Hour Forecast Carousel -->
+        <Border x:Name="HourlyCard" Padding="16">
+          <StackPanel Spacing="12">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="24-HOUR FORECAST" FontSize="11" FontWeight="Bold" Foreground="#9FB3C8" />
+            </StackPanel>
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="HourlyStrip" Orientation="Horizontal" Spacing="10" />
+            </ScrollViewer>
+          </StackPanel>
+        </Border>
+
+        <!-- 5-Day Forecast Card -->
+        <Border x:Name="DailyCard" Padding="18">
+          <StackPanel Spacing="12">
+            <TextBlock Text="5-DAY FORECAST" FontSize="11" FontWeight="Bold" Foreground="#9FB3C8" />
+            <Border Height="1" Background="#1AFFFFFF" />
+            <StackPanel x:Name="DailyList" Spacing="11" />
+          </StackPanel>
+        </Border>
+
+        <!-- 2×3 Atmospheric Metric Grid -->
+        <Grid x:Name="MetricsGrid" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="14" RowSpacing="14" />
+
+        <TextBlock x:Name="StatusText" FontSize="11" Foreground="#7B8EA4" HorizontalAlignment="Center" />
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- City Search Modal Overlay (matches CitySearchSheet.swift) -->
+    <Border x:Name="SearchScrim" Grid.RowSpan="2" IsVisible="False" Background="#9902050B" PointerPressed="OnSearchScrimPressed">
+      <Border x:Name="SearchModal" Width="460" MaxHeight="560" HorizontalAlignment="Center" VerticalAlignment="Center"
+              Background="#F50B1324" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="22" Padding="20">
+        <StackPanel Spacing="14">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="Select Location" FontSize="18" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+            <Button x:Name="SearchCloseBtn" Classes="glassCircle" Width="30" Height="30" Padding="0" Click="OnCloseSearchOverlayClick" />
+          </Grid>
+
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox x:Name="SearchInputBox" Grid.Column="0" PlaceholderText="Search city or region..."
+                     TextChanged="OnSearchTextChanged" KeyDown="OnSearchKeyDown" />
+            <Button Classes="quickChip" Grid.Column="1" Content="Search" Padding="14,0" Click="OnSearchSubmitClick" />
+          </Grid>
+
+          <Button x:Name="CurrentLocModalBtn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                  Background="#1400E5FF" BorderBrush="#3300E5FF" BorderThickness="1" CornerRadius="14" Padding="12,10"
+                  Click="OnAutoDetectClick">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Border Width="32" Height="32" CornerRadius="16" Background="#2600E5FF">
+                <ContentControl x:Name="ModalPinIconHost" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <StackPanel Spacing="1">
+                <TextBlock Text="Current Location" FontSize="14" FontWeight="SemiBold" Foreground="White" />
+                <TextBlock Text="Automatic IP &amp; network detection" FontSize="11.5" Foreground="#9FB3C8" />
+              </StackPanel>
+            </StackPanel>
+          </Button>
+
+          <TextBlock x:Name="SearchSectionLabel" Text="POPULAR CITIES" FontSize="10.5" FontWeight="Bold" Foreground="#9FB3C8" />
+          <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="SearchResultsList" Spacing="6" />
+          </ScrollViewer>
         </StackPanel>
       </Border>
+    </Border>
 
-      <!-- 5-Day Forecast -->
-      <Border x:Name="DailyCard" Classes="glassCard">
-        <StackPanel Spacing="8">
-          <TextBlock Text="5-DAY OUTLOOK" FontFamily="{StaticResource LcarsFont}" FontSize="14" Foreground="#FBBF24" />
-          <TextBlock x:Name="DailyText" FontFamily="monospace" FontSize="13" Foreground="#E2E8F0" TextWrapping="Wrap" Text="Loading outlook..." />
-        </StackPanel>
-      </Border>
-
-      <TextBlock x:Name="StatusText" FontSize="11" Foreground="#94A3B8" />
-    </StackPanel>
-  </ScrollViewer>
+  </Grid>
 </UserControl>

@@ -312,8 +312,18 @@ Inherits every Pillar 3 optimization from [`Supabase_Egress_And_Wearable_Retenti
   - Strictly consumer-only (0 Supabase uploads; scalar-only Trends; 8-day HR cutoff).
 - **Wiring:** `MainWindow.axaml.cs` now wires `HealthPanel.NavigateBackRequested` and calls `HealthPanel.StopTransientAnimations()` when navigating away from Health.
 
-### 13.4 Remaining Feature-by-Feature Polish Roadmap (Before Phase 5 & 6)
-- **Sprint 4 — Weather & Cosmos:** Atmospheric `WeatherDetailView` + hourly carousel + daily forecast + city search sheet; `CosmosDetailView` Observatory Deck polish, object thumbnails, search bar & Moon/Jupiter inspectors.
+### 13.4 Polish Sprint 4 — Weather & Cosmos Studios (Implemented)
+- **Weather Studio (`Services/LinuxWeatherService.cs`, `Controls/WeatherBannerCanvas.cs`, `Views/WeatherView.axaml(.cs)`):**
+  - Enriched `LinuxWeatherSnapshot` with `TempMin`, `TempMax`, `WindDeg`, `VisibilityMeters`, `LocationSource`, `WindCardinalDirection`, and `PopMax` on `LinuxDailyForecastItem` (0 extra network calls; backward-compatible disk cache).
+  - Added Skia GPU **`WeatherGlyphCanvas`** (glowing multicolored Sun/Moon/Clouds/Rain/Thunder/Snow/Mist keyed off OpenWeatherMap icon codes) and **`TempRangeTrackCanvas`** (`#4A9EFF → #00E5FF → #FFD166` temperature range bar).
+  - Rebuilt `WeatherView` to match `WeatherDetailView.swift`, `HourlyForecastCarousel.swift`, `DailyForecastCard.swift`, `AtmosphericMetricTile.swift`, and `CitySearchSheet.swift`: pinned Location Bar (Back, location + source pill, Auto-Location, Cosmos shortcut, `°C/°F`, Refresh, Search), Hero card, 24h carousel, 5-day range rows, 2×3 atmospheric grid, and 300ms-debounced City Search modal with 6 popular cities.
+- **Cosmos Observatory (`Controls/CosmosObservatoryCanvas.cs`, `Controls/CosmosInspectorCanvases.cs`, `Views/CosmosView.axaml(.cs)`):**
+  - Upgraded `CosmosObservatoryCanvas` with **Red Night-Vision mode**, **`ShowAtmosphere` toggle**, `SelectedTitle` targeting reticle, `CameraChanged` event, `FocusOn(az, alt, fov)` helper, `StopTimer()`, and modern `SKFont` text rendering (eliminating obsolete `DrawText` warnings).
+  - Added **`MoonPhaseInspectorCanvas`** (exact lit/shadow terminator + lunar maria) and **`JupiterMoonsInspectorCanvas`** (live Io/Europa/Ganymede/Callisto eyepiece positions via `GetJupiterMoons` + Saturn ring tilt readout).
+  - Rebuilt `CosmosView` to match `CosmosDetailView.swift`: responsive split Sky Dome + collapsible 364px Observatory Deck, floating Top HUD (Back, Weather shortcut, live heading readout, Night-Vision, Layers popover, Split/Full-Bleed, Catalog Search), Zoom Presets strip (`85°/45°/22°/12°` + `Atmosphere` + `Planisphere`), floating Target Inspector card, Time Machine console (`1×/15×/60×/600×`), clickable Solar System centering rows, and Circadian Skyglow card.
+- **Icons & Wiring (`Controls/VectorIcons.cs`, `MainWindow.axaml.cs`):** Added 11 crisp stroked icons (`Search`, `MapPin`, `Layers`, `Crosshair`, `Eye`, `Maximize`, `Close`, `Wind`, `Cloud`, `Thermometer`, `Sunrise`), wired Back/cross-hub Weather ↔ Cosmos navigation, and called `CosmosPanel.PauseWhenHidden()` when leaving Cosmos.
+
+### 13.5 Remaining Feature-by-Feature Polish Roadmap (Before Phase 5 & 6)
 - **Sprint 5 — Finances & TagDoS:** `FinancesMainView` tabs (`Money`, `Stocks`, `World`), `SmartLedger` inline quick-adjust & item editor; `TagdosNotesHubView` interactive colored pill chips, Active Memo panel, task import & inline pill editor.
 - **Sprint 6 — News & Prism:** `NewsFeedView` `BiasSpectrumBar`, `SourceTransparencyPopover`, `PerspectivesComparisonPane`, Smart Recommendations carousel, `NewsFeedsManagementSheet`; `PrismMainView` full-research toggle, sleeker tab strip, refined Vault & Co-Pilot split pane.
 - **Sprint 7 — Poesis & Calendar:** `PoesisMainView` literary Folio reader polish, paper texture cards, collection sidebar, inline Poem Card preview modal; `Calendar` Week/Day/Agenda polish + richer event editor.
