@@ -133,12 +133,14 @@ public partial class MainWindow : Window
             SetFooter("Loreen Veil settings updated.");
         };
 
+        NewsPanel.NavigateBackRequested += () => NavigateTo("dashboard");
         NewsPanel.OpenInPrismRequested += (url, title) =>
         {
             NavigateTo("prism");
             _ = PrismPanel.OpenUrlAsync(url, title);
         };
 
+        PrismPanel.NavigateBackRequested += () => NavigateTo("dashboard");
         PrismPanel.SendToTagdosRequested += async (title, url) =>
         {
             try

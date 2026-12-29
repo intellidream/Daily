@@ -72,6 +72,11 @@ public static class VectorIcons
     public const string TrendingUp = "M23 6l-9.5 9.5-5-5L1 18M17 6h6v6";
     public const string Wallet = "M21 12V7H5a2 2 0 0 1 0-4h14v4M3 5v14a2 2 0 0 0 2 2h16v-5M18 12a2 2 0 0 0 0 4h4v-4h-4z";
     public const string Star = "M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z";
+    public const string Bookmark = "M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z";
+    public const string ExternalLink = "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3";
+    public const string Columns = "M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7m0-18H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7m0-18v18";
+    public const string BookOpen = "M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z";
+    public const string Filter = "M22 3H2l8 9.46V19l4 2v-8.54L22 3z";
 
     public static PathIcon CreateIcon(string pathData, double size, IBrush stroke, double strokeWidth = 1.9, bool filled = false)
     {

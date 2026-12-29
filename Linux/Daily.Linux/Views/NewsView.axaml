@@ -1,62 +1,162 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Daily.Linux.Views.NewsView">
+  <Grid RowDefinitions="Auto,*">
 
-  <Grid ColumnDefinitions="230,360,*" ColumnSpacing="12" Margin="14,10,14,74">
+    <!-- Pinned Top Header Bar -->
+    <StackPanel Grid.Row="0" Margin="18,10,18,8" Spacing="6">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+        <Button x:Name="BackBtn" Grid.Column="0" Classes="glassCircle" Width="36" Height="36" Padding="0"
+                ToolTip.Tip="Back to Dashboard" Click="OnBackClick" />
 
-    <!-- Column 1: Subscriptions & Feeds -->
-    <Grid Grid.Column="0" RowDefinitions="Auto,Auto,*" RowSpacing="8">
-      <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="6">
-        <TextBlock Grid.Column="0" Text="News" FontSize="21" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
-        <Button Grid.Column="1" Classes="pill" Content="↻" ToolTip.Tip="Reload feeds" Click="OnReloadFeedClick" />
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+          <TextBlock x:Name="TitleText" Text="News &amp; Media Intelligence" FontSize="18" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
+          <TextBlock x:Name="IntelBadgeText" Text="Media Intelligence loading..." FontSize="10.5" Foreground="#00E5FF" HorizontalAlignment="Center" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button x:Name="ManageFeedsBtn" Classes="quickChip" Height="34" Padding="11,0" Content="+ Feeds"
+                  FontSize="11.5" FontWeight="SemiBold" Foreground="#00E5FF" Click="OnOpenManageFeedsClick" />
+          <Button x:Name="ReloadBtn" Classes="glassCircle" Width="34" Height="34" Padding="0"
+                  ToolTip.Tip="Reload current feed" Click="OnReloadFeedClick" />
+        </StackPanel>
       </Grid>
-      <TextBlock x:Name="IntelBadgeText" Grid.Row="1" FontSize="10.5" Foreground="#38BDF8" Text="Media Intelligence loading..." />
-      <Border x:Name="FeedsCard" Grid.Row="2" Classes="glassCard" Padding="8">
-        <ScrollViewer>
-          <StackPanel x:Name="FeedsListPanel" Spacing="4" />
-        </ScrollViewer>
-      </Border>
-    </Grid>
 
-    <!-- Column 2: Articles Feed + Framing & Bias Tags -->
-    <Grid Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="8">
-      <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="6">
-        <TextBox x:Name="SearchBox" Grid.Column="0" PlaceholderText="Filter headlines..." TextChanged="OnSearchChanged" />
-        <TextBlock x:Name="ArticleCountText" Grid.Column="1" VerticalAlignment="Center" FontSize="11" Foreground="#9FB3C8" Text="0" />
+      <Grid x:Name="LcarsHeaderRule" IsVisible="False" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <Border Grid.Column="0" Height="3" CornerRadius="1.5" Background="#FF9900" VerticalAlignment="Center" />
+        <TextBlock x:Name="LcarsHeaderLabel" Grid.Column="1" Text="SUBSPACE // NEWS" FontFamily="{StaticResource LcarsFont}"
+                   FontSize="11" FontWeight="Bold" Foreground="#FF9900" />
       </Grid>
-      <Border x:Name="ArticlesCard" Grid.Row="1" Classes="glassCard" Padding="8">
-        <ScrollViewer>
-          <StackPanel x:Name="ArticlesListPanel" Spacing="6" />
-        </ScrollViewer>
-      </Border>
-    </Grid>
+    </StackPanel>
 
-    <!-- Column 3: Reader & Intelligence Studio -->
-    <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto" RowSpacing="8">
-      <Border x:Name="ReaderToolbarCard" Grid.Row="0" Classes="glassCard" Padding="10,7">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-          <TextBlock x:Name="OutletProfileText" Grid.Column="0" VerticalAlignment="Center" FontSize="12" Foreground="#38BDF8" Text="Select an article to read" TextTrimming="CharacterEllipsis" />
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-            <Button x:Name="BookmarkBtn" Classes="pill" Content="☆ Save" Click="OnBookmarkClick" />
-            <Button x:Name="OpenPrismBtn" Classes="pill" Content="Open in Prism →" Click="OnOpenInPrismClick" />
-            <Button x:Name="OpenExternalBtn" Classes="pill" Content="Browser" Click="OnOpenExternalClick" />
+    <!-- 3-Column Desktop News Studio (220px | 370px | *) -->
+    <Grid Grid.Row="1" ColumnDefinitions="220,370,*" ColumnSpacing="12" Margin="16,2,16,80">
+
+      <!-- Column 1: Collections & Subscriptions -->
+      <Border x:Name="FeedsCard" Grid.Column="0" Padding="10">
+        <Grid RowDefinitions="Auto,*" RowSpacing="8">
+          <StackPanel Grid.Row="0" Spacing="4">
+            <TextBlock Text="LIBRARY" FontSize="9.5" FontWeight="Bold" Foreground="#9FB3C8" Margin="4,2,0,2" />
+            <StackPanel x:Name="LibraryViewsPanel" Spacing="3" />
+            <Border Height="1" Background="#1AFFFFFF" Margin="2,6" />
+            <TextBlock Text="SUBSCRIPTIONS" FontSize="9.5" FontWeight="Bold" Foreground="#9FB3C8" Margin="4,0,0,2" />
           </StackPanel>
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="FeedsListPanel" Spacing="4" />
+          </ScrollViewer>
         </Grid>
       </Border>
 
-      <Border x:Name="ReaderCard" Grid.Row="1" Classes="glassCard" Padding="24,18">
-        <ScrollViewer>
-          <StackPanel Spacing="12">
-            <TextBlock x:Name="ReaderTitleText" Text="Daily News &amp; Media Intelligence" FontSize="22" FontWeight="Bold" Foreground="White" TextWrapping="Wrap" />
-            <TextBlock x:Name="ReaderMetaText" FontSize="12" Foreground="#9FB3C8" TextWrapping="Wrap" />
-            <Border Height="1" Background="#25FFFFFF" />
-            <TextBlock x:Name="ReaderBodyText" FontSize="14.5" LineHeight="24" Foreground="#E2E8F0" TextWrapping="Wrap"
-                       Text="Pick a feed on the left or click Refresh to fetch live headlines. Each outlet is enriched offline via MediaIntelligenceRegistry (200+ European, Romanian &amp; global outlets)." />
+      <!-- Column 2: Article Cards + Search + Framing Filter Chips -->
+      <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*" RowSpacing="8">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+          <TextBox x:Name="SearchBox" Grid.Column="0" PlaceholderText="Filter headlines..." TextChanged="OnSearchChanged" />
+          <Border Grid.Column="1" CornerRadius="10" Background="#1A00E5FF" Padding="8,4" VerticalAlignment="Center">
+            <TextBlock x:Name="ArticleCountText" FontSize="11" FontWeight="Bold" Foreground="#00E5FF" Text="0" />
+          </Border>
+        </Grid>
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="FilterChipsPanel" Orientation="Horizontal" Spacing="5" />
+        </ScrollViewer>
+        <Border x:Name="ArticlesCard" Grid.Row="2" Padding="8">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="ArticlesListPanel" Spacing="8" />
+          </ScrollViewer>
+        </Border>
+      </Grid>
+
+      <!-- Column 3: Reader Toolbar + Distraction-Free Reader + Collapsible Orbit Lens Split -->
+      <Grid x:Name="ReaderSplitGrid" Grid.Column="2" ColumnDefinitions="*,0" ColumnSpacing="10">
+
+        <!-- Reader Column -->
+        <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+          <Border x:Name="ReaderToolbarCard" Grid.Row="0" Padding="10,7">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button x:Name="SourceProfileBtn" Background="Transparent" BorderThickness="0" Padding="0"
+                        Click="OnOpenSourceTransparencyClick" Cursor="Hand">
+                  <TextBlock x:Name="OutletProfileText" Text="Select an article to read" FontSize="12.5" FontWeight="Bold"
+                             Foreground="#00E5FF" TextTrimming="CharacterEllipsis" MaxWidth="220" />
+                </Button>
+                <ContentControl x:Name="ToolbarMicroBadgeHost" VerticalAlignment="Center" />
+              </StackPanel>
+
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                <Button Classes="pill" Content="A-" FontSize="11" Padding="7,3" ToolTip.Tip="Decrease font size" Click="OnFontSmallerClick" />
+                <Button Classes="pill" Content="A+" FontSize="11" Padding="7,3" ToolTip.Tip="Increase font size" Click="OnFontLargerClick" />
+                <Button x:Name="PerspectivesToggleBtn" Classes="quickChip" Content="Perspectives" FontSize="11" Padding="9,4"
+                        Foreground="#AF52DE" ToolTip.Tip="Toggle Orbit Lens comparison pane" Click="OnTogglePerspectivesClick" />
+                <Button x:Name="BookmarkBtn" Classes="glassCircle" Width="30" Height="30" Padding="0"
+                        ToolTip.Tip="Read Later" Click="OnBookmarkClick" />
+                <Button x:Name="FavoriteBtn" Classes="glassCircle" Width="30" Height="30" Padding="0"
+                        ToolTip.Tip="Favorite" Click="OnFavoriteClick" />
+                <Button x:Name="OpenPrismBtn" Classes="quickChip" Content="Prism →" FontSize="11" Padding="9,4"
+                        Foreground="#00E5FF" ToolTip.Tip="Open full page in Prism" Click="OnOpenInPrismClick" />
+                <Button x:Name="OpenExternalBtn" Classes="glassCircle" Width="30" Height="30" Padding="0"
+                        ToolTip.Tip="Open in system browser" Click="OnOpenExternalClick" />
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <Border x:Name="ReaderCard" Grid.Row="1" Padding="0" ClipToBounds="True">
+            <ScrollViewer x:Name="ReaderScroll" VerticalScrollBarVisibility="Auto">
+              <StackPanel x:Name="ReaderContentHost" Margin="28,22,28,32" Spacing="14" MaxWidth="760" HorizontalAlignment="Center" />
+            </ScrollViewer>
+          </Border>
+
+          <TextBlock x:Name="StatusText" Grid.Row="2" FontSize="11" Foreground="#9FB3C8" Text="Ready." />
+        </Grid>
+
+        <!-- Collapsible Orbit Lens Perspectives Comparison Split Pane -->
+        <Border x:Name="PerspectivesPane" Grid.Column="1" IsVisible="False" Padding="14">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="PerspectivesHost" Spacing="12" />
+          </ScrollViewer>
+        </Border>
+      </Grid>
+    </Grid>
+
+    <!-- Modal 1: Source Transparency Overlay -->
+    <Border x:Name="SourceScrim" Grid.RowSpan="2" IsVisible="False" Background="#9902050B" PointerPressed="OnSourceScrimPressed">
+      <Border Width="450" HorizontalAlignment="Center" VerticalAlignment="Center"
+              Background="#F50B1324" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="22" Padding="20">
+        <StackPanel x:Name="SourceModalHost" Spacing="12" />
+      </Border>
+    </Border>
+
+    <!-- Modal 2: Manage & Discover Feeds Overlay -->
+    <Border x:Name="FeedsModalScrim" Grid.RowSpan="2" IsVisible="False" Background="#9902050B" PointerPressed="OnFeedsModalScrimPressed">
+      <Border Width="540" MaxHeight="600" HorizontalAlignment="Center" VerticalAlignment="Center"
+              Background="#F50B1324" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="22" Padding="20">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="14">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Manage &amp; Discover Feeds" FontSize="18" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+              <Button x:Name="FeedsModalCloseBtn" Grid.Column="1" Classes="glassCircle" Width="30" Height="30" Padding="0" Click="OnCloseManageFeedsClick" />
+            </Grid>
+
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox x:Name="DiscoverInputBox" Grid.Column="0" PlaceholderText="Search site or paste RSS URL (e.g. digi24.ro, reuters.com)..." />
+              <Button Grid.Column="1" Classes="quickChip" Content="Discover" Padding="14,0" Foreground="#00E5FF" Click="OnDiscoverFeedsClick" />
+            </Grid>
+
+            <StackPanel x:Name="DiscoverResultsPanel" Spacing="6" />
+
+            <Border Height="1" Background="#1AFFFFFF" />
+            <TextBlock Text="ADD DIRECT RSS / ATOM FEED" FontSize="10" FontWeight="Bold" Foreground="#9FB3C8" />
+            <Grid ColumnDefinitions="1.3*,*,Auto" ColumnSpacing="6">
+              <TextBox x:Name="DirectUrlBox" Grid.Column="0" PlaceholderText="https://example.com/rss.xml" />
+              <TextBox x:Name="DirectNameBox" Grid.Column="1" PlaceholderText="Feed Name" />
+              <Button Grid.Column="2" Classes="quickChip" Content="Add" Padding="14,0" Foreground="#00E676" Click="OnAddDirectFeedClick" />
+            </Grid>
+
+            <Border Height="1" Background="#1AFFFFFF" />
+            <TextBlock Text="SAVED SUBSCRIPTIONS" FontSize="10" FontWeight="Bold" Foreground="#9FB3C8" />
+            <StackPanel x:Name="SavedSubsPanel" Spacing="5" />
           </StackPanel>
         </ScrollViewer>
       </Border>
+    </Border>
 
-      <TextBlock x:Name="StatusText" Grid.Row="2" FontSize="11.5" Foreground="#9FB3C8" Text="Ready." />
-    </Grid>
   </Grid>
 </UserControl>

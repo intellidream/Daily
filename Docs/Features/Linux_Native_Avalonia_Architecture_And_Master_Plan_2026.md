@@ -337,7 +337,18 @@ Inherits every Pillar 3 optimization from [`Supabase_Egress_And_Wearable_Retenti
   - **4 modal overlays**: **Pill Actions** (`Complete`, `Move to Front`, `Recycle to Back`, `Delete`, `Save Text`), **Add Tag**, **Rename/Delete Stream**, and **Import External Tasks** (`Append` / `New Stream` / `Replace` via `TagdosParser.PrepareImportItem`).
 - **Icons & Wiring (`Controls/VectorIcons.cs`, `MainWindow.axaml.cs`):** Added 11 crisp stroked icons (`Plus`, `Minus`, `Edit`, `Trash`, `Sliders`, `Download`, `Pin`, `Globe`, `TrendingUp`, `Wallet`, `Star`) and wired Back navigation for both hubs.
 
-### 13.6 Remaining Feature-by-Feature Polish Roadmap (Before Phase 5 & 6)
-- **Sprint 6 — News & Prism:** `NewsFeedView` `BiasSpectrumBar`, `SourceTransparencyPopover`, `PerspectivesComparisonPane`, Smart Recommendations carousel, `NewsFeedsManagementSheet`; `PrismMainView` full-research toggle, sleeker tab strip, refined Vault & Co-Pilot split pane.
+### 13.6 Polish Sprint 6 — News Full-Article Reader, Media Intelligence & Prism Studio (Implemented)
+- **macOS-Grade Full-Article Extractor & HTML Block Parser (`Services/LinuxArticleReaderService.cs`, registered in `App.axaml.cs`):**
+  - Mirrors `DailyCore/Sources/DailyCore/Services/ArticleExtractor.swift`: in-memory article cache (<1ms revisit) + bounded async `Bitmap` cache (max 60 images, 4s timeout).
+  - **4-layer extraction pipeline**: (0) Full-text RSS fast path with Medium/Substack teaser detection, tracking-pixel & Pencraft overlay stripping, and `w_1200` image upgrades → (1) Shared `SmartReader` (+ Politico multi-chunk & hero dedup) → (2) **JSON-LD `articleBody`** parser → (3) **Semantic HTML container** extractor (`<article>`, `<main>`, CMS classes).
+  - **Structured block parser (`ParseHtmlToBlocks`)**: Renders native Avalonia headings (`Heading2`/`Heading3`), clean decoded paragraphs, styled blockquotes, bullet lists, monospace code blocks, hero/inline images + captions (with hero deduplication), reading-time estimate, and extraction-engine badge (`RSS Full`, `SmartReader`, `JSON-LD`, `Semantic HTML`, `Preview / Paywall`).
+- **News & Media Intelligence Studio (`Views/NewsView.axaml(.cs)`):**
+  - 3-column desktop layout (`220px | 370px | *`) matching `NewsFeedView.swift`, `NewsArticleCard.swift`, `NewsReaderView.swift`, `BiasSpectrumBar.swift`, `SourceTransparencyPopover.swift`, `PerspectivesComparisonPane.swift`, and `NewsFeedsManagementSheet.swift`.
+  - Library views (`Active Feed`, `Read Later`, `Favorites`), search + framing chips (`All`, `Multi-Source`, `Reporting`, `Opinion`, `Investigation`), live **`StoryClusterEngine.ClusterArticles`** powering segmented **`BiasSpectrumBar`**, async rounded thumbnails, `A-`/`A+` reader font scaling, Paywall/Preview card with Prism handoff, 4-card **Related Stories** strip, collapsible **Orbit Lens Perspectives** split (`320px`) with Blindspot indicator, **Source Transparency Modal** (5-point bias meter, factuality bar, owner/funding), and **Manage & Discover Feeds Modal**.
+- **Prism Research Studio (`Views/PrismView.axaml(.cs)`):**
+  - Sleek horizontal pill tab strip with circular `+`, **Full-Research Focus Mode** toggle (`Maximize` collapses/expands the 35% side pane), unified dark-glass Omnibox toolbar (`←`, `→`, `↻`, `Go`, `Save`, `Pin`, `→ TagDoS`, `→ Poesis`), aurora Start Page Speed Dial with letter avatars, and refined `Vault | Co-Pilot` split pane (`TagDoS` & `→ Poesis` actions).
+- **Icons & Wiring (`Controls/VectorIcons.cs`, `MainWindow.axaml.cs`):** Added `Bookmark`, `ExternalLink`, `Columns`, `BookOpen`, `Filter`; wired Back navigation for both hubs.
+
+### 13.7 Remaining Feature-by-Feature Polish Roadmap (Before Phase 5 & 6)
 - **Sprint 7 — Poesis & Calendar:** `PoesisMainView` literary Folio reader polish, paper texture cards, collection sidebar, inline Poem Card preview modal; `Calendar` Week/Day/Agenda polish + richer event editor.
 - **Sprint 8 — Orbit, Positron, Settings & Login:** `Orbit` Constellation popover + Multi-Cam Director grid polish; `Positron` quota bars, mission diff syntax colors & setup sheet; `Settings` macOS-style grouped sections + `LoginView` aurora welcome screen.

@@ -116,6 +116,7 @@ public partial class App : Application
             databaseService: sp.GetRequiredService<IDatabaseService>(),
             syncService: sp.GetRequiredService<ISyncService>()));
         services.AddSingleton<IRssArticleService, RssArticleService>();
+        services.AddHttpClient<LinuxArticleReaderService>();
         services.AddSingleton<IPoesisService>(sp => new PoesisService(
             sp.GetRequiredService<IDatabaseService>(),
             sp.GetRequiredService<Supabase.Client>()));

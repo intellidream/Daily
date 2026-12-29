@@ -5,12 +5,18 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Daily.Linux.Controls;
 using Daily.Linux.Services;
 using Daily.Models;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Daily.Linux.Views;
 
+/// <summary>
+/// Polished macOS-parity Prism Research Studio:
+/// sleek tab strip, full-research focus mode toggle, unified glass omnibox,
+/// aurora Speed Dial start page, and refined Vault + Co-Pilot split studio.
+/// </summary>
 public partial class PrismView : UserControl
 {
     private const int MaxTabs = 6;
@@ -18,11 +24,15 @@ public partial class PrismView : UserControl
     private readonly List<PrismTabState> _tabs = [];
     private PrismTabState? _activeTab;
     private NativeWebView? _webView;
+    private AppUiSkin _skin = AppUiSkin.LiquidGlass;
     private string _vaultFilter = "all";
+    private bool _focusMode;
+    private bool _showingCoPilot;
     private bool _loaded;
 
     public string WebViewStatus { get; private set; } = "Idle (not mounted)";
 
+    public event Action? NavigateBackRequested;
     public event Action<string, string>? SendToTagdosRequested;
     public event Action<string, string>? SendToPoesisRequested;
 
@@ -36,6 +46,23 @@ public partial class PrismView : UserControl
         var first = new PrismTabState { Title = "Start Page", Url = "" };
         _tabs.Add(first);
         _activeTab = first;
+
+        MountIcons();
+        UpdatePaneTabButtons();
+        ApplySkin(_skin);
+    }
+
+    private void MountIcons()
+    {
+        var white = Brushes.White;
+        var cyan = new SolidColorBrush(Color.Parse("#00E5FF"));
+        BackBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronLeft, 14, white, 2.2);
+        NewTabBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Plus, 12, white, 2.2);
+        FocusToggleBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Maximize, 13, cyan, 1.9);
+        NavBackBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronLeft, 12, white, 2.1);
+        NavFwdBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronRight, 12, white, 2.1);
+        NavReloadBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Refresh, 12, white, 1.9);
+        SyncVaultBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Sync, 13, cyan, 1.9);
     }
 
     public async Task EnsureLoadedAsync()
@@ -74,61 +101,60 @@ public partial class PrismView : UserControl
 
     public void ApplySkin(AppUiSkin skin)
     {
-        var cards = new[] { VaultPaneCard, CoPilotPaneCard };
-        foreach (var c in cards)
-        {
-            if (skin.IsLcars())
-            {
-                var p = LcarsPalette.ForSkin(skin);
-                c.Classes.Remove("glassCard");
-                if (!c.Classes.Contains("lcarsCard")) c.Classes.Add("lcarsCard");
-                c.BorderBrush = new SolidColorBrush(p.Primary);
-            }
-            else
-            {
-                c.Classes.Remove("lcarsCard");
-                if (!c.Classes.Contains("glassCard")) c.Classes.Add("glassCard");
-                c.BorderBrush = new SolidColorBrush(Color.Parse("#32FFFFFF"));
-            }
-        }
+        _skin = skin;
+        var isLcars = skin.IsLcars();
+        var p = LcarsPalette.ForSkin(skin);
+        LcarsHeaderRule.IsVisible = isLcars;
+        if (isLcars)
+            LcarsHeaderLabel.Foreground = new SolidColorBrush(p.Primary);
+
+        LiquidGlassCardStyle.ApplyTo(OmniboxCard, skin, 16, keepPadding: true);
+        LiquidGlassCardStyle.ApplyTo(VaultPaneCard, skin, 18, keepPadding: true);
+        LiquidGlassCardStyle.ApplyTo(CoPilotPaneCard, skin, 18, keepPadding: true);
+        RenderTabs();
     }
 
     private void RenderTabs()
     {
         TabsBarPanel.Children.Clear();
+        var cyan = Color.Parse("#00E5FF");
         foreach (var tab in _tabs)
         {
             var isAct = tab == _activeTab;
             var label = string.IsNullOrWhiteSpace(tab.Title) ? "New Tab" : tab.Title;
-            if (label.Length > 20) label = label[..18] + "…";
+            if (label.Length > 22) label = label[..20] + "…";
 
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-            row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, FontSize = 11.5 });
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+            row.Children.Add(new TextBlock
+            {
+                Text = label,
+                VerticalAlignment = VerticalAlignment.Center,
+                FontSize = 11.5,
+                FontWeight = isAct ? FontWeight.Bold : FontWeight.Medium,
+                Foreground = isAct ? Brushes.White : new SolidColorBrush(Color.Parse("#A8B8CC"))
+            });
             if (_tabs.Count > 1)
             {
                 var closeBtn = new Button
                 {
-                    Content = "×",
-                    Padding = new Thickness(4, 0),
-                    FontSize = 11,
+                    Content = VectorIcons.CreateStrokeIcon(VectorIcons.Close, 9.5, new SolidColorBrush(Color.Parse("#9FB3C8")), 2.2),
+                    Padding = new Thickness(2),
                     Background = Brushes.Transparent,
-                    BorderThickness = new Thickness(0)
+                    BorderThickness = new Thickness(0),
+                    Cursor = new Cursor(StandardCursorType.Hand)
                 };
-                closeBtn.Click += (_, e) =>
-                {
-                    e.Handled = true;
-                    CloseTab(tab);
-                };
+                closeBtn.Click += (_, e) => { e.Handled = true; CloseTab(tab); };
                 row.Children.Add(closeBtn);
             }
 
             var btn = new Button
             {
-                Background = new SolidColorBrush(Color.Parse(isAct ? "#3538BDF8" : "#14FFFFFF")),
-                BorderBrush = new SolidColorBrush(Color.Parse(isAct ? "#38BDF8" : "#22FFFFFF")),
+                Background = isAct ? new SolidColorBrush(cyan) { Opacity = 0.24 } : new SolidColorBrush(Color.Parse("#10FFFFFF")),
+                BorderBrush = isAct ? new SolidColorBrush(cyan) : new SolidColorBrush(Color.Parse("#1CFFFFFF")),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(14),
-                Padding = new Thickness(10, 4),
+                Padding = new Thickness(11, 5),
+                Cursor = new Cursor(StandardCursorType.Hand),
                 Content = row
             };
             btn.Click += (_, _) => SwitchToTab(tab);
@@ -156,10 +182,8 @@ public partial class PrismView : UserControl
     {
         if (_tabs.Count <= 1) return;
         _tabs.Remove(tab);
-        if (_activeTab == tab)
-            SwitchToTab(_tabs[^1]);
-        else
-            RenderTabs();
+        if (_activeTab == tab) SwitchToTab(_tabs[^1]);
+        else RenderTabs();
     }
 
     private void NavigateActiveTab(string rawInput)
@@ -224,24 +248,39 @@ public partial class PrismView : UserControl
     {
         PinnedSitesPanel.Children.Clear();
         var pins = await _prism.GetPinnedSitesAsync();
+        string[] palette = ["#00E5FF", "#4A9EFF", "#AF52DE", "#00E676", "#FF9500", "#FF2D55"];
+        int i = 0;
         foreach (var pin in pins)
         {
+            var col = Color.Parse(palette[i++ % palette.Length]);
+            var initial = string.IsNullOrWhiteSpace(pin.Title) ? "W" : pin.Title[..1].ToUpperInvariant();
             var tile = new Button
             {
-                Width = 136,
-                Margin = new Thickness(5),
-                CornerRadius = new CornerRadius(12),
-                Padding = new Thickness(12, 10),
-                Background = new SolidColorBrush(Color.Parse("#1AFFFFFF")),
-                BorderBrush = new SolidColorBrush(Color.Parse("#2BFFFFFF")),
+                Width = 148,
+                Margin = new Thickness(6),
+                CornerRadius = new CornerRadius(16),
+                Padding = new Thickness(14, 12),
+                Background = new SolidColorBrush(Color.Parse("#12FFFFFF")),
+                BorderBrush = new SolidColorBrush(Color.Parse("#24FFFFFF")),
                 BorderThickness = new Thickness(1),
+                Cursor = new Cursor(StandardCursorType.Hand),
                 Content = new StackPanel
                 {
-                    Spacing = 3,
+                    Spacing = 6,
+                    HorizontalAlignment = HorizontalAlignment.Center,
                     Children =
                     {
-                        new TextBlock { Text = pin.Title, FontWeight = FontWeight.SemiBold, FontSize = 12.5, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis },
-                        new TextBlock { Text = pin.Domain, FontSize = 10.5, Foreground = new SolidColorBrush(Color.Parse("#9FB3C8")), TextTrimming = TextTrimming.CharacterEllipsis }
+                        new Border
+                        {
+                            Width = 36, Height = 36, CornerRadius = new CornerRadius(18),
+                            Background = new SolidColorBrush(col) { Opacity = 0.22 },
+                            BorderBrush = new SolidColorBrush(col) { Opacity = 0.50 },
+                            BorderThickness = new Thickness(1),
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                            Child = new TextBlock { Text = initial, FontSize = 15, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(col), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+                        },
+                        new TextBlock { Text = pin.Title, FontWeight = FontWeight.Bold, FontSize = 12.5, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Center },
+                        new TextBlock { Text = pin.Domain, FontSize = 10, Foreground = new SolidColorBrush(Color.Parse("#9FB3C8")), TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Center }
                     }
                 }
             };
@@ -258,40 +297,39 @@ public partial class PrismView : UserControl
         {
             VaultListPanel.Children.Add(new TextBlock
             {
-                Text = "No saved clips yet. Click '★ Save to Vault' on any page or 'Sync'.",
-                FontSize = 11.5,
-                Foreground = new SolidColorBrush(Color.Parse("#9FB3C8")),
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(4)
+                Text = "No saved clips yet. Click '★ Save' on any page or Sync.",
+                FontSize = 11.5, Foreground = new SolidColorBrush(Color.Parse("#9FB3C8")),
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4)
             });
             return;
         }
 
         foreach (var clip in clips.Take(60))
         {
+            var c = clip;
             var row = new Border
             {
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(10, 8),
-                Background = new SolidColorBrush(Color.Parse("#14FFFFFF")),
-                BorderBrush = new SolidColorBrush(Color.Parse("#20FFFFFF")),
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(11, 9),
+                Background = new SolidColorBrush(Color.Parse("#0EFFFFFF")),
+                BorderBrush = new SolidColorBrush(Color.Parse("#1CFFFFFF")),
                 BorderThickness = new Thickness(1),
                 Child = new StackPanel
                 {
-                    Spacing = 4,
+                    Spacing = 5,
                     Children =
                     {
-                        new TextBlock { Text = (clip.IsFavorite ? "★ " : "") + clip.Title, FontWeight = FontWeight.SemiBold, FontSize = 12, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap, MaxLines = 2 },
-                        new TextBlock { Text = $"{clip.Domain} · {clip.TypeBadge}", FontSize = 10.5, Foreground = new SolidColorBrush(Color.Parse("#9FB3C8")) },
+                        new TextBlock { Text = (c.IsFavorite ? "★ " : "") + c.Title, FontWeight = FontWeight.Bold, FontSize = 12, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap, MaxLines = 2 },
+                        new TextBlock { Text = $"{c.Domain} · {c.TypeBadge}", FontSize = 10, Foreground = new SolidColorBrush(Color.Parse("#9FB3C8")) },
                         new StackPanel
                         {
-                            Orientation = Orientation.Horizontal,
-                            Spacing = 4,
+                            Orientation = Orientation.Horizontal, Spacing = 5,
                             Children =
                             {
-                                MakeSmallBtn("Open", (_, _) => NavigateActiveTab(clip.SourceUrl)),
-                                MakeSmallBtn(clip.IsFavorite ? "Unstar" : "Star", async (_, _) => await _prism.ToggleFavoriteAsync(clip.Id)),
-                                MakeSmallBtn("Del", async (_, _) => await _prism.DeleteClipAsync(clip.Id))
+                                MakeSmallBtn("Open", "#00E5FF", (_, _) => NavigateActiveTab(c.SourceUrl)),
+                                MakeSmallBtn(c.IsFavorite ? "Unstar" : "Star", "#FF9500", async (_, _) => await _prism.ToggleFavoriteAsync(c.Id)),
+                                MakeSmallBtn("TagDoS", "#00E676", (_, _) => SendToTagdosRequested?.Invoke(c.Title, c.SourceUrl)),
+                                MakeSmallBtn("Del", "#FF2D55", async (_, _) => await _prism.DeleteClipAsync(c.Id))
                             }
                         }
                     }
@@ -301,17 +339,31 @@ public partial class PrismView : UserControl
         }
     }
 
-    private static Button MakeSmallBtn(string label, EventHandler<RoutedEventArgs> onClick)
+    private static Button MakeSmallBtn(string label, string hex, EventHandler<RoutedEventArgs> onClick)
     {
+        var col = Color.Parse(hex);
         var b = new Button
         {
-            Content = label,
-            FontSize = 10.5,
-            Padding = new Thickness(7, 2),
-            CornerRadius = new CornerRadius(8)
+            Content = label, FontSize = 10, FontWeight = FontWeight.Bold,
+            Padding = new Thickness(8, 3), CornerRadius = new CornerRadius(9),
+            Foreground = new SolidColorBrush(col),
+            Background = new SolidColorBrush(col) { Opacity = 0.14 },
+            BorderBrush = new SolidColorBrush(col) { Opacity = 0.30 },
+            BorderThickness = new Thickness(1),
+            Cursor = new Cursor(StandardCursorType.Hand)
         };
         b.Click += onClick;
         return b;
+    }
+
+    private void UpdatePaneTabButtons()
+    {
+        VaultPaneCard.IsVisible = !_showingCoPilot;
+        CoPilotPaneCard.IsVisible = _showingCoPilot;
+        VaultTabBtn.Background = !_showingCoPilot ? new SolidColorBrush(Color.Parse("#2B00E5FF")) : Brushes.Transparent;
+        VaultTabBtn.Foreground = !_showingCoPilot ? new SolidColorBrush(Color.Parse("#00E5FF")) : new SolidColorBrush(Color.Parse("#9FB3C8"));
+        CoPilotTabBtn.Background = _showingCoPilot ? new SolidColorBrush(Color.Parse("#2BAF52DE")) : Brushes.Transparent;
+        CoPilotTabBtn.Foreground = _showingCoPilot ? new SolidColorBrush(Color.Parse("#C084FC")) : new SolidColorBrush(Color.Parse("#9FB3C8"));
     }
 
     private async Task RunCoPilotActionAsync(PrismCoPilotAction action)
@@ -322,24 +374,45 @@ public partial class PrismView : UserControl
         StatusText.Text = "Running Co-Pilot synthesis...";
 
         var turn = await _prism.RunCoPilotAsync(action, title, url, prompt, prompt);
+        var sendBtn = MakeSmallBtn("→ Poesis", "#AF52DE", (_, _) => SendToPoesisRequested?.Invoke(title, turn.ResponseMarkdown));
+
         CoPilotHistoryPanel.Children.Insert(0, new Border
         {
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(10, 8),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(11, 9),
             Background = new SolidColorBrush(Color.Parse("#1A38BDF8")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#38BDF8")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#4D38BDF8")),
             BorderThickness = new Thickness(1),
             Child = new StackPanel
             {
-                Spacing = 4,
+                Spacing = 5,
                 Children =
                 {
-                    new TextBlock { Text = $"{turn.EngineBadge} · {turn.CreatedAtUtc.ToLocalTime():HH:mm:ss}", FontSize = 10, Foreground = new SolidColorBrush(Color.Parse("#38BDF8")) },
-                    new TextBlock { Text = turn.ResponseMarkdown, FontSize = 12, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap }
+                    new Grid
+                    {
+                        ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+                        Children =
+                        {
+                            new TextBlock { Text = $"{turn.EngineBadge} · {turn.CreatedAtUtc.ToLocalTime():HH:mm:ss}", FontSize = 10, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#00E5FF")), VerticalAlignment = VerticalAlignment.Center },
+                            SetCol(sendBtn, 1)
+                        }
+                    },
+                    new TextBlock { Text = turn.ResponseMarkdown, FontSize = 12, LineHeight = 18, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap }
                 }
             }
         });
         StatusText.Text = $"Co-Pilot completed ({turn.EngineBadge}).";
+    }
+
+    private static Control SetCol(Control c, int col) { Grid.SetColumn(c, col); return c; }
+
+    private void OnBackClick(object? sender, RoutedEventArgs e) => NavigateBackRequested?.Invoke();
+
+    private void OnToggleFocusClick(object? sender, RoutedEventArgs e)
+    {
+        _focusMode = !_focusMode;
+        SplitGrid.ColumnDefinitions[1].Width = _focusMode ? new GridLength(0) : new GridLength(35, GridUnitType.Star);
+        SideStudioGrid.IsVisible = !_focusMode;
     }
 
     private void OnNewTabClick(object? sender, RoutedEventArgs e)
@@ -350,13 +423,9 @@ public partial class PrismView : UserControl
         SwitchToTab(tab);
     }
 
-    private void OnOmniboxKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter) NavigateActiveTab(OmniboxBox.Text ?? "");
-    }
-
+    private void OnOmniboxKeyDown(object? sender, KeyEventArgs e) { if (e.Key == Key.Enter) NavigateActiveTab(OmniboxBox.Text ?? ""); }
     private void OnGoClick(object? sender, RoutedEventArgs e) => NavigateActiveTab(OmniboxBox.Text ?? "");
-    private void OnBackClick(object? sender, RoutedEventArgs e) { if (_webView?.CanGoBack == true) _webView.GoBack(); }
+    private void OnBackNavClick(object? sender, RoutedEventArgs e) { if (_webView?.CanGoBack == true) _webView.GoBack(); }
     private void OnForwardClick(object? sender, RoutedEventArgs e) { if (_webView?.CanGoForward == true) _webView.GoForward(); }
     private void OnReloadClick(object? sender, RoutedEventArgs e) => _webView?.Refresh();
 
@@ -399,17 +468,8 @@ public partial class PrismView : UserControl
         SendToPoesisRequested?.Invoke(_activeTab?.Title ?? "Research Note", $"Source: {url}\n\n{CoPilotPromptBox.Text}");
     }
 
-    private void OnShowVaultPaneClick(object? sender, RoutedEventArgs e)
-    {
-        VaultPaneCard.IsVisible = true;
-        CoPilotPaneCard.IsVisible = false;
-    }
-
-    private void OnShowCoPilotPaneClick(object? sender, RoutedEventArgs e)
-    {
-        VaultPaneCard.IsVisible = false;
-        CoPilotPaneCard.IsVisible = true;
-    }
+    private void OnShowVaultPaneClick(object? sender, RoutedEventArgs e) { _showingCoPilot = false; UpdatePaneTabButtons(); }
+    private void OnShowCoPilotPaneClick(object? sender, RoutedEventArgs e) { _showingCoPilot = true; UpdatePaneTabButtons(); }
 
     private async void OnSyncVaultClick(object? sender, RoutedEventArgs e)
     {
@@ -421,20 +481,11 @@ public partial class PrismView : UserControl
     }
 
     private void OnVaultSearchChanged(object? sender, TextChangedEventArgs e) => _ = RefreshVaultAsync();
-
     private void OnVaultFilterClick(object? sender, RoutedEventArgs e)
     {
-        if (sender is Button b && b.Tag is string tag)
-        {
-            _vaultFilter = tag;
-            _ = RefreshVaultAsync();
-        }
+        if (sender is Button b && b.Tag is string tag) { _vaultFilter = tag; _ = RefreshVaultAsync(); }
     }
-
-    private void OnCoPilotKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter) _ = RunCoPilotActionAsync(PrismCoPilotAction.ExplainSelection);
-    }
+    private void OnCoPilotKeyDown(object? sender, KeyEventArgs e) { if (e.Key == Key.Enter) _ = RunCoPilotActionAsync(PrismCoPilotAction.ExplainSelection); }
     private void OnCoPilotTldrClick(object? sender, RoutedEventArgs e) => _ = RunCoPilotActionAsync(PrismCoPilotAction.TldrSummary);
     private void OnCoPilotTasksClick(object? sender, RoutedEventArgs e) => _ = RunCoPilotActionAsync(PrismCoPilotAction.ExtractTasks);
     private void OnCoPilotFactsClick(object? sender, RoutedEventArgs e) => _ = RunCoPilotActionAsync(PrismCoPilotAction.KeyFactsAndNumbers);
