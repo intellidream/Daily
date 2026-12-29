@@ -48,6 +48,7 @@ public partial class MainWindow : Window
     private string _activePage = "dashboard";
     private bool _sidebarOpen;
     private bool _dualPaneEnabled = true;
+    private bool _prismFullResearchMode;
     private DispatcherTimer? _stardateTimer;
     private DispatcherTimer? _periodicSyncTimer;
     private bool _coreInitialized;
@@ -141,6 +142,11 @@ public partial class MainWindow : Window
         };
 
         PrismPanel.NavigateBackRequested += () => NavigateTo("dashboard");
+        PrismPanel.FullResearchModeChanged += full =>
+        {
+            _prismFullResearchMode = full;
+            UpdateWorkspaceLayout();
+        };
         PrismPanel.SendToTagdosRequested += async (title, url) =>
         {
             try
@@ -548,7 +554,7 @@ public partial class MainWindow : Window
         NavSidebar.IsVisible = _sidebarOpen && _activePage != "login";
 
         var isLogin = _activePage == "login";
-        var isFullBleed = _activePage is "cosmos" or "positron" or "login";
+        var isFullBleed = _activePage is "cosmos" or "positron" or "login" || (_activePage == "prism" && _prismFullResearchMode);
         var wideEnough = Bounds.Width <= 0 || Bounds.Width >= 960;
         var showDual = _dualPaneEnabled && wideEnough && !isFullBleed;
 

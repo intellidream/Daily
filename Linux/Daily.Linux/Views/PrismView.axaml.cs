@@ -1,5 +1,7 @@
+using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -13,26 +15,48 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Daily.Linux.Views;
 
 /// <summary>
-/// Polished macOS-parity Prism Research Studio:
-/// sleek tab strip, full-research focus mode toggle, unified glass omnibox,
-/// aurora Speed Dial start page, and refined Vault + Co-Pilot split studio.
+/// True macOS-parity Prism Research Browser &amp; Capture Studio matching
+/// PrismMainView.swift and PrismSideStudioPane.swift.
 /// </summary>
 public partial class PrismView : UserControl
 {
-    private const int MaxTabs = 6;
     private readonly LinuxPrismService _prism;
+    private readonly LinuxArticleReaderService _reader;
+
     private readonly List<PrismTabState> _tabs = [];
+    private readonly Stack<PrismClosedTabRecord> _closedTabs = new();
     private PrismTabState? _activeTab;
     private NativeWebView? _webView;
     private AppUiSkin _skin = AppUiSkin.LiquidGlass;
-    private string _vaultFilter = "all";
+
+    private PrismSearchEngine _searchEngine = PrismSearchEngine.Google;
+    private bool _verticalTabs;
     private bool _focusMode;
-    private bool _showingCoPilot;
+    private bool _sideStudioOpen;
+    private bool _sideStudioFloating;
+    private string _studioTab = "copilot"; // "copilot" | "vault"
+    private double _zoomLevel = 1.0;
+
+    private string _vaultFilter = "all";
+    private string _vaultFolderId = "__all__";
+    private string? _vaultTagFilter;
+    private bool _bulkMode;
+    private readonly HashSet<string> _selectedClipIds = new(StringComparer.Ordinal);
+    private List<PrismFolder> _folders = [];
+    private PrismFolder? _editingFolder;
+    private string _editingFolderColor = PrismFolder.DefaultColorHex;
+    private PrismClip? _editingClip;
+    private string? _detectedClipboardUrl;
+    private string _lastPageBodyText = "";
+    private string _lastPageSelection = "";
+    private bool _suppressSuggestions;
+    private DispatcherTimer? _toastTimer;
     private bool _loaded;
 
     public string WebViewStatus { get; private set; } = "Idle (not mounted)";
 
     public event Action? NavigateBackRequested;
+    public event Action<bool>? FullResearchModeChanged;
     public event Action<string, string>? SendToTagdosRequested;
     public event Action<string, string>? SendToPoesisRequested;
 
@@ -40,29 +64,67 @@ public partial class PrismView : UserControl
     {
         InitializeComponent();
         _prism = App.Services.GetRequiredService<LinuxPrismService>();
-        _prism.VaultChanged += () => Dispatcher.UIThread.Post(() => _ = RefreshVaultAsync());
+        _reader = App.Services.GetRequiredService<LinuxArticleReaderService>();
+
+        var settings = LinuxSettingsService.Load();
+        _searchEngine = PrismSearchEngineHelper.FromId(settings.PrismSearchEngine);
+        _verticalTabs = settings.PrismVerticalTabs;
+        _sideStudioFloating = settings.PrismSideStudioFloating;
+
+        _prism.VaultChanged += () => Dispatcher.UIThread.Post(() => { _ = RefreshVaultAsync(); _ = UpdateSavedBookmarkIconAsync(); });
+        _prism.FoldersChanged += () => Dispatcher.UIThread.Post(() => _ = RefreshVaultAsync());
         _prism.PinnedSitesChanged += () => Dispatcher.UIThread.Post(() => _ = RefreshPinsAsync());
+        _prism.HistoryChanged += () => Dispatcher.UIThread.Post(() => _ = RefreshRecentHistoryAsync());
 
         var first = new PrismTabState { Title = "Start Page", Url = "" };
         _tabs.Add(first);
         _activeTab = first;
 
         MountIcons();
-        UpdatePaneTabButtons();
+        MountSideStudioHost();
+        ApplyTabLayoutMode();
+        UpdateSearchEngineChrome();
         ApplySkin(_skin);
+        KeyDown += OnPrismKeyDown;
     }
 
     private void MountIcons()
     {
         var white = Brushes.White;
         var cyan = new SolidColorBrush(Color.Parse("#00E5FF"));
+        var muted = new SolidColorBrush(Color.Parse("#B0C4D8"));
+        var purple = new SolidColorBrush(Color.Parse("#D08AFF"));
+
         BackBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronLeft, 14, white, 2.2);
+        TabLayoutBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.LayoutList, 13, muted, 1.9);
+        NavBackBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronLeft, 13, white, 2.0);
+        NavFwdBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronRight, 13, white, 2.0);
+        NavReloadBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Refresh, 12.5, white, 1.9);
         NewTabBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Plus, 12, white, 2.2);
+        NewPrivateTabBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Shield, 12, purple, 2.0);
+        VertNewTabBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Plus, 11, white, 2.2);
+        VertNewPrivateBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Shield, 11, purple, 2.0);
+        ReopenTabBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Undo, 12, muted, 1.9);
+        ReaderModeBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.BookOpen, 13, muted, 1.9);
+        SaveBookmarkBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Bookmark, 13, muted, 1.9);
+        HistoryBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.History, 13, muted, 1.9);
+        SideStudioIconHost.Content = VectorIcons.CreateStrokeIcon(VectorIcons.PanelRight, 13, cyan, 1.9);
         FocusToggleBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Maximize, 13, cyan, 1.9);
-        NavBackBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronLeft, 12, white, 2.1);
-        NavFwdBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronRight, 12, white, 2.1);
-        NavReloadBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Refresh, 12, white, 1.9);
-        SyncVaultBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Sync, 13, cyan, 1.9);
+        DockFloatToggleBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Columns, 12.5, muted, 1.9);
+        VaultBulkToggleBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Check, 12.5, muted, 2.0);
+        VaultTrashBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Trash, 12.5, muted, 1.9);
+        SyncVaultBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Sync, 12.5, cyan, 1.9);
+
+        ToolTip.SetTip(TabLayoutBtn, "Toggle Vertical / Horizontal Tabs");
+        ToolTip.SetTip(NewPrivateTabBtn, "New Private Tab (Ctrl+Shift+N)");
+        ToolTip.SetTip(ReopenTabBtn, "Reopen Closed Tab (Ctrl+Shift+T)");
+        ToolTip.SetTip(ReaderModeBtn, "Toggle Reader Mode");
+        ToolTip.SetTip(SaveBookmarkBtn, "Save to Vault (Ctrl+D)");
+        ToolTip.SetTip(HistoryBtn, "History (Ctrl+Y)");
+        ToolTip.SetTip(FocusToggleBtn, "Full-Research Focus Mode");
+        ToolTip.SetTip(DockFloatToggleBtn, "Toggle Docked / Floating Studio");
+        ToolTip.SetTip(VaultBulkToggleBtn, "Multi-select Clips");
+        ToolTip.SetTip(VaultTrashBtn, "Vault Trash");
     }
 
     public async Task EnsureLoadedAsync()
@@ -74,18 +136,22 @@ public partial class PrismView : UserControl
             if (SpikeLaunchContext.UseWayland && OperatingSystem.IsLinux())
             {
                 WaylandHintText.IsVisible = true;
-                WaylandHintText.Text = "Note: --wayland requires WPE WebKit. Launch via ./run.sh (X11/XWayland) for preinstalled WebKitGTK.";
+                WaylandHintText.Text = "Note: --wayland requires WPE WebKit. Launch via ./run.sh (X11/XWayland) for WebKitGTK.";
             }
         }
         RenderTabs();
+        RenderStartEngineChips();
+        RenderVaultTypeFilters();
         await RefreshPinsAsync();
+        await RefreshRecentHistoryAsync();
         await RefreshVaultAsync();
+        await CheckClipboardForUrlAsync();
     }
 
     public async Task OpenUrlAsync(string url, string? title = null)
     {
         await EnsureLoadedAsync();
-        if (_activeTab == null || (!_activeTab.IsStartPage && _tabs.Count < MaxTabs))
+        if (_activeTab == null || (!_activeTab.IsStartPage && _tabs.Count < PrismTabState.MaxOpenTabs))
         {
             var tab = new PrismTabState { Title = string.IsNullOrWhiteSpace(title) ? "Loading..." : title, Url = url };
             _tabs.Add(tab);
@@ -102,100 +168,219 @@ public partial class PrismView : UserControl
     public void ApplySkin(AppUiSkin skin)
     {
         _skin = skin;
-        var isLcars = skin.IsLcars();
+        bool isLcars = skin.IsLcars();
         var p = LcarsPalette.ForSkin(skin);
         LcarsHeaderRule.IsVisible = isLcars;
         if (isLcars)
-            LcarsHeaderLabel.Foreground = new SolidColorBrush(p.Primary);
-
+        {
+            LcarsBadge.Background = new SolidColorBrush(p.Primary);
+            LcarsBar.Background = new SolidColorBrush(p.Accent);
+            LcarsHeaderLabel.Foreground = Brushes.Black;
+        }
         LiquidGlassCardStyle.ApplyTo(OmniboxCard, skin, 16, keepPadding: true);
-        LiquidGlassCardStyle.ApplyTo(VaultPaneCard, skin, 18, keepPadding: true);
-        LiquidGlassCardStyle.ApplyTo(CoPilotPaneCard, skin, 18, keepPadding: true);
+        RenderTabs();
+        UpdateStudioTabButtons();
+    }
+
+    // ── Tab Management (Horizontal / Vertical, Private, Sleep, Reopen) ────────
+
+    private void ApplyTabLayoutMode()
+    {
+        HorizontalTabsRow.IsVisible = !_verticalTabs;
+        VerticalTabsSidebar.IsVisible = _verticalTabs;
         RenderTabs();
     }
 
     private void RenderTabs()
     {
         TabsBarPanel.Children.Clear();
-        var cyan = Color.Parse("#00E5FF");
+        VerticalTabsListPanel.Children.Clear();
+        bool hasClosed = _closedTabs.Count > 0;
+        ReopenTabBtn.IsVisible = hasClosed;
+        VertReopenBtn.IsVisible = hasClosed;
+
         foreach (var tab in _tabs)
         {
-            var isAct = tab == _activeTab;
-            var label = string.IsNullOrWhiteSpace(tab.Title) ? "New Tab" : tab.Title;
-            if (label.Length > 22) label = label[..20] + "…";
-
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-            row.Children.Add(new TextBlock
-            {
-                Text = label,
-                VerticalAlignment = VerticalAlignment.Center,
-                FontSize = 11.5,
-                FontWeight = isAct ? FontWeight.Bold : FontWeight.Medium,
-                Foreground = isAct ? Brushes.White : new SolidColorBrush(Color.Parse("#A8B8CC"))
-            });
-            if (_tabs.Count > 1)
-            {
-                var closeBtn = new Button
-                {
-                    Content = VectorIcons.CreateStrokeIcon(VectorIcons.Close, 9.5, new SolidColorBrush(Color.Parse("#9FB3C8")), 2.2),
-                    Padding = new Thickness(2),
-                    Background = Brushes.Transparent,
-                    BorderThickness = new Thickness(0),
-                    Cursor = new Cursor(StandardCursorType.Hand)
-                };
-                closeBtn.Click += (_, e) => { e.Handled = true; CloseTab(tab); };
-                row.Children.Add(closeBtn);
-            }
-
-            var btn = new Button
-            {
-                Background = isAct ? new SolidColorBrush(cyan) { Opacity = 0.24 } : new SolidColorBrush(Color.Parse("#10FFFFFF")),
-                BorderBrush = isAct ? new SolidColorBrush(cyan) : new SolidColorBrush(Color.Parse("#1CFFFFFF")),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(14),
-                Padding = new Thickness(11, 5),
-                Cursor = new Cursor(StandardCursorType.Hand),
-                Content = row
-            };
-            btn.Click += (_, _) => SwitchToTab(tab);
-            TabsBarPanel.Children.Add(btn);
+            bool active = tab == _activeTab;
+            if (_verticalTabs) VerticalTabsListPanel.Children.Add(BuildTabButton(tab, active, true));
+            else TabsBarPanel.Children.Add(BuildTabButton(tab, active, false));
         }
     }
 
-    private void SwitchToTab(PrismTabState tab)
+    private Control BuildTabButton(PrismTabState tab, bool active, bool vertical)
     {
-        _activeTab = tab;
-        OmniboxBox.Text = tab.Url;
-        RenderTabs();
-        if (tab.IsStartPage)
+        var accentHex = tab.IsPrivate ? "#AF52DE" : "#00E5FF";
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 6, VerticalAlignment = VerticalAlignment.Center };
+
+        var iconPath = tab.IsPrivate ? VectorIcons.Shield : (tab.IsHibernated ? VectorIcons.Moon : (tab.IsReaderMode ? VectorIcons.BookOpen : VectorIcons.Globe));
+        var icon = VectorIcons.CreateStrokeIcon(iconPath, 11.5, new SolidColorBrush(Color.Parse(tab.IsPrivate ? "#D08AFF" : (active ? "#00E5FF" : "#8AA0B8"))), 1.9);
+        Grid.SetColumn(icon, 0);
+        row.Children.Add(icon);
+
+        var title = new TextBlock
         {
-            WebHostBorder.Child = StartPagePanel;
-            StatusText.Text = _webView == null ? "Idle (0 MB WebKitGTK RAM)" : "Start Page (WebKitGTK standby)";
-        }
-        else
+            Text = tab.IsHibernated ? $"Zz {tab.Title}" : tab.Title,
+            FontSize = 12,
+            FontWeight = active ? FontWeight.SemiBold : FontWeight.Normal,
+            Foreground = active ? Brushes.White : new SolidColorBrush(Color.Parse("#B0C4D8")),
+            MaxWidth = vertical ? 130 : 145,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(title, 1);
+        row.Children.Add(title);
+
+        if (_tabs.Count > 1)
         {
-            NavigateActiveTab(tab.Url);
+            var close = new Button
+            {
+                Content = "×",
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(3, 0),
+                Foreground = new SolidColorBrush(Color.Parse("#8AA0B8")),
+                FontSize = 12.5
+            };
+            close.Click += (_, e) => { e.Handled = true; CloseTab(tab); };
+            Grid.SetColumn(close, 2);
+            row.Children.Add(close);
         }
+
+        var btn = new Button
+        {
+            Content = row,
+            HorizontalAlignment = vertical ? HorizontalAlignment.Stretch : HorizontalAlignment.Left,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            CornerRadius = new CornerRadius(11),
+            Padding = new Thickness(10, 6),
+            Background = new SolidColorBrush(Color.Parse(active ? (tab.IsPrivate ? "#33AF52DE" : "#2D00E5FF") : "#12FFFFFF")),
+            BorderBrush = new SolidColorBrush(Color.Parse(active ? accentHex : "#1EFFFFFF")),
+            BorderThickness = new Thickness(1)
+        };
+        btn.Click += (_, _) => SwitchToTab(tab);
+
+        // Context Menu: Duplicate, Sleep, Close Others, Close
+        var menu = new ContextMenu();
+        var dup = new MenuItem { Header = "Duplicate Tab" };
+        dup.Click += (_, _) => DuplicateTab(tab);
+        var sleep = new MenuItem { Header = tab.IsHibernated ? "Wake Tab" : "Put Tab to Sleep" };
+        sleep.Click += (_, _) => { tab.IsHibernated = !tab.IsHibernated; RenderTabs(); ShowToast(tab.IsHibernated ? "Tab sleeping to save RAM" : "Tab woken"); };
+        var closeOthers = new MenuItem { Header = "Close Other Tabs" };
+        closeOthers.Click += (_, _) => { CloseOtherTabs(tab); };
+        var closeMe = new MenuItem { Header = "Close Tab" };
+        closeMe.Click += (_, _) => CloseTab(tab);
+        menu.Items.Add(dup);
+        menu.Items.Add(sleep);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(closeOthers);
+        menu.Items.Add(closeMe);
+        btn.ContextMenu = menu;
+
+        return btn;
+    }
+
+    private void CreateNewTab(bool isPrivate, string url = "")
+    {
+        if (_tabs.Count >= PrismTabState.MaxOpenTabs) { ShowToast("Max tabs reached."); return; }
+        var tab = new PrismTabState { Title = isPrivate ? "Private Tab" : "Start Page", Url = url, IsPrivate = isPrivate };
+        _tabs.Add(tab);
+        SwitchToTab(tab);
+        if (!string.IsNullOrWhiteSpace(url)) NavigateActiveTab(url);
+        else OmniboxBox.Focus();
+    }
+
+    private void DuplicateTab(PrismTabState source)
+    {
+        if (_tabs.Count >= PrismTabState.MaxOpenTabs) return;
+        var clone = new PrismTabState { Title = source.Title, Url = source.Url, Domain = source.Domain, IsPrivate = source.IsPrivate };
+        _tabs.Add(clone);
+        SwitchToTab(clone);
+    }
+
+    private void CloseOtherTabs(PrismTabState keep)
+    {
+        foreach (var t in _tabs.Where(x => x != keep).ToList())
+        {
+            if (!t.IsPrivate && !t.IsStartPage)
+                _closedTabs.Push(new PrismClosedTabRecord { Url = t.Url, Title = t.Title, Domain = t.Domain });
+            _tabs.Remove(t);
+        }
+        SwitchToTab(keep);
     }
 
     private void CloseTab(PrismTabState tab)
     {
         if (_tabs.Count <= 1) return;
+        if (!tab.IsPrivate && !tab.IsStartPage)
+            _closedTabs.Push(new PrismClosedTabRecord { Url = tab.Url, Title = tab.Title, Domain = tab.Domain });
         _tabs.Remove(tab);
         if (_activeTab == tab) SwitchToTab(_tabs[^1]);
         else RenderTabs();
     }
 
+    private void ReopenClosedTab()
+    {
+        if (_closedTabs.Count == 0) return;
+        var rec = _closedTabs.Pop();
+        var tab = new PrismTabState { Title = rec.Title, Url = rec.Url, Domain = rec.Domain };
+        _tabs.Add(tab);
+        SwitchToTab(tab);
+        ShowToast($"Reopened {rec.Title}");
+    }
+
+    private void SwitchToTab(PrismTabState tab)
+    {
+        _activeTab = tab;
+        tab.IsHibernated = false;
+        tab.LastAccessedEpochMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        _suppressSuggestions = true;
+        OmniboxBox.Text = tab.IsStartPage ? "" : tab.Url;
+        _suppressSuggestions = false;
+        SuggestionsPopup.IsVisible = false;
+        UpdateUrlModeBadge();
+        RenderTabs();
+
+        if (tab.IsStartPage)
+        {
+            WebHostBorder.Child = StartPagePanel;
+            CoPilotContextTitle.Text = "Start Page";
+            _ = CheckClipboardForUrlAsync();
+            _ = RefreshRecentHistoryAsync();
+        }
+        else if (tab.IsReaderMode)
+        {
+            _ = RenderReaderModeForActiveTabAsync();
+        }
+        else
+        {
+            EnsureWebViewMounted();
+            if (_webView != null && Uri.TryCreate(tab.Url, UriKind.Absolute, out var uri))
+            {
+                WebHostBorder.Child = _webView;
+                if (_webView.Source?.ToString() != uri.ToString())
+                    _webView.Source = uri;
+            }
+            CoPilotContextTitle.Text = $"{tab.Title} ({tab.Domain})";
+        }
+        _ = UpdateSavedBookmarkIconAsync();
+    }
+
+    // ── Navigation, Reader Mode & Live Page Context ───────────────────────────
+
     private void NavigateActiveTab(string rawInput)
     {
-        var resolved = PrismSearchEngineHelper.ResolveOmniboxInput(rawInput, PrismSearchEngine.Google);
+        var resolved = PrismSearchEngineHelper.ResolveOmniboxInput(rawInput, _searchEngine);
         if (string.IsNullOrWhiteSpace(resolved) || _activeTab == null) return;
 
+        SuggestionsPopup.IsVisible = false;
         _activeTab.Url = resolved;
+        _activeTab.IsReaderMode = false;
         _activeTab.Domain = PrismSearchEngineHelper.ExtractCleanDomain(resolved);
-        if (_activeTab.Title == "Start Page" || string.IsNullOrWhiteSpace(_activeTab.Title))
-            _activeTab.Title = _activeTab.Domain;
+        _activeTab.Title = _activeTab.Domain;
+        _suppressSuggestions = true;
         OmniboxBox.Text = resolved;
+        _suppressSuggestions = false;
+        UpdateUrlModeBadge();
         RenderTabs();
 
         EnsureWebViewMounted();
@@ -204,6 +389,7 @@ public partial class PrismView : UserControl
             WebHostBorder.Child = _webView;
             _webView.Source = uri;
             StatusText.Text = $"Loading {resolved}...";
+            CoPilotContextTitle.Text = $"Loading {_activeTab.Domain}...";
         }
     }
 
@@ -213,23 +399,52 @@ public partial class PrismView : UserControl
         try
         {
             _webView = new NativeWebView();
-            _webView.NavigationCompleted += (_, args) =>
+            _webView.NewWindowRequested += (_, args) =>
             {
+                var target = args.Request?.ToString() ?? "";
+                if (target.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                {
+                    args.Handled = true;
+                    Dispatcher.UIThread.Post(() => CreateNewTab(isPrivate: _activeTab?.IsPrivate ?? false, url: target));
+                }
+            };
+            _webView.NavigationCompleted += async (_, args) =>
+            {
+                if (_activeTab == null || _activeTab.IsReaderMode) return;
+                var curUrl = _webView?.Source?.ToString() ?? _activeTab.Url;
+                if (string.IsNullOrWhiteSpace(curUrl) || curUrl.StartsWith("about:", StringComparison.OrdinalIgnoreCase)) return;
+
+                string pageTitle = _activeTab.Domain;
+                if (args.IsSuccess && _webView != null)
+                {
+                    try
+                    {
+                        var rawTitle = await _webView.InvokeScript("document.title");
+                        var cleanTitle = UnquoteJsString(rawTitle);
+                        if (!string.IsNullOrWhiteSpace(cleanTitle)) pageTitle = cleanTitle;
+                    }
+                    catch { }
+                }
+
                 Dispatcher.UIThread.Post(() =>
                 {
-                    var curUrl = _webView?.Source?.ToString() ?? _activeTab?.Url ?? "";
-                    if (_activeTab != null && !string.IsNullOrWhiteSpace(curUrl))
-                    {
-                        _activeTab.Url = curUrl;
-                        _activeTab.Domain = PrismSearchEngineHelper.ExtractCleanDomain(curUrl);
-                        if (!string.IsNullOrWhiteSpace(_activeTab.Domain))
-                            _activeTab.Title = _activeTab.Domain;
-                        OmniboxBox.Text = curUrl;
-                        RenderTabs();
-                    }
-                    WebViewStatus = args.IsSuccess ? $"Loaded OK ({curUrl})" : $"Navigation error ({curUrl})";
+                    if (_activeTab == null) return;
+                    _activeTab.Url = curUrl;
+                    _activeTab.Domain = PrismSearchEngineHelper.ExtractCleanDomain(curUrl);
+                    _activeTab.Title = string.IsNullOrWhiteSpace(pageTitle) ? _activeTab.Domain : pageTitle;
+                    _suppressSuggestions = true;
+                    OmniboxBox.Text = curUrl;
+                    _suppressSuggestions = false;
+                    CoPilotContextTitle.Text = _activeTab.Title;
+                    RenderTabs();
+                    UpdateUrlModeBadge();
+                    WebViewStatus = args.IsSuccess ? $"Loaded OK ({_activeTab.Domain})" : $"Navigation warning ({_activeTab.Domain})";
                     StatusText.Text = WebViewStatus;
                 });
+
+                if (args.IsSuccess && !_activeTab.IsPrivate)
+                    await _prism.RecordHistoryVisitAsync(curUrl, pageTitle);
+                await UpdateSavedBookmarkIconAsync();
             };
             WebViewStatus = "Mounted NativeWebView (WebKitGTK)";
         }
@@ -244,6 +459,179 @@ public partial class PrismView : UserControl
         }
     }
 
+    private async Task RenderReaderModeForActiveTabAsync()
+    {
+        if (_activeTab == null || _activeTab.IsStartPage) return;
+        EnsureWebViewMounted();
+        if (_webView == null) { ShowToast("Reader Mode requires WebKitGTK."); return; }
+
+        ShowToast("Entering Reader Mode...");
+        var item = new RssItem { Title = _activeTab.Title, Link = _activeTab.Url, PublicationName = _activeTab.Domain, PublishDate = DateTime.Now };
+        var extracted = await _reader.ExtractArticleAsync(item);
+        var settings = LinuxSettingsService.Load();
+        var html = _reader.GenerateReaderHtml(extracted, settings.NewsReaderTheme, settings.NewsReaderFontScale, _skin);
+        Uri.TryCreate(_activeTab.Url, UriKind.Absolute, out var baseUri);
+        WebHostBorder.Child = _webView;
+        _webView.NavigateToString(html, baseUri);
+        UpdateUrlModeBadge();
+        RenderTabs();
+    }
+
+    private async Task<(string Title, string Selection, string Body)> ExtractLivePageContextAsync()
+    {
+        string title = _activeTab?.Title ?? "";
+        string sel = "";
+        string body = _lastPageBodyText;
+
+        if (_webView != null && _activeTab != null && !_activeTab.IsStartPage)
+        {
+            try
+            {
+                const string js = "(function(){var s=window.getSelection?window.getSelection().toString():'';var t=document.body?(document.body.innerText||''):'';return JSON.stringify({title:document.title||'',selection:s.slice(0,2500),body:t.slice(0,6000)});})()";
+                var raw = await _webView.InvokeScript(js);
+                var json = UnquoteJsString(raw);
+                if (!string.IsNullOrWhiteSpace(json) && json.TrimStart().StartsWith('{'))
+                {
+                    using var doc = JsonDocument.Parse(json);
+                    if (doc.RootElement.TryGetProperty("title", out var te)) title = te.GetString() ?? title;
+                    if (doc.RootElement.TryGetProperty("selection", out var se)) sel = se.GetString() ?? "";
+                    if (doc.RootElement.TryGetProperty("body", out var be)) body = be.GetString() ?? "";
+                }
+            }
+            catch { }
+        }
+        _lastPageSelection = sel;
+        _lastPageBodyText = body;
+        if (!string.IsNullOrWhiteSpace(title))
+            CoPilotContextTitle.Text = !string.IsNullOrWhiteSpace(sel) ? $"Selection ({sel.Length} ch) · {title}" : $"{title} ({Math.Max(1, body.Length / 1000)}k ch)";
+        return (title, sel, body);
+    }
+
+    private async Task ApplyZoomAsync()
+    {
+        ZoomLabelText.Text = $"{(int)Math.Round(_zoomLevel * 100)}%";
+        if (_webView != null && _activeTab != null && !_activeTab.IsStartPage)
+        {
+            try { await _webView.InvokeScript($"document.body.style.zoom='{_zoomLevel:0.##}';"); } catch { }
+        }
+    }
+
+    private void UpdateUrlModeBadge()
+    {
+        if (_activeTab?.IsPrivate == true)
+            UrlModeBadge.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Shield, 12, new SolidColorBrush(Color.Parse("#D08AFF")), 2.0);
+        else if (_activeTab?.IsReaderMode == true)
+            UrlModeBadge.Child = VectorIcons.CreateStrokeIcon(VectorIcons.BookOpen, 12, new SolidColorBrush(Color.Parse("#00E5FF")), 2.0);
+        else
+            UrlModeBadge.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Lock, 11.5, new SolidColorBrush(Color.Parse("#30D158")), 1.9);
+    }
+
+    private void UpdateSearchEngineChrome()
+    {
+        SearchEngineBadgeBtn.Content = _searchEngine switch
+        {
+            PrismSearchEngine.DuckDuckGo => "DDG",
+            PrismSearchEngine.Brave => "BRV",
+            PrismSearchEngine.Perplexity => "AI",
+            _ => "G"
+        };
+        RenderStartEngineChips();
+    }
+
+    private async Task UpdateSavedBookmarkIconAsync()
+    {
+        bool saved = _activeTab != null && !_activeTab.IsStartPage && await _prism.IsUrlSavedInVaultAsync(_activeTab.Url);
+        Dispatcher.UIThread.Post(() =>
+        {
+            SaveBookmarkBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Bookmark, 13, new SolidColorBrush(Color.Parse(saved ? "#00E5FF" : "#B0C4D8")), saved ? 2.4 : 1.9);
+        });
+    }
+
+    // ── Side Studio Host (Docked / Floating) ──────────────────────────────────
+
+    private void MountSideStudioHost()
+    {
+        if (SideStudioInner.Parent is Border oldParent) oldParent.Child = null;
+        if (!_sideStudioOpen)
+        {
+            DockedStudioHost.IsVisible = false;
+            FloatingStudioHost.IsVisible = false;
+            SideStudioInner.IsVisible = false;
+            return;
+        }
+        SideStudioInner.IsVisible = true;
+        if (_sideStudioFloating)
+        {
+            DockedStudioHost.IsVisible = false;
+            FloatingStudioHost.Child = SideStudioInner;
+            FloatingStudioHost.IsVisible = true;
+        }
+        else
+        {
+            FloatingStudioHost.IsVisible = false;
+            DockedStudioHost.Child = SideStudioInner;
+            DockedStudioHost.IsVisible = true;
+        }
+    }
+
+    private void UpdateStudioTabButtons()
+    {
+        bool cp = _studioTab == "copilot";
+        StudioCoPilotTabBtn.Background = new SolidColorBrush(Color.Parse(cp ? "#3D00E5FF" : "Transparent"));
+        StudioCoPilotTabBtn.Foreground = cp ? Brushes.White : new SolidColorBrush(Color.Parse("#A8BDD3"));
+        StudioVaultTabBtn.Background = new SolidColorBrush(Color.Parse(!cp ? "#3D00E5FF" : "Transparent"));
+        StudioVaultTabBtn.Foreground = !cp ? Brushes.White : new SolidColorBrush(Color.Parse("#A8BDD3"));
+        CoPilotPane.IsVisible = cp;
+        VaultPane.IsVisible = !cp;
+    }
+
+    // ── Start Page: Clipboard Banner, Engines, Speed Dial, History ────────────
+
+    private async Task CheckClipboardForUrlAsync()
+    {
+        try
+        {
+            var text = (await LinuxClipboardHelper.GetTextUtf8Async(TopLevel.GetTopLevel(this)))?.Trim();
+            if (!string.IsNullOrWhiteSpace(text) && Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
+            {
+                _detectedClipboardUrl = text;
+                ClipboardBannerText.Text = $"Copied link detected: {PrismSearchEngineHelper.ExtractCleanDomain(text)}";
+                ClipboardBanner.IsVisible = true;
+                return;
+            }
+        }
+        catch { }
+        ClipboardBanner.IsVisible = false;
+    }
+
+    private void RenderStartEngineChips()
+    {
+        StartEnginesPanel.Children.Clear();
+        foreach (var eng in new[] { PrismSearchEngine.Google, PrismSearchEngine.DuckDuckGo, PrismSearchEngine.Brave, PrismSearchEngine.Perplexity })
+        {
+            bool active = eng == _searchEngine;
+            var btn = new Button
+            {
+                Content = eng.DisplayName(),
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(12, 5),
+                FontSize = 11.5,
+                FontWeight = active ? FontWeight.Bold : FontWeight.Normal,
+                Foreground = active ? Brushes.White : new SolidColorBrush(Color.Parse("#9FB3C8")),
+                Background = new SolidColorBrush(Color.Parse(active ? "#3300E5FF" : "#12FFFFFF")),
+                BorderBrush = new SolidColorBrush(Color.Parse(active ? "#7700E5FF" : "#22FFFFFF")),
+                BorderThickness = new Thickness(1)
+            };
+            btn.Click += (_, _) =>
+            {
+                _searchEngine = eng;
+                LinuxSettingsService.Update(s => s.PrismSearchEngine = eng.ToId());
+                UpdateSearchEngineChrome();
+            };
+            StartEnginesPanel.Children.Add(btn);
+        }
+    }
+
     private async Task RefreshPinsAsync()
     {
         PinnedSitesPanel.Children.Clear();
@@ -253,241 +641,680 @@ public partial class PrismView : UserControl
         foreach (var pin in pins)
         {
             var col = Color.Parse(palette[i++ % palette.Length]);
-            var initial = string.IsNullOrWhiteSpace(pin.Title) ? "W" : pin.Title[..1].ToUpperInvariant();
-            var tile = new Button
+            var iconHost = new Border
+            {
+                Width = 34,
+                Height = 34,
+                CornerRadius = new CornerRadius(10),
+                Background = new SolidColorBrush(col) { Opacity = 0.22 },
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = string.IsNullOrWhiteSpace(pin.Title) ? "W" : pin.Title[..1].ToUpperInvariant(),
+                    FontSize = 16,
+                    FontWeight = FontWeight.Bold,
+                    Foreground = Brushes.White,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                }
+            };
+            _ = Task.Run(async () =>
+            {
+                var bmp = await _reader.TryFetchBitmapAsync(pin.ResolvedFaviconUrl);
+                if (bmp != null)
+                    Dispatcher.UIThread.Post(() => iconHost.Child = new Image { Source = bmp, Width = 22, Height = 22 });
+            });
+
+            var unpinBtn = new Button
+            {
+                Content = "×",
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(4, 0),
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(Color.Parse("#66FFFFFF")),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top
+            };
+            unpinBtn.Click += async (_, e) => { e.Handled = true; await _prism.RemovePinnedSiteAsync(pin.Id); ShowToast($"Unpinned {pin.Title}"); };
+
+            var card = new Button
             {
                 Width = 148,
                 Margin = new Thickness(6),
-                CornerRadius = new CornerRadius(16),
-                Padding = new Thickness(14, 12),
-                Background = new SolidColorBrush(Color.Parse("#12FFFFFF")),
+                Padding = new Thickness(10, 10),
+                CornerRadius = new CornerRadius(14),
+                Background = new SolidColorBrush(Color.Parse("#14FFFFFF")),
                 BorderBrush = new SolidColorBrush(Color.Parse("#24FFFFFF")),
                 BorderThickness = new Thickness(1),
-                Cursor = new Cursor(StandardCursorType.Hand),
-                Content = new StackPanel
+                Content = new Grid
                 {
-                    Spacing = 6,
-                    HorizontalAlignment = HorizontalAlignment.Center,
                     Children =
                     {
-                        new Border
-                        {
-                            Width = 36, Height = 36, CornerRadius = new CornerRadius(18),
-                            Background = new SolidColorBrush(col) { Opacity = 0.22 },
-                            BorderBrush = new SolidColorBrush(col) { Opacity = 0.50 },
-                            BorderThickness = new Thickness(1),
-                            HorizontalAlignment = HorizontalAlignment.Center,
-                            Child = new TextBlock { Text = initial, FontSize = 15, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(col), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
-                        },
-                        new TextBlock { Text = pin.Title, FontWeight = FontWeight.Bold, FontSize = 12.5, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Center },
-                        new TextBlock { Text = pin.Domain, FontSize = 10, Foreground = new SolidColorBrush(Color.Parse("#9FB3C8")), TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Center }
-                    }
-                }
-            };
-            tile.Click += (_, _) => NavigateActiveTab(pin.Url);
-            PinnedSitesPanel.Children.Add(tile);
-        }
-    }
-
-    private async Task RefreshVaultAsync()
-    {
-        VaultListPanel.Children.Clear();
-        var clips = await _prism.GetClipsAsync(_vaultFilter, VaultSearchBox.Text);
-        if (clips.Count == 0)
-        {
-            VaultListPanel.Children.Add(new TextBlock
-            {
-                Text = "No saved clips yet. Click '★ Save' on any page or Sync.",
-                FontSize = 11.5, Foreground = new SolidColorBrush(Color.Parse("#9FB3C8")),
-                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4)
-            });
-            return;
-        }
-
-        foreach (var clip in clips.Take(60))
-        {
-            var c = clip;
-            var row = new Border
-            {
-                CornerRadius = new CornerRadius(12),
-                Padding = new Thickness(11, 9),
-                Background = new SolidColorBrush(Color.Parse("#0EFFFFFF")),
-                BorderBrush = new SolidColorBrush(Color.Parse("#1CFFFFFF")),
-                BorderThickness = new Thickness(1),
-                Child = new StackPanel
-                {
-                    Spacing = 5,
-                    Children =
-                    {
-                        new TextBlock { Text = (c.IsFavorite ? "★ " : "") + c.Title, FontWeight = FontWeight.Bold, FontSize = 12, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap, MaxLines = 2 },
-                        new TextBlock { Text = $"{c.Domain} · {c.TypeBadge}", FontSize = 10, Foreground = new SolidColorBrush(Color.Parse("#9FB3C8")) },
+                        unpinBtn,
                         new StackPanel
                         {
-                            Orientation = Orientation.Horizontal, Spacing = 5,
+                            Spacing = 6,
+                            HorizontalAlignment = HorizontalAlignment.Center,
                             Children =
                             {
-                                MakeSmallBtn("Open", "#00E5FF", (_, _) => NavigateActiveTab(c.SourceUrl)),
-                                MakeSmallBtn(c.IsFavorite ? "Unstar" : "Star", "#FF9500", async (_, _) => await _prism.ToggleFavoriteAsync(c.Id)),
-                                MakeSmallBtn("TagDoS", "#00E676", (_, _) => SendToTagdosRequested?.Invoke(c.Title, c.SourceUrl)),
-                                MakeSmallBtn("Del", "#FF2D55", async (_, _) => await _prism.DeleteClipAsync(c.Id))
+                                iconHost,
+                                new TextBlock { Text = pin.Title, FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis },
+                                new TextBlock { Text = pin.Domain, FontSize = 10, Foreground = new SolidColorBrush(Color.Parse("#8AA0B8")), HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }
                             }
                         }
                     }
                 }
             };
-            VaultListPanel.Children.Add(row);
+            card.Click += (_, _) => NavigateActiveTab(pin.Url);
+            PinnedSitesPanel.Children.Add(card);
         }
     }
 
-    private static Button MakeSmallBtn(string label, string hex, EventHandler<RoutedEventArgs> onClick)
+    private async Task RefreshRecentHistoryAsync()
     {
-        var col = Color.Parse(hex);
-        var b = new Button
+        var items = await _prism.GetHistoryAsync(limit: 6);
+        RecentHistoryPanel.Children.Clear();
+        RecentHistorySection.IsVisible = items.Count > 0;
+        foreach (var h in items)
         {
-            Content = label, FontSize = 10, FontWeight = FontWeight.Bold,
-            Padding = new Thickness(8, 3), CornerRadius = new CornerRadius(9),
-            Foreground = new SolidColorBrush(col),
-            Background = new SolidColorBrush(col) { Opacity = 0.14 },
-            BorderBrush = new SolidColorBrush(col) { Opacity = 0.30 },
-            BorderThickness = new Thickness(1),
-            Cursor = new Cursor(StandardCursorType.Hand)
+            var pill = new Button
+            {
+                Margin = new Thickness(0, 0, 8, 8),
+                Padding = new Thickness(11, 7),
+                CornerRadius = new CornerRadius(11),
+                Background = new SolidColorBrush(Color.Parse("#12FFFFFF")),
+                BorderBrush = new SolidColorBrush(Color.Parse("#20FFFFFF")),
+                BorderThickness = new Thickness(1),
+                Content = new StackPanel
+                {
+                    Spacing = 1,
+                    MaxWidth = 200,
+                    Children =
+                    {
+                        new TextBlock { Text = h.Title, FontSize = 12, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis },
+                        new TextBlock { Text = h.Domain, FontSize = 10, Foreground = new SolidColorBrush(Color.Parse("#8AA0B8")) }
+                    }
+                }
+            };
+            pill.Click += (_, _) => NavigateActiveTab(h.Url);
+            RecentHistoryPanel.Children.Add(pill);
+        }
+    }
+
+    // ── Vault: Folders, Filters, Tags, Bulk Delete, Editor & Trash ────────────
+
+    private async Task RefreshVaultAsync()
+    {
+        _folders = await _prism.GetFoldersAsync();
+        var clips = await _prism.GetClipsAsync(_vaultFilter, VaultSearchBox.Text, _vaultFolderId, _vaultTagFilter);
+        var allClips = await _prism.GetClipsAsync();
+        StudioVaultTabBtn.Content = allClips.Count > 0 ? $"Vault ({allClips.Count})" : "Vault";
+
+        // Folders strip
+        VaultFoldersStrip.Children.Clear();
+        VaultFoldersStrip.Children.Add(MakeFolderChip("__all__", "All", "#00E5FF", null));
+        VaultFoldersStrip.Children.Add(MakeFolderChip("__unfiled__", "Unfiled", "#8AA0B8", null));
+        foreach (var f in _folders)
+            VaultFoldersStrip.Children.Add(MakeFolderChip(f.Id, f.Name, f.ColorHex, f));
+        var addFolder = new Button
+        {
+            Content = "+ Folder",
+            CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(9, 4),
+            FontSize = 11,
+            Background = new SolidColorBrush(Color.Parse("#1AFFFFFF")),
+            Foreground = new SolidColorBrush(Color.Parse("#C8F7FF"))
         };
-        b.Click += onClick;
-        return b;
+        addFolder.Click += (_, _) => OpenFolderModal(null);
+        VaultFoldersStrip.Children.Add(addFolder);
+
+        // Dynamic tag filter chips
+        VaultTagsPanel.Children.Clear();
+        var tags = allClips.SelectMany(c => c.Tags).Distinct(StringComparer.OrdinalIgnoreCase).Take(8).ToList();
+        foreach (var tag in tags)
+        {
+            bool active = string.Equals(_vaultTagFilter, tag, StringComparison.OrdinalIgnoreCase);
+            var tb = new Button
+            {
+                Content = $"#{tag}",
+                Margin = new Thickness(0, 0, 4, 4),
+                Padding = new Thickness(7, 2),
+                CornerRadius = new CornerRadius(8),
+                FontSize = 10.5,
+                Background = new SolidColorBrush(Color.Parse(active ? "#4400E5FF" : "#12FFFFFF")),
+                Foreground = active ? Brushes.White : new SolidColorBrush(Color.Parse("#9FB3C8"))
+            };
+            tb.Click += (_, _) => { _vaultTagFilter = active ? null : tag; _ = RefreshVaultAsync(); };
+            VaultTagsPanel.Children.Add(tb);
+        }
+
+        // Bulk bar
+        BulkActionBar.IsVisible = _bulkMode;
+        BulkCountText.Text = $"{_selectedClipIds.Count} selected";
+
+        VaultListPanel.Children.Clear();
+        foreach (var clip in clips)
+            VaultListPanel.Children.Add(BuildVaultClipCard(clip));
     }
 
-    private void UpdatePaneTabButtons()
+    private Button MakeFolderChip(string id, string label, string hex, PrismFolder? editable)
     {
-        VaultPaneCard.IsVisible = !_showingCoPilot;
-        CoPilotPaneCard.IsVisible = _showingCoPilot;
-        VaultTabBtn.Background = !_showingCoPilot ? new SolidColorBrush(Color.Parse("#2B00E5FF")) : Brushes.Transparent;
-        VaultTabBtn.Foreground = !_showingCoPilot ? new SolidColorBrush(Color.Parse("#00E5FF")) : new SolidColorBrush(Color.Parse("#9FB3C8"));
-        CoPilotTabBtn.Background = _showingCoPilot ? new SolidColorBrush(Color.Parse("#2BAF52DE")) : Brushes.Transparent;
-        CoPilotTabBtn.Foreground = _showingCoPilot ? new SolidColorBrush(Color.Parse("#C084FC")) : new SolidColorBrush(Color.Parse("#9FB3C8"));
+        bool active = string.Equals(_vaultFolderId, id, StringComparison.OrdinalIgnoreCase);
+        var sp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
+        sp.Children.Add(new Ellipse { Width = 7, Height = 7, Fill = new SolidColorBrush(Color.Parse(hex)) });
+        sp.Children.Add(new TextBlock { Text = label, FontSize = 11, FontWeight = active ? FontWeight.Bold : FontWeight.Normal, Foreground = Brushes.White });
+        var btn = new Button
+        {
+            Content = sp,
+            CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(9, 4),
+            Background = new SolidColorBrush(Color.Parse(active ? "#3300E5FF" : "#14FFFFFF")),
+            BorderBrush = new SolidColorBrush(Color.Parse(active ? "#7700E5FF" : "#20FFFFFF")),
+            BorderThickness = new Thickness(1)
+        };
+        btn.Click += (_, _) => { _vaultFolderId = id; _ = RefreshVaultAsync(); };
+        if (editable != null)
+        {
+            var cm = new ContextMenu();
+            var edit = new MenuItem { Header = "Rename / Color..." };
+            edit.Click += (_, _) => OpenFolderModal(editable);
+            cm.Items.Add(edit);
+            btn.ContextMenu = cm;
+        }
+        return btn;
     }
 
-    private async Task RunCoPilotActionAsync(PrismCoPilotAction action)
+    private void RenderVaultTypeFilters()
     {
-        var url = _activeTab?.Url ?? "";
-        var title = _activeTab?.Title ?? "Research Page";
-        var prompt = CoPilotPromptBox.Text?.Trim() ?? "";
-        StatusText.Text = "Running Co-Pilot synthesis...";
+        VaultTypeFiltersPanel.Children.Clear();
+        foreach (var (key, label) in new[] { ("all", "All"), ("link", "Links"), ("quote", "Quotes"), ("ai_summary", "AI Notes"), ("favorites", "★ Fav") })
+        {
+            bool active = _vaultFilter == key;
+            var btn = new Button
+            {
+                Content = label,
+                Margin = new Thickness(0, 0, 5, 4),
+                Padding = new Thickness(9, 4),
+                CornerRadius = new CornerRadius(9),
+                FontSize = 11,
+                Foreground = active ? Brushes.White : new SolidColorBrush(Color.Parse("#A8BDD3")),
+                Background = new SolidColorBrush(Color.Parse(active ? "#3300E5FF" : "#12FFFFFF")),
+                BorderBrush = new SolidColorBrush(Color.Parse(active ? "#6600E5FF" : "#1EFFFFFF")),
+                BorderThickness = new Thickness(1)
+            };
+            btn.Click += (_, _) => { _vaultFilter = key; RenderVaultTypeFilters(); _ = RefreshVaultAsync(); };
+            VaultTypeFiltersPanel.Children.Add(btn);
+        }
+    }
 
-        var turn = await _prism.RunCoPilotAsync(action, title, url, prompt, prompt);
-        var sendBtn = MakeSmallBtn("→ Poesis", "#AF52DE", (_, _) => SendToPoesisRequested?.Invoke(title, turn.ResponseMarkdown));
+    private Border BuildVaultClipCard(PrismClip clip)
+    {
+        var stack = new StackPanel { Spacing = 5 };
+        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
+        if (_bulkMode)
+        {
+            var cb = new CheckBox { IsChecked = _selectedClipIds.Contains(clip.Id), Margin = new Thickness(0, 0, 6, 0) };
+            cb.IsCheckedChanged += (_, _) =>
+            {
+                if (cb.IsChecked == true) _selectedClipIds.Add(clip.Id);
+                else _selectedClipIds.Remove(clip.Id);
+                BulkCountText.Text = $"{_selectedClipIds.Count} selected";
+            };
+            Grid.SetColumn(cb, 0);
+            top.Children.Add(cb);
+        }
 
-        CoPilotHistoryPanel.Children.Insert(0, new Border
+        var meta = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        meta.Children.Add(new Border
+        {
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(5, 1),
+            Background = new SolidColorBrush(Color.Parse("#2200E5FF")),
+            Child = new TextBlock { Text = clip.TypeBadge, FontSize = 9.5, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#9BEFFF")) }
+        });
+        meta.Children.Add(new TextBlock { Text = clip.Domain, FontSize = 10.5, Foreground = new SolidColorBrush(Color.Parse("#8AA0B8")) });
+        Grid.SetColumn(meta, 1);
+        top.Children.Add(meta);
+
+        var favBtn = new Button
+        {
+            Content = VectorIcons.CreateStrokeIcon(VectorIcons.Star, 11.5, new SolidColorBrush(Color.Parse(clip.IsFavorite ? "#FFCC00" : "#6E859E")), clip.IsFavorite ? 2.3 : 1.7),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(4, 2)
+        };
+        favBtn.Click += async (_, _) => await _prism.ToggleFavoriteAsync(clip.Id);
+        Grid.SetColumn(favBtn, 2);
+        top.Children.Add(favBtn);
+        stack.Children.Add(top);
+
+        stack.Children.Add(new TextBlock { Text = clip.Title, FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap });
+        if (!string.IsNullOrWhiteSpace(clip.UserNote))
+            stack.Children.Add(new TextBlock { Text = clip.UserNote, FontSize = 11, FontStyle = FontStyle.Italic, Foreground = new SolidColorBrush(Color.Parse("#A8C5E2")), TextWrapping = TextWrapping.Wrap, MaxLines = 2 });
+        if (clip.Tags.Count > 0)
+            stack.Children.Add(new TextBlock { Text = clip.TagsSummary, FontSize = 10.5, Foreground = new SolidColorBrush(Color.Parse("#7FB5FF")) });
+
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Margin = new Thickness(0, 3, 0, 0) };
+        if (!string.IsNullOrWhiteSpace(clip.SourceUrl))
+        {
+            var open = MakeMiniChip("Open");
+            open.Click += (_, _) => NavigateActiveTab(clip.SourceUrl);
+            actions.Children.Add(open);
+        }
+        var edit = MakeMiniChip("Edit");
+        edit.Click += (_, _) => OpenClipEditor(clip);
+        var td = MakeMiniChip("→ TagDoS");
+        td.Click += (_, _) => SendToTagdosRequested?.Invoke(clip.Title, clip.SourceUrl);
+        var po = MakeMiniChip("→ Poesis");
+        po.Click += (_, _) => SendToPoesisRequested?.Invoke(clip.Title, $"{clip.ContentText}\n\n{clip.UserNote}\n{clip.SourceUrl}".Trim());
+        var del = MakeMiniChip("Trash");
+        del.Click += async (_, _) => { await _prism.DeleteClipAsync(clip.Id); ShowToast("Moved clip to Trash"); };
+        actions.Children.Add(edit);
+        actions.Children.Add(td);
+        actions.Children.Add(po);
+        actions.Children.Add(del);
+        stack.Children.Add(actions);
+
+        return new Border
         {
             CornerRadius = new CornerRadius(12),
             Padding = new Thickness(11, 9),
-            Background = new SolidColorBrush(Color.Parse("#1A38BDF8")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#4D38BDF8")),
+            Background = new SolidColorBrush(Color.Parse("#14FFFFFF")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#22FFFFFF")),
             BorderThickness = new Thickness(1),
-            Child = new StackPanel
+            Child = stack
+        };
+    }
+
+    // ── Co-Pilot Actions ──────────────────────────────────────────────────────
+
+    private async Task ExecuteCoPilotAsync(PrismCoPilotAction action, string customPrompt = "")
+    {
+        _sideStudioOpen = true;
+        _studioTab = "copilot";
+        MountSideStudioHost();
+        UpdateStudioTabButtons();
+
+        var ctx = await ExtractLivePageContextAsync();
+        ShowToast("Co-Pilot analyzing page...");
+        var turn = await _prism.RunCoPilotAsync(action, ctx.Title, _activeTab?.Url ?? "", customPrompt, ctx.Body, ctx.Selection);
+
+        var card = new StackPanel { Spacing = 6 };
+        card.Children.Add(new Grid
+        {
+            ColumnDefinitions = { new ColumnDefinition(1, GridUnitType.Star), new ColumnDefinition(GridLength.Auto) },
+            Children =
             {
-                Spacing = 5,
-                Children =
-                {
-                    new Grid
-                    {
-                        ColumnDefinitions = new ColumnDefinitions("*,Auto"),
-                        Children =
-                        {
-                            new TextBlock { Text = $"{turn.EngineBadge} · {turn.CreatedAtUtc.ToLocalTime():HH:mm:ss}", FontSize = 10, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#00E5FF")), VerticalAlignment = VerticalAlignment.Center },
-                            SetCol(sendBtn, 1)
-                        }
-                    },
-                    new TextBlock { Text = turn.ResponseMarkdown, FontSize = 12, LineHeight = 18, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap }
-                }
+                SetCol(new TextBlock { Text = turn.Prompt, FontSize = 11.5, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#7FB5FF")), TextWrapping = TextWrapping.Wrap }, 0),
+                SetCol(new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 2), Background = new SolidColorBrush(Color.Parse("#2200E5FF")), Child = new TextBlock { Text = turn.EngineBadge, FontSize = 9.5, Foreground = Brushes.White } }, 1)
             }
         });
-        StatusText.Text = $"Co-Pilot completed ({turn.EngineBadge}).";
+        card.Children.Add(new TextBlock { Text = turn.ResponseMarkdown, FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#E4EEF8")), TextWrapping = TextWrapping.Wrap, LineHeight = 18 });
+
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
+        var copy = MakeMiniChip("Copy");
+        copy.Click += async (_, _) =>
+        {
+            await LinuxClipboardHelper.SetTextUtf8Async(TopLevel.GetTopLevel(this), turn.ResponseMarkdown);
+            ShowToast("Copied response");
+        };
+        var save = MakeMiniChip("Save Vault");
+        save.Click += async (_, _) =>
+        {
+            await _prism.SaveClipAsync(turn.SourceUrl, $"AI: {turn.PageTitle}", PrismClipType.AiSummary, turn.ResponseMarkdown, turn.Prompt);
+            ShowToast("Saved AI note to Vault");
+        };
+        var td = MakeMiniChip("→ TagDoS");
+        td.Click += (_, _) => SendToTagdosRequested?.Invoke($"Prism: {turn.PageTitle}", turn.ResponseMarkdown);
+        var po = MakeMiniChip("→ Poesis");
+        po.Click += (_, _) => SendToPoesisRequested?.Invoke(turn.PageTitle, turn.ResponseMarkdown);
+        row.Children.Add(copy); row.Children.Add(save); row.Children.Add(td); row.Children.Add(po);
+        card.Children.Add(row);
+
+        CoPilotTurnsPanel.Children.Insert(0, new Border
+        {
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(12),
+            Background = new SolidColorBrush(Color.Parse("#14FFFFFF")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#24FFFFFF")),
+            BorderThickness = new Thickness(1),
+            Child = card
+        });
     }
+
+    // ── Event Handlers ────────────────────────────────────────────────────────
+
+    private void OnBackToDashboardClick(object? sender, RoutedEventArgs e) => NavigateBackRequested?.Invoke();
+    private void OnNewTabClick(object? sender, RoutedEventArgs e) => CreateNewTab(isPrivate: false);
+    private void OnNewPrivateTabClick(object? sender, RoutedEventArgs e) => CreateNewTab(isPrivate: true);
+    private void OnReopenClosedTabClick(object? sender, RoutedEventArgs e) => ReopenClosedTab();
+
+    private void OnToggleTabLayoutClick(object? sender, RoutedEventArgs e)
+    {
+        _verticalTabs = !_verticalTabs;
+        LinuxSettingsService.Update(s => s.PrismVerticalTabs = _verticalTabs);
+        ApplyTabLayoutMode();
+    }
+
+    private void OnNavBackClick(object? sender, RoutedEventArgs e) { if (_webView?.CanGoBack == true) _webView.GoBack(); }
+    private void OnNavForwardClick(object? sender, RoutedEventArgs e) { if (_webView?.CanGoForward == true) _webView.GoForward(); }
+    private void OnNavReloadClick(object? sender, RoutedEventArgs e) { if (_activeTab?.IsReaderMode == true) _ = RenderReaderModeForActiveTabAsync(); else _webView?.Refresh(); }
+
+    private void OnCycleSearchEngineClick(object? sender, RoutedEventArgs e)
+    {
+        _searchEngine = _searchEngine switch
+        {
+            PrismSearchEngine.Google => PrismSearchEngine.DuckDuckGo,
+            PrismSearchEngine.DuckDuckGo => PrismSearchEngine.Brave,
+            PrismSearchEngine.Brave => PrismSearchEngine.Perplexity,
+            _ => PrismSearchEngine.Google
+        };
+        LinuxSettingsService.Update(s => s.PrismSearchEngine = _searchEngine.ToId());
+        UpdateSearchEngineChrome();
+        ShowToast($"Search engine: {_searchEngine.DisplayName()}");
+    }
+
+    private void OnOmniboxKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) { NavigateActiveTab(OmniboxBox.Text ?? ""); e.Handled = true; }
+        else if (e.Key == Key.Escape) { SuggestionsPopup.IsVisible = false; }
+    }
+
+    private async void OnOmniboxTextChanged(object? sender, TextChangedEventArgs e)
+    {
+        if (_suppressSuggestions) return;
+        var q = OmniboxBox.Text?.Trim() ?? "";
+        if (q.Length < 2) { SuggestionsPopup.IsVisible = false; return; }
+        var items = await _prism.GetOmniboxSuggestionsAsync(q);
+        SuggestionsListPanel.Children.Clear();
+        if (items.Count == 0) { SuggestionsPopup.IsVisible = false; return; }
+        foreach (var s in items)
+        {
+            var badge = s.Source switch { PrismSuggestionSource.Pin => "PIN", PrismSuggestionSource.Vault => "VAULT", _ => "HIST" };
+            var btn = new Button
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                Padding = new Thickness(10, 7),
+                CornerRadius = new CornerRadius(9),
+                Background = Brushes.Transparent,
+                Content = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 8,
+                    Children =
+                    {
+                        new Border { CornerRadius = new CornerRadius(5), Padding = new Thickness(5, 1), Background = new SolidColorBrush(Color.Parse("#2200E5FF")), Child = new TextBlock { Text = badge, FontSize = 9, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#9BEFFF")) } },
+                        new TextBlock { Text = s.Title, FontSize = 12, Foreground = Brushes.White, MaxWidth = 280, TextTrimming = TextTrimming.CharacterEllipsis },
+                        new TextBlock { Text = s.Domain, FontSize = 11, Foreground = new SolidColorBrush(Color.Parse("#8AA0B8")) }
+                    }
+                }
+            };
+            btn.Click += (_, _) => NavigateActiveTab(s.Url);
+            SuggestionsListPanel.Children.Add(btn);
+        }
+        SuggestionsPopup.IsVisible = true;
+    }
+
+    private void OnZoomOutClick(object? sender, RoutedEventArgs e) { _zoomLevel = Math.Max(0.6, Math.Round(_zoomLevel - 0.1, 2)); _ = ApplyZoomAsync(); }
+    private void OnZoomInClick(object? sender, RoutedEventArgs e) { _zoomLevel = Math.Min(2.0, Math.Round(_zoomLevel + 0.1, 2)); _ = ApplyZoomAsync(); }
+
+    private async void OnToggleReaderModeClick(object? sender, RoutedEventArgs e)
+    {
+        if (_activeTab == null || _activeTab.IsStartPage) return;
+        _activeTab.IsReaderMode = !_activeTab.IsReaderMode;
+        if (_activeTab.IsReaderMode) await RenderReaderModeForActiveTabAsync();
+        else SwitchToTab(_activeTab);
+    }
+
+    private async void OnQuickSaveToVaultClick(object? sender, RoutedEventArgs e)
+    {
+        if (_activeTab == null || _activeTab.IsStartPage) { ShowToast("Open a webpage first."); return; }
+        await _prism.SaveClipAsync(_activeTab.Url, _activeTab.Title, PrismClipType.Link);
+        ShowToast($"Saved '{_activeTab.Title}' to Vault");
+    }
+
+    private void OnToggleSideStudioClick(object? sender, RoutedEventArgs e)
+    {
+        _sideStudioOpen = !_sideStudioOpen;
+        MountSideStudioHost();
+        if (_sideStudioOpen) UpdateStudioTabButtons();
+    }
+
+    private void OnToggleDockFloatClick(object? sender, RoutedEventArgs e)
+    {
+        _sideStudioFloating = !_sideStudioFloating;
+        LinuxSettingsService.Update(s => s.PrismSideStudioFloating = _sideStudioFloating);
+        MountSideStudioHost();
+    }
+
+    private void OnToggleFocusModeClick(object? sender, RoutedEventArgs e)
+    {
+        _focusMode = !_focusMode;
+        FullResearchModeChanged?.Invoke(_focusMode);
+        ShowToast(_focusMode ? "Full-Research Focus Mode ON" : "Dual-Pane Restored");
+    }
+
+    private void OnShowCoPilotTabClick(object? sender, RoutedEventArgs e) { _studioTab = "copilot"; UpdateStudioTabButtons(); }
+    private void OnShowVaultTabClick(object? sender, RoutedEventArgs e) { _studioTab = "vault"; UpdateStudioTabButtons(); _ = RefreshVaultAsync(); }
+    private async void OnRefreshPageContextClick(object? sender, RoutedEventArgs e) { await ExtractLivePageContextAsync(); ShowToast("Live page context refreshed"); }
+    private void OnQuickTldrClick(object? sender, RoutedEventArgs e) => _ = ExecuteCoPilotAsync(PrismCoPilotAction.TldrSummary);
+    private void OnQuickTasksClick(object? sender, RoutedEventArgs e) => _ = ExecuteCoPilotAsync(PrismCoPilotAction.ExtractTasks);
+    private void OnQuickFactsClick(object? sender, RoutedEventArgs e) => _ = ExecuteCoPilotAsync(PrismCoPilotAction.KeyFactsAndNumbers);
+    private void OnQuickExplainClick(object? sender, RoutedEventArgs e) => _ = ExecuteCoPilotAsync(PrismCoPilotAction.ExplainSelection);
+    private void OnCoPilotSendClick(object? sender, RoutedEventArgs e) { var p = CoPilotPromptBox.Text?.Trim() ?? ""; if (p.Length > 0) { CoPilotPromptBox.Text = ""; _ = ExecuteCoPilotAsync(PrismCoPilotAction.ExplainSelection, p); } }
+    private void OnCoPilotPromptKeyDown(object? sender, KeyEventArgs e) { if (e.Key == Key.Enter) { OnCoPilotSendClick(sender, e); e.Handled = true; } }
+
+    private void OnStartSearchKeyDown(object? sender, KeyEventArgs e) { if (e.Key == Key.Enter) { NavigateActiveTab(StartSearchBox.Text ?? ""); e.Handled = true; } }
+    private void OnStartSearchGoClick(object? sender, RoutedEventArgs e) => NavigateActiveTab(StartSearchBox.Text ?? "");
+    private void OnOpenClipboardUrlClick(object? sender, RoutedEventArgs e) { if (!string.IsNullOrWhiteSpace(_detectedClipboardUrl)) NavigateActiveTab(_detectedClipboardUrl); ClipboardBanner.IsVisible = false; }
+    private void OnDismissClipboardBannerClick(object? sender, RoutedEventArgs e) => ClipboardBanner.IsVisible = false;
+
+    private void OnVaultSearchChanged(object? sender, TextChangedEventArgs e) => _ = RefreshVaultAsync();
+    private void OnToggleBulkSelectClick(object? sender, RoutedEventArgs e) { _bulkMode = !_bulkMode; _selectedClipIds.Clear(); _ = RefreshVaultAsync(); }
+    private async void OnBulkDeleteConfirmClick(object? sender, RoutedEventArgs e)
+    {
+        foreach (var id in _selectedClipIds.ToList()) await _prism.DeleteClipAsync(id);
+        _selectedClipIds.Clear();
+        _bulkMode = false;
+        ShowToast("Moved selected clips to Trash");
+    }
+    private async void OnSyncVaultClick(object? sender, RoutedEventArgs e) { await _prism.SyncWithSupabaseAsync(force: true); ShowToast("Vault synced"); }
+
+    // Modals: History, Trash, Folder, Clip Editor, Add Pin
+    private async void OnOpenHistoryClick(object? sender, RoutedEventArgs e) { await RenderHistoryModalAsync(); HistoryModal.IsVisible = true; }
+    private void OnCloseHistoryClick(object? sender, RoutedEventArgs e) => HistoryModal.IsVisible = false;
+    private async void OnHistorySearchChanged(object? sender, TextChangedEventArgs e) => await RenderHistoryModalAsync();
+    private async void OnClearHistoryHourClick(object? sender, RoutedEventArgs e) { await _prism.ClearHistoryAsync(PrismHistoryClearRange.LastHour); await RenderHistoryModalAsync(); }
+    private async void OnClearHistoryTodayClick(object? sender, RoutedEventArgs e) { await _prism.ClearHistoryAsync(PrismHistoryClearRange.Today); await RenderHistoryModalAsync(); }
+    private async void OnClearHistoryAllClick(object? sender, RoutedEventArgs e) { await _prism.ClearHistoryAsync(PrismHistoryClearRange.AllTime); await RenderHistoryModalAsync(); }
+
+    private async Task RenderHistoryModalAsync()
+    {
+        HistoryListPanel.Children.Clear();
+        var items = await _prism.GetHistoryAsync(HistorySearchBox.Text, 80);
+        foreach (var h in items)
+        {
+            var btn = new Button
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                Padding = new Thickness(11, 8),
+                CornerRadius = new CornerRadius(10),
+                Background = new SolidColorBrush(Color.Parse("#12FFFFFF")),
+                Content = new StackPanel
+                {
+                    Spacing = 2,
+                    Children =
+                    {
+                        new TextBlock { Text = h.Title, FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis },
+                        new TextBlock { Text = $"{h.Domain} · {h.VisitCount}x · {h.LastVisitedAt.ToLocalTime():MMM d, HH:mm}", FontSize = 10.5, Foreground = new SolidColorBrush(Color.Parse("#8AA0B8")) }
+                    }
+                }
+            };
+            btn.Click += (_, _) => { HistoryModal.IsVisible = false; NavigateActiveTab(h.Url); };
+            HistoryListPanel.Children.Add(btn);
+        }
+    }
+
+    private async void OnOpenTrashModalClick(object? sender, RoutedEventArgs e) { await RenderTrashModalAsync(); TrashModal.IsVisible = true; }
+    private void OnCloseTrashModalClick(object? sender, RoutedEventArgs e) => TrashModal.IsVisible = false;
+    private async void OnEmptyTrashClick(object? sender, RoutedEventArgs e) { await _prism.EmptyTrashAsync(); await RenderTrashModalAsync(); ShowToast("Trash emptied"); }
+
+    private async Task RenderTrashModalAsync()
+    {
+        TrashListPanel.Children.Clear();
+        var items = await _prism.GetDeletedClipsAsync();
+        if (items.Count == 0)
+        {
+            TrashListPanel.Children.Add(new TextBlock { Text = "Trash is empty.", FontSize = 12.5, Foreground = new SolidColorBrush(Color.Parse("#8AA0B8")), Margin = new Thickness(4) });
+            return;
+        }
+        foreach (var c in items)
+        {
+            var days = PrismTrashRetention.DaysRemaining(c.UpdatedAtUtc);
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 6 };
+            var info = new StackPanel { Children = { new TextBlock { Text = c.Title, FontSize = 12.5, Foreground = Brushes.White }, new TextBlock { Text = $"{c.Domain} · {days} days left", FontSize = 10.5, Foreground = new SolidColorBrush(Color.Parse("#8AA0B8")) } } };
+            Grid.SetColumn(info, 0); row.Children.Add(info);
+            var restore = MakeMiniChip("Restore"); restore.Click += async (_, _) => { await _prism.RestoreClipAsync(c.Id); await RenderTrashModalAsync(); };
+            Grid.SetColumn(restore, 1); row.Children.Add(restore);
+            var purge = MakeMiniChip("Delete"); purge.Click += async (_, _) => { await _prism.PermanentlyDeleteClipAsync(c.Id); await RenderTrashModalAsync(); };
+            Grid.SetColumn(purge, 2); row.Children.Add(purge);
+            TrashListPanel.Children.Add(new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(11, 8), Background = new SolidColorBrush(Color.Parse("#12FFFFFF")), Child = row });
+        }
+    }
+
+    private void OpenFolderModal(PrismFolder? folder)
+    {
+        _editingFolder = folder;
+        FolderModalTitle.Text = folder == null ? "New Folder" : "Edit Folder";
+        FolderNameBox.Text = folder?.Name ?? "";
+        _editingFolderColor = folder?.ColorHex ?? PrismFolder.DefaultColorHex;
+        FolderDeleteBtn.IsVisible = folder != null;
+        RenderFolderSwatches();
+        FolderModal.IsVisible = true;
+    }
+
+    private void RenderFolderSwatches()
+    {
+        FolderColorSwatches.Children.Clear();
+        foreach (var hex in PrismFolder.PaletteHexes)
+        {
+            bool sel = string.Equals(_editingFolderColor, hex, StringComparison.OrdinalIgnoreCase);
+            var btn = new Button
+            {
+                Width = 28,
+                Height = 28,
+                Margin = new Thickness(0, 0, 6, 6),
+                CornerRadius = new CornerRadius(14),
+                Background = new SolidColorBrush(Color.Parse(hex)),
+                BorderBrush = sel ? Brushes.White : Brushes.Transparent,
+                BorderThickness = new Thickness(sel ? 2.5 : 0)
+            };
+            btn.Click += (_, _) => { _editingFolderColor = hex; RenderFolderSwatches(); };
+            FolderColorSwatches.Children.Add(btn);
+        }
+    }
+
+    private void OnCloseFolderModalClick(object? sender, RoutedEventArgs e) => FolderModal.IsVisible = false;
+    private async void OnSaveFolderClick(object? sender, RoutedEventArgs e)
+    {
+        var name = FolderNameBox.Text?.Trim() ?? PrismFolder.DefaultName;
+        if (_editingFolder == null) await _prism.CreateFolderAsync(name, _editingFolderColor);
+        else await _prism.RenameOrRecolorFolderAsync(_editingFolder.Id, name, _editingFolderColor);
+        FolderModal.IsVisible = false;
+    }
+    private async void OnDeleteFolderConfirmClick(object? sender, RoutedEventArgs e)
+    {
+        if (_editingFolder != null) await _prism.DeleteFolderAsync(_editingFolder.Id, moveClipsToUnfiled: true);
+        FolderModal.IsVisible = false;
+        _vaultFolderId = "__all__";
+    }
+
+    private sealed record FolderChoice(string? Id, string Name) { public override string ToString() => Name; }
+
+    private void OpenClipEditor(PrismClip clip)
+    {
+        _editingClip = clip;
+        ClipTitleBox.Text = clip.Title;
+        ClipNoteBox.Text = clip.UserNote;
+        ClipTagsBox.Text = string.Join(", ", clip.Tags);
+        var choices = new List<FolderChoice> { new(null, "Unfiled") };
+        foreach (var f in _folders) choices.Add(new(f.Id, f.Name));
+        ClipFolderCombo.ItemsSource = choices;
+        ClipFolderCombo.SelectedItem = choices.FirstOrDefault(c => c.Id == clip.FolderId) ?? choices[0];
+        ClipEditorModal.IsVisible = true;
+    }
+
+    private void OnCloseClipEditorClick(object? sender, RoutedEventArgs e) => ClipEditorModal.IsVisible = false;
+    private async void OnSaveClipEditorClick(object? sender, RoutedEventArgs e)
+    {
+        if (_editingClip == null) return;
+        var tags = (ClipTagsBox.Text ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        var folderId = (ClipFolderCombo.SelectedItem as FolderChoice)?.Id;
+        await _prism.UpdateClipMetadataAsync(_editingClip.Id, ClipTitleBox.Text ?? _editingClip.Title, ClipNoteBox.Text ?? "", tags, folderId);
+        ClipEditorModal.IsVisible = false;
+        ShowToast("Clip updated");
+    }
+
+    private void OnOpenAddPinModalClick(object? sender, RoutedEventArgs e) { PinTitleBox.Text = ""; PinUrlBox.Text = ""; AddPinModal.IsVisible = true; }
+    private void OnCloseAddPinModalClick(object? sender, RoutedEventArgs e) => AddPinModal.IsVisible = false;
+    private async void OnSavePinClick(object? sender, RoutedEventArgs e)
+    {
+        var url = PinUrlBox.Text?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(url)) return;
+        await _prism.PinSiteAsync(url, PinTitleBox.Text?.Trim() ?? "");
+        AddPinModal.IsVisible = false;
+        ShowToast("Pinned to Speed Dial");
+    }
+
+    private void OnPrismKeyDown(object? sender, KeyEventArgs e)
+    {
+        var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        if (ctrl && e.Key == Key.L) { OmniboxBox.Focus(); OmniboxBox.SelectAll(); e.Handled = true; }
+        else if (ctrl && shift && e.Key == Key.N) { CreateNewTab(true); e.Handled = true; }
+        else if (ctrl && shift && e.Key == Key.T) { ReopenClosedTab(); e.Handled = true; }
+        else if (ctrl && e.Key == Key.T) { CreateNewTab(false); e.Handled = true; }
+        else if (ctrl && e.Key == Key.W && _activeTab != null) { CloseTab(_activeTab); e.Handled = true; }
+        else if (ctrl && e.Key == Key.D) { OnQuickSaveToVaultClick(null, new RoutedEventArgs()); e.Handled = true; }
+        else if (ctrl && e.Key == Key.Y) { OnOpenHistoryClick(null, new RoutedEventArgs()); e.Handled = true; }
+    }
+
+    private void ShowToast(string msg)
+    {
+        ToastText.Text = msg;
+        ToastBanner.IsVisible = true;
+        _toastTimer?.Stop();
+        _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.4) };
+        _toastTimer.Tick += (_, _) => { ToastBanner.IsVisible = false; _toastTimer?.Stop(); };
+        _toastTimer.Start();
+    }
+
+    private static Button MakeMiniChip(string label) => new()
+    {
+        Content = label,
+        Padding = new Thickness(7, 3),
+        CornerRadius = new CornerRadius(7),
+        FontSize = 10.5,
+        Background = new SolidColorBrush(Color.Parse("#1AFFFFFF")),
+        BorderBrush = new SolidColorBrush(Color.Parse("#24FFFFFF")),
+        BorderThickness = new Thickness(1),
+        Foreground = new SolidColorBrush(Color.Parse("#D0DFEE"))
+    };
 
     private static Control SetCol(Control c, int col) { Grid.SetColumn(c, col); return c; }
 
-    private void OnBackClick(object? sender, RoutedEventArgs e) => NavigateBackRequested?.Invoke();
-
-    private void OnToggleFocusClick(object? sender, RoutedEventArgs e)
+    private static string UnquoteJsString(string? raw)
     {
-        _focusMode = !_focusMode;
-        SplitGrid.ColumnDefinitions[1].Width = _focusMode ? new GridLength(0) : new GridLength(35, GridUnitType.Star);
-        SideStudioGrid.IsVisible = !_focusMode;
+        if (string.IsNullOrWhiteSpace(raw)) return "";
+        var s = raw.Trim();
+        if (s.Length >= 2 && s[0] == '"' && s[^1] == '"')
+        {
+            try { return JsonSerializer.Deserialize<string>(s) ?? s.Trim('"'); }
+            catch { return s.Trim('"'); }
+        }
+        return s;
     }
-
-    private void OnNewTabClick(object? sender, RoutedEventArgs e)
-    {
-        if (_tabs.Count >= MaxTabs) { StatusText.Text = $"Max {MaxTabs} tabs open."; return; }
-        var tab = new PrismTabState { Title = "Start Page", Url = "" };
-        _tabs.Add(tab);
-        SwitchToTab(tab);
-    }
-
-    private void OnOmniboxKeyDown(object? sender, KeyEventArgs e) { if (e.Key == Key.Enter) NavigateActiveTab(OmniboxBox.Text ?? ""); }
-    private void OnGoClick(object? sender, RoutedEventArgs e) => NavigateActiveTab(OmniboxBox.Text ?? "");
-    private void OnBackNavClick(object? sender, RoutedEventArgs e) { if (_webView?.CanGoBack == true) _webView.GoBack(); }
-    private void OnForwardClick(object? sender, RoutedEventArgs e) { if (_webView?.CanGoForward == true) _webView.GoForward(); }
-    private void OnReloadClick(object? sender, RoutedEventArgs e) => _webView?.Refresh();
-
-    private void OnUnmountClick(object? sender, RoutedEventArgs e)
-    {
-        if (_webView == null) return;
-        WebHostBorder.Child = StartPagePanel;
-        _webView = null;
-        WebViewStatus = "Unmounted cleanly";
-        StatusText.Text = "WebKitGTK released (0 MB RAM).";
-    }
-
-    private async void OnSaveToVaultClick(object? sender, RoutedEventArgs e)
-    {
-        var url = !string.IsNullOrWhiteSpace(_activeTab?.Url) ? _activeTab.Url : (OmniboxBox.Text?.Trim() ?? "");
-        if (string.IsNullOrWhiteSpace(url)) return;
-        await _prism.SaveClipAsync(url, _activeTab?.Title ?? url, PrismClipType.Link, tags: ["prism"]);
-        StatusText.Text = "Saved to Prism Vault.";
-    }
-
-    private async void OnPinCurrentSiteClick(object? sender, RoutedEventArgs e)
-    {
-        var url = !string.IsNullOrWhiteSpace(_activeTab?.Url) ? _activeTab.Url : (OmniboxBox.Text?.Trim() ?? "");
-        if (string.IsNullOrWhiteSpace(url)) return;
-        await _prism.PinSiteAsync(url, _activeTab?.Title ?? "");
-        StatusText.Text = "Pinned to Speed Dial.";
-    }
-
-    private void OnSendToTagdosClick(object? sender, RoutedEventArgs e)
-    {
-        var url = _activeTab?.Url ?? OmniboxBox.Text?.Trim() ?? "";
-        if (string.IsNullOrWhiteSpace(url)) return;
-        SendToTagdosRequested?.Invoke(_activeTab?.Title ?? url, url);
-    }
-
-    private void OnSendToPoesisClick(object? sender, RoutedEventArgs e)
-    {
-        var url = _activeTab?.Url ?? OmniboxBox.Text?.Trim() ?? "";
-        if (string.IsNullOrWhiteSpace(url)) return;
-        SendToPoesisRequested?.Invoke(_activeTab?.Title ?? "Research Note", $"Source: {url}\n\n{CoPilotPromptBox.Text}");
-    }
-
-    private void OnShowVaultPaneClick(object? sender, RoutedEventArgs e) { _showingCoPilot = false; UpdatePaneTabButtons(); }
-    private void OnShowCoPilotPaneClick(object? sender, RoutedEventArgs e) { _showingCoPilot = true; UpdatePaneTabButtons(); }
-
-    private async void OnSyncVaultClick(object? sender, RoutedEventArgs e)
-    {
-        StatusText.Text = "Syncing Prism Vault...";
-        await _prism.SyncWithSupabaseAsync(force: true);
-        await RefreshVaultAsync();
-        await RefreshPinsAsync();
-        StatusText.Text = "Prism Vault synced.";
-    }
-
-    private void OnVaultSearchChanged(object? sender, TextChangedEventArgs e) => _ = RefreshVaultAsync();
-    private void OnVaultFilterClick(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Button b && b.Tag is string tag) { _vaultFilter = tag; _ = RefreshVaultAsync(); }
-    }
-    private void OnCoPilotKeyDown(object? sender, KeyEventArgs e) { if (e.Key == Key.Enter) _ = RunCoPilotActionAsync(PrismCoPilotAction.ExplainSelection); }
-    private void OnCoPilotTldrClick(object? sender, RoutedEventArgs e) => _ = RunCoPilotActionAsync(PrismCoPilotAction.TldrSummary);
-    private void OnCoPilotTasksClick(object? sender, RoutedEventArgs e) => _ = RunCoPilotActionAsync(PrismCoPilotAction.ExtractTasks);
-    private void OnCoPilotFactsClick(object? sender, RoutedEventArgs e) => _ = RunCoPilotActionAsync(PrismCoPilotAction.KeyFactsAndNumbers);
-    private void OnCoPilotExplainClick(object? sender, RoutedEventArgs e) => _ = RunCoPilotActionAsync(PrismCoPilotAction.ExplainSelection);
 }

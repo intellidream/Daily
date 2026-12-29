@@ -1,162 +1,338 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="Daily.Linux.Views.NewsView">
-  <Grid RowDefinitions="Auto,*">
-
-    <!-- Pinned Top Header Bar -->
-    <StackPanel Grid.Row="0" Margin="18,10,18,8" Spacing="6">
-      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-        <Button x:Name="BackBtn" Grid.Column="0" Classes="glassCircle" Width="36" Height="36" Padding="0"
-                ToolTip.Tip="Back to Dashboard" Click="OnBackClick" />
-
-        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-          <TextBlock x:Name="TitleText" Text="News &amp; Media Intelligence" FontSize="18" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
-          <TextBlock x:Name="IntelBadgeText" Text="Media Intelligence loading..." FontSize="10.5" Foreground="#00E5FF" HorizontalAlignment="Center" />
-        </StackPanel>
-
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <Button x:Name="ManageFeedsBtn" Classes="quickChip" Height="34" Padding="11,0" Content="+ Feeds"
-                  FontSize="11.5" FontWeight="SemiBold" Foreground="#00E5FF" Click="OnOpenManageFeedsClick" />
-          <Button x:Name="ReloadBtn" Classes="glassCircle" Width="34" Height="34" Padding="0"
-                  ToolTip.Tip="Reload current feed" Click="OnReloadFeedClick" />
-        </StackPanel>
+             x:Class="Daily.Linux.Views.NewsView"
+             Background="Transparent">
+  <Grid>
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <!-- LAYER 1: Clean macOS Single-Column Feed Hub                       -->
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <Grid x:Name="FeedHubLayer" RowDefinitions="Auto,Auto,Auto,Auto,*">
+      <!-- LCARS Rule -->
+      <Grid x:Name="LcarsHeaderRule" Grid.Row="0" IsVisible="False" ColumnDefinitions="Auto,*" Height="22" Margin="20,12,20,0">
+        <Border x:Name="LcarsBadge" Grid.Column="0" Background="#FF9900" CornerRadius="10,0,0,10" Padding="14,2">
+          <TextBlock x:Name="LcarsHeaderLabel" Text="ORBIT NEWS INTELLIGENCE" Foreground="Black" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" />
+        </Border>
+        <Border x:Name="LcarsBar" Grid.Column="1" Height="6" Background="#FF9900" CornerRadius="0,3,3,0" VerticalAlignment="Center" Margin="6,0,0,0" />
       </Grid>
 
-      <Grid x:Name="LcarsHeaderRule" IsVisible="False" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-        <Border Grid.Column="0" Height="3" CornerRadius="1.5" Background="#FF9900" VerticalAlignment="Center" />
-        <TextBlock x:Name="LcarsHeaderLabel" Grid.Column="1" Text="SUBSPACE // NEWS" FontFamily="{StaticResource LcarsFont}"
-                   FontSize="11" FontWeight="Bold" Foreground="#FF9900" />
-      </Grid>
-    </StackPanel>
-
-    <!-- 3-Column Desktop News Studio (220px | 370px | *) -->
-    <Grid Grid.Row="1" ColumnDefinitions="220,370,*" ColumnSpacing="12" Margin="16,2,16,80">
-
-      <!-- Column 1: Collections & Subscriptions -->
-      <Border x:Name="FeedsCard" Grid.Column="0" Padding="10">
-        <Grid RowDefinitions="Auto,*" RowSpacing="8">
-          <StackPanel Grid.Row="0" Spacing="4">
-            <TextBlock Text="LIBRARY" FontSize="9.5" FontWeight="Bold" Foreground="#9FB3C8" Margin="4,2,0,2" />
-            <StackPanel x:Name="LibraryViewsPanel" Spacing="3" />
-            <Border Height="1" Background="#1AFFFFFF" Margin="2,6" />
-            <TextBlock Text="SUBSCRIPTIONS" FontSize="9.5" FontWeight="Bold" Foreground="#9FB3C8" Margin="4,0,0,2" />
+      <!-- Top Header Bar -->
+      <Border Grid.Row="1" Padding="24,18,24,10" Background="Transparent">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+            <Button x:Name="BackBtn" Click="OnBackClick" Width="34" Height="34" Padding="0" CornerRadius="17"
+                    Background="#1FFFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+            <StackPanel VerticalAlignment="Center" Spacing="1">
+              <TextBlock Text="News" FontSize="22" FontWeight="Bold" Foreground="White" />
+              <TextBlock x:Name="StatusText" Text="Loading feeds..." FontSize="11.5" Foreground="#9FB3C8" MaxWidth="420" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
           </StackPanel>
-          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="FeedsListPanel" Spacing="4" />
-          </ScrollViewer>
+
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <!-- Expanding Search Capsule -->
+            <Border x:Name="SearchCapsule" CornerRadius="18" Background="#16FFFFFF" BorderBrush="#28FFFFFF" BorderThickness="1" Padding="6,2">
+              <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <Button x:Name="SearchToggleBtn" Click="OnSearchToggleClick" Background="Transparent" BorderThickness="0" Padding="6" CornerRadius="14" />
+                <TextBox x:Name="SearchBox" IsVisible="False" Width="190" PlaceholderText="Search headlines, outlets..."
+                         Background="Transparent" BorderThickness="0" Foreground="White" FontSize="12.5"
+                         VerticalContentAlignment="Center" TextChanged="OnSearchChanged" />
+                <Button x:Name="SearchClearBtn" IsVisible="False" Click="OnSearchClearClick" Background="Transparent" BorderThickness="0" Padding="4" CornerRadius="12" />
+              </StackPanel>
+            </Border>
+
+            <!-- Media Diet Balance Ring Button -->
+            <Button x:Name="MediaDietBtn" Click="OnOpenMediaDietClick" CornerRadius="18" Padding="11,7"
+                    Background="#18FFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1">
+              <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                <Border Width="34" Height="8" CornerRadius="4" ClipToBounds="True" Background="#22FFFFFF">
+                  <Grid x:Name="HeaderDietBar" ColumnDefinitions="*,*,*,*">
+                    <Border Grid.Column="0" Background="#3B82F6" />
+                    <Border Grid.Column="1" Background="#A855F7" />
+                    <Border Grid.Column="2" Background="#EF4444" />
+                    <Border Grid.Column="3" Background="#10B981" />
+                  </Grid>
+                </Border>
+                <TextBlock Text="Spectrum" FontSize="12" FontWeight="SemiBold" Foreground="White" />
+              </StackPanel>
+            </Button>
+
+            <Button x:Name="ManageFeedsBtn" Click="OnOpenManageFeedsClick" CornerRadius="18" Padding="11,7"
+                    Background="#18FFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <ContentControl x:Name="ManageFeedsIconHost" />
+                <TextBlock Text="Feeds" FontSize="12" FontWeight="SemiBold" Foreground="White" />
+              </StackPanel>
+            </Button>
+
+            <Button x:Name="RefreshBtn" Click="OnRefreshClick" Width="34" Height="34" Padding="0" CornerRadius="17"
+                    Background="#18FFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+
+            <ComboBox x:Name="CategoryCombo" MinWidth="120" SelectionChanged="OnCategoryChanged"
+                      Background="#18FFFFFF" BorderBrush="#2EFFFFFF" Foreground="White" FontSize="12" CornerRadius="16" />
+          </StackPanel>
         </Grid>
       </Border>
 
-      <!-- Column 2: Article Cards + Search + Framing Filter Chips -->
-      <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*" RowSpacing="8">
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="6">
-          <TextBox x:Name="SearchBox" Grid.Column="0" PlaceholderText="Filter headlines..." TextChanged="OnSearchChanged" />
-          <Border Grid.Column="1" CornerRadius="10" Background="#1A00E5FF" Padding="8,4" VerticalAlignment="Center">
-            <TextBlock x:Name="ArticleCountText" FontSize="11" FontWeight="Bold" Foreground="#00E5FF" Text="0" />
-          </Border>
-        </Grid>
-        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-          <StackPanel x:Name="FilterChipsPanel" Orientation="Horizontal" Spacing="5" />
-        </ScrollViewer>
-        <Border x:Name="ArticlesCard" Grid.Row="2" Padding="8">
-          <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="ArticlesListPanel" Spacing="8" />
-          </ScrollViewer>
+      <!-- 4-Tab Sub-Tab Switcher (macOS parity) -->
+      <Grid Grid.Row="2" Margin="24,2,24,8" ColumnDefinitions="Auto,*">
+        <Border x:Name="SubTabBar" Grid.Column="0" CornerRadius="18" Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="4">
+          <StackPanel x:Name="SubTabsPanel" Orientation="Horizontal" Spacing="4" />
         </Border>
       </Grid>
 
-      <!-- Column 3: Reader Toolbar + Distraction-Free Reader + Collapsible Orbit Lens Split -->
-      <Grid x:Name="ReaderSplitGrid" Grid.Column="2" ColumnDefinitions="*,0" ColumnSpacing="10">
+      <!-- Context Sub-Bar (Source picker on Live Feed OR Sub-lens + Expand Spectrum on Orbit Lens) -->
+      <Border Grid.Row="3" Margin="24,0,24,10" Padding="14,8" CornerRadius="14" Background="#10FFFFFF" BorderBrush="#1CFFFFFF" BorderThickness="1">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel x:Name="LiveFeedContextRow" Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <TextBlock Text="Source:" FontSize="12" Foreground="#9FB3C8" VerticalAlignment="Center" />
+            <ComboBox x:Name="SourceCombo" MinWidth="240" SelectionChanged="OnSourceChanged"
+                      Background="#1AFFFFFF" BorderBrush="#2EFFFFFF" Foreground="White" FontSize="12.5" CornerRadius="10" />
+            <TextBlock x:Name="StoryCountText" Text="0 stories" FontSize="12" Foreground="#7F95AD" VerticalAlignment="Center" Margin="6,0,0,0" />
+          </StackPanel>
 
-        <!-- Reader Column -->
-        <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto" RowSpacing="8">
-          <Border x:Name="ReaderToolbarCard" Grid.Row="0" Padding="10,7">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Button x:Name="SourceProfileBtn" Background="Transparent" BorderThickness="0" Padding="0"
-                        Click="OnOpenSourceTransparencyClick" Cursor="Hand">
-                  <TextBlock x:Name="OutletProfileText" Text="Select an article to read" FontSize="12.5" FontWeight="Bold"
-                             Foreground="#00E5FF" TextTrimming="CharacterEllipsis" MaxWidth="220" />
-                </Button>
-                <ContentControl x:Name="ToolbarMicroBadgeHost" VerticalAlignment="Center" />
-              </StackPanel>
+          <StackPanel x:Name="OrbitLensContextRow" Grid.Column="0" IsVisible="False" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button x:Name="LensMultiBtn" Click="OnLensMultiClick" CornerRadius="14" Padding="12,5" FontSize="12" FontWeight="SemiBold" Content="Multi-Source" />
+            <Button x:Name="LensBlindspotBtn" Click="OnLensBlindspotClick" CornerRadius="14" Padding="12,5" FontSize="12" FontWeight="SemiBold" Content="Blindspots" />
+            <TextBlock x:Name="LensCountText" Text="" FontSize="12" Foreground="#7F95AD" VerticalAlignment="Center" Margin="6,0,0,0" />
+          </StackPanel>
 
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                <Button Classes="pill" Content="A-" FontSize="11" Padding="7,3" ToolTip.Tip="Decrease font size" Click="OnFontSmallerClick" />
-                <Button Classes="pill" Content="A+" FontSize="11" Padding="7,3" ToolTip.Tip="Increase font size" Click="OnFontLargerClick" />
-                <Button x:Name="PerspectivesToggleBtn" Classes="quickChip" Content="Perspectives" FontSize="11" Padding="9,4"
-                        Foreground="#AF52DE" ToolTip.Tip="Toggle Orbit Lens comparison pane" Click="OnTogglePerspectivesClick" />
-                <Button x:Name="BookmarkBtn" Classes="glassCircle" Width="30" Height="30" Padding="0"
-                        ToolTip.Tip="Read Later" Click="OnBookmarkClick" />
-                <Button x:Name="FavoriteBtn" Classes="glassCircle" Width="30" Height="30" Padding="0"
-                        ToolTip.Tip="Favorite" Click="OnFavoriteClick" />
-                <Button x:Name="OpenPrismBtn" Classes="quickChip" Content="Prism →" FontSize="11" Padding="9,4"
-                        Foreground="#00E5FF" ToolTip.Tip="Open full page in Prism" Click="OnOpenInPrismClick" />
-                <Button x:Name="OpenExternalBtn" Classes="glassCircle" Width="30" Height="30" Padding="0"
-                        ToolTip.Tip="Open in system browser" Click="OnOpenExternalClick" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button x:Name="ExpandSpectrumBtn" Click="OnExpandSpectrumClick" CornerRadius="14" Padding="12,6"
+                    Background="#2800E5FF" BorderBrush="#5500E5FF" BorderThickness="1" Foreground="#B8F5FF"
+                    FontSize="12" FontWeight="SemiBold" Content="Expand Spectrum" />
+            <ToggleButton x:Name="MultiOnlyToggle" IsCheckedChanged="OnMultiOnlyChanged" CornerRadius="14" Padding="11,5"
+                          FontSize="11.5" FontWeight="SemiBold" Content="Multi-Source Only" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Centered Single-Column Feed Stream -->
+      <ScrollViewer x:Name="FeedScrollViewer" Grid.Row="4" Padding="24,4,24,104">
+        <StackPanel MaxWidth="860" HorizontalAlignment="Stretch" Spacing="12">
+          <Border x:Name="FeedLoadingBanner" IsVisible="False" CornerRadius="14" Background="#1600E5FF" BorderBrush="#3300E5FF" BorderThickness="1" Padding="14,10">
+            <TextBlock x:Name="FeedLoadingText" Text="Refreshing news feeds..." FontSize="12.5" Foreground="#C8F7FF" />
+          </Border>
+          <StackPanel x:Name="ArticlesStackPanel" Spacing="12" />
+          <Border x:Name="EmptyStateCard" IsVisible="False" CornerRadius="18" Background="#10FFFFFF" BorderBrush="#1FFFFFFF" BorderThickness="1" Padding="32" Margin="0,24,0,0">
+            <StackPanel HorizontalAlignment="Center" Spacing="8">
+              <TextBlock x:Name="EmptyStateTitle" Text="No articles yet" FontSize="16" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" />
+              <TextBlock x:Name="EmptyStateSubtitle" Text="Try switching categories, clearing search, or refreshing feeds." FontSize="12.5" Foreground="#8FA5BC" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <!-- LAYER 2: Full-Area In-Place Reader Overlay (ArticleWebView parity) -->
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <Grid x:Name="ReaderOverlay" IsVisible="False" Background="#FA0E0B14" RowDefinitions="Auto,*">
+      <!-- Reader Top Chrome -->
+      <Border x:Name="ReaderToolbar" Grid.Row="0" Padding="18,12" Background="#E6110E1A" BorderBrush="#22FFFFFF" BorderThickness="0,0,0,1">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <Button x:Name="ReaderBackBtn" Click="OnCloseReaderClick" CornerRadius="16" Padding="12,6"
+                    Background="#1FFFFFFF" BorderBrush="#33FFFFFF" BorderThickness="1">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <ContentControl x:Name="ReaderBackIconHost" />
+                <TextBlock Text="Stories" FontSize="12.5" FontWeight="SemiBold" Foreground="White" />
               </StackPanel>
+            </Button>
+
+            <Button x:Name="ReaderOutletBtn" Click="OnReaderOutletClick" CornerRadius="14" Padding="10,5"
+                    Background="#14FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1">
+              <StackPanel x:Name="ReaderOutletContent" Orientation="Horizontal" Spacing="7" />
+            </Button>
+
+            <TextBlock x:Name="ReaderMetaBadge" Text="" FontSize="11.5" Foreground="#9FB3C8" VerticalAlignment="Center" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <!-- Theme Dark / Sepia Toggle -->
+            <Button x:Name="ReaderThemeBtn" Click="OnReaderThemeToggleClick" CornerRadius="14" Padding="10,6"
+                    Background="#1AFFFFFF" BorderBrush="#2CFFFFFF" BorderThickness="1" FontSize="12" FontWeight="SemiBold" Foreground="White" Content="Dark" />
+
+            <!-- Font Size A- / A+ -->
+            <Border CornerRadius="14" Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" Padding="2">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Click="OnFontSmallerClick" Content="A-" Background="Transparent" BorderThickness="0" Padding="8,4" Foreground="White" FontSize="12" FontWeight="SemiBold" />
+                <TextBlock x:Name="FontScaleText" Text="100%" FontSize="11" Foreground="#9FB3C8" VerticalAlignment="Center" Padding="2,0" />
+                <Button Click="OnFontLargerClick" Content="A+" Background="Transparent" BorderThickness="0" Padding="8,4" Foreground="White" FontSize="12" FontWeight="SemiBold" />
+              </StackPanel>
+            </Border>
+
+            <!-- Orbit Lens Split Toggle -->
+            <Button x:Name="PerspectivesToggleBtn" Click="OnTogglePerspectivesClick" CornerRadius="14" Padding="11,6"
+                    Background="#2200E5FF" BorderBrush="#4400E5FF" BorderThickness="1" FontSize="12" FontWeight="SemiBold" Foreground="#C8F7FF" Content="Perspectives" />
+
+            <Button x:Name="ReaderBookmarkBtn" Click="OnReaderBookmarkClick" Width="32" Height="32" Padding="0" CornerRadius="16"
+                    Background="#1AFFFFFF" BorderBrush="#2AFFFFFF" BorderThickness="1"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+            <Button x:Name="ReaderFavBtn" Click="OnReaderFavoriteClick" Width="32" Height="32" Padding="0" CornerRadius="16"
+                    Background="#1AFFFFFF" BorderBrush="#2AFFFFFF" BorderThickness="1"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+            <Button x:Name="ReaderPrismBtn" Click="OnReaderOpenInPrismClick" CornerRadius="14" Padding="10,6"
+                    Background="#1AFFFFFF" BorderBrush="#2AFFFFFF" BorderThickness="1" FontSize="12" FontWeight="SemiBold" Foreground="White" Content="Prism" />
+            <Button x:Name="ReaderExternalBtn" Click="OnReaderExternalClick" Width="32" Height="32" Padding="0" CornerRadius="16"
+                    Background="#1AFFFFFF" BorderBrush="#2AFFFFFF" BorderThickness="1"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Reader Split Body: HTML WebView (or Fallback Blocks) + Optional Perspectives Pane -->
+      <Grid x:Name="ReaderBodyGrid" Grid.Row="1" ColumnDefinitions="*,Auto">
+        <!-- Main Reader Canvas -->
+        <Grid Grid.Column="0">
+          <!-- WebKitGTK Liquid Glass HTML Reader -->
+          <Border x:Name="ReaderWebViewHost" IsVisible="False" Background="#1A1423" />
+
+          <!-- Wayland / Non-WebView Structured Block Fallback -->
+          <ScrollViewer x:Name="ReaderFallbackScroll" IsVisible="False" Background="#1A1423">
+            <StackPanel x:Name="ReaderFallbackPanel" MaxWidth="780" Margin="32,28,32,140" Spacing="14" />
+          </ScrollViewer>
+
+          <!-- Loading Overlay -->
+          <Border x:Name="ReaderLoadingOverlay" IsVisible="False" Background="#CC120E1B" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+              <TextBlock Text="Extracting full article..." FontSize="15" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" />
+              <TextBlock Text="AngleSharp Readability · Liquid Glass Reader" FontSize="12" Foreground="#9FB3C8" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Border>
+
+          <!-- Floating Related Stories Pill Bar at Bottom -->
+          <Border x:Name="RelatedStoriesBar" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                  Margin="24,0,24,18" MaxWidth="820" CornerRadius="16" Background="#EE131826"
+                  BorderBrush="#33FFFFFF" BorderThickness="1" Padding="14,10"
+                  BoxShadow="0 12 28 0 #99000000">
+            <Grid RowDefinitions="Auto,Auto">
+              <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+                <TextBlock Text="RELATED STORIES" FontSize="10.5" FontWeight="Bold" Foreground="#7FB5FF" LetterSpacing="0.8" />
+                <Button Grid.Column="1" Click="OnHideRelatedClick" Content="×" Background="Transparent" BorderThickness="0" Padding="4,0" Foreground="#9FB3C8" FontSize="13" />
+              </Grid>
+              <StackPanel x:Name="RelatedStoriesPanel" Grid.Row="1" Orientation="Horizontal" Spacing="10" />
             </Grid>
           </Border>
-
-          <Border x:Name="ReaderCard" Grid.Row="1" Padding="0" ClipToBounds="True">
-            <ScrollViewer x:Name="ReaderScroll" VerticalScrollBarVisibility="Auto">
-              <StackPanel x:Name="ReaderContentHost" Margin="28,22,28,32" Spacing="14" MaxWidth="760" HorizontalAlignment="Center" />
-            </ScrollViewer>
-          </Border>
-
-          <TextBlock x:Name="StatusText" Grid.Row="2" FontSize="11" Foreground="#9FB3C8" Text="Ready." />
         </Grid>
 
-        <!-- Collapsible Orbit Lens Perspectives Comparison Split Pane -->
-        <Border x:Name="PerspectivesPane" Grid.Column="1" IsVisible="False" Padding="14">
-          <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="PerspectivesHost" Spacing="12" />
-          </ScrollViewer>
+        <!-- Right Orbit Lens PerspectivesComparisonPane -->
+        <Border x:Name="PerspectivesPane" Grid.Column="1" IsVisible="False" Width="370"
+                Background="#F00B1120" BorderBrush="#26FFFFFF" BorderThickness="1,0,0,0">
+          <Grid RowDefinitions="Auto,*">
+            <Border Grid.Row="0" Padding="16,14" BorderBrush="#1CFFFFFF" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="1">
+                  <TextBlock Text="Orbit Lens" FontSize="15" FontWeight="Bold" Foreground="White" />
+                  <TextBlock x:Name="PerspectivesSubtitle" Text="Coverage spectrum &amp; synthesis" FontSize="11.5" Foreground="#9FB3C8" />
+                </StackPanel>
+                <Button Grid.Column="1" Click="OnTogglePerspectivesClick" Content="×" Width="28" Height="28" Padding="0"
+                        CornerRadius="14" Background="#1FFFFFFF" BorderThickness="0" Foreground="White" FontSize="15"
+                        HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+              </Grid>
+            </Border>
+
+            <ScrollViewer Grid.Row="1" Padding="16,14,16,32">
+              <StackPanel x:Name="PerspectivesContentPanel" Spacing="14" />
+            </ScrollViewer>
+          </Grid>
         </Border>
       </Grid>
     </Grid>
 
-    <!-- Modal 1: Source Transparency Overlay -->
-    <Border x:Name="SourceScrim" Grid.RowSpan="2" IsVisible="False" Background="#9902050B" PointerPressed="OnSourceScrimPressed">
-      <Border Width="450" HorizontalAlignment="Center" VerticalAlignment="Center"
-              Background="#F50B1324" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="22" Padding="20">
-        <StackPanel x:Name="SourceModalHost" Spacing="12" />
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <!-- LAYER 3: Modals (Media Diet / Source Transparency / Manage Feeds)  -->
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <!-- Media Diet Modal -->
+    <Grid x:Name="MediaDietModal" IsVisible="False" Background="#A8000000">
+      <Border Width="480" HorizontalAlignment="Center" VerticalAlignment="Center"
+              CornerRadius="22" Background="#F50D1526" BorderBrush="#36FFFFFF" BorderThickness="1" Padding="24"
+              BoxShadow="0 20 50 0 #B0000000">
+        <StackPanel Spacing="16">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="2">
+              <TextBlock Text="Personal Media Diet" FontSize="19" FontWeight="Bold" Foreground="White" />
+              <TextBlock x:Name="DietPeriodText" Text="This month's reading balance" FontSize="12" Foreground="#9FB3C8" />
+            </StackPanel>
+            <Button Grid.Column="1" Click="OnCloseMediaDietClick" Content="×" Width="30" Height="30" Padding="0"
+                    CornerRadius="15" Background="#1FFFFFFF" BorderThickness="0" Foreground="White" FontSize="16"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+          </Grid>
+          <StackPanel x:Name="MediaDietContentPanel" Spacing="14" />
+          <Grid ColumnDefinitions="*,Auto">
+            <Button Grid.Column="0" Click="OnResetMediaDietClick" Content="Reset This Month" HorizontalAlignment="Left"
+                    Background="#1AFF453A" BorderBrush="#44FF453A" BorderThickness="1" Foreground="#FF8A80"
+                    CornerRadius="12" Padding="12,7" FontSize="12" FontWeight="SemiBold" />
+            <Button Grid.Column="1" Click="OnCloseMediaDietClick" Content="Done"
+                    Background="#2800E5FF" BorderBrush="#5500E5FF" BorderThickness="1" Foreground="White"
+                    CornerRadius="12" Padding="18,7" FontSize="12.5" FontWeight="SemiBold" />
+          </Grid>
+        </StackPanel>
       </Border>
-    </Border>
+    </Grid>
 
-    <!-- Modal 2: Manage & Discover Feeds Overlay -->
-    <Border x:Name="FeedsModalScrim" Grid.RowSpan="2" IsVisible="False" Background="#9902050B" PointerPressed="OnFeedsModalScrimPressed">
-      <Border Width="540" MaxHeight="600" HorizontalAlignment="Center" VerticalAlignment="Center"
-              Background="#F50B1324" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="22" Padding="20">
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
-          <StackPanel Spacing="14">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Manage &amp; Discover Feeds" FontSize="18" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
-              <Button x:Name="FeedsModalCloseBtn" Grid.Column="1" Classes="glassCircle" Width="30" Height="30" Padding="0" Click="OnCloseManageFeedsClick" />
-            </Grid>
-
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBox x:Name="DiscoverInputBox" Grid.Column="0" PlaceholderText="Search site or paste RSS URL (e.g. digi24.ro, reuters.com)..." />
-              <Button Grid.Column="1" Classes="quickChip" Content="Discover" Padding="14,0" Foreground="#00E5FF" Click="OnDiscoverFeedsClick" />
-            </Grid>
-
-            <StackPanel x:Name="DiscoverResultsPanel" Spacing="6" />
-
-            <Border Height="1" Background="#1AFFFFFF" />
-            <TextBlock Text="ADD DIRECT RSS / ATOM FEED" FontSize="10" FontWeight="Bold" Foreground="#9FB3C8" />
-            <Grid ColumnDefinitions="1.3*,*,Auto" ColumnSpacing="6">
-              <TextBox x:Name="DirectUrlBox" Grid.Column="0" PlaceholderText="https://example.com/rss.xml" />
-              <TextBox x:Name="DirectNameBox" Grid.Column="1" PlaceholderText="Feed Name" />
-              <Button Grid.Column="2" Classes="quickChip" Content="Add" Padding="14,0" Foreground="#00E676" Click="OnAddDirectFeedClick" />
-            </Grid>
-
-            <Border Height="1" Background="#1AFFFFFF" />
-            <TextBlock Text="SAVED SUBSCRIPTIONS" FontSize="10" FontWeight="Bold" Foreground="#9FB3C8" />
-            <StackPanel x:Name="SavedSubsPanel" Spacing="5" />
-          </StackPanel>
-        </ScrollViewer>
+    <!-- Source Transparency Modal -->
+    <Grid x:Name="SourceModal" IsVisible="False" Background="#A8000000">
+      <Border Width="440" HorizontalAlignment="Center" VerticalAlignment="Center"
+              CornerRadius="22" Background="#F50D1526" BorderBrush="#36FFFFFF" BorderThickness="1" Padding="24"
+              BoxShadow="0 20 50 0 #B0000000">
+        <StackPanel Spacing="14">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock x:Name="SourceModalTitle" Text="Source Transparency" FontSize="18" FontWeight="Bold" Foreground="White" />
+            <Button Grid.Column="1" Click="OnCloseSourceModalClick" Content="×" Width="30" Height="30" Padding="0"
+                    CornerRadius="15" Background="#1FFFFFFF" BorderThickness="0" Foreground="White" FontSize="16"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+          </Grid>
+          <StackPanel x:Name="SourceModalContentPanel" Spacing="12" />
+        </StackPanel>
       </Border>
-    </Border>
+    </Grid>
 
+    <!-- Manage Feeds Modal -->
+    <Grid x:Name="ManageFeedsModal" IsVisible="False" Background="#A8000000">
+      <Border Width="540" MaxHeight="620" HorizontalAlignment="Center" VerticalAlignment="Center"
+              CornerRadius="22" Background="#F50D1526" BorderBrush="#36FFFFFF" BorderThickness="1" Padding="24"
+              BoxShadow="0 20 50 0 #B0000000">
+        <Grid RowDefinitions="Auto,Auto,*,Auto">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,14">
+            <StackPanel Spacing="2">
+              <TextBlock Text="Manage RSS &amp; Atom Feeds" FontSize="18" FontWeight="Bold" Foreground="White" />
+              <TextBlock Text="Add publications, Substacks, or Medium feeds." FontSize="12" Foreground="#9FB3C8" />
+            </StackPanel>
+            <Button Grid.Column="1" Click="OnCloseManageFeedsClick" Content="×" Width="30" Height="30" Padding="0"
+                    CornerRadius="15" Background="#1FFFFFFF" BorderThickness="0" Foreground="White" FontSize="16"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+          </Grid>
+
+          <Border Grid.Row="1" CornerRadius="14" Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="14" Margin="0,0,0,14">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Add New Feed" FontSize="12.5" FontWeight="SemiBold" Foreground="White" />
+              <Grid ColumnDefinitions="*,140">
+                <TextBox x:Name="NewFeedNameBox" Grid.Column="0" PlaceholderText="Publication name (e.g. Ars Technica)" Margin="0,0,8,0"
+                         Background="#18FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" FontSize="12.5" />
+                <ComboBox x:Name="NewFeedCategoryCombo" Grid.Column="1" HorizontalAlignment="Stretch"
+                          Background="#18FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" FontSize="12" />
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBox x:Name="NewFeedUrlBox" Grid.Column="0" PlaceholderText="https://example.com/feed.xml" Margin="0,0,8,0"
+                         Background="#18FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" FontSize="12.5" />
+                <Button x:Name="AddFeedSubmitBtn" Grid.Column="1" Click="OnAddFeedSubmitClick" Content="Add Feed"
+                        Background="#3300E5FF" BorderBrush="#6600E5FF" BorderThickness="1" Foreground="White"
+                        CornerRadius="10" Padding="16,7" FontSize="12.5" FontWeight="SemiBold" />
+              </Grid>
+              <TextBlock x:Name="AddFeedStatusText" Text="" FontSize="11.5" Foreground="#9FB3C8" />
+            </StackPanel>
+          </Border>
+
+          <ScrollViewer Grid.Row="2" MaxHeight="300">
+            <StackPanel x:Name="FeedsManageListPanel" Spacing="6" />
+          </ScrollViewer>
+
+          <Button Grid.Row="3" Click="OnCloseManageFeedsClick" Content="Done" HorizontalAlignment="Right" Margin="0,12,0,0"
+                  Background="#22FFFFFF" BorderBrush="#33FFFFFF" BorderThickness="1" Foreground="White"
+                  CornerRadius="12" Padding="18,7" FontSize="12.5" FontWeight="SemiBold" />
+        </Grid>
+      </Border>
+    </Grid>
   </Grid>
 </UserControl>

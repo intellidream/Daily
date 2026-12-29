@@ -39,6 +39,56 @@ public static class LinuxClipboardHelper
         return false;
     }
 
+    public static async Task<string?> GetTextUtf8Async(TopLevel? topLevel)
+    {
+        if (OperatingSystem.IsLinux())
+        {
+            var waylandDisplay = Environment.GetEnvironmentVariable("WAYLAND_DISPLAY");
+            if (!string.IsNullOrWhiteSpace(waylandDisplay))
+            {
+                var wl = await TryReadFromCommandAsync("wl-paste", ["--no-newline"]).ConfigureAwait(false);
+                if (!string.IsNullOrEmpty(wl)) return wl;
+            }
+
+            var xc = await TryReadFromCommandAsync("xclip", ["-selection", "clipboard", "-o"]).ConfigureAwait(false);
+            if (!string.IsNullOrEmpty(xc)) return xc;
+
+            var xs = await TryReadFromCommandAsync("xsel", ["--clipboard", "--output"]).ConfigureAwait(false);
+            if (!string.IsNullOrEmpty(xs)) return xs;
+        }
+
+        if (topLevel?.Clipboard != null)
+        {
+            return await topLevel.Clipboard.TryGetTextAsync().ConfigureAwait(false);
+        }
+
+        return null;
+    }
+
+    private static async Task<string?> TryReadFromCommandAsync(string fileName, string[] args)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = fileName,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                StandardOutputEncoding = new UTF8Encoding(false)
+            };
+            foreach (var arg in args) psi.ArgumentList.Add(arg);
+            using var process = Process.Start(psi);
+            if (process == null) return null;
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(1.5));
+            var output = await process.StandardOutput.ReadToEndAsync(cts.Token).ConfigureAwait(false);
+            await process.WaitForExitAsync(cts.Token).ConfigureAwait(false);
+            return process.ExitCode == 0 ? output : null;
+        }
+        catch { return null; }
+    }
+
     private static async Task<bool> TryPipeToCommandAsync(string fileName, string[] args, string text)
     {
         try

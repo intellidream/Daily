@@ -1,7 +1,12 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using AngleSharp.Dom;
+using AngleSharp.Html.Dom;
+using AngleSharp.Html.Parser;
 using Avalonia.Media.Imaging;
 using Daily.Models;
 using Daily.Services;
@@ -15,35 +20,135 @@ public sealed record ArticleBlock(ArticleBlockKind Kind, string Text, string? Im
 public sealed class ExtractedArticle
 {
     public string Url { get; init; } = string.Empty;
+    public string? CanonicalUrl { get; init; }
     public string Title { get; init; } = string.Empty;
     public string? Author { get; init; }
+    public string? PublicationName { get; init; }
     public string? HeroImageUrl { get; init; }
     public DateTime PublishDate { get; init; }
     public string ExtractionMethod { get; init; } = "Preview";
     public bool IsPaywalledOrPreview { get; init; }
     public int WordCount { get; init; }
     public int ReadingMinutes => Math.Max(1, (int)Math.Ceiling(WordCount / 220.0));
+    public string CleanHtmlBody { get; init; } = string.Empty;
     public List<ArticleBlock> Blocks { get; init; } = [];
 }
 
+public sealed class MediaDietState
+{
+    public string PeriodMonth { get; set; } = DateTime.Now.ToString("yyyy-MM");
+    public HashSet<string> ReadUrls { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public int LeftCount { get; set; }
+    public int CenterCount { get; set; }
+    public int RightCount { get; set; }
+    public int IndependentCount { get; set; }
+    public int HighFactualityCount { get; set; }
+    public int IndependentOwnerCount { get; set; }
+    public int BlindspotReads { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int TotalReads => ReadUrls.Count;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int SpectrumTotal => LeftCount + CenterCount + RightCount + IndependentCount;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int LeftPercent => SpectrumTotal > 0 ? (int)Math.Round(100.0 * LeftCount / SpectrumTotal) : 0;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int CenterPercent => SpectrumTotal > 0 ? (int)Math.Round(100.0 * CenterCount / SpectrumTotal) : 0;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int RightPercent => SpectrumTotal > 0 ? (int)Math.Round(100.0 * RightCount / SpectrumTotal) : 0;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int IndependentPercent => SpectrumTotal > 0 ? Math.Max(0, 100 - LeftPercent - CenterPercent - RightPercent) : 0;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int HighFactualityPercent => TotalReads > 0 ? (int)Math.Round(100.0 * HighFactualityCount / TotalReads) : 0;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int IndependentOwnerPercent => TotalReads > 0 ? (int)Math.Round(100.0 * IndependentOwnerCount / TotalReads) : 0;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string BalanceLabel
+    {
+        get
+        {
+            if (TotalReads == 0) return "No reads yet";
+            if (SpectrumTotal == 0) return "Unrated mix";
+            if (Math.Abs(LeftPercent - RightPercent) <= 15 && CenterPercent >= 20) return "Balanced Diet";
+            if (CenterPercent >= 50) return "Center-Focused";
+            if (LeftPercent > RightPercent + 20) return "Leans Left";
+            if (RightPercent > LeftPercent + 20) return "Leans Right";
+            if (IndependentPercent >= 40) return "Independent-Rich";
+            return "Diverse Mix";
+        }
+    }
+}
+
+public sealed record SpectrumSynthesis(
+    List<string> SharedFacts,
+    List<(string Outlet, string BiasLabel, string Angle, string ColorHex)> FramingAngles);
+
 /// <summary>
-/// macOS-parity distraction-free full-article extractor, structured HTML block parser,
-/// and bounded async image loader for Daily.Linux News Studio.
-/// Mirrors DailyCore/Sources/DailyCore/Services/ArticleExtractor.swift:
-/// - In-memory article cache (<1ms revisit) + bounded Bitmap cache (max 60 images).
-/// - Medium & Substack teaser detection + noise/tracking-pixel stripping + w_1200 upgrade.
-/// - Multi-layer extraction: RSS Full → SmartReader (Politico/dedup) → JSON-LD articleBody → Semantic HTML container.
-/// - Preserves real paragraph breaks, headings, blockquotes, lists, code blocks, inline images & captions.
+/// True macOS-parity article extractor, AngleSharp W3C HTML5 DOM sanitizer,
+/// Liquid Glass HTML reader template generator (exact ArticleWebView.swift parity),
+/// bounded bitmap cache, monthly Media Diet tracker, and Orbit Lens cross-spectrum discovery.
 /// </summary>
 public sealed class LinuxArticleReaderService
 {
-    private const int MaxCachedImages = 60;
+    private const int MaxCachedImages = 80;
+    private static readonly HtmlParser HtmlParser = new();
+
+    private static readonly string[] NoiseSelectors =
+    [
+        "script", "style", "noscript", "svg", "form", "nav", "header", "footer", "aside", "button",
+        "[role='menu']", "[role='navigation']", "[role='complementary']", "[aria-hidden='true']"
+    ];
+
+    private static readonly string[] JunkClassKeywords =
+    [
+        "marketing", "upnext", "up-next", "card-marketing", "teaser", "related",
+        "recommendation", "social-share", "share-bar", "sharebar", "ad-", "advertisement",
+        "newsletter", "subscribe", "subscription-widget", "promo", "comment", "cookie",
+        "sidebar", "breadcrumb", "author-bio", "outbrain", "taboola", "post-ufi",
+        "like-button-container", "image-link-expand", "fake-input-wrapper"
+    ];
+
+    private static readonly string[] SemanticCandidateKeywords =
+    [
+        "articlebody", "article-body", "article_body", "entry-content",
+        "post-content", "story-body", "article__content", "article-text",
+        "articlecontent", "single__content", "single-content", "wp-block-post-content",
+        "pagebuilder-article", "text-content", "articleintro", "article-intro",
+        "content-article", "story-content", "articledetail", "body-markup", "available-content"
+    ];
+
+    private static readonly HashSet<string> AllowedTags = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "p", "h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "em", "i", "u", "s", "del",
+        "a", "blockquote", "ul", "ol", "li", "pre", "code", "br", "hr",
+        "figure", "figcaption", "img", "picture",
+        "table", "thead", "tbody", "tfoot", "tr", "th", "td",
+        "div", "span", "section", "sup", "sub"
+    };
+
+    private static readonly HashSet<string> AllowedSemanticClasses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "pullquote", "callout-block", "image-caption", "substack-subtitle",
+        "embedded-post", "embedded-post-wrap", "footnote", "footnote-anchor",
+        "captioned-image-container", "image2-inset", "button-wrapper", "button"
+    };
+
     private readonly IRssFeedService _rss;
     private readonly HttpClient _http;
     private readonly ConcurrentDictionary<string, ExtractedArticle> _articleCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, Bitmap> _bitmapCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<string> _bitmapOrder = new();
     private readonly object _bitmapLock = new();
+    private readonly object _dietLock = new();
+    private MediaDietState? _dietCache;
 
     public LinuxArticleReaderService(IRssFeedService rss, HttpClient http)
     {
@@ -53,9 +158,15 @@ public sealed class LinuxArticleReaderService
 
     public async Task<ExtractedArticle> ExtractArticleAsync(RssItem item, CancellationToken ct = default)
     {
-        var url = NormalizeUrl(item.Link);
-        if (!string.IsNullOrEmpty(url) && _articleCache.TryGetValue(url, out var cached))
+        var originalUrl = NormalizeUrl(item.Link);
+        if (!string.IsNullOrEmpty(originalUrl) && _articleCache.TryGetValue(originalUrl, out var cached))
             return cached;
+
+        // Resolve Google News RSS redirects best-effort so SmartReader & DOM scoring hit the real publisher page
+        var url = await ResolveCanonicalUrlAsync(originalUrl, ct).ConfigureAwait(false);
+        if (!string.IsNullOrEmpty(url) && !string.Equals(url, originalUrl, StringComparison.OrdinalIgnoreCase)
+            && _articleCache.TryGetValue(url, out var cachedCanonical))
+            return cachedCanonical;
 
         var rawRssContent = item.Content ?? "";
         var rssPlain = StripTags(rawRssContent);
@@ -66,23 +177,22 @@ public sealed class LinuxArticleReaderService
                          || rawRssContent.Contains("substackcdn.com", StringComparison.OrdinalIgnoreCase)
                          || rawRssContent.Contains("substack-post-media", StringComparison.OrdinalIgnoreCase);
 
-        // Layer 0: Fast path for full-text RSS feeds (Medium/Substack/blogs/news) when not a teaser
+        // Layer 0: Full-text RSS fast path (Substack / Medium / full blogs)
         if (rssPlain.Length >= 360 && !IsMediumTeaser(rawRssContent) && !IsSubstackTeaser(rawRssContent))
         {
             var cleaned = rawRssContent;
             if (isMedium) cleaned = StripMediumNoise(cleaned);
             if (isSubstack) cleaned = StripSubstackNoise(cleaned);
 
-            var blocks = ParseHtmlToBlocks(cleaned, url, item.ImageUrl);
+            var (cleanHtml, blocks) = SanitizeRichHtmlAndBlocks(cleaned, url, item.ImageUrl);
             if (CountWords(blocks) >= 55)
             {
-                var fast = BuildResult(url, item.Title, CleanAuthor(item.Author), OptimizeImageUrl(item.ImageUrl), item.PublishDate, "RSS Full", false, blocks);
-                CacheArticle(url, fast);
+                var fast = BuildResult(originalUrl, url, item.Title, CleanAuthor(item.Author), item.PublicationName, OptimizeImageUrl(item.ImageUrl), item.PublishDate, "RSS Full", false, cleanHtml, blocks);
+                CacheArticle(originalUrl, url, fast);
                 return fast;
             }
         }
 
-        // Layer 1: Shared SmartReader (+ Politico specialized chunking & hero dedup)
         string? bestHtml = null;
         string? bestTitle = item.Title;
         string? bestAuthor = item.Author;
@@ -90,6 +200,7 @@ public sealed class LinuxArticleReaderService
         DateTime bestDate = item.PublishDate;
         string method = "SmartReader";
 
+        // Layer 1: Shared SmartReader extraction (with Politico/dedup guards)
         if (!string.IsNullOrEmpty(url) && url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
         {
             try
@@ -100,11 +211,15 @@ public sealed class LinuxArticleReaderService
                     && !string.Equals(full.Title, "Error fetching article", StringComparison.OrdinalIgnoreCase))
                 {
                     var candidate = isSubstack ? StripSubstackNoise(full.Content) : (isMedium ? StripMediumNoise(full.Content) : full.Content);
+                    bool isMenuArtifact = candidate.Contains("role=\"menu\"", StringComparison.OrdinalIgnoreCase)
+                                          || candidate.Contains("role=\"menuitem\"", StringComparison.OrdinalIgnoreCase)
+                                          || candidate.Contains("id=\"header\"", StringComparison.OrdinalIgnoreCase);
                     var plain = StripTags(candidate);
-                    if (plain.Length >= 280 && !IsMediumTeaser(candidate) && !IsSubstackTeaser(candidate))
+                    if (!isMenuArtifact && plain.Length >= 280 && !IsMediumTeaser(candidate) && !IsSubstackTeaser(candidate))
                     {
                         bestHtml = candidate;
-                        if (!string.IsNullOrWhiteSpace(full.Title)) bestTitle = full.Title;
+                        if (!string.IsNullOrWhiteSpace(full.Title) && !full.Title.Equals("Untitled", StringComparison.OrdinalIgnoreCase))
+                            bestTitle = full.Title;
                         if (!string.IsNullOrWhiteSpace(full.Author)) bestAuthor = full.Author;
                         if (!string.IsNullOrWhiteSpace(full.ImageUrl)) bestHero = full.ImageUrl;
                         if (full.PublishDate != default) bestDate = full.PublishDate;
@@ -115,7 +230,7 @@ public sealed class LinuxArticleReaderService
             catch { }
         }
 
-        // Layer 2 & 3: Direct HTML fetch → JSON-LD articleBody → Semantic container extraction
+        // Layer 2 & 3: Direct HTML fetch -> Metadata upgrade -> JSON-LD articleBody -> AngleSharp Multi-Candidate Readability
         if (string.IsNullOrEmpty(bestHtml) && !string.IsNullOrEmpty(url) && url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
         {
             try
@@ -123,43 +238,58 @@ public sealed class LinuxArticleReaderService
                 var pageHtml = await FetchHtmlAsync(url, ct).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(pageHtml))
                 {
-                    // Upgrade hero image from og:image if missing
+                    var doc = HtmlParser.ParseDocument(pageHtml);
+
+                    // Metadata extraction via DOM
+                    var ogTitle = GetMeta(doc, "og:title") ?? doc.QuerySelector("title")?.TextContent?.Trim();
+                    if (!string.IsNullOrWhiteSpace(ogTitle) && string.IsNullOrWhiteSpace(bestTitle))
+                        bestTitle = ogTitle;
+
                     if (string.IsNullOrWhiteSpace(bestHero))
-                        bestHero = ExtractMetaContent(pageHtml, "og:image") ?? ExtractMetaContent(pageHtml, "twitter:image");
+                        bestHero = GetMeta(doc, "og:image") ?? GetMeta(doc, "twitter:image");
 
                     if (string.IsNullOrWhiteSpace(bestAuthor))
-                        bestAuthor = ExtractMetaContent(pageHtml, "author");
+                    {
+                        var domAuthor = GetMeta(doc, "author") ?? GetMeta(doc, "article:author") ?? GetMeta(doc, "twitter:creator");
+                        if (string.IsNullOrWhiteSpace(domAuthor) || domAuthor.Contains("://", StringComparison.Ordinal))
+                            domAuthor = doc.QuerySelector("[rel='author'], .author, .byline, [itemprop='author']")?.TextContent?.Trim();
+                        if (!string.IsNullOrWhiteSpace(domAuthor) && !domAuthor.Contains("://", StringComparison.Ordinal) && domAuthor.Length < 80)
+                            bestAuthor = domAuthor;
+                    }
 
                     // Layer 2: JSON-LD articleBody
-                    var jsonLd = TryExtractJsonLdBody(pageHtml);
+                    var jsonLd = TryExtractJsonLdBody(doc);
                     if (jsonLd != null && jsonLd.Body.Length >= 280)
                     {
                         if (!string.IsNullOrWhiteSpace(jsonLd.Headline)) bestTitle = jsonLd.Headline;
                         if (!string.IsNullOrWhiteSpace(jsonLd.Author)) bestAuthor = jsonLd.Author;
                         if (string.IsNullOrWhiteSpace(bestHero) && !string.IsNullOrWhiteSpace(jsonLd.ImageUrl)) bestHero = jsonLd.ImageUrl;
-                        var jsonBlocks = jsonLd.Body
-                            .Split(["\n\n", "\r\n\r\n"], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                            .Where(p => p.Length > 20)
-                            .Select(p => new ArticleBlock(ArticleBlockKind.Paragraph, WebUtility.HtmlDecode(p)))
-                            .ToList();
-                        if (CountWords(jsonBlocks) >= 50)
+
+                        var sb = new StringBuilder();
+                        foreach (var para in jsonLd.Body.Split(["\n\n", "\r\n\r\n"], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                         {
-                            var res = BuildResult(url, bestTitle, CleanAuthor(bestAuthor), OptimizeImageUrl(bestHero), bestDate, "JSON-LD", false, jsonBlocks);
-                            CacheArticle(url, res);
+                            if (para.Length > 18)
+                                sb.Append("<p>").Append(WebUtility.HtmlEncode(WebUtility.HtmlDecode(para))).Append("</p>\n");
+                        }
+                        var (jHtml, jBlocks) = SanitizeRichHtmlAndBlocks(sb.ToString(), url, bestHero);
+                        if (CountWords(jBlocks) >= 50)
+                        {
+                            var res = BuildResult(originalUrl, url, bestTitle, CleanAuthor(bestAuthor), item.PublicationName, OptimizeImageUrl(bestHero), bestDate, "JSON-LD", false, jHtml, jBlocks);
+                            CacheArticle(originalUrl, url, res);
                             return res;
                         }
                     }
 
-                    // Layer 3: Semantic container extraction (<article>, <main>, CMS classes)
-                    var container = ExtractSemanticContainerHtml(pageHtml);
-                    if (!string.IsNullOrWhiteSpace(container))
+                    // Layer 3: AngleSharp DOM Multi-Candidate Readability Scoring
+                    var containerHtml = ExtractBestContainerHtml(doc);
+                    if (!string.IsNullOrWhiteSpace(containerHtml))
                     {
-                        if (isSubstack) container = StripSubstackNoise(container);
-                        if (isMedium) container = StripMediumNoise(container);
-                        if (StripTags(container).Length >= 260)
+                        if (isSubstack) containerHtml = StripSubstackNoise(containerHtml);
+                        if (isMedium) containerHtml = StripMediumNoise(containerHtml);
+                        if (StripTags(containerHtml).Length >= 240)
                         {
-                            bestHtml = container;
-                            method = "Semantic HTML";
+                            bestHtml = containerHtml;
+                            method = "Readability DOM";
                         }
                     }
                 }
@@ -168,33 +298,283 @@ public sealed class LinuxArticleReaderService
             catch { }
         }
 
-        // Convert best HTML to native structured blocks
         if (!string.IsNullOrEmpty(bestHtml))
         {
-            var blocks = ParseHtmlToBlocks(bestHtml, url, bestHero);
+            var (cleanHtml, blocks) = SanitizeRichHtmlAndBlocks(bestHtml, url, bestHero);
             if (CountWords(blocks) >= 35)
             {
-                var isTeaser = IsSubstackTeaser(bestHtml) || IsMediumTeaser(bestHtml);
-                var result = BuildResult(url, bestTitle, CleanAuthor(bestAuthor), OptimizeImageUrl(bestHero), bestDate, method, isTeaser, blocks);
-                if (!isTeaser) CacheArticle(url, result);
+                bool isTeaser = IsSubstackTeaser(bestHtml) || IsMediumTeaser(bestHtml);
+                var result = BuildResult(originalUrl, url, bestTitle, CleanAuthor(bestAuthor), item.PublicationName, OptimizeImageUrl(bestHero), bestDate, method, isTeaser, cleanHtml, blocks);
+                if (!isTeaser) CacheArticle(originalUrl, url, result);
                 return result;
             }
         }
 
-        // Fallback: Clean RSS preview card (never raw HTML tags or squashed wall-of-text)
-        var fallbackBlocks = new List<ArticleBlock>();
+        // Layer 4: Clean preview/paywall fallback
         var previewSource = !string.IsNullOrWhiteSpace(item.Description) ? item.Description : rawRssContent;
-        var parsedPreview = ParseHtmlToBlocks(previewSource, url, bestHero);
-        if (parsedPreview.Count > 0)
-            fallbackBlocks.AddRange(parsedPreview);
-        else
+        var (pHtml, pBlocks) = SanitizeRichHtmlAndBlocks(previewSource, url, bestHero);
+        if (pBlocks.Count == 0)
         {
-            var cleanPreview = StripTags(previewSource);
-            if (!string.IsNullOrWhiteSpace(cleanPreview))
-                fallbackBlocks.Add(new ArticleBlock(ArticleBlockKind.Paragraph, cleanPreview));
+            var plainPreview = StripTags(previewSource);
+            if (!string.IsNullOrWhiteSpace(plainPreview))
+            {
+                pBlocks.Add(new ArticleBlock(ArticleBlockKind.Paragraph, plainPreview));
+                pHtml = $"<p>{WebUtility.HtmlEncode(plainPreview)}</p>";
+            }
         }
 
-        return BuildResult(url, bestTitle, CleanAuthor(bestAuthor), OptimizeImageUrl(bestHero), bestDate, "Preview / Paywall", true, fallbackBlocks);
+        return BuildResult(originalUrl, url, bestTitle, CleanAuthor(bestAuthor), item.PublicationName, OptimizeImageUrl(bestHero), bestDate, "Preview / Paywall", true, pHtml, pBlocks);
+    }
+
+    /// <summary>
+    /// Exact macOS ArticleWebView.swift Liquid Glass / Sepia / LCARS HTML reader template.
+    /// </summary>
+    public string GenerateReaderHtml(ExtractedArticle article, string themeMode, double fontScale, AppUiSkin skin)
+    {
+        bool isLcars = skin.IsLcars();
+        bool isDark = isLcars || !string.Equals(themeMode, "sepia", StringComparison.OrdinalIgnoreCase);
+
+        string textColor, linkColor, metaColor, bodyBg, headingAccent, borderSubtle, quoteBg, codeBg, cardBg;
+        if (isLcars)
+        {
+            var p = LcarsPalette.ForSkin(skin);
+            textColor = skin == AppUiSkin.LcarsPicard ? "#E6F2FF" : "#EFE6D8";
+            linkColor = ToHex(p.Info);
+            metaColor = ToHex(p.TextMuted);
+            bodyBg = "#000000";
+            headingAccent = ToHex(p.Primary);
+            borderSubtle = "rgba(255,255,255,0.16)";
+            quoteBg = "rgba(255,255,255,0.05)";
+            codeBg = "#111111";
+            cardBg = "rgba(255,255,255,0.04)";
+        }
+        else if (isDark)
+        {
+            textColor = "#E4E2EC";
+            linkColor = "#66B2FF";
+            metaColor = "#A0A6B8";
+            bodyBg = "#1A1423";
+            headingAccent = "#FFFFFF";
+            borderSubtle = "rgba(255,255,255,0.12)";
+            quoteBg = "rgba(255,255,255,0.045)";
+            codeBg = "#120D1A";
+            cardBg = "rgba(255,255,255,0.045)";
+        }
+        else
+        {
+            textColor = "#1A1A1A";
+            linkColor = "#0066CC";
+            metaColor = "#5E574D";
+            bodyBg = "#EDE5D9";
+            headingAccent = "#141210";
+            borderSubtle = "rgba(0,0,0,0.12)";
+            quoteBg = "rgba(0,0,0,0.04)";
+            codeBg = "#E2D8C7";
+            cardBg = "rgba(0,0,0,0.035)";
+        }
+
+        int baseFont = (int)Math.Round(18.0 * Math.Clamp(fontScale, 0.8, 1.5));
+        string targetUrl = string.IsNullOrWhiteSpace(article.CanonicalUrl) ? article.Url : article.CanonicalUrl!;
+        string publisher = string.IsNullOrWhiteSpace(article.PublicationName) ? "Publisher" : article.PublicationName!;
+
+        var metaParts = new List<string>
+        {
+            $"Published {article.PublishDate:MMM d, yyyy · HH:mm}"
+        };
+        if (!string.IsNullOrWhiteSpace(article.Author))
+            metaParts.Add($"By {WebUtility.HtmlEncode(article.Author)}");
+        metaParts.Add($"{article.ReadingMinutes} min read");
+        metaParts.Add($"<span class='method-badge'>{WebUtility.HtmlEncode(article.ExtractionMethod)}</span>");
+
+        string featuredImgHtml = !string.IsNullOrWhiteSpace(article.HeroImageUrl)
+            ? $"<img class='featured-image' src='{WebUtility.HtmlEncode(article.HeroImageUrl)}' alt='' loading='eager' />"
+            : "";
+
+        string bodyHtml = !string.IsNullOrWhiteSpace(article.CleanHtmlBody)
+            ? article.CleanHtmlBody
+            : "<p>No readable body could be extracted.</p>";
+
+        if (article.IsPaywalledOrPreview)
+        {
+            bodyHtml += $"""
+                <div class='paywall-card'>
+                    <div class='paywall-title'>Preview from {WebUtility.HtmlEncode(publisher)}</div>
+                    <p>This story may be paywalled or dynamically rendered. Open it in Prism Browser for the full interactive page.</p>
+                    <a href='{WebUtility.HtmlEncode(targetUrl)}' class='open-browser-btn'>Open in Prism Browser ↗</a>
+                </div>
+                """;
+        }
+
+        return $$"""
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <meta charset='utf-8' />
+                <meta name='viewport' content='width=device-width, initial-scale=1.0' />
+                <style>
+                    * { box-sizing: border-box; }
+                    html, body { min-height: 100%; margin: 0; padding: 0; background: {{bodyBg}}; }
+                    body {
+                        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Ubuntu, Helvetica, Arial, sans-serif;
+                        color: {{textColor}};
+                        font-size: {{baseFont}}px;
+                        line-height: 1.68;
+                        -webkit-font-smoothing: antialiased;
+                    }
+                    .article-wrap {
+                        max-width: 800px;
+                        margin: 0 auto;
+                        padding: 32px 32px 140px 32px;
+                    }
+                    h1.title {
+                        font-size: {{(int)Math.Round(baseFont * 1.65)}}px;
+                        font-weight: 800;
+                        line-height: 1.24;
+                        margin: 0 0 12px 0;
+                        letter-spacing: -0.02em;
+                        color: {{headingAccent}};
+                    }
+                    h2, h3, h4 {
+                        margin-top: 32px;
+                        margin-bottom: 14px;
+                        font-weight: 700;
+                        line-height: 1.3;
+                        color: {{headingAccent}};
+                    }
+                    .meta {
+                        font-size: 13px;
+                        color: {{metaColor}};
+                        margin-bottom: 24px;
+                        border-bottom: 1px solid {{borderSubtle}};
+                        padding-bottom: 14px;
+                        display: flex;
+                        flex-wrap: wrap;
+                        gap: 8px;
+                        align-items: center;
+                    }
+                    .method-badge {
+                        padding: 2px 8px;
+                        border-radius: 999px;
+                        background: {{quoteBg}};
+                        border: 1px solid {{borderSubtle}};
+                        font-size: 11px;
+                        font-weight: 600;
+                    }
+                    .featured-image {
+                        width: 100%;
+                        max-height: 440px;
+                        object-fit: cover;
+                        border-radius: 14px;
+                        margin: 10px 0 28px 0;
+                        box-shadow: 0 10px 28px rgba(0,0,0,0.28);
+                        display: block;
+                    }
+                    p { margin: 0 0 20px 0; }
+                    a { color: {{linkColor}}; text-decoration: none; font-weight: 500; }
+                    a:hover { text-decoration: underline; }
+                    img { max-width: 100%; height: auto; border-radius: 10px; margin: 22px 0; display: block; }
+                    figure { margin: 22px 0; }
+                    figcaption, .image-caption {
+                        font-size: 13px;
+                        color: {{metaColor}};
+                        text-align: center;
+                        margin-top: 8px;
+                        line-height: 1.4;
+                    }
+                    blockquote {
+                        margin: 24px 0;
+                        padding: 14px 22px;
+                        border-left: 4px solid {{linkColor}};
+                        background: {{quoteBg}};
+                        border-radius: 0 10px 10px 0;
+                        font-style: italic;
+                    }
+                    blockquote p:last-child { margin-bottom: 0; }
+                    .pullquote {
+                        margin: 28px 0;
+                        padding: 16px 22px;
+                        border-left: 4px solid #FF6719;
+                        background: {{(isDark ? "rgba(255,103,25,0.09)" : "rgba(255,103,25,0.06)")}};
+                        border-radius: 0 12px 12px 0;
+                        font-size: 1.1em;
+                        font-weight: 500;
+                    }
+                    .callout-block, .embedded-post-wrap, .embedded-post {
+                        margin: 24px 0;
+                        padding: 18px 20px;
+                        background: {{quoteBg}};
+                        border: 1px solid {{borderSubtle}};
+                        border-radius: 14px;
+                    }
+                    ul, ol { margin: 16px 0 24px 20px; padding-left: 12px; }
+                    li { margin-bottom: 8px; }
+                    code {
+                        font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Menlo, Monaco, monospace;
+                        font-size: 0.88em;
+                        background: {{codeBg}};
+                        padding: 2px 6px;
+                        border-radius: 5px;
+                    }
+                    pre {
+                        background: {{codeBg}};
+                        padding: 16px;
+                        border-radius: 10px;
+                        overflow-x: auto;
+                        border: 1px solid {{borderSubtle}};
+                    }
+                    pre code { background: transparent; padding: 0; }
+                    table {
+                        width: 100%;
+                        border-collapse: collapse;
+                        margin: 24px 0;
+                        font-size: 0.92em;
+                    }
+                    th, td {
+                        padding: 10px 14px;
+                        border: 1px solid {{borderSubtle}};
+                        text-align: left;
+                    }
+                    th { background: {{quoteBg}}; font-weight: 600; }
+                    hr { border: none; border-top: 1px solid {{borderSubtle}}; margin: 32px 0; }
+                    .substack-subtitle {
+                        font-size: 1.14em;
+                        color: {{metaColor}};
+                        line-height: 1.45;
+                        margin: -4px 0 22px 0;
+                    }
+                    .paywall-card {
+                        background: {{cardBg}};
+                        border: 1px solid {{borderSubtle}};
+                        border-radius: 16px;
+                        padding: 26px;
+                        text-align: center;
+                        margin: 34px 0 12px 0;
+                    }
+                    .paywall-title { font-size: 1.15em; font-weight: 700; margin-bottom: 8px; color: {{headingAccent}}; }
+                    .open-browser-btn {
+                        display: inline-block;
+                        margin-top: 12px;
+                        padding: 10px 22px;
+                        background: {{(isDark ? "rgba(102,178,255,0.16)" : "rgba(0,102,204,0.10)")}};
+                        color: {{linkColor}} !important;
+                        border: 1px solid {{(isDark ? "rgba(102,178,255,0.34)" : "rgba(0,102,204,0.28)")}};
+                        border-radius: 999px;
+                        font-weight: 600;
+                        font-size: 14px;
+                        text-decoration: none !important;
+                    }
+                </style>
+            </head>
+            <body>
+                <div class='article-wrap'>
+                    <h1 class='title'>{{WebUtility.HtmlEncode(article.Title)}}</h1>
+                    <div class='meta'>{{string.Join(" &bull; ", metaParts)}}</div>
+                    {{featuredImgHtml}}
+                    <div class='content-body'>{{bodyHtml}}</div>
+                </div>
+            </body>
+            </html>
+            """;
     }
 
     public async Task<Bitmap?> TryFetchBitmapAsync(string? rawUrl, CancellationToken ct = default)
@@ -202,8 +582,7 @@ public sealed class LinuxArticleReaderService
         if (string.IsNullOrWhiteSpace(rawUrl)) return null;
         var url = OptimizeImageUrl(rawUrl.Trim());
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return null;
-        if (url.Contains("medium.com/_/stat", StringComparison.OrdinalIgnoreCase) || url.Contains("substack.com/o/", StringComparison.OrdinalIgnoreCase))
-            return null;
+        if (IsTrackingUrl(url)) return null;
 
         if (_bitmapCache.TryGetValue(url, out var existing))
             return existing;
@@ -211,7 +590,7 @@ public sealed class LinuxArticleReaderService
         try
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromSeconds(4));
+            cts.CancelAfter(TimeSpan.FromSeconds(5));
             using var req = new HttpRequestMessage(HttpMethod.Get, uri);
             req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
             req.Headers.TryAddWithoutValidation("Accept", "image/avif,image/webp,image/png,image/jpeg,*/*;q=0.8");
@@ -221,7 +600,7 @@ public sealed class LinuxArticleReaderService
             if (contentType.Contains("svg", StringComparison.OrdinalIgnoreCase) || contentType.Contains("html", StringComparison.OrdinalIgnoreCase))
                 return null;
             var bytes = await resp.Content.ReadAsByteArrayAsync(cts.Token).ConfigureAwait(false);
-            if (bytes.Length < 400 || bytes.Length > 4_000_000) return null;
+            if (bytes.Length < 250 || bytes.Length > 4_000_000) return null;
 
             using var ms = new MemoryStream(bytes);
             var bmp = new Bitmap(ms);
@@ -244,121 +623,519 @@ public sealed class LinuxArticleReaderService
         catch { return null; }
     }
 
-    public List<ArticleBlock> ParseHtmlToBlocks(string html, string? baseUrl, string? heroImageUrl)
+    // ── Media Diet Tracker (Local, Zero Egress) ───────────────────────────────
+
+    private static string MediaDietFilePath =>
+        Path.Combine(LinuxStoragePaths.CacheDir, $"media_diet_{DateTime.Now:yyyy-MM}.json");
+
+    public MediaDietState GetMediaDiet()
     {
-        if (string.IsNullOrWhiteSpace(html)) return [];
-
-        var clean = html;
-        // Strip non-content tags completely
-        clean = Regex.Replace(clean, @"<(script|style|noscript|svg|iframe|form|nav|aside|footer|button)[^>]*>[\s\S]*?</\1>", "", RegexOptions.IgnoreCase);
-        clean = Regex.Replace(clean, @"<!--[\s\S]*?-->", "");
-        clean = Regex.Replace(clean, @"</?picture[^>]*>", "", RegexOptions.IgnoreCase);
-        clean = Regex.Replace(clean, @"<source[^>]*>", "", RegexOptions.IgnoreCase);
-
-        // Normalize <br> inside paragraphs into newline markers
-        clean = Regex.Replace(clean, @"<br\s*/?>", "\n", RegexOptions.IgnoreCase);
-
-        Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri);
-        var heroFile = ExtractFilenameKey(heroImageUrl);
-        var heroDedupDone = false;
-        var seenText = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var blocks = new List<ArticleBlock>();
-
-        var tokenPattern = @"(<figure[^>]*>[\s\S]*?</figure>)|(<h([1-4])[^>]*>([\s\S]*?)</h\3>)|(<blockquote[^>]*>([\s\S]*?)</blockquote>)|(<pre[^>]*>([\s\S]*?)</pre>)|(<li[^>]*>([\s\S]*?)</li>)|(<p[^>]*>([\s\S]*?)</p>)|(<hr[^>]*>)|(<img[^>]+>)";
-        foreach (Match m in Regex.Matches(clean, tokenPattern, RegexOptions.IgnoreCase))
+        lock (_dietLock)
         {
-            if (m.Groups[1].Success) // <figure>
-            {
-                var figHtml = m.Groups[1].Value;
-                var imgSrc = ExtractImgSrc(figHtml, baseUri);
-                var capMatch = Regex.Match(figHtml, @"<figcaption[^>]*>([\s\S]*?)</figcaption>", RegexOptions.IgnoreCase);
-                var caption = capMatch.Success ? NormalizeBlockText(capMatch.Groups[1].Value) : null;
-                TryAddImage(blocks, imgSrc, caption, heroFile, ref heroDedupDone);
-            }
-            else if (m.Groups[2].Success) // <h1..h4>
-            {
-                var lvl = m.Groups[3].Value;
-                var text = NormalizeBlockText(m.Groups[4].Value);
-                if (text.Length >= 2 && text.Length <= 240 && seenText.Add(text))
-                    blocks.Add(new ArticleBlock(lvl is "1" or "2" ? ArticleBlockKind.Heading2 : ArticleBlockKind.Heading3, text));
-            }
-            else if (m.Groups[5].Success) // <blockquote>
-            {
-                var text = NormalizeBlockText(m.Groups[6].Value);
-                if (text.Length >= 8 && seenText.Add(text))
-                    blocks.Add(new ArticleBlock(ArticleBlockKind.Blockquote, text));
-            }
-            else if (m.Groups[7].Success) // <pre>
-            {
-                var code = WebUtility.HtmlDecode(Regex.Replace(m.Groups[8].Value, "<[^>]+>", "")).Trim();
-                if (code.Length >= 3)
-                    blocks.Add(new ArticleBlock(ArticleBlockKind.CodeBlock, code));
-            }
-            else if (m.Groups[9].Success) // <li>
-            {
-                var text = NormalizeBlockText(m.Groups[10].Value);
-                if (text.Length >= 4 && !IsJunkBoilerplate(text) && seenText.Add(text))
-                    blocks.Add(new ArticleBlock(ArticleBlockKind.ListItem, text));
-            }
-            else if (m.Groups[11].Success) // <p>
-            {
-                var pHtml = m.Groups[12].Value;
-                // Preserve inline image if a paragraph wraps only/also an img
-                foreach (Match im in Regex.Matches(pHtml, @"<img[^>]+>", RegexOptions.IgnoreCase))
-                    TryAddImage(blocks, ExtractImgSrc(im.Value, baseUri), null, heroFile, ref heroDedupDone);
+            var currentMonth = DateTime.Now.ToString("yyyy-MM");
+            if (_dietCache != null && _dietCache.PeriodMonth == currentMonth)
+                return _dietCache;
 
-                var text = NormalizeBlockText(pHtml);
-                if (text.Length >= 15 && !IsJunkBoilerplate(text) && seenText.Add(text))
-                    blocks.Add(new ArticleBlock(ArticleBlockKind.Paragraph, text));
-            }
-            else if (m.Groups[13].Success) // <hr>
+            try
             {
-                if (blocks.Count > 0 && blocks[^1].Kind != ArticleBlockKind.Divider)
-                    blocks.Add(new ArticleBlock(ArticleBlockKind.Divider, ""));
+                var path = MediaDietFilePath;
+                if (File.Exists(path))
+                {
+                    var loaded = JsonSerializer.Deserialize<MediaDietState>(File.ReadAllText(path));
+                    if (loaded != null && loaded.PeriodMonth == currentMonth)
+                    {
+                        _dietCache = loaded;
+                        return loaded;
+                    }
+                }
             }
-            else if (m.Groups[14].Success) // standalone <img>
+            catch { }
+
+            _dietCache = new MediaDietState { PeriodMonth = currentMonth };
+            return _dietCache;
+        }
+    }
+
+    public void RecordArticleRead(RssItem item, MediaOutletProfile? outlet, bool isBlindspot)
+    {
+        var key = StoryClusterEngine.NormalizeArticleUrl(item.Link);
+        if (string.IsNullOrEmpty(key)) return;
+
+        lock (_dietLock)
+        {
+            var state = GetMediaDiet();
+            if (!state.ReadUrls.Add(key)) return;
+
+            if (outlet != null)
             {
-                TryAddImage(blocks, ExtractImgSrc(m.Groups[14].Value, baseUri), null, heroFile, ref heroDedupDone);
+                switch (outlet.Bias.MacroSide())
+                {
+                    case "left": state.LeftCount++; break;
+                    case "center": state.CenterCount++; break;
+                    case "right": state.RightCount++; break;
+                    default:
+                        if (outlet.Bias == MediaBias.Independent) state.IndependentCount++;
+                        break;
+                }
+                if (outlet.Factuality is FactualityTier.VeryHigh or FactualityTier.High)
+                    state.HighFactualityCount++;
+                if (outlet.OwnershipType is OwnershipCategory.IndependentCreator or OwnershipCategory.NonprofitTrust or OwnershipCategory.PublicMedia)
+                    state.IndependentOwnerCount++;
+            }
+            if (isBlindspot) state.BlindspotReads++;
+
+            SaveMediaDietLocked(state);
+        }
+    }
+
+    public void ResetMediaDiet()
+    {
+        lock (_dietLock)
+        {
+            _dietCache = new MediaDietState { PeriodMonth = DateTime.Now.ToString("yyyy-MM") };
+            SaveMediaDietLocked(_dietCache);
+        }
+    }
+
+    private static void SaveMediaDietLocked(MediaDietState state)
+    {
+        try
+        {
+            LinuxStoragePaths.EnsureDirectories();
+            File.WriteAllText(MediaDietFilePath, JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch { }
+    }
+
+    // ── Orbit Lens Cross-Spectrum Discovery & Synthesis ───────────────────────
+
+    public async Task<List<RssItem>> ExpandSpectrumForQueryAsync(string query, CancellationToken ct = default)
+    {
+        var results = new List<RssItem>();
+        if (string.IsNullOrWhiteSpace(query)) return results;
+
+        try
+        {
+            var rssUrl = $"https://news.google.com/rss/search?q={Uri.EscapeDataString(query.Trim())}&hl=en-US&gl=US&ceid=US:en";
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(10));
+            using var req = new HttpRequestMessage(HttpMethod.Get, rssUrl);
+            req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36");
+            using var resp = await _http.SendAsync(req, cts.Token).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) return results;
+
+            var xml = await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+            var doc = XDocument.Parse(xml);
+            foreach (var el in doc.Descendants("item").Take(18))
+            {
+                var title = el.Element("title")?.Value?.Trim() ?? "";
+                var link = el.Element("link")?.Value?.Trim() ?? "";
+                var sourceName = el.Element("source")?.Value?.Trim() ?? "";
+                var sourceUrl = el.Element("source")?.Attribute("url")?.Value?.Trim();
+                var pubDateRaw = el.Element("pubDate")?.Value;
+                DateTime.TryParse(pubDateRaw, out var pubDate);
+                var desc = StripTags(el.Element("description")?.Value ?? "");
+
+                // Strip " - Source Name" suffix from Google News titles
+                if (!string.IsNullOrEmpty(sourceName) && title.EndsWith($" - {sourceName}", StringComparison.OrdinalIgnoreCase))
+                    title = title[..^(sourceName.Length + 3)].Trim();
+
+                if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(link)) continue;
+                results.Add(new RssItem
+                {
+                    Title = WebUtility.HtmlDecode(title),
+                    Link = link,
+                    Description = desc,
+                    PublishDate = pubDate == default ? DateTime.Now : pubDate,
+                    PublicationName = string.IsNullOrWhiteSpace(sourceName) ? "Web Source" : sourceName,
+                    PublicationIconUrl = !string.IsNullOrWhiteSpace(sourceUrl)
+                        ? $"https://www.google.com/s2/favicons?domain={Uri.EscapeDataString(PrismSearchEngineHelper.ExtractCleanDomain(sourceUrl))}&sz=64"
+                        : null
+                });
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch { }
+
+        return results;
+    }
+
+    public SpectrumSynthesis SynthesizeCluster(StoryCluster cluster)
+    {
+        var sharedFacts = new List<string>();
+        if (cluster.SharedEntities.Count > 0)
+            sharedFacts.Add($"Key entities across {cluster.UniqueOutletCount} outlets: {string.Join(", ", cluster.SharedEntities.Take(6))}.");
+
+        var wordFreq = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var skip = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "the", "and", "for", "that", "with", "from", "this", "have", "will", "after", "over",
+            "says", "said", "into", "about", "more", "than", "their", "been", "were", "care",
+            "pentru", "dupa", "este", "sunt", "fost", "acest", "aceasta", "peste"
+        };
+        foreach (var c in cluster.Coverage)
+        {
+            var words = Regex.Matches($"{c.Article.Title}", @"\b[\p{L}\d]{4,}\b")
+                .Select(m => m.Value).Distinct(StringComparer.OrdinalIgnoreCase);
+            foreach (var w in words)
+                if (!skip.Contains(w)) wordFreq[w] = wordFreq.TryGetValue(w, out var n) ? n + 1 : 1;
+        }
+        var overlap = wordFreq.Where(kv => kv.Value >= 2).OrderByDescending(kv => kv.Value).Take(6).Select(kv => kv.Key).ToList();
+        if (overlap.Count > 0)
+            sharedFacts.Add($"Consensus topic anchors: {string.Join(" · ", overlap)}.");
+
+        if (cluster.Distribution.RatedSpectrumTotal > 0)
+            sharedFacts.Add($"Coverage split: Left {cluster.Distribution.LeftPercent}% · Center {cluster.Distribution.CenterPercent}% · Right {cluster.Distribution.RightPercent}%.");
+        if (cluster.Blindspot.HasValue)
+            sharedFacts.Add(cluster.Blindspot.Value.Explanation());
+
+        var angles = new List<(string Outlet, string BiasLabel, string Angle, string ColorHex)>();
+        foreach (var cov in cluster.Coverage.OrderBy(c => c.Outlet.Bias.SortOrder()).Take(6))
+        {
+            var biasHex = cov.Outlet.Bias.MacroSide() switch
+            {
+                "left" => "#3B82F6",
+                "center" => "#A855F7",
+                "right" => "#EF4444",
+                _ => cov.Outlet.Bias == MediaBias.Independent ? "#10B981" : "#64748B"
+            };
+            angles.Add((cov.Outlet.DisplayName, cov.Outlet.Bias.DisplayLabel(), cov.Article.Title, biasHex));
+        }
+
+        return new SpectrumSynthesis(sharedFacts, angles);
+    }
+
+    // ── AngleSharp DOM Extraction & Sanitization Internals ────────────────────
+
+    private async Task<string> ResolveCanonicalUrlAsync(string url, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(url)) return url;
+        if (!url.Contains("news.google.com/rss/articles", StringComparison.OrdinalIgnoreCase)
+            && !url.Contains("news.google.com/articles", StringComparison.OrdinalIgnoreCase))
+            return url;
+
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(5));
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36");
+            using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+            var finalUri = resp.RequestMessage?.RequestUri?.ToString();
+            if (!string.IsNullOrEmpty(finalUri) && !finalUri.Contains("news.google.com", StringComparison.OrdinalIgnoreCase))
+                return finalUri;
+        }
+        catch { }
+        return url;
+    }
+
+    private static string? ExtractBestContainerHtml(IHtmlDocument doc)
+    {
+        // Strip heavy noise elements from a live clone
+        foreach (var sel in NoiseSelectors)
+        {
+            foreach (var node in doc.QuerySelectorAll(sel).ToList())
+                node.Remove();
+        }
+
+        foreach (var el in doc.QuerySelectorAll("div, section").ToList())
+        {
+            var sig = $"{el.GetAttribute("class")} {el.GetAttribute("id")}".ToLowerInvariant();
+            if (sig.Length > 1 && JunkClassKeywords.Any(k => sig.Contains(k, StringComparison.Ordinal)))
+            {
+                // Avoid deleting the outer page wrapper if it contains <article>
+                if (el.QuerySelector("article") == null)
+                    el.Remove();
             }
         }
 
-        // Fallback if content used <div>/<br> instead of <p>
-        if (blocks.Count == 0)
+        var candidates = new List<(IElement El, int Bonus)>();
+        foreach (var a in doc.QuerySelectorAll("article")) candidates.Add((a, 500));
+        foreach (var m in doc.QuerySelectorAll("main")) candidates.Add((m, 250));
+        foreach (var d in doc.QuerySelectorAll("div, section"))
         {
-            var plain = NormalizeBlockText(clean);
-            if (!string.IsNullOrWhiteSpace(plain))
+            var sig = $"{d.GetAttribute("class")} {d.GetAttribute("id")} {d.GetAttribute("itemprop")}".ToLowerInvariant();
+            if (sig.Contains("articlebody", StringComparison.Ordinal))
+                candidates.Add((d, 1500));
+            else if (SemanticCandidateKeywords.Any(k => sig.Contains(k, StringComparison.Ordinal)))
+                candidates.Add((d, 400));
+        }
+
+        string? bestHtml = null;
+        int bestScore = 0;
+        foreach (var (el, bonus) in candidates)
+        {
+            var text = (el.TextContent ?? "").Trim();
+            int textLen = text.Length;
+            int pCount = el.QuerySelectorAll("p").Length;
+            if (textLen < 120 && pCount < 2) continue;
+
+            int linkLen = el.QuerySelectorAll("a").Sum(a => (a.TextContent ?? "").Length);
+            double linkRatio = textLen > 0 ? (double)linkLen / textLen : 0;
+            int commas = text.Count(c => c == ',');
+            int penalty = linkRatio > 0.35 ? (int)(textLen * linkRatio * 0.9) : 0;
+            int score = textLen + (pCount * 60) + (commas * 5) + bonus - penalty;
+
+            if (score > bestScore)
             {
-                foreach (var chunk in plain.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                bestScore = score;
+                bestHtml = el.InnerHtml;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(bestHtml))
+            return bestHtml;
+
+        // Paragraph aggregation fallback
+        var sb = new StringBuilder();
+        foreach (var p in doc.QuerySelectorAll("p"))
+        {
+            var t = (p.TextContent ?? "").Trim();
+            if (t.Length >= 30 && !IsJunkBoilerplate(t))
+                sb.Append(p.OuterHtml).Append('\n');
+        }
+        return sb.Length > 0 ? sb.ToString() : null;
+    }
+
+    public (string CleanHtml, List<ArticleBlock> Blocks) SanitizeRichHtmlAndBlocks(string rawHtml, string? baseUrl, string? heroImageUrl)
+    {
+        if (string.IsNullOrWhiteSpace(rawHtml)) return ("", []);
+
+        Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri);
+        var doc = HtmlParser.ParseDocument($"<div id='__root'>{rawHtml}</div>");
+        var root = doc.GetElementById("__root");
+        if (root == null) return ("", []);
+
+        // Remove noise nodes
+        foreach (var sel in NoiseSelectors)
+            foreach (var n in root.QuerySelectorAll(sel).ToList())
+                n.Remove();
+
+        foreach (var el in root.QuerySelectorAll("iframe, object, embed").ToList())
+            el.Remove();
+
+        string heroFile = ExtractFilenameKey(heroImageUrl);
+        bool heroDedupDone = false;
+
+        // Clean attributes, resolve URLs, strip trackers, deduplicate hero image
+        foreach (var el in root.QuerySelectorAll("*").ToList())
+        {
+            if (el.Parent == null) continue;
+            var tag = el.TagName.ToLowerInvariant();
+
+            if (!AllowedTags.Contains(tag))
+            {
+                // Unwrap unknown containers keeping their readable child content
+                var parent = el.Parent;
+                if (parent != null)
                 {
-                    if (chunk.Length >= 12 && !IsJunkBoilerplate(chunk))
-                        blocks.Add(new ArticleBlock(ArticleBlockKind.Paragraph, chunk));
+                    while (el.FirstChild != null)
+                        parent.InsertBefore(el.FirstChild, el);
+                    el.Remove();
+                }
+                continue;
+            }
+
+            if (tag == "img")
+            {
+                var src = ResolveBestImgSrc(el, baseUri);
+                if (string.IsNullOrWhiteSpace(src) || IsTrackingUrl(src))
+                {
+                    el.Remove();
+                    continue;
+                }
+                if (!heroDedupDone && !string.IsNullOrEmpty(heroFile))
+                {
+                    var key = ExtractFilenameKey(src);
+                    if (!string.IsNullOrEmpty(key) && string.Equals(key, heroFile, StringComparison.OrdinalIgnoreCase))
+                    {
+                        heroDedupDone = true;
+                        el.Remove();
+                        continue;
+                    }
+                }
+                heroDedupDone = true;
+                StripAttributes(el, keepHref: false, keepSrc: false);
+                el.SetAttribute("src", OptimizeImageUrl(src) ?? src);
+                el.SetAttribute("alt", el.GetAttribute("alt") ?? "");
+                continue;
+            }
+
+            if (tag == "a")
+            {
+                var href = el.GetAttribute("href")?.Trim();
+                string? resolvedHref = null;
+                if (!string.IsNullOrWhiteSpace(href) && !href.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (Uri.TryCreate(href, UriKind.Absolute, out var abs)) resolvedHref = abs.ToString();
+                    else if (baseUri != null && Uri.TryCreate(baseUri, href, out var rel)) resolvedHref = rel.ToString();
+                }
+                var keptClass = FilterAllowedClasses(el.GetAttribute("class"));
+                StripAttributes(el, keepHref: false, keepSrc: false);
+                if (!string.IsNullOrEmpty(resolvedHref)) el.SetAttribute("href", resolvedHref);
+                if (!string.IsNullOrEmpty(keptClass)) el.SetAttribute("class", keptClass);
+                continue;
+            }
+
+            if (tag is "p" or "li")
+            {
+                var t = (el.TextContent ?? "").Trim();
+                if (t.Length > 0 && IsJunkBoilerplate(t))
+                {
+                    el.Remove();
+                    continue;
                 }
             }
+
+            var semanticClass = FilterAllowedClasses(el.GetAttribute("class"));
+            StripAttributes(el, keepHref: false, keepSrc: false);
+            if (!string.IsNullOrEmpty(semanticClass)) el.SetAttribute("class", semanticClass);
+        }
+
+        // Remove empty wrappers (2 passes)
+        for (int pass = 0; pass < 2; pass++)
+        {
+            foreach (var el in root.QuerySelectorAll("figure, p, div, section, a, span").ToList())
+            {
+                if (el.QuerySelector("img, hr, br, table") == null && string.IsNullOrWhiteSpace(el.TextContent))
+                    el.Remove();
+            }
+        }
+
+        // Build structured fallback blocks directly from the sanitized DOM
+        var blocks = ExtractBlocksFromDom(root);
+        return (root.InnerHtml.Trim(), blocks);
+    }
+
+    private static List<ArticleBlock> ExtractBlocksFromDom(IElement root)
+    {
+        var blocks = new List<ArticleBlock>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void Walk(INode node)
+        {
+            if (node is not IElement el) return;
+            var tag = el.TagName.ToLowerInvariant();
+            switch (tag)
+            {
+                case "figure":
+                    var img = el.QuerySelector("img");
+                    var src = img?.GetAttribute("src");
+                    var cap = el.QuerySelector("figcaption")?.TextContent?.Trim();
+                    if (!string.IsNullOrWhiteSpace(src))
+                        blocks.Add(new ArticleBlock(ArticleBlockKind.Image, "", src, string.IsNullOrWhiteSpace(cap) ? null : cap));
+                    return;
+                case "img":
+                    var isrc = el.GetAttribute("src");
+                    if (!string.IsNullOrWhiteSpace(isrc))
+                        blocks.Add(new ArticleBlock(ArticleBlockKind.Image, "", isrc));
+                    return;
+                case "h1":
+                case "h2":
+                    AddTextBlock(ArticleBlockKind.Heading2, el.TextContent);
+                    return;
+                case "h3":
+                case "h4":
+                case "h5":
+                    AddTextBlock(ArticleBlockKind.Heading3, el.TextContent);
+                    return;
+                case "blockquote":
+                    AddTextBlock(ArticleBlockKind.Blockquote, el.TextContent);
+                    return;
+                case "pre":
+                    var code = (el.TextContent ?? "").Trim();
+                    if (code.Length >= 3) blocks.Add(new ArticleBlock(ArticleBlockKind.CodeBlock, code));
+                    return;
+                case "li":
+                    AddTextBlock(ArticleBlockKind.ListItem, el.TextContent);
+                    return;
+                case "p":
+                    foreach (var inlineImg in el.QuerySelectorAll("img"))
+                    {
+                        var us = inlineImg.GetAttribute("src");
+                        if (!string.IsNullOrWhiteSpace(us))
+                            blocks.Add(new ArticleBlock(ArticleBlockKind.Image, "", us));
+                    }
+                    AddTextBlock(ArticleBlockKind.Paragraph, el.TextContent);
+                    return;
+                case "hr":
+                    if (blocks.Count > 0 && blocks[^1].Kind != ArticleBlockKind.Divider)
+                        blocks.Add(new ArticleBlock(ArticleBlockKind.Divider, ""));
+                    return;
+                default:
+                    foreach (var child in el.Children)
+                        Walk(child);
+                    return;
+            }
+        }
+
+        void AddTextBlock(ArticleBlockKind kind, string? raw)
+        {
+            var t = Regex.Replace(WebUtility.HtmlDecode(raw ?? ""), @"\s+", " ").Trim();
+            if (t.Length >= (kind is ArticleBlockKind.Heading2 or ArticleBlockKind.Heading3 ? 2 : 10)
+                && !IsJunkBoilerplate(t) && seen.Add(t))
+            {
+                blocks.Add(new ArticleBlock(kind, t));
+            }
+        }
+
+        foreach (var child in root.Children)
+            Walk(child);
+
+        if (blocks.Count == 0)
+        {
+            var plain = Regex.Replace(root.TextContent ?? "", @"\s+", " ").Trim();
+            if (plain.Length >= 10) blocks.Add(new ArticleBlock(ArticleBlockKind.Paragraph, plain));
         }
 
         return blocks;
     }
 
-    private static void TryAddImage(List<ArticleBlock> blocks, string? imgUrl, string? caption, string heroFile, ref bool heroDedupDone)
+    private static string? ResolveBestImgSrc(IElement img, Uri? baseUri)
     {
-        if (string.IsNullOrWhiteSpace(imgUrl)) return;
-        if (imgUrl.Contains("medium.com/_/stat", StringComparison.OrdinalIgnoreCase)
-            || imgUrl.Contains("substack.com/o/", StringComparison.OrdinalIgnoreCase)
-            || imgUrl.Contains("eotrx.substackcdn.com", StringComparison.OrdinalIgnoreCase)
-            || imgUrl.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
-            return;
+        var src = img.GetAttribute("src")?.Trim();
+        var dataSrc = img.GetAttribute("data-src")?.Trim() ?? img.GetAttribute("data-lazy-src")?.Trim();
+        var srcset = img.GetAttribute("srcset")?.Trim() ?? img.GetAttribute("data-srcset")?.Trim();
 
-        if (!heroDedupDone && !string.IsNullOrEmpty(heroFile))
+        string? pick = null;
+        if (!string.IsNullOrWhiteSpace(dataSrc) && (string.IsNullOrWhiteSpace(src) || src.StartsWith("data:", StringComparison.OrdinalIgnoreCase)))
+            pick = dataSrc;
+        else if (!string.IsNullOrWhiteSpace(src) && !src.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            pick = src;
+
+        if (string.IsNullOrWhiteSpace(pick) && !string.IsNullOrWhiteSpace(srcset))
         {
-            var file = ExtractFilenameKey(imgUrl);
-            if (!string.IsNullOrEmpty(file) && string.Equals(file, heroFile, StringComparison.OrdinalIgnoreCase))
-            {
-                heroDedupDone = true;
-                return;
-            }
+            var candidates = srcset.Split(',')
+                .Select(s => s.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries)[0])
+                .Where(s => s.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (candidates.Count > 0) pick = candidates[^1];
         }
-        heroDedupDone = true; // only dedup against the very first image
-        blocks.Add(new ArticleBlock(ArticleBlockKind.Image, "", OptimizeImageUrl(imgUrl), caption));
+
+        if (string.IsNullOrWhiteSpace(pick)) return null;
+        pick = WebUtility.HtmlDecode(pick);
+        if (Uri.TryCreate(pick, UriKind.Absolute, out var abs)) return abs.ToString();
+        if (baseUri != null && Uri.TryCreate(baseUri, pick, out var rel)) return rel.ToString();
+        return null;
+    }
+
+    private static void StripAttributes(IElement el, bool keepHref, bool keepSrc)
+    {
+        foreach (var attr in el.Attributes.ToList())
+        {
+            if (keepHref && attr.Name.Equals("href", StringComparison.OrdinalIgnoreCase)) continue;
+            if (keepSrc && attr.Name.Equals("src", StringComparison.OrdinalIgnoreCase)) continue;
+            el.RemoveAttribute(attr.Name);
+        }
+    }
+
+    private static string? FilterAllowedClasses(string? rawClass)
+    {
+        if (string.IsNullOrWhiteSpace(rawClass)) return null;
+        var keep = rawClass.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(c => AllowedSemanticClasses.Contains(c))
+            .ToList();
+        return keep.Count > 0 ? string.Join(" ", keep) : null;
     }
 
     private async Task<string?> FetchHtmlAsync(string url, CancellationToken ct)
@@ -376,16 +1153,16 @@ public sealed class LinuxArticleReaderService
 
     private sealed record JsonLdExtraction(string Body, string? Headline, string? Author, string? ImageUrl);
 
-    private static JsonLdExtraction? TryExtractJsonLdBody(string html)
+    private static JsonLdExtraction? TryExtractJsonLdBody(IHtmlDocument doc)
     {
-        foreach (Match m in Regex.Matches(html, @"<script[^>]*type=[""']application/ld\+json[""'][^>]*>([\s\S]*?)</script>", RegexOptions.IgnoreCase))
+        foreach (var script in doc.QuerySelectorAll("script[type='application/ld+json']"))
         {
             try
             {
-                var raw = m.Groups[1].Value.Trim();
+                var raw = script.TextContent?.Trim() ?? "";
                 if (!raw.Contains("articleBody", StringComparison.OrdinalIgnoreCase)) continue;
-                using var doc = JsonDocument.Parse(raw);
-                var hit = FindJsonLdArticle(doc.RootElement);
+                using var json = JsonDocument.Parse(raw);
+                var hit = FindJsonLdArticle(json.RootElement);
                 if (hit != null) return hit;
             }
             catch { }
@@ -429,61 +1206,23 @@ public sealed class LinuxArticleReaderService
                 return new JsonLdExtraction(body, headline, author, img);
             }
         }
-
         if (el.TryGetProperty("@graph", out var graph))
             return FindJsonLdArticle(graph);
-
         return null;
     }
 
-    private static string? ExtractSemanticContainerHtml(string html)
+    private static string? GetMeta(IHtmlDocument doc, string nameOrProp)
     {
-        string[] patterns =
-        [
-            @"<article[^>]*>([\s\S]*?)</article>",
-            @"<div[^>]*class=[""'][^""']*(?:article-body|article__content|post-content|entry-content|story-body|post-body|article-content)[^""']*[""'][^>]*>([\s\S]*?)</div>",
-            @"<main[^>]*>([\s\S]*?)</main>"
-        ];
-        string? best = null;
-        int bestLen = 0;
-        foreach (var pat in patterns)
-        {
-            foreach (Match m in Regex.Matches(html, pat, RegexOptions.IgnoreCase))
-            {
-                var candidate = m.Groups[1].Value;
-                var len = StripTags(candidate).Length;
-                if (len > bestLen)
-                {
-                    bestLen = len;
-                    best = candidate;
-                }
-            }
-            if (bestLen >= 600) break;
-        }
-        return best;
+        var el = doc.QuerySelector($"meta[property='{nameOrProp}'], meta[name='{nameOrProp}']");
+        var val = el?.GetAttribute("content")?.Trim();
+        return string.IsNullOrWhiteSpace(val) ? null : WebUtility.HtmlDecode(val);
     }
 
-    private static string? ExtractMetaContent(string html, string nameOrProp)
-    {
-        var m = Regex.Match(html, $@"<meta[^>]+(?:property|name)=[""']{Regex.Escape(nameOrProp)}[""'][^>]+content=[""']([^""']+)[""']", RegexOptions.IgnoreCase);
-        if (!m.Success)
-            m = Regex.Match(html, $@"<meta[^>]+content=[""']([^""']+)[""'][^>]+(?:property|name)=[""']{Regex.Escape(nameOrProp)}[""']", RegexOptions.IgnoreCase);
-        return m.Success ? WebUtility.HtmlDecode(m.Groups[1].Value.Trim()) : null;
-    }
-
-    private static string? ExtractImgSrc(string imgHtml, Uri? baseUri)
-    {
-        // Prefer data-src / data-lazy-src if src is missing or a tiny placeholder
-        var src = Regex.Match(imgHtml, @"\bsrc=[""']([^""']+)[""']", RegexOptions.IgnoreCase).Groups[1].Value;
-        var dataSrc = Regex.Match(imgHtml, @"\bdata-(?:lazy-)?src=[""']([^""']+)[""']", RegexOptions.IgnoreCase).Groups[1].Value;
-        var pick = (!string.IsNullOrWhiteSpace(dataSrc) && (string.IsNullOrWhiteSpace(src) || src.StartsWith("data:", StringComparison.OrdinalIgnoreCase)))
-            ? dataSrc : src;
-        if (string.IsNullOrWhiteSpace(pick)) return null;
-        pick = WebUtility.HtmlDecode(pick.Trim());
-        if (Uri.TryCreate(pick, UriKind.Absolute, out var abs)) return abs.ToString();
-        if (baseUri != null && Uri.TryCreate(baseUri, pick, out var resolved)) return resolved.ToString();
-        return null;
-    }
+    private static bool IsTrackingUrl(string url) =>
+        url.Contains("medium.com/_/stat", StringComparison.OrdinalIgnoreCase)
+        || url.Contains("substack.com/o/", StringComparison.OrdinalIgnoreCase)
+        || url.Contains("eotrx.substackcdn.com", StringComparison.OrdinalIgnoreCase)
+        || url.StartsWith("data:", StringComparison.OrdinalIgnoreCase);
 
     public static bool IsMediumTeaser(string content)
     {
@@ -514,8 +1253,6 @@ public sealed class LinuxArticleReaderService
     private static string StripSubstackNoise(string html)
     {
         var c = Regex.Replace(html, @"<img[^>]+(?:substack\.com/o/|eotrx\.substackcdn\.com)[^>]*>", "", RegexOptions.IgnoreCase);
-        c = Regex.Replace(c, @"<div[^>]*class=[""'][^""']*(?:image-link-expand|subscription-widget|subscribe-widget|post-ufi|post-footer|like-button-container)[^""']*[""'][^>]*>[\s\S]*?</div>", "", RegexOptions.IgnoreCase);
-        c = Regex.Replace(c, @"<button[^>]*class=[""'][^""']*(?:restack-image|view-image|icon-container|buttonBase)[^""']*[""'][^>]*>[\s\S]*?</button>", "", RegexOptions.IgnoreCase);
         c = Regex.Replace(c, @"(https://substackcdn\.com/image/fetch/[^""'\s>]*?)w_(?:1\d\d|2\d\d|3\d\d|4\d\d|5\d\d|6\d\d|7\d\d|8\d\d)\b", "${1}w_1200", RegexOptions.IgnoreCase);
         return c;
     }
@@ -543,16 +1280,7 @@ public sealed class LinuxArticleReaderService
                || l.StartsWith("advertisement");
     }
 
-    private static string NormalizeBlockText(string html)
-    {
-        var t = Regex.Replace(html, "<[^>]+>", " ");
-        t = WebUtility.HtmlDecode(t);
-        t = Regex.Replace(t, @"[ \t\r]+", " ");
-        t = Regex.Replace(t, @"\n\s*\n+", "\n");
-        return t.Trim();
-    }
-
-    private static string StripTags(string html) =>
+    public static string StripTags(string html) =>
         string.IsNullOrWhiteSpace(html) ? "" : Regex.Replace(WebUtility.HtmlDecode(Regex.Replace(html, "<[^>]+>", " ")), @"\s+", " ").Trim();
 
     private static string? CleanAuthor(string? raw)
@@ -584,22 +1312,29 @@ public sealed class LinuxArticleReaderService
         blocks.Where(b => !string.IsNullOrWhiteSpace(b.Text))
               .Sum(b => b.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length);
 
-    private static ExtractedArticle BuildResult(string url, string? title, string? author, string? hero, DateTime date, string method, bool isPreview, List<ArticleBlock> blocks) => new()
+    private static ExtractedArticle BuildResult(
+        string originalUrl, string canonicalUrl, string? title, string? author, string? pubName,
+        string? hero, DateTime date, string method, bool isPreview, string cleanHtml, List<ArticleBlock> blocks) => new()
     {
-        Url = url,
+        Url = originalUrl,
+        CanonicalUrl = canonicalUrl,
         Title = string.IsNullOrWhiteSpace(title) ? "(Untitled)" : WebUtility.HtmlDecode(title.Trim()),
         Author = author,
+        PublicationName = pubName,
         HeroImageUrl = hero,
         PublishDate = date == default ? DateTime.Now : date,
         ExtractionMethod = method,
         IsPaywalledOrPreview = isPreview,
         WordCount = CountWords(blocks),
+        CleanHtmlBody = cleanHtml,
         Blocks = blocks
     };
 
-    private void CacheArticle(string url, ExtractedArticle article)
+    private void CacheArticle(string originalUrl, string canonicalUrl, ExtractedArticle article)
     {
-        if (string.IsNullOrEmpty(url)) return;
-        _articleCache[url] = article;
+        if (!string.IsNullOrEmpty(originalUrl)) _articleCache[originalUrl] = article;
+        if (!string.IsNullOrEmpty(canonicalUrl)) _articleCache[canonicalUrl] = article;
     }
+
+    private static string ToHex(Avalonia.Media.Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
 }

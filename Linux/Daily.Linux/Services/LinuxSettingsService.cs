@@ -45,6 +45,13 @@ public sealed class LinuxAppSettings
     public string PositronDefaultModel { get; set; } = "gemini-3-pro";
     public string PositronDefaultMode { get; set; } = "safe-worktree";
 
+    // Polish Sprint 6 v2: News Reader & Prism Research Studio preferences
+    public string NewsReaderTheme { get; set; } = "dark"; // "dark" | "sepia"
+    public double NewsReaderFontScale { get; set; } = 1.0; // 0.8 .. 1.5
+    public string PrismSearchEngine { get; set; } = "google"; // "google" | "duckduckgo" | "brave" | "perplexity"
+    public bool PrismVerticalTabs { get; set; } = false;
+    public bool PrismSideStudioFloating { get; set; } = false;
+
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsLoreenVeilActive => LoreenVeilUnlocked && LoreenVeilEnabled;
 }
