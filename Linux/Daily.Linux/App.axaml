@@ -97,7 +97,13 @@
       <Setter Property="Background" Value="Transparent" />
     </Style>
     <Style Selector="Button.dashCard:pressed">
-      <Setter Property="Opacity" Value="0.90" />
+      <Setter Property="Opacity" Value="0.88" />
+    </Style>
+    <Style Selector="Button.pill:pressed, Button.quickChip:pressed, Button.glassCircle:pressed, Button.hubTile:pressed, Button.sidebarItem:pressed, Button.navPill:pressed">
+      <Setter Property="Opacity" Value="0.86" />
+    </Style>
+    <Style Selector="Button:focus-visible">
+      <Setter Property="BorderBrush" Value="#9900E5FF" />
     </Style>
 
     <!-- Circular Glass Action Button (40x40 macOS Header style) -->
@@ -196,19 +202,78 @@
       <Setter Property="BorderBrush" Value="#6000E5FF" />
     </Style>
 
-    <!-- Refined Dark Glass TextBox & ComboBox -->
+    <!-- Refined Dark Glass TextBox, ComboBox, CheckBox, Slider & ScrollBar -->
     <Style Selector="TextBox">
       <Setter Property="CornerRadius" Value="10" />
       <Setter Property="Background" Value="#88090F1E" />
       <Setter Property="BorderBrush" Value="#28FFFFFF" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="Padding" Value="10,7" />
+      <Setter Property="Foreground" Value="#F1F5F9" />
+    </Style>
+    <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement">
+      <Setter Property="BorderBrush" Value="#44FFFFFF" />
+      <Setter Property="Background" Value="#AA0C1528" />
+    </Style>
+    <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+      <Setter Property="BorderBrush" Value="#8800E5FF" />
+      <Setter Property="Background" Value="#CC0D182E" />
     </Style>
     <Style Selector="ComboBox">
       <Setter Property="CornerRadius" Value="10" />
       <Setter Property="Background" Value="#99090F1E" />
       <Setter Property="BorderBrush" Value="#28FFFFFF" />
       <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="#F1F5F9" />
+    </Style>
+    <Style Selector="ComboBox /template/ Border#PopupBorder">
+      <Setter Property="Background" Value="#F40B1324" />
+      <Setter Property="BorderBrush" Value="#36FFFFFF" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="12" />
+    </Style>
+    <Style Selector="ComboBoxItem">
+      <Setter Property="Foreground" Value="#E2E8F0" />
+      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="CornerRadius" Value="7" />
+    </Style>
+    <Style Selector="ComboBoxItem:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#2200E5FF" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="ComboBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="#3600E5FF" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="CheckBox">
+      <Setter Property="Foreground" Value="#E2E8F0" />
+    </Style>
+    <Style Selector="CheckBox /template/ Border#NormalRectangle">
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="BorderBrush" Value="#3AFFFFFF" />
+      <Setter Property="Background" Value="#44090F1E" />
+    </Style>
+    <Style Selector="CheckBox:checked /template/ Border#NormalRectangle">
+      <Setter Property="Background" Value="#00E5FF" />
+      <Setter Property="BorderBrush" Value="#00E5FF" />
+    </Style>
+    <Style Selector="Slider /template/ RepeatButton#PART_DecreaseButton /template/ Border">
+      <Setter Property="Background" Value="#00E5FF" />
+    </Style>
+    <Style Selector="Slider /template/ RepeatButton#PART_IncreaseButton /template/ Border">
+      <Setter Property="Background" Value="#28FFFFFF" />
+    </Style>
+    <Style Selector="Slider /template/ Thumb">
+      <Setter Property="Background" Value="White" />
+      <Setter Property="BorderBrush" Value="#00E5FF" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="ScrollBar /template/ Thumb">
+      <Setter Property="Background" Value="#30FFFFFF" />
+      <Setter Property="CornerRadius" Value="4" />
+    </Style>
+    <Style Selector="ScrollBar /template/ Thumb:pointerover">
+      <Setter Property="Background" Value="#6600E5FF" />
     </Style>
   </Application.Styles>
 </Application>

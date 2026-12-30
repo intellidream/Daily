@@ -71,6 +71,8 @@ public sealed class LinuxAppSettings
     public bool ShowDashboardCosmos { get; set; } = true;
     public bool ShowDashboardNews { get; set; } = true;
     public bool ShowDashboardPoesis { get; set; } = true;
+    public bool ShowDashboardStress { get; set; } = true;
+    public bool ShowDashboardPositron { get; set; } = true;
 
     // Phase 5: Smart Briefing & Local AI
     public bool SmartBriefingEnabled { get; set; } = true;

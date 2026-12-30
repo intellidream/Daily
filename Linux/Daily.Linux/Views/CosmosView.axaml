@@ -94,8 +94,12 @@
           <TextBlock x:Name="InspectorTitleText" Text="" FontSize="17" FontWeight="Bold" Foreground="White" />
           <TextBlock x:Name="InspectorSubText" Text="" FontSize="11.5" Foreground="#93C5FD" FontFamily="monospace" />
           <TextBlock x:Name="InspectorDetailsText" Text="" FontSize="11.5" Foreground="#CBD5E1" TextWrapping="Wrap" />
-          <Button x:Name="InspectorZoomBtn" Classes="quickChip" Content="Zoom In (20° FOV)" FontSize="11" Padding="10,4"
-                  Foreground="#00E5FF" HorizontalAlignment="Left" Click="OnZoomSelectedClick" />
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Button x:Name="InspectorZoomBtn" Classes="quickChip" Content="Zoom In (20° FOV)" FontSize="11" Padding="10,4"
+                    Foreground="#00E5FF" Click="OnZoomSelectedClick" />
+            <Button x:Name="InspectorBookmarkBtn" Classes="quickChip" Content="★ Log #sky" FontSize="11" Padding="10,4"
+                    Foreground="#FDE047" Click="OnBookmarkSkyObjectClick" />
+          </StackPanel>
         </StackPanel>
       </Border>
 
@@ -181,6 +185,43 @@
             <StackPanel Spacing="8">
               <TextBlock Text="SOLAR SYSTEM RIGHT NOW" FontSize="9.5" FontWeight="Bold" Foreground="#34D399" />
               <StackPanel x:Name="PlanetsListPanel" Spacing="5" />
+            </StackPanel>
+          </Border>
+
+          <!-- Space Weather, Aurora & Seeing (NOAA + Open-Meteo) -->
+          <Border x:Name="DeckSpaceWxCard" Padding="14">
+            <StackPanel Spacing="6">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="SEEING &amp; SPACE WEATHER" FontSize="9.5" FontWeight="Bold" Foreground="#38BDF8" />
+                <TextBlock x:Name="KpBadgeText" Grid.Column="1" Text="Kp --" FontFamily="monospace" FontSize="10.5" FontWeight="Bold" Foreground="#34D399" />
+              </Grid>
+              <TextBlock x:Name="SeeingSummaryText" Text="Loading Open-Meteo seeing &amp; NOAA Kp..." FontSize="11.5" Foreground="#CBD5E1" TextWrapping="Wrap" />
+              <TextBlock x:Name="AuroraOutlookText" Text="" FontSize="10.5" Foreground="#9FB3C8" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+
+          <!-- ISS Live Tracker & Passes (CelesTrak + SGP4Propagator) -->
+          <Border x:Name="DeckIssCard" Padding="14">
+            <StackPanel Spacing="6">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="ISS ORBIT (SGP4)" FontSize="9.5" FontWeight="Bold" Foreground="#F472B6" VerticalAlignment="Center" />
+                <Button x:Name="FocusIssBtn" Grid.Column="1" Classes="quickChip" Content="Focus ISS" FontSize="9.5" Padding="7,2" IsVisible="False" Click="OnFocusIssClick" />
+              </Grid>
+              <TextBlock x:Name="IssLiveText" Text="Loading CelesTrak OMM..." FontSize="11" FontFamily="monospace" Foreground="#E2E8F0" TextWrapping="Wrap" />
+              <StackPanel x:Name="IssPassesPanel" Spacing="3" />
+            </StackPanel>
+          </Border>
+
+          <!-- NASA Astronomy Picture of the Day -->
+          <Border x:Name="DeckApodCard" Padding="14">
+            <StackPanel Spacing="6">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="NASA APOD" FontSize="9.5" FontWeight="Bold" Foreground="#C4B5FD" />
+                <TextBlock x:Name="ApodDateText" Grid.Column="1" Text="" FontSize="9.5" FontFamily="monospace" Foreground="#9FB3C8" />
+              </Grid>
+              <Border x:Name="ApodImageHost" CornerRadius="10" ClipToBounds="True" IsVisible="False" MaxHeight="160" Background="#12000000" />
+              <TextBlock x:Name="ApodTitleText" Text="Loading APOD..." FontSize="12" FontWeight="SemiBold" Foreground="White" TextWrapping="Wrap" />
+              <TextBlock x:Name="ApodDescText" Text="" FontSize="10.5" Foreground="#9FB3C8" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
             </StackPanel>
           </Border>
 

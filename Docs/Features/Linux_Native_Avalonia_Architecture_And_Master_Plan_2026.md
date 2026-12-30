@@ -558,3 +558,26 @@ Strictly scoped inside `Linux/Daily.Linux/` (zero edits to `MacOS/`, `Services/`
   - `dotnet build Linux/Daily.Linux/Daily.Linux.csproj -c Release --nologo` → **`0 Error(s)`**, `0` new warnings in `Linux/Daily.Linux/`.
   - `./Linux/scripts/build-linux.sh all` → `daily-linux-arm64.tar.gz` (`53 MB`) and `daily-linux-x64.tar.gz`.
   - Live `HUNNICUT` (`Ubuntu 26.04 ARM64`, PID `191251`): **`ERRORS CHECK` completely empty** (`[LinuxOrbit] Refresh warning` **eliminated**, `SEEDER_ERRORS=NONE`, zero exceptions), `daily://orbit`, `daily://positron`, `daily://briefing`, `daily://dashboard` all **`OK`**.
+
+### 18.5 Wave 5 — Global Dark Glass Polish, Cosmos Live Telemetry, Companion Co-Pilot, Dashboard Cards & 7 Desktop Widgets
+- **Global Dark Glass Design System (`App.axaml`, `Views/OrbitView.axaml.cs`, `Views/PositronView.axaml.cs`, `Views/CalendarView.axaml.cs`, `Views/SettingsView.axaml.cs`):**
+  - Added dark glass styles for `ComboBoxItem`, `PopupBorder`, `TextBox:pointerover` / `:focus`, `CheckBox`, `Slider`, `ScrollBar`, `:pressed`, and `:focus-visible`.
+  - Preserved specular `GlassCardBorder` gradients via `ClearValue(Border.BorderBrushProperty)` instead of clobbering border brushes in LiquidGlass mode.
+- **Cosmos Live Telemetry & Observatory (`Services/LinuxCosmosTelemetryService.cs`, `App.axaml.cs`, `Controls/CosmosObservatoryCanvas.cs`, `Views/CosmosView.axaml(.cs)`):**
+  - Added **`LinuxCosmosTelemetryService`** (registered via `AddHttpClient`): **CelesTrak ISS OMM + linked `SGP4Propagator`** (6h disk cache), **NOAA SWPC Kp/Aurora** (30m cache), **Open-Meteo** clouds/visibility/wind/seeing (15m cache), and **NASA APOD** `DEMO_KEY` (12h disk cache + bitmap fetch).
+  - Lowered zoom floor to `0.5°` (proportional scroll wheel), extended `SelectedSkyObject` with `Azimuth`/`Altitude`, un-nested star hit-tests (`mag <= 2.5`) from `showLabels`, and extended full red **Night-Vision** across all canvas layers and the Side Deck.
+  - Fixed canvas-click `_selectedCoords`, throttled `UpdateDeck()` (800 ms) during Time Machine playback, added `"★ Log #sky"` → `ITagdosService.CreateQuickNoteAsync`, plus **`DeckSpaceWxCard`** (feeding live `cloudCoverTotal` into `EvaluateStargazingConditions`), **`DeckIssCard`** (`Focus ISS`), and **`DeckApodCard`**.
+- **Companion Pane (`Views/CompanionPaneView.axaml(.cs)`):**
+  - Added **`RecoveryCard`** (3 `CircularProgressRing`s: Readiness, Sleep, Hydration) and conversational **`CoPilotCard`** (`Daily Focus`, `Recovery Check`, `Evening Wind-Down` chips, `CoPilotInputBox` + `Ask`, routed to Ollama/Gemini via `LinuxLocalAiService` with deterministic offline fallback).
+- **Dashboard & Settings (`Services/LinuxSettingsService.cs`, `Views/SettingsView.axaml(.cs)`, `Views/DashboardView.axaml(.cs)`):**
+  - Added `ShowDashboardStress`, `ShowDashboardPositron`, `WidgetMoneyCheck`, `WidgetSleepCheck`, and `WidgetStressCheck`.
+  - Added **`PairRowStressPositron`** (`StressCard` `05-STR`, `PositronCard` `12-POS`) wired to visibility toggles, LCARS codes, skinning, `RefreshHealthCardAsync`, `RefreshPositronCard`, and `_positron.StateChanged`.
+- **Desktop Widgets (`Services/LinuxWidgetHostService.cs`, `Views/DesktopWidgetWindow.axaml.cs`):**
+  - Expanded `AllWidgetKinds` from 4 to **7** (`glance`, `habits`, `weather_cosmos`, `tagdos`, **`money`**, **`sleep`**, **`stress`**) with `IFinancesService` injection.
+  - Extended `LinuxWidgetSnapshot` with `NetWorthRonLabel`, `NetWorthEurLabel`, `SleepDurationLabel`, `SleepScoreLabel`, `ReadinessLabel`, `StressLabel`, `StressBand`, and `HrvLabel`, and implemented `BuildMoneyBody`, `BuildSleepBody`, and `BuildStressBody`.
+- **Verification:**
+  - `dotnet build Linux/Daily.Linux/Daily.Linux.csproj -c Release --nologo` → **`0 Error(s)`**, `172` pre-existing shared-core warnings (`0` new).
+  - `./Linux/scripts/build-linux.sh all` → `daily-linux-arm64.tar.gz` (`53 MB`) and `daily-linux-x64.tar.gz` (`56 MB`).
+  - Live `HUNNICUT` (`Ubuntu 26.04 ARM64`, PID `196457`): `daily://dashboard`, `daily://cosmos`, `daily://health`, `daily://finances`, `daily://positron`, `daily://settings` all **`OK`**, **0 exceptions / 0 Avalonia selector/style errors / 0 Orbit warnings / `SEEDER_ERRORS=NONE`** (only benign SQLite `[DatabaseService] WAL/busy_timeout setup warning: not an error`).
+  - Verified live `widget_snapshot.json`: `NetWorthRonLabel='241,390 RON'`, `NetWorthEurLabel='48,278 EUR'`, `SleepDurationLabel='6h 27m'`, `SleepScoreLabel='76'`, `ReadinessLabel='87'`, `StressLabel='35 / 100'`, `StressBand='Calm'`, `HrvLabel='-- ms'`.
+

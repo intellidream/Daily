@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using Daily.Linux.Controls;
 using Daily.Linux.Services;
 using Daily.Models;
+using Daily.Services;
 using Daily_WinUI.Services.Cosmos;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -25,12 +26,16 @@ public partial class CosmosView : UserControl
 
     private readonly IAstronomyService _astro = AstronomyService.Shared;
     private readonly CosmosCatalogRepository _catalog = CosmosCatalogRepository.Shared;
+    private readonly LinuxCosmosTelemetryService _cosmosTelemetry;
     private AppUiSkin _skin = AppUiSkin.LiquidGlass;
     private bool _loaded;
     private bool _deckVisible = true;
     private int _speedIndex = 2; // 60× default
     private SelectedSkyObject? _selectedObject;
     private (double Az, double Alt)? _selectedCoords;
+    private (double Az, double Alt)? _issCoords;
+    private int? _liveCloudCoverPct;
+    private long _lastDeckTickMs;
 
     public double LastFps { get; private set; }
     public double LastFrameMs { get; private set; }
@@ -41,6 +46,7 @@ public partial class CosmosView : UserControl
     public CosmosView()
     {
         InitializeComponent();
+        _cosmosTelemetry = App.Services.GetRequiredService<LinuxCosmosTelemetryService>();
         MountIcons();
         ApplySkin(_skin);
 
@@ -59,6 +65,9 @@ public partial class CosmosView : UserControl
         SkyCanvas.ObjectSelected += sel => Dispatcher.UIThread.Post(() =>
         {
             _selectedObject = sel;
+            _selectedCoords = (sel != null && sel.Azimuth.HasValue && sel.Altitude.HasValue)
+                ? (sel.Azimuth.Value, sel.Altitude.Value)
+                : null;
             SkyCanvas.SelectedTitle = sel?.Title;
             if (sel == null)
             {
@@ -70,6 +79,7 @@ public partial class CosmosView : UserControl
             InspectorTitleText.Text = sel.Title;
             InspectorSubText.Text = sel.Subtitle;
             InspectorDetailsText.Text = sel.Details;
+            InspectorBookmarkBtn.Content = "★ Log #sky";
             TargetInspectorCard.IsVisible = true;
             SkyCanvas.RefreshFrame();
         });
@@ -78,6 +88,12 @@ public partial class CosmosView : UserControl
         {
             UpdateTimeLabel(dt);
             UpdateHeadingReadout();
+            var nowMs = Environment.TickCount64;
+            if (SkyCanvas.IsPlaying && nowMs - _lastDeckTickMs >= 800)
+            {
+                _lastDeckTickMs = nowMs;
+                UpdateDeck();
+            }
         });
     }
 
@@ -116,21 +132,116 @@ public partial class CosmosView : UserControl
 
         UpdateHeadingReadout();
         UpdateDeck();
+        _ = RefreshLiveTelemetryAsync();
         SkyCanvas.UpdateTimerState();
         SkyCanvas.RefreshFrame();
+    }
+
+    private async Task RefreshLiveTelemetryAsync()
+    {
+        var lat = SkyCanvas.ObserverLatitude;
+        var lon = SkyCanvas.ObserverLongitude;
+        var utc = SkyCanvas.SimulationTimeUtc;
+
+        var seeingTask = _cosmosTelemetry.GetSeeingAsync(lat, lon);
+        var swTask = _cosmosTelemetry.GetSpaceWeatherAsync(lat);
+        var issTask = _cosmosTelemetry.GetIssTelemetryAsync(lat, lon, utc);
+        var apodTask = _cosmosTelemetry.GetApodAsync();
+
+        await Task.WhenAll(seeingTask, swTask, issTask, apodTask);
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            var seeing = seeingTask.Result;
+            var sw = swTask.Result;
+            if (seeing != null)
+            {
+                _liveCloudCoverPct = seeing.CloudCoverPct;
+                SeeingSummaryText.Text = $"Seeing: {seeing.SeeingLabel} · Clouds {seeing.CloudCoverPct}% · Vis {seeing.VisibilityKm:0.0} km · Wind {seeing.WindKmh:0} km/h";
+                UpdateDeck();
+            }
+            else SeeingSummaryText.Text = "Open-Meteo seeing offline.";
+
+            if (sw != null)
+            {
+                KpBadgeText.Text = $"Kp {sw.KpIndex:0.0} · {sw.StormScale.Split(' ')[0]}";
+                KpBadgeText.Foreground = new SolidColorBrush(Color.Parse(sw.KpIndex >= 5 ? "#FF453A" : (sw.KpIndex >= 4 ? "#FBBF24" : "#34D399")));
+                AuroraOutlookText.Text = $"{sw.StormScale}: {sw.AuroraOutlook}";
+            }
+
+            var iss = issTask.Result;
+            IssPassesPanel.Children.Clear();
+            if (iss?.CurrentPosition is { } ip)
+            {
+                _issCoords = (ip.AzimuthDegrees, ip.AltitudeDegrees);
+                var status = ip.AltitudeDegrees >= 0 ? "ABOVE HORIZON" : "Below horizon";
+                IssLiveText.Text = $"{status} · Alt {ip.AltitudeDegrees:+0.0;-0.0}° Az {ip.AzimuthDegrees:0.0}°\nSub-sat {ip.SubSatelliteLatitude:0.0}°, {ip.SubSatelliteLongitude:0.0}° · {ip.OrbitalAltitudeKm:0} km";
+                FocusIssBtn.IsVisible = ip.AltitudeDegrees >= 0;
+                foreach (var pass in iss.UpcomingPasses)
+                {
+                    IssPassesPanel.Children.Add(new TextBlock
+                    {
+                        Text = $"{pass.StartTimeUtc.ToLocalTime():MMM d HH:mm} · max {pass.MaxAltitudeDegrees:0}° ({pass.StartCompass}→{pass.EndCompass}){(pass.IsSunlit ? " ☀" : "")}",
+                        FontSize = 10,
+                        FontFamily = new FontFamily("monospace"),
+                        Foreground = new SolidColorBrush(Color.Parse("#CBD5E1"))
+                    });
+                }
+            }
+            else
+            {
+                _issCoords = null;
+                FocusIssBtn.IsVisible = false;
+                IssLiveText.Text = "CelesTrak OMM unavailable offline.";
+            }
+
+            var apod = apodTask.Result;
+            if (apod != null)
+            {
+                ApodTitleText.Text = apod.Title;
+                ApodDateText.Text = apod.Date;
+                ApodDescText.Text = apod.Explanation;
+                if (string.Equals(apod.MediaType, "image", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(apod.Url))
+                {
+                    var imgUrl = apod.Url;
+                    _ = Task.Run(async () =>
+                    {
+                        var bmp = await _cosmosTelemetry.TryLoadBitmapAsync(imgUrl).ConfigureAwait(false);
+                        if (bmp != null)
+                            Dispatcher.UIThread.Post(() =>
+                            {
+                                ApodImageHost.Child = new Image { Source = bmp, Stretch = Stretch.UniformToFill };
+                                ApodImageHost.IsVisible = true;
+                            });
+                    });
+                }
+            }
+        });
     }
 
     public void ApplySkin(AppUiSkin skin)
     {
         _skin = skin;
         SkyCanvas.Skin = skin;
-        var cards = new[] { DeckScoreCard, DeckMoonCard, DeckJupiterCard, DeckPlanetsCard, DeckCircadianCard };
+        var cards = new[] { DeckScoreCard, DeckMoonCard, DeckJupiterCard, DeckPlanetsCard, DeckSpaceWxCard, DeckIssCard, DeckApodCard, DeckCircadianCard };
         foreach (var c in cards)
             LiquidGlassCardStyle.ApplyTo(c, skin, 16, keepPadding: true);
 
-        if (skin.IsLcars())
+        ApplyDeckChromeTheme();
+        SkyCanvas.RefreshFrame();
+    }
+
+    private void ApplyDeckChromeTheme()
+    {
+        if (SkyCanvas.NightVisionMode)
         {
-            var p = LcarsPalette.ForSkin(skin);
+            SideDeckBorder.Background = new SolidColorBrush(Color.Parse("#F5140202"));
+            SideDeckBorder.BorderBrush = new SolidColorBrush(Color.Parse("#66FF3B30"));
+            DeckHeaderText.Foreground = new SolidColorBrush(Color.Parse("#FF453A"));
+        }
+        else if (_skin.IsLcars())
+        {
+            var p = LcarsPalette.ForSkin(_skin);
             SideDeckBorder.Background = Brushes.Black;
             SideDeckBorder.BorderBrush = new SolidColorBrush(p.Primary);
             DeckHeaderText.Foreground = new SolidColorBrush(p.Primary);
@@ -141,7 +252,6 @@ public partial class CosmosView : UserControl
             SideDeckBorder.BorderBrush = new SolidColorBrush(Color.Parse("#1FFFFFFF"));
             DeckHeaderText.Foreground = new SolidColorBrush(Color.Parse("#00E5FF"));
         }
-        SkyCanvas.RefreshFrame();
     }
 
     private void UpdateHeadingReadout()
@@ -182,7 +292,7 @@ public partial class CosmosView : UserControl
         var lon = SkyCanvas.ObserverLongitude;
 
         var bortle = _catalog.GetBortleClass(lat, lon);
-        var cond = _astro.EvaluateStargazingConditions(lat, lon, utc, bortleClass: bortle);
+        var cond = _astro.EvaluateStargazingConditions(lat, lon, utc, cloudCoverTotal: _liveCloudCoverPct, bortleClass: bortle);
         SkyScoreNumberText.Text = $"{cond.Score}";
         SkyQualityText.Text = $"/ 100 · {cond.Quality}";
         BortleText.Text = $"Bortle {cond.LightPollutionBortle} · NELM {cond.LimitingMagnitude:0.1}";
@@ -366,8 +476,29 @@ public partial class CosmosView : UserControl
         NightVisionBtn.Background = SkyCanvas.NightVisionMode
             ? new SolidColorBrush(Color.Parse("#FF3B30"))
             : new SolidColorBrush(Color.Parse("#14FFFFFF"));
+        ApplyDeckChromeTheme();
         UpdateDeck();
         SkyCanvas.RefreshFrame();
+    }
+
+    private void OnFocusIssClick(object? sender, RoutedEventArgs e)
+    {
+        if (_issCoords is { } c)
+            SelectAndFocus(new SelectedSkyObject("ISS (ZARYA)", "Satellite", $"Alt {c.Alt:0.0}° · Az {c.Az:0.0}°", IssLiveText.Text ?? "", c.Az, c.Alt), c.Az, c.Alt, 30);
+    }
+
+    private async void OnBookmarkSkyObjectClick(object? sender, RoutedEventArgs e)
+    {
+        if (_selectedObject == null) return;
+        try
+        {
+            var tagdos = App.Services.GetRequiredService<ITagdosService>();
+            await tagdos.CreateQuickNoteAsync(
+                $"#sky {_selectedObject.Title}",
+                $"{_selectedObject.Subtitle}\n{_selectedObject.Details}\nLogged {DateTime.Now:yyyy-MM-dd HH:mm}");
+            InspectorBookmarkBtn.Content = "Saved ✓";
+        }
+        catch { InspectorBookmarkBtn.Content = "Error"; }
     }
 
     private void OnToggleLayersClick(object? sender, RoutedEventArgs e) => LayersPopover.IsVisible = !LayersPopover.IsVisible;
@@ -464,6 +595,7 @@ public partial class CosmosView : UserControl
         PlayBtn.Content = "Play";
         UpdateHeadingReadout();
         UpdateDeck();
+        _ = RefreshLiveTelemetryAsync();
         SkyCanvas.UpdateTimerState();
         SkyCanvas.RefreshFrame();
     }

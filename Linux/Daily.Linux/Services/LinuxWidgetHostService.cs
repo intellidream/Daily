@@ -2,6 +2,7 @@ using System.Text.Json;
 using Avalonia.Threading;
 using Daily.Linux.Views;
 using Daily.Services;
+using Daily.Services.Finances;
 using Daily_WinUI.Services.Cosmos;
 
 namespace Daily.Linux.Services;
@@ -24,17 +25,25 @@ public sealed class LinuxWidgetSnapshot
     public int ActiveTagCount { get; set; }
     public List<string> TopTagdos { get; set; } = [];
     public int OrbitOnlineCount { get; set; }
+    public string NetWorthRonLabel { get; set; } = "-- RON";
+    public string NetWorthEurLabel { get; set; } = "-- EUR";
+    public string SleepDurationLabel { get; set; } = "--h --m";
+    public string SleepScoreLabel { get; set; } = "--";
+    public string ReadinessLabel { get; set; } = "--";
+    public string StressLabel { get; set; } = "-- / 100";
+    public string StressBand { get; set; } = "No sample";
+    public string HrvLabel { get; set; } = "-- ms";
 }
 
 /// <summary>
 /// Phase 6 Desktop Widgets host service:
-/// - Manages persistent translucent DesktopWidgetWindow instances (glance, habits, weather_cosmos, tagdos).
+/// - Manages persistent translucent DesktopWidgetWindow instances (glance, habits, weather_cosmos, tagdos, money, sleep, stress).
 /// - Exports ~/.cache/Daily/widget_snapshot.json on every refresh (zero extra Supabase egress).
-/// - Installs optional GNOME Shell 45–49 ESM top-bar companion extension reading the snapshot JSON.
+/// - Installs optional GNOME Shell 45–50 ESM top-bar companion extension reading the snapshot JSON.
 /// </summary>
 public sealed class LinuxWidgetHostService
 {
-    public static readonly string[] AllWidgetKinds = ["glance", "habits", "weather_cosmos", "tagdos"];
+    public static readonly string[] AllWidgetKinds = ["glance", "habits", "weather_cosmos", "tagdos", "money", "sleep", "stress"];
     public static string SnapshotFilePath => Path.Combine(LinuxStoragePaths.CacheDir, "widget_snapshot.json");
     public static string GnomeExtensionDir => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
@@ -44,6 +53,7 @@ public sealed class LinuxWidgetHostService
     private readonly LinuxHealthService _health;
     private readonly IHabitsService _habits;
     private readonly ITagdosService _tagdos;
+    private readonly IFinancesService _finances;
     private readonly LinuxOrbitConstellationService _orbit;
     private readonly LinuxSkinManager _skinManager;
 
@@ -60,6 +70,7 @@ public sealed class LinuxWidgetHostService
         LinuxHealthService health,
         IHabitsService habits,
         ITagdosService tagdos,
+        IFinancesService finances,
         LinuxOrbitConstellationService orbit,
         LinuxSkinManager skinManager)
     {
@@ -67,6 +78,7 @@ public sealed class LinuxWidgetHostService
         _health = health;
         _habits = habits;
         _tagdos = tagdos;
+        _finances = finances;
         _orbit = orbit;
         _skinManager = skinManager;
         _currentSkin = skinManager.CurrentSkin;
@@ -277,6 +289,35 @@ public sealed class LinuxWidgetHostService
                 var latestBpm = hs.Summary?.Cardiovascular?.IntradayHeartRate?.LastOrDefault()?.Bpm;
                 var bpm = latestBpm > 0 ? latestBpm : hs.Rhr;
                 snap.RhrLabel = bpm.HasValue && bpm > 0 ? $"{bpm:0} bpm" : "-- bpm";
+
+                if (hs.SleepAsleepS.HasValue && hs.SleepAsleepS.Value > 0)
+                {
+                    var ts = TimeSpan.FromSeconds(hs.SleepAsleepS.Value);
+                    snap.SleepDurationLabel = $"{(int)ts.TotalHours}h {ts.Minutes}m";
+                }
+                if (hs.SleepScore.HasValue)
+                    snap.SleepScoreLabel = $"{hs.SleepScore.Value}";
+                var rScore = hs.Summary?.Readiness?.Score;
+                snap.ReadinessLabel = rScore.HasValue ? $"{Math.Round((double)rScore.Value):0}" : (hs.SleepScore.HasValue ? $"S {hs.SleepScore.Value}" : "--");
+
+                if (hs.StressAvg.HasValue)
+                {
+                    snap.StressLabel = $"{hs.StressAvg.Value} / 100";
+                    snap.StressBand = hs.StressAvg.Value <= 35 ? "Calm" : (hs.StressAvg.Value <= 65 ? "Balanced" : "Elevated");
+                }
+                snap.HrvLabel = hs.HrvSdnn.HasValue ? $"{hs.HrvSdnn.Value:0} ms" : "-- ms";
+            }
+        }
+        catch { }
+
+        try
+        {
+            var ledger = await _finances.GetSmartLedgerAsync(false).ConfigureAwait(false);
+            if (ledger != null && !string.IsNullOrWhiteSpace(ledger.LedgerText))
+            {
+                var parsed = SmartLedgerParser.Parse(ledger.LedgerText);
+                snap.NetWorthRonLabel = $"{parsed.NetWorth:N0} RON";
+                snap.NetWorthEurLabel = $"{parsed.NetWorthEUR:N0} EUR";
             }
         }
         catch { }
@@ -376,6 +417,9 @@ public sealed class LinuxWidgetHostService
         "habits" => new WidgetPlacement { Enabled = true, X = 48, Y = 264 },
         "weather_cosmos" => new WidgetPlacement { Enabled = true, X = 48, Y = 436 },
         "tagdos" => new WidgetPlacement { Enabled = true, X = 48, Y = 620 },
+        "money" => new WidgetPlacement { Enabled = true, X = 392, Y = 72 },
+        "sleep" => new WidgetPlacement { Enabled = true, X = 392, Y = 234 },
+        "stress" => new WidgetPlacement { Enabled = true, X = 392, Y = 400 },
         _ => new WidgetPlacement { Enabled = true, X = 48, Y = 72 }
     };
 

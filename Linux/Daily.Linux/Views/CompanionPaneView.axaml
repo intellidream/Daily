@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Daily.Linux.Controls"
              x:Class="Daily.Linux.Views.CompanionPaneView">
 
   <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -16,6 +17,66 @@
         <TextBlock Text="DayOne Studio Workspace · Select any hub on the left or launch a studio below."
                    FontSize="13" Foreground="#99FFFFFF" TextWrapping="Wrap" />
       </StackPanel>
+
+      <!-- Recovery & Balance Rings Strip -->
+      <Border x:Name="RecoveryCard" Classes="glassCard" Padding="16,14">
+        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+          <StackPanel Grid.Column="0" HorizontalAlignment="Center" Spacing="4">
+            <Grid Width="54" Height="54" HorizontalAlignment="Center">
+              <controls:CircularProgressRing x:Name="ReadinessRing" Width="54" Height="54" StrokeThickness="5" Progress="0" StartColor="#00E676" EndColor="#00E5FF" />
+              <TextBlock x:Name="ReadinessRingText" Text="--" FontSize="13" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock Text="Readiness" FontSize="10.5" Foreground="#9FB3C8" HorizontalAlignment="Center" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="1" HorizontalAlignment="Center" Spacing="4">
+            <Grid Width="54" Height="54" HorizontalAlignment="Center">
+              <controls:CircularProgressRing x:Name="SleepRing" Width="54" Height="54" StrokeThickness="5" Progress="0" StartColor="#AF52DE" EndColor="#4A9EFF" />
+              <TextBlock x:Name="SleepRingText" Text="--h" FontSize="12" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock Text="Sleep" FontSize="10.5" Foreground="#9FB3C8" HorizontalAlignment="Center" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="2" HorizontalAlignment="Center" Spacing="4">
+            <Grid Width="54" Height="54" HorizontalAlignment="Center">
+              <controls:CircularProgressRing x:Name="HydrationRing" Width="54" Height="54" StrokeThickness="5" Progress="0" StartColor="#00E5FF" EndColor="#00FFB2" />
+              <TextBlock x:Name="HydrationRingText" Text="--L" FontSize="12" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock Text="Hydration" FontSize="10.5" Foreground="#9FB3C8" HorizontalAlignment="Center" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Conversational DayOne Co-Pilot -->
+      <Border x:Name="CoPilotCard" Classes="glassCard" Padding="16">
+        <StackPanel Spacing="9">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="DAYONE CO-PILOT" FontFamily="{StaticResource LcarsFont}" FontSize="12.5" Foreground="#00E5FF" VerticalAlignment="Center" />
+            <Border Grid.Column="1" CornerRadius="8" Background="#1E00E5FF" Padding="7,2">
+              <TextBlock x:Name="CoPilotEngineBadge" Text="On-Device" FontSize="9.5" FontWeight="Bold" Foreground="#9BEFFF" />
+            </Border>
+          </Grid>
+
+          <WrapPanel Orientation="Horizontal">
+            <Button Classes="quickChip" Content="Daily Focus" Margin="0,0,6,4" Foreground="#00E5FF" Background="#1A00E5FF" BorderBrush="#4400E5FF" Click="OnPromptFocusClick" />
+            <Button Classes="quickChip" Content="Recovery Check" Margin="0,0,6,4" Foreground="#00E676" Background="#1A00E676" BorderBrush="#4400E676" Click="OnPromptRecoveryClick" />
+            <Button Classes="quickChip" Content="Evening Wind-Down" Margin="0,0,6,4" Foreground="#C4B5FD" Background="#1AC4B5FD" BorderBrush="#44C4B5FD" Click="OnPromptEveningClick" />
+          </WrapPanel>
+
+          <ScrollViewer x:Name="CoPilotScroll" MaxHeight="180" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="CoPilotTurnsPanel" Spacing="7">
+              <TextBlock Text="Ask anything about your day, recovery, schedule, or top priorities." FontSize="11.5" Foreground="#88FFFFFF" TextWrapping="Wrap" />
+            </StackPanel>
+          </ScrollViewer>
+
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox x:Name="CoPilotInputBox" Grid.Column="0" PlaceholderText="Ask DayOne Co-Pilot..." FontSize="12" KeyDown="OnCoPilotKeyDown" />
+            <Button x:Name="CoPilotAskBtn" Grid.Column="1" Classes="pill" Content="Ask" Padding="14,6"
+                    Background="#3300E5FF" BorderBrush="#6600E5FF" BorderThickness="1" Foreground="White" FontWeight="Bold"
+                    Click="OnCoPilotAskClick" />
+          </Grid>
+        </StackPanel>
+      </Border>
 
       <!-- Studio Launch Grid (crisp vector icon tiles) -->
       <TextBlock Text="STUDIOS &amp; CONTINUITY" FontFamily="{StaticResource LcarsFont}" FontSize="11.5" Foreground="#88FFFFFF" />

@@ -168,6 +168,8 @@ public partial class SettingsView : UserControl
             ShowCosmosCheck.IsChecked = s.ShowDashboardCosmos;
             ShowNewsCheck.IsChecked = s.ShowDashboardNews;
             ShowPoesisCheck.IsChecked = s.ShowDashboardPoesis;
+            ShowStressCheck.IsChecked = s.ShowDashboardStress;
+            ShowPositronCheck.IsChecked = s.ShowDashboardPositron;
 
             // Smart AI (Phase 5)
             BriefingEnabledCheck.IsChecked = s.SmartBriefingEnabled;
@@ -184,6 +186,9 @@ public partial class SettingsView : UserControl
             WidgetHabitsCheck.IsChecked = _widgets.IsWidgetEnabled("habits");
             WidgetWeatherCosmosCheck.IsChecked = _widgets.IsWidgetEnabled("weather_cosmos");
             WidgetTagdosCheck.IsChecked = _widgets.IsWidgetEnabled("tagdos");
+            WidgetMoneyCheck.IsChecked = _widgets.IsWidgetEnabled("money");
+            WidgetSleepCheck.IsChecked = _widgets.IsWidgetEnabled("sleep");
+            WidgetStressCheck.IsChecked = _widgets.IsWidgetEnabled("stress");
             WidgetSnapshotPathText.Text = LinuxWidgetHostService.SnapshotFilePath;
 
             // Loreen Veil
@@ -292,7 +297,7 @@ public partial class SettingsView : UserControl
             {
                 c.Classes.Remove("lcarsCard");
                 if (!c.Classes.Contains("glassCard")) c.Classes.Add("glassCard");
-                c.BorderBrush = new SolidColorBrush(Color.Parse("#2AFFFFFF"));
+                c.ClearValue(Border.BorderBrushProperty);
             }
         }
 
@@ -610,6 +615,8 @@ public partial class SettingsView : UserControl
             s.ShowDashboardCosmos = ShowCosmosCheck.IsChecked == true;
             s.ShowDashboardNews = ShowNewsCheck.IsChecked == true;
             s.ShowDashboardPoesis = ShowPoesisCheck.IsChecked == true;
+            s.ShowDashboardStress = ShowStressCheck.IsChecked == true;
+            s.ShowDashboardPositron = ShowPositronCheck.IsChecked == true;
         });
         DashboardVisibilityChanged?.Invoke();
     }
@@ -673,6 +680,9 @@ public partial class SettingsView : UserControl
         _widgets.SetWidgetEnabled("habits", WidgetHabitsCheck.IsChecked == true);
         _widgets.SetWidgetEnabled("weather_cosmos", WidgetWeatherCosmosCheck.IsChecked == true);
         _widgets.SetWidgetEnabled("tagdos", WidgetTagdosCheck.IsChecked == true);
+        _widgets.SetWidgetEnabled("money", WidgetMoneyCheck.IsChecked == true);
+        _widgets.SetWidgetEnabled("sleep", WidgetSleepCheck.IsChecked == true);
+        _widgets.SetWidgetEnabled("stress", WidgetStressCheck.IsChecked == true);
     }
 
     private void OnResetWidgetPositionsClick(object? sender, RoutedEventArgs e) => _widgets.ResetWidgetPositions();

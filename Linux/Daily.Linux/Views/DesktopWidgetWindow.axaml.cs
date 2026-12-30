@@ -56,6 +56,21 @@ public partial class DesktopWidgetWindow : Window
                 HeaderTitleText.Text = "TAGDOS FOCUS";
                 Title = "DayOne · TagDoS Widget";
                 break;
+            case "money":
+                Width = 316; Height = 146;
+                HeaderTitleText.Text = "MONEY & NET WORTH";
+                Title = "DayOne · Money Widget";
+                break;
+            case "sleep":
+                Width = 316; Height = 150;
+                HeaderTitleText.Text = "SLEEP & READINESS";
+                Title = "DayOne · Sleep Widget";
+                break;
+            case "stress":
+                Width = 316; Height = 146;
+                HeaderTitleText.Text = "STRESS & HRV";
+                Title = "DayOne · Stress Widget";
+                break;
             default:
                 Width = 330; Height = 178;
                 HeaderTitleText.Text = "DAYONE GLANCE";
@@ -118,6 +133,9 @@ public partial class DesktopWidgetWindow : Window
                 "habits" => "#00FFB2",
                 "weather_cosmos" => "#FDE047",
                 "tagdos" => "#AF52DE",
+                "money" => "#00E676",
+                "sleep" => "#4A9EFF",
+                "stress" => "#A78BFA",
                 _ => "#00E5FF"
             };
             var c = Color.TryParse(accentHex, out var parsed) ? parsed : Color.Parse("#00E5FF");
@@ -141,6 +159,9 @@ public partial class DesktopWidgetWindow : Window
                 "habits" => BuildHabitsBody(snap),
                 "weather_cosmos" => BuildWeatherCosmosBody(snap),
                 "tagdos" => BuildTagdosBody(snap),
+                "money" => BuildMoneyBody(snap),
+                "sleep" => BuildSleepBody(snap),
+                "stress" => BuildStressBody(snap),
                 _ => BuildGlanceBody(snap)
             };
         });
@@ -368,6 +389,53 @@ public partial class DesktopWidgetWindow : Window
         return stack;
     }
 
+    private Control BuildMoneyBody(LinuxWidgetSnapshot s)
+    {
+        var accent = _skin.IsLcars() ? LcarsPalette.ForSkin(_skin).Primary : Color.Parse("#00E676");
+        return new StackPanel
+        {
+            Spacing = 6,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new TextBlock { Text = s.NetWorthRonLabel, FontSize = 26, FontWeight = FontWeight.Bold, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis },
+                new Border
+                {
+                    CornerRadius = TileRadius(),
+                    Padding = new Thickness(9, 5),
+                    Background = TileBg(),
+                    BorderBrush = TileBorder(),
+                    BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    Child = new TextBlock { Text = s.NetWorthEurLabel, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(accent) }
+                }
+            }
+        };
+    }
+
+    private Control BuildSleepBody(LinuxWidgetSnapshot s)
+    {
+        var lp = LcarsPalette.ForSkin(_skin);
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        var dTile = MakeMiniTile("ASLEEP", s.SleepDurationLabel, $"Score {s.SleepScoreLabel}", _skin.IsLcars() ? lp.Primary : Color.Parse("#4A9EFF"));
+        var rTile = MakeMiniTile("READINESS", s.ReadinessLabel, s.StepsLabel, _skin.IsLcars() ? lp.Secondary : Color.Parse("#00E676"));
+        Grid.SetColumn(dTile, 0); Grid.SetColumn(rTile, 1);
+        grid.Children.Add(dTile); grid.Children.Add(rTile);
+        return grid;
+    }
+
+    private Control BuildStressBody(LinuxWidgetSnapshot s)
+    {
+        var lp = LcarsPalette.ForSkin(_skin);
+        var col = _skin.IsLcars() ? lp.Primary : (s.StressBand == "Elevated" ? Color.Parse("#FF453A") : (s.StressBand == "Balanced" ? Color.Parse("#FBBF24") : Color.Parse("#A78BFA")));
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        var sTile = MakeMiniTile("STRESS", s.StressLabel, s.StressBand, col);
+        var hTile = MakeMiniTile("HRV SDNN", s.HrvLabel, s.RhrLabel, _skin.IsLcars() ? lp.Accent : Color.Parse("#00E5FF"));
+        Grid.SetColumn(sTile, 0); Grid.SetColumn(hTile, 1);
+        grid.Children.Add(sTile); grid.Children.Add(hTile);
+        return grid;
+    }
+
     private Border MakeMiniTile(string label, string value, string sub, Color ac)
     {
         return new Border
@@ -410,6 +478,9 @@ public partial class DesktopWidgetWindow : Window
             "habits" => "habits",
             "weather_cosmos" => "weather",
             "tagdos" => "tagdos",
+            "money" => "finances",
+            "sleep" => "health",
+            "stress" => "health",
             _ => "dashboard"
         };
         OpenRouteRequested?.Invoke(route);

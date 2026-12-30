@@ -14,7 +14,7 @@ using SkiaSharp;
 
 namespace Daily.Linux.Controls;
 
-public sealed record SelectedSkyObject(string Title, string Category, string Subtitle, string Details);
+public sealed record SelectedSkyObject(string Title, string Category, string Subtitle, string Details, double? Azimuth = null, double? Altitude = null);
 
 /// <summary>
 /// Full real-sky Skia GPU planetarium powered by AstronomyService.Shared and CosmosCatalogRepository.Shared
@@ -67,7 +67,7 @@ public sealed class CosmosObservatoryCanvas : Control
         IsZenithMode = false;
         CameraAzimuthDeg = ((azDeg % 360.0) + 360.0) % 360.0;
         CameraAltitudeDeg = Math.Clamp(altDeg, -20.0, 89.0);
-        if (fovDeg.HasValue) FovDegrees = Math.Clamp(fovDeg.Value, 12.0, 125.0);
+        if (fovDeg.HasValue) FovDegrees = Math.Clamp(fovDeg.Value, 0.5, 125.0);
         CameraChanged?.Invoke();
         InvalidateVisual();
     }
@@ -222,7 +222,8 @@ public sealed class CosmosObservatoryCanvas : Control
     private void OnPointerWheelChanged(object? sender, PointerWheelEventArgs e)
     {
         if (IsZenithMode) return;
-        FovDegrees = Math.Clamp(FovDegrees - e.Delta.Y * 6.0, 12.0, 125.0);
+        var step = Math.Max(0.25, FovDegrees * 0.12);
+        FovDegrees = Math.Clamp(FovDegrees - e.Delta.Y * step, 0.5, 125.0);
         CameraChanged?.Invoke();
         InvalidateVisual();
         e.Handled = true;
@@ -253,6 +254,10 @@ public sealed class CosmosObservatoryCanvas : Control
             new Rect(0, 0, w, h),
             proj,
             _catalog,
+            _astro,
+            SimulationTimeUtc,
+            ObserverLatitude,
+            ObserverLongitude,
             planets,
             sunAlt,
             ShowConstellations,
@@ -275,6 +280,10 @@ public sealed class CosmosObservatoryCanvas : Control
         Rect bounds,
         SkyProjectionMatrix proj,
         CosmosCatalogRepository catalog,
+        IAstronomyService astro,
+        DateTime simUtc,
+        double obsLat,
+        double obsLon,
         List<CelestialCoordinates> planets,
         double sunAlt,
         bool showConstellations,
@@ -352,7 +361,9 @@ public sealed class CosmosObservatoryCanvas : Control
                 foreach (var layer in catalog.MilkyWayLayers)
                 {
                     var alpha = (byte)Math.Clamp(16 + layer.Level * 10, 12, 42);
-                    mwPaint.Color = new SKColor(156, 185, 255, alpha);
+                    mwPaint.Color = nightVision
+                        ? new SKColor(180, 35, 30, alpha)
+                        : new SKColor(156, 185, 255, alpha);
                     for (int r = 0; r < layer.RingsUx.Length; r++)
                     {
                         var ux = layer.RingsUx[r];
@@ -388,19 +399,21 @@ public sealed class CosmosObservatoryCanvas : Control
                 {
                     if (alt == 0)
                     {
-                        gridPaint.Color = skin.IsLcars() ? new SKColor(255, 153, 0, 130) : new SKColor(56, 189, 248, 105);
+                        gridPaint.Color = nightVision ? new SKColor(255, 69, 58, 125)
+                            : (skin.IsLcars() ? new SKColor(255, 153, 0, 130) : new SKColor(56, 189, 248, 105));
                         gridPaint.StrokeWidth = 1.6f;
                     }
                     else
                     {
-                        gridPaint.Color = skin.IsLcars() ? new SKColor(255, 153, 0, 32) : new SKColor(148, 163, 184, 28);
+                        gridPaint.Color = nightVision ? new SKColor(200, 45, 40, 36)
+                            : (skin.IsLcars() ? new SKColor(255, 153, 0, 32) : new SKColor(148, 163, 184, 28));
                         gridPaint.StrokeWidth = 0.8f;
                     }
                     DrawAltCircle(canvas, proj, alt, gridPaint);
                 }
                 for (int az = 0; az < 360; az += 30)
                 {
-                    gridPaint.Color = new SKColor(148, 163, 184, 22);
+                    gridPaint.Color = nightVision ? new SKColor(200, 45, 40, 28) : new SKColor(148, 163, 184, 22);
                     gridPaint.StrokeWidth = 0.7f;
                     DrawAzLine(canvas, proj, az, gridPaint);
                 }
@@ -409,7 +422,8 @@ public sealed class CosmosObservatoryCanvas : Control
                 using var cardFont = new SKFont(SKTypeface.Default, 13f) { Embolden = true };
                 using var cardPaint = new SKPaint
                 {
-                    Color = skin.IsLcars() ? SKColor.Parse("#FF9900") : SKColor.Parse("#38BDF8"),
+                    Color = nightVision ? SKColor.Parse("#FF453A")
+                        : (skin.IsLcars() ? SKColor.Parse("#FF9900") : SKColor.Parse("#38BDF8")),
                     IsAntialias = true
                 };
                 (double Az, string Label)[] cardinals =
@@ -431,14 +445,16 @@ public sealed class CosmosObservatoryCanvas : Control
             {
                 using var linePaint = new SKPaint
                 {
-                    Color = skin.IsLcars() ? new SKColor(204, 153, 204, 105) : new SKColor(125, 211, 252, 85),
+                    Color = nightVision ? new SKColor(210, 50, 45, 95)
+                        : (skin.IsLcars() ? new SKColor(204, 153, 204, 105) : new SKColor(125, 211, 252, 85)),
                     IsAntialias = true,
                     StrokeWidth = 1.05f
                 };
                 using var cFont = new SKFont(SKTypeface.Default, 10.5f);
                 using var cTextPaint = new SKPaint
                 {
-                    Color = skin.IsLcars() ? new SKColor(255, 204, 102, 165) : new SKColor(148, 197, 253, 140),
+                    Color = nightVision ? new SKColor(255, 90, 80, 165)
+                        : (skin.IsLcars() ? new SKColor(255, 204, 102, 165) : new SKColor(148, 197, 253, 140)),
                     IsAntialias = true
                 };
 
@@ -472,7 +488,11 @@ public sealed class CosmosObservatoryCanvas : Control
             // 5. Real Stars (stars_mag70.bin — 15,544 stars with Ballesteros B-V colors)
             using var starPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill };
             using var starFont = new SKFont(SKTypeface.Default, 10.5f);
-            using var starLabelPaint = new SKPaint { Color = new SKColor(226, 232, 240, 215), IsAntialias = true };
+            using var starLabelPaint = new SKPaint
+            {
+                Color = nightVision ? new SKColor(255, 110, 95, 215) : new SKColor(226, 232, 240, 215),
+                IsAntialias = true
+            };
 
             var dayDim = (!showAtmosphere || nightVision) ? 1.0f : (sunAlt > 2 ? 0.16f : (sunAlt > -6 ? 0.55f : 1.0f));
             var magLimit = proj.FovDegrees < 35 ? 7.2f : (proj.FovDegrees < 75 ? 6.2f : 5.4f);
@@ -501,14 +521,19 @@ public sealed class CosmosObservatoryCanvas : Control
                     canvas.DrawCircle((float)pt.Value.X, (float)pt.Value.Y, radius * 2.4f, starPaint);
                 }
 
-                if (showLabels && mag <= 1.9 && catalog.StarDesignationsByHip.TryGetValue(packed.HipIds[i], out var desig) && !string.IsNullOrWhiteSpace(desig.Name))
+                if (mag <= 2.5 && catalog.StarDesignationsByHip.TryGetValue(packed.HipIds[i], out var desig) && !string.IsNullOrWhiteSpace(desig.Name))
                 {
-                    canvas.DrawText(desig.Name, (float)pt.Value.X + radius + 3, (float)pt.Value.Y + 3, SKTextAlign.Left, starFont, starLabelPaint);
+                    if (showLabels && mag <= 1.9)
+                        canvas.DrawText(desig.Name, (float)pt.Value.X + radius + 3, (float)pt.Value.Y + 3, SKTextAlign.Left, starFont, starLabelPaint);
+
+                    var (sAz, sAlt) = astro.EquatorialToHorizontal(packed.RaHours[i], packed.DecDegrees[i], simUtc, obsLat, obsLon);
                     hitTargets.Add((new Point(pt.Value.X, pt.Value.Y), new SelectedSkyObject(
                         desig.Name,
                         "Star",
                         $"{desig.PrimaryLabel} · mag {mag:0.00}",
-                        $"HIP {packed.HipIds[i]} · B-V {packed.Bv[i]:+0.00;-0.00;0.00} · RA {packed.RaHours[i]:0.00}h Dec {packed.DecDegrees[i]:+0.0;-0.0}°")));
+                        $"HIP {packed.HipIds[i]} · B-V {packed.Bv[i]:+0.00;-0.00;0.00} · RA {packed.RaHours[i]:0.00}h Dec {packed.DecDegrees[i]:+0.0;-0.0}°",
+                        sAz,
+                        sAlt)));
                 }
             }
 
@@ -536,17 +561,20 @@ public sealed class CosmosObservatoryCanvas : Control
                     if (showLabels && d.VisualMag <= 6.5)
                         canvas.DrawText(d.Id, (float)pt.Value.X + rad + 3, (float)pt.Value.Y + 3, SKTextAlign.Left, dsoFont, dsoLabelPaint);
 
+                    var (dAz, dAlt) = astro.EquatorialToHorizontal(d.RaHours, d.DecDegrees, simUtc, obsLat, obsLon);
                     hitTargets.Add((new Point(pt.Value.X, pt.Value.Y), new SelectedSkyObject(
                         string.IsNullOrWhiteSpace(d.Name) ? d.Id : $"{d.Id} · {d.Name}",
                         "Deep-Sky Object",
                         $"{d.Type} in {d.Constellation} · mag {d.VisualMag:0.0}",
-                        $"Optics: {d.RecommendedOptics}\n{d.Description}")));
+                        $"Optics: {d.RecommendedOptics}\n{d.Description}",
+                        dAz,
+                        dAlt)));
                 }
             }
 
             // 7. Sun, Moon & Solar System Planets
             using var bodyFont = new SKFont(SKTypeface.Default, 11.5f) { Embolden = true };
-            using var bodyLabelPaint = new SKPaint { Color = SKColors.White, IsAntialias = true };
+            using var bodyLabelPaint = new SKPaint { Color = nightVision ? SKColor.Parse("#FF6B5B") : SKColors.White, IsAntialias = true };
             foreach (var p in planets)
             {
                 var pt = proj.ProjectHorizontal(p.Azimuth, p.Altitude, 20);
@@ -554,13 +582,13 @@ public sealed class CosmosObservatoryCanvas : Control
 
                 var (col, rad) = p.Body switch
                 {
-                    CelestialBody.Sun => (SKColor.Parse("#FDE047"), 11.5f),
-                    CelestialBody.Moon => (SKColor.Parse("#E2E8F0"), 9.5f),
-                    CelestialBody.Venus => (SKColor.Parse("#FEF08A"), 5.2f),
+                    CelestialBody.Sun => (nightVision ? SKColor.Parse("#FF453A") : SKColor.Parse("#FDE047"), 11.5f),
+                    CelestialBody.Moon => (nightVision ? SKColor.Parse("#CC2B2B") : SKColor.Parse("#E2E8F0"), 9.5f),
+                    CelestialBody.Venus => (nightVision ? SKColor.Parse("#FF6B5B") : SKColor.Parse("#FEF08A"), 5.2f),
                     CelestialBody.Mars => (SKColor.Parse("#F87171"), 4.6f),
-                    CelestialBody.Jupiter => (SKColor.Parse("#FDBA74"), 5.8f),
-                    CelestialBody.Saturn => (SKColor.Parse("#FDE68A"), 5.0f),
-                    _ => (SKColor.Parse("#93C5FD"), 3.6f)
+                    CelestialBody.Jupiter => (nightVision ? SKColor.Parse("#FF5245") : SKColor.Parse("#FDBA74"), 5.8f),
+                    CelestialBody.Saturn => (nightVision ? SKColor.Parse("#E03E36") : SKColor.Parse("#FDE68A"), 5.0f),
+                    _ => (nightVision ? SKColor.Parse("#CC3A33") : SKColor.Parse("#93C5FD"), 3.6f)
                 };
 
                 starPaint.Color = col.WithAlpha(65);
@@ -584,7 +612,9 @@ public sealed class CosmosObservatoryCanvas : Control
                     p.Body is CelestialBody.Sun or CelestialBody.Moon ? "Primary Body" : "Planet",
                     $"Alt {p.Altitude:0.0}° · Az {p.Azimuth:0.0}° {magStr}",
                     $"RA {p.RightAscension:0.00}h · Dec {p.Declination:+0.0;-0.0}° · Dist {p.DistanceAu:0.000} AU" +
-                    (p.IlluminatedFraction.HasValue ? $"\nIllumination: {p.IlluminatedFraction.Value * 100:0}%" : ""))));
+                    (p.IlluminatedFraction.HasValue ? $"\nIllumination: {p.IlluminatedFraction.Value * 100:0}%" : ""),
+                    p.Azimuth,
+                    p.Altitude)));
             }
 
             // 8. Selected target reticle

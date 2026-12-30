@@ -104,7 +104,7 @@ public partial class CalendarView : UserControl
             {
                 c.Classes.Remove("lcarsCard");
                 if (!c.Classes.Contains("glassCard")) c.Classes.Add("glassCard");
-                c.BorderBrush = new SolidColorBrush(Color.Parse("#28FFFFFF"));
+                c.ClearValue(Border.BorderBrushProperty);
             }
         }
         RenderViewModeTabs();

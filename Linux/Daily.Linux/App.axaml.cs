@@ -130,6 +130,7 @@ public partial class App : Application
         services.AddHttpClient<FinnhubService>();
         services.AddHttpClient<MacroService>();
         services.AddHttpClient<LinuxWeatherService>();
+        services.AddHttpClient<LinuxCosmosTelemetryService>();
         services.AddHttpClient<LinuxUserAvatarService>();
         services.AddSingleton<LinuxLocalAiService>();
         services.AddSingleton<LinuxSmartBriefingService>();

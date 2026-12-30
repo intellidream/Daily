@@ -422,6 +422,51 @@
       </Grid>
 
       <!-- ================================================================ -->
+      <!-- 7b. Modular Pair Row: Stress (1x1) + Positron (1x1)              -->
+      <!-- ================================================================ -->
+      <Grid x:Name="PairRowStressPositron" ColumnDefinitions="*,*" ColumnSpacing="12">
+        <Button x:Name="StressCardBtn" Grid.Column="0" Classes="dashCard" Click="OnOpenHealthClick">
+          <Border x:Name="StressCard" Classes="glassCard" Padding="15,12" MinHeight="112">
+            <StackPanel Spacing="6">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5">
+                  <Border x:Name="StressIconHost" VerticalAlignment="Center" />
+                  <TextBlock Text="Stress" FontSize="12.5" FontWeight="SemiBold" Foreground="#A78BFA" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock x:Name="StressCodeText" Grid.Column="1" Text="05-STR" FontFamily="{StaticResource LcarsFont}" FontSize="9"
+                           Foreground="#66FFFFFF" HorizontalAlignment="Right" Margin="0,0,6,0" IsVisible="False" VerticalAlignment="Center" />
+                <Border x:Name="StressBandPill" Grid.Column="2" CornerRadius="10" Padding="6,2" Background="#22A78BFA">
+                  <TextBlock x:Name="StressBandText" Text="--" FontSize="9.5" FontWeight="Bold" Foreground="#A78BFA" />
+                </Border>
+              </Grid>
+              <TextBlock x:Name="StressValueText" Text="-- / 100" FontSize="20" FontWeight="Bold" Foreground="White" />
+              <TextBlock x:Name="StressSubText" Text="HRV -- ms · RHR -- bpm" FontSize="10" Foreground="#99FFFFFF" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </Border>
+        </Button>
+
+        <Button x:Name="PositronCardBtn" Grid.Column="1" Classes="dashCard" Click="OnOpenPositronClick">
+          <Border x:Name="PositronCard" Classes="glassCard" Padding="15,12" MinHeight="112">
+            <StackPanel Spacing="6">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5">
+                  <Border x:Name="PositronIconHost" VerticalAlignment="Center" />
+                  <TextBlock Text="Positron" FontSize="12.5" FontWeight="SemiBold" Foreground="#38BDF8" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock x:Name="PositronCodeText" Grid.Column="1" Text="12-POS" FontFamily="{StaticResource LcarsFont}" FontSize="9"
+                           Foreground="#66FFFFFF" HorizontalAlignment="Right" Margin="0,0,6,0" IsVisible="False" VerticalAlignment="Center" />
+                <Border x:Name="PositronConnPill" Grid.Column="2" CornerRadius="10" Padding="6,2" Background="#2264748B">
+                  <TextBlock x:Name="PositronConnText" Text="Offline" FontSize="9.5" FontWeight="Bold" Foreground="#CBD5E1" />
+                </Border>
+              </Grid>
+              <TextBlock x:Name="PositronValueText" Text="0 active" FontSize="20" FontWeight="Bold" Foreground="White" />
+              <TextBlock x:Name="PositronSubText" Text="OAP/1 · Quotas --%" FontSize="10" Foreground="#99FFFFFF" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </Border>
+        </Button>
+      </Grid>
+
+      <!-- ================================================================ -->
       <!-- 8. Linux System, Orbit & Positron Glance (Wide 2x1, 13-SYS)      -->
       <!-- ================================================================ -->
       <Border x:Name="SystemOrbitCard" Classes="glassCard" Padding="16,13">

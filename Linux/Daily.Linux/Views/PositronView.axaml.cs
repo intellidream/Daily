@@ -86,7 +86,7 @@ public partial class PositronView : UserControl
             {
                 c.Classes.Remove("lcarsCard");
                 if (!c.Classes.Contains("glassCard")) c.Classes.Add("glassCard");
-                c.BorderBrush = new SolidColorBrush(Color.Parse("#2AFFFFFF"));
+                c.ClearValue(Border.BorderBrushProperty);
             }
         }
     }

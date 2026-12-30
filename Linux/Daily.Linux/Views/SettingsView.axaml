@@ -260,7 +260,7 @@
           <Border x:Name="DashCardsCard" Classes="glassCard" Padding="20">
             <StackPanel Spacing="10">
               <TextBlock Text="Dashboard Card Visibility" FontSize="14.5" FontWeight="Bold" Foreground="#7DD3FC" />
-              <UniformGrid Columns="4" Rows="2">
+              <UniformGrid Columns="5" Rows="2">
                 <CheckBox x:Name="ShowWeatherCheck" Content="Weather" IsCheckedChanged="OnDashboardVisibilityChanged" />
                 <CheckBox x:Name="ShowHabitsCheck" Content="Habits" IsCheckedChanged="OnDashboardVisibilityChanged" />
                 <CheckBox x:Name="ShowHealthCheck" Content="Health" IsCheckedChanged="OnDashboardVisibilityChanged" />
@@ -269,6 +269,8 @@
                 <CheckBox x:Name="ShowCosmosCheck" Content="Cosmos" IsCheckedChanged="OnDashboardVisibilityChanged" />
                 <CheckBox x:Name="ShowNewsCheck" Content="News" IsCheckedChanged="OnDashboardVisibilityChanged" />
                 <CheckBox x:Name="ShowPoesisCheck" Content="Poesis" IsCheckedChanged="OnDashboardVisibilityChanged" />
+                <CheckBox x:Name="ShowStressCheck" Content="Stress" IsCheckedChanged="OnDashboardVisibilityChanged" />
+                <CheckBox x:Name="ShowPositronCheck" Content="Positron" IsCheckedChanged="OnDashboardVisibilityChanged" />
               </UniformGrid>
             </StackPanel>
           </Border>
@@ -356,11 +358,14 @@
           <Border x:Name="WidgetsCard" Classes="glassCard" Padding="20">
             <StackPanel Spacing="12">
               <TextBlock Text="Desktop Widgets (Translucent &amp; Draggable)" FontSize="14.5" FontWeight="Bold" Foreground="#7DD3FC" />
-              <UniformGrid Columns="2" Rows="2">
+              <UniformGrid Columns="2" Rows="4">
                 <CheckBox x:Name="WidgetGlanceCheck" Content="Glance Summary (330×178)" IsCheckedChanged="OnWidgetToggleChanged" />
                 <CheckBox x:Name="WidgetHabitsCheck" Content="Habits &amp; Water Quick Log (316×158)" IsCheckedChanged="OnWidgetToggleChanged" />
                 <CheckBox x:Name="WidgetWeatherCosmosCheck" Content="Weather &amp; Cosmos Moon (326×170)" IsCheckedChanged="OnWidgetToggleChanged" />
                 <CheckBox x:Name="WidgetTagdosCheck" Content="TagDoS Focus Stack (326×196)" IsCheckedChanged="OnWidgetToggleChanged" />
+                <CheckBox x:Name="WidgetMoneyCheck" Content="Money &amp; Net Worth (316×146)" IsCheckedChanged="OnWidgetToggleChanged" />
+                <CheckBox x:Name="WidgetSleepCheck" Content="Sleep &amp; Readiness (316×150)" IsCheckedChanged="OnWidgetToggleChanged" />
+                <CheckBox x:Name="WidgetStressCheck" Content="Stress &amp; HRV Balance (316×146)" IsCheckedChanged="OnWidgetToggleChanged" />
               </UniformGrid>
               <StackPanel Orientation="Horizontal" Spacing="18">
                 <CheckBox x:Name="WidgetsTopmostCheck" Content="Always on Top" IsCheckedChanged="OnWidgetPrefChanged" />

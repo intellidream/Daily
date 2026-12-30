@@ -28,6 +28,7 @@ public partial class DashboardView : UserControl
     private readonly LinuxPrismService _prism;
     private readonly LinuxSystemControlService _sysControl;
     private readonly LinuxOrbitConstellationService _orbit;
+    private readonly LinuxPositronService _positron;
     private readonly IAstronomyService _astro = AstronomyService.Shared;
     private readonly CosmosCatalogRepository _catalog = CosmosCatalogRepository.Shared;
 
@@ -53,6 +54,7 @@ public partial class DashboardView : UserControl
         _prism = App.Services.GetRequiredService<LinuxPrismService>();
         _sysControl = App.Services.GetRequiredService<LinuxSystemControlService>();
         _orbit = App.Services.GetRequiredService<LinuxOrbitConstellationService>();
+        _positron = App.Services.GetRequiredService<LinuxPositronService>();
 
         MountVectorIcons();
 
@@ -60,6 +62,7 @@ public partial class DashboardView : UserControl
         _tagdos.DataChanged += (_, _) => Dispatcher.UIThread.Post(() => _ = RefreshTagdosCardAsync());
         _rss.OnItemsUpdated += () => Dispatcher.UIThread.Post(RefreshNewsCard);
         _orbit.StateChanged += () => Dispatcher.UIThread.Post(() => _ = RefreshSystemCardAsync());
+        _positron.StateChanged += () => Dispatcher.UIThread.Post(RefreshPositronCard);
         _avatar.AvatarChanged += bmp => Dispatcher.UIThread.Post(() => ApplyHeroAvatar(bmp));
         ApplyHeroAvatar(_avatar.CurrentAvatar);
         ApplyDashboardVisibility();
@@ -87,6 +90,8 @@ public partial class DashboardView : UserControl
         NewsIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.News, 13, new SolidColorBrush(Color.Parse("#4A9EFF")));
         PoesisIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Poesis, 13, new SolidColorBrush(Color.Parse("#C084FC")));
         PrismIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Prism, 13, new SolidColorBrush(Color.Parse("#38BDF8")));
+        StressIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Health, 13, new SolidColorBrush(Color.Parse("#A78BFA")));
+        PositronIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Positron, 13, new SolidColorBrush(Color.Parse("#38BDF8")));
         OrbitIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Orbit, 13, new SolidColorBrush(Color.Parse("#00E5FF")));
         BriefingSparkleHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Sparkles, 13, new SolidColorBrush(Color.Parse("#00E5FF")));
     }
@@ -121,6 +126,9 @@ public partial class DashboardView : UserControl
         NewsCardBtn.IsVisible = s.ShowDashboardNews;
         PairRowCosmosNews.IsVisible = s.ShowDashboardCosmos || s.ShowDashboardNews;
         PoesisCardBtn.IsVisible = s.ShowDashboardPoesis;
+        StressCardBtn.IsVisible = s.ShowDashboardStress;
+        PositronCardBtn.IsVisible = s.ShowDashboardPositron;
+        PairRowStressPositron.IsVisible = s.ShowDashboardStress || s.ShowDashboardPositron;
         UpdateLcarsDecorations(LcarsHeroPanel.IsVisible, s);
     }
 
@@ -132,7 +140,7 @@ public partial class DashboardView : UserControl
                  {
                      WeatherCodeText, HabitsCodeText, HealthCodeText, MoneyCodeText,
                      TagdosCodeText, CosmosCodeText, NewsCodeText, PoesisCodeText,
-                     PrismCodeText, OrbitCodeText
+                     PrismCodeText, StressCodeText, PositronCodeText, OrbitCodeText
                  })
         {
             tb.IsVisible = showCodes;
@@ -174,7 +182,7 @@ public partial class DashboardView : UserControl
             LcarsHeroStardateText.Text = $"STARDATE {LcarsStardate.NowString()} · {skin.ShortLabel()}";
         }
 
-        var cards = new[] { WeatherCard, HabitsCard, HealthCard, MoneyCard, TagdosCard, CosmosCard, NewsCard, PoesisCard, PrismCard, SystemOrbitCard };
+        var cards = new[] { WeatherCard, HabitsCard, HealthCard, MoneyCard, TagdosCard, CosmosCard, NewsCard, PoesisCard, PrismCard, StressCard, PositronCard, SystemOrbitCard };
         foreach (var c in cards)
             LiquidGlassCardStyle.ApplyTo(c, skin, 20, keepPadding: true);
 
@@ -201,6 +209,7 @@ public partial class DashboardView : UserControl
             RefreshPrismCardAsync(),
             RefreshSystemCardAsync());
         RefreshNewsCard();
+        RefreshPositronCard();
     }
 
     public async Task RefreshHabitsCardAsync()
@@ -314,6 +323,47 @@ public partial class DashboardView : UserControl
                 ReadinessText.Foreground = new SolidColorBrush(Color.Parse(col));
                 ReadinessPill.Background = new SolidColorBrush(Color.Parse(col)) { Opacity = 0.16 };
             }
+
+            if (sum.StressAvg.HasValue)
+            {
+                var st = sum.StressAvg.Value;
+                var band = st <= 35 ? "Calm" : (st <= 65 ? "Balanced" : "Elevated");
+                var sCol = st <= 35 ? "#34D399" : (st <= 65 ? "#FBBF24" : "#FF453A");
+                StressValueText.Text = $"{st} / 100";
+                StressBandText.Text = band;
+                StressBandText.Foreground = new SolidColorBrush(Color.Parse(sCol));
+                StressBandPill.Background = new SolidColorBrush(Color.Parse(sCol)) { Opacity = 0.18 };
+            }
+            var hrvStr = sum.HrvSdnn.HasValue ? $"{sum.HrvSdnn:0} ms" : "-- ms";
+            var rhrStr = sum.Rhr.HasValue ? $"{sum.Rhr:0} bpm" : "-- bpm";
+            StressSubText.Text = $"HRV {hrvStr} · RHR {rhrStr}";
+        }
+        catch { }
+    }
+
+    private void RefreshPositronCard()
+    {
+        try
+        {
+            var conn = _positron.ConnectionLabel;
+            var active = _positron.Missions.Count(m => m.IsActive);
+            var awaiting = _positron.Missions.Count(m => m.IsWaitingApproval);
+            var cHex = _positron.LanConnected ? "#34D399" : (conn == "Cloud" ? "#38BDF8" : "#94A3B8");
+            PositronConnText.Text = conn.Contains("LAN") ? "LAN" : conn;
+            PositronConnText.Foreground = new SolidColorBrush(Color.Parse(cHex));
+            PositronConnPill.Background = new SolidColorBrush(Color.Parse(cHex)) { Opacity = 0.18 };
+            PositronValueText.Text = awaiting > 0 ? $"{awaiting} approval!" : $"{active} active";
+
+            int? minQuota = null;
+            if (_positron.Quotas != null)
+            {
+                var vals = new[] { _positron.Quotas.GeminiFiveHourPct, _positron.Quotas.GeminiWeeklyPct, _positron.Quotas.ThirdPartyFiveHourPct, _positron.Quotas.ThirdPartyWeeklyPct }
+                    .Where(v => v.HasValue).Select(v => v!.Value).ToList();
+                if (vals.Count > 0) minQuota = vals.Min();
+            }
+            PositronSubText.Text = minQuota.HasValue
+                ? $"{_positron.Missions.Count} missions · min quota {minQuota}% left"
+                : $"OAP/1 · {_positron.Missions.Count} missions";
         }
         catch { }
     }
