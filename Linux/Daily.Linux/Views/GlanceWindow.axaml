@@ -26,7 +26,6 @@
           </Grid>
 
           <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-            <!-- Real Circular User Avatar -->
             <Border Grid.Column="0" Width="28" Height="28" CornerRadius="14" ClipToBounds="True"
                     Background="#3300E5FF" BorderBrush="#6600E5FF" BorderThickness="1">
               <Grid>
@@ -41,7 +40,7 @@
 
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
               <Button x:Name="VeilToggleBtn" Click="OnToggleVeilClick" Width="26" Height="26" Padding="0" CornerRadius="13"
-                      Background="#18FFFFFF" BorderThickness="0"
+                      Background="#18FFFFFF" BorderThickness="0" IsVisible="False"
                       HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
               <Button Click="OnOpenFullAppClick" Content="Full App ↗" CornerRadius="11" Padding="9,4"
                       Background="#2400E5FF" BorderBrush="#5500E5FF" BorderThickness="1"
@@ -60,9 +59,9 @@
           <!-- 1. Weather & Vitals Row -->
           <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
             <Button Grid.Column="0" Classes="dashCard" Click="OnJumpWeatherClick">
-              <Border CornerRadius="13" Padding="10,9" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+              <Border x:Name="WeatherTile" CornerRadius="13" Padding="10,9" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
                 <StackPanel Spacing="2">
-                  <TextBlock Text="WEATHER" FontSize="9" FontWeight="Bold" Foreground="#00E5FF" LetterSpacing="0.7" />
+                  <TextBlock x:Name="WeatherLabel" Text="WEATHER" FontSize="9" FontWeight="Bold" Foreground="#00E5FF" LetterSpacing="0.7" />
                   <TextBlock x:Name="WeatherTempText" Text="--°" FontSize="22" FontWeight="Bold" Foreground="White" />
                   <TextBlock x:Name="WeatherCityText" Text="Loading..." FontSize="10.5" Foreground="#9FB3C8" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
@@ -70,9 +69,9 @@
             </Button>
 
             <Button Grid.Column="1" Classes="dashCard" Click="OnJumpHealthClick">
-              <Border CornerRadius="13" Padding="10,9" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+              <Border x:Name="VitalsTile" CornerRadius="13" Padding="10,9" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
                 <StackPanel Spacing="2">
-                  <TextBlock Text="VITALS" FontSize="9" FontWeight="Bold" Foreground="#FF2D55" LetterSpacing="0.7" />
+                  <TextBlock x:Name="VitalsLabel" Text="VITALS" FontSize="9" FontWeight="Bold" Foreground="#FF2D55" LetterSpacing="0.7" />
                   <TextBlock x:Name="HealthBpmText" Text="-- bpm" FontSize="20" FontWeight="Bold" Foreground="White" />
                   <TextBlock x:Name="HealthStepsText" Text="-- steps" FontSize="10.5" Foreground="#9FB3C8" />
                 </StackPanel>
@@ -82,7 +81,7 @@
 
           <!-- 2. Cosmos Night Sky Glance -->
           <Button Classes="dashCard" Click="OnJumpCosmosClick">
-            <Border CornerRadius="13" Padding="11,8" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+            <Border x:Name="CosmosTile" CornerRadius="13" Padding="11,8" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
               <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                 <ContentControl x:Name="MoonIconHost" Grid.Column="0" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="1" Spacing="1">
@@ -95,7 +94,7 @@
           </Button>
 
           <!-- 3. Orbit & Media Quick Strip -->
-          <Border CornerRadius="13" Padding="11,8" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+          <Border x:Name="OrbitTile" CornerRadius="13" Padding="11,8" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
             <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="5">
               <StackPanel Grid.Column="0" Spacing="1" VerticalAlignment="Center">
                 <TextBlock x:Name="OrbitStatusText" Text="Orbit Mesh · 0 online" FontSize="10.5" FontWeight="Bold" Foreground="#34D399" />
@@ -107,41 +106,50 @@
             </Grid>
           </Border>
 
-          <!-- 4. Hydration Quick Log -->
-          <Border CornerRadius="13" Padding="11,9" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+          <!-- 4. Hydration Quick Log (with +100 Coffee parity) -->
+          <Border x:Name="HydrationTile" CornerRadius="13" Padding="11,9" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
             <StackPanel Spacing="6">
               <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="HYDRATION" FontSize="9.5" FontWeight="Bold" Foreground="#00E5FF" LetterSpacing="0.7" />
+                <TextBlock x:Name="HydrationLabel" Text="HYDRATION" FontSize="9.5" FontWeight="Bold" Foreground="#00E5FF" LetterSpacing="0.7" />
                 <TextBlock x:Name="WaterSummaryText" Grid.Column="1" Text="0.00 / 2.0 L" FontSize="11" FontWeight="Bold" Foreground="White" />
               </Grid>
               <Border Height="6" CornerRadius="3" Background="#20FFFFFF" ClipToBounds="True">
                 <Border x:Name="WaterBarFill" HorizontalAlignment="Left" Width="4" CornerRadius="3" Background="#00E5FF" />
               </Border>
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <Button Classes="quickChip" Content="+150ml" Background="#2600E5FF" BorderBrush="#5500E5FF" Foreground="White" Click="OnWater150Click" />
-                <Button Classes="quickChip" Content="+250ml" Background="#2600E5FF" BorderBrush="#5500E5FF" Foreground="White" Click="OnWater250Click" />
-                <Button Classes="quickChip" Content="+500ml" Background="#2600E5FF" BorderBrush="#5500E5FF" Foreground="White" Click="OnWater500Click" />
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <Button Classes="quickChip" Content="+100 Coffee" Background="#26F59E0B" BorderBrush="#55F59E0B" Foreground="#FDE68A" FontSize="10" Padding="7,4" Click="OnCoffee100Click" />
+                <Button Classes="quickChip" Content="+150ml" Background="#2600E5FF" BorderBrush="#5500E5FF" Foreground="White" FontSize="10" Padding="7,4" Click="OnWater150Click" />
+                <Button Classes="quickChip" Content="+250ml" Background="#2600E5FF" BorderBrush="#5500E5FF" Foreground="White" FontSize="10" Padding="7,4" Click="OnWater250Click" />
+                <Button Classes="quickChip" Content="+500ml" Background="#2600E5FF" BorderBrush="#5500E5FF" Foreground="White" FontSize="10" Padding="7,4" Click="OnWater500Click" />
               </StackPanel>
             </StackPanel>
           </Border>
 
-          <!-- 5. Smokes & Cravings Quick Log -->
-          <Border CornerRadius="13" Padding="11,9" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-              <StackPanel Grid.Column="0" Spacing="1" VerticalAlignment="Center">
-                <TextBlock Text="CRAVINGS &amp; SMOKES" FontSize="9.5" FontWeight="Bold" Foreground="#00FFB2" LetterSpacing="0.7" />
-                <TextBlock x:Name="SmokesStatusText" Text="Smoke-Free Today! 🌟" FontSize="11.5" FontWeight="SemiBold" Foreground="White" />
+          <!-- 5. Smokes & Cravings Quick Log (with +1 Heat parity) -->
+          <Border x:Name="SmokesTile" CornerRadius="13" Padding="11,9" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+            <StackPanel Spacing="6">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="1" VerticalAlignment="Center">
+                  <TextBlock x:Name="SmokesLabel" Text="CRAVINGS &amp; SMOKES" FontSize="9.5" FontWeight="Bold" Foreground="#00FFB2" LetterSpacing="0.7" />
+                  <TextBlock x:Name="SmokesStatusText" Text="Smoke-Free Today! 🌟" FontSize="11.5" FontWeight="SemiBold" Foreground="White" />
+                </StackPanel>
+                <Button Grid.Column="1" Classes="quickChip" Content="Breathe" Background="#2800E676" BorderBrush="#5500E676" Foreground="#A7F3D0" FontSize="10" Padding="8,4" Click="OnJumpBreatheClick" />
+              </Grid>
+              <Border Height="5" CornerRadius="3" Background="#20FFFFFF" ClipToBounds="True">
+                <Border x:Name="SmokesBarFill" HorizontalAlignment="Left" Width="4" CornerRadius="3" Background="#00FFB2" />
+              </Border>
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button Classes="quickChip" Content="+1 Cig" Background="#28FF453A" BorderBrush="#55FF453A" Foreground="#FFD1CE" FontSize="10.5" Padding="9,4" Click="OnSmokeAddClick" />
+                <Button Classes="quickChip" Content="+1 Heat" Background="#283B82F6" BorderBrush="#553B82F6" Foreground="#BFDBFE" FontSize="10.5" Padding="9,4" Click="OnHeatAddClick" />
               </StackPanel>
-              <Button Grid.Column="1" Classes="quickChip" Content="+1 Cig" Background="#28FF453A" BorderBrush="#55FF453A" Foreground="#FFD1CE" Click="OnSmokeAddClick" />
-              <Button Grid.Column="2" Classes="quickChip" Content="Breathe" Background="#2800E676" BorderBrush="#5500E676" Foreground="#A7F3D0" Click="OnJumpHealthClick" />
-            </Grid>
+            </StackPanel>
           </Border>
 
           <!-- 6. TagDoS Quick Entry -->
-          <Border CornerRadius="13" Padding="11,9" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+          <Border x:Name="TagdosTile" CornerRadius="13" Padding="11,9" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
             <StackPanel Spacing="6">
               <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="TAGDOS QUICK ENTRY" FontSize="9.5" FontWeight="Bold" Foreground="#AF52DE" LetterSpacing="0.7" VerticalAlignment="Center" />
+                <TextBlock x:Name="TagdosLabel" Text="TAGDOS QUICK ENTRY" FontSize="9.5" FontWeight="Bold" Foreground="#AF52DE" LetterSpacing="0.7" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
                   <Button x:Name="ModeNoteBtn" Click="OnModeNoteClick" Content="Note" CornerRadius="7" Padding="7,2" FontSize="10" />
                   <Button x:Name="ModeTagBtn" Click="OnModeTagClick" Content="TagDo" CornerRadius="7" Padding="7,2" FontSize="10" />

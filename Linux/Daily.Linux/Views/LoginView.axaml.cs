@@ -16,6 +16,7 @@ namespace Daily.Linux.Views;
 /// </summary>
 public partial class LoginView : UserControl
 {
+    private CancellationTokenSource? _oauthCts;
     public event Action? Authenticated;
     public event Action? ContinueOfflineRequested;
 
@@ -74,21 +75,53 @@ public partial class LoginView : UserControl
     private async void OnGoogleSignInClick(object? sender, RoutedEventArgs e)
     {
         LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Engage);
-        SetBusy(true, "Opening system browser for Google PKCE sign-in...");
-        var auth = App.Services.GetRequiredService<LinuxAuthService>();
-        var (ok, msg) = await auth.SignInWithGoogleAsync();
-        SetBusy(false, msg, isError: !ok);
-        if (ok) Authenticated?.Invoke();
+        _oauthCts?.Cancel();
+        _oauthCts?.Dispose();
+        _oauthCts = new CancellationTokenSource();
+        var ct = _oauthCts.Token;
+
+        SetBusy(true, "Opening system browser for Google PKCE sign-in...", showCancel: true);
+        try
+        {
+            var auth = App.Services.GetRequiredService<LinuxAuthService>();
+            var (ok, msg) = await auth.SignInWithGoogleAsync(ct);
+            SetBusy(false, msg, isError: !ok);
+            if (ok) Authenticated?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false, $"Google login error: {ex.Message}", isError: true);
+        }
+        finally
+        {
+            _oauthCts?.Dispose();
+            _oauthCts = null;
+        }
+    }
+
+    private void OnCancelAuthClick(object? sender, RoutedEventArgs e)
+    {
+        _oauthCts?.Cancel();
+        SetBusy(false, "Sign-in cancelled.");
     }
 
     private async void OnEmailSignInClick(object? sender, RoutedEventArgs e)
     {
         LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Confirm);
         SetBusy(true, "Signing in with email...");
-        var auth = App.Services.GetRequiredService<LinuxAuthService>();
-        var (ok, msg) = await auth.SignInWithEmailPasswordAsync(EmailBox.Text ?? string.Empty, PasswordBox.Text ?? string.Empty);
-        SetBusy(false, msg, isError: !ok);
-        if (ok) Authenticated?.Invoke();
+        try
+        {
+            var auth = App.Services.GetRequiredService<LinuxAuthService>();
+            var pwd = PasswordBox.Text ?? string.Empty;
+            var (ok, msg) = await auth.SignInWithEmailPasswordAsync(EmailBox.Text ?? string.Empty, pwd);
+            if (ok) PasswordBox.Text = string.Empty;
+            SetBusy(false, msg, isError: !ok);
+            if (ok) Authenticated?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false, $"Sign-in error: {ex.Message}", isError: true);
+        }
     }
 
     private void OnPasswordKeyDown(object? sender, KeyEventArgs e)
@@ -102,19 +135,22 @@ public partial class LoginView : UserControl
         StatusText.Foreground = new SolidColorBrush(Color.Parse(completed ? "#34D399" : "#F87171"));
         StatusText.Text = completed
             ? "OAuth callback accepted — completing sign-in..."
-            : "Could not find ?code=... in that callback URL.";
+            : "No active Google sign-in or invalid ?code=... callback URL.";
     }
 
     private void OnContinueOfflineClick(object? sender, RoutedEventArgs e)
     {
+        _oauthCts?.Cancel();
         LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Tab);
         ContinueOfflineRequested?.Invoke();
     }
 
-    private void SetBusy(bool busy, string message, bool isError = false)
+    private void SetBusy(bool busy, string message, bool isError = false, bool showCancel = false)
     {
         GoogleBtn.IsEnabled = !busy;
         EmailSignInBtn.IsEnabled = !busy;
+        AuthBusyBar.IsVisible = busy;
+        CancelAuthBtn.IsVisible = busy && showCancel;
         StatusText.Foreground = new SolidColorBrush(Color.Parse(isError ? "#F87171" : "#7DD3FC"));
         StatusText.Text = message;
     }

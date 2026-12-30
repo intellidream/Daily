@@ -11,7 +11,8 @@
       <Border x:Name="LcarsBar" Grid.Column="1" Height="5" Background="#FF9900" CornerRadius="0,3,3,0" VerticalAlignment="Center" Margin="6,0,0,0" />
     </Grid>
 
-    <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="20" Margin="24">
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="20" Margin="24">
       <!-- Hero Brand Header with Aurora Halo -->
       <StackPanel Spacing="6" HorizontalAlignment="Center">
         <Grid Width="86" Height="86" HorizontalAlignment="Center">
@@ -86,12 +87,17 @@
             </StackPanel>
           </Expander>
 
-          <TextBlock x:Name="StatusText" FontSize="12" Foreground="#7DD3FC" TextWrapping="Wrap" TextAlignment="Center" MinHeight="16" />
+          <ProgressBar x:Name="AuthBusyBar" IsIndeterminate="True" IsVisible="False" Height="3" CornerRadius="2" Foreground="#00E5FF" />
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10">
+            <TextBlock x:Name="StatusText" FontSize="12" Foreground="#7DD3FC" TextWrapping="Wrap" TextAlignment="Center" MinHeight="16" VerticalAlignment="Center" MaxWidth="310" />
+            <Button x:Name="CancelAuthBtn" Classes="pill" Content="Cancel" IsVisible="False" Click="OnCancelAuthClick" FontSize="11" Padding="10,4" />
+          </StackPanel>
         </StackPanel>
       </Border>
 
       <Button Classes="navPill" HorizontalAlignment="Center" Foreground="#9FB3C8" FontSize="12.5"
               Content="Continue without signing in →" Click="OnContinueOfflineClick" />
-    </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
   </Grid>
 </UserControl>

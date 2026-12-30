@@ -40,9 +40,11 @@ public sealed class LiquidGlassBackdrop : Control
 
     private sealed class BackdropDrawOp(Rect bounds, bool isLcars) : ICustomDrawOperation
     {
+        private readonly bool _isLcars = isLcars;
         public Rect Bounds => bounds;
         public void Dispose() { }
-        public bool Equals(ICustomDrawOperation? other) => false;
+        public bool Equals(ICustomDrawOperation? other) =>
+            other is BackdropDrawOp o && o.Bounds == Bounds && o._isLcars == _isLcars;
         public bool HitTest(Point p) => false;
 
         public void Render(ImmediateDrawingContext context)
@@ -54,9 +56,10 @@ public sealed class LiquidGlassBackdrop : Control
             var w = (float)bounds.Width;
             var h = (float)bounds.Height;
 
-            if (isLcars)
+            if (_isLcars)
             {
-                canvas.DrawRect(0, 0, w, h, new SKPaint { Color = SKColors.Black });
+                using var blackPaint = new SKPaint { Color = SKColors.Black };
+                canvas.DrawRect(0, 0, w, h, blackPaint);
                 return;
             }
 

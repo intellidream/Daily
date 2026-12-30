@@ -19,7 +19,7 @@
 
       <!-- Studio Launch Grid (crisp vector icon tiles) -->
       <TextBlock Text="STUDIOS &amp; CONTINUITY" FontFamily="{StaticResource LcarsFont}" FontSize="11.5" Foreground="#88FFFFFF" />
-      <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="10">
+      <Grid x:Name="StudioTilesGrid" ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="10">
         <Button Grid.Row="0" Grid.Column="0" Classes="hubTile" Click="OnCosmosClick">
           <StackPanel Spacing="6">
             <Border x:Name="TileCosmosIcon" HorizontalAlignment="Left" />
@@ -45,21 +45,21 @@
           <StackPanel Spacing="6">
             <Border x:Name="TileNewsIcon" HorizontalAlignment="Left" />
             <TextBlock Text="News" FontSize="13.5" FontWeight="SemiBold" Foreground="White" />
-            <TextBlock Text="Media Intel · Ctrl+7" FontSize="10.5" Foreground="#88FFFFFF" />
+            <TextBlock Text="Media Intel · Ctrl+8" FontSize="10.5" Foreground="#88FFFFFF" />
           </StackPanel>
         </Button>
         <Button Grid.Row="1" Grid.Column="1" Classes="hubTile" Click="OnCalendarClick">
           <StackPanel Spacing="6">
             <Border x:Name="TileCalIcon" HorizontalAlignment="Left" />
             <TextBlock Text="Calendar" FontSize="13.5" FontWeight="SemiBold" Foreground="White" />
-            <TextBlock Text="Month grid · Ctrl+4" FontSize="10.5" Foreground="#88FFFFFF" />
+            <TextBlock Text="Month grid · Ctrl+6" FontSize="10.5" Foreground="#88FFFFFF" />
           </StackPanel>
         </Button>
         <Button Grid.Row="1" Grid.Column="2" Classes="hubTile" Click="OnWeatherClick">
           <StackPanel Spacing="6">
             <Border x:Name="TileWeatherIcon" HorizontalAlignment="Left" />
             <TextBlock Text="Weather" FontSize="13.5" FontWeight="SemiBold" Foreground="White" />
-            <TextBlock Text="OpenWeather · Ctrl+5" FontSize="10.5" Foreground="#88FFFFFF" />
+            <TextBlock Text="OpenWeather · Ctrl+7" FontSize="10.5" Foreground="#88FFFFFF" />
           </StackPanel>
         </Button>
         <Button Grid.Row="2" Grid.Column="0" Classes="hubTile" Click="OnOrbitClick">

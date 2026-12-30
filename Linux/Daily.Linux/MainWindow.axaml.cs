@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Daily.Linux.Controls;
 using Daily.Linux.Services;
 using Daily.Services;
@@ -53,8 +54,12 @@ public partial class MainWindow : Window
     private bool _dualPaneEnabled = true;
     private bool _prismFullResearchMode;
     private bool _poesisFullStudioMode;
+    private bool _bubbleExpandedInFullBleed;
+    private int _syncInFlight;
+    private DateTime _lastSyncStartedUtc = DateTime.MinValue;
     private DispatcherTimer? _stardateTimer;
     private DispatcherTimer? _periodicSyncTimer;
+    private DispatcherTimer? _boundsSaveTimer;
     private bool _coreInitialized;
 
     public MainWindow()
@@ -75,6 +80,7 @@ public partial class MainWindow : Window
         var settings = LinuxSettingsService.Load();
         _sidebarOpen = string.Equals(settings.NavStyle, "Sidebar", StringComparison.OrdinalIgnoreCase);
         _dualPaneEnabled = settings.UseDualPaneWorkspace;
+        RestoreWindowBounds(settings);
 
         MountChromeIcons();
 
@@ -101,12 +107,17 @@ public partial class MainWindow : Window
 
         LoginOverlay.Authenticated += () =>
         {
+            LinuxSettingsService.Update(s => s.GuestModeDismissedLogin = false);
             SettingsPanel.RefreshAccountSummary();
             UpdateUserProfileChrome();
             NavigateTo("dashboard");
             _ = InitializeAuthenticatedSyncAsync();
         };
-        LoginOverlay.ContinueOfflineRequested += () => NavigateTo("dashboard");
+        LoginOverlay.ContinueOfflineRequested += () =>
+        {
+            LinuxSettingsService.Update(s => s.GuestModeDismissedLogin = true);
+            NavigateTo("dashboard");
+        };
 
         MasterDashboard.NavigateRequested += NavigateTo;
         MasterDashboard.SyncRequested += TriggerManualSync;
@@ -151,9 +162,15 @@ public partial class MainWindow : Window
         };
         SettingsPanel.SignedOut += () =>
         {
+            _sessionGuardian.StopBackgroundGuardian();
+            _ = _orbitService.StopAsync();
+            _coreInitialized = false;
+            LinuxSettingsService.Update(s => s.GuestModeDismissedLogin = false);
+            (Application.Current as App)?.HideGlanceWindow();
             _avatarService.ClearAvatar();
             UpdateSyncBadge();
             UpdateUserProfileChrome();
+            NavigateTo("login");
         };
         SettingsPanel.DashboardVisibilityChanged += () => MasterDashboard.ApplyDashboardVisibility();
         SettingsPanel.OpenBriefingRequested += () => OpenSmartBriefing(forceRefresh: false);
@@ -256,9 +273,11 @@ public partial class MainWindow : Window
                 {
                     _sessionGuardian.StopBackgroundGuardian();
                     _ = _orbitService.StopAsync();
+                    try { App.Services.GetRequiredService<Supabase.Client>().Realtime.Disconnect(); } catch { }
                 }
                 else if (_authService.IsAuthenticated)
                 {
+                    try { _ = App.Services.GetRequiredService<Supabase.Client>().Realtime.ConnectAsync(); } catch { }
                     _sessionGuardian.StartBackgroundGuardian();
                     _ = _orbitService.StartAsync();
                 }
@@ -271,7 +290,8 @@ public partial class MainWindow : Window
         UpdateWorkspaceLayout();
 
         KeyDown += OnGlobalKeyDown;
-        Resized += (_, _) => { UpdateScalingFooter(); UpdateWorkspaceLayout(); };
+        Resized += (_, _) => { UpdateScalingFooter(); UpdateWorkspaceLayout(); ScheduleSaveWindowBounds(); };
+        PositionChanged += (_, _) => ScheduleSaveWindowBounds();
         ScalingChanged += (_, _) => UpdateScalingFooter();
         Closing += OnWindowClosing;
         Opened += async (_, _) => await OnWindowOpenedAsync();
@@ -292,6 +312,7 @@ public partial class MainWindow : Window
         TopVeilBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Veil, 14, white);
         TopSyncBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Sync, 14, white);
         TopSettingsBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Settings, 14, white);
+        RetractedNavBubbleBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Dashboard, 16, cyan);
         ApplyAvatarBitmaps(_avatarService.CurrentAvatar);
     }
 
@@ -331,6 +352,11 @@ public partial class MainWindow : Window
         {
             NavigateTo("dashboard");
             await InitializeAuthenticatedSyncAsync();
+        }
+        else if (LinuxSettingsService.Load().GuestModeDismissedLogin)
+        {
+            NavigateTo("dashboard");
+            SetFooter("Offline / Guest mode — sign in anytime via Settings.");
         }
         else
         {
@@ -374,7 +400,7 @@ public partial class MainWindow : Window
         _stardateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         _stardateTimer.Tick += (_, _) =>
         {
-            if (LcarsStrip.IsVisible)
+            if (!App.IsPausedForPower && LcarsStrip.IsVisible)
                 LcarsStardateText.Text = $"STARDATE {LcarsStardate.NowString()}";
         };
         _stardateTimer.Start();
@@ -388,8 +414,70 @@ public partial class MainWindow : Window
         _periodicSyncTimer.Start();
     }
 
+    private void RestoreWindowBounds(LinuxAppSettings settings)
+    {
+        try
+        {
+            if (settings.WindowWidth >= (int)MinWidth) Width = settings.WindowWidth;
+            if (settings.WindowHeight >= (int)MinHeight) Height = settings.WindowHeight;
+            if (settings.WindowX.HasValue && settings.WindowY.HasValue)
+            {
+                var pt = new PixelPoint(settings.WindowX.Value, settings.WindowY.Value);
+                var screen = Screens.All.FirstOrDefault(s => s.WorkingArea.Contains(pt)) ?? Screens.Primary;
+                if (screen != null && screen.WorkingArea.Contains(pt))
+                {
+                    WindowStartupLocation = WindowStartupLocation.Manual;
+                    Position = pt;
+                }
+            }
+            if (settings.WindowMaximized)
+                WindowState = WindowState.Maximized;
+        }
+        catch { }
+    }
+
+    private void ScheduleSaveWindowBounds()
+    {
+        _boundsSaveTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _boundsSaveTimer.Stop();
+        _boundsSaveTimer.Tick -= OnBoundsSaveTick;
+        _boundsSaveTimer.Tick += OnBoundsSaveTick;
+        _boundsSaveTimer.Start();
+    }
+
+    private void OnBoundsSaveTick(object? sender, EventArgs e)
+    {
+        _boundsSaveTimer?.Stop();
+        SaveWindowBoundsNow();
+    }
+
+    private void SaveWindowBoundsNow()
+    {
+        try
+        {
+            bool max = WindowState == WindowState.Maximized;
+            int w = (int)Math.Round(Width);
+            int h = (int)Math.Round(Height);
+            int x = Position.X;
+            int y = Position.Y;
+            LinuxSettingsService.Update(s =>
+            {
+                s.WindowMaximized = max;
+                if (!max && w >= (int)MinWidth && h >= (int)MinHeight)
+                {
+                    s.WindowWidth = w;
+                    s.WindowHeight = h;
+                    s.WindowX = x;
+                    s.WindowY = y;
+                }
+            });
+        }
+        catch { }
+    }
+
     private void OnWindowClosing(object? sender, WindowClosingEventArgs e)
     {
+        SaveWindowBoundsNow();
         if (App.IsExiting) return;
         if (LinuxSettingsService.Load().CloseToTray)
         {
@@ -622,9 +710,11 @@ public partial class MainWindow : Window
 
     private void UpdateWorkspaceLayout()
     {
-        NavSidebar.IsVisible = _sidebarOpen && _activePage != "login";
-
         var isLogin = _activePage == "login";
+        LeftChromeGroup.IsVisible = !isLogin;
+        RightAppChromeGroup.IsVisible = !isLogin;
+        NavSidebar.IsVisible = _sidebarOpen && !isLogin;
+
         var isFullBleed = _activePage is "cosmos" or "positron" or "login"
                           || (_activePage == "prism" && _prismFullResearchMode)
                           || (_activePage == "poesis" && _poesisFullStudioMode);
@@ -638,6 +728,8 @@ public partial class MainWindow : Window
         var masterCol = WorkspaceGrid.ColumnDefinitions[0];
         var dividerCol = WorkspaceGrid.ColumnDefinitions[1];
         var detailCol = WorkspaceGrid.ColumnDefinitions[2];
+
+        RetractedNavBubbleBtn.IsVisible = !isLogin && !_sidebarOpen && isFullBleed;
 
         if (isLogin)
         {
@@ -686,8 +778,15 @@ public partial class MainWindow : Window
             CompanionPane.IsVisible = false;
             Grid.SetColumn(FloatingCapsule, 0);
             Grid.SetColumnSpan(FloatingCapsule, 3);
-            FloatingCapsule.IsVisible = !_sidebarOpen && !isFullBleed;
+            FloatingCapsule.IsVisible = !_sidebarOpen && (!isFullBleed || _bubbleExpandedInFullBleed);
         }
+    }
+
+    private void OnRetractedNavBubbleClick(object? sender, RoutedEventArgs e)
+    {
+        _bubbleExpandedInFullBleed = !_bubbleExpandedInFullBleed;
+        LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Tab);
+        UpdateWorkspaceLayout();
     }
 
     private void OnToggleSidebarClick(object? sender, RoutedEventArgs e)
@@ -702,6 +801,14 @@ public partial class MainWindow : Window
     {
         _dualPaneEnabled = !_dualPaneEnabled;
         LinuxSettingsService.Update(s => s.UseDualPaneWorkspace = _dualPaneEnabled);
+        if (_dualPaneEnabled && WindowState == WindowState.Normal && Width < 1040)
+        {
+            var wa = Screens.ScreenFromWindow(this)?.WorkingArea ?? Screens.Primary?.WorkingArea;
+            var maxW = wa.HasValue ? (int)(wa.Value.Width / Math.Max(1.0, RenderScaling)) - 32 : 1280;
+            Width = Math.Max(Width, Math.Min(1280, maxW));
+        }
+        if (_dualPaneEnabled && Bounds.Width < 960 && WindowState == WindowState.Maximized)
+            SetFooter("Dual-Pane requires window width >= 960px.");
         LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Confirm);
         UpdateWorkspaceLayout();
     }
@@ -710,6 +817,7 @@ public partial class MainWindow : Window
     {
         var prev = _activePage;
         _activePage = page.ToLowerInvariant();
+        _bubbleExpandedInFullBleed = false;
         if (prev == "health" && _activePage != "health")
             HealthPanel.StopTransientAnimations();
         if (prev == "cosmos" && _activePage != "cosmos")
@@ -764,20 +872,88 @@ public partial class MainWindow : Window
     {
         if (!Uri.TryCreate(rawUri, UriKind.Absolute, out var uri)) return;
         var target = (uri.Host + uri.AbsolutePath).Trim('/').ToLowerInvariant();
-        if (target.Contains("cosmos")) NavigateTo("cosmos");
-        else if (target.Contains("prism")) NavigateTo("prism");
-        else if (target.Contains("poesis")) NavigateTo("poesis");
-        else if (target.Contains("news")) NavigateTo("news");
-        else if (target.Contains("calendar")) NavigateTo("calendar");
-        else if (target.Contains("orbit") || target.Contains("constellation") || target.Contains("multicam")) NavigateTo("orbit");
-        else if (target.Contains("positron")) NavigateTo("positron");
-        else if (target.Contains("habits")) NavigateTo("habits");
-        else if (target.Contains("health")) NavigateTo("health");
-        else if (target.Contains("tagdos")) NavigateTo("tagdos");
-        else if (target.Contains("finances")) NavigateTo("finances");
-        else if (target.Contains("weather")) NavigateTo("weather");
-        else if (target.Contains("settings")) NavigateTo("settings");
-        else NavigateTo("dashboard");
+        var query = ParseQueryString(uri.Query);
+
+        if (target.Contains("summary") || target.Contains("briefing"))
+        {
+            OpenSmartBriefing(false);
+        }
+        else if (target.Contains("glance"))
+        {
+            (Application.Current as App)?.ShowGlanceWindow();
+        }
+        else if (target.Contains("cosmos"))
+        {
+            NavigateTo("cosmos");
+        }
+        else if (target.Contains("prism"))
+        {
+            NavigateTo("prism");
+            if (query.TryGetValue("url", out var url) && !string.IsNullOrWhiteSpace(url))
+                _ = PrismPanel.OpenUrlAsync(url, query.GetValueOrDefault("title", url));
+        }
+        else if (target.Contains("poesis"))
+        {
+            NavigateTo("poesis");
+        }
+        else if (target.Contains("news"))
+        {
+            NavigateTo("news");
+        }
+        else if (target.Contains("calendar"))
+        {
+            NavigateTo("calendar");
+        }
+        else if (target.Contains("orbit") || target.Contains("constellation") || target.Contains("multicam"))
+        {
+            NavigateTo("orbit");
+        }
+        else if (target.Contains("positron"))
+        {
+            NavigateTo("positron");
+        }
+        else if (target.Contains("habits") || target.Contains("water") || target.Contains("bubble") || target.Contains("smoke"))
+        {
+            NavigateTo("habits");
+        }
+        else if (target.Contains("health") || target.Contains("readiness") || target.Contains("sleep") || target.Contains("stress"))
+        {
+            NavigateTo("health");
+        }
+        else if (target.Contains("tagdos"))
+        {
+            NavigateTo("tagdos");
+        }
+        else if (target.Contains("finances") || target.Contains("money") || target.Contains("stock") || target.Contains("world"))
+        {
+            NavigateTo("finances");
+        }
+        else if (target.Contains("weather"))
+        {
+            NavigateTo("weather");
+        }
+        else if (target.Contains("settings"))
+        {
+            NavigateTo("settings");
+        }
+        else
+        {
+            NavigateTo("dashboard");
+        }
+    }
+
+    private static Dictionary<string, string> ParseQueryString(string query)
+    {
+        var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(query)) return dict;
+        var q = query.TrimStart('?');
+        foreach (var pair in q.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var idx = pair.IndexOf('=');
+            if (idx <= 0) continue;
+            dict[Uri.UnescapeDataString(pair[..idx])] = Uri.UnescapeDataString(pair[(idx + 1)..]);
+        }
+        return dict;
     }
 
     public void TriggerManualSync()
@@ -792,7 +968,12 @@ public partial class MainWindow : Window
             SetFooter("Sync skipped — system is sleeping/locked.");
             return;
         }
+        if ((DateTime.UtcNow - _lastSyncStartedUtc).TotalSeconds < 3.0)
+            return;
+        if (Interlocked.CompareExchange(ref _syncInFlight, 1, 0) != 0)
+            return;
 
+        _lastSyncStartedUtc = DateTime.UtcNow;
         SyncBadgeText.Text = "Syncing...";
         LcarsStatusCapText.Text = "SYNC";
         _ = Task.Run(async () =>
@@ -806,6 +987,7 @@ public partial class MainWindow : Window
                     SetFooter($"Synced with Supabase at {DateTime.Now:HH:mm:ss}");
                     _ = MasterDashboard.RefreshAllCardsAsync(true);
                     _ = CompanionPane.RefreshAsync();
+                    _ = _widgetHost.RefreshAllWidgetsAsync();
                     if (_activePage == "habits") _ = HabitsPanel.RefreshAsync();
                     if (_activePage == "health") _ = HealthPanel.LoadDateAsync(true);
                     if (_activePage == "tagdos") _ = TagdosPanel.LoadAsync();
@@ -818,6 +1000,10 @@ public partial class MainWindow : Window
                     UpdateSyncBadge();
                     SetFooter($"Sync error: {ex.Message}");
                 });
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _syncInFlight, 0);
             }
         });
     }
@@ -917,6 +1103,23 @@ public partial class MainWindow : Window
         var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
 
+        if (LoginOverlay.IsVisible)
+        {
+            if (ctrl && e.Key == Key.Q)
+            {
+                (Application.Current as App)?.RequestExplicitExit();
+                e.Handled = true;
+            }
+            return;
+        }
+
+        if (BriefingOverlay.IsVisible && e.Key == Key.Escape)
+        {
+            BriefingOverlay.Dismiss();
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Key.Escape && _dualPaneEnabled && _activePage != "dashboard" && _activePage != "login")
         {
             NavigateTo("dashboard");
@@ -924,6 +1127,9 @@ public partial class MainWindow : Window
             return;
         }
         if (!ctrl) return;
+
+        if (_activePage == "prism" && e.Key == Key.D)
+            return;
 
         switch (e.Key)
         {
@@ -952,6 +1158,27 @@ public partial class MainWindow : Window
     }
 
     private void SetFooter(string text) => FooterStatusText.Text = text;
+
+    private void OnHeaderBarPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        if (e.Source is Visual v)
+        {
+            if (v is Button or TextBox or ComboBox) return;
+            if (v.FindAncestorOfType<Button>() != null || v.FindAncestorOfType<TextBox>() != null || v.FindAncestorOfType<ComboBox>() != null)
+                return;
+        }
+        if (e.ClickCount >= 2)
+        {
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+            return;
+        }
+        BeginMoveDrag(e);
+    }
+
+    private void OnWinMinimizeClick(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void OnWinMaximizeClick(object? sender, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    private void OnWinCloseClick(object? sender, RoutedEventArgs e) => Close();
 
     private void OnNavOrbitClick(object? sender, RoutedEventArgs e) => NavigateTo("orbit");
     private void OnOpenSettingsClick(object? sender, RoutedEventArgs e) => NavigateTo("settings");

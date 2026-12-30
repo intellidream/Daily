@@ -19,6 +19,8 @@ public partial class SettingsView : UserControl
 {
     private bool _loadingSettings;
     private bool _loreenPeeking;
+    private bool _signOutArmed;
+    private DispatcherTimer? _signOutResetTimer;
     private string _activeSection = "account";
     private AppUiSkin _skin = AppUiSkin.LiquidGlass;
     private readonly LinuxUserAvatarService _avatar;
@@ -346,11 +348,37 @@ public partial class SettingsView : UserControl
 
     private async void OnSignOutClick(object? sender, RoutedEventArgs e)
     {
+        if (!_signOutArmed)
+        {
+            _signOutArmed = true;
+            SignOutBtn.Content = "Confirm Sign Out?";
+            _signOutResetTimer?.Stop();
+            _signOutResetTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+            _signOutResetTimer.Tick += (_, _) =>
+            {
+                _signOutArmed = false;
+                SignOutBtn.Content = "Sign Out";
+                _signOutResetTimer?.Stop();
+            };
+            _signOutResetTimer.Start();
+            return;
+        }
+
+        _signOutResetTimer?.Stop();
+        _signOutArmed = false;
+        SignOutBtn.Content = "Sign Out";
         LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Back);
-        await App.Services.GetRequiredService<LinuxAuthService>().SignOutAsync();
-        _avatar.ClearAvatar();
-        RefreshAccountSummary();
-        SignedOut?.Invoke();
+        try
+        {
+            await App.Services.GetRequiredService<LinuxAuthService>().SignOutAsync();
+            _avatar.ClearAvatar();
+            RefreshAccountSummary();
+            SignedOut?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            AccountStatusText.Text = $"Sign out warning: {ex.Message}";
+        }
     }
 
     private void OnCloseToTrayChanged(object? sender, RoutedEventArgs e) { if (!_loadingSettings) LinuxSettingsService.Update(s => s.CloseToTray = CloseToTrayCheck.IsChecked == true); }

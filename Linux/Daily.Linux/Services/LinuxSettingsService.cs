@@ -33,8 +33,12 @@ public sealed class LinuxAppSettings
     public bool LoreenVeilApplyToNotes { get; set; } = true;
     public bool LoreenVeilApplyToPoesis { get; set; } = true;
 
-    public int WindowWidth { get; set; } = 1200;
-    public int WindowHeight { get; set; } = 800;
+    public int WindowWidth { get; set; } = 1280;
+    public int WindowHeight { get; set; } = 820;
+    public int? WindowX { get; set; }
+    public int? WindowY { get; set; }
+    public bool WindowMaximized { get; set; } = false;
+    public bool GuestModeDismissedLogin { get; set; } = false;
 
     // Phase 4: Orbit Constellation & Positron
     public string? OrbitDeviceKey { get; set; }
@@ -77,6 +81,7 @@ public sealed class LinuxAppSettings
     public bool WidgetsAlwaysOnTop { get; set; } = false;
     public bool WidgetsLockPositions { get; set; } = false;
     public Dictionary<string, WidgetPlacement> EnabledWidgets { get; set; } = new();
+    public List<string> LastEnabledWidgets { get; set; } = [];
 
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsLoreenVeilActive => LoreenVeilUnlocked && LoreenVeilEnabled;

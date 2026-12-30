@@ -50,6 +50,8 @@ public sealed class LinuxWidgetHostService
     private readonly Dictionary<string, DesktopWidgetWindow> _windows = new(StringComparer.OrdinalIgnoreCase);
     private LinuxWidgetSnapshot _latestSnapshot = new();
     private AppUiSkin _currentSkin = AppUiSkin.LiquidGlass;
+    private DispatcherTimer? _periodicTimer;
+    private DispatcherTimer? _debounceTimer;
 
     public event Action<string>? OpenRouteRequested;
 
@@ -68,6 +70,40 @@ public sealed class LinuxWidgetHostService
         _orbit = orbit;
         _skinManager = skinManager;
         _currentSkin = skinManager.CurrentSkin;
+
+        _habits.OnHabitsUpdated += ScheduleDebouncedRefresh;
+        _tagdos.DataChanged += (_, _) => ScheduleDebouncedRefresh();
+        _orbit.StateChanged += ScheduleDebouncedRefresh;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            _periodicTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
+            _periodicTimer.Tick += (_, _) =>
+            {
+                if (!App.IsPausedForPower && !App.IsExiting)
+                    _ = RefreshAllWidgetsAsync();
+            };
+            _periodicTimer.Start();
+        });
+    }
+
+    private void ScheduleDebouncedRefresh()
+    {
+        if (App.IsExiting || App.IsPausedForPower) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _debounceTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
+            _debounceTimer.Stop();
+            _debounceTimer.Tick -= OnDebounceRefreshTick;
+            _debounceTimer.Tick += OnDebounceRefreshTick;
+            _debounceTimer.Start();
+        });
+    }
+
+    private void OnDebounceRefreshTick(object? sender, EventArgs e)
+    {
+        _debounceTimer?.Stop();
+        _ = RefreshAllWidgetsAsync();
     }
 
     public bool IsWidgetEnabled(string kind)
@@ -120,12 +156,23 @@ public sealed class LinuxWidgetHostService
     {
         if (_windows.Count > 0)
         {
-            foreach (var k in _windows.Keys.ToList())
+            var current = _windows.Keys.ToList();
+            LinuxSettingsService.Update(s => s.LastEnabledWidgets = current);
+            foreach (var k in current)
                 SetWidgetEnabled(k, false);
         }
         else
         {
-            SetWidgetEnabled("glance", true);
+            var restore = LinuxSettingsService.Load().LastEnabledWidgets;
+            if (restore != null && restore.Count > 0)
+            {
+                foreach (var k in restore)
+                    SetWidgetEnabled(k, true);
+            }
+            else
+            {
+                SetWidgetEnabled("glance", true);
+            }
         }
     }
 
@@ -208,14 +255,16 @@ public sealed class LinuxWidgetHostService
         try
         {
             var waterGoal = await _habits.GetGoalAsync("water").ConfigureAwait(false);
-            var waterTotal = await _habits.GetDailyProgressAsync("water", DateTime.Today).ConfigureAwait(false);
-            snap.WaterLiters = waterGoal.Unit?.Equals("ml", StringComparison.OrdinalIgnoreCase) == true || waterTotal > 20
-                ? waterTotal / 1000.0
-                : waterTotal;
+            var waterLogs = await _habits.GetLogsAsync("water", DateTime.Today).ConfigureAwait(false);
+            var waterMl = waterLogs.Sum(l => l.Unit?.Equals("L", StringComparison.OrdinalIgnoreCase) == true ? l.Value * 1000 : l.Value);
+            snap.WaterLiters = waterMl / 1000.0;
+            snap.WaterTargetLiters = Math.Max(0.5, waterGoal.TargetValue > 0
+                ? (waterGoal.Unit?.Equals("L", StringComparison.OrdinalIgnoreCase) == true ? waterGoal.TargetValue : waterGoal.TargetValue / 1000.0)
+                : s.HabitsWaterTargetLiters);
 
             var smokeLogs = await _habits.GetLogsAsync("smokes", DateTime.Today).ConfigureAwait(false);
-            snap.SmokesCount = smokeLogs.Count;
-            snap.SmokesSummary = smokeLogs.Count == 0 ? "Smoke-Free Today! 🌟" : $"{smokeLogs.Count} logged today";
+            snap.SmokesCount = (int)Math.Round(smokeLogs.Sum(l => Math.Max(1, l.Value)));
+            snap.SmokesSummary = snap.SmokesCount == 0 ? "Smoke-Free Today! 🌟" : $"{snap.SmokesCount} logged today";
         }
         catch { }
 
@@ -225,7 +274,9 @@ public sealed class LinuxWidgetHostService
             if (hs != null)
             {
                 snap.StepsLabel = hs.Steps.HasValue ? $"{hs.Steps:N0} steps" : "-- steps";
-                snap.RhrLabel = hs.Rhr.HasValue && hs.Rhr > 0 ? $"{hs.Rhr:0} bpm" : "-- bpm";
+                var latestBpm = hs.Summary?.Cardiovascular?.IntradayHeartRate?.LastOrDefault()?.Bpm;
+                var bpm = latestBpm > 0 ? latestBpm : hs.Rhr;
+                snap.RhrLabel = bpm.HasValue && bpm > 0 ? $"{bpm:0} bpm" : "-- bpm";
             }
         }
         catch { }
@@ -256,6 +307,8 @@ public sealed class LinuxWidgetHostService
 
     public void CloseAll()
     {
+        _periodicTimer?.Stop();
+        _debounceTimer?.Stop();
         Dispatcher.UIThread.Post(() =>
         {
             foreach (var win in _windows.Values.ToList())
@@ -273,6 +326,18 @@ public sealed class LinuxWidgetHostService
         win.RenderSnapshot(_latestSnapshot);
         win.OpenRouteRequested += route => OpenRouteRequested?.Invoke(route);
         win.HideRequested += k => SetWidgetEnabled(k, false);
+        win.Closed += (_, _) =>
+        {
+            _windows.Remove(kind);
+            if (!App.IsExiting)
+            {
+                LinuxSettingsService.Update(st =>
+                {
+                    if (st.EnabledWidgets.TryGetValue(kind, out var pl))
+                        pl.Enabled = false;
+                });
+            }
+        };
         win.WidgetPositionChanged += (k, x, y) => LinuxSettingsService.Update(st =>
         {
             if (!st.EnabledWidgets.TryGetValue(k, out var pl))
@@ -285,13 +350,21 @@ public sealed class LinuxWidgetHostService
         });
         win.QuickWaterRequested += async () =>
         {
-            await _habits.AddLogAsync("water", 250, "ml", DateTime.UtcNow, "{\"drink\":\"Widget Water\"}");
-            await RefreshAllWidgetsAsync();
+            try
+            {
+                await _habits.AddLogAsync("water", 250, "ml", DateTime.UtcNow, "{\"drink\":\"Water\"}");
+                await RefreshAllWidgetsAsync();
+            }
+            catch (Exception ex) { Console.Error.WriteLine($"[WidgetHost] QuickWater error: {ex.Message}"); }
         };
         win.QuickSmokeRequested += async () =>
         {
-            await _habits.AddLogAsync("smokes", 1, "unit", DateTime.UtcNow, "{\"type\":\"Cigarette\"}");
-            await RefreshAllWidgetsAsync();
+            try
+            {
+                await _habits.AddLogAsync("smokes", 1, "unit", DateTime.UtcNow, "{\"type\":\"Cigarette\"}");
+                await RefreshAllWidgetsAsync();
+            }
+            catch (Exception ex) { Console.Error.WriteLine($"[WidgetHost] QuickSmoke error: {ex.Message}"); }
         };
 
         _windows[kind] = win;

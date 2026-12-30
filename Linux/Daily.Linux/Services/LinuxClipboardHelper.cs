@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
+using Avalonia.Threading;
 
 namespace Daily.Linux.Services;
 
@@ -32,8 +33,11 @@ public static class LinuxClipboardHelper
 
         if (topLevel?.Clipboard != null)
         {
-            await topLevel.Clipboard.SetTextAsync(text).ConfigureAwait(false);
-            return true;
+            return await Dispatcher.UIThread.InvokeAsync(async () =>
+            {
+                await topLevel.Clipboard.SetTextAsync(text);
+                return true;
+            }).ConfigureAwait(false);
         }
 
         return false;
@@ -59,7 +63,7 @@ public static class LinuxClipboardHelper
 
         if (topLevel?.Clipboard != null)
         {
-            return await topLevel.Clipboard.TryGetTextAsync().ConfigureAwait(false);
+            return await Dispatcher.UIThread.InvokeAsync(() => topLevel.Clipboard.TryGetTextAsync()).ConfigureAwait(false);
         }
 
         return null;
@@ -93,12 +97,15 @@ public static class LinuxClipboardHelper
     {
         try
         {
+            // Do NOT redirect stdout/stderr when piping into xclip/wl-copy: they fork a
+            // selection-owner child that inherits open pipe FDs, causing WaitForExitAsync to
+            // stall until timeout fires.
             var psi = new ProcessStartInfo
             {
                 FileName = fileName,
                 RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
+                RedirectStandardOutput = false,
+                RedirectStandardError = false,
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 StandardInputEncoding = new UTF8Encoding(false)

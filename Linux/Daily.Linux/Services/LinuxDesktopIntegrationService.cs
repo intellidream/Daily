@@ -174,6 +174,13 @@ public sealed class LinuxDesktopIntegrationService : IDisposable
             UpdateDesktopIcon(syncIconWithSkin ? skin : AppUiSkin.LiquidGlass);
 
             var exePath = Environment.ProcessPath ?? "Daily.Linux";
+            var exeName = Path.GetFileName(exePath);
+            if (string.Equals(exeName, "dotnet", StringComparison.OrdinalIgnoreCase))
+            {
+                LastStatus = "Skipped .desktop Exec= update (running via dotnet host)";
+                LogIpcTrace("SKIP_DESKTOP_DOTNET_HOST");
+                return;
+            }
             var escapedExec = exePath.Contains(' ') ? $"\"{exePath}\"" : exePath;
 
             var desktopContent = $"""

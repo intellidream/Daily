@@ -447,3 +447,35 @@ Inherits every Pillar 3 optimization from [`Supabase_Egress_And_Wearable_Retenti
   - Note: `prlctl capture` returned a blank frame because the VM display was idle-blanked/locked; no destructive unlock attempts were made.
 
 > **All Phases 0–6 & Polish Sprints 1–8 Complete** on `Daily.Linux` (`x86_64` & `arm64`).
+
+---
+
+## 16. Post-Audit Stabilization — Wave 1 (Main Window CSD, Glance, Widgets, Auth/Sync/Anti-Egress)
+
+Following the full line-level macOS vs. Linux parity audit and live `HUNNICUT` log review, Wave 1 resolves all shell/lifecycle P0 bugs strictly inside `Linux/Daily.Linux/` (zero edits to `MacOS/`, `Services/`, or `WinUI/`). Observed macOS notes were logged separately in conversation `defc159c-de86-4153-9450-7d93eab62b83`.
+
+- **Main Window & Unified CSD Titlebar (`MainWindow.axaml(.cs)`, `Services/LinuxSettingsService.cs`, `Controls/LiquidGlassBackdrop.cs`):**
+  - Unified macOS-style CSD titlebar via Avalonia 12 `ExtendClientAreaToDecorationsHint="True"` + `ExtendClientAreaTitleBarHeightHint="44"` + `WindowDecorations="BorderOnly"`, drag/double-click maximize on `HeaderBar`, and custom `Minimize`/`Maximize`/`Close` buttons.
+  - Added full window bounds persistence (`WindowWidth`, `WindowHeight`, `WindowX`, `WindowY`, `WindowMaximized`) with 500ms debounce and screen-bounds safety check.
+  - Fixed `Escape` to dismiss `SmartBriefingOverlayView` before navigating, blocked global shortcuts (`Ctrl+1..0`, etc., except `Ctrl+Q`) and hid app chrome while `LoginOverlay` is active, and resolved `Ctrl+D` collision when inside `Prism`.
+  - Added `RetractedNavBubbleBtn` for full-bleed studios (`Cosmos`, `Positron`, Full `Prism`, Full `Poesis`), auto-expand window width when enabling Dual-Pane, and query/sub-tab deep-link parsing (`daily://summary`, `daily://prism?url=`, `daily://habits/water`, `daily://finances/stocks`, etc.).
+  - Fixed unmanaged Skia `SKPaint` leak in `LiquidGlassBackdrop.cs` LCARS path and implemented `BackdropDrawOp.Equals`.
+  - Added 3s cooldown + `Interlocked` guard to `TriggerManualSync()` (now also refreshes desktop widgets), disconnected Supabase Realtime on `PowerPause`, and fixed 3 shortcut labels + LCARS tile styling in `CompanionPaneView`.
+- **DayOne Glance Popover (`Views/GlanceWindow.axaml(.cs)`, `App.axaml.cs`):**
+  - Added `Closing` → `Hide()` (prevents permanent breakage after `Alt+F4`), `Escape` dismiss, `Deactivated` auto-hide (350ms grace window), and `WorkingArea` height clamp on the anchor window's monitor.
+  - Wrapped all `async void` handlers in `try/catch`, added `+100 Coffee` and `+1 Heat` presets, aligned smoke/water units & metadata (`unit`, `Cigarette`/`Heated Tobacco`/`Water`), fixed `TagDo` fallback to Quick Note when Stream 1 is absent, reused a single feedback timer, added live `OnHabitsUpdated`/`Orbit.StateChanged` subscriptions, gated `VeilToggleBtn` on `LoreenVeilUnlocked`, and styled inner cards for LCARS Classic/Picard.
+- **Desktop Widgets (`Views/DesktopWidgetWindow.axaml(.cs)`, `Services/LinuxWidgetHostService.cs`):**
+  - Switched drag position persistence to debounced `base.PositionChanged` (fixes `BeginMoveDrag` swallowing `PointerReleased`).
+  - Added `win.Closed` dictionary cleanup, `LastEnabledWidgets` restore in `ToggleAnyWidget()`, live event subscriptions (`OnHabitsUpdated`, `DataChanged`, `Orbit.StateChanged` debounced) + 5-min timer (skipped on `PowerPause`), `try/catch` + `"Water"` metadata on quick-log, live intraday BPM in Glance widget, **Loreen Veil** shielding on TagDoS widget pills, and LCARS body re-rendering.
+- **Auth, Login, Smart Briefing & Settings (`Views/LoginView.axaml(.cs)`, `Services/LinuxAuthService.cs`, `Views/SmartBriefingOverlayView.axaml.cs`, `Views/SettingsView.axaml.cs`):**
+  - Persisted `GuestModeDismissedLogin`, added `ScrollViewer`, indeterminate busy bar + **Cancel** button wired to `CancellationToken` for Google OAuth, cleared `PasswordBox` after sign-in, and fixed Sign Out to cleanly stop `_sessionGuardian` + `_orbitService`, reset `_coreInitialized`, hide Glance, and return to `LoginView`.
+  - Added 2-click inline Sign Out confirmation in `SettingsView`.
+  - Added `BriefingOverlay.Dismiss()`, reset `HintText.Text` on `PresentAsync`, and wrapped `async void` handlers in `try/catch`.
+- **Infrastructure & Seeder (`Services/LinuxSeederService.cs`, `Services/LinuxClipboardHelper.cs`, `Services/LinuxSystemControlService.cs`, `Services/LinuxOrbitConstellationService.cs`, `Services/LinuxStoragePaths.cs`, `Services/LinuxDesktopIntegrationService.cs`, `App.axaml.cs`):**
+  - Created `LinuxSeederService` (`SemaphoreSlim` guard, `Filter("user_id", ...)` avoiding PostgREST `Guid.Parse` expression bug, `ReturnType.Minimal` upsert, transactional `InsertOrReplace`) — eliminates `[Seeder] SeedRssFeedsAsync Error`.
+  - Fixed `LinuxClipboardHelper` stdout/stderr FD deadlock for `xclip`/`wl-copy` and marshaled Avalonia `TopLevel.Clipboard` fallback onto `Dispatcher.UIThread`.
+  - Fixed silent `Find My Linux` & Orbit `nudge` in Liquid Glass (`forcePreview: true`), isolated IPC socket path for `--data-dir`/`--config-dir`, skipped overwriting `daily.desktop` `Exec=` under `dotnet` host, made `App.IsPausedForPower` `volatile`, and disposed `LinuxMultiCamService` on shutdown.
+- **Verification:**
+  - `dotnet build Linux/Daily.Linux/Daily.Linux.csproj -c Release --nologo` → **`0 Error(s)`**, `0` new warnings in `Linux/Daily.Linux/`.
+  - `./Linux/scripts/build-linux.sh all` → `daily-linux-arm64.tar.gz` (`53 MB`) and `daily-linux-x64.tar.gz`.
+  - Live `HUNNICUT` (`Ubuntu 26.04 ARM64`, PID `185164`): **`SEEDER_ERRORS=NONE`**, zero exceptions, `daily://glance -> OK`, `daily://briefing -> OK`, `daily://habits/water -> OK`, `daily://finances/stocks -> OK`, `briefing_2026-12-30_evening.json` (`1.8 KB`), and live `widget_snapshot.json` (`7°C`, `moderate rain`, `1.75/2 L`, `14` smokes, `2,271 steps`, **`114 bpm`**, `Third Quarter 52%`, `51` active tags). *(Remaining shared `HabitsService` startup double-sync originates inside linked `Services/HabitsService.cs`; noted for later cross-platform review.)*

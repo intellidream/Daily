@@ -27,8 +27,14 @@ public partial class CompanionPaneView : UserControl
         UpdateClock();
 
         _clockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
-        _clockTimer.Tick += (_, _) => UpdateClock();
+        _clockTimer.Tick += (_, _) => { if (!App.IsPausedForPower) UpdateClock(); };
         _clockTimer.Start();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        _clockTimer.Stop();
+        base.OnDetachedFromVisualTree(e);
     }
 
     private void MountIcons()
@@ -59,6 +65,25 @@ public partial class CompanionPaneView : UserControl
     {
         LiquidGlassCardStyle.ApplyTo(AgendaCard, skin, 20);
         LiquidGlassCardStyle.ApplyTo(MediaCard, skin, 20);
+        bool isLcars = skin.IsLcars();
+        var lp = LcarsPalette.ForSkin(skin);
+        foreach (var child in StudioTilesGrid.Children.OfType<Button>())
+        {
+            if (isLcars)
+            {
+                child.Background = new SolidColorBrush(lp.SurfaceElevated);
+                child.BorderBrush = new SolidColorBrush(lp.Primary) { Opacity = 0.55 };
+                child.BorderThickness = new Thickness(1.2);
+                child.CornerRadius = new CornerRadius(12, 4, 4, 12);
+            }
+            else
+            {
+                child.ClearValue(Button.BackgroundProperty);
+                child.ClearValue(Button.BorderBrushProperty);
+                child.ClearValue(Button.BorderThicknessProperty);
+                child.ClearValue(Button.CornerRadiusProperty);
+            }
+        }
         UpdateClock();
     }
 

@@ -60,6 +60,7 @@ public partial class SmartBriefingOverlayView : UserControl
         _typeTimer?.Stop();
         IsVisible = true;
         LoadingCard.IsVisible = true;
+        HintText.Text = "Tap anywhere to reveal instantly";
         HintText.IsVisible = true;
         CardsPanel.Children.Clear();
         CardsPanel.Children.Add(LoadingCard);
@@ -201,21 +202,35 @@ public partial class SmartBriefingOverlayView : UserControl
         if (!_finished) CompleteInstantly();
     }
 
-    private async void OnRefreshClick(object? sender, RoutedEventArgs e) => await PresentAsync(forceRefresh: true);
+    private async void OnRefreshClick(object? sender, RoutedEventArgs e)
+    {
+        try { await PresentAsync(forceRefresh: true); }
+        catch (Exception ex) { HintText.IsVisible = true; HintText.Text = $"Refresh failed: {ex.Message}"; }
+    }
 
-    private void OnCloseClick(object? sender, RoutedEventArgs e)
+    public void Dismiss()
     {
         _typeTimer?.Stop();
         IsVisible = false;
         Closed?.Invoke();
     }
 
+    private void OnCloseClick(object? sender, RoutedEventArgs e) => Dismiss();
+
     private async void OnCopyClick(object? sender, RoutedEventArgs e)
     {
         if (_record == null) return;
-        await LinuxClipboardHelper.SetTextUtf8Async(TopLevel.GetTopLevel(this), _record.ToPlainMarkdown());
-        HintText.IsVisible = true;
-        HintText.Text = "Copied briefing to clipboard!";
+        try
+        {
+            var ok = await LinuxClipboardHelper.SetTextUtf8Async(TopLevel.GetTopLevel(this), _record.ToPlainMarkdown());
+            HintText.IsVisible = true;
+            HintText.Text = ok ? "Copied briefing to clipboard!" : "Clipboard unavailable.";
+        }
+        catch (Exception ex)
+        {
+            HintText.IsVisible = true;
+            HintText.Text = $"Copy failed: {ex.Message}";
+        }
     }
 
     private void OnSavePoesisClick(object? sender, RoutedEventArgs e)

@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using Daily.Linux.Controls;
 using Daily.Linux.Services;
@@ -15,6 +16,8 @@ namespace Daily.Linux.Views;
 
 /// <summary>
 /// Frameless translucent DayOne Glance companion popover matching MacOS/Daily/Views/MenuBar/MenuBarCompanionView.swift.
+/// Hardened for Linux X11/Wayland: Closing→Hide, Escape &amp; Deactivated auto-hide, WorkingArea height clamp,
+/// full try/catch on async actions, live Habits/Orbit subscriptions, and LCARS inner card styling.
 /// </summary>
 public partial class GlanceWindow : Window
 {
@@ -28,6 +31,9 @@ public partial class GlanceWindow : Window
     private readonly LinuxSystemControlService _sysControl;
     private readonly LinuxWidgetHostService _widgets;
     private string _entryMode = "note";
+    private AppUiSkin _skin = AppUiSkin.LiquidGlass;
+    private DateTime _shownAtUtc = DateTime.MinValue;
+    private DispatcherTimer? _feedbackTimer;
 
     public event Action<string>? OpenFullAppRequested;
     public event Action? OpenBriefingRequested;
@@ -47,7 +53,13 @@ public partial class GlanceWindow : Window
         _sysControl = App.Services.GetRequiredService<LinuxSystemControlService>();
         _widgets = App.Services.GetRequiredService<LinuxWidgetHostService>();
 
-        _avatar.AvatarChanged += bmp => Dispatcher.UIThread.Post(() => ApplyAvatar(bmp));
+        _avatar.AvatarChanged += OnAvatarChanged;
+        _habits.OnHabitsUpdated += OnLiveHabitsUpdated;
+        _orbit.StateChanged += OnLiveOrbitUpdated;
+
+        Closing += OnWindowClosing;
+        Deactivated += OnWindowDeactivated;
+        KeyDown += OnWindowKeyDown;
 
         MountIcons();
         BuildQuickJumpGrid();
@@ -55,6 +67,41 @@ public partial class GlanceWindow : Window
         ApplyAvatar(_avatar.CurrentAvatar);
         ApplySkin(App.Services.GetRequiredService<LinuxSkinManager>().CurrentSkin);
         PositionNearTopRight();
+    }
+
+    private void OnAvatarChanged(Bitmap? bmp) => Dispatcher.UIThread.Post(() => ApplyAvatar(bmp));
+    private void OnLiveHabitsUpdated() { if (IsVisible) Dispatcher.UIThread.Post(() => _ = RefreshHabitsAsync()); }
+    private void OnLiveOrbitUpdated() { if (IsVisible) Dispatcher.UIThread.Post(() => OrbitStatusText.Text = $"Orbit Mesh · {_orbit.FleetDevices.Count(d => d.IsOnline)} online"); }
+
+    private void OnWindowClosing(object? sender, WindowClosingEventArgs e)
+    {
+        if (!App.IsExiting)
+        {
+            e.Cancel = true;
+            Hide();
+            return;
+        }
+        _avatar.AvatarChanged -= OnAvatarChanged;
+        _habits.OnHabitsUpdated -= OnLiveHabitsUpdated;
+        _orbit.StateChanged -= OnLiveOrbitUpdated;
+        _feedbackTimer?.Stop();
+    }
+
+    private void OnWindowDeactivated(object? sender, EventArgs e)
+    {
+        // Guard 350ms after Show() so X11/Wayland focus handoff doesn't dismiss immediately.
+        if (!IsVisible) return;
+        if ((DateTime.UtcNow - _shownAtUtc).TotalMilliseconds < 350) return;
+        Hide();
+    }
+
+    private void OnWindowKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            Hide();
+            e.Handled = true;
+        }
     }
 
     private void MountIcons()
@@ -70,6 +117,8 @@ public partial class GlanceWindow : Window
     private void BuildQuickJumpGrid()
     {
         QuickJumpGrid.Children.Clear();
+        bool isLcars = _skin.IsLcars();
+        var lp = LcarsPalette.ForSkin(_skin);
         var items = new (string Label, string Route)[]
         {
             ("Home", "dashboard"), ("Habits", "habits"), ("Health", "health"), ("TagDoS", "tagdos"),
@@ -79,17 +128,21 @@ public partial class GlanceWindow : Window
         {
             var b = new Button
             {
-                Content = label,
+                Content = isLcars ? label.ToUpperInvariant() : label,
                 Margin = new Thickness(2),
                 Padding = new Thickness(0, 7),
                 HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
-                CornerRadius = new CornerRadius(10),
-                Background = new SolidColorBrush(Color.Parse(route == "briefing" ? "#2400E5FF" : "#12FFFFFF")),
-                BorderBrush = new SolidColorBrush(Color.Parse(route == "briefing" ? "#5500E5FF" : "#20FFFFFF")),
+                CornerRadius = new CornerRadius(isLcars ? 6 : 10),
+                Background = isLcars
+                    ? new SolidColorBrush(route == "briefing" ? lp.Primary : lp.SurfaceElevated)
+                    : new SolidColorBrush(Color.Parse(route == "briefing" ? "#2400E5FF" : "#12FFFFFF")),
+                BorderBrush = isLcars
+                    ? new SolidColorBrush(lp.Primary) { Opacity = 0.6 }
+                    : new SolidColorBrush(Color.Parse(route == "briefing" ? "#5500E5FF" : "#20FFFFFF")),
                 BorderThickness = new Thickness(1),
-                Foreground = Brushes.White,
-                FontSize = 11,
+                Foreground = isLcars && route == "briefing" ? Brushes.Black : Brushes.White,
+                FontSize = isLcars ? 10.5 : 11,
                 FontWeight = FontWeight.SemiBold
             };
             b.Click += (_, _) =>
@@ -102,14 +155,21 @@ public partial class GlanceWindow : Window
         }
     }
 
-    public void PositionNearTopRight()
+    public void PositionNearTopRight(Window? anchorWindow = null)
     {
         try
         {
-            var screen = Screens.Primary;
+            Screen? screen = null;
+            if (anchorWindow != null)
+                screen = Screens.ScreenFromWindow(anchorWindow);
+            screen ??= Screens.Primary;
             if (screen == null) return;
+
             var wa = screen.WorkingArea;
             var scale = screen.Scaling <= 0 ? 1.0 : screen.Scaling;
+            int maxDipH = Math.Max(360, (int)(wa.Height / scale) - 44);
+            Height = Math.Min(612, maxDipH);
+
             int wPx = (int)Math.Round(Width * scale);
             Position = new PixelPoint(
                 Math.Max(wa.X, wa.X + wa.Width - wPx - (int)(16 * scale)),
@@ -118,28 +178,66 @@ public partial class GlanceWindow : Window
         catch { }
     }
 
+    public void MarkShown() => _shownAtUtc = DateTime.UtcNow;
+
     public void ApplySkin(AppUiSkin skin)
     {
+        _skin = skin;
         bool isLcars = skin.IsLcars();
         var lp = LcarsPalette.ForSkin(skin);
+        var lcarsFont = Application.Current?.Resources["LcarsFont"] as FontFamily;
         LcarsHeaderRule.IsVisible = isLcars;
+        VeilToggleBtn.IsVisible = LinuxSettingsService.Load().LoreenVeilUnlocked;
+
+        var tiles = new[] { WeatherTile, VitalsTile, CosmosTile, OrbitTile, HydrationTile, SmokesTile, TagdosTile };
+
         if (isLcars)
         {
             OuterShell.Background = Brushes.Black;
             OuterShell.BorderBrush = new SolidColorBrush(lp.Primary);
+            OuterShell.CornerRadius = new CornerRadius(14);
             LcarsRuleCap.Background = new SolidColorBrush(lp.Primary);
             LcarsRuleBar.Background = new SolidColorBrush(lp.Accent);
             LcarsStardateText.Text = $"SD {LcarsStardate.NowString()}";
             TitleText.Text = "DAYONE GLANCE";
             TitleText.Foreground = new SolidColorBrush(lp.Primary);
+            TitleText.FontFamily = lcarsFont ?? FontFamily.Default;
+
+            foreach (var t in tiles)
+            {
+                t.Background = new SolidColorBrush(lp.SurfaceElevated);
+                t.BorderBrush = new SolidColorBrush(lp.Primary) { Opacity = 0.55 };
+                t.CornerRadius = new CornerRadius(10, 3, 3, 10);
+            }
+            WeatherLabel.Foreground = new SolidColorBrush(lp.Primary);
+            VitalsLabel.Foreground = new SolidColorBrush(lp.Highlight);
+            HydrationLabel.Foreground = new SolidColorBrush(lp.Secondary);
+            SmokesLabel.Foreground = new SolidColorBrush(lp.Accent);
+            TagdosLabel.Foreground = new SolidColorBrush(lp.Primary);
         }
         else
         {
             OuterShell.Background = new SolidColorBrush(Color.Parse("#EE081020"));
             OuterShell.BorderBrush = new SolidColorBrush(Color.Parse("#4400E5FF"));
+            OuterShell.CornerRadius = new CornerRadius(22);
             TitleText.Text = "DayOne Glance";
             TitleText.Foreground = Brushes.White;
+            TitleText.FontFamily = FontFamily.Default;
+
+            foreach (var t in tiles)
+            {
+                t.Background = new SolidColorBrush(Color.Parse("#14FFFFFF"));
+                t.BorderBrush = new SolidColorBrush(Color.Parse("#22FFFFFF"));
+                t.CornerRadius = new CornerRadius(13);
+            }
+            WeatherLabel.Foreground = new SolidColorBrush(Color.Parse("#00E5FF"));
+            VitalsLabel.Foreground = new SolidColorBrush(Color.Parse("#FF2D55"));
+            HydrationLabel.Foreground = new SolidColorBrush(Color.Parse("#00E5FF"));
+            SmokesLabel.Foreground = new SolidColorBrush(Color.Parse("#00FFB2"));
+            TagdosLabel.Foreground = new SolidColorBrush(Color.Parse("#AF52DE"));
         }
+
+        BuildQuickJumpGrid();
     }
 
     private void ApplyAvatar(Bitmap? bmp)
@@ -161,9 +259,10 @@ public partial class GlanceWindow : Window
 
     public async Task RefreshDataAsync()
     {
+        MarkShown();
+        VeilToggleBtn.IsVisible = LinuxSettingsService.Load().LoreenVeilUnlocked;
         ApplyAvatar(_avatar.CurrentAvatar);
 
-        // Weather
         try
         {
             var wx = await _weather.GetWeatherForSavedOrDetectedAsync(forceRefresh: false);
@@ -175,19 +274,19 @@ public partial class GlanceWindow : Window
         }
         catch { }
 
-        // Health
         try
         {
             var hs = await _health.GetDailySummaryAsync(DateTime.Today, forceRefresh: false);
             if (hs != null)
             {
-                HealthBpmText.Text = hs.Rhr.HasValue && hs.Rhr > 0 ? $"{hs.Rhr:0} bpm" : "-- bpm";
+                var latestBpm = hs.Summary?.Cardiovascular?.IntradayHeartRate?.LastOrDefault()?.Bpm;
+                var bpm = latestBpm > 0 ? latestBpm : hs.Rhr;
+                HealthBpmText.Text = bpm.HasValue && bpm > 0 ? $"{bpm:0} bpm" : "-- bpm";
                 HealthStepsText.Text = hs.Steps.HasValue ? $"{hs.Steps:N0} steps" : "-- steps";
             }
         }
         catch { }
 
-        // Cosmos Moon
         try
         {
             var s = LinuxSettingsService.Load();
@@ -197,7 +296,6 @@ public partial class GlanceWindow : Window
         }
         catch { }
 
-        // Orbit & Media
         try
         {
             var online = _orbit.FleetDevices.Count(d => d.IsOnline);
@@ -208,7 +306,6 @@ public partial class GlanceWindow : Window
         }
         catch { }
 
-        // Habits
         await RefreshHabitsAsync();
     }
 
@@ -216,14 +313,23 @@ public partial class GlanceWindow : Window
     {
         try
         {
-            var target = Math.Max(0.5, LinuxSettingsService.Load().HabitsWaterTargetLiters);
-            var water = await _habits.GetDailyProgressAsync("water", DateTime.Today);
-            if (water > 20) water /= 1000.0;
-            WaterSummaryText.Text = $"{water:0.00} / {target:0.0} L";
-            WaterBarFill.Width = Math.Max(4, Math.Clamp(water / target, 0, 1) * 308);
+            var s = LinuxSettingsService.Load();
+            var waterGoal = await _habits.GetGoalAsync("water");
+            var targetMl = waterGoal.TargetValue > 0
+                ? (waterGoal.Unit?.Equals("L", StringComparison.OrdinalIgnoreCase) == true ? waterGoal.TargetValue * 1000 : waterGoal.TargetValue)
+                : Math.Max(500, s.HabitsWaterTargetLiters * 1000);
+            var waterLogs = await _habits.GetLogsAsync("water", DateTime.Today);
+            double waterMl = waterLogs.Sum(l => l.Unit?.Equals("L", StringComparison.OrdinalIgnoreCase) == true ? l.Value * 1000 : l.Value);
+            WaterSummaryText.Text = $"{waterMl / 1000.0:0.00} / {targetMl / 1000.0:0.0} L";
+            WaterBarFill.Width = Math.Max(4, Math.Clamp(waterMl / Math.Max(1, targetMl), 0, 1) * 308);
 
-            var smokes = await _habits.GetDailyProgressAsync("smokes", DateTime.Today);
-            SmokesStatusText.Text = smokes <= 0 ? "Smoke-Free Today! 🌟" : $"{smokes:0} logged today";
+            var baseline = Math.Max(1.0, s.HabitsSmokesBaseline);
+            var smokeLogs = await _habits.GetLogsAsync("smokes", DateTime.Today);
+            double smokes = smokeLogs.Sum(l => Math.Max(1, l.Value));
+            SmokesStatusText.Text = smokes <= 0 ? "Smoke-Free Today! 🌟" : $"{smokes:0} / {baseline:0} logged today";
+            var over = smokes > baseline;
+            SmokesBarFill.Background = new SolidColorBrush(Color.Parse(over ? "#FF453A" : (smokes >= baseline * 0.8 ? "#FFB800" : "#00FFB2")));
+            SmokesBarFill.Width = Math.Max(4, Math.Clamp(smokes / baseline, 0, 1) * 308);
         }
         catch { }
     }
@@ -248,16 +354,36 @@ public partial class GlanceWindow : Window
     private void OnHideClick(object? sender, RoutedEventArgs e) => Hide();
     private void OnJumpWeatherClick(object? sender, RoutedEventArgs e) { Hide(); OpenFullAppRequested?.Invoke("weather"); }
     private void OnJumpHealthClick(object? sender, RoutedEventArgs e) { Hide(); OpenFullAppRequested?.Invoke("health"); }
+    private void OnJumpBreatheClick(object? sender, RoutedEventArgs e) { Hide(); OpenFullAppRequested?.Invoke("health/stress"); }
     private void OnJumpCosmosClick(object? sender, RoutedEventArgs e) { Hide(); OpenFullAppRequested?.Invoke("cosmos"); }
 
-    private async void OnMediaPlayClick(object? sender, RoutedEventArgs e) => await _sysControl.SendMediaCommandAsync("playpause");
-    private async void OnMediaNextClick(object? sender, RoutedEventArgs e) => await _sysControl.SendMediaCommandAsync("next");
-    private async void OnMuteClick(object? sender, RoutedEventArgs e) => await _sysControl.ToggleMuteAsync();
+    private async void OnMediaPlayClick(object? sender, RoutedEventArgs e) => await RunSafeAsync(() => _sysControl.SendMediaCommandAsync("playpause"));
+    private async void OnMediaNextClick(object? sender, RoutedEventArgs e) => await RunSafeAsync(() => _sysControl.SendMediaCommandAsync("next"));
+    private async void OnMuteClick(object? sender, RoutedEventArgs e) => await RunSafeAsync(() => _sysControl.ToggleMuteAsync());
 
-    private async void OnWater150Click(object? sender, RoutedEventArgs e) { await _habits.AddLogAsync("water", 150, "ml", DateTime.Now); await RefreshHabitsAsync(); }
-    private async void OnWater250Click(object? sender, RoutedEventArgs e) { await _habits.AddLogAsync("water", 250, "ml", DateTime.Now); await RefreshHabitsAsync(); }
-    private async void OnWater500Click(object? sender, RoutedEventArgs e) { await _habits.AddLogAsync("water", 500, "ml", DateTime.Now); await RefreshHabitsAsync(); }
-    private async void OnSmokeAddClick(object? sender, RoutedEventArgs e) { await _habits.AddLogAsync("smokes", 1, "cig", DateTime.Now); await RefreshHabitsAsync(); }
+    private async void OnCoffee100Click(object? sender, RoutedEventArgs e) => await LogHabitAsync("water", 100, "ml", "{\"drink\":\"Coffee\"}");
+    private async void OnWater150Click(object? sender, RoutedEventArgs e) => await LogHabitAsync("water", 150, "ml", "{\"drink\":\"Water\"}");
+    private async void OnWater250Click(object? sender, RoutedEventArgs e) => await LogHabitAsync("water", 250, "ml", "{\"drink\":\"Water\"}");
+    private async void OnWater500Click(object? sender, RoutedEventArgs e) => await LogHabitAsync("water", 500, "ml", "{\"drink\":\"Water\"}");
+    private async void OnSmokeAddClick(object? sender, RoutedEventArgs e) => await LogHabitAsync("smokes", 1, "unit", "{\"type\":\"Cigarette\"}");
+    private async void OnHeatAddClick(object? sender, RoutedEventArgs e) => await LogHabitAsync("smokes", 1, "unit", "{\"type\":\"Heated Tobacco\"}");
+
+    private async Task LogHabitAsync(string type, double value, string unit, string metadataJson)
+    {
+        try
+        {
+            await _habits.AddLogAsync(type, value, unit, DateTime.UtcNow, metadataJson);
+            LinuxLcarsSoundEngine.Play(type == "smokes" ? LcarsSoundEffect.Alert : LcarsSoundEffect.Confirm);
+            await RefreshHabitsAsync();
+        }
+        catch (Exception ex) { ShowSaved($"Log error: {ex.Message}"); }
+    }
+
+    private async Task RunSafeAsync(Func<Task> action)
+    {
+        try { await action(); }
+        catch (Exception ex) { ShowSaved($"Action failed: {ex.Message}"); }
+    }
 
     private void OnModeNoteClick(object? sender, RoutedEventArgs e) { _entryMode = "note"; UpdateEntryModeButtons(); }
     private void OnModeTagClick(object? sender, RoutedEventArgs e) { _entryMode = "tagdo"; UpdateEntryModeButtons(); }
@@ -267,22 +393,38 @@ public partial class GlanceWindow : Window
     {
         var txt = QuickEntryBox.Text?.Trim();
         if (string.IsNullOrWhiteSpace(txt)) return;
-        QuickEntryBox.Text = "";
-        if (_entryMode == "note")
+
+        try
         {
-            await _tagdos.CreateQuickNoteAsync(txt.Length > 40 ? txt[..40] : txt, txt);
-            ShowSaved("Saved Quick Note to TagDoS");
-        }
-        else
-        {
-            var streams = await _tagdos.GetStreamsAsync();
-            var s1 = streams.FirstOrDefault();
-            if (s1 != null)
+            if (_entryMode == "note")
             {
-                var updated = string.IsNullOrWhiteSpace(s1.RawText) ? txt : $"{s1.RawText}\n{txt}";
-                await _tagdos.UpdateStreamRawTextAsync(s1.Id, updated);
-                ShowSaved("Added TagDo pill to Stream 1");
+                await _tagdos.CreateQuickNoteAsync(txt.Length > 40 ? txt[..40] : txt, txt);
+                QuickEntryBox.Text = "";
+                ShowSaved("Saved Quick Note to TagDoS");
             }
+            else
+            {
+                var streams = await _tagdos.GetStreamsAsync();
+                var s1 = streams.FirstOrDefault();
+                if (s1 != null)
+                {
+                    var updated = string.IsNullOrWhiteSpace(s1.RawText) ? txt : $"{s1.RawText}\n{txt}";
+                    await _tagdos.UpdateStreamRawTextAsync(s1.Id, updated);
+                    QuickEntryBox.Text = "";
+                    ShowSaved("Added TagDo pill to Stream 1");
+                }
+                else
+                {
+                    // Match macOS fallback: save as Quick Note instead of losing input
+                    await _tagdos.CreateQuickNoteAsync(txt.Length > 40 ? txt[..40] : txt, txt);
+                    QuickEntryBox.Text = "";
+                    ShowSaved("No stream found — saved as Quick Note");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowSaved($"Save failed: {ex.Message}");
         }
     }
 
@@ -290,9 +432,17 @@ public partial class GlanceWindow : Window
     {
         SaveFeedbackText.Text = msg;
         SaveFeedbackText.IsVisible = true;
-        var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.2) };
-        t.Tick += (_, _) => { SaveFeedbackText.IsVisible = false; t.Stop(); };
-        t.Start();
+        _feedbackTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.2) };
+        _feedbackTimer.Stop();
+        _feedbackTimer.Tick -= OnFeedbackTick;
+        _feedbackTimer.Tick += OnFeedbackTick;
+        _feedbackTimer.Start();
+    }
+
+    private void OnFeedbackTick(object? sender, EventArgs e)
+    {
+        SaveFeedbackText.IsVisible = false;
+        _feedbackTimer?.Stop();
     }
 
     private void OnToggleWidgetsClick(object? sender, RoutedEventArgs e) => _widgets.ToggleAnyWidget();

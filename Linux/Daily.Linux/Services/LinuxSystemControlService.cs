@@ -476,7 +476,7 @@ public sealed class LinuxSystemControlService
         {
             for (int i = 0; i < 3; i++)
             {
-                LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Alert);
+                LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Alert, forcePreview: true);
                 await Task.Delay(650).ConfigureAwait(false);
             }
         });

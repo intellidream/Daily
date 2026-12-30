@@ -13,12 +13,16 @@ namespace Daily.Linux.Views;
 /// Frameless translucent draggable desktop widget for Linux (Phase 6):
 /// supports 4 kinds: "glance" (330x178), "habits" (316x158), "weather_cosmos" (326x170), "tagdos" (326x196).
 /// Serves solely from cached WidgetSnapshot (zero extra network egress).
+/// Persists position via Window.PositionChanged (debounced) so BeginMoveDrag updates are reliably saved.
+/// Supports LCARS body skinning and Loreen Veil shielding on TagDoS pills.
 /// </summary>
 public partial class DesktopWidgetWindow : Window
 {
     public string WidgetKind { get; }
     private bool _locked;
     private AppUiSkin _skin = AppUiSkin.LiquidGlass;
+    private LinuxWidgetSnapshot _lastSnapshot = new();
+    private DispatcherTimer? _posSaveTimer;
 
     public event Action<string>? OpenRouteRequested;
     public event Action<string>? HideRequested;
@@ -60,7 +64,25 @@ public partial class DesktopWidgetWindow : Window
         }
 
         Position = new PixelPoint(x, y);
+        base.PositionChanged += OnNativePositionChanged;
         ApplySkin(AppUiSkin.LiquidGlass);
+    }
+
+    private void OnNativePositionChanged(object? sender, PixelPointEventArgs e)
+    {
+        if (_locked) return;
+        _posSaveTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        _posSaveTimer.Stop();
+        _posSaveTimer.Tick -= OnPosSaveTick;
+        _posSaveTimer.Tick += OnPosSaveTick;
+        _posSaveTimer.Start();
+    }
+
+    private void OnPosSaveTick(object? sender, EventArgs e)
+    {
+        _posSaveTimer?.Stop();
+        if (!_locked)
+            WidgetPositionChanged?.Invoke(WidgetKind, Position.X, Position.Y);
     }
 
     public void UpdateOptions(bool alwaysOnTop, bool locked)
@@ -104,10 +126,13 @@ public partial class DesktopWidgetWindow : Window
             HeaderTitleText.FontFamily = FontFamily.Default;
             HeaderTitleText.FontSize = 9.5;
         }
+
+        RenderSnapshot(_lastSnapshot);
     }
 
     public void RenderSnapshot(LinuxWidgetSnapshot snap)
     {
+        _lastSnapshot = snap;
         Dispatcher.UIThread.Post(() =>
         {
             HeaderMetaText.Text = snap.UpdatedLocal;
@@ -121,6 +146,16 @@ public partial class DesktopWidgetWindow : Window
         });
     }
 
+    private IBrush TileBg() => _skin.IsLcars()
+        ? new SolidColorBrush(LcarsPalette.ForSkin(_skin).SurfaceElevated)
+        : new SolidColorBrush(Color.Parse("#14FFFFFF"));
+
+    private IBrush TileBorder() => _skin.IsLcars()
+        ? new SolidColorBrush(LcarsPalette.ForSkin(_skin).Primary) { Opacity = 0.45 }
+        : new SolidColorBrush(Color.Parse("#22FFFFFF"));
+
+    private CornerRadius TileRadius() => _skin.IsLcars() ? new CornerRadius(9, 3, 3, 9) : new CornerRadius(11);
+
     private Control BuildGlanceBody(LinuxWidgetSnapshot s)
     {
         var grid = new Grid
@@ -131,16 +166,17 @@ public partial class DesktopWidgetWindow : Window
             RowSpacing = 8
         };
 
-        var wxTile = MakeMiniTile("WEATHER", $"{s.TempLabel}", s.CityName, "#00E5FF");
+        var lp = LcarsPalette.ForSkin(_skin);
+        var wxTile = MakeMiniTile("WEATHER", s.TempLabel, s.CityName, _skin.IsLcars() ? lp.Primary : Color.Parse("#00E5FF"));
         Grid.SetRow(wxTile, 0); Grid.SetColumn(wxTile, 0);
 
-        var hlTile = MakeMiniTile("VITALS", s.StepsLabel, s.RhrLabel, "#FF2D55");
+        var hlTile = MakeMiniTile("VITALS", s.StepsLabel, s.RhrLabel, _skin.IsLcars() ? lp.Highlight : Color.Parse("#FF2D55"));
         Grid.SetRow(hlTile, 0); Grid.SetColumn(hlTile, 1);
 
-        var hTile = MakeMiniTile("HYDRATION", $"{s.WaterLiters:0.00} L", s.SmokesSummary, "#00FFB2");
+        var hTile = MakeMiniTile("HYDRATION", $"{s.WaterLiters:0.00} L", s.SmokesSummary, _skin.IsLcars() ? lp.Secondary : Color.Parse("#00FFB2"));
         Grid.SetRow(hTile, 1); Grid.SetColumn(hTile, 0);
 
-        var mTile = MakeMiniTile("COSMOS", $"{s.MoonIllumPct}% lit", s.MoonDescription, "#FDE047");
+        var mTile = MakeMiniTile("COSMOS", $"{s.MoonIllumPct}% lit", s.MoonDescription, _skin.IsLcars() ? lp.Accent : Color.Parse("#FDE047"));
         Grid.SetRow(mTile, 1); Grid.SetColumn(mTile, 1);
 
         grid.Children.Add(wxTile);
@@ -154,12 +190,13 @@ public partial class DesktopWidgetWindow : Window
     {
         var target = Math.Max(0.5, s.WaterTargetLiters);
         var pct = Math.Clamp(s.WaterLiters / target, 0, 1);
+        var accent = _skin.IsLcars() ? LcarsPalette.ForSkin(_skin).Primary : Color.Parse("#00E5FF");
 
         var stack = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
 
         var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         top.Children.Add(new TextBlock { Text = $"{s.WaterLiters:0.00} / {target:0.0} L", FontSize = 22, FontWeight = FontWeight.Bold, Foreground = Brushes.White });
-        var pctTxt = new TextBlock { Text = $"{(int)Math.Round(pct * 100)}%", FontSize = 13, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#00E5FF")), VerticalAlignment = VerticalAlignment.Center };
+        var pctTxt = new TextBlock { Text = $"{(int)Math.Round(pct * 100)}%", FontSize = 13, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(accent), VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(pctTxt, 1);
         top.Children.Add(pctTxt);
         stack.Children.Add(top);
@@ -173,9 +210,9 @@ public partial class DesktopWidgetWindow : Window
             Child = new Border
             {
                 HorizontalAlignment = HorizontalAlignment.Left,
-                Width = Math.Max(6, pct * 278),
+                Width = Math.Max(6, pct * Math.Max(120, Width - 38)),
                 CornerRadius = new CornerRadius(4),
-                Background = new SolidColorBrush(Color.Parse("#00E5FF"))
+                Background = new SolidColorBrush(accent)
             }
         };
         stack.Children.Add(barTrack);
@@ -194,12 +231,12 @@ public partial class DesktopWidgetWindow : Window
         var wBtn = new Button
         {
             Content = "+250ml",
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = new CornerRadius(_skin.IsLcars() ? 6 : 10),
             Padding = new Thickness(9, 4),
             FontSize = 10.5,
             FontWeight = FontWeight.Bold,
-            Background = new SolidColorBrush(Color.Parse("#2C00E5FF")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#6600E5FF")),
+            Background = new SolidColorBrush(accent) { Opacity = 0.25 },
+            BorderBrush = new SolidColorBrush(accent) { Opacity = 0.65 },
             BorderThickness = new Thickness(1),
             Foreground = Brushes.White
         };
@@ -210,7 +247,7 @@ public partial class DesktopWidgetWindow : Window
         var sBtn = new Button
         {
             Content = "+1",
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = new CornerRadius(_skin.IsLcars() ? 6 : 10),
             Padding = new Thickness(9, 4),
             FontSize = 10.5,
             FontWeight = FontWeight.Bold,
@@ -229,6 +266,8 @@ public partial class DesktopWidgetWindow : Window
 
     private Control BuildWeatherCosmosBody(LinuxWidgetSnapshot s)
     {
+        var lp = LcarsPalette.ForSkin(_skin);
+        var moonColor = _skin.IsLcars() ? lp.Primary : Color.Parse("#FDE047");
         var stack = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
 
         var row1 = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 12 };
@@ -242,10 +281,10 @@ public partial class DesktopWidgetWindow : Window
 
         var cosmosPill = new Border
         {
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = TileRadius(),
             Padding = new Thickness(10, 7),
-            Background = new SolidColorBrush(Color.Parse("#18FFFFFF")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#2AFFFFFF")),
+            Background = TileBg(),
+            BorderBrush = TileBorder(),
             BorderThickness = new Thickness(1),
             Child = new Grid
             {
@@ -257,11 +296,11 @@ public partial class DesktopWidgetWindow : Window
                         Spacing = 1,
                         Children =
                         {
-                            new TextBlock { Text = "MOON PHASE", FontSize = 8.5, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#FDE047")), LetterSpacing = 0.7 },
+                            new TextBlock { Text = "MOON PHASE", FontSize = 8.5, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(moonColor), LetterSpacing = 0.7 },
                             new TextBlock { Text = s.MoonDescription, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White }
                         }
                     },
-                    SetCol(new TextBlock { Text = $"{s.MoonIllumPct}%", FontSize = 16, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#FDE047")), VerticalAlignment = VerticalAlignment.Center }, 1)
+                    SetCol(new TextBlock { Text = $"{s.MoonIllumPct}%", FontSize = 16, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(moonColor), VerticalAlignment = VerticalAlignment.Center }, 1)
                 }
             }
         };
@@ -291,21 +330,27 @@ public partial class DesktopWidgetWindow : Window
             return stack;
         }
 
+        var settings = LinuxSettingsService.Load();
+        bool veiled = settings.IsLoreenVeilActive && settings.LoreenVeilApplyToTagdos;
+        var veilFont = Application.Current?.Resources["LoreenFont"] as FontFamily;
+        var accent = _skin.IsLcars() ? LcarsPalette.ForSkin(_skin).Primary : Color.Parse("#AF52DE");
+
         foreach (var pill in s.TopTagdos.Take(4))
         {
             var isFirst = ReferenceEquals(pill, s.TopTagdos[0]);
             var b = new Border
             {
-                CornerRadius = new CornerRadius(9),
+                CornerRadius = new CornerRadius(_skin.IsLcars() ? 6 : 9),
                 Padding = new Thickness(9, 5),
-                Background = new SolidColorBrush(Color.Parse(isFirst ? "#28AF52DE" : "#14FFFFFF")),
-                BorderBrush = new SolidColorBrush(Color.Parse(isFirst ? "#66AF52DE" : "#22FFFFFF")),
+                Background = isFirst ? new SolidColorBrush(accent) { Opacity = 0.28 } : TileBg(),
+                BorderBrush = isFirst ? new SolidColorBrush(accent) { Opacity = 0.7 } : TileBorder(),
                 BorderThickness = new Thickness(1),
                 Child = new TextBlock
                 {
                     Text = pill,
                     FontSize = 11.5,
                     FontWeight = isFirst ? FontWeight.Bold : FontWeight.Medium,
+                    FontFamily = (veiled && veilFont != null) ? veilFont : FontFamily.Default,
                     Foreground = Brushes.White,
                     TextTrimming = TextTrimming.CharacterEllipsis
                 }
@@ -323,15 +368,14 @@ public partial class DesktopWidgetWindow : Window
         return stack;
     }
 
-    private static Border MakeMiniTile(string label, string value, string sub, string accentHex)
+    private Border MakeMiniTile(string label, string value, string sub, Color ac)
     {
-        var ac = Color.TryParse(accentHex, out var c) ? c : Color.Parse("#00E5FF");
         return new Border
         {
-            CornerRadius = new CornerRadius(11),
+            CornerRadius = TileRadius(),
             Padding = new Thickness(9, 7),
-            Background = new SolidColorBrush(Color.Parse("#14FFFFFF")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#22FFFFFF")),
+            Background = TileBg(),
+            BorderBrush = TileBorder(),
             BorderThickness = new Thickness(1),
             Child = new StackPanel
             {

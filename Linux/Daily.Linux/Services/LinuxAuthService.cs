@@ -135,7 +135,7 @@ public sealed class LinuxAuthService
         return result;
     }
 
-    public async Task<(bool Ok, string Message)> SignInWithGoogleAsync()
+    public async Task<(bool Ok, string Message)> SignInWithGoogleAsync(CancellationToken ct = default)
     {
         HttpListener? loopback = null;
         CancellationTokenSource? listenerCts = null;
@@ -173,8 +173,8 @@ public sealed class LinuxAuthService
             if (loopback != null)
             {
                 listenerCts = new CancellationTokenSource();
-                var ct = listenerCts.Token;
-                listenerTask = Task.Run(() => ServeLoopbackCallbackAsync(loopback, ct), ct);
+                var listenerCt = listenerCts.Token;
+                listenerTask = Task.Run(() => ServeLoopbackCallbackAsync(loopback, listenerCt), listenerCt);
             }
 
             OpenSystemBrowser(state.Uri);
@@ -182,13 +182,23 @@ public sealed class LinuxAuthService
             string? code;
             try
             {
-                var finished = await Task.WhenAny(OAuthCallbackTcs.Task, Task.Delay(TimeSpan.FromMinutes(3))).ConfigureAwait(false);
+                using var reg = ct.Register(() => OAuthCallbackTcs?.TrySetCanceled(ct));
+                var finished = await Task.WhenAny(OAuthCallbackTcs.Task, Task.Delay(TimeSpan.FromMinutes(3), ct)).ConfigureAwait(false);
+                if (ct.IsCancellationRequested)
+                {
+                    OAuthCallbackTcs.TrySetCanceled(ct);
+                    return (false, "Google sign-in cancelled.");
+                }
                 if (finished != OAuthCallbackTcs.Task)
                 {
                     OAuthCallbackTcs.TrySetCanceled();
                     return (false, "Google sign-in timed out after 3 minutes.");
                 }
                 code = await OAuthCallbackTcs.Task.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return (false, "Google sign-in cancelled.");
             }
             finally
             {

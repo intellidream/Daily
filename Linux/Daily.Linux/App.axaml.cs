@@ -23,9 +23,14 @@ public partial class App : Application
     private GlanceWindow? _glanceWindow;
     private bool _isExiting;
 
+    private static volatile bool _isPausedForPower;
     public static IServiceProvider Services { get; private set; } = null!;
     public static bool IsExiting => (Current as App)?._isExiting ?? false;
-    public static bool IsPausedForPower { get; private set; }
+    public static bool IsPausedForPower
+    {
+        get => _isPausedForPower;
+        private set => _isPausedForPower = value;
+    }
 
     public event Action<bool>? PowerPauseChanged;
 
@@ -84,6 +89,7 @@ public partial class App : Application
                 _isExiting = true;
                 try { _glanceWindow?.Close(); } catch { }
                 widgetHost.CloseAll();
+                try { Services.GetService<LinuxMultiCamService>()?.Dispose(); } catch { }
                 desktopIntegration.Dispose();
                 _ = dbus.DisposeAsync();
             };
@@ -151,7 +157,7 @@ public partial class App : Application
         services.AddSingleton(_ => CosmosCatalogRepository.Shared);
         services.AddSingleton<ITagdosService, TagdosService>();
         services.AddSingleton<ISyncService, SyncService>();
-        services.AddSingleton<ISeederService, SeederService>();
+        services.AddSingleton<ISeederService, LinuxSeederService>();
         services.AddSingleton<IRefreshService, RefreshService>();
         services.AddSingleton<ISettingsService, Daily.Services.SettingsService>();
         services.AddSingleton<IHabitsRepository, HabitsRepository>();
@@ -225,10 +231,15 @@ public partial class App : Application
             _glanceWindow.ExitAppRequested += RequestExplicitExit;
         }
         _glanceWindow.ApplySkin(Services.GetRequiredService<LinuxSkinManager>().CurrentSkin);
-        _glanceWindow.PositionNearTopRight();
+        _glanceWindow.PositionNearTopRight(_mainWindow);
         _glanceWindow.Show();
         _glanceWindow.Activate();
         _ = _glanceWindow.RefreshDataAsync();
+    }
+
+    public void HideGlanceWindow()
+    {
+        try { _glanceWindow?.Hide(); } catch { }
     }
 
     public void ToggleGlanceWindow()

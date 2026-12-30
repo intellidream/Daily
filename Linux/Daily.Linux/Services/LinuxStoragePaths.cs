@@ -71,7 +71,20 @@ public static class LinuxStoragePaths
     public static string SettingsFilePath => Path.Combine(ConfigDir, "settings.json");
     public static string WidgetSnapshotPath => Path.Combine(DataDir, "widget_snapshot.json");
     public static string LcarsSfxCacheDir => Path.Combine(CacheDir, "lcars_sfx");
-    public static string IpcSocketPath => Path.Combine(RuntimeDir, $"daily-linux-{Sanitize(Environment.UserName)}-ipc.sock");
+    public static string IpcSocketPath
+    {
+        get
+        {
+            var baseName = $"daily-linux-{Sanitize(Environment.UserName)}";
+            if (!string.IsNullOrWhiteSpace(_dataDirOverride) || !string.IsNullOrWhiteSpace(_configDirOverride))
+            {
+                var raw = $"{_dataDirOverride}|{_configDirOverride}";
+                var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw)))[..8].ToLowerInvariant();
+                baseName += $"-{hash}";
+            }
+            return Path.Combine(RuntimeDir, $"{baseName}-ipc.sock");
+        }
+    }
 
     public static string LocalApplicationsDir
     {

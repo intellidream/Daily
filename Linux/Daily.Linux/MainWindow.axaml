@@ -4,11 +4,14 @@
         xmlns:views="clr-namespace:Daily.Linux.Views"
         x:Class="Daily.Linux.MainWindow"
         Title="DayOne Daily"
-        Width="1360"
-        Height="860"
+        Width="1280"
+        Height="820"
         MinWidth="520"
         MinHeight="620"
         WindowStartupLocation="CenterScreen"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="44"
+        WindowDecorations="BorderOnly"
         Background="#030609">
 
   <Grid>
@@ -18,11 +21,12 @@
     <!-- Layer 1: App Shell -->
     <Grid RowDefinitions="Auto,*,Auto">
 
-      <!-- Row 0: Slim macOS Top Chrome Bar + Optional LCARS Segmented Bar -->
-      <Border x:Name="HeaderBar" Grid.Row="0" Padding="12,7" Background="Transparent" BorderBrush="#14FFFFFF" BorderThickness="0,0,0,1">
+      <!-- Row 0: Slim Unified macOS-style CSD HeaderBar + Optional LCARS Segmented Bar -->
+      <Border x:Name="HeaderBar" Grid.Row="0" Padding="12,7" Background="Transparent" BorderBrush="#14FFFFFF" BorderThickness="0,0,0,1"
+              PointerPressed="OnHeaderBarPointerPressed">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
           <!-- Left Chrome Controls (Sidebar, Dual-Pane, Orbit Live Pill) -->
-          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <StackPanel x:Name="LeftChromeGroup" Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
             <Button x:Name="SidebarToggleBtn" Classes="chromeBtn" ToolTip.Tip="Toggle Sidebar (Ctrl+S)" Click="OnToggleSidebarClick" />
             <Button x:Name="DualPaneToggleBtn" Classes="chromeBtn" ToolTip.Tip="Toggle Dual-Pane Co-Pilot (Ctrl+D)" Click="OnToggleDualPaneClick" />
             <Button x:Name="OrbitToolbarBtn" Classes="chromeBtn" ToolTip.Tip="Orbit Constellation (Ctrl+Shift+O)" Click="OnNavOrbitClick">
@@ -45,35 +49,48 @@
             </Border>
           </Grid>
 
-          <!-- Right Quick Actions -->
+          <!-- Right Quick Actions + Unified CSD Window Controls -->
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-            <Border x:Name="SyncBadge" CornerRadius="11" Padding="8,3" Background="#16FFFFFF" VerticalAlignment="Center">
-              <StackPanel Orientation="Horizontal" Spacing="5">
-                <Ellipse x:Name="SyncDot" Width="6" Height="6" Fill="#64748B" VerticalAlignment="Center" />
-                <TextBlock x:Name="SyncBadgeText" Text="Offline" FontSize="10.5" Foreground="#CBD5E1" />
-              </StackPanel>
-            </Border>
-            <Button x:Name="TopGlanceBtn" Classes="chromeBtn" ToolTip.Tip="DayOne Glance Popover (Ctrl+Shift+G)" Click="OnToggleGlanceClick" />
-            <Button x:Name="TopBriefingBtn" Classes="chromeBtn" ToolTip.Tip="Smart Briefing (Ctrl+Shift+B)" Click="OnOpenBriefingClick" />
-            <Button x:Name="TopVeilBtn" Classes="chromeBtn" ToolTip.Tip="Toggle Loreen Veil (Ctrl+Shift+V)" Click="OnQuickVeilClick" />
-            <Button x:Name="TopSyncBtn" Classes="chromeBtn" ToolTip.Tip="Sync All (Ctrl+R)" Click="OnQuickSyncClick" />
-            <Button x:Name="TopSettingsBtn" Classes="chromeBtn" ToolTip.Tip="Settings (Ctrl+,)" Click="OnOpenSettingsClick" />
-            <Button x:Name="TopAvatarBtn" Click="OnOpenSettingsClick" Width="28" Height="28" Padding="0" Margin="2,0,0,0"
-                    CornerRadius="14" Background="Transparent" BorderThickness="0" ToolTip.Tip="Account &amp; Profile">
-              <Border Width="28" Height="28" CornerRadius="14" ClipToBounds="True" BorderBrush="#6600E5FF" BorderThickness="1.2">
-                <Border.Background>
-                  <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-                    <GradientStop Color="#4A9EFF" Offset="0.0" />
-                    <GradientStop Color="#00E5FF" Offset="1.0" />
-                  </LinearGradientBrush>
-                </Border.Background>
-                <Grid>
-                  <TextBlock x:Name="TopAvatarInitial" Text="D" FontSize="11.5" FontWeight="Bold" Foreground="White"
-                             HorizontalAlignment="Center" VerticalAlignment="Center" />
-                  <Image x:Name="TopAvatarImage" IsVisible="False" Stretch="UniformToFill" />
-                </Grid>
+            <StackPanel x:Name="RightAppChromeGroup" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <Border x:Name="SyncBadge" CornerRadius="11" Padding="8,3" Background="#16FFFFFF" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Ellipse x:Name="SyncDot" Width="6" Height="6" Fill="#64748B" VerticalAlignment="Center" />
+                  <TextBlock x:Name="SyncBadgeText" Text="Offline" FontSize="10.5" Foreground="#CBD5E1" />
+                </StackPanel>
               </Border>
-            </Button>
+              <Button x:Name="TopGlanceBtn" Classes="chromeBtn" ToolTip.Tip="DayOne Glance Popover (Ctrl+Shift+G)" Click="OnToggleGlanceClick" />
+              <Button x:Name="TopBriefingBtn" Classes="chromeBtn" ToolTip.Tip="Smart Briefing (Ctrl+Shift+B)" Click="OnOpenBriefingClick" />
+              <Button x:Name="TopVeilBtn" Classes="chromeBtn" ToolTip.Tip="Toggle Loreen Veil (Ctrl+Shift+V)" Click="OnQuickVeilClick" />
+              <Button x:Name="TopSyncBtn" Classes="chromeBtn" ToolTip.Tip="Sync All (Ctrl+R)" Click="OnQuickSyncClick" />
+              <Button x:Name="TopSettingsBtn" Classes="chromeBtn" ToolTip.Tip="Settings (Ctrl+,)" Click="OnOpenSettingsClick" />
+              <Button x:Name="TopAvatarBtn" Click="OnOpenSettingsClick" Width="28" Height="28" Padding="0" Margin="2,0,0,0"
+                      CornerRadius="14" Background="Transparent" BorderThickness="0" ToolTip.Tip="Account &amp; Profile">
+                <Border Width="28" Height="28" CornerRadius="14" ClipToBounds="True" BorderBrush="#6600E5FF" BorderThickness="1.2">
+                  <Border.Background>
+                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                      <GradientStop Color="#4A9EFF" Offset="0.0" />
+                      <GradientStop Color="#00E5FF" Offset="1.0" />
+                    </LinearGradientBrush>
+                  </Border.Background>
+                  <Grid>
+                    <TextBlock x:Name="TopAvatarInitial" Text="D" FontSize="11.5" FontWeight="Bold" Foreground="White"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <Image x:Name="TopAvatarImage" IsVisible="False" Stretch="UniformToFill" />
+                  </Grid>
+                </Border>
+              </Button>
+            </StackPanel>
+
+            <Rectangle Width="1" Height="16" Fill="#22FFFFFF" Margin="4,0,2,0" VerticalAlignment="Center" />
+            <Button x:Name="WinMinBtn" Width="24" Height="24" Padding="0" CornerRadius="12" Background="#16FFFFFF" BorderThickness="0"
+                    Content="—" FontSize="10" Foreground="#CBD5E1" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                    ToolTip.Tip="Minimize" Click="OnWinMinimizeClick" />
+            <Button x:Name="WinMaxBtn" Width="24" Height="24" Padding="0" CornerRadius="12" Background="#16FFFFFF" BorderThickness="0"
+                    Content="□" FontSize="10" Foreground="#CBD5E1" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                    ToolTip.Tip="Maximize / Restore" Click="OnWinMaximizeClick" />
+            <Button x:Name="WinCloseBtn" Width="24" Height="24" Padding="0" CornerRadius="12" Background="#28FF453A" BorderThickness="0"
+                    Content="×" FontSize="13" Foreground="#FFCAC6" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                    ToolTip.Tip="Close" Click="OnWinCloseClick" />
           </StackPanel>
         </Grid>
       </Border>
@@ -191,6 +208,24 @@
               <Border x:Name="CapsuleLcarsRightCap" IsVisible="False" Width="10" Height="30" CornerRadius="2,14,14,2" Background="#CC99CC" />
             </StackPanel>
           </Border>
+
+          <!-- Retracted Navigation Bubble for full-bleed views (matches macOS) -->
+          <Button x:Name="RetractedNavBubbleBtn"
+                  Grid.Column="0"
+                  Grid.ColumnSpan="3"
+                  IsVisible="False"
+                  HorizontalAlignment="Right"
+                  VerticalAlignment="Bottom"
+                  Margin="0,0,20,18"
+                  Width="42"
+                  Height="42"
+                  Padding="0"
+                  CornerRadius="21"
+                  Background="#CC081224"
+                  BorderBrush="#6600E5FF"
+                  BorderThickness="1.2"
+                  ToolTip.Tip="Show / Hide Navigation Dock"
+                  Click="OnRetractedNavBubbleClick" />
 
           <!-- Smart Briefing Overlay (Phase 5) -->
           <views:SmartBriefingOverlayView x:Name="BriefingOverlay" Grid.ColumnSpan="3" IsVisible="False" />

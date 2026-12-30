@@ -408,7 +408,7 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
                 break;
 
             case "nudge":
-                LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Confirm);
+                LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Alert, forcePreview: true);
                 await _dbus.SendNotificationAsync($"Nudge from {cmd.SourceDeviceName}", "Check DayOne Daily.").ConfigureAwait(false);
                 break;
 
