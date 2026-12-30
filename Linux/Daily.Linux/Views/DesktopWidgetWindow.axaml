@@ -2,40 +2,80 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Daily.Linux.Views.DesktopWidgetWindow"
         Title="DayOne Widget"
-        Width="330"
-        Height="178"
-        CanResize="False"
+        Width="376"
+        Height="190"
+        MinWidth="170"
+        MinHeight="170"
+        MaxWidth="520"
+        MaxHeight="520"
+        CanResize="True"
         WindowDecorations="None"
         ShowInTaskbar="False"
         Background="Transparent"
         TransparencyLevelHint="Transparent">
-  <Border x:Name="WidgetShell" CornerRadius="20" Margin="4" Padding="14,12"
-          Background="#DC0A1222" BorderBrush="#3800E5FF" BorderThickness="1.1"
-          BoxShadow="0 12 28 0 #99000000" ClipToBounds="True"
-          PointerPressed="OnDragPressed" PointerReleased="OnDragReleased">
-    <Grid RowDefinitions="Auto,*">
-      <!-- Subtle Draggable Widget Header -->
-      <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,6">
-        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <Border x:Name="HeaderAccentDot" Width="7" Height="7" CornerRadius="4" Background="#00E5FF" VerticalAlignment="Center" />
-          <TextBlock x:Name="HeaderTitleText" Text="DAYONE" FontSize="9.5" FontWeight="Bold" Foreground="#00E5FF" LetterSpacing="0.8" VerticalAlignment="Center" />
-        </StackPanel>
-        <TextBlock x:Name="HeaderMetaText" Grid.Column="1" Text="" FontSize="9.5" Foreground="#88A0B8"
-                   HorizontalAlignment="Right" Margin="0,0,6,0" VerticalAlignment="Center" />
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-          <Button x:Name="OpenBtn" Content="↗" Width="20" Height="20" Padding="0" CornerRadius="10"
-                  Background="#1CFFFFFF" BorderThickness="0" Foreground="#CFE6FF" FontSize="10"
-                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                  ToolTip.Tip="Open in DayOne" Click="OnOpenClick" />
-          <Button x:Name="CloseBtn" Content="×" Width="20" Height="20" Padding="0" CornerRadius="10"
-                  Background="#18FFFFFF" BorderThickness="0" Foreground="#9FB3C8" FontSize="12"
-                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                  ToolTip.Tip="Hide Widget" Click="OnCloseClick" />
-        </StackPanel>
-      </Grid>
+  <Border x:Name="RootCard"
+          CornerRadius="20"
+          Margin="0"
+          BorderThickness="1.1"
+          ClipToBounds="True"
+          PointerEntered="OnCardPointerEntered"
+          PointerExited="OnCardPointerExited"
+          PointerPressed="OnDragPressed"
+          PointerReleased="OnDragReleased">
+    <Grid>
+      <!-- 1. Authentic Starfleet LCARS vector elbow chrome (active only in LCARS skins) -->
+      <Grid x:Name="LcarsChromeHost"
+            IsHitTestVisible="False"
+            IsVisible="False"
+            Margin="8" />
 
-      <!-- Dynamic Body Content for kind: glance | habits | weather_cosmos | tagdos -->
-      <ContentControl x:Name="BodyHost" Grid.Row="1" />
+      <!-- 2. Adaptive Small / Medium / Large Widget Body -->
+      <ContentControl x:Name="BodyHost"
+                      HorizontalContentAlignment="Stretch"
+                      VerticalContentAlignment="Stretch" />
+
+      <!-- 3. Subtle hover-only top drag handle capsule (WinUI parity) -->
+      <Border x:Name="DragHandle"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Top"
+              Margin="0,5,0,0"
+              Width="38"
+              Height="4"
+              CornerRadius="2"
+              Background="#66FFFFFF"
+              Opacity="0"
+              IsHitTestVisible="False">
+        <Border.Transitions>
+          <Transitions>
+            <DoubleTransition Property="Opacity" Duration="0:0:0.16" />
+          </Transitions>
+        </Border.Transitions>
+      </Border>
+
+      <!-- 4. Subtle hover-only bottom-right resize grip -->
+      <Border x:Name="ResizeGrip"
+              HorizontalAlignment="Right"
+              VerticalAlignment="Bottom"
+              Width="18"
+              Height="18"
+              Margin="0,0,3,3"
+              Background="Transparent"
+              Cursor="BottomRightCorner"
+              Opacity="0"
+              PointerPressed="OnResizeGripPressed">
+        <Border.Transitions>
+          <Transitions>
+            <DoubleTransition Property="Opacity" Duration="0:0:0.16" />
+          </Transitions>
+        </Border.Transitions>
+        <Path Data="M 12,4 L 4,12 M 12,8 L 8,12"
+              Stroke="#B0FFFFFF"
+              StrokeThickness="1.4"
+              StrokeLineCap="Round"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center"
+              IsHitTestVisible="False" />
+      </Border>
     </Grid>
   </Border>
 </Window>

@@ -357,34 +357,37 @@
 
           <Border x:Name="WidgetsCard" Classes="glassCard" Padding="20">
             <StackPanel Spacing="12">
-              <TextBlock Text="Desktop Widgets (Translucent &amp; Draggable)" FontSize="14.5" FontWeight="Bold" Foreground="#7DD3FC" />
-              <UniformGrid Columns="2" Rows="4">
-                <CheckBox x:Name="WidgetGlanceCheck" Content="Glance Summary (330×178)" IsCheckedChanged="OnWidgetToggleChanged" />
-                <CheckBox x:Name="WidgetHabitsCheck" Content="Habits &amp; Water Quick Log (316×158)" IsCheckedChanged="OnWidgetToggleChanged" />
-                <CheckBox x:Name="WidgetWeatherCosmosCheck" Content="Weather &amp; Cosmos Moon (326×170)" IsCheckedChanged="OnWidgetToggleChanged" />
-                <CheckBox x:Name="WidgetTagdosCheck" Content="TagDoS Focus Stack (326×196)" IsCheckedChanged="OnWidgetToggleChanged" />
-                <CheckBox x:Name="WidgetMoneyCheck" Content="Money &amp; Net Worth (316×146)" IsCheckedChanged="OnWidgetToggleChanged" />
-                <CheckBox x:Name="WidgetSleepCheck" Content="Sleep &amp; Readiness (316×150)" IsCheckedChanged="OnWidgetToggleChanged" />
-                <CheckBox x:Name="WidgetStressCheck" Content="Stress &amp; HRV Balance (316×146)" IsCheckedChanged="OnWidgetToggleChanged" />
-              </UniformGrid>
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="1">
+                  <TextBlock Text="Desktop Widgets Gallery (11 Widgets)" FontSize="14.5" FontWeight="Bold" Foreground="#7DD3FC" />
+                  <TextBlock Text="Interactive, resizable (S / M / L + corner grip), right-click for opacity &amp; lock, full LCARS vector chrome."
+                             FontSize="11.5" Foreground="#9FB3C8" />
+                </StackPanel>
+                <Button Grid.Column="1" Classes="pill" Content="Reset Positions" Click="OnResetWidgetPositionsClick" VerticalAlignment="Center" />
+              </Grid>
+              <WrapPanel x:Name="WidgetGalleryPanel" Orientation="Horizontal" />
               <StackPanel Orientation="Horizontal" Spacing="18">
-                <CheckBox x:Name="WidgetsTopmostCheck" Content="Always on Top" IsCheckedChanged="OnWidgetPrefChanged" />
-                <CheckBox x:Name="WidgetsLockCheck" Content="Lock Positions" IsCheckedChanged="OnWidgetPrefChanged" />
-                <Button Classes="pill" Content="Reset Positions" Click="OnResetWidgetPositionsClick" />
+                <CheckBox x:Name="WidgetsTopmostCheck" Content="Always on Top (Global Default)" IsCheckedChanged="OnWidgetPrefChanged" />
+                <CheckBox x:Name="WidgetsLockCheck" Content="Lock Positions &amp; Sizes (Global Default)" IsCheckedChanged="OnWidgetPrefChanged" />
               </StackPanel>
             </StackPanel>
           </Border>
 
           <Border x:Name="GnomeExtCard" Classes="glassCard" Padding="20">
             <StackPanel Spacing="10">
-              <TextBlock Text="GNOME Shell 45–49 Top-Bar Companion Extension" FontSize="14.5" FontWeight="Bold" Foreground="#34D399" />
-              <TextBlock Text="Reads the local widget snapshot JSON with zero extra network egress and adds live Weather/Hydration + quick deep links to your top bar."
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Ubuntu / GNOME Single-Click Top-Bar Glance (45–50)" FontSize="14.5" FontWeight="Bold" Foreground="#34D399" VerticalAlignment="Center" />
+                <Border x:Name="GnomeExtBadge" Grid.Column="1" CornerRadius="8" Padding="8,2" Background="#1FFFFFFF">
+                  <TextBlock x:Name="GnomeExtBadgeText" Text="Checking..." FontSize="10.5" FontWeight="Bold" Foreground="#CBD5E1" />
+                </Border>
+              </Grid>
+              <TextBlock Text="Replaces Ubuntu's AppIndicator click menu with a native macOS MenuBarExtra-style icon: single left-click toggles Glance instantly over IPC; right-click opens quick actions."
                          FontSize="12" Foreground="#9FB3C8" TextWrapping="Wrap" />
               <Border CornerRadius="9" Background="#12000000" BorderBrush="#1FFFFFFF" BorderThickness="1" Padding="10">
                 <TextBlock x:Name="WidgetSnapshotPathText" FontSize="11.5" FontFamily="monospace" Foreground="#CBD5E1" TextWrapping="Wrap" />
               </Border>
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button Classes="pill" Content="Install GNOME Top-Bar Companion Extension" Click="OnInstallGnomeExtClick"
+                <Button Classes="pill" Content="Install &amp; Enable Single-Click Glance Icon" Click="OnInstallGnomeExtClick"
                         Background="#2800E676" Foreground="#A7F3D0" FontWeight="SemiBold" />
                 <Button Classes="pill" Content="Refresh Snapshot Now" Click="OnRefreshSnapshotClick" />
               </StackPanel>

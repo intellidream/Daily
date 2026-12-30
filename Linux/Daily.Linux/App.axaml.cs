@@ -193,7 +193,17 @@ public partial class App : Application
         // 2. Otherwise dispatch deep link to MainWindow or Glance
         if (rawUri.Contains("glance", StringComparison.OrdinalIgnoreCase))
         {
-            Dispatcher.UIThread.Post(ShowGlanceWindow);
+            Dispatcher.UIThread.Post(ToggleGlanceWindow);
+            return;
+        }
+        if (rawUri.Contains("quit", StringComparison.OrdinalIgnoreCase))
+        {
+            Dispatcher.UIThread.Post(RequestExplicitExit);
+            return;
+        }
+        if (rawUri.Contains("daily://widgets", StringComparison.OrdinalIgnoreCase))
+        {
+            Dispatcher.UIThread.Post(() => Services.GetRequiredService<LinuxWidgetHostService>().ToggleAnyWidget());
             return;
         }
         if (rawUri.Contains("briefing", StringComparison.OrdinalIgnoreCase))
@@ -281,13 +291,26 @@ public partial class App : Application
         catch { }
     }
 
+    public void RefreshTrayVisibility()
+    {
+        if (_trayIcon == null) return;
+        try
+        {
+            _trayIcon.IsVisible = !LinuxWidgetHostService.IsGnomeCompanionExtensionEnabled();
+        }
+        catch
+        {
+            _trayIcon.IsVisible = true;
+        }
+    }
+
     private void SetupTrayIcon(IClassicDesktopStyleApplicationLifetime desktop, LinuxSkinManager skinManager)
     {
         try
         {
             var menu = new NativeMenu();
 
-            var glanceItem = new NativeMenuItem("Open DayOne Glance");
+            var glanceItem = new NativeMenuItem("Open DayOne Glance (or Double-Click)");
             glanceItem.Click += (_, _) => ToggleGlanceWindow();
 
             var showItem = new NativeMenuItem("Open Full DayOne");
@@ -299,28 +322,6 @@ public partial class App : Application
             var widgetsItem = new NativeMenuItem("Toggle Desktop Widgets");
             widgetsItem.Click += (_, _) => Services.GetRequiredService<LinuxWidgetHostService>().ToggleAnyWidget();
 
-            var syncItem = new NativeMenuItem("Sync Now");
-            syncItem.Click += (_, _) => _mainWindow?.TriggerManualSync();
-
-            var veilItem = new NativeMenuItem("Toggle Loreen Veil");
-            veilItem.Click += (_, _) => _mainWindow?.ToggleLoreenVeil();
-
-            var glassItem = new NativeMenuItem("Skin: Liquid Glass");
-            glassItem.Click += (_, _) => skinManager.SetSkin(AppUiSkin.LiquidGlass);
-
-            var classicItem = new NativeMenuItem("Skin: LCARS Classic (TNG)");
-            classicItem.Click += (_, _) => skinManager.SetSkin(AppUiSkin.LcarsClassic);
-
-            var picardItem = new NativeMenuItem("Skin: LCARS Modern (Picard)");
-            picardItem.Click += (_, _) => skinManager.SetSkin(AppUiSkin.LcarsPicard);
-
-            var notifyItem = new NativeMenuItem("Send Test Notification");
-            notifyItem.Click += async (_, _) =>
-            {
-                var dbus = Services.GetRequiredService<LinuxDBusService>();
-                await dbus.SendNotificationAsync("DayOne Daily", "Persistent D-Bus tray notification OK!");
-            };
-
             var quitItem = new NativeMenuItem("Quit DayOne");
             quitItem.Click += (_, _) => RequestExplicitExit();
 
@@ -328,15 +329,6 @@ public partial class App : Application
             menu.Items.Add(showItem);
             menu.Items.Add(briefItem);
             menu.Items.Add(widgetsItem);
-            menu.Items.Add(new NativeMenuItemSeparator());
-            menu.Items.Add(syncItem);
-            menu.Items.Add(veilItem);
-            menu.Items.Add(new NativeMenuItemSeparator());
-            menu.Items.Add(glassItem);
-            menu.Items.Add(classicItem);
-            menu.Items.Add(picardItem);
-            menu.Items.Add(new NativeMenuItemSeparator());
-            menu.Items.Add(notifyItem);
             menu.Items.Add(new NativeMenuItemSeparator());
             menu.Items.Add(quitItem);
 
@@ -361,6 +353,7 @@ public partial class App : Application
             };
 
             TrayIcon.SetIcons(this, new TrayIcons { _trayIcon });
+            RefreshTrayVisibility();
         }
         catch (Exception ex)
         {

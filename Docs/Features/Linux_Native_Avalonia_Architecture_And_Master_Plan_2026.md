@@ -591,3 +591,35 @@ Strictly scoped inside `Linux/Daily.Linux/` (zero edits to `MacOS/`, `Services/`
     - **`Views/CalendarView.axaml(.cs)`:** Converted Row 1 header to a wrapping `<WrapPanel>` (`SearchBox` `135px`) and added auto-collapse sidebar below `680 DIP` (`_userToggledSidebar` preserves manual toggle) so the 7-day Month Grid fits cleanly in narrow split panes (`975×989px`).
     - **Visual Confirmation:** All 4 earlier fixes + **Calendar, Habits, Finances, News** verified unobstructed via screenshots on `HUNNICUT` (`0` exceptions, `0` Avalonia/Orbit/Seeder errors; benign SQLite `WAL/busy_timeout` note only). *(`News` header shows minor title/search overlap only at narrow `975px` width; noted for optional future tweak.)*
 
+---
+
+## 19. Single-Click Top-Bar Glance (GNOME 45–50) & Desktop Widgets v2 (11 Widgets, Resizable, Interactive, LCARS Vector Frame)
+
+Strictly scoped inside `Linux/Daily.Linux/` (zero edits to `MacOS/`, `Services/`, `Models/`, `WinUI/`, `iOS/`, `Android/`, or `PositronDaemon/`):
+
+### 19.1 Single-Click Top-Bar Glance (`App.axaml.cs`, `Services/LinuxWidgetHostService.cs`)
+- **Root Cause (Ubuntu `ubuntu-appindicators@ubuntu.com`):** On Ubuntu GNOME, `indicatorStatusIcon.js` hardcodes **single left-click** to `this.menu.toggle()` when a menu is attached, requiring a **double-click** to invoke D-Bus `Activate`.
+- **Solution — GNOME Shell 45–50 Native Top-Bar Extension v2 (`daily-widgets@intellidream.com`):**
+  - Renders the active DayOne icon (`~/.local/share/icons/hicolor/256x256/apps/daily.png`, refreshed every 30s to mirror skin changes).
+  - **Single Left-Click (`Clutter.BUTTON_PRIMARY`)**: bypasses any menu and sends `uri:daily://glance\n` directly over the Unix domain IPC socket (`/run/user/<uid>/daily-linux-<user>-ipc.sock`) for instant `< 10ms` macOS `MenuBarExtra`-style Glance toggle (`ToggleGlanceWindow`). Falls back to `gio open daily://glance` if the app isn't running.
+  - **Right-Click (`Clutter.BUTTON_SECONDARY`)**: opens a clean 4-item menu (`Open Full DayOne`, `Smart Briefing`, `Toggle Desktop Widgets`, separator, `Quit DayOne` → `daily://quit`).
+  - `App.RefreshTrayVisibility()` hides the redundant Avalonia `TrayIcon` automatically whenever `daily-widgets@intellidream.com` is enabled so only one DayOne icon appears in the top bar.
+  - Fallback `NativeMenu` (when extension isn't active / non-GNOME desktops) trimmed to 5 crisp items (`Open DayOne Glance`, `Open Full DayOne`, `Smart Briefing`, `Toggle Desktop Widgets`, `Quit DayOne`).
+  - `InstallGnomeCompanionExtensionAsync()` zips `metadata.json` + `extension.js`, invokes `gnome-extensions install --force` + `enable`, and notes the one-time Wayland logout/login required for GNOME Shell to discover a newly installed UUID.
+
+### 19.2 Desktop Widgets v2 (`11` Widgets — macOS WidgetKit & WinUI 3 Parity)
+- **Settings Model (`Services/LinuxSettingsService.cs`):** Extended `WidgetPlacement` with `Size` (`Small`/`Medium`/`Large`), `CustomWidth`, `CustomHeight`, `Opacity`, `IsLocked`, and `AlwaysOnTop`, plus `NormalizeKind()` migration (`glance`→`combined`, `habits`→`bubbles`, `weather_cosmos`→`weather`).
+- **Authentic Starfleet LCARS Vector Frame (`Controls/LinuxWidgetLcarsChrome.cs`):** Avalonia port of WinUI `DesktopWidgetLcarsStyler` with curved top-left & bottom-left L-elbows (`PathGeometry` + `QuadraticBezierSegment`), segmented vertical left rail, top title bar + dynamic status badge pill, and bottom segmented footer rule (zero-op in Liquid Glass mode).
+- **11-Widget Host & Local-Cache Snapshot (`Services/LinuxWidgetHostService.cs`):** Injected `IPoesisService`; expanded `AllWidgetKinds` to `combined`, `bubbles`, `smokes`, `tagdos`, `weather`, `cosmos`, `money`, `readiness`, `sleep`, `stress`, `poesis`; enriched `LinuxWidgetSnapshot` strictly from local SQLite / in-memory caches (**zero extra Supabase egress**); added per-widget size/bounds/opacity/lock/topmost persistence and live mutations (`QuickDrink`, `QuickSmokeType`, `CompleteTagdo`).
+- **Resizable Window & 11 Adaptive Views (`Views/DesktopWidgetWindow.axaml(.cs)`, `Views/DesktopWidgetViewBuilder.cs`):**
+  - Frameless translucent card (`CornerRadius="20"`, no persistent header bar), **hover-only** top drag handle + **bottom-right resize grip** (`BeginResizeDrag(WindowEdge.SouthEast)`), **16px magnetic grid snap**, and full **right-click `ContextMenu`** (`Size`: S/M/L, `Opacity`: 100/90/70/45%, `Lock Position & Size`, `Always on Top`, `Open in DayOne ↗`, `Remove Widget`).
+  - Reuses live GPU Skia controls: **`WaterProgressWaveCanvas`** (`bubbles` + 7-day bar chart), **`SmokesLungsGaugeCanvas`** (`smokes` + Cig/Heat/Breathe), **`MoonPhaseInspectorCanvas`** (`cosmos` + `combined` Large), and **`CircularProgressRing`** (`readiness`, `sleep`, `stress`).
+  - Honors **Loreen Veil** fonts on `tagdos` and `poesis`, and routes clicks straight to matching hub subtabs (`health/readiness`, `health/sleep`, `health/stress`, `poesis`, `habits`, `finances`, `weather`, `cosmos`, `tagdos`, `dashboard`).
+- **Settings 11-Widget Gallery (`Views/SettingsView.axaml(.cs)`):** Replaced flat checkboxes with a card-based **11-Widget Gallery** (icon, title, subtitle, **S / M / L** pills, active toggle) and an **Ubuntu / GNOME Single-Click Top-Bar Glance** card with live status badge and 1-click installer.
+
+### 19.3 Verification
+- `dotnet build Linux/Daily.Linux/Daily.Linux.csproj -c Release --nologo` → **`0 Error(s)`**, `0` new warnings in `Linux/Daily.Linux/`.
+- `./Linux/scripts/build-linux.sh all` → `daily-linux-arm64.tar.gz` (`53 MB`) and `daily-linux-x64.tar.gz`.
+- GNOME `extension.js` passed `node --check` (`NODE_SYNTAX_OK`, `6,098` bytes) and installed cleanly into `~/.local/share/gnome-shell/extensions/daily-widgets@intellidream.com` on `HUNNICUT` (GNOME Shell `50.1`).
+- **Live `HUNNICUT` (`Ubuntu 26.04 ARM64`, 9 widgets enabled simultaneously in both `LiquidGlass` and `LcarsClassic`):** **0 exceptions / 0 Avalonia errors / 0 Orbit or Seeder warnings** (only benign SQLite `WAL/busy_timeout setup warning: not an error`). Live snapshot verified: `TempLabel='3°C'`, `WaterMl=1500`, `CoffeeMl=200`, `SmokesCount=22`, `SmokesGoal=40`, `ReadinessLabel='85'`, `SleepDurationLabel='6h 27m'`, `StressLabel='37 / 100'`, `SkyScoreLabel='89'`, `NetWorthRonLabel='241,390 RON'`, `LatestPoesisTitle='IUBITA MEA'`, `ActiveTagCount=340`. Original `settings.json` restored and relaunched cleanly (`PID 254479`). *(VM was on lock screen during screenshot capture; visual spot-check ready once unlocked.)*
+

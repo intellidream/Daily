@@ -100,6 +100,20 @@ public sealed class WidgetPlacement
     public bool Enabled { get; set; }
     public int X { get; set; } = 48;
     public int Y { get; set; } = 72;
+    public string Size { get; set; } = "Medium"; // "Small" | "Medium" | "Large"
+    public int? CustomWidth { get; set; }
+    public int? CustomHeight { get; set; }
+    public double Opacity { get; set; } = 0.92; // 0.45 .. 1.0
+    public bool? IsLocked { get; set; }
+    public bool? AlwaysOnTop { get; set; }
+
+    public static string NormalizeKind(string kind) => (kind ?? "").Trim().ToLowerInvariant() switch
+    {
+        "glance" => "combined",
+        "habits" => "bubbles",
+        "weather_cosmos" => "weather",
+        var k => k
+    };
 }
 
 public static class LinuxSettingsService

@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Layout;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -178,17 +179,12 @@ public partial class SettingsView : UserControl
             OllamaUrlBox.Text = s.OllamaBaseUrl;
             GeminiKeyBox.Text = s.GeminiApiKey;
 
-            // Widgets & Glance (Phase 6)
+            // Widgets & Glance (v2 — 11-Widget Gallery)
             GlanceTrayClickCheck.IsChecked = s.GlanceOpenOnTrayClick;
             WidgetsTopmostCheck.IsChecked = s.WidgetsAlwaysOnTop;
             WidgetsLockCheck.IsChecked = s.WidgetsLockPositions;
-            WidgetGlanceCheck.IsChecked = _widgets.IsWidgetEnabled("glance");
-            WidgetHabitsCheck.IsChecked = _widgets.IsWidgetEnabled("habits");
-            WidgetWeatherCosmosCheck.IsChecked = _widgets.IsWidgetEnabled("weather_cosmos");
-            WidgetTagdosCheck.IsChecked = _widgets.IsWidgetEnabled("tagdos");
-            WidgetMoneyCheck.IsChecked = _widgets.IsWidgetEnabled("money");
-            WidgetSleepCheck.IsChecked = _widgets.IsWidgetEnabled("sleep");
-            WidgetStressCheck.IsChecked = _widgets.IsWidgetEnabled("stress");
+            BuildWidgetGallery();
+            UpdateGnomeExtensionBadge();
             WidgetSnapshotPathText.Text = LinuxWidgetHostService.SnapshotFilePath;
 
             // Loreen Veil
@@ -673,19 +669,119 @@ public partial class SettingsView : UserControl
         _widgets.UpdateOptions(top, locked);
     }
 
-    private void OnWidgetToggleChanged(object? sender, RoutedEventArgs e)
+    private void BuildWidgetGallery()
     {
-        if (_loadingSettings) return;
-        _widgets.SetWidgetEnabled("glance", WidgetGlanceCheck.IsChecked == true);
-        _widgets.SetWidgetEnabled("habits", WidgetHabitsCheck.IsChecked == true);
-        _widgets.SetWidgetEnabled("weather_cosmos", WidgetWeatherCosmosCheck.IsChecked == true);
-        _widgets.SetWidgetEnabled("tagdos", WidgetTagdosCheck.IsChecked == true);
-        _widgets.SetWidgetEnabled("money", WidgetMoneyCheck.IsChecked == true);
-        _widgets.SetWidgetEnabled("sleep", WidgetSleepCheck.IsChecked == true);
-        _widgets.SetWidgetEnabled("stress", WidgetStressCheck.IsChecked == true);
+        WidgetGalleryPanel.Children.Clear();
+        (string Kind, string Icon, string Title, string Sub, string Hex)[] catalog =
+        [
+            ("combined", VectorIcons.Sparkles, "Executive Brief", "4-metric matrix + TagDoS & Moon", "#00E5FF"),
+            ("bubbles", VectorIcons.Drop, "Hydration & Bubbles", "Stratified wave orb + quick logs", "#38BDF8"),
+            ("smokes", VectorIcons.Wind, "Smokes & Lungs", "Anatomical lungs + Cig/Heat/Breathe", "#FB7185"),
+            ("tagdos", VectorIcons.Tagdos, "TagDoS Focus", "Interactive pills with ✓ complete", "#AF52DE"),
+            ("weather", VectorIcons.Cloud, "Weather", "Temp, H/L & 5-slot hourly forecast", "#38BDF8"),
+            ("cosmos", VectorIcons.Moon, "Night Sky Cosmos", "Vector moon disc, Bortle & Sky Score", "#FDE047"),
+            ("money", VectorIcons.Wallet, "Money & Net Worth", "RON/EUR net worth + cashflow bar", "#10B981"),
+            ("readiness", VectorIcons.Heart, "Readiness", "Score ring + Recovery/Sleep/Body", "#00E676"),
+            ("sleep", VectorIcons.Moon, "Sleep", "Score ring + Deep/REM/Light stages", "#818CF8"),
+            ("stress", VectorIcons.Heart, "Stress & HRV", "Balance gauge + Breathe shortcut", "#A78BFA"),
+            ("poesis", VectorIcons.BookOpen, "Personal Log (Poesis)", "Latest verse or journal reflection", "#C4B5FD")
+        ];
+
+        foreach (var item in catalog)
+        {
+            var placement = _widgets.GetWidgetPlacement(item.Kind);
+            var enabled = placement.Enabled;
+            var curSize = placement.Size is "Small" or "Large" ? placement.Size : "Medium";
+            var accent = Color.Parse(item.Hex);
+
+            var card = new Border
+            {
+                Width = 266,
+                Margin = new Thickness(0, 0, 10, 10),
+                Padding = new Thickness(12, 10),
+                CornerRadius = new CornerRadius(14),
+                Background = new SolidColorBrush(Color.Parse(enabled ? "#2000E5FF" : "#12FFFFFF")),
+                BorderBrush = new SolidColorBrush(enabled ? accent : Color.Parse("#22FFFFFF")) { Opacity = enabled ? 0.65 : 1.0 },
+                BorderThickness = new Thickness(1)
+            };
+
+            var stack = new StackPanel { Spacing = 8 };
+            var top = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 8 };
+            top.Children.Add(new Border
+            {
+                Width = 28, Height = 28, CornerRadius = new CornerRadius(9),
+                Background = new SolidColorBrush(accent) { Opacity = 0.16 },
+                Child = VectorIcons.CreateStrokeIcon(item.Icon, 14, new SolidColorBrush(accent), 1.9)
+            });
+
+            var meta = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 1 };
+            meta.Children.Add(new TextBlock { Text = item.Title, FontSize = 12, FontWeight = FontWeight.Bold, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis });
+            meta.Children.Add(new TextBlock { Text = item.Sub, FontSize = 10, Foreground = new SolidColorBrush(Color.Parse("#94A3B8")), TextTrimming = TextTrimming.CharacterEllipsis });
+            Grid.SetColumn(meta, 1);
+            top.Children.Add(meta);
+
+            var toggle = new CheckBox { IsChecked = enabled, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0) };
+            var kind = item.Kind;
+            toggle.IsCheckedChanged += (_, _) =>
+            {
+                if (_loadingSettings) return;
+                _widgets.SetWidgetEnabled(kind, toggle.IsChecked == true);
+                BuildWidgetGallery();
+            };
+            Grid.SetColumn(toggle, 2);
+            top.Children.Add(toggle);
+            stack.Children.Add(top);
+
+            var sizeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
+            foreach (var sz in new[] { "Small", "Medium", "Large" })
+            {
+                var active = string.Equals(curSize, sz, StringComparison.OrdinalIgnoreCase);
+                var szBtn = new Button
+                {
+                    Content = sz[..1],
+                    Width = 30, Height = 22, Padding = new Thickness(0),
+                    CornerRadius = new CornerRadius(6),
+                    FontSize = 10, FontWeight = FontWeight.Bold,
+                    HorizontalContentAlignment = HorizontalAlignment.Center,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Background = new SolidColorBrush(active ? accent : Color.Parse("#14FFFFFF")) { Opacity = active ? 0.35 : 1.0 },
+                    BorderBrush = new SolidColorBrush(active ? accent : Color.Parse("#24FFFFFF")),
+                    BorderThickness = new Thickness(1),
+                    Foreground = active ? Brushes.White : new SolidColorBrush(Color.Parse("#94A3B8"))
+                };
+                var szCaptured = sz;
+                szBtn.Click += (_, _) =>
+                {
+                    _widgets.SetWidgetSize(kind, szCaptured);
+                    BuildWidgetGallery();
+                };
+                sizeRow.Children.Add(szBtn);
+            }
+            sizeRow.Children.Add(new TextBlock
+            {
+                Text = curSize,
+                FontSize = 10,
+                Foreground = new SolidColorBrush(Color.Parse("#8FA3B8")),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(4, 0, 0, 0)
+            });
+            stack.Children.Add(sizeRow);
+
+            card.Child = stack;
+            WidgetGalleryPanel.Children.Add(card);
+        }
+    }
+
+    private void UpdateGnomeExtensionBadge()
+    {
+        bool enabled = LinuxWidgetHostService.IsGnomeCompanionExtensionEnabled();
+        GnomeExtBadgeText.Text = enabled ? "Active" : "Not Enabled";
+        GnomeExtBadgeText.Foreground = new SolidColorBrush(Color.Parse(enabled ? "#34D399" : "#FBBF24"));
+        GnomeExtBadge.Background = new SolidColorBrush(Color.Parse(enabled ? "#2200E676" : "#22F59E0B"));
     }
 
     private void OnResetWidgetPositionsClick(object? sender, RoutedEventArgs e) => _widgets.ResetWidgetPositions();
+
     private async void OnRefreshSnapshotClick(object? sender, RoutedEventArgs e)
     {
         try
@@ -702,6 +798,8 @@ public partial class SettingsView : UserControl
         {
             var (_, msg) = await LinuxWidgetHostService.InstallGnomeCompanionExtensionAsync();
             GnomeExtStatusText.Text = msg;
+            UpdateGnomeExtensionBadge();
+            (Application.Current as App)?.RefreshTrayVisibility();
         }
         catch (Exception ex) { GnomeExtStatusText.Text = $"Install error: {ex.Message}"; }
     }
