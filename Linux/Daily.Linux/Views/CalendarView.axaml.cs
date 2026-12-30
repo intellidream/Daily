@@ -31,6 +31,7 @@ public partial class CalendarView : UserControl
     private AppUiSkin _skin = AppUiSkin.LiquidGlass;
     private string _viewMode = "month"; // "month" | "week" | "day" | "agenda"
     private bool _sidebarVisible = true;
+    private bool _userToggledSidebar;
     private DateTime _selectedDay = DateTime.Today;
     private DateTime _miniMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
 
@@ -57,6 +58,15 @@ public partial class CalendarView : UserControl
         BackBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronLeft, 14, Brushes.White, 2.2);
         SidebarToggleBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Sidebar, 13.5, new SolidColorBrush(Color.Parse("#C8D8EA")), 1.9);
         RenderViewModeTabs();
+
+        SizeChanged += (_, e) =>
+        {
+            if (!_userToggledSidebar && e.NewSize.Width > 0)
+            {
+                _sidebarVisible = e.NewSize.Width >= 680;
+                SidebarScroll.IsVisible = _sidebarVisible;
+            }
+        };
 
         Loaded += (_, _) =>
         {
@@ -844,7 +854,12 @@ public partial class CalendarView : UserControl
     // ── Event Handlers ────────────────────────────────────────────────────────
 
     private void OnBackClick(object? sender, RoutedEventArgs e) => NavigateBackRequested?.Invoke();
-    private void OnToggleSidebarClick(object? sender, RoutedEventArgs e) { _sidebarVisible = !_sidebarVisible; SidebarScroll.IsVisible = _sidebarVisible; }
+    private void OnToggleSidebarClick(object? sender, RoutedEventArgs e)
+    {
+        _userToggledSidebar = true;
+        _sidebarVisible = !_sidebarVisible;
+        SidebarScroll.IsVisible = _sidebarVisible;
+    }
     private async void OnSearchChanged(object? sender, TextChangedEventArgs e) => await RefreshAsync();
     private async void OnMiniPrevClick(object? sender, RoutedEventArgs e) { _miniMonth = _miniMonth.AddMonths(-1); RenderMiniMonth(); await Task.CompletedTask; }
     private async void OnMiniNextClick(object? sender, RoutedEventArgs e) { _miniMonth = _miniMonth.AddMonths(1); RenderMiniMonth(); await Task.CompletedTask; }

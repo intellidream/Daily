@@ -38,23 +38,23 @@
           </StackPanel>
         </Grid>
 
-        <!-- Row 1: View Switcher | Search + Import/Export -->
-        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-          <Border Grid.Column="0" HorizontalAlignment="Left" CornerRadius="16" Background="#14FFFFFF"
-                  BorderBrush="#24FFFFFF" BorderThickness="1" Padding="4">
+        <!-- Row 1: View Switcher + Search + Import/Export (wraps cleanly at narrow split widths) -->
+        <WrapPanel Orientation="Horizontal">
+          <Border HorizontalAlignment="Left" CornerRadius="16" Background="#14FFFFFF"
+                  BorderBrush="#24FFFFFF" BorderThickness="1" Padding="4" Margin="0,0,8,4">
             <StackPanel x:Name="ViewModePanel" Orientation="Horizontal" Spacing="3" />
           </Border>
 
-          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <TextBox x:Name="SearchBox" Width="165" PlaceholderText="Search events..."
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,8,4">
+            <TextBox x:Name="SearchBox" Width="135" PlaceholderText="Search events..."
                      Background="#14FFFFFF" BorderBrush="#24FFFFFF" Foreground="White" CornerRadius="12" FontSize="12"
                      TextChanged="OnSearchChanged" />
-            <Button x:Name="ImportIcsBtn" Click="OnImportIcsClick" CornerRadius="14" Padding="10,6"
+            <Button x:Name="ImportIcsBtn" Click="OnImportIcsClick" CornerRadius="14" Padding="8,5"
                     Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" Foreground="#C8D8EA" FontSize="11.5" Content="Import" />
-            <Button x:Name="ExportIcsBtn" Click="OnExportIcsClick" CornerRadius="14" Padding="10,6"
+            <Button x:Name="ExportIcsBtn" Click="OnExportIcsClick" CornerRadius="14" Padding="8,5"
                     Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" Foreground="#C8D8EA" FontSize="11.5" Content="Export .ics" />
           </StackPanel>
-        </Grid>
+        </WrapPanel>
       </StackPanel>
     </Border>
 

@@ -857,6 +857,8 @@ public partial class MainWindow : Window
 
     public void NavigateTo(string page)
     {
+        if (BriefingOverlay.IsVisible)
+            BriefingOverlay.Dismiss();
         var prev = _activePage;
         _activePage = page.ToLowerInvariant();
         _bubbleExpandedInFullBleed = false;
