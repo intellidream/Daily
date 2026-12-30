@@ -41,6 +41,8 @@ public partial class FinancesView : UserControl
 
     private SmartLedgerItem? _adjustTarget;
     private string _addSection = "Outgoing";
+    private bool _qaDeleteArmed;
+    private DispatcherTimer? _qaDeleteResetTimer;
 
     public event Action? NavigateBackRequested;
 
@@ -51,6 +53,7 @@ public partial class FinancesView : UserControl
         _macro = App.Services.GetRequiredService<IMacroService>();
         _heatmap = App.Services.GetRequiredService<IHeatmapService>();
         _finances.OnSmartLedgerUpdated += () => Dispatcher.UIThread.Post(() => _ = LoadLedgerAsync(false));
+        _finances.OnQuotesUpdated += () => Dispatcher.UIThread.Post(OnLiveQuotesUpdated);
 
         MountIcons();
         ApplySkin(_skin);
@@ -422,7 +425,9 @@ public partial class FinancesView : UserControl
         // Amount readout
         var amtPanel = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0) };
         amtPanel.Children.Add(new TextBlock { Text = item.FormattedCalculatedAmount, FontSize = 13.5, FontWeight = FontWeight.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Right });
-        if (item.IsScaled && item.RawAmount > 0 && item.Currency != "EUR")
+        if (item.Currency == "EUR" && item.CalculatedAmount > 0)
+            amtPanel.Children.Add(new TextBlock { Text = $"~{item.CalculatedAmount:N0} Lei", FontSize = 10, FontFamily = new FontFamily("monospace"), Foreground = MutedBrush(), HorizontalAlignment = HorizontalAlignment.Right });
+        else if (item.IsScaled && item.RawAmount > 0 && item.Currency != "EUR")
             amtPanel.Children.Add(new TextBlock { Text = $"({item.FormattedRawAmount})", FontSize = 10, FontFamily = new FontFamily("monospace"), Foreground = MutedBrush(), HorizontalAlignment = HorizontalAlignment.Right });
         Grid.SetColumn(amtPanel, 2); top.Children.Add(amtPanel);
 
@@ -770,6 +775,17 @@ public partial class FinancesView : UserControl
             QaDeltaChipsPanel.Children.Add(chip);
         }
         QuickAdjustScrim.IsVisible = true;
+        _qaDeleteArmed = false;
+        QaDeleteBtn.Content = "Delete";
+        _qaDeleteResetTimer?.Stop();
+    }
+
+    private DateTime _lastLiveQuotesRefreshUtc = DateTime.MinValue;
+    private void OnLiveQuotesUpdated()
+    {
+        if ((DateTime.UtcNow - _lastLiveQuotesRefreshUtc).TotalSeconds < 2.0) return;
+        _lastLiveQuotesRefreshUtc = DateTime.UtcNow;
+        _ = LoadWatchlistInternalAsync(false);
     }
 
     private void OnQaAmountChanged(object? sender, TextChangedEventArgs e) => UpdateQaPreview();
@@ -778,7 +794,12 @@ public partial class FinancesView : UserControl
         if (_adjustTarget == null) return;
         var clean = (QaAmountBox.Text ?? "").Trim().Replace(',', '.');
         if (decimal.TryParse(clean, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var val))
-            QaLivePreviewText.Text = _adjustTarget.IsScaled ? $"= {val * 100m:N0} Lei" : $"= {val:N0} Lei";
+        {
+            if (_adjustTarget.Currency == "EUR")
+                QaLivePreviewText.Text = $"= {val:N0} EUR (~{val * 5.0m:N0} Lei)";
+            else
+                QaLivePreviewText.Text = _adjustTarget.IsScaled ? $"= {val * 100m:N0} Lei" : $"= {val:N0} Lei";
+        }
         else
             QaLivePreviewText.Text = "";
     }
@@ -796,6 +817,24 @@ public partial class FinancesView : UserControl
     private async void OnQaDeleteClick(object? sender, RoutedEventArgs e)
     {
         if (_adjustTarget == null) return;
+        if (!_qaDeleteArmed)
+        {
+            _qaDeleteArmed = true;
+            QaDeleteBtn.Content = "Confirm Delete?";
+            _qaDeleteResetTimer?.Stop();
+            _qaDeleteResetTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+            _qaDeleteResetTimer.Tick += (_, _) =>
+            {
+                _qaDeleteArmed = false;
+                QaDeleteBtn.Content = "Delete";
+                _qaDeleteResetTimer?.Stop();
+            };
+            _qaDeleteResetTimer.Start();
+            return;
+        }
+        _qaDeleteResetTimer?.Stop();
+        _qaDeleteArmed = false;
+        QaDeleteBtn.Content = "Delete";
         QuickAdjustScrim.IsVisible = false;
         var updated = SmartLedgerParser.DeleteItem(_rawLedgerText, _adjustTarget.LineIndex);
         await SaveAndReparseLedgerAsync(updated, $"Deleted {_adjustTarget.DisplayName}");

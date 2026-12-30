@@ -19,6 +19,11 @@ public sealed class LinuxAppSettings
     public bool LcarsCommandDeckEnabled { get; set; } = true;
     public double HabitsWaterTargetLiters { get; set; } = 2.0;
     public double HabitsSmokesBaseline { get; set; } = 10;
+    public int SmokesPerPack { get; set; } = 20;
+    public double SmokesPackCost { get; set; } = 26.50;
+    public string SmokesCurrency { get; set; } = "RON";
+    public bool LaunchAtLogin { get; set; } = false;
+    public bool LastLocationIsAuto { get; set; } = true;
 
     // Weather preferences
     public double? LastLatitude { get; set; }

@@ -279,6 +279,60 @@ public sealed class LinuxDesktopIntegrationService : IDisposable
         catch { }
     }
 
+    public static string AutostartFilePath
+    {
+        get
+        {
+            var xdg = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+            var root = !string.IsNullOrWhiteSpace(xdg)
+                ? xdg
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config");
+            return Path.Combine(root, "autostart", "daily.desktop");
+        }
+    }
+
+    public static bool IsLaunchAtLoginEnabled() => File.Exists(AutostartFilePath);
+
+    public (bool Ok, string Message) SetLaunchAtLogin(bool enabled)
+    {
+        if (!OperatingSystem.IsLinux())
+            return (false, "Autostart is only supported on Linux.");
+
+        try
+        {
+            if (!enabled)
+            {
+                if (File.Exists(AutostartFilePath)) File.Delete(AutostartFilePath);
+                return (true, "Disabled Launch at Login.");
+            }
+
+            var exePath = Environment.ProcessPath ?? "Daily.Linux";
+            if (string.Equals(Path.GetFileName(exePath), "dotnet", StringComparison.OrdinalIgnoreCase))
+                return (false, "Skipped autostart while running via dotnet host.");
+
+            var dir = Path.GetDirectoryName(AutostartFilePath)!;
+            Directory.CreateDirectory(dir);
+            var escapedExec = exePath.Contains(' ') ? $"\"{exePath}\"" : exePath;
+            var content = $"""
+                [Desktop Entry]
+                Type=Application
+                Name=DayOne Daily
+                Comment=DayOne Daily Personal OS & Life Studio
+                Exec={escapedExec}
+                Icon={InstalledIconPath}
+                Terminal=false
+                X-GNOME-Autostart-enabled=true
+                StartupWMClass=daily
+                """;
+            File.WriteAllText(AutostartFilePath, content + "\n", new UTF8Encoding(false));
+            return (true, $"Enabled XDG Autostart ({AutostartFilePath}).");
+        }
+        catch (Exception ex)
+        {
+            return (false, $"Autostart error: {ex.Message}");
+        }
+    }
+
     public void Dispose()
     {
         try { _cts?.Cancel(); } catch { }

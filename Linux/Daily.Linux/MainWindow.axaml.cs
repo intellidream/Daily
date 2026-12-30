@@ -151,6 +151,11 @@ public partial class MainWindow : Window
         CosmosPanel.NavigateToWeatherRequested += () => NavigateTo("weather");
         FinancesPanel.NavigateBackRequested += () => NavigateTo("dashboard");
         TagdosPanel.NavigateBackRequested += () => NavigateTo("dashboard");
+        TagdosPanel.PromoteToPoesisRequested += (title, body) =>
+        {
+            NavigateTo("poesis");
+            _ = PoesisPanel.CreateEntryFromExternalAsync(title, body, "journal");
+        };
 
         SettingsPanel.NavigateBackRequested += () => NavigateTo("dashboard");
         SettingsPanel.OpenLoginRequested += () => NavigateTo("login");
@@ -173,6 +178,15 @@ public partial class MainWindow : Window
             NavigateTo("login");
         };
         SettingsPanel.DashboardVisibilityChanged += () => MasterDashboard.ApplyDashboardVisibility();
+        SettingsPanel.PreferencesChanged += () =>
+        {
+            MasterDashboard.ApplySkin(_skinManager.CurrentSkin);
+            MasterDashboard.ApplyDashboardVisibility();
+            _ = MasterDashboard.RefreshAllCardsAsync(false);
+            _ = _widgetHost.RefreshAllWidgetsAsync();
+            if (_activePage == "habits") _ = HabitsPanel.RefreshAsync();
+            if (_activePage == "weather") _ = WeatherPanel.EnsureLoadedAsync();
+        };
         SettingsPanel.OpenBriefingRequested += () => OpenSmartBriefing(forceRefresh: false);
         SettingsPanel.NavStyleChanged += style =>
         {
@@ -714,6 +728,7 @@ public partial class MainWindow : Window
         LeftChromeGroup.IsVisible = !isLogin;
         RightAppChromeGroup.IsVisible = !isLogin;
         NavSidebar.IsVisible = _sidebarOpen && !isLogin;
+        SettingsPanel.Margin = new Thickness(12, 8, 12, _sidebarOpen ? 16 : 72);
 
         var isFullBleed = _activePage is "cosmos" or "positron" or "login"
                           || (_activePage == "prism" && _prismFullResearchMode)

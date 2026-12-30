@@ -121,6 +121,22 @@ public partial class DashboardView : UserControl
         NewsCardBtn.IsVisible = s.ShowDashboardNews;
         PairRowCosmosNews.IsVisible = s.ShowDashboardCosmos || s.ShowDashboardNews;
         PoesisCardBtn.IsVisible = s.ShowDashboardPoesis;
+        UpdateLcarsDecorations(LcarsHeroPanel.IsVisible, s);
+    }
+
+    private void UpdateLcarsDecorations(bool isLcars, LinuxAppSettings s)
+    {
+        LcarsCommandDeckStrip.IsVisible = isLcars && s.LcarsCommandDeckEnabled;
+        bool showCodes = isLcars && s.LcarsPanelCodesEnabled;
+        foreach (var tb in new[]
+                 {
+                     WeatherCodeText, HabitsCodeText, HealthCodeText, MoneyCodeText,
+                     TagdosCodeText, CosmosCodeText, NewsCodeText, PoesisCodeText,
+                     PrismCodeText, OrbitCodeText
+                 })
+        {
+            tb.IsVisible = showCodes;
+        }
     }
 
     public void UpdateGreeting()
@@ -145,7 +161,7 @@ public partial class DashboardView : UserControl
         var isLcars = skin.IsLcars();
         GlassHeroBanner.IsVisible = !isLcars;
         LcarsHeroPanel.IsVisible = isLcars;
-        WeatherCodeText.IsVisible = isLcars && LinuxSettingsService.Load().LcarsPanelCodesEnabled;
+        UpdateLcarsDecorations(isLcars, LinuxSettingsService.Load());
 
         if (isLcars)
         {
@@ -193,15 +209,16 @@ public partial class DashboardView : UserControl
         {
             var today = DateTime.Today;
             var waterGoal = await _habits.GetGoalAsync("water");
-            var waterTotal = await _habits.GetDailyProgressAsync("water", today);
+            var waterLogs = await _habits.GetLogsAsync("water", today);
+            var smokeGoal = await _habits.GetGoalAsync("smokes");
             var smokeLogs = await _habits.GetLogsAsync("smokes", today);
 
             var targetMl = waterGoal.TargetValue > 0
                 ? (waterGoal.Unit?.Equals("L", StringComparison.OrdinalIgnoreCase) == true ? waterGoal.TargetValue * 1000 : waterGoal.TargetValue)
                 : LinuxSettingsService.Load().HabitsWaterTargetLiters * 1000;
-            var waterMl = waterGoal.Unit?.Equals("L", StringComparison.OrdinalIgnoreCase) == true
-                ? waterTotal * 1000
-                : waterTotal;
+            // Sum per-log converting only logs explicitly saved in "L" (fixes 1000x multiplication bug)
+            var waterMl = waterLogs.Sum(l =>
+                string.Equals(l.Unit, "L", StringComparison.OrdinalIgnoreCase) ? l.Value * 1000.0 : l.Value);
 
             var waterPct = Math.Clamp(waterMl / Math.Max(targetMl, 1), 0, 1);
             var waterMet = waterMl >= targetMl;
@@ -214,8 +231,10 @@ public partial class DashboardView : UserControl
                 waterMet ? VectorIcons.Check : VectorIcons.Drop, 12,
                 new SolidColorBrush(Color.Parse(waterMet ? "#00FFB2" : "#00E5FF")));
 
-            var baseline = Math.Max(1.0, LinuxSettingsService.Load().HabitsSmokesBaseline);
-            var smokes = smokeLogs.Count;
+            var baseline = smokeGoal.TargetValue > 0
+                ? smokeGoal.TargetValue
+                : Math.Max(1.0, LinuxSettingsService.Load().HabitsSmokesBaseline);
+            var smokes = smokeLogs.Sum(l => Math.Max(1.0, l.Value));
             var smokePct = Math.Clamp(smokes / baseline, 0, 1);
             var over = smokes > baseline;
             var warn = !over && smokes >= baseline * 0.8;
@@ -238,18 +257,20 @@ public partial class DashboardView : UserControl
     {
         try
         {
-            var settings = LinuxSettingsService.Load();
-            if (!settings.LastLatitude.HasValue || !settings.LastLongitude.HasValue)
-            {
-                WeatherLocText.Text = "Auto-detect";
-                return;
-            }
-            var snap = await _weather.GetWeatherAsync(settings.LastLatitude.Value, settings.LastLongitude.Value, settings.UnitSystem, force);
+            var snap = await _weather.GetWeatherForSavedOrDetectedAsync(force);
             if (snap == null) return;
             WeatherLocText.Text = snap.CityName;
             WeatherTempText.Text = $"{snap.Temperature:0}";
             WeatherDescText.Text = snap.Description;
-            WeatherHiLoText.Text = $"Feels {snap.FeelsLike:0}{snap.TempUnitSymbol} | Clouds {snap.Clouds}%";
+            if (snap.Daily.Count > 0)
+            {
+                var d0 = snap.Daily[0];
+                WeatherHiLoText.Text = $"H: {d0.TempMax:0}°  L: {d0.TempMin:0}° · Feels {snap.FeelsLike:0}°";
+            }
+            else
+            {
+                WeatherHiLoText.Text = $"Feels {snap.FeelsLike:0}{snap.TempUnitSymbol} | Clouds {snap.Clouds}%";
+            }
             WeatherHumidityText.Text = $"Humidity {snap.Humidity}%";
             WeatherWindText.Text = $"{snap.WindSpeed:0.0} {snap.WindUnitLabel}";
         }
@@ -265,7 +286,8 @@ public partial class DashboardView : UserControl
             var steps = (int)Math.Round((double)(sum.Steps ?? 0));
             StepsValueText.Text = steps > 0 ? $"{steps:N0}" : "--";
             var pct = Math.Clamp(steps / 10000.0, 0, 1);
-            StepsProgressFill.Width = Math.Max(4, pct * 150.0);
+            var trackW = StepsProgressTrack.Bounds.Width > 20 ? StepsProgressTrack.Bounds.Width : 150.0;
+            StepsProgressFill.Width = Math.Max(4, pct * trackW);
 
             if (sum.SleepAsleepS.HasValue && sum.SleepAsleepS.Value > 0)
             {
@@ -275,10 +297,19 @@ public partial class DashboardView : UserControl
             if (sum.ActiveKcal.HasValue && sum.ActiveKcal.Value > 0)
                 KcalValueText.Text = $"{sum.ActiveKcal.Value:0} kcal";
 
-            if (sum.SleepScore.HasValue)
+            var readinessScore = sum.Summary?.Readiness?.Score;
+            if (readinessScore.HasValue)
+            {
+                var score = (int)Math.Round((double)readinessScore.Value);
+                ReadinessText.Text = $"{score}";
+                var col = score >= 80 ? "#00E676" : (score >= 60 ? "#FFD166" : "#FF6B6B");
+                ReadinessText.Foreground = new SolidColorBrush(Color.Parse(col));
+                ReadinessPill.Background = new SolidColorBrush(Color.Parse(col)) { Opacity = 0.16 };
+            }
+            else if (sum.SleepScore.HasValue)
             {
                 var score = (int)Math.Round((double)sum.SleepScore.Value);
-                ReadinessText.Text = $"{score}";
+                ReadinessText.Text = $"S {score}";
                 var col = score >= 80 ? "#00E676" : (score >= 60 ? "#FFD166" : "#FF6B6B");
                 ReadinessText.Foreground = new SolidColorBrush(Color.Parse(col));
                 ReadinessPill.Background = new SolidColorBrush(Color.Parse(col)) { Opacity = 0.16 };

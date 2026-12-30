@@ -7,6 +7,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Daily.Linux.Controls;
 using Daily.Linux.Services;
+using Daily.Services;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Daily.Linux.Views;
@@ -26,6 +27,11 @@ public partial class SettingsView : UserControl
     private readonly LinuxUserAvatarService _avatar;
     private readonly LinuxLocalAiService _localAi;
     private readonly LinuxWidgetHostService _widgets;
+    private readonly IHabitsService _habits;
+    private readonly LinuxDesktopIntegrationService _desktopIntegration;
+    private DispatcherTimer? _goalSaveTimer;
+    private CancellationTokenSource? _pullCts;
+    private bool _pullInProgress;
 
     public event Action? NavigateBackRequested;
     public event Action? OpenLoginRequested;
@@ -36,6 +42,7 @@ public partial class SettingsView : UserControl
     public event Action? LoreenStateChanged;
     public event Action? DashboardVisibilityChanged;
     public event Action? OpenBriefingRequested;
+    public event Action? PreferencesChanged;
 
     public SettingsView()
     {
@@ -43,6 +50,8 @@ public partial class SettingsView : UserControl
         _avatar = App.Services.GetRequiredService<LinuxUserAvatarService>();
         _localAi = App.Services.GetRequiredService<LinuxLocalAiService>();
         _widgets = App.Services.GetRequiredService<LinuxWidgetHostService>();
+        _habits = App.Services.GetRequiredService<IHabitsService>();
+        _desktopIntegration = App.Services.GetRequiredService<LinuxDesktopIntegrationService>();
         _avatar.AvatarChanged += bmp => Dispatcher.UIThread.Post(() => ApplyAvatar(bmp));
 
         BackBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronLeft, 15, Brushes.White, 2.2);
@@ -91,9 +100,14 @@ public partial class SettingsView : UserControl
                 SectionWidgets.IsVisible = id == "widgets";
                 SectionLoreen.IsVisible = id == "loreen";
                 SectionDiagnostics.IsVisible = id == "diagnostics";
+                SettingsScroll.ScrollToHome();
                 RenderSectionTabs();
-                if (id == "ai") await ProbeOllamaAsync();
-                if (id == "diagnostics") await RefreshDiagnosticsAsync();
+                try
+                {
+                    if (id == "ai") await ProbeOllamaAsync();
+                    if (id == "diagnostics") await RefreshDiagnosticsAsync();
+                }
+                catch { }
             };
             SectionTabsPanel.Children.Add(btn);
         }
@@ -106,9 +120,14 @@ public partial class SettingsView : UserControl
         {
             var s = LinuxSettingsService.Load();
             CloseToTrayCheck.IsChecked = s.CloseToTray;
+            LaunchAtLoginCheck.IsChecked = LinuxDesktopIntegrationService.IsLaunchAtLoginEnabled();
             SyncIconCheck.IsChecked = s.SyncAppIconWithSkin;
             LcarsSfxCheck.IsChecked = s.LcarsSoundEffectsEnabled;
+            LcarsSfxNavCheck.IsChecked = s.LcarsSoundNavEnabled;
+            LcarsSfxActionsCheck.IsChecked = s.LcarsSoundActionsEnabled;
+            LcarsSfxAlertsCheck.IsChecked = s.LcarsSoundAlertsEnabled;
             LcarsVolumeSlider.Value = Math.Clamp(s.LcarsSoundVolume, 0.15, 1.0);
+            LcarsVolumePctText.Text = $"{Math.Round(LcarsVolumeSlider.Value * 100):0}%";
             LcarsCodesCheck.IsChecked = s.LcarsPanelCodesEnabled;
             LcarsDeckCheck.IsChecked = s.LcarsCommandDeckEnabled;
             DualPaneCheck.IsChecked = s.UseDualPaneWorkspace;
@@ -129,6 +148,15 @@ public partial class SettingsView : UserControl
             WaterTargetLabel.Text = $"{WaterTargetSlider.Value:0.00} L / day";
             SmokesBaselineSlider.Value = Math.Clamp(s.HabitsSmokesBaseline, 1, 30);
             SmokesBaselineLabel.Text = $"{SmokesBaselineSlider.Value:0} / day";
+            SmokesPackCostBox.Text = s.SmokesPackCost.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+            SmokesPerPackBox.Text = s.SmokesPerPack.ToString();
+            SmokesCurrencyCombo.SelectedIndex = s.SmokesCurrency?.ToUpperInvariant() switch
+            {
+                "EUR" => 1,
+                "USD" => 2,
+                "GBP" => 3,
+                _ => 0
+            };
             NewsFontScaleSlider.Value = Math.Clamp(s.NewsReaderFontScale, 0.8, 1.5);
             NewsFontScaleLabel.Text = $"{NewsFontScaleSlider.Value:0.0}x";
 
@@ -304,11 +332,44 @@ public partial class SettingsView : UserControl
 
     private async Task PullModelAsync(string modelName)
     {
+        if (_pullInProgress) return;
+        _pullInProgress = true;
+        SetPullButtonsEnabled(false);
+        _pullCts?.Cancel();
+        _pullCts?.Dispose();
+        _pullCts = new CancellationTokenSource();
         OllamaPullStatusText.Text = $"Starting pull for {modelName}...";
-        var (ok, msg) = await _localAi.PullModelAsync(modelName, p => Dispatcher.UIThread.Post(() => OllamaPullStatusText.Text = p));
-        OllamaPullStatusText.Text = ok ? $"OK: {msg}" : msg;
-        await ProbeOllamaAsync();
+        try
+        {
+            var (ok, msg) = await _localAi.PullModelAsync(
+                modelName,
+                p => Dispatcher.UIThread.Post(() => OllamaPullStatusText.Text = p),
+                _pullCts.Token);
+            OllamaPullStatusText.Text = ok ? $"OK: {msg}" : msg;
+            await ProbeOllamaAsync();
+        }
+        catch (Exception ex)
+        {
+            OllamaPullStatusText.Text = $"Pull failed: {ex.Message}";
+        }
+        finally
+        {
+            _pullInProgress = false;
+            SetPullButtonsEnabled(true);
+            _pullCts?.Dispose();
+            _pullCts = null;
+        }
     }
+
+    private void SetPullButtonsEnabled(bool enabled)
+    {
+        PullLlamaBtn.IsEnabled = enabled;
+        PullQwenBtn.IsEnabled = enabled;
+        PullGemmaBtn.IsEnabled = enabled;
+        CancelPullBtn.IsVisible = !enabled;
+    }
+
+    private void OnCancelPullClick(object? sender, RoutedEventArgs e) => _pullCts?.Cancel();
 
     public async Task RefreshDiagnosticsAsync(double lastFps = 0, double lastFrameMs = 0, string webViewStatus = "Lazy / idle")
     {
@@ -344,7 +405,11 @@ public partial class SettingsView : UserControl
     private void OnBackClick(object? sender, RoutedEventArgs e) => NavigateBackRequested?.Invoke();
     private void OnOpenLoginClick(object? sender, RoutedEventArgs e) => OpenLoginRequested?.Invoke();
     private void OnSyncNowClick(object? sender, RoutedEventArgs e) => SyncNowRequested?.Invoke();
-    private async void OnRefreshAvatarClick(object? sender, RoutedEventArgs e) => await _avatar.RefreshAvatarAsync(force: true);
+    private async void OnRefreshAvatarClick(object? sender, RoutedEventArgs e)
+    {
+        try { await _avatar.RefreshAvatarAsync(force: true); }
+        catch (Exception ex) { AccountStatusText.Text = $"Avatar refresh warning: {ex.Message}"; }
+    }
 
     private async void OnSignOutClick(object? sender, RoutedEventArgs e)
     {
@@ -382,6 +447,16 @@ public partial class SettingsView : UserControl
     }
 
     private void OnCloseToTrayChanged(object? sender, RoutedEventArgs e) { if (!_loadingSettings) LinuxSettingsService.Update(s => s.CloseToTray = CloseToTrayCheck.IsChecked == true); }
+
+    private void OnLaunchAtLoginChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings) return;
+        var enabled = LaunchAtLoginCheck.IsChecked == true;
+        var (ok, msg) = _desktopIntegration.SetLaunchAtLogin(enabled);
+        DesktopIntegrationText.Text = msg;
+        if (ok) LinuxSettingsService.Update(s => s.LaunchAtLogin = enabled);
+    }
+
     private void OnSkinGlassClick(object? sender, RoutedEventArgs e) => App.Services.GetRequiredService<LinuxSkinManager>().SetSkin(AppUiSkin.LiquidGlass);
     private void OnSkinClassicClick(object? sender, RoutedEventArgs e) { App.Services.GetRequiredService<LinuxSkinManager>().SetSkin(AppUiSkin.LcarsClassic); LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Engage); }
     private void OnSkinPicardClick(object? sender, RoutedEventArgs e) { App.Services.GetRequiredService<LinuxSkinManager>().SetSkin(AppUiSkin.LcarsPicard); LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Engage); }
@@ -390,7 +465,11 @@ public partial class SettingsView : UserControl
     {
         if (_loadingSettings) return;
         LinuxSettingsService.Update(s => s.SyncAppIconWithSkin = SyncIconCheck.IsChecked == true);
-        App.Services.GetRequiredService<LinuxSkinManager>().SyncDesktopIconPreference();
+        var sm = App.Services.GetRequiredService<LinuxSkinManager>();
+        sm.SyncDesktopIconPreference();
+        if (Application.Current is App app)
+            app.UpdateTrayIconForSkin(sm.CurrentSkin);
+        PreferencesChanged?.Invoke();
     }
 
     private void OnNavCapsuleClick(object? sender, RoutedEventArgs e) { LinuxSettingsService.Update(s => s.NavStyle = "FloatingCapsule"); HighlightNavButtons("FloatingCapsule"); LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Tab); NavStyleChanged?.Invoke("FloatingCapsule"); }
@@ -405,10 +484,28 @@ public partial class SettingsView : UserControl
             s.LcarsCommandDeckEnabled = LcarsDeckCheck.IsChecked == true;
         });
         DashboardVisibilityChanged?.Invoke();
+        PreferencesChanged?.Invoke();
     }
 
     private void OnLcarsSfxChanged(object? sender, RoutedEventArgs e) { if (!_loadingSettings) LinuxSettingsService.Update(s => s.LcarsSoundEffectsEnabled = LcarsSfxCheck.IsChecked == true); }
-    private void OnLcarsVolumeChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e) { if (!_loadingSettings) LinuxSettingsService.Update(s => s.LcarsSoundVolume = e.NewValue); }
+
+    private void OnLcarsSfxCatChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings) return;
+        LinuxSettingsService.Update(s =>
+        {
+            s.LcarsSoundNavEnabled = LcarsSfxNavCheck.IsChecked == true;
+            s.LcarsSoundActionsEnabled = LcarsSfxActionsCheck.IsChecked == true;
+            s.LcarsSoundAlertsEnabled = LcarsSfxAlertsCheck.IsChecked == true;
+        });
+    }
+
+    private void OnLcarsVolumeChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (_loadingSettings) return;
+        LcarsVolumePctText.Text = $"{Math.Round(e.NewValue * 100):0}%";
+        LinuxSettingsService.Update(s => s.LcarsSoundVolume = e.NewValue);
+    }
     private void OnTestChirpClick(object? sender, RoutedEventArgs e) => LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Engage, forcePreview: true);
 
     private void OnWorkspacePrefChanged(object? sender, RoutedEventArgs e)
@@ -427,6 +524,7 @@ public partial class SettingsView : UserControl
             s.WeatherAlwaysAutoLocation = WeatherAutoLocCheck.IsChecked == true;
             s.PrismVerticalTabs = PrismVerticalTabsCheck.IsChecked == true;
         });
+        PreferencesChanged?.Invoke();
     }
 
     private void OnHabitsTargetChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
@@ -441,6 +539,43 @@ public partial class SettingsView : UserControl
             s.HabitsWaterTargetLiters = water;
             s.HabitsSmokesBaseline = smokes;
         });
+
+        _goalSaveTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
+        _goalSaveTimer.Stop();
+        _goalSaveTimer.Tick -= OnPersistHabitsGoalsTick;
+        _goalSaveTimer.Tick += OnPersistHabitsGoalsTick;
+        _goalSaveTimer.Start();
+    }
+
+    private async void OnPersistHabitsGoalsTick(object? sender, EventArgs e)
+    {
+        _goalSaveTimer?.Stop();
+        try
+        {
+            var s = LinuxSettingsService.Load();
+            await _habits.UpdateGoalAsync("water", Math.Round(s.HabitsWaterTargetLiters * 1000.0), "ml");
+            await _habits.UpdateGoalAsync("smokes", Math.Max(1, Math.Round(s.HabitsSmokesBaseline)), "unit");
+            PreferencesChanged?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[Settings] Goal sync warning: {ex.Message}");
+        }
+    }
+
+    private void OnSaveSmokesEconomicsClick(object? sender, RoutedEventArgs e)
+    {
+        var costText = (SmokesPackCostBox.Text ?? "").Trim().Replace(',', '.');
+        var cost = double.TryParse(costText, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var c) && c > 0 ? c : 26.50;
+        var perPack = int.TryParse((SmokesPerPackBox.Text ?? "").Trim(), out var pp) && pp > 0 ? pp : 20;
+        var currency = (SmokesCurrencyCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "RON";
+        LinuxSettingsService.Update(s =>
+        {
+            s.SmokesPackCost = cost;
+            s.SmokesPerPack = perPack;
+            s.SmokesCurrency = currency;
+        });
+        PreferencesChanged?.Invoke();
     }
 
     private void OnNewsFontScaleChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
@@ -449,6 +584,7 @@ public partial class SettingsView : UserControl
         var scale = Math.Round(NewsFontScaleSlider.Value, 1);
         NewsFontScaleLabel.Text = $"{scale:0.0}x";
         LinuxSettingsService.Update(s => s.NewsReaderFontScale = scale);
+        PreferencesChanged?.Invoke();
     }
 
     private void OnWorkspaceComboChanged(object? sender, SelectionChangedEventArgs e)
@@ -458,6 +594,7 @@ public partial class SettingsView : UserControl
         var theme = (NewsThemeCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "dark";
         var eng = (PrismEngineCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "google";
         LinuxSettingsService.Update(s => { s.UnitSystem = units; s.NewsReaderTheme = theme; s.PrismSearchEngine = eng; });
+        PreferencesChanged?.Invoke();
     }
 
     private void OnDashboardVisibilityChanged(object? sender, RoutedEventArgs e)
@@ -490,8 +627,8 @@ public partial class SettingsView : UserControl
         DashboardVisibilityChanged?.Invoke();
     }
 
-    private void OnPreviewBriefingClick(object? sender, RoutedEventArgs e) => OpenBriefingRequested?.Invoke();
-    private async void OnProbeOllamaClick(object? sender, RoutedEventArgs e) => await ProbeOllamaAsync();
+    private async void OnPreviewBriefingClick(object? sender, RoutedEventArgs e) => OpenBriefingRequested?.Invoke();
+    private async void OnProbeOllamaClick(object? sender, RoutedEventArgs e) { try { await ProbeOllamaAsync(); } catch { } }
     private async void OnPullLlamaClick(object? sender, RoutedEventArgs e) => await PullModelAsync("llama3.2:3b");
     private async void OnPullQwenClick(object? sender, RoutedEventArgs e) => await PullModelAsync("qwen2.5:3b");
     private async void OnPullGemmaClick(object? sender, RoutedEventArgs e) => await PullModelAsync("gemma3:4b");
@@ -541,14 +678,22 @@ public partial class SettingsView : UserControl
     private void OnResetWidgetPositionsClick(object? sender, RoutedEventArgs e) => _widgets.ResetWidgetPositions();
     private async void OnRefreshSnapshotClick(object? sender, RoutedEventArgs e)
     {
-        await _widgets.RefreshAllWidgetsAsync();
-        GnomeExtStatusText.Text = $"Refreshed snapshot at {DateTime.Now:HH:mm:ss}";
+        try
+        {
+            await _widgets.RefreshAllWidgetsAsync();
+            GnomeExtStatusText.Text = $"Refreshed snapshot at {DateTime.Now:HH:mm:ss}";
+        }
+        catch (Exception ex) { GnomeExtStatusText.Text = $"Snapshot warning: {ex.Message}"; }
     }
 
     private async void OnInstallGnomeExtClick(object? sender, RoutedEventArgs e)
     {
-        var (_, msg) = await LinuxWidgetHostService.InstallGnomeCompanionExtensionAsync();
-        GnomeExtStatusText.Text = msg;
+        try
+        {
+            var (_, msg) = await LinuxWidgetHostService.InstallGnomeCompanionExtensionAsync();
+            GnomeExtStatusText.Text = msg;
+        }
+        catch (Exception ex) { GnomeExtStatusText.Text = $"Install error: {ex.Message}"; }
     }
 
     // Loreen Veil
@@ -585,19 +730,31 @@ public partial class SettingsView : UserControl
         }
     }
 
-    private async void OnRefreshDiagnosticsClick(object? sender, RoutedEventArgs e) => await RefreshDiagnosticsAsync();
+    private async void OnRefreshDiagnosticsClick(object? sender, RoutedEventArgs e)
+    {
+        try { await RefreshDiagnosticsAsync(); }
+        catch (Exception ex) { DiagStatusText.Text = $"Probe error: {ex.Message}"; }
+    }
 
     private async void OnTestNotificationClick(object? sender, RoutedEventArgs e)
     {
-        var dbus = App.Services.GetRequiredService<LinuxDBusService>();
-        var (ok, detail) = await dbus.SendNotificationAsync("DayOne Daily", $"Persistent D-Bus notification check OK ({SpikeLaunchContext.BackendMode})", urgency: 1);
-        DiagStatusText.Text = ok ? $"OK: {detail}" : $"FAIL: {detail}";
+        try
+        {
+            var dbus = App.Services.GetRequiredService<LinuxDBusService>();
+            var (ok, detail) = await dbus.SendNotificationAsync("DayOne Daily", $"Persistent D-Bus notification check OK ({SpikeLaunchContext.BackendMode})", urgency: 1);
+            DiagStatusText.Text = ok ? $"OK: {detail}" : $"FAIL: {detail}";
+        }
+        catch (Exception ex) { DiagStatusText.Text = $"FAIL: {ex.Message}"; }
     }
 
     private async void OnCopyReportClick(object? sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(ReportTextBox.Text)) await RefreshDiagnosticsAsync();
-        var ok = await LinuxClipboardHelper.SetTextUtf8Async(TopLevel.GetTopLevel(this), ReportTextBox.Text ?? string.Empty);
-        DiagStatusText.Text = ok ? "Copied UTF-8 Markdown report!" : "Clipboard unavailable";
+        try
+        {
+            if (string.IsNullOrWhiteSpace(ReportTextBox.Text)) await RefreshDiagnosticsAsync();
+            var ok = await LinuxClipboardHelper.SetTextUtf8Async(TopLevel.GetTopLevel(this), ReportTextBox.Text ?? string.Empty);
+            DiagStatusText.Text = ok ? "Copied UTF-8 Markdown report!" : "Clipboard unavailable";
+        }
+        catch (Exception ex) { DiagStatusText.Text = $"Copy error: {ex.Message}"; }
     }
 }

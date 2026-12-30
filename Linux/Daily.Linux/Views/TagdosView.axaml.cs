@@ -41,9 +41,15 @@ public partial class TagdosView : UserControl
     private TagDoStream? _addTagStream;
     private int _addTagClusterIndex;
     private TagDoStream? _renameStream;
+    private TagDoStream? _reminderStream;
+    private int? _reminderClusterIdx;
+    private string _notesSearch = "";
+    private bool _deleteStreamArmed;
+    private DispatcherTimer? _deleteStreamResetTimer;
     private string _importMode = "append"; // "append", "new", "replace"
 
     public event Action? NavigateBackRequested;
+    public event Action<string, string>? PromoteToPoesisRequested;
 
     public TagdosView()
     {
@@ -51,6 +57,12 @@ public partial class TagdosView : UserControl
         _tagdos = App.Services.GetRequiredService<ITagdosService>();
         _dbus = App.Services.GetRequiredService<LinuxDBusService>();
         _tagdos.DataChanged += (_, _) => Dispatcher.UIThread.Post(() => _ = LoadAsync());
+
+        // Tunnel pointer events so Avalonia Button doesn't swallow Hold-to-Peek
+        PeekBtn.AddHandler(InputElement.PointerPressedEvent, OnPeekDown, RoutingStrategies.Tunnel);
+        PeekBtn.AddHandler(InputElement.PointerReleasedEvent, OnPeekUp, RoutingStrategies.Tunnel);
+        PeekBtn.PointerCaptureLost += (_, _) => { if (_peeking) { _peeking = false; ApplyLoreenVeil(); } };
+        PeekBtn.PointerExited += (_, _) => { if (_peeking) { _peeking = false; ApplyLoreenVeil(); } };
 
         MountIcons();
         ApplySkin(_skin);
@@ -67,6 +79,7 @@ public partial class TagdosView : UserControl
         AddTagCloseBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Close, 13, white, 2.0);
         RenameCloseBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Close, 13, white, 2.0);
         ImportCloseBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Close, 13, white, 2.0);
+        ReminderCloseBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Close, 13, white, 2.0);
     }
 
     public void ApplySkin(AppUiSkin skin)
@@ -104,6 +117,7 @@ public partial class TagdosView : UserControl
     private (bool VeilStreams, bool VeilNotes, FontFamily? VeilFont) GetVeilState()
     {
         var s = LinuxSettingsService.Load();
+        PeekBtn.IsVisible = s.IsLoreenVeilActive;
         var font = Application.Current?.Resources["LoreenFont"] as FontFamily;
         var active = s.IsLoreenVeilActive && !_peeking && font != null;
         return (active && s.LoreenVeilApplyToTagdos, active && s.LoreenVeilApplyToNotes, font);
@@ -195,7 +209,9 @@ public partial class TagdosView : UserControl
             var st = _streams[i];
             var activeCount = st.AllPills.Count(pl => !pl.IsCompleted);
             var title = string.IsNullOrWhiteSpace(st.DisplayTitle) ? $"S{i + 1}" : st.DisplayTitle;
-            if (title.Length > 22) title = title[..20] + "…";
+            if (title.Length > 20) title = title[..18] + "…";
+            if (st.StreamReminder.HasValue)
+                title = $"{title} · {st.StreamReminder.Value:HH:mm}";
             AddTab(title, i, activeCount, applyVeil: veilStreams);
         }
         AddTab("Quick Notes", -2, _notes.Count);
@@ -255,8 +271,50 @@ public partial class TagdosView : UserControl
                 };
                 titleBtn.Click += (_, _) => { _selectedIndex = idx; RebuildSelectorBar(); RenderActiveContent(); };
                 hdr.Children.Add(titleBtn);
-                var openCh = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronRight, 13, MutedBrush(), 2.0);
-                Grid.SetColumn(openCh, 1); hdr.Children.Add(openCh);
+
+                var rightActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
+                if (st.DrivingPill != null)
+                {
+                    var drivePill = st.DrivingPill;
+                    var doneBtn = new Button
+                    {
+                        Content = "✓",
+                        Classes = { "quickChip" },
+                        Padding = new Thickness(7, 2),
+                        FontSize = 11,
+                        Foreground = new SolidColorBrush(Color.Parse("#00E676")),
+                        Background = new SolidColorBrush(Color.Parse("#2200E676")),
+                        BorderBrush = new SolidColorBrush(Color.Parse("#5500E676")),
+                        Cursor = new Cursor(StandardCursorType.Hand)
+                    };
+                    ToolTip.SetTip(doneBtn, $"Complete '{drivePill.Text}'");
+                    doneBtn.Click += async (_, _) =>
+                    {
+                        TagdosParser.TogglePillCompletion(st, drivePill.Id);
+                        await PersistStreamMutationAsync(st, $"Completed '{drivePill.Text}'");
+                    };
+                    var recBtn = new Button
+                    {
+                        Content = "↻",
+                        Classes = { "quickChip" },
+                        Padding = new Thickness(7, 2),
+                        FontSize = 11,
+                        Foreground = new SolidColorBrush(Color.Parse("#93C5FD")),
+                        Background = new SolidColorBrush(Color.Parse("#2293C5FD")),
+                        BorderBrush = new SolidColorBrush(Color.Parse("#5593C5FD")),
+                        Cursor = new Cursor(StandardCursorType.Hand)
+                    };
+                    ToolTip.SetTip(recBtn, $"Recycle '{drivePill.Text}' to back");
+                    recBtn.Click += async (_, _) =>
+                    {
+                        TagdosParser.RecyclePillToBack(st, drivePill.Id);
+                        await PersistStreamMutationAsync(st, $"Recycled '{drivePill.Text}'");
+                    };
+                    rightActions.Children.Add(doneBtn);
+                    rightActions.Children.Add(recBtn);
+                }
+                rightActions.Children.Add(VectorIcons.CreateStrokeIcon(VectorIcons.ChevronRight, 13, MutedBrush(), 2.0));
+                Grid.SetColumn(rightActions, 1); hdr.Children.Add(rightActions);
                 stack.Children.Add(hdr);
 
                 var wrap = new WrapPanel();
@@ -270,8 +328,9 @@ public partial class TagdosView : UserControl
             }
         }
 
-        // Pinned Quick Notes preview strip
+        // Pinned Quick Notes preview strip + Recent Unpinned Notes
         var pinned = _notes.Where(n => n.IsPinned).Take(3).ToList();
+        var unpinned = _notes.Where(n => !n.IsPinned).Take(5).ToList();
         if (pinned.Count > 0)
         {
             ContentHost.Children.Add(new TextBlock { Text = $"PINNED QUICK NOTES ({pinned.Count})", FontSize = 11, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#FF9500")), Margin = new Thickness(4, 4, 0, -6) });
@@ -283,6 +342,22 @@ public partial class TagdosView : UserControl
                 if (!string.IsNullOrWhiteSpace(note.Content))
                     sp.Children.Add(new TextBlock { Text = note.Content.Length > 140 ? note.Content[..140] + "…" : note.Content, FontSize = 12, FontFamily = nFont, Foreground = MutedBrush(), TextWrapping = TextWrapping.Wrap });
                 var card = Card(sp, 14, "#FF9500");
+                card.Cursor = new Cursor(StandardCursorType.Hand);
+                card.PointerPressed += (_, _) => { _selectedNote = note; _selectedIndex = -2; RebuildSelectorBar(); RenderActiveContent(); };
+                ContentHost.Children.Add(card);
+            }
+        }
+        if (unpinned.Count > 0)
+        {
+            ContentHost.Children.Add(new TextBlock { Text = $"RECENT QUICK NOTES ({unpinned.Count})", FontSize = 11, FontWeight = FontWeight.Bold, Foreground = MutedBrush(), Margin = new Thickness(4, 4, 0, -6) });
+            foreach (var n in unpinned)
+            {
+                var note = n;
+                var sp = new StackPanel { Spacing = 2 };
+                sp.Children.Add(new TextBlock { Text = string.IsNullOrWhiteSpace(note.Title) ? "Untitled Note" : note.Title, FontSize = 13.5, FontWeight = FontWeight.SemiBold, FontFamily = nFont, Foreground = Brushes.White });
+                if (!string.IsNullOrWhiteSpace(note.Content))
+                    sp.Children.Add(new TextBlock { Text = note.Content.Length > 120 ? note.Content[..120] + "…" : note.Content, FontSize = 11.5, FontFamily = nFont, Foreground = MutedBrush(), TextWrapping = TextWrapping.Wrap });
+                var card = Card(sp, 12, "#38BDF8");
                 card.Cursor = new Cursor(StandardCursorType.Hand);
                 card.PointerPressed += (_, _) => { _selectedNote = note; _selectedIndex = -2; RebuildSelectorBar(); RenderActiveContent(); };
                 ContentHost.Children.Add(card);
@@ -320,7 +395,13 @@ public partial class TagdosView : UserControl
                             VectorIcons.CreateStrokeIcon(VectorIcons.Edit, 12.5, MutedBrush(), 1.9)
                         }
                     },
-                    new TextBlock { Text = $"{stream.AllPills.Count(p => !p.IsCompleted)} active tags  •  {stream.Clusters.Count} groups", FontSize = 11.5, Foreground = MutedBrush() }
+                    new TextBlock
+                    {
+                        Text = stream.StreamReminder.HasValue
+                            ? $"{stream.AllPills.Count(p => !p.IsCompleted)} active tags  •  {stream.Clusters.Count} groups  •  ⏰ {stream.StreamReminder.Value:HH:mm}"
+                            : $"{stream.AllPills.Count(p => !p.IsCompleted)} active tags  •  {stream.Clusters.Count} groups",
+                        FontSize = 11.5, Foreground = MutedBrush()
+                    }
                 }
             }
         };
@@ -339,17 +420,11 @@ public partial class TagdosView : UserControl
         rawBtn.Click += (_, _) => { _rawEditMode = !_rawEditMode; RenderActiveContent(); };
         var remBtn = new Button
         {
-            Content = VectorIcons.CreateStrokeIcon(VectorIcons.Bell, 13, CyanBrush(), 1.9),
+            Content = VectorIcons.CreateStrokeIcon(VectorIcons.Bell, 13, stream.StreamReminder.HasValue ? new SolidColorBrush(Color.Parse("#FF9500")) : CyanBrush(), 1.9),
             Classes = { "glassCircle" }, Width = 30, Height = 30, Padding = new Thickness(0)
         };
-        ToolTip.SetTip(remBtn, "Send D-Bus reminder notification");
-        remBtn.Click += async (_, _) =>
-        {
-            var title = string.IsNullOrWhiteSpace(stream.DisplayTitle) ? "TagDoS Reminder" : stream.DisplayTitle;
-            var body = stream.RawText.Length > 140 ? stream.RawText[..140] + "…" : stream.RawText;
-            var (ok, detail) = await _dbus.SendNotificationAsync($"Reminder: {title}", body);
-            StatusText.Text = ok ? $"Notification sent: {detail}" : detail;
-        };
+        ToolTip.SetTip(remBtn, stream.StreamReminder.HasValue ? $"Stream reminder: {stream.StreamReminder.Value:HH:mm} (click to edit)" : "Set stream reminder time");
+        remBtn.Click += (_, _) => OpenReminderModal(stream, null);
         actions.Children.Add(rawBtn);
         actions.Children.Add(remBtn);
         Grid.SetColumn(actions, 1); hdr.Children.Add(actions);
@@ -413,15 +488,25 @@ public partial class TagdosView : UserControl
                         wrap.Children.Add(CreatePillChip(stream, cluster.Pills[pIdx], isLeading: pIdx == 0, sFont));
                     clusterGrid.Children.Add(wrap);
 
+                    var cActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Top };
+                    var cRemBtn = new Button
+                    {
+                        Content = VectorIcons.CreateStrokeIcon(VectorIcons.Bell, 11, cluster.ClusterReminder.HasValue ? new SolidColorBrush(Color.Parse("#FF9500")) : MutedBrush(), 1.9),
+                        Classes = { "glassCircle" }, Width = 26, Height = 26, Padding = new Thickness(0)
+                    };
+                    ToolTip.SetTip(cRemBtn, cluster.ClusterReminder.HasValue ? $"Group reminder: {cluster.ClusterReminder.Value:HH:mm}" : "Set group reminder");
+                    cRemBtn.Click += (_, _) => OpenReminderModal(stream, localIdx);
+
                     var addTagBtn = new Button
                     {
                         Content = VectorIcons.CreateStrokeIcon(VectorIcons.Plus, 11.5, CyanBrush(), 2.2),
-                        Classes = { "glassCircle" }, Width = 26, Height = 26, Padding = new Thickness(0),
-                        VerticalAlignment = VerticalAlignment.Top
+                        Classes = { "glassCircle" }, Width = 26, Height = 26, Padding = new Thickness(0)
                     };
                     ToolTip.SetTip(addTagBtn, "Add tag to group");
                     addTagBtn.Click += (_, _) => OpenAddTagModal(stream, localIdx);
-                    Grid.SetColumn(addTagBtn, 1); clusterGrid.Children.Add(addTagBtn);
+                    cActions.Children.Add(cRemBtn);
+                    cActions.Children.Add(addTagBtn);
+                    Grid.SetColumn(cActions, 1); clusterGrid.Children.Add(cActions);
 
                     canvasStack.Children.Add(new Border
                     {
@@ -588,7 +673,21 @@ public partial class TagdosView : UserControl
         };
         listStack.Children.Add(newNoteBtn);
 
-        foreach (var n in _notes)
+        var searchBox = new TextBox { Text = _notesSearch, PlaceholderText = "Search quick notes...", FontSize = 12 };
+        searchBox.TextChanged += (_, _) =>
+        {
+            _notesSearch = searchBox.Text ?? "";
+            RenderActiveContent();
+        };
+        listStack.Children.Add(searchBox);
+
+        var filteredNotes = string.IsNullOrWhiteSpace(_notesSearch)
+            ? _notes
+            : _notes.Where(n =>
+                (n.Title ?? "").Contains(_notesSearch, StringComparison.OrdinalIgnoreCase) ||
+                (n.Content ?? "").Contains(_notesSearch, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        foreach (var n in filteredNotes)
         {
             var note = n;
             var isSel = _selectedNote?.Id == note.Id;
@@ -664,8 +763,19 @@ public partial class TagdosView : UserControl
                 StatusText.Text = $"Saved Quick Note at {DateTime.Now:HH:mm:ss}";
                 await LoadAsync();
             };
-            Grid.SetColumn(saveBtn, 2);
-            footer.Children.Add(delBtn); footer.Children.Add(saveBtn);
+            var promoteBtn = new Button
+            {
+                Content = "→ Poesis", Background = new SolidColorBrush(Color.Parse("#24AF52DE")), BorderBrush = new SolidColorBrush(Color.Parse("#59AF52DE")),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 8),
+                Foreground = new SolidColorBrush(Color.Parse("#D8B4FE")), FontWeight = FontWeight.SemiBold, Cursor = new Cursor(StandardCursorType.Hand)
+            };
+            promoteBtn.Click += (_, _) => PromoteToPoesisRequested?.Invoke(titleBox.Text ?? note.Title, contentBox.Text ?? note.Content);
+
+            var rightBtns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            rightBtns.Children.Add(promoteBtn);
+            rightBtns.Children.Add(saveBtn);
+            Grid.SetColumn(rightBtns, 2);
+            footer.Children.Add(delBtn); footer.Children.Add(rightBtns);
 
             ed.Children.Add(titleBox);
             ed.Children.Add(pinCheck);
@@ -760,10 +870,40 @@ public partial class TagdosView : UserControl
     private void OpenRenameModal(TagDoStream stream)
     {
         _renameStream = stream;
+        _deleteStreamArmed = false;
+        _deleteStreamResetTimer?.Stop();
+        DeleteStreamBtn.Content = "Delete Stream";
+        DeleteStreamBtn.IsEnabled = _streams.Count > 1;
+        var idx = _streams.FindIndex(s => s.Id == stream.Id);
+        MoveLeftBtn.IsEnabled = idx > 0;
+        MoveRightBtn.IsEnabled = idx >= 0 && idx < _streams.Count - 1;
         RenameInputBox.Text = stream.CustomTitle ?? stream.Title;
         RenameScrim.IsVisible = true;
         RenameInputBox.Focus();
     }
+
+    private async void OnMoveStreamLeftClick(object? sender, RoutedEventArgs e)
+    {
+        if (_renameStream == null) return;
+        var idx = _streams.FindIndex(s => s.Id == _renameStream.Id);
+        if (idx <= 0) return;
+        RenameScrim.IsVisible = false;
+        await _tagdos.MoveStreamAsync(idx, idx - 1);
+        _selectedIndex = idx - 1;
+        await LoadAsync();
+    }
+
+    private async void OnMoveStreamRightClick(object? sender, RoutedEventArgs e)
+    {
+        if (_renameStream == null) return;
+        var idx = _streams.FindIndex(s => s.Id == _renameStream.Id);
+        if (idx < 0 || idx >= _streams.Count - 1) return;
+        RenameScrim.IsVisible = false;
+        await _tagdos.MoveStreamAsync(idx, idx + 1);
+        _selectedIndex = idx + 1;
+        await LoadAsync();
+    }
+
     private async void OnRenameSubmitClick(object? sender, RoutedEventArgs e)
     {
         if (_renameStream == null) return;
@@ -771,12 +911,79 @@ public partial class TagdosView : UserControl
         await _tagdos.UpdateStreamTitleAsync(_renameStream.Id, RenameInputBox.Text?.Trim());
         await LoadAsync();
     }
+
     private async void OnDeleteStreamConfirmClick(object? sender, RoutedEventArgs e)
     {
-        if (_renameStream == null) return;
+        if (_renameStream == null || _streams.Count <= 1) return;
+        if (!_deleteStreamArmed)
+        {
+            _deleteStreamArmed = true;
+            DeleteStreamBtn.Content = "Confirm Delete?";
+            _deleteStreamResetTimer?.Stop();
+            _deleteStreamResetTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+            _deleteStreamResetTimer.Tick += (_, _) =>
+            {
+                _deleteStreamArmed = false;
+                DeleteStreamBtn.Content = "Delete Stream";
+                _deleteStreamResetTimer?.Stop();
+            };
+            _deleteStreamResetTimer.Start();
+            return;
+        }
+        _deleteStreamResetTimer?.Stop();
+        _deleteStreamArmed = false;
+        DeleteStreamBtn.Content = "Delete Stream";
         RenameScrim.IsVisible = false;
         await _tagdos.DeleteStreamAsync(_renameStream.Id);
         _selectedIndex = -1;
+        await LoadAsync();
+    }
+
+    private void OpenReminderModal(TagDoStream stream, int? clusterIndex)
+    {
+        _reminderStream = stream;
+        _reminderClusterIdx = clusterIndex;
+        DateTime? existing = clusterIndex.HasValue && clusterIndex.Value >= 0 && clusterIndex.Value < stream.Clusters.Count
+            ? stream.Clusters[clusterIndex.Value].ClusterReminder
+            : stream.StreamReminder;
+        ReminderTitleText.Text = clusterIndex.HasValue ? $"Group #{clusterIndex.Value + 1} Reminder" : $"Reminder · {stream.DisplayTitle}";
+        ReminderHourBox.Text = existing.HasValue ? existing.Value.ToString("HH") : "09";
+        ReminderMinBox.Text = existing.HasValue ? existing.Value.ToString("mm") : "00";
+        ReminderScrim.IsVisible = true;
+    }
+
+    private void OnPreset09Click(object? sender, RoutedEventArgs e) { ReminderHourBox.Text = "09"; ReminderMinBox.Text = "00"; }
+    private void OnPreset13Click(object? sender, RoutedEventArgs e) { ReminderHourBox.Text = "13"; ReminderMinBox.Text = "00"; }
+    private void OnPreset18Click(object? sender, RoutedEventArgs e) { ReminderHourBox.Text = "18"; ReminderMinBox.Text = "00"; }
+    private void OnPreset21Click(object? sender, RoutedEventArgs e) { ReminderHourBox.Text = "21"; ReminderMinBox.Text = "00"; }
+    private void OnCloseReminderClick(object? sender, RoutedEventArgs e) => ReminderScrim.IsVisible = false;
+    private void OnReminderScrimPressed(object? sender, PointerPressedEventArgs e) { if (e.Source == ReminderScrim) ReminderScrim.IsVisible = false; }
+
+    private async void OnClearReminderClick(object? sender, RoutedEventArgs e)
+    {
+        if (_reminderStream == null) return;
+        ReminderScrim.IsVisible = false;
+        if (_reminderClusterIdx.HasValue)
+            await _tagdos.SetClusterReminderAsync(_reminderStream.Id, _reminderClusterIdx.Value, null);
+        else
+            await _tagdos.SetStreamReminderAsync(_reminderStream.Id, null);
+        StatusText.Text = "Reminder cleared.";
+        await LoadAsync();
+    }
+
+    private async void OnSaveReminderClick(object? sender, RoutedEventArgs e)
+    {
+        if (_reminderStream == null) return;
+        if (!int.TryParse(ReminderHourBox.Text?.Trim(), out var h) || h is < 0 or > 23) h = 9;
+        if (!int.TryParse(ReminderMinBox.Text?.Trim(), out var m) || m is < 0 or > 59) m = 0;
+        var dt = DateTime.Today.AddHours(h).AddMinutes(m);
+        ReminderScrim.IsVisible = false;
+        if (_reminderClusterIdx.HasValue)
+            await _tagdos.SetClusterReminderAsync(_reminderStream.Id, _reminderClusterIdx.Value, dt);
+        else
+            await _tagdos.SetStreamReminderAsync(_reminderStream.Id, dt);
+        LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Confirm);
+        StatusText.Text = $"Reminder saved for {dt:HH:mm}.";
         await LoadAsync();
     }
 

@@ -1,10 +1,13 @@
 using Avalonia;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Transformation;
 using Avalonia.Threading;
 using Daily.Linux.Controls;
 using Daily.Linux.Services;
@@ -245,6 +248,31 @@ public partial class HealthView : UserControl
     {
         StopTransientAnimations();
         ContentHost.Children.Clear();
+
+        if (!string.IsNullOrWhiteSpace(_selectedDeviceFilter))
+        {
+            var filterRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+            filterRow.Children.Add(new TextBlock
+            {
+                Text = $"Device filter active: {_selectedDeviceFilter}",
+                FontSize = 11.5, FontWeight = FontWeight.SemiBold, Foreground = CyanBrush(), VerticalAlignment = VerticalAlignment.Center
+            });
+            var clr = new Button
+            {
+                Content = "Show All", Classes = { "quickChip" }, Padding = new Thickness(10, 3), FontSize = 10.5, Foreground = Brushes.White
+            };
+            clr.Click += (_, _) => { _selectedDeviceFilter = null; RenderActiveTab(); };
+            Grid.SetColumn(clr, 1); filterRow.Children.Add(clr);
+            ContentHost.Children.Add(new Border
+            {
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(12, 7),
+                Background = new SolidColorBrush(Color.Parse("#1F00E5FF")),
+                BorderBrush = new SolidColorBrush(Color.Parse("#5500E5FF")),
+                BorderThickness = new Thickness(1),
+                Child = filterRow
+            });
+        }
 
         switch (_activeTab)
         {
@@ -927,7 +955,8 @@ public partial class HealthView : UserControl
             {
                 GradientStops = [new GradientStop(Color.Parse("#7000E5FF"), 0), new GradientStop(Color.Parse("#264A9EFF"), 0.65), new GradientStop(Colors.Transparent, 1)]
             },
-            RenderTransform = new ScaleTransform(1, 1),
+            RenderTransform = TransformOperations.Parse("scale(1)"),
+            Transitions = [new TransformOperationsTransition { Property = Control.RenderTransformProperty, Duration = TimeSpan.FromSeconds(1.2), Easing = new SineEaseInOut() }],
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -1006,7 +1035,16 @@ public partial class HealthView : UserControl
         _breathSecondsLeft = step.Seconds;
         if (_breathPhaseLabel != null) _breathPhaseLabel.Text = step.Label;
         if (_breathCountdownLabel != null) { _breathCountdownLabel.Text = $"{step.Seconds}s"; _breathCountdownLabel.FontSize = 24; }
-        if (_breathBubble?.RenderTransform is ScaleTransform st) { st.ScaleX = step.Scale; st.ScaleY = step.Scale; }
+        if (_breathBubble != null)
+        {
+            _breathBubble.Transitions = [new TransformOperationsTransition
+            {
+                Property = Control.RenderTransformProperty,
+                Duration = TimeSpan.FromSeconds(Math.Max(0.4, step.Seconds)),
+                Easing = new SineEaseInOut()
+            }];
+            _breathBubble.RenderTransform = TransformOperations.Parse($"scale({step.Scale.ToString(System.Globalization.CultureInfo.InvariantCulture)})");
+        }
         if (_breathToggleBtn != null) _breathToggleBtn.Content = $"Pause Protocol ({_breathCyclesDone}/{proto.RecommendedCycles} cycles)";
     }
 
@@ -1015,7 +1053,16 @@ public partial class HealthView : UserControl
         _breathingActive = false;
         _breathTimer?.Stop();
         _breathTimer = null;
-        if (_breathBubble?.RenderTransform is ScaleTransform st) { st.ScaleX = 1; st.ScaleY = 1; }
+        if (_breathBubble != null)
+        {
+            _breathBubble.Transitions = [new TransformOperationsTransition
+            {
+                Property = Control.RenderTransformProperty,
+                Duration = TimeSpan.FromMilliseconds(450),
+                Easing = new SineEaseInOut()
+            }];
+            _breathBubble.RenderTransform = TransformOperations.Parse("scale(1)");
+        }
         if (_breathCountdownLabel != null) { _breathCountdownLabel.Text = "Tap to start"; _breathCountdownLabel.FontSize = 11; }
         var proto = BreathingProtocols[_protocolIdx];
         if (_breathToggleBtn != null) _breathToggleBtn.Content = $"Begin {proto.Title} ({proto.RecommendedCycles} cycles)";
@@ -1058,8 +1105,22 @@ public partial class HealthView : UserControl
         Grid.SetColumn(right, 1); top.Children.Add(right);
         hrStack.Children.Add(top);
 
-        var hrCanvas = new IntradayHrCanvas { Height = 165 };
-        hrCanvas.Update(_hrPoints.Select(p => p.Bpm).Where(b => b > 0).ToList(), rhr, _skin);
+        var hrCanvas = new IntradayHrCanvas { Height = 170 };
+        var hrTimestamped = new List<(double DayFrac, double Bpm)>();
+        foreach (var pt in _hrPoints)
+        {
+            if (pt.Bpm <= 0) continue;
+            if (DateTimeOffset.TryParse(pt.Timestamp, out var dto))
+            {
+                var local = dto.ToLocalTime();
+                var frac = (local.Hour * 3600 + local.Minute * 60 + local.Second) / 86400.0;
+                hrTimestamped.Add((frac, pt.Bpm));
+            }
+        }
+        if (hrTimestamped.Count >= 2)
+            hrCanvas.Update(hrTimestamped, rhr, _skin);
+        else
+            hrCanvas.Update(_hrPoints.Select(p => p.Bpm).Where(b => b > 0).ToList(), rhr, _skin);
         hrStack.Children.Add(hrCanvas);
 
         var rangeRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*") };
@@ -1111,6 +1172,7 @@ public partial class HealthView : UserControl
     {
         var specs = new (string Title, string Kind, Func<HealthDailySummaryRecord, double> Selector, Func<double, string> Fmt, bool Cumulative)[]
         {
+            ("Readiness", "readiness", r => r.Summary?.Readiness?.Score ?? r.SleepScore ?? 0, v => v > 0 ? $"{v:0}" : "--", false),
             ("Steps", "default", r => r.Steps ?? 0, v => v > 0 ? $"{v:N0}" : "--", true),
             ("Sleep Duration", "default", r => (r.SleepAsleepS ?? 0) / 60.0, v => v > 0 ? FormatHm((int)(v * 60)) : "--", true),
             ("Resting Heart Rate", "fluctuating", r => r.Rhr ?? 0, v => v > 0 ? $"{v:0} bpm" : "--", false),
@@ -1171,6 +1233,12 @@ public partial class HealthView : UserControl
             return null;
         }
 
+        var bpSys = Find("blood_pressure_systolic", "bp_systolic");
+        var bpDia = Find("blood_pressure_diastolic", "bp_diastolic");
+        var bpText = bpSys != null
+            ? (bpDia != null ? $"{bpSys.Value:0}/{bpDia.Value:0}" : $"{bpSys.Value:0}")
+            : "--";
+
         var tiles = new (string Name, string Val, string Unit, string Tint, string? Source)[]
         {
             ("Heart Rate", (cardio?.LatestBpm ?? cardio?.AverageHeartRateBpm) is double hr && hr > 0 ? $"{hr:0}" : "--", "bpm", "#FF2D55", cardio?.LatestSourceDevice),
@@ -1178,13 +1246,13 @@ public partial class HealthView : UserControl
             ("HRV", (_summary?.HrvRmssd ?? _summary?.HrvSdnn) is double hrv ? $"{hrv:0}" : "--", "ms", "#00E5FF", Find("hrv_rmssd", "hrv_sdnn", "hrv")?.SourceDevice),
             ("Blood Oxygen", _summary?.Spo2 is double sp ? $"{sp:0}" : "--", "%", "#4A9EFF", Find("oxygen_saturation", "spo2")?.SourceDevice),
             ("Respiratory Rate", Find("respiratory_rate") is { } rr ? $"{rr.Value:0.0}" : "--", "br/min", "#00E5FF", Find("respiratory_rate")?.SourceDevice),
-            ("Blood Pressure", Find("blood_pressure_systolic", "bp_systolic") is { } bp ? $"{bp.Value:0}" : "--", "mmHg", "#FF6666", Find("blood_pressure_systolic")?.SourceDevice),
+            ("Blood Pressure", bpText, "mmHg", "#FF6666", bpSys?.SourceDevice),
             ("Stress", _summary?.StressAvg is int sv && sv > 0 ? $"{sv}" : "--", "/100", "#FFB333", _summary?.Summary?.Stress?.SourceDevice),
             ("Weight", _summary?.Weight is double wt ? $"{wt:0.1}" : "--", "kg", "#AF52DE", Find("weight")?.SourceDevice)
         };
 
         if (!string.IsNullOrWhiteSpace(_selectedDeviceFilter))
-            tiles = tiles.Where(t => string.IsNullOrWhiteSpace(t.Source) || t.Source.Contains(_selectedDeviceFilter, StringComparison.OrdinalIgnoreCase)).ToArray();
+            tiles = tiles.Where(t => !string.IsNullOrWhiteSpace(t.Source) && t.Source.Contains(_selectedDeviceFilter, StringComparison.OrdinalIgnoreCase)).ToArray();
 
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 12, RowSpacing = 12 };
         int rows = (int)Math.Ceiling(tiles.Length / 2.0);

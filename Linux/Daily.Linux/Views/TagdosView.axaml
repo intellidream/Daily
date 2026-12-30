@@ -15,8 +15,8 @@
         </StackPanel>
 
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <Button x:Name="PeekBtn" Classes="glassCircle" Width="34" Height="34" Padding="0"
-                  ToolTip.Tip="Hold to peek through Loreen Veil" PointerPressed="OnPeekDown" PointerReleased="OnPeekUp" />
+          <Button x:Name="PeekBtn" Classes="glassCircle" Width="34" Height="34" Padding="0" IsVisible="False"
+                  ToolTip.Tip="Hold to peek through Loreen Veil" />
           <Button x:Name="ImportOpenBtn" Classes="quickChip" Height="34" Padding="11,0" Content="Import"
                   FontSize="11.5" FontWeight="SemiBold" Foreground="#00E5FF" Click="OnOpenImportClick" />
           <Button x:Name="NewStreamBtn" Classes="quickChip" Height="34" Padding="11,0" Content="+ New"
@@ -100,8 +100,12 @@
             <Button x:Name="RenameCloseBtn" Grid.Column="1" Classes="glassCircle" Width="30" Height="30" Padding="0" Click="OnCloseRenameClick" />
           </Grid>
           <TextBox x:Name="RenameInputBox" PlaceholderText="Stream title..." />
+          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Left">
+            <Button x:Name="MoveLeftBtn" Classes="pill" Content="← Move Left" Click="OnMoveStreamLeftClick" FontSize="11.5" Padding="11,6" />
+            <Button x:Name="MoveRightBtn" Classes="pill" Content="Move Right →" Click="OnMoveStreamRightClick" FontSize="11.5" Padding="11,6" />
+          </StackPanel>
           <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-            <Button Grid.Column="0" Content="Delete Stream" Background="#24FF2D55" BorderBrush="#59FF2D55"
+            <Button x:Name="DeleteStreamBtn" Grid.Column="0" Content="Delete Stream" Background="#24FF2D55" BorderBrush="#59FF2D55"
                     BorderThickness="1" Foreground="#FF2D55" CornerRadius="14" Padding="14,8" FontWeight="Bold" Click="OnDeleteStreamConfirmClick" />
             <Button Grid.Column="2" Content="Save" Background="#3300E676" BorderBrush="#6600E676"
                     BorderThickness="1" Foreground="#00E676" CornerRadius="14" Padding="18,8" FontWeight="Bold" Click="OnRenameSubmitClick" />
@@ -128,6 +132,37 @@
             <Button Grid.Column="1" Classes="pill" Content="Cancel" Click="OnCloseImportClick" />
             <Button Grid.Column="2" Content="Import &amp; Sync" Background="#3300E676" BorderBrush="#6600E676"
                     BorderThickness="1" Foreground="#00E676" CornerRadius="14" Padding="18,8" FontWeight="Bold" Click="OnImportSubmitClick" />
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- Modal 5: Stream & Cluster Reminder Picker -->
+    <Border x:Name="ReminderScrim" Grid.RowSpan="3" IsVisible="False" Background="#9902050B" PointerPressed="OnReminderScrimPressed">
+      <Border Width="380" HorizontalAlignment="Center" VerticalAlignment="Center"
+              Background="#F50B1324" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="22" Padding="20">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock x:Name="ReminderTitleText" Text="Set Reminder" FontSize="17" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+            <Button x:Name="ReminderCloseBtn" Grid.Column="1" Classes="glassCircle" Width="30" Height="30" Padding="0" Click="OnCloseReminderClick" />
+          </Grid>
+          <TextBlock Text="Pick a daily reminder time (persisted with TagDoS stream sync):" FontSize="11.5" Foreground="#9FB3C8" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Button Classes="quickChip" Content="09:00" Click="OnPreset09Click" />
+            <Button Classes="quickChip" Content="13:00" Click="OnPreset13Click" />
+            <Button Classes="quickChip" Content="18:00" Click="OnPreset18Click" />
+            <Button Classes="quickChip" Content="21:00" Click="OnPreset21Click" />
+          </StackPanel>
+          <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8">
+            <TextBox x:Name="ReminderHourBox" Grid.Column="0" PlaceholderText="HH (00-23)" TextAlignment="Center" FontSize="16" FontWeight="Bold" />
+            <TextBlock Grid.Column="1" Text=":" FontSize="18" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+            <TextBox x:Name="ReminderMinBox" Grid.Column="2" PlaceholderText="MM (00-59)" TextAlignment="Center" FontSize="16" FontWeight="Bold" />
+          </Grid>
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <Button Grid.Column="0" Content="Clear" Background="#24FF2D55" BorderBrush="#59FF2D55"
+                    BorderThickness="1" Foreground="#FF2D55" CornerRadius="14" Padding="14,8" FontWeight="Bold" Click="OnClearReminderClick" />
+            <Button Grid.Column="2" Content="Save Reminder" Background="#3300E5FF" BorderBrush="#6600E5FF"
+                    BorderThickness="1" Foreground="#00E5FF" CornerRadius="14" Padding="16,8" FontWeight="Bold" Click="OnSaveReminderClick" />
           </Grid>
         </StackPanel>
       </Border>

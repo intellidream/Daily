@@ -121,6 +121,7 @@ public sealed class LinuxWeatherService
                     s.LastLatitude = loc.Latitude;
                     s.LastLongitude = loc.Longitude;
                     s.LastLocationName = loc.DisplayName;
+                    s.LastLocationIsAuto = true;
                 });
                 return loc;
             }
@@ -140,16 +141,16 @@ public sealed class LinuxWeatherService
     {
         var settings = LinuxSettingsService.Load();
         double lat, lon;
-        if (settings.LastLatitude.HasValue && settings.LastLongitude.HasValue)
-        {
-            lat = settings.LastLatitude.Value;
-            lon = settings.LastLongitude.Value;
-        }
-        else
+        if ((forceRefresh && settings.WeatherAlwaysAutoLocation) || !settings.LastLatitude.HasValue || !settings.LastLongitude.HasValue)
         {
             var loc = await DetectLocationAsync(ct).ConfigureAwait(false);
             lat = loc.Latitude;
             lon = loc.Longitude;
+        }
+        else
+        {
+            lat = settings.LastLatitude.Value;
+            lon = settings.LastLongitude.Value;
         }
         return await GetWeatherAsync(lat, lon, settings.UnitSystem, forceRefresh, ct).ConfigureAwait(false);
     }
@@ -185,7 +186,7 @@ public sealed class LinuxWeatherService
             var f = forecastTask.Result;
 
             var main = c.GetProperty("main");
-            var wind = c.GetProperty("wind");
+            var hasWind = c.TryGetProperty("wind", out var wind);
             var sys = c.GetProperty("sys");
             var weatherArr = c.GetProperty("weather");
             var w0 = weatherArr.GetArrayLength() > 0 ? weatherArr[0] : default;
@@ -203,11 +204,11 @@ public sealed class LinuxWeatherService
                 FeelsLike = main.GetProperty("feels_like").GetDouble(),
                 Humidity = main.GetProperty("humidity").GetInt32(),
                 Pressure = main.GetProperty("pressure").GetInt32(),
-                WindSpeed = wind.TryGetProperty("speed", out var ws) ? ws.GetDouble() : 0,
-                WindDeg = wind.TryGetProperty("deg", out var wdDeg) ? wdDeg.GetInt32() : 0,
+                WindSpeed = hasWind && wind.TryGetProperty("speed", out var ws) ? ws.GetDouble() : 0,
+                WindDeg = hasWind && wind.TryGetProperty("deg", out var wdDeg) ? wdDeg.GetInt32() : 0,
                 VisibilityMeters = c.TryGetProperty("visibility", out var vis) ? vis.GetInt32() : 10000,
                 Clouds = c.TryGetProperty("clouds", out var cl) && cl.TryGetProperty("all", out var al) ? al.GetInt32() : 0,
-                LocationSource = !string.IsNullOrWhiteSpace(LinuxSettingsService.Load().LastLocationName) ? "Manual" : "IP",
+                LocationSource = LinuxSettingsService.Load().LastLocationIsAuto ? "IP" : "Manual",
                 Condition = w0.ValueKind == JsonValueKind.Object && w0.TryGetProperty("main", out var wm) ? wm.GetString() ?? "Clear" : "Clear",
                 Description = w0.ValueKind == JsonValueKind.Object && w0.TryGetProperty("description", out var wd) ? wd.GetString() ?? "" : "",
                 Icon = w0.ValueKind == JsonValueKind.Object && w0.TryGetProperty("icon", out var wi) ? wi.GetString() ?? "01d" : "01d",

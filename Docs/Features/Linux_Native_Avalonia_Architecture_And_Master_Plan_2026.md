@@ -479,3 +479,34 @@ Following the full line-level macOS vs. Linux parity audit and live `HUNNICUT` l
   - `dotnet build Linux/Daily.Linux/Daily.Linux.csproj -c Release --nologo` → **`0 Error(s)`**, `0` new warnings in `Linux/Daily.Linux/`.
   - `./Linux/scripts/build-linux.sh all` → `daily-linux-arm64.tar.gz` (`53 MB`) and `daily-linux-x64.tar.gz`.
   - Live `HUNNICUT` (`Ubuntu 26.04 ARM64`, PID `185164`): **`SEEDER_ERRORS=NONE`**, zero exceptions, `daily://glance -> OK`, `daily://briefing -> OK`, `daily://habits/water -> OK`, `daily://finances/stocks -> OK`, `briefing_2026-12-30_evening.json` (`1.8 KB`), and live `widget_snapshot.json` (`7°C`, `moderate rain`, `1.75/2 L`, `14` smokes, `2,271 steps`, **`114 bpm`**, `Third Quarter 52%`, `51` active tags). *(Remaining shared `HabitsService` startup double-sync originates inside linked `Services/HabitsService.cs`; noted for later cross-platform review.)*
+
+---
+
+## 17. Post-Audit Stabilization — Wave 2 (Dashboard, Settings, Finances, Habits, Health & TagDoS)
+
+Strictly scoped inside `Linux/Daily.Linux/` (zero edits to `MacOS/`, `Services/`, or `WinUI/`):
+
+- **Settings, Weather & Autostart (`Services/LinuxSettingsService.cs`, `Services/LinuxDesktopIntegrationService.cs`, `Services/LinuxWeatherService.cs`, `Views/SettingsView.axaml(.cs)`, `MainWindow.axaml.cs`):**
+  - **Hydration & Smokes sliders wired to `IHabitsService.UpdateGoalAsync`** (450ms debounce) so goals apply everywhere and sync to Supabase.
+  - Added **XDG Autostart (`Launch at Login`)** writing/removing `~/.config/autostart/daily.desktop`, **Smokes Economics** (`Pack Cost`, `Cigarettes/Pack`, `Currency`), **LCARS SFX category toggles** (`NAV`, `ACTIONS`, `ALERTS`) + volume `%` label, scroll-to-top on section switch, live `TrayIcon` refresh on `SyncIconChanged`, and **`PreferencesChanged`** live UI propagation across Dashboard/Widgets/Habits/Weather.
+  - Guarded **Ollama model pulls** against duplicate concurrent downloads with a **`Cancel Pull`** button (`CancellationTokenSource`), wrapped all `async void` handlers in `try/catch`, and adjusted `SettingsPanel.Margin` when Sidebar is open.
+  - Fixed `LinuxWeatherService` to honor `WeatherAlwaysAutoLocation` on refresh, track `LastLocationIsAuto` accurately (`IP` vs `Manual`), and guard optional `wind` JSON property.
+- **Dashboard (`Views/DashboardView.axaml(.cs)`):**
+  - **P0 Fix:** Eliminated the **1000× Water multiplication bug** by summing per-log converting only logs stored in `"L"`.
+  - Fixed Smokes to use cloud `GetGoalAsync("smokes")` and `Sum(Value)`, fixed `ReadinessPill` to display real `Summary.Readiness.Score` (falling back to labeled `S {sleepScore}`), made `StepsProgressFill` proportional to track width, enabled Weather IP auto-detect when coordinates are unset + `H: / L:` daily highs/lows, and wired **`LcarsCommandDeckStrip`** + **all 10 LCARS panel codes** (`01-MET`..`13-SYS`) live.
+- **Finances (`Views/FinancesView.axaml.cs`):**
+  - **P0 Fix:** Subscribed to `_finances.OnQuotesUpdated` (with 2s anti-loop guard) so background Yahoo/Finnhub fetches update the Stocks tab automatically instead of staying stuck at `$0.00`.
+  - Added `~Lei` equivalent display under EUR SmartLedger items and inside Quick Adjust live preview, plus 2-click `"Confirm Delete?"` protection on ledger deletion.
+- **Habits (`Views/HabitsView.axaml(.cs)`):**
+  - Read cloud Smokes goal + `Sum(Value)` in gauge and badge, wired configurable Smokes Economics (`SmokesPackCost`/`SmokesPerPack`/`SmokesCurrency`), preserved custom drink strata (`Juice`, `Electrolyte`, `Sparkling`, etc.), and auto-scrolled the 16-week Heatmap to the latest week.
+- **Health (`Views/HealthView.axaml.cs`, `Controls/HealthChartsCanvas.cs`):**
+  - Added smooth **`TransformOperationsTransition`** (`SineEaseInOut`) on the guided Breathwork orb synchronized to inhale/hold/exhale durations.
+  - Rendered **Blood Pressure `systolic/diastolic mmHg`**, added **7-day Readiness Evolution** as the first Trends card, enforced strict `_selectedDeviceFilter` filtering with a dismissible active-filter banner, and added timestamp-positioned X-axis plotting + `00:00..24:00` tick labels to `IntradayHrCanvas`.
+- **TagDoS (`Views/TagdosView.axaml(.cs)`):**
+  - Fixed Loreen Veil **`PeekBtn`** using `RoutingStrategies.Tunnel` + `PointerCaptureLost`/`PointerExited` reset (gated on `IsLoreenVeilActive`).
+  - Added **`ReminderScrim`** time-picker modal (`09:00`/`13:00`/`18:00`/`21:00` presets, Clear/Save) persisting real Stream & Cluster reminders via `ITagdosService` with `HH:mm` badges on tabs/headers.
+  - Added **`← Move Left` / `Move Right →`** stream reordering + 2-click safe delete confirmation (disabled for last stream), **Quick Notes live search** + **`→ Poesis`** promotion, and inline **`✓`/`↻`** quick actions on each stream's driving pill + up to 5 recent unpinned notes in `"All"`.
+- **Verification:**
+  - `dotnet build Linux/Daily.Linux/Daily.Linux.csproj -c Release --nologo` → **`0 Error(s)`**, `0` new warnings in `Linux/Daily.Linux/`.
+  - `./Linux/scripts/build-linux.sh all` → `daily-linux-arm64.tar.gz` (`53 MB`) and `daily-linux-x64.tar.gz`.
+  - Live `HUNNICUT` (`Ubuntu 26.04 ARM64`, PID `187106`): **`SEEDER_ERRORS=NONE`**, zero exceptions, `daily://dashboard`, `daily://habits`, `daily://health`, `daily://finances`, `daily://tagdos`, `daily://settings` all **`OK`**, live `widget_snapshot.json` refreshed (`17:24`).

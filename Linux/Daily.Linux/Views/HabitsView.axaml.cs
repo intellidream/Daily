@@ -152,7 +152,10 @@ public partial class HabitsView : UserControl
                 ? (string.Equals(wg.Unit, "L", StringComparison.OrdinalIgnoreCase) ? wg.TargetValue * 1000.0 : wg.TargetValue)
                 : LinuxSettingsService.Load().HabitsWaterTargetLiters * 1000.0;
 
-            _smokesBaseline = Math.Max(1, (int)Math.Round(LinuxSettingsService.Load().HabitsSmokesBaseline));
+            var sg = await _habits.GetGoalAsync("smokes");
+            _smokesBaseline = sg.TargetValue > 0
+                ? Math.Max(1, (int)Math.Round(sg.TargetValue))
+                : Math.Max(1, (int)Math.Round(LinuxSettingsService.Load().HabitsSmokesBaseline));
 
             // Fetch logs for selected date
             var logs = await _habits.GetLogsAsync(_activeHabit, _selectedDate);
@@ -187,7 +190,7 @@ public partial class HabitsView : UserControl
                 var smokeStrata = BuildSmokeStrata(logs);
                 SmokesLungsGauge.BaselineCount = _smokesBaseline;
                 SmokesLungsGauge.SmokeBreakdown = smokeStrata;
-                SmokesLungsGauge.CountToday = logs.Count;
+                SmokesLungsGauge.CountToday = (int)Math.Round(logs.Sum(l => Math.Max(1.0, l.Value)));
                 UpdateSmokesBadge();
                 if (IsVisible && isToday) _cravingTimer.Start();
                 else _cravingTimer.Stop();
@@ -206,7 +209,7 @@ public partial class HabitsView : UserControl
 
     private void UpdateSmokesBadge()
     {
-        var count = _todayLogsCache.Count;
+        var count = (int)Math.Round(_todayLogsCache.Sum(l => Math.Max(1.0, l.Value)));
         var baseline = Math.Max(1, _smokesBaseline);
         var ratio = count / (double)baseline;
 
@@ -254,15 +257,24 @@ public partial class HabitsView : UserControl
         foreach (var log in logs)
         {
             var ml = string.Equals(log.Unit, "L", StringComparison.OrdinalIgnoreCase) ? log.Value * 1000.0 : log.Value;
-            var drink = (ExtractMetaValue(log.Metadata, "drink") ?? "Water").ToLowerInvariant();
+            var rawDrink = ExtractMetaValue(log.Metadata, "drink")?.Trim();
+            var drink = (string.IsNullOrWhiteSpace(rawDrink) ? "Water" : rawDrink).ToLowerInvariant();
             string cat, c1, c2;
             int order;
             if (drink.Contains("coffee") || drink.Contains("espresso") || drink.Contains("latte"))
                 (cat, c1, c2, order) = ("Coffee", "#F59E0B", "#92400E", 2);
             else if (drink.Contains("tea") || drink.Contains("matcha"))
                 (cat, c1, c2, order) = ("Tea", "#84CC16", "#3F6212", 1);
-            else
+            else if (drink.Contains("juice") || drink.Contains("orange") || drink.Contains("smoothie"))
+                (cat, c1, c2, order) = (rawDrink!, "#FB923C", "#C2410C", 3);
+            else if (drink.Contains("electro") || drink.Contains("sport") || drink.Contains("iso"))
+                (cat, c1, c2, order) = (rawDrink!, "#A855F7", "#6B21A8", 4);
+            else if (drink.Contains("sparkl") || drink.Contains("mineral"))
+                (cat, c1, c2, order) = (rawDrink!, "#38BDF8", "#0369A1", 0);
+            else if (drink == "water" || drink == "small water" || drink == "large water" || drink == "widget water")
                 (cat, c1, c2, order) = ("Water", "#00E5FF", "#4A9EFF", 0);
+            else
+                (cat, c1, c2, order) = (rawDrink!, "#2DD4BF", "#0F766E", 5);
 
             var cur = map.TryGetValue(cat, out var ex) ? ex.Amount : 0;
             map[cat] = (cur + ml, c1, c2, order);
@@ -377,16 +389,21 @@ public partial class HabitsView : UserControl
     {
         try
         {
+            var s = LinuxSettingsService.Load();
+            var packCost = s.SmokesPackCost > 0 ? s.SmokesPackCost : 26.50;
+            var perPack = s.SmokesPerPack > 0 ? s.SmokesPerPack : 20;
+            var currency = string.IsNullOrWhiteSpace(s.SmokesCurrency) ? "RON" : s.SmokesCurrency;
+
             var since = DateTime.Today.AddDays(-30);
             var (totalSmoked, daysTracked) = await _habits.GetSmokesFinancialsAsync(since);
             daysTracked = Math.Max(1, daysTracked);
             var baselineTotal = _smokesBaseline * daysTracked;
             var avoided = Math.Max(0, (int)Math.Round(baselineTotal - totalSmoked));
-            var moneySaved = avoided * (26.50 / 20.0); // Standard RON/pack benchmark
+            var moneySaved = avoided * (packCost / perPack);
             var lifeHours = avoided * 11.0 / 60.0;
 
             FinDaysText.Text = $"{daysTracked} days tracked";
-            FinMoneyText.Text = $"{moneySaved:N0} RON";
+            FinMoneyText.Text = $"{moneySaved:N0} {currency}";
             FinAvoidedText.Text = $"{avoided:N0}";
             FinLifeText.Text = lifeHours >= 24 ? $"{lifeHours / 24.0:0.0}d" : $"{lifeHours:0.0}h";
         }
@@ -500,6 +517,7 @@ public partial class HabitsView : UserControl
                 }
                 HeatmapWeeksPanel.Children.Add(weekCol);
             }
+            Dispatcher.UIThread.Post(() => HeatmapScroll.Offset = new Vector(double.MaxValue, 0), DispatcherPriority.Loaded);
         }
         catch { }
     }

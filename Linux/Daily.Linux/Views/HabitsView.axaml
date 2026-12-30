@@ -182,7 +182,7 @@
               <Border x:Name="HeatmapTooltipBanner" IsVisible="False" CornerRadius="8" Padding="10,5" Background="#16FFFFFF">
                 <TextBlock x:Name="HeatmapTooltipText" FontSize="11.5" FontWeight="SemiBold" Foreground="#00E5FF" />
               </Border>
-              <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+              <ScrollViewer x:Name="HeatmapScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                 <StackPanel x:Name="HeatmapWeeksPanel" Orientation="Horizontal" Spacing="4" />
               </ScrollViewer>
             </StackPanel>

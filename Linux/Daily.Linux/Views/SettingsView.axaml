@@ -33,7 +33,7 @@
     </ScrollViewer>
 
     <!-- Scrollable Section Content -->
-    <ScrollViewer Grid.Row="2" Padding="20,4,20,96">
+    <ScrollViewer x:Name="SettingsScroll" Grid.Row="2" Padding="20,4,20,96">
       <StackPanel MaxWidth="920" HorizontalAlignment="Center" Spacing="14">
 
         <!-- Section 1: Account & Sync -->
@@ -84,6 +84,7 @@
                 <TextBlock x:Name="StoragePathsText" FontSize="11.5" FontFamily="monospace" TextWrapping="Wrap" Foreground="#CBD5E1" />
               </Border>
               <CheckBox x:Name="CloseToTrayCheck" Content="Close window to System Tray (keep sync &amp; notifications alive)" IsCheckedChanged="OnCloseToTrayChanged" />
+              <CheckBox x:Name="LaunchAtLoginCheck" Content="Launch DayOne automatically at Linux login (XDG Autostart)" IsCheckedChanged="OnLaunchAtLoginChanged" />
               <TextBlock x:Name="DesktopIntegrationText" FontSize="11.5" Foreground="#9FB3C8" TextWrapping="Wrap" />
             </StackPanel>
           </Border>
@@ -164,10 +165,16 @@
             <StackPanel Spacing="10">
               <TextBlock Text="LCARS Console Sound Effects (PipeWire)" FontSize="14.5" FontWeight="Bold" Foreground="#7DD3FC" />
               <CheckBox x:Name="LcarsSfxCheck" Content="Enable synthesized LCARS audio cues in LCARS modes" IsCheckedChanged="OnLcarsSfxChanged" />
-              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+              <StackPanel Orientation="Horizontal" Spacing="16">
+                <CheckBox x:Name="LcarsSfxNavCheck" Content="NAV" IsCheckedChanged="OnLcarsSfxCatChanged" />
+                <CheckBox x:Name="LcarsSfxActionsCheck" Content="ACTIONS" IsCheckedChanged="OnLcarsSfxCatChanged" />
+                <CheckBox x:Name="LcarsSfxAlertsCheck" Content="ALERTS" IsCheckedChanged="OnLcarsSfxCatChanged" />
+              </StackPanel>
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
                 <TextBlock Grid.Column="0" Text="Volume" VerticalAlignment="Center" Foreground="#CBD5E1" />
                 <Slider x:Name="LcarsVolumeSlider" Grid.Column="1" Minimum="0.15" Maximum="1.0" Value="0.85" ValueChanged="OnLcarsVolumeChanged" />
-                <Button Grid.Column="2" Classes="pill" Content="Test Chirp" Click="OnTestChirpClick" />
+                <TextBlock x:Name="LcarsVolumePctText" Grid.Column="2" Text="85%" Width="36" VerticalAlignment="Center" Foreground="#7DD3FC" FontSize="12" />
+                <Button Grid.Column="3" Classes="pill" Content="Test Chirp" Click="OnTestChirpClick" />
               </Grid>
             </StackPanel>
           </Border>
@@ -225,6 +232,27 @@
                   </ComboBox>
                 </StackPanel>
               </Grid>
+              <Grid ColumnDefinitions="*,*,*,Auto" ColumnSpacing="10">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBlock Text="Pack Cost" FontSize="11.5" Foreground="#9FB3C8" />
+                  <TextBox x:Name="SmokesPackCostBox" PlaceholderText="26.50" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Text="Cigarettes / Pack" FontSize="11.5" Foreground="#9FB3C8" />
+                  <TextBox x:Name="SmokesPerPackBox" PlaceholderText="20" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="4">
+                  <TextBlock Text="Currency" FontSize="11.5" Foreground="#9FB3C8" />
+                  <ComboBox x:Name="SmokesCurrencyCombo" HorizontalAlignment="Stretch">
+                    <ComboBoxItem Content="RON" />
+                    <ComboBoxItem Content="EUR" />
+                    <ComboBoxItem Content="USD" />
+                    <ComboBoxItem Content="GBP" />
+                  </ComboBox>
+                </StackPanel>
+                <Button Grid.Column="3" Classes="pill" Content="Save Economics" VerticalAlignment="Bottom" Click="OnSaveSmokesEconomicsClick" />
+              </Grid>
+
               <CheckBox x:Name="PrismVerticalTabsCheck" Content="Prism: Prefer Vertical Tab Sidebar" IsCheckedChanged="OnFeaturePrefChanged" />
             </StackPanel>
           </Border>
@@ -290,9 +318,10 @@
               </Grid>
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button Classes="pill" Content="Save Endpoint" Click="OnSaveAiSettingsClick" />
-                <Button Classes="pill" Content="Pull llama3.2:3b" Click="OnPullLlamaClick" />
-                <Button Classes="pill" Content="Pull qwen2.5:3b" Click="OnPullQwenClick" />
-                <Button Classes="pill" Content="Pull gemma3:4b" Click="OnPullGemmaClick" />
+                <Button x:Name="PullLlamaBtn" Classes="pill" Content="Pull llama3.2:3b" Click="OnPullLlamaClick" />
+                <Button x:Name="PullQwenBtn" Classes="pill" Content="Pull qwen2.5:3b" Click="OnPullQwenClick" />
+                <Button x:Name="PullGemmaBtn" Classes="pill" Content="Pull gemma3:4b" Click="OnPullGemmaClick" />
+                <Button x:Name="CancelPullBtn" Classes="pill" Content="Cancel Pull" IsVisible="False" Background="#28FF453A" Foreground="#FF9E98" Click="OnCancelPullClick" />
               </StackPanel>
               <TextBlock x:Name="OllamaPullStatusText" FontSize="11.5" Foreground="#7DD3FC" TextWrapping="Wrap" />
             </StackPanel>

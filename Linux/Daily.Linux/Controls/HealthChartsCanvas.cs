@@ -635,13 +635,26 @@ public sealed class StageProportionBarCanvas : Control
 /// </summary>
 public sealed class IntradayHrCanvas : Control
 {
-    private IReadOnlyList<double> _bpmValues = [];
+    private IReadOnlyList<(double DayFrac, double Bpm)> _points = [];
+    private bool _hasTimestamps;
     public double? Rhr { get; set; }
     public AppUiSkin Skin { get; set; } = AppUiSkin.LiquidGlass;
 
     public void Update(IReadOnlyList<double> bpmValues, double? rhr, AppUiSkin skin)
     {
-        _bpmValues = bpmValues;
+        _hasTimestamps = false;
+        _points = bpmValues.Count > 1
+            ? bpmValues.Select((v, i) => ((double)i / (bpmValues.Count - 1), v)).ToList()
+            : bpmValues.Select(v => (0.5, v)).ToList();
+        Rhr = rhr;
+        Skin = skin;
+        InvalidateVisual();
+    }
+
+    public void Update(IReadOnlyList<(double DayFrac, double Bpm)> points, double? rhr, AppUiSkin skin)
+    {
+        _hasTimestamps = true;
+        _points = points.OrderBy(p => p.DayFrac).ToList();
         Rhr = rhr;
         Skin = skin;
         InvalidateVisual();
@@ -650,10 +663,10 @@ public sealed class IntradayHrCanvas : Control
     public override void Render(DrawingContext context)
     {
         base.Render(context);
-        context.Custom(new DrawOp(new Rect(0, 0, Bounds.Width, Bounds.Height), _bpmValues, Rhr, Skin));
+        context.Custom(new DrawOp(new Rect(0, 0, Bounds.Width, Bounds.Height), _points, _hasTimestamps, Rhr, Skin));
     }
 
-    private sealed class DrawOp(Rect bounds, IReadOnlyList<double> bpm, double? rhr, AppUiSkin skin) : ICustomDrawOperation
+    private sealed class DrawOp(Rect bounds, IReadOnlyList<(double DayFrac, double Bpm)> points, bool hasTimestamps, double? rhr, AppUiSkin skin) : ICustomDrawOperation
     {
         public Rect Bounds => bounds;
         public void Dispose() { }
@@ -674,21 +687,21 @@ public sealed class IntradayHrCanvas : Control
                 using var labelFont = new SKFont(SKTypeface.Default, 10f);
                 using var muted = new SKPaint { IsAntialias = true, Color = new SKColor(0x9F, 0xB3, 0xC8) };
 
-                if (bpm.Count < 2)
+                if (points.Count < 2)
                 {
                     c.DrawText("No intraday heart rate telemetry available for this day.", w * 0.5f, h * 0.5f + 4f, SKTextAlign.Center, labelFont, muted);
                     return;
                 }
 
                 var padL = 36f;
-                var padR = 12f;
+                var padR = 14f;
                 var padT = 12f;
-                var padB = 18f;
+                var padB = 22f;
                 var chartW = w - padL - padR;
                 var chartH = h - padT - padB;
 
-                var minV = Math.Max(35.0, Math.Floor(bpm.Min() / 10.0) * 10.0 - 5.0);
-                var maxV = Math.Min(220.0, Math.Ceiling(bpm.Max() / 10.0) * 10.0 + 5.0);
+                var minV = Math.Max(35.0, Math.Floor(points.Min(p => p.Bpm) / 10.0) * 10.0 - 5.0);
+                var maxV = Math.Min(220.0, Math.Ceiling(points.Max(p => p.Bpm) / 10.0) * 10.0 + 5.0);
                 if (maxV - minV < 20) maxV = minV + 20;
 
                 var lineColor = skin == AppUiSkin.LcarsClassic ? new SKColor(0xFF, 0x99, 0x00)
@@ -705,13 +718,15 @@ public sealed class IntradayHrCanvas : Control
                 using var linePath = new SKPath();
                 using var fillPath = new SKPath();
 
-                for (int i = 0; i < bpm.Count; i++)
+                float firstX = 0f, lastX = 0f;
+                for (int i = 0; i < points.Count; i++)
                 {
-                    var x = padL + (float)i / (bpm.Count - 1) * chartW;
-                    var frac = (bpm[i] - minV) / (maxV - minV);
+                    var x = padL + (float)Math.Clamp(points[i].DayFrac, 0, 1) * chartW;
+                    var frac = (points[i].Bpm - minV) / (maxV - minV);
                     var y = padT + chartH - (float)Math.Clamp(frac, 0, 1) * chartH;
                     if (i == 0)
                     {
+                        firstX = x;
                         linePath.MoveTo(x, y);
                         fillPath.MoveTo(x, padT + chartH);
                         fillPath.LineTo(x, y);
@@ -721,8 +736,10 @@ public sealed class IntradayHrCanvas : Control
                         linePath.LineTo(x, y);
                         fillPath.LineTo(x, y);
                     }
+                    lastX = x;
                 }
-                fillPath.LineTo(padL + chartW, padT + chartH);
+                fillPath.LineTo(lastX, padT + chartH);
+                fillPath.LineTo(firstX, padT + chartH);
                 fillPath.Close();
 
                 using (var fillPaint = new SKPaint
@@ -758,6 +775,20 @@ public sealed class IntradayHrCanvas : Control
                 c.DrawText($"{maxV:0}", padL - 6f, padT + 8f, SKTextAlign.Right, labelFont, muted);
                 c.DrawText($"{(maxV + minV) * 0.5:0}", padL - 6f, padT + chartH * 0.5f + 3f, SKTextAlign.Right, labelFont, muted);
                 c.DrawText($"{minV:0}", padL - 6f, padT + chartH, SKTextAlign.Right, labelFont, muted);
+
+                if (hasTimestamps)
+                {
+                    var ticks = new (float Frac, string Label, SKTextAlign Align)[]
+                    {
+                        (0.0f, "00:00", SKTextAlign.Left),
+                        (0.25f, "06:00", SKTextAlign.Center),
+                        (0.50f, "12:00", SKTextAlign.Center),
+                        (0.75f, "18:00", SKTextAlign.Center),
+                        (1.0f, "24:00", SKTextAlign.Right)
+                    };
+                    foreach (var (frac, lbl, align) in ticks)
+                        c.DrawText(lbl, padL + frac * chartW, h - 4f, align, labelFont, muted);
+                }
             }
         }
     }
