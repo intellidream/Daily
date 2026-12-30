@@ -29,15 +29,19 @@
           </StackPanel>
 
           <!-- Center: Isolated Live Heading Readout -->
-          <StackPanel Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="1">
-            <TextBlock x:Name="HeadingReadoutText" Text="Loading sky..." FontSize="12" FontWeight="Bold"
-                       Foreground="White" HorizontalAlignment="Center" />
-            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
-              <Ellipse x:Name="StatusDot" Width="6" Height="6" Fill="#00E676" VerticalAlignment="Center" />
-              <TextBlock x:Name="EphemerisStatusText" Text="LIVE EPHEMERIS" FontFamily="monospace" FontSize="10"
-                         Foreground="#CBD5E1" VerticalAlignment="Center" />
+          <Border Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                  Background="#CC070D19" BorderBrush="#26FFFFFF" BorderThickness="1"
+                  CornerRadius="14" Padding="12,4">
+            <StackPanel Spacing="1">
+              <TextBlock x:Name="HeadingReadoutText" Text="Loading sky..." FontSize="12" FontWeight="Bold"
+                         Foreground="White" HorizontalAlignment="Center" />
+              <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                <Ellipse x:Name="StatusDot" Width="6" Height="6" Fill="#00E676" VerticalAlignment="Center" />
+                <TextBlock x:Name="EphemerisStatusText" Text="LIVE EPHEMERIS" FontFamily="monospace" FontSize="10"
+                           Foreground="#CBD5E1" VerticalAlignment="Center" />
+              </StackPanel>
             </StackPanel>
-          </StackPanel>
+          </Border>
 
           <!-- Right: Night-Vision, Layers, Split Toggle, Search -->
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">

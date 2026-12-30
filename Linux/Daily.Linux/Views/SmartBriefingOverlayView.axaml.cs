@@ -248,7 +248,6 @@ public partial class SmartBriefingOverlayView : UserControl
                 next.Card.BorderBrush = new SolidColorBrush(next.Accent);
                 if (!_skin.IsLcars())
                     next.Card.BorderThickness = new Thickness(1.5);
-                BriefingScroll.ScrollToEnd();
             }
             else
             {

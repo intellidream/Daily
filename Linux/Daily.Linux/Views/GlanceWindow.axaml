@@ -3,7 +3,7 @@
         x:Class="Daily.Linux.Views.GlanceWindow"
         Title="DayOne Glance"
         Width="368"
-        Height="612"
+        Height="692"
         CanResize="False"
         WindowDecorations="None"
         ShowInTaskbar="False"

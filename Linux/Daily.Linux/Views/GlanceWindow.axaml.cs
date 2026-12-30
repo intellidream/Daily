@@ -168,7 +168,7 @@ public partial class GlanceWindow : Window
             var wa = screen.WorkingArea;
             var scale = screen.Scaling <= 0 ? 1.0 : screen.Scaling;
             int maxDipH = Math.Max(360, (int)(wa.Height / scale) - 44);
-            Height = Math.Min(612, maxDipH);
+            Height = Math.Min(692, maxDipH);
 
             int wPx = (int)Math.Round(Width * scale);
             Position = new PixelPoint(
@@ -323,7 +323,8 @@ public partial class GlanceWindow : Window
             WaterSummaryText.Text = $"{waterMl / 1000.0:0.00} / {targetMl / 1000.0:0.0} L";
             WaterBarFill.Width = Math.Max(4, Math.Clamp(waterMl / Math.Max(1, targetMl), 0, 1) * 308);
 
-            var baseline = Math.Max(1.0, s.HabitsSmokesBaseline);
+            var smokesGoal = await _habits.GetGoalAsync("smokes");
+            var baseline = Math.Max(1.0, smokesGoal.TargetValue > 0 ? smokesGoal.TargetValue : s.HabitsSmokesBaseline);
             var smokeLogs = await _habits.GetLogsAsync("smokes", DateTime.Today);
             double smokes = smokeLogs.Sum(l => Math.Max(1, l.Value));
             SmokesStatusText.Text = smokes <= 0 ? "Smoke-Free Today! 🌟" : $"{smokes:0} / {baseline:0} logged today";

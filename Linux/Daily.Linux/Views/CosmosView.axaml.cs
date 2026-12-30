@@ -143,80 +143,119 @@ public partial class CosmosView : UserControl
         var lon = SkyCanvas.ObserverLongitude;
         var utc = SkyCanvas.SimulationTimeUtc;
 
-        var seeingTask = _cosmosTelemetry.GetSeeingAsync(lat, lon);
-        var swTask = _cosmosTelemetry.GetSpaceWeatherAsync(lat);
-        var issTask = _cosmosTelemetry.GetIssTelemetryAsync(lat, lon, utc);
-        var apodTask = _cosmosTelemetry.GetApodAsync();
+        await Task.WhenAll(
+            LoadSeeingAsync(lat, lon),
+            LoadSpaceWeatherAsync(lat),
+            LoadIssAsync(lat, lon, utc),
+            LoadApodAsync());
+    }
 
-        await Task.WhenAll(seeingTask, swTask, issTask, apodTask);
-
-        Dispatcher.UIThread.Post(() =>
+    private async Task LoadSeeingAsync(double lat, double lon)
+    {
+        try
         {
-            var seeing = seeingTask.Result;
-            var sw = swTask.Result;
-            if (seeing != null)
+            var seeing = await _cosmosTelemetry.GetSeeingAsync(lat, lon).ConfigureAwait(false);
+            Dispatcher.UIThread.Post(() =>
             {
-                _liveCloudCoverPct = seeing.CloudCoverPct;
-                SeeingSummaryText.Text = $"Seeing: {seeing.SeeingLabel} · Clouds {seeing.CloudCoverPct}% · Vis {seeing.VisibilityKm:0.0} km · Wind {seeing.WindKmh:0} km/h";
-                UpdateDeck();
-            }
-            else SeeingSummaryText.Text = "Open-Meteo seeing offline.";
+                if (seeing != null)
+                {
+                    _liveCloudCoverPct = seeing.CloudCoverPct;
+                    SeeingSummaryText.Text = $"Seeing: {seeing.SeeingLabel} · Clouds {seeing.CloudCoverPct}% · Vis {seeing.VisibilityKm:0.0} km · Wind {seeing.WindKmh:0} km/h";
+                    UpdateDeck();
+                }
+                else SeeingSummaryText.Text = "Open-Meteo seeing offline.";
+            });
+        }
+        catch
+        {
+            Dispatcher.UIThread.Post(() => SeeingSummaryText.Text = "Open-Meteo seeing offline.");
+        }
+    }
 
-            if (sw != null)
+    private async Task LoadSpaceWeatherAsync(double lat)
+    {
+        try
+        {
+            var sw = await _cosmosTelemetry.GetSpaceWeatherAsync(lat).ConfigureAwait(false);
+            if (sw == null) return;
+            Dispatcher.UIThread.Post(() =>
             {
                 KpBadgeText.Text = $"Kp {sw.KpIndex:0.0} · {sw.StormScale.Split(' ')[0]}";
                 KpBadgeText.Foreground = new SolidColorBrush(Color.Parse(sw.KpIndex >= 5 ? "#FF453A" : (sw.KpIndex >= 4 ? "#FBBF24" : "#34D399")));
                 AuroraOutlookText.Text = $"{sw.StormScale}: {sw.AuroraOutlook}";
-            }
+            });
+        }
+        catch { }
+    }
 
-            var iss = issTask.Result;
-            IssPassesPanel.Children.Clear();
-            if (iss?.CurrentPosition is { } ip)
+    private async Task LoadIssAsync(double lat, double lon, DateTime utc)
+    {
+        try
+        {
+            var iss = await _cosmosTelemetry.GetIssTelemetryAsync(lat, lon, utc).ConfigureAwait(false);
+            Dispatcher.UIThread.Post(() =>
             {
-                _issCoords = (ip.AzimuthDegrees, ip.AltitudeDegrees);
-                var status = ip.AltitudeDegrees >= 0 ? "ABOVE HORIZON" : "Below horizon";
-                IssLiveText.Text = $"{status} · Alt {ip.AltitudeDegrees:+0.0;-0.0}° Az {ip.AzimuthDegrees:0.0}°\nSub-sat {ip.SubSatelliteLatitude:0.0}°, {ip.SubSatelliteLongitude:0.0}° · {ip.OrbitalAltitudeKm:0} km";
-                FocusIssBtn.IsVisible = ip.AltitudeDegrees >= 0;
-                foreach (var pass in iss.UpcomingPasses)
+                IssPassesPanel.Children.Clear();
+                if (iss?.CurrentPosition is { } ip)
                 {
-                    IssPassesPanel.Children.Add(new TextBlock
+                    _issCoords = (ip.AzimuthDegrees, ip.AltitudeDegrees);
+                    var status = ip.AltitudeDegrees >= 0 ? "ABOVE HORIZON" : "Below horizon";
+                    IssLiveText.Text = $"{status} · Alt {ip.AltitudeDegrees:+0.0;-0.0}° Az {ip.AzimuthDegrees:0.0}°\nSub-sat {ip.SubSatelliteLatitude:0.0}°, {ip.SubSatelliteLongitude:0.0}° · {ip.OrbitalAltitudeKm:0} km";
+                    FocusIssBtn.IsVisible = ip.AltitudeDegrees >= 0;
+                    foreach (var pass in iss.UpcomingPasses)
                     {
-                        Text = $"{pass.StartTimeUtc.ToLocalTime():MMM d HH:mm} · max {pass.MaxAltitudeDegrees:0}° ({pass.StartCompass}→{pass.EndCompass}){(pass.IsSunlit ? " ☀" : "")}",
-                        FontSize = 10,
-                        FontFamily = new FontFamily("monospace"),
-                        Foreground = new SolidColorBrush(Color.Parse("#CBD5E1"))
-                    });
+                        IssPassesPanel.Children.Add(new TextBlock
+                        {
+                            Text = $"{pass.StartTimeUtc.ToLocalTime():MMM d HH:mm} · max {pass.MaxAltitudeDegrees:0}° ({pass.StartCompass}→{pass.EndCompass}){(pass.IsSunlit ? " ☀" : "")}",
+                            FontSize = 10,
+                            FontFamily = new FontFamily("monospace"),
+                            Foreground = new SolidColorBrush(Color.Parse("#CBD5E1"))
+                        });
+                    }
                 }
-            }
-            else
+                else
+                {
+                    _issCoords = null;
+                    FocusIssBtn.IsVisible = false;
+                    IssLiveText.Text = "CelesTrak OMM unavailable offline.";
+                }
+            });
+        }
+        catch
+        {
+            Dispatcher.UIThread.Post(() =>
             {
                 _issCoords = null;
                 FocusIssBtn.IsVisible = false;
                 IssLiveText.Text = "CelesTrak OMM unavailable offline.";
-            }
+            });
+        }
+    }
 
-            var apod = apodTask.Result;
-            if (apod != null)
+    private async Task LoadApodAsync()
+    {
+        try
+        {
+            var apod = await _cosmosTelemetry.GetApodAsync().ConfigureAwait(false);
+            if (apod == null) return;
+            Dispatcher.UIThread.Post(() =>
             {
                 ApodTitleText.Text = apod.Title;
                 ApodDateText.Text = apod.Date;
                 ApodDescText.Text = apod.Explanation;
-                if (string.Equals(apod.MediaType, "image", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(apod.Url))
-                {
-                    var imgUrl = apod.Url;
-                    _ = Task.Run(async () =>
+            });
+            if (string.Equals(apod.MediaType, "image", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(apod.Url))
+            {
+                var bmp = await _cosmosTelemetry.TryLoadBitmapAsync(apod.Url).ConfigureAwait(false);
+                if (bmp != null)
+                    Dispatcher.UIThread.Post(() =>
                     {
-                        var bmp = await _cosmosTelemetry.TryLoadBitmapAsync(imgUrl).ConfigureAwait(false);
-                        if (bmp != null)
-                            Dispatcher.UIThread.Post(() =>
-                            {
-                                ApodImageHost.Child = new Image { Source = bmp, Stretch = Stretch.UniformToFill };
-                                ApodImageHost.IsVisible = true;
-                            });
+                        ApodImageHost.Child = new Image { Source = bmp, Stretch = Stretch.UniformToFill };
+                        ApodImageHost.IsVisible = true;
                     });
-                }
             }
-        });
+        }
+        catch { }
     }
 
     public void ApplySkin(AppUiSkin skin)

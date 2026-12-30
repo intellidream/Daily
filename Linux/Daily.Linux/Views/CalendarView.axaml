@@ -7,49 +7,55 @@
     <!-- Pinned Header Bar                                                  -->
     <!-- ══════════════════════════════════════════════════════════════════ -->
     <Border Grid.Row="0" Padding="20,14,20,10" Background="Transparent">
-      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-        <!-- Left: Back + Sidebar toggle + Title -->
-        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-          <Button x:Name="BackBtn" Click="OnBackClick" Width="32" Height="32" Padding="0" CornerRadius="16"
-                  Background="#1FFFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1"
-                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
-          <Button x:Name="SidebarToggleBtn" Click="OnToggleSidebarClick" Width="32" Height="32" Padding="0" CornerRadius="16"
-                  Background="#18FFFFFF" BorderBrush="#2AFFFFFF" BorderThickness="1"
-                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
-          <StackPanel VerticalAlignment="Center" Spacing="1">
-            <TextBlock Text="Calendar" FontSize="21" FontWeight="Bold" Foreground="White" />
-            <TextBlock x:Name="PeriodTitleText" Text="" FontSize="11.5" Foreground="#7DD3FC" FontWeight="SemiBold" />
-          </StackPanel>
-        </StackPanel>
-
-        <!-- Center: View Switcher (Month | Week | Day | Agenda) -->
-        <Border Grid.Column="1" HorizontalAlignment="Center" CornerRadius="16" Background="#14FFFFFF"
-                BorderBrush="#24FFFFFF" BorderThickness="1" Padding="4">
-          <StackPanel x:Name="ViewModePanel" Orientation="Horizontal" Spacing="3" />
-        </Border>
-
-        <!-- Right: Search + Nav + Export .ics + + Event -->
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <TextBox x:Name="SearchBox" Width="155" PlaceholderText="Search events..."
-                   Background="#14FFFFFF" BorderBrush="#24FFFFFF" Foreground="White" CornerRadius="12" FontSize="12"
-                   TextChanged="OnSearchChanged" />
-          <Border CornerRadius="14" Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="2">
-            <StackPanel Orientation="Horizontal" Spacing="1">
-              <Button Click="OnPrevClick" Content="‹" Background="Transparent" BorderThickness="0" Padding="9,4" Foreground="White" FontSize="14" />
-              <Button Click="OnTodayClick" Content="Today" Background="Transparent" BorderThickness="0" Padding="8,4" Foreground="#7DD3FC" FontSize="12" FontWeight="SemiBold" />
-              <Button Click="OnNextClick" Content="›" Background="Transparent" BorderThickness="0" Padding="9,4" Foreground="White" FontSize="14" />
+      <StackPanel Spacing="8">
+        <!-- Row 0: Left (Back + Sidebar + Title) | Right (Nav + Sync + + Event) -->
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <Button x:Name="BackBtn" Click="OnBackClick" Width="32" Height="32" Padding="0" CornerRadius="16"
+                    Background="#1FFFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+            <Button x:Name="SidebarToggleBtn" Click="OnToggleSidebarClick" Width="32" Height="32" Padding="0" CornerRadius="16"
+                    Background="#18FFFFFF" BorderBrush="#2AFFFFFF" BorderThickness="1"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+            <StackPanel VerticalAlignment="Center" Spacing="1">
+              <TextBlock Text="Calendar" FontSize="21" FontWeight="Bold" Foreground="White" />
+              <TextBlock x:Name="PeriodTitleText" Text="" FontSize="11.5" Foreground="#7DD3FC" FontWeight="SemiBold" />
             </StackPanel>
+          </StackPanel>
+
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Border CornerRadius="14" Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="2">
+              <StackPanel Orientation="Horizontal" Spacing="1">
+                <Button Click="OnPrevClick" Content="‹" Background="Transparent" BorderThickness="0" Padding="9,4" Foreground="White" FontSize="14" />
+                <Button Click="OnTodayClick" Content="Today" Background="Transparent" BorderThickness="0" Padding="8,4" Foreground="#7DD3FC" FontSize="12" FontWeight="SemiBold" />
+                <Button Click="OnNextClick" Content="›" Background="Transparent" BorderThickness="0" Padding="9,4" Foreground="White" FontSize="14" />
+              </StackPanel>
+            </Border>
+            <Button x:Name="SyncCalBtn" Click="OnSyncCalendarsClick" CornerRadius="14" Padding="10,6"
+                    Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" Foreground="#7DD3FC" FontSize="11.5" Content="Sync" />
+            <Button x:Name="NewEventBtn" Click="OnOpenNewEventClick" CornerRadius="14" Padding="13,6"
+                    Background="#3300E5FF" BorderBrush="#6600E5FF" BorderThickness="1" Foreground="White" FontSize="12" FontWeight="Bold" Content="+ Event" />
+          </StackPanel>
+        </Grid>
+
+        <!-- Row 1: View Switcher | Search + Import/Export -->
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+          <Border Grid.Column="0" HorizontalAlignment="Left" CornerRadius="16" Background="#14FFFFFF"
+                  BorderBrush="#24FFFFFF" BorderThickness="1" Padding="4">
+            <StackPanel x:Name="ViewModePanel" Orientation="Horizontal" Spacing="3" />
           </Border>
-          <Button x:Name="SyncCalBtn" Click="OnSyncCalendarsClick" CornerRadius="14" Padding="10,6"
-                  Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" Foreground="#7DD3FC" FontSize="11.5" Content="Sync" />
-          <Button x:Name="ImportIcsBtn" Click="OnImportIcsClick" CornerRadius="14" Padding="10,6"
-                  Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" Foreground="#C8D8EA" FontSize="11.5" Content="Import" />
-          <Button x:Name="ExportIcsBtn" Click="OnExportIcsClick" CornerRadius="14" Padding="10,6"
-                  Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" Foreground="#C8D8EA" FontSize="11.5" Content="Export .ics" />
-          <Button x:Name="NewEventBtn" Click="OnOpenNewEventClick" CornerRadius="14" Padding="13,6"
-                  Background="#3300E5FF" BorderBrush="#6600E5FF" BorderThickness="1" Foreground="White" FontSize="12" FontWeight="Bold" Content="+ Event" />
-        </StackPanel>
-      </Grid>
+
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <TextBox x:Name="SearchBox" Width="165" PlaceholderText="Search events..."
+                     Background="#14FFFFFF" BorderBrush="#24FFFFFF" Foreground="White" CornerRadius="12" FontSize="12"
+                     TextChanged="OnSearchChanged" />
+            <Button x:Name="ImportIcsBtn" Click="OnImportIcsClick" CornerRadius="14" Padding="10,6"
+                    Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" Foreground="#C8D8EA" FontSize="11.5" Content="Import" />
+            <Button x:Name="ExportIcsBtn" Click="OnExportIcsClick" CornerRadius="14" Padding="10,6"
+                    Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" Foreground="#C8D8EA" FontSize="11.5" Content="Export .ics" />
+          </StackPanel>
+        </Grid>
+      </StackPanel>
     </Border>
 
     <!-- ══════════════════════════════════════════════════════════════════ -->
