@@ -25,6 +25,7 @@ public partial class OrbitView : UserControl
     private string _activeTab = "fleet"; // "fleet" | "inbox" | "cam"
     private bool _suppressVolumeEvent;
     private bool _loaded;
+    private Bitmap? _previewBitmap;
     private DispatcherTimer? _toastTimer;
 
     public event Action? NavigateBackRequested;
@@ -39,13 +40,23 @@ public partial class OrbitView : UserControl
         _multiCam = App.Services.GetRequiredService<LinuxMultiCamService>();
 
         _orbit.StateChanged += () => Dispatcher.UIThread.Post(RenderOrbitState);
+        _orbit.CameraOfferReceived += (sid, host, port, tok) => Dispatcher.UIThread.Post(() =>
+        {
+            var uid = App.Services.GetRequiredService<LinuxAuthService>().CurrentUserId;
+            if (string.IsNullOrWhiteSpace(uid)) return;
+            _multiCam.StartOrbitTcpIngest(sid, host, port, tok, LinuxMultiCamService.DeriveLanAuthToken(uid));
+        });
         _multiCam.StateChanged += () => Dispatcher.UIThread.Post(RenderMultiCamState);
         _multiCam.PreviewFrameReceived += jpeg => Dispatcher.UIThread.Post(() =>
         {
             try
             {
                 using var ms = new MemoryStream(jpeg);
-                CamPreviewImage.Source = new Bitmap(ms);
+                var next = new Bitmap(ms);
+                var prev = _previewBitmap;
+                CamPreviewImage.Source = next;
+                _previewBitmap = next;
+                prev?.Dispose();
                 CamPreviewHintPanel.IsVisible = false;
                 OnAirBadge.Background = new SolidColorBrush(Color.Parse("#CCFF3B30"));
                 OnAirDot.Fill = Brushes.White;
@@ -53,6 +64,12 @@ public partial class OrbitView : UserControl
             }
             catch { }
         });
+        Unloaded += (_, _) =>
+        {
+            CamPreviewImage.Source = null;
+            _previewBitmap?.Dispose();
+            _previewBitmap = null;
+        };
 
         MountIcons();
         RenderModeTabs();
@@ -266,13 +283,17 @@ public partial class OrbitView : UserControl
                 }
 
                 var actions = new WrapPanel { Orientation = Orientation.Horizontal };
-                actions.Children.Add(MakeActionChip("Nudge", async () => await _orbit.SendCommandAsync(d.DeviceKey, "nudge")));
+                actions.Children.Add(MakeActionChip("Nudge", async () => await _orbit.SendCommandAsync(d.DeviceKey, "haptic_nudge")));
                 actions.Children.Add(MakeActionChip("Find Ring", async () => await _orbit.SendCommandAsync(d.DeviceKey, "find_ping")));
-                actions.Children.Add(MakeActionChip("Veil", async () => await _orbit.SendCommandAsync(d.DeviceKey, "loreen_veil")));
-                actions.Children.Add(MakeActionChip("Play/Pause", async () => await _orbit.SendCommandAsync(d.DeviceKey, "media_control", new() { ["op"] = "playpause" })));
+                actions.Children.Add(MakeActionChip("Veil", async () =>
+                {
+                    bool nextEnabled = !LinuxSettingsService.Load().LoreenVeilEnabled;
+                    await _orbit.SendCommandAsync(d.DeviceKey, "loreen_veil_set", new() { ["enabled"] = nextEnabled ? "true" : "false" });
+                }));
+                actions.Children.Add(MakeActionChip("Play/Pause", async () => await _orbit.SendCommandAsync(d.DeviceKey, "media_toggle", new() { ["op"] = "play_pause" })));
                 actions.Children.Add(MakeActionChip("Vol -", async () => await _orbit.SendCommandAsync(d.DeviceKey, "volume_set", new() { ["delta"] = "-10" })));
                 actions.Children.Add(MakeActionChip("Vol +", async () => await _orbit.SendCommandAsync(d.DeviceKey, "volume_set", new() { ["delta"] = "10" })));
-                actions.Children.Add(MakeActionChip("Lock", async () => await _orbit.SendCommandAsync(d.DeviceKey, "lock_screen")));
+                actions.Children.Add(MakeActionChip("Lock", async () => await _orbit.SendCommandAsync(d.DeviceKey, "lock_device")));
                 actions.Children.Add(MakeActionChip("Drop →", () =>
                 {
                     _activeTab = "inbox";
@@ -365,6 +386,9 @@ public partial class OrbitView : UserControl
 
     private void ResetMonitorStandby()
     {
+        CamPreviewImage.Source = null;
+        _previewBitmap?.Dispose();
+        _previewBitmap = null;
         CamPreviewHintPanel.IsVisible = true;
         OnAirBadge.Background = new SolidColorBrush(Color.Parse("#88334155"));
         OnAirDot.Fill = new SolidColorBrush(Color.Parse("#94A3B8"));
@@ -444,16 +468,64 @@ public partial class OrbitView : UserControl
         }
         foreach (var p in peers)
         {
-            var b = new Button { Content = $"{p.Name} ({p.Host}:{p.Port})", HorizontalAlignment = HorizontalAlignment.Stretch, FontSize = 11.5, CornerRadius = new CornerRadius(8) };
+            var peer = p;
+            var tok = ExtractTxtValue(peer.Txt, "cam", "token", "tok");
+            var b = new Button { Content = $"{peer.Name} ({peer.Host}:{peer.Port}){(string.IsNullOrEmpty(tok) ? "" : " · TCP")}", HorizontalAlignment = HorizontalAlignment.Stretch, FontSize = 11.5, CornerRadius = new CornerRadius(8) };
             b.Click += (_, _) =>
             {
-                MjpegUrlBox.Text = $"http://{p.Host}:{p.Port}/cam.mjpeg";
-                _multiCam.StartMjpegIngest(p.Name, MjpegUrlBox.Text);
+                var uid = App.Services.GetRequiredService<LinuxAuthService>().CurrentUserId;
+                if (!string.IsNullOrWhiteSpace(tok) && !string.IsNullOrWhiteSpace(uid))
+                {
+                    MjpegUrlBox.Text = $"orbit-tcp://{peer.Host}:{peer.Port}?token={tok}";
+                    _multiCam.StartOrbitTcpIngest(peer.Name, peer.Host, peer.Port, tok, LinuxMultiCamService.DeriveLanAuthToken(uid));
+                }
+                else
+                {
+                    MjpegUrlBox.Text = $"http://{peer.Host}:{peer.Port}/cam.mjpeg";
+                    _multiCam.StartMjpegIngest(peer.Name, MjpegUrlBox.Text);
+                }
             };
             LanPeersPanel.Children.Add(b);
         }
     }
-    private void OnConnectStreamClick(object? sender, RoutedEventArgs e) { if (!string.IsNullOrWhiteSpace(MjpegUrlBox.Text)) _multiCam.StartMjpegIngest("cam", MjpegUrlBox.Text); }
+
+    private static string ExtractTxtValue(string txt, params string[] keys)
+    {
+        if (string.IsNullOrWhiteSpace(txt)) return "";
+        foreach (var raw in txt.Split([' ', ';'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var part = raw.Trim().Trim('"');
+            foreach (var k in keys)
+            {
+                var prefix = k + "=";
+                if (part.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    return part[prefix.Length..].Trim('"');
+            }
+        }
+        return "";
+    }
+
+    private void OnConnectStreamClick(object? sender, RoutedEventArgs e)
+    {
+        var raw = MjpegUrlBox.Text?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(raw)) return;
+        if (raw.StartsWith("orbit-tcp://", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(raw, UriKind.Absolute, out var uri))
+        {
+            var uid = App.Services.GetRequiredService<LinuxAuthService>().CurrentUserId;
+            if (string.IsNullOrWhiteSpace(uid)) { ShowToast("Sign in for Orbit TCP stream auth"); return; }
+            var tok = "";
+            foreach (var kv in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var pair = kv.Split('=', 2);
+                if (pair.Length == 2 && pair[0].Equals("token", StringComparison.OrdinalIgnoreCase))
+                    tok = Uri.UnescapeDataString(pair[1]);
+            }
+            if (string.IsNullOrWhiteSpace(tok)) { ShowToast("Missing ?token= for orbit-tcp://"); return; }
+            _multiCam.StartOrbitTcpIngest("orbit-cam", uri.Host, uri.Port > 0 ? uri.Port : 19848, tok, LinuxMultiCamService.DeriveLanAuthToken(uid));
+            return;
+        }
+        _multiCam.StartMjpegIngest("cam", raw);
+    }
     private void OnDisconnectStreamClick(object? sender, RoutedEventArgs e) { _multiCam.StopIngest(); ResetMonitorStandby(); }
     private void OnStartV4l2Click(object? sender, RoutedEventArgs e) => _multiCam.StartV4l2Bridge(V4l2DeviceBox.Text?.Trim() ?? "/dev/video10");
     private void OnStopV4l2Click(object? sender, RoutedEventArgs e) => _multiCam.StopV4l2Bridge();

@@ -80,6 +80,7 @@ public sealed class LinuxAppSettings
     public string OllamaPreferredModel { get; set; } = "";
     public string GeminiApiKey { get; set; } = "";
     public string? LastAutoMorningBriefingDate { get; set; }
+    public string? LastNotifiedBriefingKey { get; set; }
 
     // Phase 6: DayOne Glance & Desktop Widgets
     public bool GlanceOpenOnTrayClick { get; set; } = true;

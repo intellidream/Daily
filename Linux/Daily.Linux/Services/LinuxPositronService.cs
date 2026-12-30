@@ -6,6 +6,7 @@ using System.Text;
 using Daily.Configuration;
 using Daily.Models;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace Daily.Linux.Services;
 
@@ -35,6 +36,8 @@ public sealed class LinuxPositronService : IDisposable
 
     public event Action? StateChanged;
     public event Action<string>? StreamLineReceived;
+    public event Action<string>? StreamDeltaReceived;
+    public event Action<string>? DiffUpdatedReceived;
 
     public LinuxPositronService(Supabase.Client supabase)
     {
@@ -83,7 +86,7 @@ public sealed class LinuxPositronService : IDisposable
                     {
                         var val = line["listen_addr:".Length..].Trim().Trim('"', '\'');
                         if (!string.IsNullOrWhiteSpace(val) && string.IsNullOrWhiteSpace(s.PositronDaemonUrl))
-                            url = val.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? val.TrimEnd('/') : $"http://{val}".TrimEnd('/');
+                            url = NormalizeDaemonUrl(val);
                     }
                     else if (line.StartsWith("auth_token:", StringComparison.Ordinal))
                     {
@@ -94,7 +97,19 @@ public sealed class LinuxPositronService : IDisposable
             }
             catch { }
         }
-        return (url, token);
+        return (NormalizeDaemonUrl(url), token);
+    }
+
+    private static string NormalizeDaemonUrl(string raw)
+    {
+        var s = (raw ?? "").Trim().TrimEnd('/');
+        if (string.IsNullOrEmpty(s)) return "http://127.0.0.1:19850";
+        if (s.StartsWith(':')) s = "127.0.0.1" + s;
+        if (!s.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !s.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            s = "http://" + s;
+        s = s.Replace("://0.0.0.0", "://127.0.0.1", StringComparison.OrdinalIgnoreCase)
+             .Replace("://[::]", "://127.0.0.1", StringComparison.OrdinalIgnoreCase);
+        return s;
     }
 
     public async Task RefreshAsync(CancellationToken ct = default)
@@ -108,10 +123,10 @@ public sealed class LinuxPositronService : IDisposable
             if (resp.IsSuccessStatusCode)
             {
                 LanConnected = true;
-                Providers = await GetDaemonJsonAsync<List<PositronProviderInfo>>(url, "/v1/providers", token, ct).ConfigureAwait(false) ?? [];
-                Projects = await GetDaemonJsonAsync<List<PositronProjectInfo>>(url, "/v1/projects", token, ct).ConfigureAwait(false) ?? [];
+                Providers = await GetWrappedListAsync<PositronProviderInfo>(url, "/v1/providers", "providers", token, ct).ConfigureAwait(false);
+                Projects = await GetWrappedListAsync<PositronProjectInfo>(url, "/v1/projects", "projects", token, ct).ConfigureAwait(false);
                 Quotas = await GetDaemonJsonAsync<PositronQuotaSnapshot>(url, "/v1/quotas?refresh=false", token, ct).ConfigureAwait(false);
-                Missions = await GetDaemonJsonAsync<List<PositronMissionRecord>>(url, "/v1/missions", token, ct).ConfigureAwait(false) ?? [];
+                Missions = await GetWrappedListAsync<PositronMissionRecord>(url, "/v1/missions", "missions", token, ct).ConfigureAwait(false);
                 LastStatus = $"Connected to daemon ({url}) — {Projects.Count} project(s), {Missions.Count} mission(s).";
                 StateChanged?.Invoke();
                 return;
@@ -164,9 +179,7 @@ public sealed class LinuxPositronService : IDisposable
         var (url, token) = ResolveEndpoint();
         if (!LanConnected)
         {
-            LastStatus = "Dispatch requires running local/LAN daemon (:19850).";
-            StateChanged?.Invoke();
-            return null;
+            return await DispatchMissionViaCloudAsync(projectSlug, provider, model, mode, prompt).ConfigureAwait(false);
         }
 
         try
@@ -178,7 +191,7 @@ public sealed class LinuxPositronService : IDisposable
                 model,
                 mode,
                 use_worktree = useWorktree,
-                prompt_text = prompt,
+                prompt,
                 source_device_name = Environment.MachineName
             }).ConfigureAwait(false);
 
@@ -244,7 +257,27 @@ public sealed class LinuxPositronService : IDisposable
     public async Task<bool> ApproveOrDenyAsync(string missionId, string requestId, string decision)
     {
         var (url, token) = ResolveEndpoint();
-        if (!LanConnected) return false;
+        if (!LanConnected)
+        {
+            var accessToken = _supabase.Auth.CurrentSession?.AccessToken;
+            if (string.IsNullOrWhiteSpace(accessToken)) return false;
+            try
+            {
+                await PatchSupabaseRestAsync($"/rest/v1/positron_missions?id=eq.{Uri.EscapeDataString(missionId)}", accessToken, new
+                {
+                    approval_decision_json = new { request_id = requestId, decision }
+                }).ConfigureAwait(false);
+                LastStatus = $"Approval sent via Cloud: {decision}";
+                await RefreshAsync().ConfigureAwait(false);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                LastStatus = $"Cloud approval error: {ex.Message}";
+                StateChanged?.Invoke();
+                return false;
+            }
+        }
         try
         {
             await PostDaemonJsonAsync<object>(url, $"/v1/missions/{missionId}/approve", token, new PositronApprovalDecision
@@ -267,7 +300,27 @@ public sealed class LinuxPositronService : IDisposable
     public async Task<bool> CancelMissionAsync(string missionId)
     {
         var (url, token) = ResolveEndpoint();
-        if (!LanConnected) return false;
+        if (!LanConnected)
+        {
+            var accessToken = _supabase.Auth.CurrentSession?.AccessToken;
+            if (string.IsNullOrWhiteSpace(accessToken)) return false;
+            try
+            {
+                await PatchSupabaseRestAsync($"/rest/v1/positron_missions?id=eq.{Uri.EscapeDataString(missionId)}", accessToken, new
+                {
+                    status = "cancelled"
+                }).ConfigureAwait(false);
+                LastStatus = "Mission cancelled via Cloud.";
+                await RefreshAsync().ConfigureAwait(false);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                LastStatus = $"Cloud cancel error: {ex.Message}";
+                StateChanged?.Invoke();
+                return false;
+            }
+        }
         try
         {
             await PostDaemonJsonAsync<object>(url, $"/v1/missions/{missionId}/cancel", token, new { }).ConfigureAwait(false);
@@ -343,15 +396,224 @@ public sealed class LinuxPositronService : IDisposable
                 var buf = new byte[16384];
                 while (_ws.State == WebSocketState.Open && !ct.IsCancellationRequested)
                 {
-                    var res = await _ws.ReceiveAsync(buf, ct).ConfigureAwait(false);
-                    if (res.MessageType == WebSocketMessageType.Close) break;
-                    var text = Encoding.UTF8.GetString(buf, 0, res.Count);
-                    if (!string.IsNullOrEmpty(text))
-                        StreamLineReceived?.Invoke(text);
+                    using var ms = new MemoryStream();
+                    WebSocketReceiveResult res;
+                    do
+                    {
+                        res = await _ws.ReceiveAsync(buf, ct).ConfigureAwait(false);
+                        if (res.MessageType == WebSocketMessageType.Close) return;
+                        ms.Write(buf, 0, res.Count);
+                    } while (!res.EndOfMessage);
+
+                    var raw = Encoding.UTF8.GetString(ms.ToArray());
+                    if (string.IsNullOrEmpty(raw)) continue;
+                    HandleStreamMessage(missionId, raw);
                 }
             }
             catch { }
         }, ct);
+    }
+
+    private void HandleStreamMessage(string missionId, string raw)
+    {
+        var trimmed = raw.Trim();
+        if (!trimmed.StartsWith('{'))
+        {
+            StreamLineReceived?.Invoke(raw);
+            return;
+        }
+
+        try
+        {
+            var evt = JObject.Parse(trimmed);
+            var type = evt["type"]?.ToString()?.ToLowerInvariant() ?? "";
+            var data = evt["data"];
+
+            switch (type)
+            {
+                case "text_delta":
+                {
+                    var text = data?.Type == JTokenType.String
+                        ? data.ToString()
+                        : data?["text"]?.ToString() ?? data?["delta"]?.ToString() ?? "";
+                    if (!string.IsNullOrEmpty(text))
+                    {
+                        if (StreamDeltaReceived != null) StreamDeltaReceived.Invoke(text);
+                        else StreamLineReceived?.Invoke(text);
+                    }
+                    break;
+                }
+                case "thought_delta":
+                {
+                    var text = data?.Type == JTokenType.String
+                        ? data.ToString()
+                        : data?["text"]?.ToString() ?? data?["delta"]?.ToString() ?? "";
+                    if (!string.IsNullOrWhiteSpace(text))
+                        StreamLineReceived?.Invoke($"[thought] {text}");
+                    break;
+                }
+                case "tool_start":
+                {
+                    var name = data?["name"]?.ToString() ?? data?["tool"]?.ToString() ?? "tool";
+                    StreamLineReceived?.Invoke($"[tool] {name} (started)");
+                    break;
+                }
+                case "tool_output":
+                {
+                    var chunk = data?.Type == JTokenType.String
+                        ? data.ToString()
+                        : data?["output"]?.ToString() ?? data?["chunk"]?.ToString() ?? "";
+                    if (!string.IsNullOrWhiteSpace(chunk))
+                        StreamLineReceived?.Invoke(chunk.TrimEnd());
+                    break;
+                }
+                case "tool_end":
+                {
+                    var name = data?["name"]?.ToString() ?? data?["tool"]?.ToString() ?? "tool";
+                    var status = data?["status"]?.ToString() ?? "done";
+                    StreamLineReceived?.Invoke($"[tool] {name} ({status})");
+                    break;
+                }
+                case "permission_request":
+                {
+                    var approval = data?.ToObject<PositronPendingApproval>();
+                    if (approval != null)
+                    {
+                        var list = Missions.ToList();
+                        var mission = list.FirstOrDefault(m => m.Id == missionId);
+                        if (mission != null)
+                        {
+                            mission.Status = "awaiting_approval";
+                            mission.PendingApproval = approval;
+                            Missions = list;
+                        }
+                        StreamLineReceived?.Invoke($"[APPROVAL REQUIRED] {approval.Title} {approval.CommandPreview}".Trim());
+                        StateChanged?.Invoke();
+                    }
+                    break;
+                }
+                case "diff_updated":
+                    StreamLineReceived?.Invoke("[diff updated]");
+                    DiffUpdatedReceived?.Invoke(missionId);
+                    break;
+                case "usage_update":
+                    break;
+                case "turn_complete":
+                    StreamLineReceived?.Invoke("[turn complete]");
+                    _ = RefreshAsync();
+                    break;
+                case "error":
+                {
+                    var err = data?.Type == JTokenType.String
+                        ? data.ToString()
+                        : data?["error"]?.ToString() ?? data?["message"]?.ToString() ?? "Unknown error";
+                    StreamLineReceived?.Invoke($"[ERROR] {err}");
+                    _ = RefreshAsync();
+                    break;
+                }
+                default:
+                    StreamLineReceived?.Invoke(raw);
+                    break;
+            }
+        }
+        catch
+        {
+            StreamLineReceived?.Invoke(raw);
+        }
+    }
+
+    private async Task<PositronMissionRecord?> DispatchMissionViaCloudAsync(
+        string projectSlug,
+        string provider,
+        string model,
+        string mode,
+        string prompt)
+    {
+        var accessToken = _supabase.Auth.CurrentSession?.AccessToken;
+        var userId = _supabase.Auth.CurrentUser?.Id;
+        var node = Nodes.FirstOrDefault(n => n.IsOnline) ?? Nodes.FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(accessToken) || string.IsNullOrWhiteSpace(userId) || node == null)
+        {
+            LastStatus = "Daemon offline and no online cloud node available.";
+            StateChanged?.Invoke();
+            return null;
+        }
+
+        try
+        {
+            var id = Guid.NewGuid().ToString("D").ToLowerInvariant();
+            var body = new
+            {
+                id,
+                user_id = userId,
+                target_node_key = node.DeviceKey,
+                source_device_key = $"linux-{Environment.MachineName.ToLowerInvariant()}",
+                source_device_name = Environment.MachineName,
+                project_slug = projectSlug,
+                provider,
+                model,
+                execution_mode = mode,
+                prompt_text = prompt,
+                status = "queued"
+            };
+            using var req = new HttpRequestMessage(HttpMethod.Post, Secrets.SupabaseUrl.TrimEnd('/') + "/rest/v1/positron_missions")
+            {
+                Content = new StringContent(JsonConvert.SerializeObject(body), Encoding.UTF8, "application/json")
+            };
+            req.Headers.Add("apikey", Secrets.SupabaseKey);
+            req.Headers.Add("Prefer", "return=representation");
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            using var resp = await _http.SendAsync(req).ConfigureAwait(false);
+            resp.EnsureSuccessStatusCode();
+            var json = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            var rows = JsonConvert.DeserializeObject<List<PositronCloudMissionRow>>(json);
+            var created = rows?.FirstOrDefault()?.ToMission();
+            if (created != null)
+            {
+                var list = Missions.ToList();
+                list.RemoveAll(m => m.Id == created.Id);
+                list.Insert(0, created);
+                Missions = list;
+            }
+            LastStatus = $"Dispatched via Cloud → {node.DisplayName}";
+            StateChanged?.Invoke();
+            return created;
+        }
+        catch (Exception ex)
+        {
+            LastStatus = $"Cloud dispatch failed: {ex.Message}";
+            StateChanged?.Invoke();
+            return null;
+        }
+    }
+
+    private async Task<List<T>> GetWrappedListAsync<T>(string baseUrl, string path, string wrapperKey, string token, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, baseUrl + path);
+        if (!string.IsNullOrWhiteSpace(token))
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+        if (!resp.IsSuccessStatusCode) return [];
+        var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(json)) return [];
+        var parsed = JToken.Parse(json);
+        if (parsed is JObject obj && obj[wrapperKey] is JArray wrapped)
+            return wrapped.ToObject<List<T>>() ?? [];
+        if (parsed is JArray arr)
+            return arr.ToObject<List<T>>() ?? [];
+        return [];
+    }
+
+    private async Task PatchSupabaseRestAsync(string path, string accessToken, object payload)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Patch, Secrets.SupabaseUrl.TrimEnd('/') + path)
+        {
+            Content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json")
+        };
+        req.Headers.Add("apikey", Secrets.SupabaseKey);
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var resp = await _http.SendAsync(req).ConfigureAwait(false);
+        resp.EnsureSuccessStatusCode();
     }
 
     public void StopStream()

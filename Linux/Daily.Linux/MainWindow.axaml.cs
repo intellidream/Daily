@@ -282,6 +282,11 @@ public partial class MainWindow : Window
             _ = PrismPanel.OpenUrlAsync(url, title);
         });
         _orbitService.LoreenVeilRequested += () => Dispatcher.UIThread.Post(ToggleLoreenVeil);
+        _orbitService.LoreenVeilSetRequested += enabled => Dispatcher.UIThread.Post(() =>
+        {
+            if (enabled.HasValue) SetLoreenVeil(enabled.Value);
+            else ToggleLoreenVeil();
+        });
 
         if (Application.Current is App app)
         {
@@ -392,6 +397,10 @@ public partial class MainWindow : Window
             await Task.Delay(600);
             OpenSmartBriefing(forceRefresh: false);
         }
+        else if (_authService.IsAuthenticated && !App.IsPausedForPower)
+        {
+            _ = _briefingService.CheckAndSendScheduledBriefingNotificationAsync();
+        }
     }
 
     private async Task InitializeAuthenticatedSyncAsync()
@@ -438,7 +447,10 @@ public partial class MainWindow : Window
         _periodicSyncTimer.Tick += (_, _) =>
         {
             if (!App.IsPausedForPower && _authService.IsAuthenticated)
+            {
                 TriggerManualSync();
+                _ = _briefingService.CheckAndSendScheduledBriefingNotificationAsync();
+            }
         };
         _periodicSyncTimer.Start();
     }
@@ -1044,10 +1056,16 @@ public partial class MainWindow : Window
 
     public void ToggleLoreenVeil()
     {
+        var current = LinuxSettingsService.Load().LoreenVeilEnabled;
+        SetLoreenVeil(!current);
+    }
+
+    public void SetLoreenVeil(bool enabled)
+    {
         var updated = LinuxSettingsService.Update(s =>
         {
             if (!s.LoreenVeilUnlocked) s.LoreenVeilUnlocked = true;
-            s.LoreenVeilEnabled = !s.LoreenVeilEnabled;
+            s.LoreenVeilEnabled = enabled;
         });
         SettingsPanel.LoadSettingsIntoControls();
         TagdosPanel.ApplyLoreenVeil();

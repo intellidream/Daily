@@ -1,6 +1,10 @@
 using System.Diagnostics;
 using System.Net.Http;
+using System.Net.Sockets;
+using System.Text;
+using Daily.Models;
 using Daily_WinUI.Services;
+using Newtonsoft.Json.Linq;
 
 namespace Daily.Linux.Services;
 
@@ -125,6 +129,121 @@ public sealed class LinuxMultiCamService : IDisposable
         StateChanged?.Invoke();
 
         _ = Task.Run(() => IngestLoopAsync(sessionId, ActiveIngestUrl!, ct), ct);
+    }
+
+    public static string DeriveLanAuthToken(string userId) => OrbitConstellationEngine.ComputeLanAuthToken(userId);
+
+    public void StartOrbitTcpIngest(string sessionName, string host, int port, string cameraToken, string authToken)
+    {
+        StopIngest();
+        StartObsServer();
+
+        var slug = new string((sessionName ?? "cam").ToLowerInvariant().Where(c => char.IsLetterOrDigit(c) || c == '-').ToArray());
+        if (string.IsNullOrWhiteSpace(slug)) slug = "cam";
+
+        _activeSessionId = Guid.NewGuid().ToString("N");
+        OrbitLocalObsMjpegServer.Shared.RegisterSession(_activeSessionId, slug);
+        OrbitLocalObsMjpegServer.Shared.SetFocusedSession(_activeSessionId);
+
+        ActiveIngestUrl = $"orbit-tcp://{host}:{port}";
+        _ingestCts = new CancellationTokenSource();
+        var ct = _ingestCts.Token;
+        var sessionId = _activeSessionId;
+
+        LastStatus = $"Subscribing Orbit LAN camera {host}:{port}...";
+        StateChanged?.Invoke();
+
+        _ = Task.Run(() => OrbitTcpIngestLoopAsync(sessionId, host, port, cameraToken, authToken, ct), ct);
+    }
+
+    private async Task OrbitTcpIngestLoopAsync(
+        string sessionId,
+        string host,
+        int port,
+        string cameraToken,
+        string authToken,
+        CancellationToken ct)
+    {
+        try
+        {
+            var envelope = new JObject
+            {
+                ["auth"] = authToken,
+                ["event"] = "cam_subscribe",
+                ["payload"] = new JObject { ["camera_token"] = cameraToken }
+            };
+            var reqBytes = Encoding.UTF8.GetBytes(envelope.ToString(Newtonsoft.Json.Formatting.None) + "\n");
+
+            using var client = new TcpClient { NoDelay = true };
+            using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            connectCts.CancelAfter(TimeSpan.FromSeconds(3));
+            await client.ConnectAsync(host, port, connectCts.Token).ConfigureAwait(false);
+            client.ReceiveTimeout = 10_000;
+
+            await using var net = client.GetStream();
+            await net.WriteAsync(reqBytes, ct).ConfigureAwait(false);
+            await net.FlushAsync(ct).ConfigureAwait(false);
+
+            var headerBytes = new List<byte>(256);
+            var one = new byte[1];
+            while (true)
+            {
+                var r = await net.ReadAsync(one, ct).ConfigureAwait(false);
+                if (r <= 0) { LastStatus = "Orbit LAN camera closed before header."; return; }
+                if (one[0] == (byte)'\n') break;
+                headerBytes.Add(one[0]);
+                if (headerBytes.Count > 16_384) { LastStatus = "Orbit LAN camera header too large."; return; }
+            }
+
+            var hdr = JObject.Parse(Encoding.UTF8.GetString(headerBytes.ToArray()));
+            if (hdr["ok"]?.Value<bool>() != true)
+            {
+                LastStatus = $"Orbit LAN camera rejected: {hdr["error"]?.ToString() ?? "unauthorized"}";
+                return;
+            }
+
+            LastStatus = $"Streaming Orbit LAN camera {host}:{port} → OBS {ActiveObsUrl}";
+            StateChanged?.Invoke();
+
+            var lenBuf = new byte[4];
+            while (!ct.IsCancellationRequested)
+            {
+                if (!await ReadExactAsync(net, lenBuf, 4, ct).ConfigureAwait(false)) break;
+                int frameLen = (lenBuf[0] << 24) | (lenBuf[1] << 16) | (lenBuf[2] << 8) | lenBuf[3];
+                if (frameLen <= 0 || frameLen > 2_000_000) break;
+                var frameBuf = new byte[frameLen];
+                if (!await ReadExactAsync(net, frameBuf, frameLen, ct).ConfigureAwait(false)) break;
+
+                OrbitLocalObsMjpegServer.Shared.PushFrame(sessionId, frameBuf);
+                var nowTicks = Environment.TickCount64;
+                if (nowTicks - _lastPreviewTicks >= 66)
+                {
+                    _lastPreviewTicks = nowTicks;
+                    PreviewFrameReceived?.Invoke(frameBuf);
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            LastStatus = $"Orbit TCP stream ended: {ex.Message}";
+        }
+        finally
+        {
+            StateChanged?.Invoke();
+        }
+    }
+
+    private static async Task<bool> ReadExactAsync(Stream stream, byte[] buffer, int count, CancellationToken ct)
+    {
+        int offset = 0;
+        while (offset < count)
+        {
+            var read = await stream.ReadAsync(buffer.AsMemory(offset, count - offset), ct).ConfigureAwait(false);
+            if (read <= 0) return false;
+            offset += read;
+        }
+        return true;
     }
 
     public void StopIngest()
@@ -260,6 +379,28 @@ public sealed class LinuxMultiCamService : IDisposable
 
             _v4l2Process = Process.Start(psi);
             _activeV4l2Device = devicePath;
+            if (_v4l2Process != null)
+            {
+                var proc = _v4l2Process;
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        string? lastLine = null;
+                        string? line;
+                        while ((line = await proc.StandardError.ReadLineAsync().ConfigureAwait(false)) != null)
+                        {
+                            if (!string.IsNullOrWhiteSpace(line)) lastLine = line;
+                        }
+                        if (!string.IsNullOrWhiteSpace(lastLine) && proc.HasExited && proc.ExitCode != 0)
+                        {
+                            LastStatus = $"v4l2 stderr: {lastLine}";
+                            StateChanged?.Invoke();
+                        }
+                    }
+                    catch { }
+                });
+            }
             LastStatus = $"v4l2loopback bridge active → {devicePath}";
             StateChanged?.Invoke();
             return (true, LastStatus);

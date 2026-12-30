@@ -130,7 +130,7 @@ public sealed class LinuxSmartBriefingService
         LinuxSettingsService.Update(s => s.LastAutoMorningBriefingDate = todayKey);
     }
 
-    public async Task<SmartBriefingRecord> GetOrGenerateBriefingAsync(bool forceRefresh = false, CancellationToken ct = default)
+    public async Task<SmartBriefingRecord> BuildDeterministicBriefingAsync(bool forceRefresh = false, CancellationToken ct = default)
     {
         var slot = CurrentSlot();
         var dateKey = DateTime.Today.ToString("yyyy-MM-dd");
@@ -141,7 +141,7 @@ public sealed class LinuxSmartBriefingService
             try
             {
                 var cached = JsonSerializer.Deserialize<SmartBriefingRecord>(await File.ReadAllTextAsync(cachePath, ct).ConfigureAwait(false));
-                if (cached != null && cached.Cards.Count > 0 && (DateTime.UtcNow - cached.GeneratedAtUtc) < TimeSpan.FromMinutes(45))
+                if (cached != null && cached.Cards.Count >= 7 && (DateTime.UtcNow - cached.GeneratedAtUtc) < TimeSpan.FromMinutes(45))
                     return cached;
             }
             catch { }
@@ -150,7 +150,7 @@ public sealed class LinuxSmartBriefingService
         var greeting = DiurnalGreeting(slot, _auth.CurrentUserFirstName);
         var settings = LinuxSettingsService.Load();
 
-        // Gather real local snapshots in parallel (0 extra Supabase egress)
+        // Gather real local snapshots (0 extra Supabase egress)
         LinuxWeatherSnapshot? wx = null;
         try { wx = await _weather.GetWeatherForSavedOrDetectedAsync(forceRefresh: false, ct).ConfigureAwait(false); } catch { }
 
@@ -166,6 +166,9 @@ public sealed class LinuxSmartBriefingService
 
         int steps = 0;
         int? sleepScore = null;
+        int? stressAvg = null;
+        double? hrvSdnn = null;
+        double? rhr = null;
         string sleepStr = "--";
         try
         {
@@ -174,6 +177,9 @@ public sealed class LinuxSmartBriefingService
             {
                 steps = (int)Math.Round((double)(hs.Steps ?? 0));
                 if (hs.SleepScore.HasValue) sleepScore = (int)Math.Round((double)hs.SleepScore.Value);
+                stressAvg = hs.StressAvg;
+                hrvSdnn = hs.HrvSdnn;
+                rhr = hs.Rhr;
                 if (hs.SleepAsleepS.HasValue && hs.SleepAsleepS.Value > 0)
                 {
                     var ts = TimeSpan.FromSeconds(hs.SleepAsleepS.Value);
@@ -240,6 +246,29 @@ public sealed class LinuxSmartBriefingService
             (steps > 0 ? $" Steps: {steps:N0}." : "") +
             (sleepStr != "--" ? $" Sleep: {sleepStr}." : "");
 
+        var stressBand = stressAvg switch
+        {
+            null => "No sample",
+            <= 35 => "Calm",
+            <= 65 => "Balanced",
+            _ => "Elevated"
+        };
+        var stressPill = stressAvg.HasValue ? $"{stressBand} · {stressAvg}" : "Check-In";
+        var stressText = stressAvg.HasValue
+            ? $"Average stress is {stressAvg}/100 ({stressBand})." +
+              (hrvSdnn.HasValue ? $" HRV SDNN: {hrvSdnn:0} ms." : "") +
+              (rhr.HasValue ? $" Resting HR: {rhr:0} bpm." : "") +
+              (stressAvg.Value > 65 ? " Consider a 2-minute box-breathing pause." : " Nervous system looks steady for deep work.")
+            : "No wearable stress reading synced yet today. Pause for a quick posture, jaw, and shoulder release check-in.";
+
+        var mindfulText = slot switch
+        {
+            BriefingSlot.Morning => $"Single intention: finish '{topPill}'. Start with 3 slow 4-4-4 breaths before opening notifications.",
+            BriefingSlot.Midday => "Midday reset: drink a glass of water, soften your gaze away from screens for 60 seconds, and re-anchor on your top task.",
+            BriefingSlot.Evening => "Evening transition: close unfinished tabs, capture one honest line in Poesis, and give your eyes warm light.",
+            _ => "Night wind-down: slow exhales longer than inhales to signal rest. Tomorrow waits cleanly in your schedule."
+        };
+
         var schedText = $"Calendar has {eventCount} event{(eventCount == 1 ? "" : "s")} today ({nextEvent}) and {openTodos} open task{(openTodos == 1 ? "" : "s")}. TagDoS focus: {activePills} pending tag{(activePills == 1 ? "" : "s")} — next up: {topPill}.";
 
         var pulseText = $"Portfolio snapshot: {netWorthText}. Headline watch: {topHeadline}";
@@ -252,51 +281,82 @@ public sealed class LinuxSmartBriefingService
             _ => $"{greeting}. Rest mode engaged. Tomorrow starts fresh with {openTodos} open task(s)."
         };
 
-        var engineBadge = "On-Device Engine";
-        var overviewText = overviewFallback;
+        var record = new SmartBriefingRecord
+        {
+            DateKey = dateKey,
+            Slot = slot,
+            Greeting = greeting,
+            EngineBadge = "On-Device Engine",
+            GeneratedAtUtc = DateTime.UtcNow,
+            Cards =
+            [
+                new("overview", "EXECUTIVE PULSE", $"{slot} Overview", "#00E5FF", "On-Device Engine", overviewFallback),
+                new("weather", "ATMOSPHERE", "Weather & Sky", "#4A9EFF", wx != null ? $"{wx.Temperature:0}{wx.TempUnitSymbol}" : "--°", wxText),
+                new("body", "VITALITY & HABITS", "Body & Rituals", "#00E676", sleepScore.HasValue ? $"Score {sleepScore}" : $"{waterL:0.0}L", bodyText),
+                new("stress", "NERVOUS SYSTEM", "Stress & Mind Balance", "#A78BFA", stressPill, stressText),
+                new("mindful", "MINDFUL FOCUS", "Mindful Focus & Intention", "#34D399", $"{slot} Ritual", mindfulText),
+                new("schedule", "FOCUS & AGENDA", "Schedule & TagDoS", "#AF52DE", $"{eventCount} ev · {activePills} tags", schedText),
+                new("pulse", "MARKETS & SIGNAL", "Finances & News", "#FF9500", "Live Signal", pulseText)
+            ]
+        };
 
-        // Optional Phase 5 enrichment via Local Ollama (preferred) or Gemini Flash
+        SaveRecordToCache(record);
+        return record;
+    }
+
+    public async Task<(string Text, string EngineBadge)?> TryEnrichBriefingAsync(SmartBriefingRecord record, CancellationToken ct = default)
+    {
+        if (record.Cards.Count == 0) return null;
         try
         {
-            var aiPrompt = $"Write a crisp, warm, motivating 2-sentence executive summary for a {slot} personal briefing. Facts:\n" +
-                           $"- Weather: {wxText}\n- Body: {bodyText}\n- Schedule: {schedText}\n- Pulse: {pulseText}\nReturn ONLY the 2 sentences, no bullets or markdown.";
+            var facts = string.Join("\n", record.Cards.Skip(1).Select(c => $"- {c.Title}: {c.Text}"));
+            var aiPrompt = $"Write a crisp, warm, motivating 2-sentence executive summary for a {record.Slot} personal briefing. Facts:\n{facts}\nReturn ONLY the 2 sentences, no bullets or markdown.";
             var enriched = await _localAi.GenerateBriefingEnrichmentAsync(
                 "You are DayOne, a calm, concise personal operating studio assistant.",
                 aiPrompt,
                 ct).ConfigureAwait(false);
             if (enriched.HasValue && !string.IsNullOrWhiteSpace(enriched.Value.Text))
             {
-                overviewText = enriched.Value.Text;
-                engineBadge = enriched.Value.EngineBadge;
+                record.EngineBadge = enriched.Value.EngineBadge;
+                record.Cards[0] = record.Cards[0] with { MetricPill = enriched.Value.EngineBadge, Text = enriched.Value.Text };
+                SaveRecordToCache(record);
+                return enriched.Value;
             }
         }
         catch { }
+        return null;
+    }
 
-        var record = new SmartBriefingRecord
-        {
-            DateKey = dateKey,
-            Slot = slot,
-            Greeting = greeting,
-            EngineBadge = engineBadge,
-            GeneratedAtUtc = DateTime.UtcNow,
-            Cards =
-            [
-                new("overview", "EXECUTIVE PULSE", $"{slot} Overview", "#00E5FF", engineBadge, overviewText),
-                new("weather", "ATMOSPHERE", "Weather & Sky", "#4A9EFF", wx != null ? $"{wx.Temperature:0}{wx.TempUnitSymbol}" : "--°", wxText),
-                new("body", "VITALITY & HABITS", "Body & Rituals", "#00E676", sleepScore.HasValue ? $"Score {sleepScore}" : $"{waterL:0.0}L", bodyText),
-                new("schedule", "FOCUS & AGENDA", "Schedule & TagDoS", "#AF52DE", $"{eventCount} ev · {activePills} tags", schedText),
-                new("pulse", "MARKETS & SIGNAL", "Finances & News", "#FF9500", "Live Signal", pulseText)
-            ]
-        };
+    public async Task<SmartBriefingRecord> GetOrGenerateBriefingAsync(bool forceRefresh = false, CancellationToken ct = default)
+    {
+        var rec = await BuildDeterministicBriefingAsync(forceRefresh, ct).ConfigureAwait(false);
+        if (string.Equals(rec.EngineBadge, "On-Device Engine", StringComparison.Ordinal))
+            await TryEnrichBriefingAsync(rec, ct).ConfigureAwait(false);
+        return rec;
+    }
 
+    public async Task CheckAndSendScheduledBriefingNotificationAsync(CancellationToken ct = default)
+    {
+        var s = LinuxSettingsService.Load();
+        if (!s.SmartBriefingEnabled || !s.SmartBriefingNotifications) return;
+        var slot = CurrentSlot();
+        var key = $"{DateTime.Today:yyyy-MM-dd}:{slot}";
+        if (string.Equals(s.LastNotifiedBriefingKey, key, StringComparison.Ordinal)) return;
+
+        var rec = await BuildDeterministicBriefingAsync(forceRefresh: false, ct).ConfigureAwait(false);
+        LinuxSettingsService.Update(st => st.LastNotifiedBriefingKey = key);
+        await SendBriefingNotificationIfEnabledAsync(rec).ConfigureAwait(false);
+    }
+
+    private static void SaveRecordToCache(SmartBriefingRecord record)
+    {
         try
         {
             LinuxStoragePaths.EnsureDirectories();
-            await File.WriteAllTextAsync(cachePath, JsonSerializer.Serialize(record, new JsonSerializerOptions { WriteIndented = true }), ct).ConfigureAwait(false);
+            var cachePath = CacheFilePath(record.DateKey, record.Slot);
+            File.WriteAllText(cachePath, JsonSerializer.Serialize(record, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch { }
-
-        return record;
     }
 
     public async Task SendBriefingNotificationIfEnabledAsync(SmartBriefingRecord rec)

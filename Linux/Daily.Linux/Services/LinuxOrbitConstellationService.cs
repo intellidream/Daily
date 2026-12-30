@@ -14,6 +14,15 @@ public sealed class LinuxOrbitRealtimeBroadcast : BaseBroadcast
     public string Type { get; set; } = "broadcast";
 }
 
+public sealed class LinuxOrbitRealtimePresence : BasePresence
+{
+    [JsonProperty("device_key")]
+    public string? DeviceKey { get; set; }
+
+    [JsonProperty("display_name")]
+    public string? DisplayName { get; set; }
+}
+
 /// <summary>
 /// Safe Orbit Constellation service for Daily.Linux.
 /// IMPORTANT (Section 5.1 Safety Contract):
@@ -32,6 +41,8 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
     private RealtimeBroadcast<LinuxOrbitRealtimeBroadcast>? _broadcast;
     private string? _activeUserId;
     private bool _isConnected;
+    private readonly SemaphoreSlim _startLock = new(1, 1);
+    private readonly HashSet<string> _presentDeviceKeys = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _processedCmdIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<string> _processedCmdOrder = new();
 
@@ -46,6 +57,8 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
     public event Action<string>? NavigateRequested;
     public event Action<string, string>? PrismBeamRequested;
     public event Action? LoreenVeilRequested;
+    public event Action<bool?>? LoreenVeilSetRequested;
+    public event Action<string, string, int, string>? CameraOfferReceived;
 
     public LinuxOrbitConstellationService(
         Supabase.Client supabase,
@@ -81,48 +94,109 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
         if (string.IsNullOrWhiteSpace(userId) || App.IsPausedForPower) return;
         if (_isConnected && _activeUserId == userId) return;
 
-        await StopAsync().ConfigureAwait(false);
-        _activeUserId = userId;
-
+        await _startLock.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (await _sessionGuardian.EnsureRealtimeConnectedAsync().ConfigureAwait(false))
+            userId = _supabase.Auth.CurrentUser?.Id?.ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(userId) || App.IsPausedForPower) return;
+            if (_isConnected && _activeUserId == userId) return;
+
+            await StopInternalAsync().ConfigureAwait(false);
+            _activeUserId = userId;
+
+            try
             {
-                var channel = _supabase.Realtime.Channel($"orbit_remote:{userId}");
-                var broadcast = channel.Register<LinuxOrbitRealtimeBroadcast>(broadcastSelf: false, broadcastAck: true);
-                broadcast.AddBroadcastEventHandler((sender, msg) =>
+                if (await _sessionGuardian.EnsureRealtimeConnectedAsync().ConfigureAwait(false))
                 {
-                    if (msg != null) _ = HandleIncomingBroadcastAsync(msg);
-                });
+                    var channelName = $"orbit_remote:{userId}";
+                    var existing = _supabase.Realtime.Subscriptions.Values
+                        .FirstOrDefault(c => string.Equals(c.Topic, $"realtime:{channelName}", StringComparison.OrdinalIgnoreCase));
+                    if (existing != null)
+                    {
+                        try { existing.Unsubscribe(); } catch { }
+                        try { _supabase.Realtime.Remove(existing); } catch { }
+                    }
 
-                await channel.Subscribe().ConfigureAwait(false);
-                _channel = channel;
-                _broadcast = broadcast;
-                _isConnected = true;
+                    var channel = _supabase.Realtime.Channel(channelName);
+                    var broadcast = channel.Register<LinuxOrbitRealtimeBroadcast>(broadcastSelf: false, broadcastAck: true);
+                    broadcast.AddBroadcastEventHandler((sender, msg) =>
+                    {
+                        if (msg != null) _ = HandleIncomingBroadcastAsync(msg);
+                    });
+
+                    // Read-only Presence observer (never upserts orbit_devices or calls Track)
+                    try
+                    {
+                        var presence = channel.Register<LinuxOrbitRealtimePresence>(LocalDeviceKey);
+                        void SyncPresence()
+                        {
+                            try
+                            {
+                                var state = presence.CurrentState;
+                                lock (_presentDeviceKeys)
+                                {
+                                    _presentDeviceKeys.Clear();
+                                    foreach (var key in state.Keys)
+                                    {
+                                        if (!string.IsNullOrWhiteSpace(key))
+                                            _presentDeviceKeys.Add(key);
+                                    }
+                                }
+                                StateChanged?.Invoke();
+                            }
+                            catch { }
+                        }
+                        presence.AddPresenceEventHandler(Supabase.Realtime.Interfaces.IRealtimePresence.EventType.Sync, (_, _) => SyncPresence());
+                        presence.AddPresenceEventHandler(Supabase.Realtime.Interfaces.IRealtimePresence.EventType.Join, (_, _) => SyncPresence());
+                        presence.AddPresenceEventHandler(Supabase.Realtime.Interfaces.IRealtimePresence.EventType.Leave, (_, _) => SyncPresence());
+                    }
+                    catch { }
+
+                    await channel.Subscribe().ConfigureAwait(false);
+                    _channel = channel;
+                    _broadcast = broadcast;
+                    _isConnected = true;
+                }
             }
-        }
-        catch (Exception ex)
-        {
-            Console.Error.WriteLine($"[LinuxOrbit] Realtime connect warning: {ex.Message}");
-            _isConnected = false;
-        }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[LinuxOrbit] Realtime connect warning: {ex.Message}");
+                _isConnected = false;
+            }
 
-        await RefreshFleetAndDropsAsync().ConfigureAwait(false);
-        StateChanged?.Invoke();
+            await RefreshFleetAndDropsAsync().ConfigureAwait(false);
+            StateChanged?.Invoke();
+        }
+        finally
+        {
+            _startLock.Release();
+        }
     }
 
     public async Task StopAsync()
     {
+        await _startLock.WaitAsync().ConfigureAwait(false);
+        try { await StopInternalAsync().ConfigureAwait(false); }
+        finally { _startLock.Release(); }
+        StateChanged?.Invoke();
+    }
+
+    private Task StopInternalAsync()
+    {
         _isConnected = false;
+        lock (_presentDeviceKeys) _presentDeviceKeys.Clear();
         try
         {
             if (_channel != null)
-                _channel.Unsubscribe();
+            {
+                try { _channel.Unsubscribe(); } catch { }
+                try { _supabase.Realtime.Remove(_channel); } catch { }
+            }
         }
         catch { }
         _channel = null;
         _broadcast = null;
-        StateChanged?.Invoke();
+        return Task.CompletedTask;
     }
 
     public async Task RefreshFleetAndDropsAsync()
@@ -134,50 +208,61 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
         {
             // 1. Read fleet devices (read-only! Linux does NOT upsert into orbit_devices yet)
             var devResp = await _supabase.From<OrbitDeviceRecord>()
-                .Where(d => d.UserId == userId && d.IsActive)
-                .Order("last_seen_at", Supabase.Postgrest.Constants.Ordering.Descending)
+                .Where(d => d.UserId == userId && d.IsActive == true)
+                .Order(d => d.LastSeenAt, Supabase.Postgrest.Constants.Ordering.Descending)
                 .Limit(32)
                 .Get()
                 .ConfigureAwait(false);
 
             var now = DateTime.UtcNow;
-            FleetDevices = devResp.Models
+            var devModels = devResp?.Models ?? [];
+            FleetDevices = devModels
+                .Where(r => r != null && !string.IsNullOrWhiteSpace(r.DeviceKey))
                 .Where(r => !string.Equals(r.DeviceKey, LocalDeviceKey, StringComparison.OrdinalIgnoreCase))
-                .Select(r => new OrbitConstellationDevice
+                .Select(r =>
                 {
-                    DeviceKey = r.DeviceKey,
-                    DisplayName = r.DisplayName,
-                    Platform = OrbitDevicePlatformExtensions.FromWireValue(r.Platform),
-                    FormFactor = OrbitDeviceFormFactorExtensions.FromWireValue(r.FormFactor),
-                    State = OrbitActivityStateExtensions.FromWireValue(r.LastState),
-                    BatteryPct = r.LastBatteryPct,
-                    BatteryState = OrbitBatteryStateExtensions.FromWireValue(r.LastBatteryState),
-                    ActiveModule = r.LastActiveModule,
-                    Capabilities = r.Capabilities ?? new OrbitDeviceCapabilities(),
-                    LastInteractionMs = new DateTimeOffset(r.LastSeenAt.ToUniversalTime()).ToUnixTimeMilliseconds(),
-                    IsLiveConnected = (now - r.LastSeenAt.ToUniversalTime()).TotalMinutes < 10
+                    var key = r.DeviceKey ?? "";
+                    var lastSeenUtc = r.LastSeenAt == default ? DateTime.MinValue : r.LastSeenAt.ToUniversalTime();
+                    bool present;
+                    lock (_presentDeviceKeys) present = _presentDeviceKeys.Contains(key);
+
+                    return new OrbitConstellationDevice
+                    {
+                        DeviceKey = key,
+                        DisplayName = string.IsNullOrWhiteSpace(r.DisplayName) ? "Device" : r.DisplayName,
+                        Platform = OrbitDevicePlatformExtensions.FromWireValue(r.Platform ?? ""),
+                        FormFactor = OrbitDeviceFormFactorExtensions.FromWireValue(r.FormFactor ?? ""),
+                        State = OrbitActivityStateExtensions.FromWireValue(r.LastState ?? ""),
+                        BatteryPct = r.LastBatteryPct,
+                        BatteryState = OrbitBatteryStateExtensions.FromWireValue(r.LastBatteryState ?? ""),
+                        ActiveModule = r.LastActiveModule,
+                        Capabilities = r.Capabilities ?? new OrbitDeviceCapabilities(),
+                        LastInteractionMs = lastSeenUtc == DateTime.MinValue ? 0 : new DateTimeOffset(lastSeenUtc).ToUnixTimeMilliseconds(),
+                        IsLiveConnected = present || (lastSeenUtc != DateTime.MinValue && (now - lastSeenUtc).TotalMinutes < 10)
+                    };
                 })
                 .ToList();
 
             // 2. Read unconsumed, non-expired drops
             var dropResp = await _supabase.From<OrbitDropRecord>()
-                .Where(d => d.UserId == userId && !d.IsConsumed)
-                .Order("created_at", Supabase.Postgrest.Constants.Ordering.Descending)
+                .Where(d => d.UserId == userId && d.IsConsumed == false)
+                .Order(d => d.CreatedAt, Supabase.Postgrest.Constants.Ordering.Descending)
                 .Limit(40)
                 .Get()
                 .ConfigureAwait(false);
 
-            IncomingDrops = dropResp.Models
-                .Where(d => d.ExpiresAt.ToUniversalTime() > now)
+            var dropModels = dropResp?.Models ?? [];
+            IncomingDrops = dropModels
+                .Where(d => d != null && d.ExpiresAt != default && d.ExpiresAt.ToUniversalTime() > now)
                 .Where(d => string.IsNullOrWhiteSpace(d.TargetDeviceKey)
                             || string.Equals(d.TargetDeviceKey, LocalDeviceKey, StringComparison.OrdinalIgnoreCase))
                 .Select(d => new OrbitDropItem
                 {
-                    Id = d.Id ?? Guid.NewGuid().ToString("D"),
-                    SourceDeviceKey = d.SourceDeviceKey,
-                    SourceDeviceName = d.SourceDeviceName,
+                    Id = string.IsNullOrWhiteSpace(d.Id) ? Guid.NewGuid().ToString("D") : d.Id,
+                    SourceDeviceKey = d.SourceDeviceKey ?? "",
+                    SourceDeviceName = string.IsNullOrWhiteSpace(d.SourceDeviceName) ? "Peer" : d.SourceDeviceName,
                     TargetDeviceKey = d.TargetDeviceKey,
-                    DropType = d.DropType,
+                    DropType = string.IsNullOrWhiteSpace(d.DropType) ? "clipboard_text" : d.DropType,
                     Title = d.Title,
                     Url = d.Url,
                     ContentText = d.ContentText,
@@ -193,7 +278,7 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"[LinuxOrbit] Refresh warning: {ex.Message}");
+            Console.Error.WriteLine($"[LinuxOrbit] Refresh warning: {ex}");
             LastToast = $"Refresh error: {ex.Message}";
         }
 
@@ -320,16 +405,59 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
         }
     }
 
+    private async Task SendAckAsync(OrbitRemoteCommand cmd, bool ok, string message)
+    {
+        if (_broadcast == null || !_isConnected) return;
+        try
+        {
+            var ackPayload = new Dictionary<string, object>
+            {
+                ["cmd_id"] = cmd.CmdId ?? "",
+                ["source_device_key"] = LocalDeviceKey,
+                ["source_device_name"] = LocalDisplayName,
+                ["target_device_key"] = cmd.SourceDeviceKey ?? "all",
+                ["ok"] = ok,
+                ["message"] = message ?? ""
+            };
+            var envelope = new LinuxOrbitRealtimeBroadcast
+            {
+                Type = "broadcast",
+                Event = "ack",
+                Payload = ackPayload
+            };
+            await _broadcast.Send("ack", envelope).ConfigureAwait(false);
+        }
+        catch { }
+    }
+
     private async Task HandleIncomingBroadcastAsync(BaseBroadcast msg)
     {
-        if (!string.Equals(msg.Event, "cmd", StringComparison.OrdinalIgnoreCase) || msg.Payload == null)
+        if (msg.Payload == null) return;
+
+        JObject jObj;
+        try { jObj = JObject.FromObject(msg.Payload); }
+        catch { return; }
+        var inner = (jObj["cmd_id"] != null || jObj["action"] != null || jObj["ok"] != null)
+            ? jObj
+            : (jObj["payload"] as JObject ?? jObj);
+
+        if (string.Equals(msg.Event, "ack", StringComparison.OrdinalIgnoreCase))
+        {
+            var target = inner["target_device_key"]?.ToString();
+            if (!string.IsNullOrWhiteSpace(target) && !string.Equals(target, LocalDeviceKey, StringComparison.OrdinalIgnoreCase) && target != "all")
+                return;
+            var srcName = inner["source_device_name"]?.ToString() ?? "Peer";
+            var ackMsg = inner["message"]?.ToString() ?? (inner["ok"]?.Value<bool>() == true ? "OK" : "Failed");
+            LastToast = $"{srcName}: {ackMsg}";
+            StateChanged?.Invoke();
+            return;
+        }
+
+        if (!string.Equals(msg.Event, "cmd", StringComparison.OrdinalIgnoreCase))
             return;
 
         OrbitRemoteCommand? cmd;
-        try
-        {
-            cmd = JObject.FromObject(msg.Payload).ToObject<OrbitRemoteCommand>();
-        }
+        try { cmd = inner.ToObject<OrbitRemoteCommand>(); }
         catch { return; }
 
         if (cmd == null || string.IsNullOrWhiteSpace(cmd.CmdId)) return;
@@ -352,70 +480,125 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
                 _processedCmdIds.Remove(_processedCmdOrder.Dequeue());
         }
 
+        var payload = cmd.Payload ?? new Dictionary<string, string>();
         var action = (cmd.Action ?? "").Trim().ToLowerInvariant();
         switch (action)
         {
+            case "media_toggle":
             case "media":
             case "media_control":
-                cmd.Payload.TryGetValue("op", out var mediaOp);
-                await _sysControl.SendMediaCommandAsync(mediaOp ?? "playpause").ConfigureAwait(false);
+            {
+                payload.TryGetValue("op", out var mediaOp);
+                var (ok, mMsg) = await _sysControl.SendMediaCommandAsync(mediaOp ?? "play_pause").ConfigureAwait(false);
+                await SendAckAsync(cmd, ok, mMsg).ConfigureAwait(false);
                 break;
+            }
 
             case "volume":
             case "volume_set":
-                if (cmd.Payload.TryGetValue("muted", out var m) && m.Equals("toggle", StringComparison.OrdinalIgnoreCase))
-                    await _sysControl.ToggleMuteAsync().ConfigureAwait(false);
-                else if (cmd.Payload.TryGetValue("level", out var lvl) && int.TryParse(lvl, out var pct))
-                    await _sysControl.SetVolumePercentAsync(pct).ConfigureAwait(false);
-                else if (cmd.Payload.TryGetValue("delta", out var dlt) && int.TryParse(dlt, out var delta))
-                    await _sysControl.AdjustVolumeAsync(delta).ConfigureAwait(false);
+            {
+                (bool Ok, string Message) res;
+                if (payload.TryGetValue("muted", out var m) && m.Equals("toggle", StringComparison.OrdinalIgnoreCase))
+                    res = await _sysControl.ToggleMuteAsync().ConfigureAwait(false);
+                else if (payload.TryGetValue("level", out var lvl) && int.TryParse(lvl, out var pct))
+                    res = await _sysControl.SetVolumePercentAsync(pct).ConfigureAwait(false);
+                else if (payload.TryGetValue("delta", out var dlt) && int.TryParse(dlt, out var delta))
+                    res = await _sysControl.AdjustVolumeAsync(delta).ConfigureAwait(false);
+                else
+                    res = (false, "Invalid volume payload");
+                await SendAckAsync(cmd, res.Ok, res.Message).ConfigureAwait(false);
                 break;
+            }
 
+            case "lock_device":
             case "lock":
             case "lock_screen":
-                await _sysControl.LockSessionAsync().ConfigureAwait(false);
+            {
+                var (ok, lMsg) = await _sysControl.LockSessionAsync().ConfigureAwait(false);
+                await SendAckAsync(cmd, ok, lMsg).ConfigureAwait(false);
                 break;
+            }
 
             case "find_ring":
             case "find_ping":
                 await _sysControl.TriggerFindRingAsync(cmd.SourceDeviceName).ConfigureAwait(false);
+                await SendAckAsync(cmd, true, "Ringing now").ConfigureAwait(false);
                 break;
 
+            case "loreen_veil_set":
             case "loreen_veil":
-                LoreenVeilRequested?.Invoke();
+                if (payload.TryGetValue("enabled", out var enVal) && bool.TryParse(enVal, out var enabled))
+                {
+                    if (LoreenVeilSetRequested != null) LoreenVeilSetRequested.Invoke(enabled);
+                    else LoreenVeilRequested?.Invoke();
+                    await SendAckAsync(cmd, true, enabled ? "Loreen Veil enabled" : "Loreen Veil lifted").ConfigureAwait(false);
+                }
+                else
+                {
+                    LoreenVeilRequested?.Invoke();
+                    await SendAckAsync(cmd, true, "Loreen Veil toggled").ConfigureAwait(false);
+                }
                 break;
 
             case "navigate":
             case "screen_director":
-                if (cmd.Payload.TryGetValue("module", out var mod) && !string.IsNullOrWhiteSpace(mod))
+                if (payload.TryGetValue("module", out var mod) && !string.IsNullOrWhiteSpace(mod))
+                {
                     NavigateRequested?.Invoke(mod);
+                    await SendAckAsync(cmd, true, $"Switched to {mod}").ConfigureAwait(false);
+                }
                 break;
 
             case "prism_beam":
-                cmd.Payload.TryGetValue("url", out var beamUrl);
-                cmd.Payload.TryGetValue("title", out var beamTitle);
+                payload.TryGetValue("url", out var beamUrl);
+                payload.TryGetValue("title", out var beamTitle);
                 if (!string.IsNullOrWhiteSpace(beamUrl))
+                {
                     PrismBeamRequested?.Invoke(beamUrl, beamTitle ?? beamUrl);
+                    await SendAckAsync(cmd, true, "Opened in Prism").ConfigureAwait(false);
+                }
                 break;
 
             case "clipboard":
-                cmd.Payload.TryGetValue("text", out var clipText);
+                payload.TryGetValue("text", out var clipText);
                 if (!string.IsNullOrWhiteSpace(clipText))
                 {
                     await LinuxClipboardHelper.SetTextUtf8Async(null, clipText).ConfigureAwait(false);
                     await _dbus.SendNotificationAsync("Orbit Clipboard", $"Copied snippet from {cmd.SourceDeviceName}").ConfigureAwait(false);
+                    await SendAckAsync(cmd, true, "Copied to clipboard").ConfigureAwait(false);
                 }
                 break;
 
+            case "haptic_nudge":
             case "nudge":
                 LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Alert, forcePreview: true);
                 await _dbus.SendNotificationAsync($"Nudge from {cmd.SourceDeviceName}", "Check DayOne Daily.").ConfigureAwait(false);
+                await SendAckAsync(cmd, true, "Nudged").ConfigureAwait(false);
                 break;
 
             case "orbit_drop":
                 await RefreshFleetAndDropsAsync().ConfigureAwait(false);
-                await _dbus.SendNotificationAsync($"Orbit Drop · {cmd.SourceDeviceName}", cmd.Payload.GetValueOrDefault("title", "New item received")).ConfigureAwait(false);
+                await _dbus.SendNotificationAsync($"Orbit Drop · {cmd.SourceDeviceName}", payload.GetValueOrDefault("title", "New item received")).ConfigureAwait(false);
+                await SendAckAsync(cmd, true, "Drop received").ConfigureAwait(false);
                 break;
+
+            case "camera_share":
+            {
+                var op = payload.GetValueOrDefault("op", "");
+                if (op is "offer" or "start")
+                {
+                    var host = payload.GetValueOrDefault("lan_host", "");
+                    var tok = payload.GetValueOrDefault("camera_token", "");
+                    var sid = payload.GetValueOrDefault("session_id", cmd.SourceDeviceName);
+                    if (!string.IsNullOrWhiteSpace(host) && !string.IsNullOrWhiteSpace(tok)
+                        && int.TryParse(payload.GetValueOrDefault("lan_port", ""), out var port) && port > 0)
+                    {
+                        CameraOfferReceived?.Invoke(sid, host, port, tok);
+                        await SendAckAsync(cmd, true, "Camera offer accepted").ConfigureAwait(false);
+                    }
+                }
+                break;
+            }
         }
     }
 

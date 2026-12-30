@@ -49,8 +49,8 @@
               </ComboBox>
               <ComboBox x:Name="ModeCombo" Grid.Column="1" SelectedIndex="0" HorizontalAlignment="Stretch" FontSize="11.5">
                 <ComboBoxItem Content="safe-worktree" />
-                <ComboBoxItem Content="readonly" />
-                <ComboBoxItem Content="direct" />
+                <ComboBoxItem Content="plan" />
+                <ComboBoxItem Content="auto-sandbox" />
               </ComboBox>
             </Grid>
             <TextBox x:Name="ModelBox" Text="gemini-3-pro" PlaceholderText="Model id" Background="#14FFFFFF" CornerRadius="9" FontSize="12" />

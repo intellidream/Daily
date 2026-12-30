@@ -537,3 +537,24 @@ Strictly scoped inside `Linux/Daily.Linux/` (zero edits to `MacOS/`, `Services/`
   - `dotnet build Linux/Daily.Linux/Daily.Linux.csproj -c Release --nologo` → **`0 Error(s)`**, `0` new warnings in `Linux/Daily.Linux/`.
   - `./Linux/scripts/build-linux.sh all` → `daily-linux-arm64.tar.gz` (`53 MB`) and `daily-linux-x64.tar.gz`.
   - Live `HUNNICUT` (`Ubuntu 26.04 ARM64`, PID `188885`): **`SEEDER_ERRORS=NONE`**, zero exceptions, `daily://news`, `daily://prism`, `daily://poesis`, `daily://weather`, `daily://calendar`, `daily://dashboard` all **`OK`**.
+
+### 18.4 Wave 4 — Orbit Constellation (+ Multi-Cam), Positron OAP/1 & Smart Briefing
+- **Orbit Constellation & Multi-Cam (`Services/LinuxOrbitConstellationService.cs`, `Services/LinuxMultiCamService.cs`, `Views/OrbitView.axaml.cs`, `MainWindow.axaml.cs`):**
+  - **Root-cause fix for `[LinuxOrbit] Refresh warning` NRE:** Changed bare Postgrest booleans (`d.IsActive`, `!d.IsConsumed`) to explicit `d.IsActive == true` / `d.IsConsumed == false`, switched to typed `.Order(d => d.LastSeenAt/CreatedAt, ...)`, and null-guarded every wire field.
+  - Hardened Realtime lifecycle with `SemaphoreSlim _startLock`, explicit `_supabase.Realtime.Remove(_channel)` on stop/reconnect, and read-only **Realtime Presence** observation (`LinuxOrbitRealtimePresence : BasePresence`, zero `orbit_devices` upserts).
+  - Updated outgoing & incoming commands to **canonical wire actions** (`haptic_nudge`, `find_ping`, `loreen_veil_set` with explicit `enabled` bool via `LoreenVeilSetRequested`, `media_toggle` + `play_pause`, `lock_device`, `volume_set`, `screen_director`, `camera_share`), added nested `payload` unwrapping and bidirectional `"ack"` broadcast handling.
+  - **Multi-Cam:** Added **Orbit LAN Fast-Lane raw TCP `cam_subscribe` protocol** (`StartOrbitTcpIngest`, `OrbitConstellationEngine.ComputeLanAuthToken`), drained `ffmpeg` stderr asynchronously (no 64KB pipe deadlock, using `ReadLineAsync()` without `CA2024`), and disposed previous `Bitmap` frames at 15 FPS + on standby/unload.
+- **Positron OAP/1 (`Services/LinuxPositronService.cs`, `Views/PositronView.axaml(.cs)`):**
+  - Normalized `listen_addr` (`:19850` / `0.0.0.0:19850` → `http://127.0.0.1:19850`), unwrapped OAP/1 JSON envelopes (`providers` / `projects` / `missions`), changed `POST /v1/missions` payload key to `"prompt"`, and fixed `ModeCombo` to valid `ExecutionMode` values (`safe-worktree`, `plan`, `auto-sandbox`).
+  - Added full-message WebSocket framing (`EndOfMessage` loop) + structured OAP/1 stream event parser (`text_delta` via `StreamDeltaReceived`, `thought_delta`, `tool_start`/`output`/`end`, live `permission_request` surfacing `ApprovalBanner`, `diff_updated`, `turn_complete`/`error` auto-refresh).
+  - **Inverted Quota Bar fix:** Colored `RemainingPercent` correctly (`<=15%` red, `<=35%` amber, `>35%` green) with `"% left"` readout.
+  - Added **Cloud Fallback** when daemon is offline (`POST /rest/v1/positron_missions` dispatch, `PATCH` approval/cancel).
+- **Smart Briefing (`Services/LinuxSmartBriefingService.cs`, `Views/SmartBriefingOverlayView.axaml.cs`, `Services/LinuxSettingsService.cs`, `MainWindow.axaml.cs`):**
+  - Split deterministic instant render (`BuildDeterministicBriefingAsync`, zero LLM stall) from background AI upgrade (`TryEnrichBriefingAsync` updating Executive Pulse live in place).
+  - Added **Stress & Mind Balance** (`stressAvg`, `hrvSdnn`, `rhr`) and **Mindful Focus & Intention** cards (7 cards total).
+  - Added per-slot **diurnal notification scheduler** (`LastNotifiedBriefingKey`, checked on startup & 15-min timer).
+  - Applied **full LCARS card styling** (`Black` surface, chamfered `16,4,4,16` corners, `4,1,1,1` left bar, `LcarsFont`) and **zero-jitter reserved-height typewriter** using an invisible layout-sizer `TextBlock`.
+- **Verification:**
+  - `dotnet build Linux/Daily.Linux/Daily.Linux.csproj -c Release --nologo` → **`0 Error(s)`**, `0` new warnings in `Linux/Daily.Linux/`.
+  - `./Linux/scripts/build-linux.sh all` → `daily-linux-arm64.tar.gz` (`53 MB`) and `daily-linux-x64.tar.gz`.
+  - Live `HUNNICUT` (`Ubuntu 26.04 ARM64`, PID `191251`): **`ERRORS CHECK` completely empty** (`[LinuxOrbit] Refresh warning` **eliminated**, `SEEDER_ERRORS=NONE`, zero exceptions), `daily://orbit`, `daily://positron`, `daily://briefing`, `daily://dashboard` all **`OK`**.

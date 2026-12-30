@@ -34,6 +34,20 @@ public partial class PositronView : UserControl
         _positron.StreamLineReceived += line => Dispatcher.UIThread.Post(() =>
         {
             OutputTextBox.Text = (OutputTextBox.Text ?? "") + "\n" + line;
+            StreamScroll.ScrollToEnd();
+        });
+        _positron.StreamDeltaReceived += delta => Dispatcher.UIThread.Post(() =>
+        {
+            OutputTextBox.Text = (OutputTextBox.Text ?? "") + delta;
+            StreamScroll.ScrollToEnd();
+        });
+        _positron.DiffUpdatedReceived += missionId => Dispatcher.UIThread.Post(async () =>
+        {
+            if (_showingDiff && _selectedMission?.Id == missionId)
+            {
+                var diff = await _positron.LoadDiffAsync(missionId);
+                RenderSyntaxColoredDiff(diff?.UnifiedDiff ?? "");
+            }
         });
 
         BackBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronLeft, 14, Brushes.White, 2.2);
@@ -124,7 +138,8 @@ public partial class PositronView : UserControl
     private static StackPanel BuildQuotaBarRow(string label, double? pctRaw)
     {
         var pct = pctRaw.HasValue ? Math.Clamp(pctRaw.Value, 0, 100) : 0;
-        string colorHex = !pctRaw.HasValue ? "#64748B" : (pct >= 85 ? "#FF453A" : (pct >= 65 ? "#FBBF24" : "#38BDF8"));
+        // RemainingPercent: 100% left = healthy green, <=35% = warning amber, <=15% = critical red
+        string colorHex = !pctRaw.HasValue ? "#64748B" : (pct <= 15 ? "#FF453A" : (pct <= 35 ? "#FBBF24" : "#34D399"));
         return new StackPanel
         {
             Spacing = 3,
@@ -136,7 +151,7 @@ public partial class PositronView : UserControl
                     Children =
                     {
                         new TextBlock { Text = label, FontSize = 11, Foreground = new SolidColorBrush(Color.Parse("#C8D8EA")) },
-                        SetCol(new TextBlock { Text = pctRaw.HasValue ? $"{pct:0}%" : "--%", FontSize = 11, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse(colorHex)) }, 1)
+                        SetCol(new TextBlock { Text = pctRaw.HasValue ? $"{pct:0}% left" : "--%", FontSize = 11, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse(colorHex)) }, 1)
                     }
                 },
                 new Border
