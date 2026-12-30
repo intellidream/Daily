@@ -848,20 +848,38 @@ public sealed class LinuxWidgetHostService
         win.Show();
     }
 
+    public void DisableAllWidgets()
+    {
+        var active = _windows.Keys.ToList();
+        LinuxSettingsService.Update(s =>
+        {
+            foreach (var p in s.EnabledWidgets.Values)
+                p.Enabled = false;
+        });
+        Dispatcher.UIThread.Post(() =>
+        {
+            foreach (var k in active)
+            {
+                if (_windows.Remove(k, out var win))
+                    win.Close();
+            }
+        });
+    }
+
     public static WidgetPlacement DefaultPlacement(string kind) => kind switch
     {
-        "combined" => new WidgetPlacement { Enabled = true, X = 48, Y = 64, Size = "Medium" },
-        "bubbles" => new WidgetPlacement { Enabled = true, X = 48, Y = 272, Size = "Medium" },
-        "smokes" => new WidgetPlacement { Enabled = true, X = 48, Y = 480, Size = "Medium" },
-        "tagdos" => new WidgetPlacement { Enabled = true, X = 48, Y = 688, Size = "Medium" },
-        "weather" => new WidgetPlacement { Enabled = true, X = 448, Y = 64, Size = "Medium" },
-        "cosmos" => new WidgetPlacement { Enabled = true, X = 448, Y = 272, Size = "Small" },
-        "money" => new WidgetPlacement { Enabled = true, X = 656, Y = 272, Size = "Small" },
-        "readiness" => new WidgetPlacement { Enabled = true, X = 448, Y = 480, Size = "Medium" },
-        "sleep" => new WidgetPlacement { Enabled = true, X = 448, Y = 688, Size = "Medium" },
-        "stress" => new WidgetPlacement { Enabled = true, X = 848, Y = 64, Size = "Medium" },
-        "poesis" => new WidgetPlacement { Enabled = true, X = 848, Y = 272, Size = "Medium" },
-        _ => new WidgetPlacement { Enabled = true, X = 48, Y = 64, Size = "Medium" }
+        "combined" => new WidgetPlacement { Enabled = false, X = 48, Y = 64, Size = "Medium" },
+        "bubbles" => new WidgetPlacement { Enabled = false, X = 48, Y = 272, Size = "Medium" },
+        "smokes" => new WidgetPlacement { Enabled = false, X = 48, Y = 480, Size = "Medium" },
+        "tagdos" => new WidgetPlacement { Enabled = false, X = 48, Y = 688, Size = "Medium" },
+        "weather" => new WidgetPlacement { Enabled = false, X = 448, Y = 64, Size = "Medium" },
+        "cosmos" => new WidgetPlacement { Enabled = false, X = 448, Y = 272, Size = "Small" },
+        "money" => new WidgetPlacement { Enabled = false, X = 656, Y = 272, Size = "Small" },
+        "readiness" => new WidgetPlacement { Enabled = false, X = 448, Y = 480, Size = "Medium" },
+        "sleep" => new WidgetPlacement { Enabled = false, X = 448, Y = 688, Size = "Medium" },
+        "stress" => new WidgetPlacement { Enabled = false, X = 848, Y = 64, Size = "Medium" },
+        "poesis" => new WidgetPlacement { Enabled = false, X = 848, Y = 272, Size = "Medium" },
+        _ => new WidgetPlacement { Enabled = false, X = 48, Y = 64, Size = "Medium" }
     };
 
     private static string? ExtractJsonString(string? json, string key)
@@ -921,155 +939,43 @@ public sealed class LinuxWidgetHostService
     }
 
     /// <summary>
-    /// Installs &amp; enables the Ubuntu / GNOME Shell 45–50 Single-Click Top-Bar Glance extension:
-    /// - Single left-click toggles DayOne Glance instantaneously over the Unix IPC socket (no old AppIndicator menu!).
-    /// - Right-click shows a crisp 4-item menu (Open Full DayOne, Smart Briefing, Toggle Widgets, Quit).
-    /// - Automatically mirrors the active DayOne icon (~/.local/share/icons/hicolor/256x256/apps/daily.png).
+    /// Installs &amp; enables the Ubuntu / Zorin OS GNOME Shell Single-Click Top-Bar Glance extension:
+    /// - Supports both GNOME Shell 45–50 (ESM, Ubuntu 24.04/26.04/26.10, Zorin 18) and GNOME 42–44 (legacy GJS, Zorin 17).
+    /// - Subclasses PanelMenu.Button overriding vfunc_event() so single left-click toggles Glance immediately
+    ///   over the Unix IPC socket without EVER opening a dropdown menu; right-click opens the minimal 4-item menu.
+    /// - Automatically adds the UUID to org.gnome.shell enabled-extensions so Wayland loads it on next login.
     /// </summary>
     public static async Task<(bool Ok, string Message)> InstallGnomeCompanionExtensionAsync()
     {
         try
         {
             Directory.CreateDirectory(GnomeExtensionDir);
+            var gnomeMajor = await DetectGnomeShellMajorAsync().ConfigureAwait(false);
+            bool useLegacy = gnomeMajor is > 0 and < 45;
 
-            var metadata = """
-            {
-              "uuid": "daily-widgets@intellidream.com",
-              "name": "DayOne Glance (Single-Click)",
-              "description": "Single left-click opens DayOne Glance like macOS MenuBarExtra; right-click opens quick actions. Zero extra network egress.",
-              "shell-version": ["45", "46", "47", "48", "49", "50"],
-              "version": 2,
-              "url": "https://intellidream.com"
-            }
-            """;
-
-            var extensionJs = """
-            import GLib from 'gi://GLib';
-            import Gio from 'gi://Gio';
-            import St from 'gi://St';
-            import Clutter from 'gi://Clutter';
-            import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-            import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
-            import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
-            import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
-
-            const ICON_PATH = GLib.build_filenamev([GLib.get_home_dir(), '.local', 'share', 'icons', 'hicolor', '256x256', 'apps', 'daily.png']);
-
-            function getIpcSocketPath() {
-                const user = GLib.get_user_name().replace(/[^a-zA-Z0-9_-]/g, '_');
-                return GLib.build_filenamev([GLib.get_user_runtime_dir(), `daily-linux-${user}-ipc.sock`]);
-            }
-
-            function sendIpcUri(uri) {
-                try {
-                    const sockPath = getIpcSocketPath();
-                    const sockFile = Gio.File.new_for_path(sockPath);
-                    if (sockFile.query_exists(null)) {
-                        const addr = Gio.UnixSocketAddress.new(sockPath);
-                        const client = new Gio.SocketClient();
-                        client.set_timeout(1);
-                        const conn = client.connect(addr, null);
-                        const out = conn.get_output_stream();
-                        const bytes = new TextEncoder().encode(`uri:${uri}\n`);
-                        out.write_all(bytes, null);
-                        out.flush(null);
-                        try { conn.close(null); } catch (_) {}
-                        return true;
-                    }
-                } catch (_) {}
-                try {
-                    if (uri !== 'daily://quit')
-                        GLib.spawn_command_line_async(`gio open ${uri}`);
-                } catch (_) {}
-                return false;
-            }
-
-            export default class DayOneGlanceExtension extends Extension {
-                enable() {
-                    this._indicator = new PanelMenu.Button(0.5, 'DayOne Glance', false);
-                    this._box = new St.BoxLayout({style_class: 'panel-status-menu-box'});
-                    this._icon = new St.Icon({
-                        icon_size: 18,
-                        y_align: Clutter.ActorAlign.CENTER
-                    });
-                    this._fallbackLabel = new St.Label({
-                        text: 'D',
-                        y_align: Clutter.ActorAlign.CENTER
-                    });
-                    this._updateIcon();
-                    this._box.add_child(this._icon);
-                    this._box.add_child(this._fallbackLabel);
-                    this._indicator.add_child(this._box);
-
-                    // Minimal right-click context menu
-                    const openApp = new PopupMenu.PopupMenuItem('Open Full DayOne');
-                    openApp.connect('activate', () => sendIpcUri('daily://dashboard'));
-                    this._indicator.menu.addMenuItem(openApp);
-
-                    const openBrief = new PopupMenu.PopupMenuItem('Smart Briefing');
-                    openBrief.connect('activate', () => sendIpcUri('daily://briefing'));
-                    this._indicator.menu.addMenuItem(openBrief);
-
-                    const toggleWidgets = new PopupMenu.PopupMenuItem('Toggle Desktop Widgets');
-                    toggleWidgets.connect('activate', () => sendIpcUri('daily://widgets'));
-                    this._indicator.menu.addMenuItem(toggleWidgets);
-
-                    this._indicator.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-
-                    const quitApp = new PopupMenu.PopupMenuItem('Quit DayOne');
-                    quitApp.connect('activate', () => sendIpcUri('daily://quit'));
-                    this._indicator.menu.addMenuItem(quitApp);
-
-                    // Single left-click toggles Glance immediately without opening any menu!
-                    this._indicator.connect('button-press-event', (_actor, event) => {
-                        const btn = event.get_button();
-                        if (btn === Clutter.BUTTON_PRIMARY) {
-                            if (Main.panel.menuManager.activeMenu)
-                                Main.panel.menuManager._closeMenu(true, Main.panel.menuManager.activeMenu);
-                            sendIpcUri('daily://glance');
-                            return Clutter.EVENT_STOP;
-                        }
-                        if (btn === Clutter.BUTTON_SECONDARY) {
-                            this._indicator.menu.toggle();
-                            return Clutter.EVENT_STOP;
-                        }
-                        return Clutter.EVENT_PROPAGATE;
-                    });
-
-                    Main.panel.addToStatusArea(this.uuid, this._indicator);
-
-                    this._timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 30, () => {
-                        this._updateIcon();
-                        return GLib.SOURCE_CONTINUE;
-                    });
+            var metadata = useLegacy
+                ? """
+                {
+                  "uuid": "daily-widgets@intellidream.com",
+                  "name": "DayOne Glance (Single-Click)",
+                  "description": "Single left-click opens DayOne Glance like macOS MenuBarExtra; right-click opens quick actions. Zero extra network egress.",
+                  "shell-version": ["42", "43", "44"],
+                  "version": 3,
+                  "url": "https://intellidream.com"
                 }
-
-                _updateIcon() {
-                    try {
-                        const f = Gio.File.new_for_path(ICON_PATH);
-                        if (f.query_exists(null)) {
-                            this._icon.gicon = new Gio.FileIcon({file: f});
-                            this._icon.show();
-                            this._fallbackLabel.hide();
-                            return;
-                        }
-                    } catch (_) {}
-                    this._icon.hide();
-                    this._fallbackLabel.show();
+                """
+                : """
+                {
+                  "uuid": "daily-widgets@intellidream.com",
+                  "name": "DayOne Glance (Single-Click)",
+                  "description": "Single left-click opens DayOne Glance like macOS MenuBarExtra; right-click opens quick actions. Zero extra network egress.",
+                  "shell-version": ["45", "46", "47", "48", "49", "50"],
+                  "version": 3,
+                  "url": "https://intellidream.com"
                 }
+                """;
 
-                disable() {
-                    if (this._timer) {
-                        GLib.source_remove(this._timer);
-                        this._timer = null;
-                    }
-                    if (this._indicator) {
-                        this._indicator.destroy();
-                        this._indicator = null;
-                    }
-                }
-            }
-            """;
+            var extensionJs = useLegacy ? BuildLegacyGnomeExtensionJs() : BuildModernGnomeExtensionJs();
 
             await File.WriteAllTextAsync(Path.Combine(GnomeExtensionDir, "metadata.json"), metadata).ConfigureAwait(false);
             await File.WriteAllTextAsync(Path.Combine(GnomeExtensionDir, "extension.js"), extensionJs).ConfigureAwait(false);
@@ -1088,19 +994,340 @@ public sealed class LinuxWidgetHostService
                 try { if (File.Exists(zipPath)) File.Delete(zipPath); } catch { }
             }
 
-            var (enOk, enOut) = await RunToolAsync("gnome-extensions", $"enable {GnomeExtensionUuid}").ConfigureAwait(false);
+            await RunToolAsync("gnome-extensions", $"enable {GnomeExtensionUuid}").ConfigureAwait(false);
+            await EnsureInGsettingsEnabledExtensionsAsync(GnomeExtensionUuid).ConfigureAwait(false);
+
             var activeNow = IsGnomeCompanionExtensionEnabled();
+            var verNote = useLegacy ? $"GNOME {gnomeMajor} legacy" : $"GNOME {(gnomeMajor > 0 ? gnomeMajor.ToString() : "45–50")} ESM";
             if (activeNow)
-                return (true, "Single-Click DayOne Glance icon is installed & ENABLED in the GNOME top bar!");
-            if (enOk)
-                return (true, "Installed & enabled! On Wayland, log out and log back in once so GNOME Shell loads the new top-bar icon.");
-            return (true, $"Installed at {GnomeExtensionDir}. Log out & back in on Wayland, then run: gnome-extensions enable {GnomeExtensionUuid} ({enOut.Trim()})");
+                return (true, $"Single-Click DayOne Glance ({verNote}) is installed & ACTIVE in the top bar!");
+            return (true, $"Installed & auto-enabled ({verNote})! Log out & back in once on Wayland so GNOME loads the native icon and hides the old menu icon.");
         }
         catch (Exception ex)
         {
             return (false, $"Install failed: {ex.Message}");
         }
     }
+
+    private static async Task<int> DetectGnomeShellMajorAsync()
+    {
+        var (ok, output) = await RunToolAsync("gnome-shell", "--version").ConfigureAwait(false);
+        if (!ok || string.IsNullOrWhiteSpace(output)) return 46;
+        var match = System.Text.RegularExpressions.Regex.Match(output, @"(\d+)");
+        return match.Success && int.TryParse(match.Groups[1].Value, out var major) ? major : 46;
+    }
+
+    private static async Task EnsureInGsettingsEnabledExtensionsAsync(string uuid)
+    {
+        try
+        {
+            var (ok, cur) = await RunToolAsync("gsettings", "get org.gnome.shell enabled-extensions").ConfigureAwait(false);
+            if (!ok) return;
+            var trimmed = cur.Trim();
+            if (trimmed.Contains($"'{uuid}'", StringComparison.Ordinal)) return;
+
+            var items = new List<string>();
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(trimmed, @"'([^']+)'"))
+                items.Add($"'{m.Groups[1].Value}'");
+            items.Add($"'{uuid}'");
+
+            var newList = "[" + string.Join(", ", items) + "]";
+            var psi = new ProcessStartInfo("gsettings")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false
+            };
+            psi.ArgumentList.Add("set");
+            psi.ArgumentList.Add("org.gnome.shell");
+            psi.ArgumentList.Add("enabled-extensions");
+            psi.ArgumentList.Add(newList);
+            using var p = Process.Start(psi);
+            if (p != null) await p.WaitForExitAsync().ConfigureAwait(false);
+        }
+        catch { }
+    }
+
+    private static string BuildModernGnomeExtensionJs() => """
+        import GLib from 'gi://GLib';
+        import Gio from 'gi://Gio';
+        import St from 'gi://St';
+        import Clutter from 'gi://Clutter';
+        import GObject from 'gi://GObject';
+        import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+        import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+        import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
+        import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+
+        const ICON_PATH = GLib.build_filenamev([GLib.get_home_dir(), '.local', 'share', 'icons', 'hicolor', '256x256', 'apps', 'daily.png']);
+
+        function getIpcSocketPath() {
+            const user = GLib.get_user_name().replace(/[^a-zA-Z0-9_-]/g, '_');
+            return GLib.build_filenamev([GLib.get_user_runtime_dir(), `daily-linux-${user}-ipc.sock`]);
+        }
+
+        function sendIpcUri(uri) {
+            try {
+                const sockPath = getIpcSocketPath();
+                const sockFile = Gio.File.new_for_path(sockPath);
+                if (sockFile.query_exists(null)) {
+                    const addr = Gio.UnixSocketAddress.new(sockPath);
+                    const client = new Gio.SocketClient();
+                    client.set_timeout(1);
+                    const conn = client.connect(addr, null);
+                    const out = conn.get_output_stream();
+                    const bytes = new TextEncoder().encode(`uri:${uri}\n`);
+                    out.write_all(bytes, null);
+                    out.flush(null);
+                    try { conn.close(null); } catch (_) {}
+                    return true;
+                }
+            } catch (_) {}
+            try {
+                if (uri !== 'daily://quit')
+                    GLib.spawn_command_line_async(`gio open ${uri}`);
+            } catch (_) {}
+            return false;
+        }
+
+        const DayOneGlanceButton = GObject.registerClass(
+        class DayOneGlanceButton extends PanelMenu.Button {
+            _init() {
+                super._init(0.5, 'DayOne Glance', false);
+                this._box = new St.BoxLayout({style_class: 'panel-status-menu-box'});
+                this._icon = new St.Icon({
+                    icon_size: 18,
+                    y_align: Clutter.ActorAlign.CENTER
+                });
+                this._fallbackLabel = new St.Label({
+                    text: 'D',
+                    y_align: Clutter.ActorAlign.CENTER
+                });
+                this.updateIcon();
+                this._box.add_child(this._icon);
+                this._box.add_child(this._fallbackLabel);
+                this.add_child(this._box);
+
+                const openApp = new PopupMenu.PopupMenuItem('Open Full DayOne');
+                openApp.connect('activate', () => sendIpcUri('daily://dashboard'));
+                this.menu.addMenuItem(openApp);
+
+                const openBrief = new PopupMenu.PopupMenuItem('Smart Briefing');
+                openBrief.connect('activate', () => sendIpcUri('daily://briefing'));
+                this.menu.addMenuItem(openBrief);
+
+                const toggleWidgets = new PopupMenu.PopupMenuItem('Toggle Desktop Widgets');
+                toggleWidgets.connect('activate', () => sendIpcUri('daily://widgets'));
+                this.menu.addMenuItem(toggleWidgets);
+
+                this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+
+                const quitApp = new PopupMenu.PopupMenuItem('Quit DayOne');
+                quitApp.connect('activate', () => sendIpcUri('daily://quit'));
+                this.menu.addMenuItem(quitApp);
+            }
+
+            vfunc_event(event) {
+                const type = event.type();
+                if (type === Clutter.EventType.BUTTON_PRESS) {
+                    const btn = event.get_button();
+                    if (btn === Clutter.BUTTON_PRIMARY) {
+                        if (this.menu && this.menu.isOpen)
+                            this.menu.close();
+                        if (Main.panel.menuManager.activeMenu)
+                            Main.panel.menuManager._closeMenu(true, Main.panel.menuManager.activeMenu);
+                        sendIpcUri('daily://glance');
+                        return Clutter.EVENT_STOP;
+                    }
+                    if (btn === Clutter.BUTTON_SECONDARY) {
+                        this.menu.toggle();
+                        return Clutter.EVENT_STOP;
+                    }
+                }
+                if (type === Clutter.EventType.TOUCH_BEGIN) {
+                    sendIpcUri('daily://glance');
+                    return Clutter.EVENT_STOP;
+                }
+                return Clutter.EVENT_PROPAGATE;
+            }
+
+            updateIcon() {
+                try {
+                    const f = Gio.File.new_for_path(ICON_PATH);
+                    if (f.query_exists(null)) {
+                        this._icon.gicon = new Gio.FileIcon({file: f});
+                        this._icon.show();
+                        this._fallbackLabel.hide();
+                        return;
+                    }
+                } catch (_) {}
+                this._icon.hide();
+                this._fallbackLabel.show();
+            }
+        });
+
+        export default class DayOneGlanceExtension extends Extension {
+            enable() {
+                this._indicator = new DayOneGlanceButton();
+                Main.panel.addToStatusArea(this.uuid, this._indicator);
+                this._timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 30, () => {
+                    this._indicator?.updateIcon();
+                    return GLib.SOURCE_CONTINUE;
+                });
+            }
+
+            disable() {
+                if (this._timer) {
+                    GLib.source_remove(this._timer);
+                    this._timer = null;
+                }
+                if (this._indicator) {
+                    this._indicator.destroy();
+                    this._indicator = null;
+                }
+            }
+        }
+        """;
+
+    private static string BuildLegacyGnomeExtensionJs() => """
+        const {GLib, Gio, St, Clutter, GObject} = imports.gi;
+        const Main = imports.ui.main;
+        const PanelMenu = imports.ui.panelMenu;
+        const PopupMenu = imports.ui.popupMenu;
+        const ByteArray = imports.byteArray;
+
+        const ICON_PATH = GLib.build_filenamev([GLib.get_home_dir(), '.local', 'share', 'icons', 'hicolor', '256x256', 'apps', 'daily.png']);
+
+        function getIpcSocketPath() {
+            const user = GLib.get_user_name().replace(/[^a-zA-Z0-9_-]/g, '_');
+            return GLib.build_filenamev([GLib.get_user_runtime_dir(), `daily-linux-${user}-ipc.sock`]);
+        }
+
+        function sendIpcUri(uri) {
+            try {
+                const sockPath = getIpcSocketPath();
+                const sockFile = Gio.File.new_for_path(sockPath);
+                if (sockFile.query_exists(null)) {
+                    const addr = Gio.UnixSocketAddress.new(sockPath);
+                    const client = new Gio.SocketClient();
+                    client.set_timeout(1);
+                    const conn = client.connect(addr, null);
+                    const out = conn.get_output_stream();
+                    const bytes = ByteArray.fromString(`uri:${uri}\n`);
+                    out.write_all(bytes, null);
+                    out.flush(null);
+                    try { conn.close(null); } catch (_) {}
+                    return true;
+                }
+            } catch (_) {}
+            try {
+                if (uri !== 'daily://quit')
+                    GLib.spawn_command_line_async(`gio open ${uri}`);
+            } catch (_) {}
+            return false;
+        }
+
+        const DayOneGlanceButton = GObject.registerClass(
+        class DayOneGlanceButton extends PanelMenu.Button {
+            _init() {
+                super._init(0.5, 'DayOne Glance', false);
+                this._box = new St.BoxLayout({style_class: 'panel-status-menu-box'});
+                this._icon = new St.Icon({
+                    icon_size: 18,
+                    y_align: Clutter.ActorAlign.CENTER
+                });
+                this._fallbackLabel = new St.Label({
+                    text: 'D',
+                    y_align: Clutter.ActorAlign.CENTER
+                });
+                this.updateIcon();
+                this._box.add_child(this._icon);
+                this._box.add_child(this._fallbackLabel);
+                this.add_child(this._box);
+
+                const openApp = new PopupMenu.PopupMenuItem('Open Full DayOne');
+                openApp.connect('activate', () => sendIpcUri('daily://dashboard'));
+                this.menu.addMenuItem(openApp);
+
+                const openBrief = new PopupMenu.PopupMenuItem('Smart Briefing');
+                openBrief.connect('activate', () => sendIpcUri('daily://briefing'));
+                this.menu.addMenuItem(openBrief);
+
+                const toggleWidgets = new PopupMenu.PopupMenuItem('Toggle Desktop Widgets');
+                toggleWidgets.connect('activate', () => sendIpcUri('daily://widgets'));
+                this.menu.addMenuItem(toggleWidgets);
+
+                this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+
+                const quitApp = new PopupMenu.PopupMenuItem('Quit DayOne');
+                quitApp.connect('activate', () => sendIpcUri('daily://quit'));
+                this.menu.addMenuItem(quitApp);
+            }
+
+            vfunc_event(event) {
+                const type = event.type();
+                if (type === Clutter.EventType.BUTTON_PRESS) {
+                    const btn = event.get_button();
+                    if (btn === Clutter.BUTTON_PRIMARY) {
+                        if (this.menu && this.menu.isOpen)
+                            this.menu.close();
+                        if (Main.panel.menuManager.activeMenu)
+                            Main.panel.menuManager._closeMenu(true, Main.panel.menuManager.activeMenu);
+                        sendIpcUri('daily://glance');
+                        return Clutter.EVENT_STOP;
+                    }
+                    if (btn === Clutter.BUTTON_SECONDARY) {
+                        this.menu.toggle();
+                        return Clutter.EVENT_STOP;
+                    }
+                }
+                if (type === Clutter.EventType.TOUCH_BEGIN) {
+                    sendIpcUri('daily://glance');
+                    return Clutter.EVENT_STOP;
+                }
+                return Clutter.EVENT_PROPAGATE;
+            }
+
+            updateIcon() {
+                try {
+                    const f = Gio.File.new_for_path(ICON_PATH);
+                    if (f.query_exists(null)) {
+                        this._icon.gicon = new Gio.FileIcon({file: f});
+                        this._icon.show();
+                        this._fallbackLabel.hide();
+                        return;
+                    }
+                } catch (_) {}
+                this._icon.hide();
+                this._fallbackLabel.show();
+            }
+        });
+
+        let _indicator = null;
+        let _timer = null;
+
+        function init() {}
+
+        function enable() {
+            _indicator = new DayOneGlanceButton();
+            Main.panel.addToStatusArea('daily-widgets@intellidream.com', _indicator);
+            _timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 30, () => {
+                if (_indicator) _indicator.updateIcon();
+                return GLib.SOURCE_CONTINUE;
+            });
+        }
+
+        function disable() {
+            if (_timer) {
+                GLib.source_remove(_timer);
+                _timer = null;
+            }
+            if (_indicator) {
+                _indicator.destroy();
+                _indicator = null;
+            }
+        }
+        """;
 
     private static async Task<(bool Ok, string Output)> RunToolAsync(string file, string args)
     {

@@ -690,7 +690,7 @@ public partial class SettingsView : UserControl
         foreach (var item in catalog)
         {
             var placement = _widgets.GetWidgetPlacement(item.Kind);
-            var enabled = placement.Enabled;
+            var enabled = _widgets.IsWidgetEnabled(item.Kind);
             var curSize = placement.Size is "Small" or "Large" ? placement.Size : "Medium";
             var accent = Color.Parse(item.Hex);
 
@@ -726,7 +726,7 @@ public partial class SettingsView : UserControl
             {
                 if (_loadingSettings) return;
                 _widgets.SetWidgetEnabled(kind, toggle.IsChecked == true);
-                BuildWidgetGallery();
+                Dispatcher.UIThread.Post(BuildWidgetGallery);
             };
             Grid.SetColumn(toggle, 2);
             top.Children.Add(toggle);
@@ -753,7 +753,7 @@ public partial class SettingsView : UserControl
                 szBtn.Click += (_, _) =>
                 {
                     _widgets.SetWidgetSize(kind, szCaptured);
-                    BuildWidgetGallery();
+                    Dispatcher.UIThread.Post(BuildWidgetGallery);
                 };
                 sizeRow.Children.Add(szBtn);
             }
@@ -778,6 +778,12 @@ public partial class SettingsView : UserControl
         GnomeExtBadgeText.Text = enabled ? "Active" : "Not Enabled";
         GnomeExtBadgeText.Foreground = new SolidColorBrush(Color.Parse(enabled ? "#34D399" : "#FBBF24"));
         GnomeExtBadge.Background = new SolidColorBrush(Color.Parse(enabled ? "#2200E676" : "#22F59E0B"));
+    }
+
+    private void OnHideAllWidgetsClick(object? sender, RoutedEventArgs e)
+    {
+        _widgets.DisableAllWidgets();
+        Dispatcher.UIThread.Post(BuildWidgetGallery);
     }
 
     private void OnResetWidgetPositionsClick(object? sender, RoutedEventArgs e) => _widgets.ResetWidgetPositions();

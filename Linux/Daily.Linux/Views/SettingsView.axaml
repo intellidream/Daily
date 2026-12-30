@@ -363,7 +363,10 @@
                   <TextBlock Text="Interactive, resizable (S / M / L + corner grip), right-click for opacity &amp; lock, full LCARS vector chrome."
                              FontSize="11.5" Foreground="#9FB3C8" />
                 </StackPanel>
-                <Button Grid.Column="1" Classes="pill" Content="Reset Positions" Click="OnResetWidgetPositionsClick" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <Button Classes="pill" Content="Hide All" Click="OnHideAllWidgetsClick" />
+                  <Button Classes="pill" Content="Reset Positions" Click="OnResetWidgetPositionsClick" />
+                </StackPanel>
               </Grid>
               <WrapPanel x:Name="WidgetGalleryPanel" Orientation="Horizontal" />
               <StackPanel Orientation="Horizontal" Spacing="18">
