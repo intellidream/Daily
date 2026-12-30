@@ -32,6 +32,7 @@ public partial class WeatherView : UserControl
     private AppUiSkin _skin = AppUiSkin.LiquidGlass;
     private LinuxWeatherSnapshot? _snapshot;
     private DispatcherTimer? _searchDebounce;
+    private CancellationTokenSource? _searchCts;
     private bool _loaded;
 
     public event Action<LinuxWeatherSnapshot>? WeatherUpdated;
@@ -105,7 +106,6 @@ public partial class WeatherView : UserControl
     public async Task EnsureLoadedAsync()
     {
         if (_loaded) return;
-        _loaded = true;
         await LoadAsync(forceRefresh: false);
     }
 
@@ -118,8 +118,11 @@ public partial class WeatherView : UserControl
             LocationTitleText.Text = "Weather Unavailable";
             ConditionText.Text = "Check network connection";
             StatusText.Text = "Could not reach OpenWeatherMap.";
+            RetryWeatherBtn.IsVisible = true;
             return;
         }
+        _loaded = true;
+        RetryWeatherBtn.IsVisible = false;
         _snapshot = snap;
         RenderSnapshot(snap);
         WeatherUpdated?.Invoke(snap);
@@ -134,6 +137,7 @@ public partial class WeatherView : UserControl
         var title = string.IsNullOrEmpty(s.Country) ? s.CityName : $"{s.CityName}, {s.Country}";
         LocationTitleText.Text = isLcars ? title.ToUpperInvariant() : title;
         SourceBadgeText.Text = s.LocationSource.ToUpperInvariant();
+        AutoLocBtn.IsVisible = !string.Equals(s.LocationSource, "IP", StringComparison.OrdinalIgnoreCase);
         DateSubtitleText.Text = DateTime.Now.ToString("ddd, MMM d, yyyy");
 
         var desc = string.IsNullOrWhiteSpace(s.Description)
@@ -349,6 +353,7 @@ public partial class WeatherView : UserControl
                     s.LastLatitude = city.Lat;
                     s.LastLongitude = city.Lon;
                     s.LastLocationName = $"{city.Name}, {city.Country}";
+                    s.LastLocationIsAuto = false;
                 });
                 await LoadAsync(forceRefresh: true);
             }));
@@ -402,29 +407,54 @@ public partial class WeatherView : UserControl
 
     private async Task ExecuteCitySearchAsync(string query)
     {
+        _searchCts?.Cancel();
+        _searchCts?.Dispose();
+        _searchCts = new CancellationTokenSource();
+        var ct = _searchCts.Token;
+
         SearchSectionLabel.Text = "SEARCHING...";
-        var results = await _weather.SearchLocationsAsync(query);
-        SearchResultsList.Children.Clear();
-        if (results.Count == 0)
+        try
         {
-            SearchSectionLabel.Text = $"NO MATCHING CITIES FOR \"{query.ToUpperInvariant()}\"";
-            return;
-        }
-        SearchSectionLabel.Text = "SEARCH RESULTS";
-        foreach (var loc in results)
-        {
-            var picked = loc;
-            SearchResultsList.Children.Add(CreateLocationRow(picked.Name, picked.DisplayName, async () =>
+            var results = await _weather.SearchLocationsAsync(query, ct: ct);
+            if (ct.IsCancellationRequested) return;
+            SearchResultsList.Children.Clear();
+            if (results.Count == 0)
             {
-                SearchScrim.IsVisible = false;
-                LinuxSettingsService.Update(s =>
+                SearchSectionLabel.Text = $"NO MATCHING CITIES FOR \"{query.ToUpperInvariant()}\"";
+                return;
+            }
+            SearchSectionLabel.Text = "SEARCH RESULTS";
+            foreach (var loc in results)
+            {
+                var picked = loc;
+                SearchResultsList.Children.Add(CreateLocationRow(picked.Name, picked.DisplayName, async () =>
                 {
-                    s.LastLatitude = picked.Latitude;
-                    s.LastLongitude = picked.Longitude;
-                    s.LastLocationName = picked.DisplayName;
-                });
-                await LoadAsync(forceRefresh: true);
-            }));
+                    SearchScrim.IsVisible = false;
+                    LinuxSettingsService.Update(s =>
+                    {
+                        s.LastLatitude = picked.Latitude;
+                        s.LastLongitude = picked.Longitude;
+                        s.LastLocationName = picked.DisplayName;
+                        s.LastLocationIsAuto = false;
+                    });
+                    await LoadAsync(forceRefresh: true);
+                }));
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            if (ct.IsCancellationRequested) return;
+            SearchSectionLabel.Text = "SEARCH UNAVAILABLE";
+            SearchResultsList.Children.Clear();
+            SearchResultsList.Children.Add(new TextBlock
+            {
+                Text = $"Could not search cities: {ex.Message}",
+                FontSize = 12,
+                Foreground = new SolidColorBrush(Color.Parse("#FF9E98")),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(4, 8)
+            });
         }
     }
 

@@ -40,8 +40,12 @@
               <Button Click="OnNextClick" Content="›" Background="Transparent" BorderThickness="0" Padding="9,4" Foreground="White" FontSize="14" />
             </StackPanel>
           </Border>
+          <Button x:Name="SyncCalBtn" Click="OnSyncCalendarsClick" CornerRadius="14" Padding="10,6"
+                  Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" Foreground="#7DD3FC" FontSize="11.5" Content="Sync" />
+          <Button x:Name="ImportIcsBtn" Click="OnImportIcsClick" CornerRadius="14" Padding="10,6"
+                  Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" Foreground="#C8D8EA" FontSize="11.5" Content="Import" />
           <Button x:Name="ExportIcsBtn" Click="OnExportIcsClick" CornerRadius="14" Padding="10,6"
-                  Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" Foreground="#C8D8EA" FontSize="11.5" Content=".ics" />
+                  Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" Foreground="#C8D8EA" FontSize="11.5" Content="Export .ics" />
           <Button x:Name="NewEventBtn" Click="OnOpenNewEventClick" CornerRadius="14" Padding="13,6"
                   Background="#3300E5FF" BorderBrush="#6600E5FF" BorderThickness="1" Foreground="White" FontSize="12" FontWeight="Bold" Content="+ Event" />
         </StackPanel>
@@ -193,6 +197,29 @@
 
           <TextBox x:Name="EventLocationBox" PlaceholderText="Location (optional)" Background="#16FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" />
           <TextBox x:Name="EventDescBox" PlaceholderText="Description / notes..." AcceptsReturn="True" MinHeight="62" Background="#16FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" />
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+            <StackPanel Grid.Column="0" Spacing="3">
+              <TextBlock Text="Repeat" FontSize="10.5" Foreground="#9FB3C8" />
+              <ComboBox x:Name="EventRecurrenceCombo" HorizontalAlignment="Stretch" Background="#16FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" FontSize="12">
+                <ComboBoxItem Content="None" Tag="" />
+                <ComboBoxItem Content="Daily" Tag="DAILY" />
+                <ComboBoxItem Content="Weekly" Tag="WEEKLY" />
+                <ComboBoxItem Content="Monthly" Tag="MONTHLY" />
+                <ComboBoxItem Content="Yearly" Tag="YEARLY" />
+              </ComboBox>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="3">
+              <TextBlock Text="Reminder" FontSize="10.5" Foreground="#9FB3C8" />
+              <ComboBox x:Name="EventReminderCombo" HorizontalAlignment="Stretch" Background="#16FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" FontSize="12">
+                <ComboBoxItem Content="None" Tag="" />
+                <ComboBoxItem Content="At time of event" Tag="0" />
+                <ComboBoxItem Content="5 min before" Tag="5" />
+                <ComboBoxItem Content="15 min before" Tag="15" />
+                <ComboBoxItem Content="30 min before" Tag="30" />
+                <ComboBoxItem Content="1 hour before" Tag="60" />
+              </ComboBox>
+            </StackPanel>
+          </Grid>
           <ComboBox x:Name="EventAccountCombo" HorizontalAlignment="Stretch" Background="#16FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" />
           <WrapPanel x:Name="EventColorSwatches" Orientation="Horizontal" />
 
@@ -205,17 +232,28 @@
       </Border>
     </Grid>
 
-    <!-- NEW CALENDAR MODAL -->
+    <!-- NEW CALENDAR / SUBSCRIBE MODAL -->
     <Grid x:Name="NewCalendarModal" Grid.RowSpan="2" IsVisible="False" Background="#A8000000">
-      <Border Width="380" HorizontalAlignment="Center" VerticalAlignment="Center"
+      <Border Width="440" HorizontalAlignment="Center" VerticalAlignment="Center"
               CornerRadius="20" Background="#F50D1526" BorderBrush="#36FFFFFF" BorderThickness="1" Padding="22">
-        <StackPanel Spacing="12">
-          <TextBlock Text="New Local Calendar" FontSize="17" FontWeight="Bold" Foreground="White" />
-          <TextBox x:Name="NewCalNameBox" PlaceholderText="e.g. Work, Fitness, Travel" Background="#16FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" />
+        <StackPanel Spacing="11">
+          <TextBlock Text="Add Calendar" FontSize="17" FontWeight="Bold" Foreground="White" />
+          <Border CornerRadius="10" Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="3">
+            <StackPanel x:Name="NewCalModePanel" Orientation="Horizontal" Spacing="3" HorizontalAlignment="Center" />
+          </Border>
+          <TextBox x:Name="NewCalNameBox" PlaceholderText="e.g. Work, Fitness, Holidays" Background="#16FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" />
+          <StackPanel x:Name="NewCalRemoteFields" IsVisible="False" Spacing="8">
+            <TextBox x:Name="NewCalUrlBox" PlaceholderText="https://... (.ics feed or CalDAV calendar URL)" Background="#16FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" FontSize="12" />
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+              <TextBox x:Name="NewCalUserBox" Grid.Column="0" PlaceholderText="Username (optional)" Background="#16FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" FontSize="12" />
+              <TextBox x:Name="NewCalPassBox" Grid.Column="1" PlaceholderText="App password" PasswordChar="•" Background="#16FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" FontSize="12" />
+            </Grid>
+            <TextBlock x:Name="NewCalHelpText" Text="" FontSize="10.5" Foreground="#8FA5BC" TextWrapping="Wrap" />
+          </StackPanel>
           <WrapPanel x:Name="NewCalColorSwatches" Orientation="Horizontal" />
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" HorizontalAlignment="Right">
             <Button Grid.Column="0" Click="OnCloseNewCalendarClick" Content="Cancel" CornerRadius="10" Padding="12,6" Background="#18FFFFFF" Foreground="White" FontSize="12" />
-            <Button Grid.Column="1" Click="OnCreateCalendarConfirmClick" Content="Create" CornerRadius="10" Padding="16,6" Background="#3300E5FF" Foreground="White" FontSize="12" FontWeight="SemiBold" />
+            <Button x:Name="NewCalSubmitBtn" Grid.Column="1" Click="OnCreateCalendarConfirmClick" Content="Create" CornerRadius="10" Padding="16,6" Background="#3300E5FF" Foreground="White" FontSize="12" FontWeight="SemiBold" />
           </Grid>
         </StackPanel>
       </Border>

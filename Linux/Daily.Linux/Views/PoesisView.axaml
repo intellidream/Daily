@@ -150,7 +150,7 @@
               <TextBlock Text="Trash · 30-Day Retention" FontSize="18" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
               <TextBlock Text="Deleted entries remain here for 30 days before automatic purge.&#10;Use Restore or Delete Forever from the list."
                          FontSize="12.5" Foreground="#9FB3C8" TextAlignment="Center" />
-              <Button Click="OnEmptyTrashClick" Content="Empty Trash" CornerRadius="12" Padding="16,7"
+              <Button x:Name="EmptyTrashBtn" Click="OnEmptyTrashClick" Content="Empty Trash" CornerRadius="12" Padding="16,7"
                       Background="#AAFF453A" Foreground="White" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,6,0,0" />
             </StackPanel>
           </Grid>
@@ -169,7 +169,7 @@
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
             <Button x:Name="EditorPeekBtn" IsVisible="False" Click="OnTogglePeekClick" CornerRadius="12" Padding="10,6"
                     Background="#18FFFFFF" Foreground="#C4B5FD" FontSize="12" Content="Peek" />
-            <Button Click="OnCancelEditorClick" Content="Cancel" CornerRadius="12" Padding="14,6"
+            <Button x:Name="EditorCancelBtn" Click="OnCancelEditorClick" Content="Cancel" CornerRadius="12" Padding="14,6"
                     Background="#18FFFFFF" Foreground="White" FontSize="12" />
             <Button Click="OnSaveDraftClick" Content="Save Draft" CornerRadius="12" Padding="14,6"
                     Background="#24FFFFFF" Foreground="#E2E8F0" FontSize="12" FontWeight="SemiBold" />
@@ -224,7 +224,7 @@
 
             <CheckBox x:Name="EditorDropCapCheck" Content="Drop Cap" FontSize="11.5" Foreground="White" Margin="0,0,12,0" />
             <CheckBox x:Name="EditorDividerCheck" Content="✦ Divider" FontSize="11.5" Foreground="White" Margin="0,0,12,0" />
-            <CheckBox x:Name="EditorVeilCheck" Content="Loreen Veil" FontSize="11.5" Foreground="#C4B5FD" />
+            <CheckBox x:Name="EditorVeilCheck" Content="Loreen Veil" FontSize="11.5" Foreground="#C4B5FD" IsCheckedChanged="OnEditorCheckChanged" />
           </WrapPanel>
 
           <Grid ColumnDefinitions="190,*,Auto" ColumnSpacing="10">

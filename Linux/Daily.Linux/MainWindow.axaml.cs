@@ -141,7 +141,11 @@ public partial class MainWindow : Window
             }
             catch (Exception ex) { SetFooter($"Briefing → TagDoS failed: {ex.Message}"); }
         };
-        BriefingOverlay.Closed += () => SetFooter("Smart Briefing dismissed.");
+        BriefingOverlay.Closed += () =>
+        {
+            NotifyWebViewOverlays();
+            SetFooter("Smart Briefing dismissed.");
+        };
         CompanionPane.NavigateRequested += NavigateTo;
         HabitsPanel.NavigateBackRequested += () => NavigateTo("dashboard");
         HealthPanel.NavigateBackRequested += () => NavigateTo("dashboard");
@@ -338,6 +342,7 @@ public partial class MainWindow : Window
         try
         {
             await _dbService.InitializeAsync();
+            await App.Services.GetRequiredService<IRssArticleService>().InitializeAsync();
             SetFooter($"SQLite WAL ready: {LinuxStoragePaths.DatabasePath}");
         }
         catch (Exception ex) { SetFooter($"SQLite init error: {ex.Message}"); }
@@ -418,6 +423,16 @@ public partial class MainWindow : Window
                 LcarsStardateText.Text = $"STARDATE {LcarsStardate.NowString()}";
         };
         _stardateTimer.Start();
+
+        var calReminderTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
+        calReminderTimer.Tick += (_, _) =>
+        {
+            if (App.IsPausedForPower) return;
+            var cal = App.Services.GetRequiredService<LinuxCalendarService>();
+            var dbus = App.Services.GetRequiredService<LinuxDBusService>();
+            _ = cal.CheckAndFireDueRemindersAsync(dbus);
+        };
+        calReminderTimer.Start();
 
         _periodicSyncTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(15) };
         _periodicSyncTimer.Tick += (_, _) =>
@@ -853,6 +868,7 @@ public partial class MainWindow : Window
         OrbitPanel.IsVisible = _activePage == "orbit";
         PositronPanel.IsVisible = _activePage == "positron";
         SettingsPanel.IsVisible = _activePage == "settings";
+        NotifyWebViewOverlays();
 
         LcarsBadgeText.Text = _activePage.ToUpperInvariant();
         UpdateWorkspaceLayout();
@@ -996,6 +1012,9 @@ public partial class MainWindow : Window
             try
             {
                 await _syncService.SyncAsync(SyncScope.All);
+                try { await App.Services.GetRequiredService<LinuxPrismService>().SyncWithSupabaseAsync(force: true); } catch { }
+                try { await App.Services.GetRequiredService<IPoesisService>().SyncWithSupabaseAsync(force: true); } catch { }
+                try { await App.Services.GetRequiredService<LinuxCalendarService>().SyncExternalCalendarsAsync(force: true); } catch { }
                 Dispatcher.UIThread.Post(() =>
                 {
                     UpdateSyncBadge();
@@ -1075,6 +1094,14 @@ public partial class MainWindow : Window
     {
         BriefingOverlay.ApplySkin(_skinManager.CurrentSkin);
         _ = BriefingOverlay.PresentAsync(forceRefresh);
+        NotifyWebViewOverlays();
+    }
+
+    private void NotifyWebViewOverlays()
+    {
+        bool overlay = BriefingOverlay.IsVisible || LoginOverlay.IsVisible;
+        NewsPanel.SetExternalOverlayActive(overlay);
+        PrismPanel.SetExternalOverlayActive(overlay);
     }
 
     private void UpdateSyncBadge()

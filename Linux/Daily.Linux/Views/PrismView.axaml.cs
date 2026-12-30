@@ -26,8 +26,17 @@ public partial class PrismView : UserControl
     private readonly List<PrismTabState> _tabs = [];
     private readonly Stack<PrismClosedTabRecord> _closedTabs = new();
     private PrismTabState? _activeTab;
-    private NativeWebView? _webView;
+    private readonly Dictionary<string, NativeWebView> _tabWebViews = new();
+    private readonly List<string> _webViewLru = new();
+    private NativeWebView? ActiveWebView => _activeTab != null && _tabWebViews.TryGetValue(_activeTab.Id, out var wv) ? wv : null;
+    private bool _externalOverlayActive;
     private AppUiSkin _skin = AppUiSkin.LiquidGlass;
+
+    public void SetExternalOverlayActive(bool active)
+    {
+        _externalOverlayActive = active;
+        UpdateWebViewModalAirspace();
+    }
 
     private PrismSearchEngine _searchEngine = PrismSearchEngine.Google;
     private bool _verticalTabs;
@@ -146,6 +155,7 @@ public partial class PrismView : UserControl
         await RefreshRecentHistoryAsync();
         await RefreshVaultAsync();
         await CheckClipboardForUrlAsync();
+        _ = _prism.SyncWithSupabaseAsync(force: false);
     }
 
     public async Task OpenUrlAsync(string url, string? title = null)
@@ -264,7 +274,22 @@ public partial class PrismView : UserControl
         var dup = new MenuItem { Header = "Duplicate Tab" };
         dup.Click += (_, _) => DuplicateTab(tab);
         var sleep = new MenuItem { Header = tab.IsHibernated ? "Wake Tab" : "Put Tab to Sleep" };
-        sleep.Click += (_, _) => { tab.IsHibernated = !tab.IsHibernated; RenderTabs(); ShowToast(tab.IsHibernated ? "Tab sleeping to save RAM" : "Tab woken"); };
+        sleep.Click += (_, _) =>
+        {
+            if (tab.IsHibernated)
+            {
+                tab.IsHibernated = false;
+                if (_activeTab == tab) SwitchToTab(tab);
+                else RenderTabs();
+                ShowToast("Tab woken");
+            }
+            else
+            {
+                HibernateTabInternal(tab);
+                RenderTabs();
+                ShowToast("Tab sleeping (WebView released)");
+            }
+        };
         var closeOthers = new MenuItem { Header = "Close Other Tabs" };
         closeOthers.Click += (_, _) => { CloseOtherTabs(tab); };
         var closeMe = new MenuItem { Header = "Close Tab" };
@@ -303,6 +328,7 @@ public partial class PrismView : UserControl
         {
             if (!t.IsPrivate && !t.IsStartPage)
                 _closedTabs.Push(new PrismClosedTabRecord { Url = t.Url, Title = t.Title, Domain = t.Domain });
+            ReleaseTabWebView(t);
             _tabs.Remove(t);
         }
         SwitchToTab(keep);
@@ -313,9 +339,35 @@ public partial class PrismView : UserControl
         if (_tabs.Count <= 1) return;
         if (!tab.IsPrivate && !tab.IsStartPage)
             _closedTabs.Push(new PrismClosedTabRecord { Url = tab.Url, Title = tab.Title, Domain = tab.Domain });
+        ReleaseTabWebView(tab);
         _tabs.Remove(tab);
         if (_activeTab == tab) SwitchToTab(_tabs[^1]);
         else RenderTabs();
+    }
+
+    private void HibernateTabInternal(PrismTabState tab)
+    {
+        ReleaseTabWebView(tab);
+        tab.IsHibernated = true;
+        if (_activeTab == tab)
+        {
+            WebHostBorder.Child = StartPagePanel;
+            MountSideStudioHost();
+            UpdateWebViewModalAirspace();
+        }
+    }
+
+    private void ReleaseTabWebView(PrismTabState tab)
+    {
+        if (!_tabWebViews.TryGetValue(tab.Id, out var wv)) return;
+        if (tab.IsPrivate)
+        {
+            try { _ = wv.InvokeScript("try{localStorage.clear();sessionStorage.clear();}catch(e){}"); } catch { }
+        }
+        if (ReferenceEquals(WebHostBorder.Child, wv))
+            WebHostBorder.Child = StartPagePanel;
+        _tabWebViews.Remove(tab.Id);
+        _webViewLru.Remove(tab.Id);
     }
 
     private void ReopenClosedTab()
@@ -344,6 +396,8 @@ public partial class PrismView : UserControl
         {
             WebHostBorder.Child = StartPagePanel;
             CoPilotContextTitle.Text = "Start Page";
+            MountSideStudioHost();
+            UpdateWebViewModalAirspace();
             _ = CheckClipboardForUrlAsync();
             _ = RefreshRecentHistoryAsync();
         }
@@ -351,15 +405,25 @@ public partial class PrismView : UserControl
         {
             _ = RenderReaderModeForActiveTabAsync();
         }
+        else if (_tabWebViews.TryGetValue(tab.Id, out var existingWv))
+        {
+            TouchWebViewLru(tab.Id);
+            WebHostBorder.Child = existingWv;
+            MountSideStudioHost();
+            UpdateWebViewModalAirspace();
+            CoPilotContextTitle.Text = $"{tab.Title} ({tab.Domain})";
+        }
         else
         {
-            EnsureWebViewMounted();
-            if (_webView != null && Uri.TryCreate(tab.Url, UriKind.Absolute, out var uri))
+            var wv = EnsureWebViewForTab(tab);
+            if (wv != null && Uri.TryCreate(tab.Url, UriKind.Absolute, out var uri))
             {
-                WebHostBorder.Child = _webView;
-                if (_webView.Source?.ToString() != uri.ToString())
-                    _webView.Source = uri;
+                WebHostBorder.Child = wv;
+                if (wv.Source?.ToString() != uri.ToString())
+                    wv.Source = uri;
             }
+            MountSideStudioHost();
+            UpdateWebViewModalAirspace();
             CoPilotContextTitle.Text = $"{tab.Title} ({tab.Domain})";
         }
         _ = UpdateSavedBookmarkIconAsync();
@@ -375,6 +439,7 @@ public partial class PrismView : UserControl
         SuggestionsPopup.IsVisible = false;
         _activeTab.Url = resolved;
         _activeTab.IsReaderMode = false;
+        _activeTab.IsHibernated = false;
         _activeTab.Domain = PrismSearchEngineHelper.ExtractCleanDomain(resolved);
         _activeTab.Title = _activeTab.Domain;
         _suppressSuggestions = true;
@@ -383,43 +448,66 @@ public partial class PrismView : UserControl
         UpdateUrlModeBadge();
         RenderTabs();
 
-        EnsureWebViewMounted();
-        if (_webView != null && Uri.TryCreate(resolved, UriKind.Absolute, out var uri))
+        var wv = EnsureWebViewForTab(_activeTab);
+        if (wv != null && Uri.TryCreate(resolved, UriKind.Absolute, out var uri))
         {
-            WebHostBorder.Child = _webView;
-            _webView.Source = uri;
+            WebHostBorder.Child = wv;
+            wv.Source = uri;
             StatusText.Text = $"Loading {resolved}...";
             CoPilotContextTitle.Text = $"Loading {_activeTab.Domain}...";
         }
+        MountSideStudioHost();
+        UpdateWebViewModalAirspace();
     }
 
-    private void EnsureWebViewMounted()
+    private void TouchWebViewLru(string tabId)
     {
-        if (_webView != null) return;
+        _webViewLru.Remove(tabId);
+        _webViewLru.Add(tabId);
+    }
+
+    private NativeWebView? EnsureWebViewForTab(PrismTabState tab)
+    {
+        if (_tabWebViews.TryGetValue(tab.Id, out var existing))
+        {
+            TouchWebViewLru(tab.Id);
+            return existing;
+        }
+
+        // Enforce LRU live WebView cap by hibernating oldest non-active tab
+        while (_tabWebViews.Count >= PrismTabState.DefaultMaxLiveWebViews && _webViewLru.Count > 0)
+        {
+            var candidateId = _webViewLru.FirstOrDefault(id => id != tab.Id && id != _activeTab?.Id);
+            if (string.IsNullOrEmpty(candidateId)) break;
+            var oldTab = _tabs.FirstOrDefault(t => t.Id == candidateId);
+            if (oldTab != null) HibernateTabInternal(oldTab);
+            else { _tabWebViews.Remove(candidateId); _webViewLru.Remove(candidateId); }
+        }
+
         try
         {
-            _webView = new NativeWebView();
-            _webView.NewWindowRequested += (_, args) =>
+            var wv = new NativeWebView();
+            wv.NewWindowRequested += (_, args) =>
             {
                 var target = args.Request?.ToString() ?? "";
                 if (target.StartsWith("http", StringComparison.OrdinalIgnoreCase))
                 {
                     args.Handled = true;
-                    Dispatcher.UIThread.Post(() => CreateNewTab(isPrivate: _activeTab?.IsPrivate ?? false, url: target));
+                    Dispatcher.UIThread.Post(() => CreateNewTab(isPrivate: tab.IsPrivate, url: target));
                 }
             };
-            _webView.NavigationCompleted += async (_, args) =>
+            wv.NavigationCompleted += async (_, args) =>
             {
-                if (_activeTab == null || _activeTab.IsReaderMode) return;
-                var curUrl = _webView?.Source?.ToString() ?? _activeTab.Url;
+                if (tab.IsReaderMode) return;
+                var curUrl = wv.Source?.ToString() ?? tab.Url;
                 if (string.IsNullOrWhiteSpace(curUrl) || curUrl.StartsWith("about:", StringComparison.OrdinalIgnoreCase)) return;
 
-                string pageTitle = _activeTab.Domain;
-                if (args.IsSuccess && _webView != null)
+                string pageTitle = tab.Domain;
+                if (args.IsSuccess)
                 {
                     try
                     {
-                        var rawTitle = await _webView.InvokeScript("document.title");
+                        var rawTitle = await wv.InvokeScript("document.title");
                         var cleanTitle = UnquoteJsString(rawTitle);
                         if (!string.IsNullOrWhiteSpace(cleanTitle)) pageTitle = cleanTitle;
                     }
@@ -428,53 +516,133 @@ public partial class PrismView : UserControl
 
                 Dispatcher.UIThread.Post(() =>
                 {
-                    if (_activeTab == null) return;
-                    _activeTab.Url = curUrl;
-                    _activeTab.Domain = PrismSearchEngineHelper.ExtractCleanDomain(curUrl);
-                    _activeTab.Title = string.IsNullOrWhiteSpace(pageTitle) ? _activeTab.Domain : pageTitle;
-                    _suppressSuggestions = true;
-                    OmniboxBox.Text = curUrl;
-                    _suppressSuggestions = false;
-                    CoPilotContextTitle.Text = _activeTab.Title;
+                    tab.Url = curUrl;
+                    tab.Domain = PrismSearchEngineHelper.ExtractCleanDomain(curUrl);
+                    tab.Title = string.IsNullOrWhiteSpace(pageTitle) ? tab.Domain : pageTitle;
+                    if (_activeTab == tab)
+                    {
+                        _suppressSuggestions = true;
+                        OmniboxBox.Text = curUrl;
+                        _suppressSuggestions = false;
+                        CoPilotContextTitle.Text = tab.Title;
+                        UpdateUrlModeBadge();
+                        WebViewStatus = args.IsSuccess ? $"Loaded OK ({tab.Domain})" : $"Navigation warning ({tab.Domain})";
+                        StatusText.Text = WebViewStatus;
+                    }
                     RenderTabs();
-                    UpdateUrlModeBadge();
-                    WebViewStatus = args.IsSuccess ? $"Loaded OK ({_activeTab.Domain})" : $"Navigation warning ({_activeTab.Domain})";
-                    StatusText.Text = WebViewStatus;
                 });
 
-                if (args.IsSuccess && !_activeTab.IsPrivate)
+                if (args.IsSuccess && !tab.IsPrivate)
                     await _prism.RecordHistoryVisitAsync(curUrl, pageTitle);
-                await UpdateSavedBookmarkIconAsync();
+                if (_activeTab == tab)
+                    await UpdateSavedBookmarkIconAsync();
             };
-            WebViewStatus = "Mounted NativeWebView (WebKitGTK)";
+
+            _tabWebViews[tab.Id] = wv;
+            TouchWebViewLru(tab.Id);
+            WebViewStatus = $"Mounted NativeWebView ({_tabWebViews.Count} live)";
+            return wv;
         }
         catch (Exception ex)
         {
-            _webView = null;
             WebViewStatus = $"Mount FAILED: {ex.GetType().Name}: {ex.Message}";
             StatusText.Text = WebViewStatus;
             WaylandHintText.IsVisible = true;
             WaylandHintText.Text = $"{WebViewStatus}\nTry ./run.sh (X11/XWayland) or install libwebkit2gtk-4.1-0.";
             WebHostBorder.Child = StartPagePanel;
+            return null;
         }
     }
 
     private async Task RenderReaderModeForActiveTabAsync()
     {
         if (_activeTab == null || _activeTab.IsStartPage) return;
-        EnsureWebViewMounted();
-        if (_webView == null) { ShowToast("Reader Mode requires WebKitGTK."); return; }
+        var tab = _activeTab;
 
         ShowToast("Entering Reader Mode...");
-        var item = new RssItem { Title = _activeTab.Title, Link = _activeTab.Url, PublicationName = _activeTab.Domain, PublishDate = DateTime.Now };
+        var item = new RssItem { Title = tab.Title, Link = tab.Url, PublicationName = tab.Domain, PublishDate = DateTime.Now };
         var extracted = await _reader.ExtractArticleAsync(item);
         var settings = LinuxSettingsService.Load();
-        var html = _reader.GenerateReaderHtml(extracted, settings.NewsReaderTheme, settings.NewsReaderFontScale, _skin);
-        Uri.TryCreate(_activeTab.Url, UriKind.Absolute, out var baseUri);
-        WebHostBorder.Child = _webView;
-        _webView.NavigateToString(html, baseUri);
+
+        bool forceNativeBlocks = SpikeLaunchContext.UseWayland && OperatingSystem.IsLinux();
+        var wv = forceNativeBlocks ? null : EnsureWebViewForTab(tab);
+        if (wv != null)
+        {
+            var html = _reader.GenerateReaderHtml(extracted, settings.NewsReaderTheme, settings.NewsReaderFontScale, _skin);
+            Uri.TryCreate(tab.Url, UriKind.Absolute, out var baseUri);
+            WebHostBorder.Child = wv;
+            wv.NavigateToString(html, baseUri);
+        }
+        else
+        {
+            WebHostBorder.Child = BuildNativeReaderBlocksView(extracted, settings.NewsReaderTheme, settings.NewsReaderFontScale);
+        }
+        MountSideStudioHost();
+        UpdateWebViewModalAirspace();
         UpdateUrlModeBadge();
         RenderTabs();
+    }
+
+    private ScrollViewer BuildNativeReaderBlocksView(ExtractedArticle article, string theme, double fontScale)
+    {
+        bool isSepia = !_skin.IsLcars() && string.Equals(theme, "sepia", StringComparison.OrdinalIgnoreCase);
+        var fg = new SolidColorBrush(Color.Parse(isSepia ? "#1A1A1A" : "#E4E2EC"));
+        var muted = new SolidColorBrush(Color.Parse(isSepia ? "#5E574D" : "#A0A6B8"));
+        var stack = new StackPanel { MaxWidth = 760, Margin = new Thickness(32, 28, 32, 48), Spacing = 14 };
+        stack.Children.Add(new TextBlock { Text = article.Title, FontSize = 26 * fontScale, FontWeight = FontWeight.Bold, Foreground = fg, TextWrapping = TextWrapping.Wrap });
+        stack.Children.Add(new TextBlock { Text = $"{article.PublicationName} · {article.ReadingMinutes} min read · Native Reader", FontSize = 12, Foreground = muted });
+
+        if (!string.IsNullOrWhiteSpace(article.HeroImageUrl))
+        {
+            var hero = new Border { CornerRadius = new CornerRadius(12), ClipToBounds = true, IsVisible = false };
+            stack.Children.Add(hero);
+            var hUrl = article.HeroImageUrl;
+            _ = Task.Run(async () =>
+            {
+                var bmp = await _reader.TryFetchBitmapAsync(hUrl).ConfigureAwait(false);
+                if (bmp != null) Dispatcher.UIThread.Post(() => { hero.Child = new Image { Source = bmp, Stretch = Stretch.UniformToFill, MaxHeight = 320 }; hero.IsVisible = true; });
+            });
+        }
+
+        foreach (var b in article.Blocks)
+        {
+            switch (b.Kind)
+            {
+                case ArticleBlockKind.Heading2:
+                    stack.Children.Add(new TextBlock { Text = b.Text, FontSize = 20 * fontScale, FontWeight = FontWeight.Bold, Foreground = fg, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) });
+                    break;
+                case ArticleBlockKind.Heading3:
+                    stack.Children.Add(new TextBlock { Text = b.Text, FontSize = 17 * fontScale, FontWeight = FontWeight.SemiBold, Foreground = fg, TextWrapping = TextWrapping.Wrap });
+                    break;
+                case ArticleBlockKind.Blockquote:
+                    stack.Children.Add(new Border { BorderBrush = new SolidColorBrush(Color.Parse("#00E5FF")), BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(14, 6), Child = new TextBlock { Text = b.Text, FontSize = 15.5 * fontScale, FontStyle = FontStyle.Italic, Foreground = fg, TextWrapping = TextWrapping.Wrap } });
+                    break;
+                case ArticleBlockKind.ListItem:
+                    stack.Children.Add(new TextBlock { Text = $"•  {b.Text}", FontSize = 15.5 * fontScale, Foreground = fg, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12, 0, 0, 0) });
+                    break;
+                case ArticleBlockKind.CodeBlock:
+                    stack.Children.Add(new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(12), Background = new SolidColorBrush(Color.Parse(isSepia ? "#E2D8C7" : "#120D1A")), Child = new TextBlock { Text = b.Text, FontFamily = new FontFamily("monospace"), FontSize = 13 * fontScale, Foreground = fg, TextWrapping = TextWrapping.Wrap } });
+                    break;
+                case ArticleBlockKind.Divider:
+                    stack.Children.Add(new Border { Height = 1, Background = new SolidColorBrush(Color.Parse("#22FFFFFF")), Margin = new Thickness(0, 10) });
+                    break;
+                case ArticleBlockKind.Image when !string.IsNullOrWhiteSpace(b.ImageUrl):
+                    var imgHolder = new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, IsVisible = false };
+                    stack.Children.Add(imgHolder);
+                    var iUrl = b.ImageUrl;
+                    _ = Task.Run(async () =>
+                    {
+                        var bmp = await _reader.TryFetchBitmapAsync(iUrl).ConfigureAwait(false);
+                        if (bmp != null) Dispatcher.UIThread.Post(() => { imgHolder.Child = new Image { Source = bmp, Stretch = Stretch.Uniform, MaxHeight = 400 }; imgHolder.IsVisible = true; });
+                    });
+                    break;
+                default:
+                    if (!string.IsNullOrWhiteSpace(b.Text))
+                        stack.Children.Add(new TextBlock { Text = b.Text, FontSize = 16 * fontScale, Foreground = fg, TextWrapping = TextWrapping.Wrap, LineHeight = 25 * fontScale });
+                    break;
+            }
+        }
+        return new ScrollViewer { Background = new SolidColorBrush(Color.Parse(_skin.IsLcars() ? "#000000" : (isSepia ? "#EDE5D9" : "#1A1423"))), Content = stack };
     }
 
     private async Task<(string Title, string Selection, string Body)> ExtractLivePageContextAsync()
@@ -483,12 +651,13 @@ public partial class PrismView : UserControl
         string sel = "";
         string body = _lastPageBodyText;
 
-        if (_webView != null && _activeTab != null && !_activeTab.IsStartPage)
+        var wv = ActiveWebView;
+        if (wv != null && _activeTab != null && !_activeTab.IsStartPage)
         {
             try
             {
                 const string js = "(function(){var s=window.getSelection?window.getSelection().toString():'';var t=document.body?(document.body.innerText||''):'';return JSON.stringify({title:document.title||'',selection:s.slice(0,2500),body:t.slice(0,6000)});})()";
-                var raw = await _webView.InvokeScript(js);
+                var raw = await wv.InvokeScript(js);
                 var json = UnquoteJsString(raw);
                 if (!string.IsNullOrWhiteSpace(json) && json.TrimStart().StartsWith('{'))
                 {
@@ -510,9 +679,10 @@ public partial class PrismView : UserControl
     private async Task ApplyZoomAsync()
     {
         ZoomLabelText.Text = $"{(int)Math.Round(_zoomLevel * 100)}%";
-        if (_webView != null && _activeTab != null && !_activeTab.IsStartPage)
+        var wv = ActiveWebView;
+        if (wv != null && _activeTab != null && !_activeTab.IsStartPage)
         {
-            try { await _webView.InvokeScript($"document.body.style.zoom='{_zoomLevel:0.##}';"); } catch { }
+            try { await wv.InvokeScript($"document.body.style.zoom='{_zoomLevel:0.##}';"); } catch { }
         }
     }
 
@@ -569,7 +739,7 @@ public partial class PrismView : UserControl
             FloatingStudioHost.Child = SideStudioInner;
             FloatingStudioHost.IsVisible = true;
             // X11 NativeWebView airspace guard: avoid painting native surface over floating studio
-            WebHostBorder.Margin = _webView != null && WebHostBorder.Child == _webView
+            WebHostBorder.Margin = ActiveWebView != null && WebHostBorder.Child == ActiveWebView
                 ? new Thickness(0, 0, 376, 0)
                 : new Thickness(0);
         }
@@ -584,11 +754,13 @@ public partial class PrismView : UserControl
 
     private void UpdateWebViewModalAirspace()
     {
-        if (_webView == null) return;
+        var wv = ActiveWebView;
         bool anyModal = HistoryModal.IsVisible || TrashModal.IsVisible || FolderModal.IsVisible
-                        || ClipEditorModal.IsVisible || AddPinModal.IsVisible;
-        _webView.IsVisible = !anyModal;
-        if (_sideStudioOpen && _sideStudioFloating && WebHostBorder.Child == _webView && !anyModal)
+                        || ClipEditorModal.IsVisible || AddPinModal.IsVisible
+                        || SuggestionsPopup.IsVisible || _externalOverlayActive;
+        if (wv != null)
+            wv.IsVisible = !anyModal;
+        if (_sideStudioOpen && _sideStudioFloating && wv != null && ReferenceEquals(WebHostBorder.Child, wv) && !anyModal)
             WebHostBorder.Margin = new Thickness(0, 0, 376, 0);
         else
             WebHostBorder.Margin = new Thickness(0);
@@ -1018,9 +1190,9 @@ public partial class PrismView : UserControl
         ApplyTabLayoutMode();
     }
 
-    private void OnNavBackClick(object? sender, RoutedEventArgs e) { if (_webView?.CanGoBack == true) _webView.GoBack(); }
-    private void OnNavForwardClick(object? sender, RoutedEventArgs e) { if (_webView?.CanGoForward == true) _webView.GoForward(); }
-    private void OnNavReloadClick(object? sender, RoutedEventArgs e) { if (_activeTab?.IsReaderMode == true) _ = RenderReaderModeForActiveTabAsync(); else _webView?.Refresh(); }
+    private void OnNavBackClick(object? sender, RoutedEventArgs e) { if (ActiveWebView?.CanGoBack == true) ActiveWebView.GoBack(); }
+    private void OnNavForwardClick(object? sender, RoutedEventArgs e) { if (ActiveWebView?.CanGoForward == true) ActiveWebView.GoForward(); }
+    private void OnNavReloadClick(object? sender, RoutedEventArgs e) { if (_activeTab?.IsReaderMode == true) _ = RenderReaderModeForActiveTabAsync(); else ActiveWebView?.Refresh(); }
 
     private void OnCycleSearchEngineClick(object? sender, RoutedEventArgs e)
     {
@@ -1039,17 +1211,17 @@ public partial class PrismView : UserControl
     private void OnOmniboxKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter) { NavigateActiveTab(OmniboxBox.Text ?? ""); e.Handled = true; }
-        else if (e.Key == Key.Escape) { SuggestionsPopup.IsVisible = false; }
+        else if (e.Key == Key.Escape) { SuggestionsPopup.IsVisible = false; UpdateWebViewModalAirspace(); }
     }
 
     private async void OnOmniboxTextChanged(object? sender, TextChangedEventArgs e)
     {
         if (_suppressSuggestions) return;
         var q = OmniboxBox.Text?.Trim() ?? "";
-        if (q.Length < 2) { SuggestionsPopup.IsVisible = false; return; }
+        if (q.Length < 2) { SuggestionsPopup.IsVisible = false; UpdateWebViewModalAirspace(); return; }
         var items = await _prism.GetOmniboxSuggestionsAsync(q);
         SuggestionsListPanel.Children.Clear();
-        if (items.Count == 0) { SuggestionsPopup.IsVisible = false; return; }
+        if (items.Count == 0) { SuggestionsPopup.IsVisible = false; UpdateWebViewModalAirspace(); return; }
         foreach (var s in items)
         {
             var badge = s.Source switch { PrismSuggestionSource.Pin => "PIN", PrismSuggestionSource.Vault => "VAULT", _ => "HIST" };
@@ -1076,6 +1248,7 @@ public partial class PrismView : UserControl
             SuggestionsListPanel.Children.Add(btn);
         }
         SuggestionsPopup.IsVisible = true;
+        UpdateWebViewModalAirspace();
     }
 
     private void OnZoomOutClick(object? sender, RoutedEventArgs e) { _zoomLevel = Math.Max(0.6, Math.Round(_zoomLevel - 0.1, 2)); _ = ApplyZoomAsync(); }

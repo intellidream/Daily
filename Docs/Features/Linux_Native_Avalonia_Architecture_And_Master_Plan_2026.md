@@ -510,3 +510,30 @@ Strictly scoped inside `Linux/Daily.Linux/` (zero edits to `MacOS/`, `Services/`
   - `dotnet build Linux/Daily.Linux/Daily.Linux.csproj -c Release --nologo` → **`0 Error(s)`**, `0` new warnings in `Linux/Daily.Linux/`.
   - `./Linux/scripts/build-linux.sh all` → `daily-linux-arm64.tar.gz` (`53 MB`) and `daily-linux-x64.tar.gz`.
   - Live `HUNNICUT` (`Ubuntu 26.04 ARM64`, PID `187106`): **`SEEDER_ERRORS=NONE`**, zero exceptions, `daily://dashboard`, `daily://habits`, `daily://health`, `daily://finances`, `daily://tagdos`, `daily://settings` all **`OK`**, live `widget_snapshot.json` refreshed (`17:24`).
+
+### 18.3 Wave 3 — News, Prism (+ Airspace), Poesis, Weather & Calendar (ICS/CalDAV Sync)
+- **News (`Views/NewsView.axaml(.cs)`, `MainWindow.axaml.cs`):**
+  - Initialized `IRssArticleService.InitializeAsync()` at app startup and in `NewsView.EnsureLoadedAsync()`, subscribed to `_articles.OnItemsChanged` so Read Later & Favorites hydrate and refresh live.
+  - Fixed X11 `NativeWebView` airspace by moving `RelatedStoriesBar` to its own dedicated bottom row (`RowDefinitions="*,Auto"`), hiding `ReaderWebViewHost` during `ReaderLoadingOverlay` / modals / fallback / close / `OpenInPrism`, and exposing `SetExternalOverlayActive(bool)` wired from `MainWindow` (`BriefingOverlay` / `LoginOverlay`).
+  - Removed the `.Take(18)` feed cap in favor of `SemaphoreSlim(4)` throttled loading across all feeds.
+  - Upgraded Wayland/fallback `RenderFallbackBlocks` with async `HeroImageUrl`, `ArticleBlockKind.Image` + captions, and `"Open in Prism"` / `"Open Original in Browser"` action buttons.
+  - Added **Discover Feeds** search inside `ManageFeedsModal` via `IRssFeedService.DiscoverFeedsAsync` with one-click `+ Subscribe`, and hid `ExpandSpectrumBtn` on the initial `Live Feed` tab.
+- **Prism (`Views/PrismView.axaml(.cs)`, `Services/LinuxPrismService.cs`, `MainWindow.axaml.cs`):**
+  - Replaced the single shared `_webView` with a per-tab `Dictionary<string, NativeWebView>` pool with LRU eviction (`PrismTabState.DefaultMaxLiveWebViews = 8`), real WebView detach/release on Tab Sleep, Private tab `localStorage`/`sessionStorage` cleanup on close, and zero reload when switching tabs.
+  - Fixed X11 airspace for `SuggestionsPopup`, modals, `FloatingStudioHost` (re-mounting on navigation from Start Page), `MainWindow` overlays (`SetExternalOverlayActive`), and moved `ToastBanner` into the top chrome row outside the WebView canvas.
+  - Added native `ScrollViewer` block renderer fallback for **Reader Mode** on Wayland when WebKitGTK/WPE is unavailable.
+  - `LinuxPrismService`: added `PushPinnedSiteBestEffortAsync` (dirty pins push with `ReturnType.Minimal`), `RemoteDeleteClipBestEffortAsync` on permanent Trash deletion / `EmptyTrashAsync`, and throttled Vault auto-sync on `EnsureLoadedAsync()` + `Ctrl+R`.
+- **Poesis (`Views/PoesisView.axaml(.cs)`, `MainWindow.axaml.cs`):**
+  - Implemented live `ApplyLiveEditorStyle()` updating paper gradient, font (`serif`/`sans`/`mono`), size, alignment, and Loreen Veil/Peek in real time inside the editor overlay.
+  - Rewrote SkiaSharp PNG export with pixel-accurate `WrapSkiaParagraph` (zero 52-char truncation), selected `SKTypeface`, subtitle, `✦` stanza dividers, optional context summary stamp, and dynamic `Auto` height (`920..3200px`).
+  - Added 2-click confirmations on dirty Cancel (`Discard?`), `Delete Forever` (`Confirm?`), and `Empty Trash` (`Confirm Empty?`), throttled auto-sync on open + `Ctrl+R`, and inline Markdown (`**bold**`, `*italic*`, `` `code` ``) rendering via `TextBlock.Inlines` in the folio reader.
+- **Weather (`Views/WeatherView.axaml(.cs)`):**
+  - Added `CancellationTokenSource` + `try/catch` to `ExecuteCitySearchAsync`, set `LastLocationIsAuto = false` on manual city pick, showed `AutoLocBtn` only when viewing a non-IP manual location, deferred `_loaded = true` until fetch succeeds, and added an inline `Try Again` button on offline/error state.
+- **Calendar (`Services/LinuxCalendarService.cs`, `Views/CalendarView.axaml(.cs)`, `MainWindow.axaml.cs`):**
+  - Added Linux-only SQLite metadata table `linux_calendar_event_meta` (zero edits to shared `Models/`) for **Recurrence (`DAILY`/`WEEKLY`/`MONTHLY`/`YEARLY`)**, **Reminder minutes (`0`/`5`/`15`/`30`/`60`)** with live **60s D-Bus notification scheduler** (`CheckAndFireDueRemindersAsync`), and external UID tracking.
+  - Added **RFC 5545 `.ics` Parser & Importer** (file picker via `StorageProvider.OpenFilePickerAsync`), plus **External Calendar Sync** (ICS subscription URL + CalDAV HTTP `REPORT` with `GET` fallback) stored in `0600` `calendar_subscriptions.json`, with 3-mode `Add Calendar` modal (`Local` | `ICS URL` | `CalDAV`), account type badges, and `Sync` header button (+ `Ctrl+R`).
+  - Rebuilt `BuildDayTimelineCanvas` as a clipped, responsive 24-hour (`00:00–23:00`, auto-scrolled to `07:00`) grid with **side-by-side column packing** for overlapping events, **multi-day timed event clamping**, live 60s current-time line timer, **Agenda following `_selectedDay`**, active-account filtering in `SearchEventsAsync`, and 2-click Delete Event confirmation.
+- **Verification:**
+  - `dotnet build Linux/Daily.Linux/Daily.Linux.csproj -c Release --nologo` → **`0 Error(s)`**, `0` new warnings in `Linux/Daily.Linux/`.
+  - `./Linux/scripts/build-linux.sh all` → `daily-linux-arm64.tar.gz` (`53 MB`) and `daily-linux-x64.tar.gz`.
+  - Live `HUNNICUT` (`Ubuntu 26.04 ARM64`, PID `188885`): **`SEEDER_ERRORS=NONE`**, zero exceptions, `daily://news`, `daily://prism`, `daily://poesis`, `daily://weather`, `daily://calendar`, `daily://dashboard` all **`OK`**.

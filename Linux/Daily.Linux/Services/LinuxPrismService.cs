@@ -264,15 +264,36 @@ public sealed class LinuxPrismService
         if (row == null) return;
         await _db.Connection.DeleteAsync(row).ConfigureAwait(false);
         VaultChanged?.Invoke();
+        _ = RemoteDeleteClipBestEffortAsync(id);
     }
 
     public async Task EmptyTrashAsync()
     {
         await InitializeAsync().ConfigureAwait(false);
         var deleted = await _db.Connection.Table<LocalPrismClip>().Where(c => c.IsDeleted).ToListAsync().ConfigureAwait(false);
+        var ids = deleted.Select(d => d.Id).ToList();
         foreach (var d in deleted)
             await _db.Connection.DeleteAsync(d).ConfigureAwait(false);
         VaultChanged?.Invoke();
+        foreach (var id in ids)
+            _ = RemoteDeleteClipBestEffortAsync(id);
+    }
+
+    private async Task RemoteDeleteClipBestEffortAsync(string id)
+    {
+        var userId = CurrentUserId;
+        if (string.IsNullOrEmpty(userId)) return;
+        try
+        {
+            await _supabase.From<RemotePrismClip>()
+                .Where(r => r.UserId == userId && r.Id == id)
+                .Delete()
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[LinuxPrismService] Remote delete clip warning: {ex.Message}");
+        }
     }
 
     // ── Vault Folders ─────────────────────────────────────────────────────────
@@ -538,6 +559,7 @@ public sealed class LinuxPrismService
         };
         await _db.Connection.InsertOrReplaceAsync(row).ConfigureAwait(false);
         PinnedSitesChanged?.Invoke();
+        _ = PushPinnedSiteBestEffortAsync(row);
     }
 
     public async Task RemovePinnedSiteAsync(string id)
@@ -550,6 +572,7 @@ public sealed class LinuxPrismService
         row.SyncedAtTicks = null;
         await _db.Connection.UpdateAsync(row).ConfigureAwait(false);
         PinnedSitesChanged?.Invoke();
+        _ = PushPinnedSiteBestEffortAsync(row);
     }
 
     // ── Supabase Watermark Delta Sync ─────────────────────────────────────────
@@ -571,6 +594,10 @@ public sealed class LinuxPrismService
             var dirtyClips = await _db.Connection.Table<LocalPrismClip>()
                 .Where(c => c.SyncedAtTicks == null).ToListAsync().ConfigureAwait(false);
             foreach (var c in dirtyClips) await PushClipBestEffortAsync(c).ConfigureAwait(false);
+
+            var dirtyPins = await _db.Connection.Table<LocalPrismPinnedSite>()
+                .Where(p => p.SyncedAtTicks == null).ToListAsync().ConfigureAwait(false);
+            foreach (var p in dirtyPins) await PushPinnedSiteBestEffortAsync(p).ConfigureAwait(false);
 
             // Delta pull folders
             var qFolders = _supabase.From<RemotePrismFolder>().Where(r => r.UserId == userId);
@@ -751,6 +778,38 @@ public sealed class LinuxPrismService
         catch (Exception ex)
         {
             Console.Error.WriteLine($"[LinuxPrismService] Push folder warning: {ex.Message}");
+        }
+    }
+
+    private async Task PushPinnedSiteBestEffortAsync(LocalPrismPinnedSite local)
+    {
+        var userId = CurrentUserId;
+        if (string.IsNullOrEmpty(userId)) return;
+        try
+        {
+            local.UserId ??= userId;
+            var remote = new RemotePrismPinnedSite
+            {
+                Id = local.Id,
+                UserId = userId,
+                Title = local.Title,
+                Url = local.Url,
+                Domain = local.Domain,
+                IconUrl = local.IconUrl,
+                DisplayOrder = local.DisplayOrder,
+                IsDeleted = local.IsDeleted,
+                CreatedAt = new DateTime(local.CreatedAtTicks, DateTimeKind.Utc),
+                UpdatedAt = new DateTime(local.UpdatedAtTicks, DateTimeKind.Utc)
+            };
+            await _supabase.From<RemotePrismPinnedSite>()
+                .Upsert(remote, new QueryOptions { Returning = QueryOptions.ReturnType.Minimal })
+                .ConfigureAwait(false);
+            local.SyncedAtTicks = DateTime.UtcNow.Ticks;
+            await _db.Connection.UpdateAsync(local).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[LinuxPrismService] Push pinned site warning: {ex.Message}");
         }
     }
 

@@ -88,6 +88,10 @@
 
           <!-- Right Actions -->
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+            <Border x:Name="ToastBanner" IsVisible="False" CornerRadius="12" Background="#EE101C30"
+                    BorderBrush="#5500E5FF" BorderThickness="1" Padding="10,4" Margin="0,0,4,0" VerticalAlignment="Center">
+              <TextBlock x:Name="ToastText" Text="" FontSize="11.5" FontWeight="SemiBold" Foreground="White" MaxWidth="220" TextTrimming="CharacterEllipsis" />
+            </Border>
             <Button x:Name="HistoryBtn" Click="OnOpenHistoryClick" Width="30" Height="30" Padding="0" CornerRadius="15"
                     Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1"
                     HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
@@ -194,13 +198,6 @@
                 Background="#F50D1526" BorderBrush="#38FFFFFF" BorderThickness="1" Padding="6"
                 BoxShadow="0 16 36 0 #A0000000">
           <StackPanel x:Name="SuggestionsListPanel" Spacing="2" />
-        </Border>
-
-        <!-- Floating Toast Pill -->
-        <Border x:Name="ToastBanner" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                Margin="0,0,0,18" CornerRadius="18" Background="#EE101C30" BorderBrush="#5500E5FF" BorderThickness="1"
-                Padding="16,8" BoxShadow="0 10 24 0 #88000000">
-          <TextBlock x:Name="ToastText" Text="" FontSize="12.5" FontWeight="SemiBold" Foreground="White" />
         </Border>
 
         <!-- Floating Mode Overlay Container (used when Side Studio is set to Floating) -->

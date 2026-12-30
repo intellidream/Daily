@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Daily.Linux.Controls;
 using Daily.Linux.Services;
@@ -22,7 +23,7 @@ namespace Daily.Linux.Views;
 public partial class CalendarView : UserControl
 {
     private const double HourHeight = 52;
-    private const int StartHour = 6;
+    private const int StartHour = 0;
     private const int EndHour = 23;
     private static readonly string[] ColorPalette = ["#38BDF8", "#818CF8", "#A78BFA", "#F472B6", "#FB7185", "#FBBF24", "#34D399", "#94A3B8"];
 
@@ -38,7 +39,11 @@ public partial class CalendarView : UserControl
     private LocalCalendarEvent? _editingEvent;
     private string _editingColor = "#38BDF8";
     private string _newCalColor = "#34D399";
+    private string _newCalMode = "local"; // "local" | "ics" | "caldav"
+    private bool _deleteEventConfirmArmed;
+    private bool _didAutoScrollTimeline;
     private DispatcherTimer? _toastTimer;
+    private DispatcherTimer? _nowLineTimer;
     private bool _loaded;
 
     public event Action? NavigateBackRequested;
@@ -52,6 +57,24 @@ public partial class CalendarView : UserControl
         BackBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronLeft, 14, Brushes.White, 2.2);
         SidebarToggleBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Sidebar, 13.5, new SolidColorBrush(Color.Parse("#C8D8EA")), 1.9);
         RenderViewModeTabs();
+
+        Loaded += (_, _) =>
+        {
+            _nowLineTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
+            _nowLineTimer.Tick -= OnNowLineTick;
+            _nowLineTimer.Tick += OnNowLineTick;
+            _nowLineTimer.Start();
+        };
+        Unloaded += (_, _) => _nowLineTimer?.Stop();
+    }
+
+    private void OnNowLineTick(object? sender, EventArgs e)
+    {
+        if (App.IsPausedForPower || !IsVisible) return;
+        if (_viewMode == "week")
+            RenderWeekView(GetWeekStart(_selectedDay));
+        else if (_viewMode == "day" && _selectedDay.Date == DateTime.Today)
+            RenderDayView();
     }
 
     public async Task EnsureLoadedAsync()
@@ -143,7 +166,7 @@ public partial class CalendarView : UserControl
         }
         else
         {
-            _events = await _calendar.GetEventsForRangeAsync(DateTime.Today, DateTime.Today.AddDays(30));
+            _events = await _calendar.GetEventsForRangeAsync(_selectedDay.Date, _selectedDay.Date.AddDays(30));
         }
 
         MonthViewHost.IsVisible = _viewMode == "month";
@@ -161,13 +184,25 @@ public partial class CalendarView : UserControl
                 var ws = GetWeekStart(_selectedDay);
                 PeriodTitleText.Text = $"{ws:MMM d} – {ws.AddDays(6):MMM d, yyyy}";
                 RenderWeekView(ws);
+                if (!_didAutoScrollTimeline)
+                {
+                    _didAutoScrollTimeline = true;
+                    Dispatcher.UIThread.Post(() => WeekScroll.Offset = new Vector(0, 7 * HourHeight));
+                }
                 break;
             case "day":
                 PeriodTitleText.Text = _selectedDay.ToString("dddd, MMM d, yyyy", CultureInfo.InvariantCulture);
                 RenderDayView();
+                if (!_didAutoScrollTimeline)
+                {
+                    _didAutoScrollTimeline = true;
+                    Dispatcher.UIThread.Post(() => DayScroll.Offset = new Vector(0, 7 * HourHeight));
+                }
                 break;
             default:
-                PeriodTitleText.Text = !string.IsNullOrEmpty(q) ? $"Search: '{q}'" : "Next 30 Days";
+                PeriodTitleText.Text = !string.IsNullOrEmpty(q)
+                    ? $"Search: '{q}'"
+                    : (_selectedDay.Date == DateTime.Today ? "Next 30 Days" : $"30 Days from {_selectedDay:MMM d, yyyy}");
                 RenderAgendaView();
                 break;
         }
@@ -227,15 +262,26 @@ public partial class CalendarView : UserControl
             var dot = new Ellipse { Width = 8, Height = 8, Fill = new SolidColorBrush(color), VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(dot, 1); row.Children.Add(dot);
 
-            var name = new TextBlock
+            var nameStack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
+            nameStack.Children.Add(new TextBlock
             {
                 Text = string.IsNullOrWhiteSpace(a.CustomName) ? a.Email : a.CustomName,
                 FontSize = 12,
                 Foreground = Brushes.White,
                 VerticalAlignment = VerticalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis
-            };
-            Grid.SetColumn(name, 2); row.Children.Add(name);
+            });
+            if (a.AccountType is "ICS" or "CalDAV")
+            {
+                nameStack.Children.Add(new Border
+                {
+                    CornerRadius = new CornerRadius(5),
+                    Padding = new Thickness(4, 1),
+                    Background = new SolidColorBrush(Color.Parse("#2238BDF8")),
+                    Child = new TextBlock { Text = a.AccountType, FontSize = 8.5, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#7DD3FC")) }
+                });
+            }
+            Grid.SetColumn(nameStack, 2); row.Children.Add(nameStack);
 
             if (a.Id != LinuxCalendarService.DefaultAccountId)
             {
@@ -434,13 +480,13 @@ public partial class CalendarView : UserControl
         Grid.SetColumn(labelsCol, 0);
         WeekTimeGrid.Children.Add(labelsCol);
 
-        // Day time columns
+        // Day time columns (including multi-day timed events spanning into this day)
         for (int day = 0; day < 7; day++)
         {
             var d = weekStart.AddDays(day);
-            var colCanvas = BuildDayTimelineCanvas(d, _events.Where(e => !e.IsAllDay && e.Start.Date == d.Date).ToList());
-            Grid.SetColumn(colCanvas, day + 1);
-            WeekTimeGrid.Children.Add(colCanvas);
+            var colHost = BuildDayTimelineCanvas(d, _events.Where(e => !e.IsAllDay && e.Start.Date <= d.Date && e.End.Date >= d.Date).ToList());
+            Grid.SetColumn(colHost, day + 1);
+            WeekTimeGrid.Children.Add(colHost);
         }
     }
 
@@ -495,20 +541,28 @@ public partial class CalendarView : UserControl
             DaySideEventsPanel.Children.Add(new TextBlock { Text = "Free day — tap '+ Add Event' to schedule something.", FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#8FA5BC")), TextWrapping = TextWrapping.Wrap });
     }
 
-    private Canvas BuildDayTimelineCanvas(DateTime day, List<LocalCalendarEvent> timedEvents)
+    private Grid BuildDayTimelineCanvas(DateTime day, List<LocalCalendarEvent> timedEvents)
     {
         double totalH = (EndHour - StartHour + 1) * HourHeight;
-        var host = new Canvas { Height = totalH, Background = Brushes.Transparent };
+        var root = new Grid
+        {
+            Height = totalH,
+            ClipToBounds = true,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Background = Brushes.Transparent
+        };
 
+        // Layer 0: Full-width responsive clickable hour rows
+        var hourGrid = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch };
         for (int h = StartHour; h <= EndHour; h++)
         {
+            hourGrid.RowDefinitions.Add(new RowDefinition(HourHeight, GridUnitType.Pixel));
             var slot = new Border
             {
-                Height = HourHeight,
-                Width = 900,
                 BorderBrush = new SolidColorBrush(Color.Parse("#18FFFFFF")),
                 BorderThickness = new Thickness(0, 1, 0, 0),
-                Background = Brushes.Transparent
+                Background = Brushes.Transparent,
+                HorizontalAlignment = HorizontalAlignment.Stretch
             };
             int capHour = h;
             slot.PointerPressed += (_, e) =>
@@ -516,65 +570,128 @@ public partial class CalendarView : UserControl
                 if (e.GetCurrentPoint(slot).Properties.IsLeftButtonPressed)
                     OpenEventEditor(null, day.Date.AddHours(capHour), useHour: true);
             };
-            Canvas.SetTop(slot, (h - StartHour) * HourHeight);
-            Canvas.SetLeft(slot, 0);
-            host.Children.Add(slot);
+            Grid.SetRow(slot, h - StartHour);
+            hourGrid.Children.Add(slot);
         }
+        root.Children.Add(hourGrid);
 
-        // Live current time indicator line on Today
+        // Layer 1: Clipped overlay canvas for timed blocks + current-time bar
+        var overlay = new Canvas
+        {
+            Height = totalH,
+            ClipToBounds = true,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Background = Brushes.Transparent
+        };
+
+        Border? nowLine = null;
         if (day.Date == DateTime.Today)
         {
             var nowHrs = DateTime.Now.Hour + DateTime.Now.Minute / 60.0;
             if (nowHrs >= StartHour && nowHrs <= EndHour + 1)
             {
                 double y = (nowHrs - StartHour) * HourHeight;
-                var line = new Border { Height = 2, Width = 900, Background = new SolidColorBrush(Color.Parse("#FF453A")) };
-                Canvas.SetTop(line, y);
-                Canvas.SetLeft(line, 0);
-                host.Children.Add(line);
-                var dot = new Ellipse { Width = 8, Height = 8, Fill = new SolidColorBrush(Color.Parse("#FF453A")) };
+                nowLine = new Border { Height = 2, Width = 100, Background = new SolidColorBrush(Color.Parse("#FF453A")), IsHitTestVisible = false };
+                Canvas.SetTop(nowLine, y);
+                Canvas.SetLeft(nowLine, 0);
+                overlay.Children.Add(nowLine);
+
+                var dot = new Ellipse { Width = 8, Height = 8, Fill = new SolidColorBrush(Color.Parse("#FF453A")), IsHitTestVisible = false };
                 Canvas.SetTop(dot, y - 3);
-                Canvas.SetLeft(dot, -3);
-                host.Children.Add(dot);
+                Canvas.SetLeft(dot, -2);
+                overlay.Children.Add(dot);
             }
         }
 
-        foreach (var ev in timedEvents)
-        {
-            double sh = Math.Clamp(ev.Start.Hour + ev.Start.Minute / 60.0, StartHour, EndHour);
-            double eh = Math.Clamp(ev.End.Hour + ev.End.Minute / 60.0, sh + 0.5, EndHour + 1);
-            double top = (sh - StartHour) * HourHeight;
-            double height = Math.Max(26, (eh - sh) * HourHeight - 2);
-            var c = ParseColor(ev.Color, "#38BDF8");
-
-            var block = new Button
+        // Compute day-clamped segments (handles multi-day timed events cleanly)
+        var segments = timedEvents
+            .Select(ev =>
             {
-                Height = height,
-                MinWidth = 100,
-                Padding = new Thickness(7, 4),
-                CornerRadius = new CornerRadius(7),
-                HorizontalContentAlignment = HorizontalAlignment.Left,
-                VerticalContentAlignment = VerticalAlignment.Top,
-                Background = new SolidColorBrush(c) { Opacity = 0.34 },
-                BorderBrush = new SolidColorBrush(c),
-                BorderThickness = new Thickness(3, 0, 0, 0),
-                Content = new StackPanel
+                var segStart = ev.Start.Date < day.Date ? day.Date : ev.Start;
+                var segEnd = ev.End.Date > day.Date ? day.Date.AddDays(1) : ev.End;
+                double sh = Math.Clamp((segStart - day.Date).TotalHours, StartHour, EndHour + 1);
+                double eh = Math.Clamp((segEnd - day.Date).TotalHours, Math.Min(sh + 0.5, EndHour + 1), EndHour + 1);
+                return (Event: ev, StartH: sh, EndH: eh);
+            })
+            .OrderBy(s => s.StartH)
+            .ThenByDescending(s => s.EndH)
+            .ToList();
+
+        // Greedy column packing per overlapping cluster
+        var placed = new List<(Button Block, int Col, int TotalCols)>();
+        var cluster = new List<(LocalCalendarEvent Event, double StartH, double EndH, int Col)>();
+        double clusterMaxEnd = double.MinValue;
+
+        void FlushCluster()
+        {
+            if (cluster.Count == 0) return;
+            int totalCols = cluster.Max(x => x.Col) + 1;
+            foreach (var item in cluster)
+            {
+                double top = (item.StartH - StartHour) * HourHeight;
+                double height = Math.Max(26, (item.EndH - item.StartH) * HourHeight - 2);
+                var c = ParseColor(item.Event.Color, "#38BDF8");
+                var evRef = item.Event;
+
+                var block = new Button
                 {
-                    Spacing = 1,
-                    Children =
+                    Height = height,
+                    MinWidth = 0,
+                    Padding = new Thickness(6, 3),
+                    CornerRadius = new CornerRadius(7),
+                    HorizontalContentAlignment = HorizontalAlignment.Left,
+                    VerticalContentAlignment = VerticalAlignment.Top,
+                    Background = new SolidColorBrush(c) { Opacity = 0.36 },
+                    BorderBrush = new SolidColorBrush(c),
+                    BorderThickness = new Thickness(3, 0, 0, 0),
+                    Content = new StackPanel
                     {
-                        new TextBlock { Text = ev.Title, FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis },
-                        new TextBlock { Text = $"{ev.Start:HH:mm}–{ev.End:HH:mm}", FontSize = 9.5, Foreground = new SolidColorBrush(Color.Parse("#DCEBF8")) }
+                        Spacing = 1,
+                        Children =
+                        {
+                            new TextBlock { Text = evRef.Title, FontSize = 10.5, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis },
+                            new TextBlock { Text = $"{evRef.Start:HH:mm}–{evRef.End:HH:mm}", FontSize = 9, Foreground = new SolidColorBrush(Color.Parse("#DCEBF8")) }
+                        }
                     }
-                }
-            };
-            block.Click += (_, e) => { e.Handled = true; OpenEventEditor(ev, ev.Start.Date); };
-            Canvas.SetTop(block, top);
-            Canvas.SetLeft(block, 3);
-            host.Children.Add(block);
+                };
+                block.Click += (_, e) => { e.Handled = true; OpenEventEditor(evRef, evRef.Start.Date); };
+                Canvas.SetTop(block, top);
+                overlay.Children.Add(block);
+                placed.Add((block, item.Col, totalCols));
+            }
+            cluster.Clear();
+            clusterMaxEnd = double.MinValue;
         }
 
-        return host;
+        foreach (var seg in segments)
+        {
+            if (cluster.Count > 0 && seg.StartH >= clusterMaxEnd - 0.001)
+                FlushCluster();
+
+            var usedCols = cluster.Where(x => x.EndH > seg.StartH + 0.001).Select(x => x.Col).ToHashSet();
+            int col = 0;
+            while (usedCols.Contains(col)) col++;
+            cluster.Add((seg.Event, seg.StartH, seg.EndH, col));
+            if (seg.EndH > clusterMaxEnd) clusterMaxEnd = seg.EndH;
+        }
+        FlushCluster();
+
+        void Relayout(double availWidth)
+        {
+            if (availWidth <= 4) return;
+            if (nowLine != null) nowLine.Width = availWidth;
+            double usable = Math.Max(12, availWidth - 6);
+            foreach (var (block, col, totalCols) in placed)
+            {
+                double colW = usable / Math.Max(1, totalCols);
+                block.Width = Math.Max(16, colW - 2);
+                Canvas.SetLeft(block, 3 + col * colW);
+            }
+        }
+
+        overlay.SizeChanged += (_, e) => Relayout(e.NewSize.Width);
+        root.Children.Add(overlay);
+        return root;
     }
 
     // ── View 4: Agenda View ───────────────────────────────────────────────────
@@ -642,9 +759,12 @@ public partial class CalendarView : UserControl
 
     private sealed record AccountChoice(string Id, string Label) { public override string ToString() => Label; }
 
-    private void OpenEventEditor(LocalCalendarEvent? existing, DateTime date, bool useHour = false)
+    private async void OpenEventEditor(LocalCalendarEvent? existing, DateTime date, bool useHour = false)
     {
         _editingEvent = existing;
+        _deleteEventConfirmArmed = false;
+        EventDeleteBtn.Content = "Delete";
+        EventDeleteBtn.Background = new SolidColorBrush(Color.Parse("#28FF453A"));
         EventModalTitle.Text = existing == null ? "New Event" : "Edit Event";
         EventDeleteBtn.IsVisible = existing != null;
 
@@ -664,6 +784,31 @@ public partial class CalendarView : UserControl
         var choices = _accounts.Select(a => new AccountChoice(a.Id, string.IsNullOrWhiteSpace(a.CustomName) ? a.Email : a.CustomName)).ToList();
         EventAccountCombo.ItemsSource = choices;
         EventAccountCombo.SelectedItem = choices.FirstOrDefault(c => c.Id == existing?.AccountId) ?? choices.FirstOrDefault();
+
+        // Populate recurrence & reminder metadata from Linux-side meta table
+        EventRecurrenceCombo.SelectedIndex = 0;
+        EventReminderCombo.SelectedIndex = 0;
+        if (existing != null)
+        {
+            var meta = await _calendar.GetEventMetaAsync(LinuxCalendarService.GetMasterEventId(existing));
+            EventRecurrenceCombo.SelectedIndex = meta.RecurrenceRule.ToUpperInvariant() switch
+            {
+                "DAILY" => 1,
+                "WEEKLY" => 2,
+                "MONTHLY" => 3,
+                "YEARLY" => 4,
+                _ => 0
+            };
+            EventReminderCombo.SelectedIndex = meta.ReminderMinutes switch
+            {
+                0 => 1,
+                5 => 2,
+                15 => 3,
+                30 => 4,
+                60 => 5,
+                _ => 0
+            };
+        }
 
         RenderColorSwatches(EventColorSwatches, _editingColor, hex => { _editingColor = hex; RenderColorSwatches(EventColorSwatches, _editingColor, null); });
         EventEditorModal.IsVisible = true;
@@ -756,10 +901,13 @@ public partial class CalendarView : UserControl
         DateTime start = allDay ? date : date + (TimeSpan.TryParse(EventStartBox.Text, out var sTs) ? sTs : TimeSpan.FromHours(9));
         DateTime end = allDay ? date.AddHours(23).AddMinutes(59) : date + (TimeSpan.TryParse(EventEndBox.Text, out var eTs) ? eTs : TimeSpan.FromHours(10));
         var accountId = (EventAccountCombo.SelectedItem as AccountChoice)?.Id ?? LinuxCalendarService.DefaultAccountId;
+        var recurrenceRule = (EventRecurrenceCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "";
+        var remTag = (EventReminderCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "";
+        int? reminderMins = int.TryParse(remTag, out var rm) ? rm : null;
 
         if (_editingEvent == null)
         {
-            await _calendar.AddEventAsync(title, start, end, allDay, EventLocationBox.Text ?? "", EventDescBox.Text ?? "", _editingColor, accountId);
+            await _calendar.AddEventAsync(title, start, end, allDay, EventLocationBox.Text ?? "", EventDescBox.Text ?? "", _editingColor, accountId, recurrenceRule, reminderMins);
             ShowToast($"Created '{title}'");
         }
         else
@@ -772,7 +920,7 @@ public partial class CalendarView : UserControl
             _editingEvent.Description = EventDescBox.Text?.Trim() ?? "";
             _editingEvent.Color = _editingColor;
             _editingEvent.AccountId = accountId;
-            await _calendar.UpdateEventAsync(_editingEvent);
+            await _calendar.UpdateEventAsync(_editingEvent, recurrenceRule, reminderMins);
             ShowToast($"Updated '{title}'");
         }
 
@@ -782,30 +930,140 @@ public partial class CalendarView : UserControl
 
     private async void OnDeleteEventConfirmClick(object? sender, RoutedEventArgs e)
     {
-        if (_editingEvent != null)
+        if (_editingEvent == null) { EventEditorModal.IsVisible = false; return; }
+        if (!_deleteEventConfirmArmed)
         {
-            await _calendar.DeleteEventAsync(_editingEvent.Id);
-            ShowToast("Event deleted");
+            _deleteEventConfirmArmed = true;
+            EventDeleteBtn.Content = "Confirm Delete?";
+            EventDeleteBtn.Background = new SolidColorBrush(Color.Parse("#CCFF453A"));
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                _deleteEventConfirmArmed = false;
+                EventDeleteBtn.Content = "Delete";
+                EventDeleteBtn.Background = new SolidColorBrush(Color.Parse("#28FF453A"));
+            };
+            timer.Start();
+            return;
         }
+        _deleteEventConfirmArmed = false;
+        await _calendar.DeleteEventAsync(_editingEvent.Id);
+        ShowToast("Event deleted");
         EventEditorModal.IsVisible = false;
     }
 
     private void OnOpenNewCalendarClick(object? sender, RoutedEventArgs e)
     {
+        _newCalMode = "local";
         NewCalNameBox.Text = "";
+        NewCalUrlBox.Text = "";
+        NewCalUserBox.Text = "";
+        NewCalPassBox.Text = "";
         _newCalColor = "#34D399";
+        RenderNewCalModeTabs();
         RenderColorSwatches(NewCalColorSwatches, _newCalColor, null);
         NewCalendarModal.IsVisible = true;
+    }
+
+    private void RenderNewCalModeTabs()
+    {
+        NewCalModePanel.Children.Clear();
+        foreach (var (id, label) in new[] { ("local", "Local"), ("ics", "ICS URL"), ("caldav", "CalDAV") })
+        {
+            bool active = _newCalMode == id;
+            var btn = new Button
+            {
+                Content = label,
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(14, 5),
+                FontSize = 11.5,
+                FontWeight = active ? FontWeight.Bold : FontWeight.Normal,
+                Background = new SolidColorBrush(Color.Parse(active ? "#4400E5FF" : "Transparent")),
+                Foreground = active ? Brushes.White : new SolidColorBrush(Color.Parse("#A8BDD3"))
+            };
+            btn.Click += (_, _) => { _newCalMode = id; RenderNewCalModeTabs(); };
+            NewCalModePanel.Children.Add(btn);
+        }
+        NewCalRemoteFields.IsVisible = _newCalMode != "local";
+        NewCalHelpText.Text = _newCalMode == "caldav"
+            ? "Supports Nextcloud, iCloud, Fastmail & Radicale CalDAV URLs (stored locally with 0600 permissions)."
+            : "Supports any https:// or webcal:// .ics feed (Google secret iCal, Outlook, holidays).";
+        NewCalSubmitBtn.Content = _newCalMode == "local" ? "Create" : "Subscribe & Sync";
     }
 
     private void OnCloseNewCalendarClick(object? sender, RoutedEventArgs e) => NewCalendarModal.IsVisible = false;
     private async void OnCreateCalendarConfirmClick(object? sender, RoutedEventArgs e)
     {
         var name = NewCalNameBox.Text?.Trim();
-        if (string.IsNullOrWhiteSpace(name)) return;
-        await _calendar.AddLocalCalendarAsync(name, _newCalColor);
-        NewCalendarModal.IsVisible = false;
-        ShowToast($"Added calendar '{name}'");
+        if (_newCalMode == "local")
+        {
+            if (string.IsNullOrWhiteSpace(name)) return;
+            await _calendar.AddLocalCalendarAsync(name, _newCalColor);
+            NewCalendarModal.IsVisible = false;
+            ShowToast($"Added calendar '{name}'");
+            return;
+        }
+
+        var url = NewCalUrlBox.Text?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(url)) { ShowToast("Enter a calendar URL"); return; }
+        NewCalSubmitBtn.IsEnabled = false;
+        NewCalSubmitBtn.Content = "Syncing...";
+        try
+        {
+            var (acc, count, err) = await _calendar.AddExternalSubscriptionAsync(
+                name ?? "", _newCalMode, url, NewCalUserBox.Text ?? "", NewCalPassBox.Text ?? "", _newCalColor);
+            NewCalendarModal.IsVisible = false;
+            ShowToast(err == null
+                ? $"Subscribed '{acc.CustomName}' ({count} events)"
+                : $"Subscribed, sync warning: {err}");
+        }
+        finally
+        {
+            NewCalSubmitBtn.IsEnabled = true;
+            NewCalSubmitBtn.Content = "Subscribe & Sync";
+        }
+    }
+
+    private async void OnSyncCalendarsClick(object? sender, RoutedEventArgs e)
+    {
+        SyncCalBtn.IsEnabled = false;
+        SyncCalBtn.Content = "...";
+        try
+        {
+            var (synced, total, errs) = await _calendar.SyncExternalCalendarsAsync(force: true);
+            if (synced == 0 && errs.Count == 0)
+                ShowToast("No external calendars subscribed yet");
+            else if (errs.Count > 0)
+                ShowToast($"Synced {synced}, {errs.Count} error(s): {errs[0]}");
+            else
+                ShowToast($"Synced {synced} calendar(s) · {total} events");
+        }
+        finally
+        {
+            SyncCalBtn.IsEnabled = true;
+            SyncCalBtn.Content = "Sync";
+        }
+    }
+
+    private async void OnImportIcsClick(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var top = TopLevel.GetTopLevel(this);
+            if (top?.StorageProvider == null) return;
+            var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Import .ics Calendar File",
+                AllowMultiple = false,
+                FileTypeFilter = [new FilePickerFileType("iCalendar") { Patterns = ["*.ics"] }]
+            });
+            var path = files.FirstOrDefault()?.TryGetLocalPath();
+            if (string.IsNullOrWhiteSpace(path)) return;
+            var (imp, upd) = await _calendar.ImportIcsFileAsync(path, LinuxCalendarService.DefaultAccountId);
+            ShowToast($"Imported {imp} new, updated {upd} events");
+        }
+        catch (Exception ex) { ShowToast($"Import failed: {ex.Message}"); }
     }
 
     private void OnNewTodoKeyDown(object? sender, KeyEventArgs e) { if (e.Key == Key.Enter) { OnAddTodoClick(sender, e); e.Handled = true; } }

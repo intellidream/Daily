@@ -55,9 +55,16 @@ public partial class NewsView : UserControl
     private CancellationTokenSource? _extractCts;
     private NativeWebView? _readerWebView;
     private string? _activeReaderArticleUrl;
+    private bool _externalOverlayActive;
 
     public event Action? NavigateBackRequested;
     public event Action<string, string>? OpenInPrismRequested;
+
+    public void SetExternalOverlayActive(bool active)
+    {
+        _externalOverlayActive = active;
+        UpdateReaderWebViewAirspace();
+    }
 
     public NewsView()
     {
@@ -71,6 +78,14 @@ public partial class NewsView : UserControl
         _fontScale = Math.Clamp(settings.NewsReaderFontScale, 0.8, 1.5);
 
         _rss.OnFeedChanged += () => Dispatcher.UIThread.Post(PopulateFeedPickers);
+        _articles.OnItemsChanged += () => Dispatcher.UIThread.Post(() =>
+        {
+            RenderSubTabs();
+            if (_activeTab is "readlater" or "favorites")
+                RenderFeedStream();
+            if (ReaderOverlay.IsVisible)
+                UpdateReaderChromeControls();
+        });
         _rss.OnItemsUpdated += () => Dispatcher.UIThread.Post(() =>
         {
             if (_selectedSourceUrl != "__all__")
@@ -107,6 +122,7 @@ public partial class NewsView : UserControl
         if (!_loaded)
         {
             _loaded = true;
+            try { await _articles.InitializeAsync(); } catch { }
             PopulateFeedPickers();
             await LoadAllNewsConsolidatedAsync(forceRefresh: false);
         }
@@ -174,7 +190,7 @@ public partial class NewsView : UserControl
 
         try
         {
-            var feeds = _rss.Feeds.Take(18).ToList();
+            var feeds = _rss.Feeds.ToList();
             if (feeds.Count == 0)
             {
                 _allItems = [];
@@ -183,8 +199,10 @@ public partial class NewsView : UserControl
                 return;
             }
 
+            using var sem = new SemaphoreSlim(4);
             var tasks = feeds.Select(async f =>
             {
+                await sem.WaitAsync().ConfigureAwait(false);
                 try
                 {
                     var items = await _rss.GetFeedItemsAsync(f, forceRefresh).ConfigureAwait(false);
@@ -201,6 +219,7 @@ public partial class NewsView : UserControl
                     return items;
                 }
                 catch { return []; }
+                finally { sem.Release(); }
             });
 
             var batches = await Task.WhenAll(tasks);
@@ -765,6 +784,7 @@ public partial class NewsView : UserControl
         ReaderOverlay.IsVisible = true;
         ReaderLoadingOverlay.IsVisible = true;
         ReaderMetaBadge.Text = "Loading...";
+        UpdateReaderWebViewAirspace();
 
         ReaderOutletContent.Children.Clear();
         ReaderOutletContent.Children.Add(new TextBlock
@@ -798,6 +818,7 @@ public partial class NewsView : UserControl
         {
             if (!ct.IsCancellationRequested)
                 ReaderLoadingOverlay.IsVisible = false;
+            UpdateReaderWebViewAirspace();
         }
     }
 
@@ -822,6 +843,7 @@ public partial class NewsView : UserControl
                             Dispatcher.UIThread.Post(() =>
                             {
                                 ReaderOverlay.IsVisible = false;
+                                UpdateReaderWebViewAirspace();
                                 OpenInPrismRequested?.Invoke(target, article.Title);
                             });
                         }
@@ -832,8 +854,8 @@ public partial class NewsView : UserControl
                 string html = _reader.GenerateReaderHtml(article, _readerTheme, _fontScale, _skin);
                 Uri.TryCreate(article.CanonicalUrl ?? article.Url, UriKind.Absolute, out var baseUri);
                 _readerWebView.NavigateToString(html, baseUri);
-                ReaderWebViewHost.IsVisible = true;
                 ReaderFallbackScroll.IsVisible = false;
+                UpdateReaderWebViewAirspace();
                 return;
             }
             catch
@@ -844,8 +866,8 @@ public partial class NewsView : UserControl
 
         // Fallback structured block renderer (for --wayland without WPE WebKit)
         RenderFallbackBlocks(article);
-        ReaderWebViewHost.IsVisible = false;
         ReaderFallbackScroll.IsVisible = true;
+        UpdateReaderWebViewAirspace();
     }
 
     private void RenderFallbackBlocks(ExtractedArticle article)
@@ -871,6 +893,32 @@ public partial class NewsView : UserControl
             FontSize = 12.5,
             Foreground = muted
         });
+
+        if (!string.IsNullOrWhiteSpace(article.HeroImageUrl))
+        {
+            var heroHolder = new Border
+            {
+                CornerRadius = new CornerRadius(14),
+                ClipToBounds = true,
+                Background = new SolidColorBrush(Color.Parse("#14FFFFFF")),
+                IsVisible = false,
+                Margin = new Thickness(0, 6, 0, 4)
+            };
+            ReaderFallbackPanel.Children.Add(heroHolder);
+            var heroUrl = article.HeroImageUrl;
+            _ = Task.Run(async () =>
+            {
+                var bmp = await _reader.TryFetchBitmapAsync(heroUrl).ConfigureAwait(false);
+                if (bmp != null)
+                {
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        heroHolder.Child = new Image { Source = bmp, Stretch = Stretch.UniformToFill, MaxHeight = 320 };
+                        heroHolder.IsVisible = true;
+                    });
+                }
+            });
+        }
 
         foreach (var b in article.Blocks)
         {
@@ -904,6 +952,30 @@ public partial class NewsView : UserControl
                         Child = new TextBlock { Text = b.Text, FontFamily = new FontFamily("monospace"), FontSize = 13.5 * _fontScale, Foreground = fg, TextWrapping = TextWrapping.Wrap }
                     });
                     break;
+                case ArticleBlockKind.Image:
+                    if (!string.IsNullOrWhiteSpace(b.ImageUrl))
+                    {
+                        var imgBox = new StackPanel { Spacing = 6, Margin = new Thickness(0, 8), IsVisible = false };
+                        var imgFrame = new Border { CornerRadius = new CornerRadius(12), ClipToBounds = true, Background = new SolidColorBrush(Color.Parse("#14FFFFFF")) };
+                        imgBox.Children.Add(imgFrame);
+                        if (!string.IsNullOrWhiteSpace(b.Caption))
+                            imgBox.Children.Add(new TextBlock { Text = b.Caption, FontSize = 11.5, FontStyle = FontStyle.Italic, Foreground = muted, TextWrapping = TextWrapping.Wrap });
+                        ReaderFallbackPanel.Children.Add(imgBox);
+                        var imgUrl = b.ImageUrl;
+                        _ = Task.Run(async () =>
+                        {
+                            var bmp = await _reader.TryFetchBitmapAsync(imgUrl).ConfigureAwait(false);
+                            if (bmp != null)
+                            {
+                                Dispatcher.UIThread.Post(() =>
+                                {
+                                    imgFrame.Child = new Image { Source = bmp, Stretch = Stretch.Uniform, MaxHeight = 420 };
+                                    imgBox.IsVisible = true;
+                                });
+                            }
+                        });
+                    }
+                    break;
                 case ArticleBlockKind.Divider:
                     ReaderFallbackPanel.Children.Add(new Border { Height = 1, Background = new SolidColorBrush(Color.Parse("#22FFFFFF")), Margin = new Thickness(0, 12) });
                     break;
@@ -912,6 +984,49 @@ public partial class NewsView : UserControl
                         ReaderFallbackPanel.Children.Add(new TextBlock { Text = b.Text, FontSize = 16.5 * _fontScale, Foreground = fg, TextWrapping = TextWrapping.Wrap, LineHeight = 27 * _fontScale });
                     break;
             }
+        }
+
+        // Action links footer
+        var sourceUrl = article.CanonicalUrl ?? article.Url;
+        if (!string.IsNullOrWhiteSpace(sourceUrl))
+        {
+            var linksRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 18, 0, 0) };
+            var prismBtn = new Button
+            {
+                Content = "Open in Prism",
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(14, 8),
+                Background = new SolidColorBrush(Color.Parse("#2B00E5FF")),
+                BorderBrush = new SolidColorBrush(Color.Parse("#6600E5FF")),
+                BorderThickness = new Thickness(1),
+                Foreground = Brushes.White,
+                FontSize = 12.5,
+                FontWeight = FontWeight.SemiBold
+            };
+            prismBtn.Click += (_, _) =>
+            {
+                ReaderOverlay.IsVisible = false;
+                UpdateReaderWebViewAirspace();
+                OpenInPrismRequested?.Invoke(sourceUrl, article.Title);
+            };
+            var extBtn = new Button
+            {
+                Content = "Open Original in Browser ↗",
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(14, 8),
+                Background = new SolidColorBrush(Color.Parse("#1AFFFFFF")),
+                BorderBrush = new SolidColorBrush(Color.Parse("#30FFFFFF")),
+                BorderThickness = new Thickness(1),
+                Foreground = fg,
+                FontSize = 12.5
+            };
+            extBtn.Click += (_, _) =>
+            {
+                try { Process.Start(new ProcessStartInfo("xdg-open", sourceUrl) { UseShellExecute = false }); } catch { }
+            };
+            linksRow.Children.Add(prismBtn);
+            linksRow.Children.Add(extBtn);
+            ReaderFallbackPanel.Children.Add(linksRow);
         }
     }
 
@@ -1211,9 +1326,16 @@ public partial class NewsView : UserControl
 
     private void UpdateReaderWebViewAirspace()
     {
-        if (_readerWebView == null) return;
-        bool anyModal = SourceModal.IsVisible || MediaDietModal.IsVisible || ManageFeedsModal.IsVisible;
-        _readerWebView.IsVisible = ReaderOverlay.IsVisible && !anyModal;
+        bool hideWebView = !ReaderOverlay.IsVisible
+            || ReaderLoadingOverlay.IsVisible
+            || SourceModal.IsVisible
+            || MediaDietModal.IsVisible
+            || ManageFeedsModal.IsVisible
+            || _externalOverlayActive
+            || ReaderFallbackScroll.IsVisible;
+        ReaderWebViewHost.IsVisible = !hideWebView;
+        if (_readerWebView != null)
+            _readerWebView.IsVisible = !hideWebView;
     }
 
     private void RenderMediaDietModal()
@@ -1429,6 +1551,7 @@ public partial class NewsView : UserControl
         ReaderOverlay.IsVisible = false;
         _perspectivesOpen = false;
         PerspectivesPane.IsVisible = false;
+        UpdateReaderWebViewAirspace();
     }
 
     private void OnReaderOutletClick(object? sender, RoutedEventArgs e)
@@ -1489,6 +1612,7 @@ public partial class NewsView : UserControl
     {
         if (_selectedItem == null) return;
         ReaderOverlay.IsVisible = false;
+        UpdateReaderWebViewAirspace();
         OpenInPrismRequested?.Invoke(_selectedExtracted?.CanonicalUrl ?? _selectedItem.Link, _selectedItem.Title);
     }
 
@@ -1527,8 +1651,96 @@ public partial class NewsView : UserControl
     {
         RenderManageFeedsList();
         AddFeedStatusText.Text = "";
+        DiscoverResultsPanel.Children.Clear();
+        DiscoverResultsPanel.IsVisible = false;
         ManageFeedsModal.IsVisible = true;
         UpdateReaderWebViewAirspace();
+    }
+
+    private void OnDiscoverFeedKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) { OnDiscoverFeedsClick(sender, e); e.Handled = true; }
+    }
+
+    private async void OnDiscoverFeedsClick(object? sender, RoutedEventArgs e)
+    {
+        var q = DiscoverFeedBox.Text?.Trim() ?? "";
+        if (q.Length < 2) { AddFeedStatusText.Text = "Type at least 2 characters to search feeds."; return; }
+        DiscoverFeedBtn.IsEnabled = false;
+        DiscoverFeedBtn.Content = "...";
+        DiscoverResultsPanel.Children.Clear();
+        DiscoverResultsPanel.IsVisible = true;
+        try
+        {
+            var results = await _rss.DiscoverFeedsAsync(q);
+            if (results.Count == 0)
+            {
+                DiscoverResultsPanel.Children.Add(new TextBlock { Text = "No matching RSS/Atom feeds found.", FontSize = 11.5, Foreground = new SolidColorBrush(Color.Parse("#8AA0B8")) });
+                return;
+            }
+            var userId = App.Services.GetRequiredService<LinuxAuthService>().CurrentUserId ?? "local";
+            foreach (var r in results.Take(8))
+            {
+                var res = r;
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+                var info = new StackPanel { Spacing = 1 };
+                info.Children.Add(new TextBlock { Text = string.IsNullOrWhiteSpace(res.Name) ? PrismSearchEngineHelper.ExtractCleanDomain(res.Url) : res.Name, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis });
+                info.Children.Add(new TextBlock { Text = res.Url, FontSize = 10.5, Foreground = new SolidColorBrush(Color.Parse("#8AA0B8")), TextTrimming = TextTrimming.CharacterEllipsis });
+                Grid.SetColumn(info, 0);
+                row.Children.Add(info);
+
+                var subBtn = new Button
+                {
+                    Content = "+ Subscribe",
+                    Padding = new Thickness(9, 4),
+                    CornerRadius = new CornerRadius(8),
+                    FontSize = 11,
+                    FontWeight = FontWeight.SemiBold,
+                    Background = new SolidColorBrush(Color.Parse("#2B00E5FF")),
+                    BorderBrush = new SolidColorBrush(Color.Parse("#5500E5FF")),
+                    BorderThickness = new Thickness(1),
+                    Foreground = Brushes.White
+                };
+                subBtn.Click += async (_, _) =>
+                {
+                    subBtn.IsEnabled = false;
+                    try
+                    {
+                        var cat = NewFeedCategoryCombo.SelectedItem?.ToString() ?? "General";
+                        var feedName = string.IsNullOrWhiteSpace(res.Name) ? PrismSearchEngineHelper.ExtractCleanDomain(res.Url) : res.Name;
+                        await _rss.AddFeedAsync(res.Url, feedName, cat, userId, res.IconUrl);
+                        subBtn.Content = "Added";
+                        AddFeedStatusText.Text = $"Subscribed to '{feedName}'.";
+                        PopulateFeedPickers();
+                        RenderManageFeedsList();
+                    }
+                    catch (Exception ex)
+                    {
+                        subBtn.IsEnabled = true;
+                        AddFeedStatusText.Text = $"Subscribe error: {ex.Message}";
+                    }
+                };
+                Grid.SetColumn(subBtn, 1);
+                row.Children.Add(subBtn);
+
+                DiscoverResultsPanel.Children.Add(new Border
+                {
+                    CornerRadius = new CornerRadius(9),
+                    Padding = new Thickness(10, 6),
+                    Background = new SolidColorBrush(Color.Parse("#12FFFFFF")),
+                    Child = row
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            DiscoverResultsPanel.Children.Add(new TextBlock { Text = $"Discovery error: {ex.Message}", FontSize = 11.5, Foreground = new SolidColorBrush(Color.Parse("#FF8A80")) });
+        }
+        finally
+        {
+            DiscoverFeedBtn.IsEnabled = true;
+            DiscoverFeedBtn.Content = "Search";
+        }
     }
 
     private void OnCloseManageFeedsClick(object? sender, RoutedEventArgs e) { ManageFeedsModal.IsVisible = false; UpdateReaderWebViewAirspace(); }

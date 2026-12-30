@@ -1,6 +1,8 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -57,6 +59,11 @@ public partial class PoesisView : UserControl
     private string _editorPaper = "midnight_ink";
     private string? _editorMood;
     private bool _suppressEditorStyle;
+    private (string Title, string Subtitle, string Body) _editorInitialSnapshot;
+    private bool _cancelConfirmArmed;
+    private bool _emptyTrashConfirmArmed;
+    private readonly HashSet<string> _deleteForeverArmedIds = new();
+    private DateTime _lastAutoSyncUtc = DateTime.MinValue;
 
     // Export preview state
     private string _exportPaper = "midnight_ink";
@@ -121,6 +128,11 @@ public partial class PoesisView : UserControl
             await _poesis.InitializeAsync();
         }
         await ReloadLocalAsync();
+        if ((DateTime.UtcNow - _lastAutoSyncUtc) >= TimeSpan.FromMinutes(3))
+        {
+            _lastAutoSyncUtc = DateTime.UtcNow;
+            _ = _poesis.SyncWithSupabaseAsync(force: false);
+        }
     }
 
     public async Task CreateEntryFromExternalAsync(string title, string body, string kind = "journal")
@@ -423,8 +435,34 @@ public partial class PoesisView : UserControl
                 var actRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 4, 0, 0) };
                 var restore = MakeMiniPill("Restore", "#2234D399");
                 restore.Click += async (_, e) => { e.Handled = true; await _poesis.RestoreEntryAsync(entry.Id); ShowToast("Entry restored"); };
-                var del = MakeMiniPill("Delete Forever", "#28FF453A");
-                del.Click += async (_, e) => { e.Handled = true; await _poesis.PermanentlyDeleteEntryAsync(entry.Id); ShowToast("Deleted forever"); };
+                var del = MakeMiniPill(_deleteForeverArmedIds.Contains(entry.Id) ? "Confirm?" : "Delete Forever",
+                    _deleteForeverArmedIds.Contains(entry.Id) ? "#CCFF453A" : "#28FF453A");
+                del.Click += async (_, e) =>
+                {
+                    e.Handled = true;
+                    if (!_deleteForeverArmedIds.Contains(entry.Id))
+                    {
+                        _deleteForeverArmedIds.Add(entry.Id);
+                        del.Content = "Confirm?";
+                        del.Background = new SolidColorBrush(Color.Parse("#CCFF453A"));
+                        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+                        timer.Tick += (_, _) =>
+                        {
+                            timer.Stop();
+                            _deleteForeverArmedIds.Remove(entry.Id);
+                            if (del.Content?.ToString() == "Confirm?")
+                            {
+                                del.Content = "Delete Forever";
+                                del.Background = new SolidColorBrush(Color.Parse("#28FF453A"));
+                            }
+                        };
+                        timer.Start();
+                        return;
+                    }
+                    _deleteForeverArmedIds.Remove(entry.Id);
+                    await _poesis.PermanentlyDeleteEntryAsync(entry.Id);
+                    ShowToast("Deleted forever");
+                };
                 actRow.Children.Add(restore); actRow.Children.Add(del);
                 stack.Children.Add(actRow);
             }
@@ -609,15 +647,14 @@ public partial class PoesisView : UserControl
                 var stStack = new StackPanel { Spacing = 6, HorizontalAlignment = hAlign };
                 foreach (var line in stanzas[si].Split('\n'))
                 {
-                    stStack.Children.Add(new TextBlock
-                    {
-                        Text = line,
-                        FontSize = baseSize,
-                        FontFamily = bodyFont,
-                        Foreground = new SolidColorBrush(ink) { Opacity = 0.94 },
-                        TextAlignment = align,
-                        TextWrapping = TextWrapping.Wrap
-                    });
+                    stStack.Children.Add(CreateFormattedTextBlock(
+                        line,
+                        baseSize,
+                        bodyFont,
+                        new SolidColorBrush(ink) { Opacity = 0.94 },
+                        align,
+                        null,
+                        effectiveVeil));
                 }
                 ReaderFolioStack.Children.Add(stStack);
                 if (style.StanzaDivider && si < stanzas.Count - 1)
@@ -651,31 +688,28 @@ public partial class PoesisView : UserControl
                         Foreground = accentBrush,
                         Margin = new Thickness(0, -8, 0, 0)
                     };
-                    var rest = new TextBlock
-                    {
-                        Text = pText[1..],
-                        FontSize = baseSize,
-                        FontFamily = bodyFont,
-                        Foreground = new SolidColorBrush(ink) { Opacity = 0.94 },
-                        LineHeight = baseSize * 1.6,
-                        TextWrapping = TextWrapping.Wrap
-                    };
+                    var rest = CreateFormattedTextBlock(
+                        pText[1..],
+                        baseSize,
+                        bodyFont,
+                        new SolidColorBrush(ink) { Opacity = 0.94 },
+                        TextAlignment.Left,
+                        baseSize * 1.6,
+                        effectiveVeil);
                     Grid.SetColumn(cap, 0); Grid.SetColumn(rest, 1);
                     dcGrid.Children.Add(cap); dcGrid.Children.Add(rest);
                     ReaderFolioStack.Children.Add(dcGrid);
                 }
                 else
                 {
-                    ReaderFolioStack.Children.Add(new TextBlock
-                    {
-                        Text = pText,
-                        FontSize = baseSize,
-                        FontFamily = bodyFont,
-                        Foreground = new SolidColorBrush(ink) { Opacity = 0.94 },
-                        LineHeight = baseSize * 1.6,
-                        TextAlignment = align,
-                        TextWrapping = TextWrapping.Wrap
-                    });
+                    ReaderFolioStack.Children.Add(CreateFormattedTextBlock(
+                        pText,
+                        baseSize,
+                        bodyFont,
+                        new SolidColorBrush(ink) { Opacity = 0.94 },
+                        align,
+                        baseSize * 1.6,
+                        effectiveVeil));
                 }
             }
         }
@@ -752,8 +786,56 @@ public partial class PoesisView : UserControl
         RenderEditorKindButtons();
         RenderEditorPaperDots();
         RenderEditorMoodChips();
+        _editorInitialSnapshot = (entry.Title, entry.Subtitle, entry.Body);
+        _cancelConfirmArmed = false;
+        EditorCancelBtn.Content = "Cancel";
+        EditorCancelBtn.Background = new SolidColorBrush(Color.Parse("#18FFFFFF"));
         EditorPeekBtn.IsVisible = IsGlobalVeilActive() || entry.IsVeiled;
         EditorOverlay.IsVisible = true;
+        ApplyLiveEditorStyle();
+    }
+
+    private void ApplyLiveEditorStyle()
+    {
+        if (!EditorOverlay.IsVisible) return;
+        var paper = GetPaper(_editorPaper);
+        bool isLcars = _skin.IsLcars();
+        var lp = LcarsPalette.ForSkin(_skin);
+        var bg1 = isLcars ? Colors.Black : Color.Parse(paper.Bg1);
+        var bg2 = isLcars ? lp.SurfaceElevated : Color.Parse(paper.Bg2);
+        var ink = isLcars ? Colors.White : Color.Parse(paper.Ink);
+        var muted = isLcars ? lp.TextMuted : Color.Parse(paper.Muted);
+
+        EditorOverlay.Background = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+            GradientStops = { new GradientStop(bg1, 0), new GradientStop(bg2, 1) }
+        };
+
+        var fontKey = (EditorFontCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "serif";
+        var sizeKey = (EditorSizeCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "medium";
+        var alignKey = (EditorAlignCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "center";
+
+        bool veil = (IsGlobalVeilActive() || EditorVeilCheck.IsChecked == true) && !_isPeeking;
+        var font = veil ? GetLoreenFont() : ResolveFontFamily(fontKey);
+        double bodySize = sizeKey switch { "small" => 14.5, "large" => 19.5, _ => 16.5 };
+        var align = alignKey switch { "leading" => TextAlignment.Left, "trailing" => TextAlignment.Right, _ => TextAlignment.Center };
+
+        EditorTitleBox.Foreground = new SolidColorBrush(ink);
+        EditorTitleBox.FontFamily = font;
+        EditorTitleBox.TextAlignment = align;
+
+        EditorSubtitleBox.Foreground = new SolidColorBrush(muted);
+        EditorSubtitleBox.FontFamily = font;
+        EditorSubtitleBox.TextAlignment = align;
+
+        EditorBodyBox.Foreground = new SolidColorBrush(ink) { Opacity = 0.94 };
+        EditorBodyBox.FontFamily = font;
+        EditorBodyBox.FontSize = bodySize;
+        EditorBodyBox.TextAlignment = align;
+
+        EditorPeekBtn.IsVisible = IsGlobalVeilActive() || EditorVeilCheck.IsChecked == true;
     }
 
     private sealed record CollectionChoice(string? Id, string Label) { public override string ToString() => Label; }
@@ -796,7 +878,7 @@ public partial class PoesisView : UserControl
                 BorderThickness = new Thickness(sel ? 2.5 : 1)
             };
             ToolTip.SetTip(b, pt.Label);
-            b.Click += (_, _) => { _editorPaper = pt.Key; RenderEditorPaperDots(); };
+            b.Click += (_, _) => { _editorPaper = pt.Key; RenderEditorPaperDots(); ApplyLiveEditorStyle(); };
             EditorPaperDotsPanel.Children.Add(b);
         }
     }
@@ -962,9 +1044,10 @@ public partial class PoesisView : UserControl
             var outPath = System.IO.Path.Combine(outDir, $"{safeTitle}_{DateTime.Now:yyyyMMdd_HHmmss}.png");
 
             int width = 1080;
-            int height = _exportAspect == "1:1" ? 1080 : 1350;
             bool useLcars = ExportLcarsCheck.IsChecked == true;
             bool showSd = ExportStardateCheck.IsChecked == true || useLcars;
+            bool showCtx = ExportContextCheck.IsChecked == true;
+            var style = _selected.ParseStyle();
             var paper = GetPaper(_exportPaper);
             var lp = LcarsPalette.ForSkin(_skin);
             var bg1 = useLcars ? SKColors.Black : SKColor.Parse(paper.Bg1);
@@ -972,6 +1055,62 @@ public partial class PoesisView : UserControl
             var fg = useLcars ? SKColors.White : SKColor.Parse(paper.Ink);
             var muted = useLcars ? new SKColor(lp.TextMuted.R, lp.TextMuted.G, lp.TextMuted.B) : SKColor.Parse(paper.Muted);
             var accent = useLcars ? new SKColor(lp.Primary.R, lp.Primary.G, lp.Primary.B) : SKColor.Parse(paper.Accent);
+
+            var typeface = ResolveSkiaTypeface(style.Font);
+            using var titleFont = new SKFont(typeface, 52f) { Embolden = true };
+            using var subtitleFont = new SKFont(typeface, 28f);
+            using var bodyFont = new SKFont(typeface, 31f);
+            using var metaFont = new SKFont(SKTypeface.Default, 22f);
+            using var headerFont = new SKFont(SKTypeface.Default, 20f) { Embolden = true };
+
+            const float marginX = 112f;
+            float maxTextWidth = width - marginX * 2f;
+
+            var titleLines = WrapSkiaParagraph(_selected.DisplayTitle, titleFont, maxTextWidth);
+            var subtitleLines = string.IsNullOrWhiteSpace(_selected.Subtitle)
+                ? new List<string>()
+                : _selected.Subtitle.Replace("\r\n", "\n").Split('\n')
+                    .SelectMany(l => WrapSkiaParagraph(l, subtitleFont, maxTextWidth)).ToList();
+
+            var stanzas = (_selected.Body ?? "").Replace("\r\n", "\n").Split("\n\n")
+                .Select(s => s.Trim('\n'))
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .ToList();
+
+            var wrappedStanzas = new List<List<string>>();
+            foreach (var st in stanzas)
+            {
+                var sLines = new List<string>();
+                foreach (var rawLine in st.Split('\n'))
+                {
+                    if (string.IsNullOrWhiteSpace(rawLine)) { sLines.Add(""); continue; }
+                    sLines.AddRange(WrapSkiaParagraph(rawLine, bodyFont, maxTextWidth));
+                }
+                wrappedStanzas.Add(sLines);
+            }
+
+            string? ctxLine = showCtx ? _selected.ParseContextMeta()?.SummaryLine() : null;
+
+            // Pre-compute vertical height for dynamic Auto aspect
+            float contentHeight = 148f; // top header + padding
+            contentHeight += titleLines.Count * 62f + 16f;
+            if (subtitleLines.Count > 0) contentHeight += subtitleLines.Count * 38f + 18f;
+            contentHeight += 42f; // accent rule
+            for (int si = 0; si < wrappedStanzas.Count; si++)
+            {
+                foreach (var l in wrappedStanzas[si])
+                    contentHeight += string.IsNullOrEmpty(l) ? 26f : 46f;
+                if (si < wrappedStanzas.Count - 1)
+                    contentHeight += style.StanzaDivider ? 54f : 32f;
+            }
+            contentHeight += (!string.IsNullOrWhiteSpace(ctxLine) ? 185f : 140f);
+
+            int height = _exportAspect switch
+            {
+                "1:1" => 1080,
+                "4:5" => 1350,
+                _ => Math.Clamp((int)Math.Ceiling(contentHeight), 920, 3200)
+            };
 
             using var surface = SKSurface.Create(new SKImageInfo(width, height));
             var canvas = surface.Canvas;
@@ -981,35 +1120,68 @@ public partial class PoesisView : UserControl
             using var borderPaint = new SKPaint { Color = accent.WithAlpha(useLcars ? (byte)190 : (byte)80), Style = SKPaintStyle.Stroke, StrokeWidth = useLcars ? 4f : 2f, IsAntialias = true };
             canvas.DrawRoundRect(new SKRoundRect(new SKRect(56, 56, width - 56, height - 56), 28, 28), borderPaint);
 
-            var serif = SKTypeface.FromFamilyName("Georgia") ?? SKTypeface.FromFamilyName("Liberation Serif") ?? SKTypeface.Default;
-            using var titleFont = new SKFont(serif, 52f) { Embolden = true };
-            using var bodyFont = new SKFont(serif, 31f);
-            using var metaFont = new SKFont(SKTypeface.Default, 22f);
             using var paint = new SKPaint { Color = fg, IsAntialias = true };
+            using var accentPaint = new SKPaint { Color = accent.WithAlpha(180), StrokeWidth = 2.5f, IsAntialias = true };
 
             var skAlign = _exportAlign switch { "leading" => SKTextAlign.Left, "trailing" => SKTextAlign.Right, _ => SKTextAlign.Center };
-            float xAnchor = _exportAlign switch { "leading" => 112f, "trailing" => width - 112f, _ => width / 2f };
+            float xAnchor = _exportAlign switch { "leading" => marginX, "trailing" => width - marginX, _ => width / 2f };
 
-            float y = 210f;
-            canvas.DrawText(_selected.DisplayTitle, xAnchor, y, skAlign, titleFont, paint);
-            y += 46f;
-            using var accentPaint = new SKPaint { Color = accent.WithAlpha(160), StrokeWidth = 2.5f, IsAntialias = true };
-            float lx1 = _exportAlign == "center" ? width / 2f - 70 : (_exportAlign == "trailing" ? width - 252 : 112);
-            canvas.DrawLine(lx1, y, lx1 + 140, y, accentPaint);
-            y += 64f;
+            // Top kind label
+            paint.Color = accent;
+            var topLabel = useLcars ? $"PERSONAL LOG // {_selected.LcarsKindLabel}" : $"POESIS · {_selected.EntryKind.ToUpperInvariant()}";
+            canvas.DrawText(topLabel, xAnchor, 126f, skAlign, headerFont, paint);
 
-            foreach (var rawLine in (_selected.Body ?? "").Replace("\r\n", "\n").Split('\n'))
+            float y = 198f;
+            paint.Color = fg;
+            foreach (var tl in titleLines)
             {
-                if (y > height - 190) break;
-                if (string.IsNullOrWhiteSpace(rawLine)) { y += 30f; continue; }
-                var line = rawLine.Length > 52 ? rawLine[..50] + "…" : rawLine;
-                canvas.DrawText(line, xAnchor, y, skAlign, bodyFont, paint);
-                y += 48f;
+                canvas.DrawText(tl, xAnchor, y, skAlign, titleFont, paint);
+                y += 62f;
+            }
+            if (subtitleLines.Count > 0)
+            {
+                y += 8f;
+                paint.Color = muted;
+                foreach (var sl in subtitleLines)
+                {
+                    canvas.DrawText(sl, xAnchor, y, skAlign, subtitleFont, paint);
+                    y += 38f;
+                }
+            }
+
+            y += 16f;
+            float lx1 = _exportAlign == "center" ? width / 2f - 70 : (_exportAlign == "trailing" ? width - marginX - 140 : marginX);
+            canvas.DrawLine(lx1, y, lx1 + 140, y, accentPaint);
+            y += 56f;
+
+            paint.Color = fg;
+            for (int si = 0; si < wrappedStanzas.Count && y < height - 150f; si++)
+            {
+                foreach (var l in wrappedStanzas[si])
+                {
+                    if (y > height - 150f) break;
+                    if (string.IsNullOrEmpty(l)) { y += 26f; continue; }
+                    canvas.DrawText(l, xAnchor, y, skAlign, bodyFont, paint);
+                    y += 46f;
+                }
+                if (si < wrappedStanzas.Count - 1 && y < height - 170f)
+                {
+                    if (style.StanzaDivider)
+                    {
+                        paint.Color = accent;
+                        canvas.DrawText("✦", xAnchor, y + 18f, skAlign, subtitleFont, paint);
+                        paint.Color = fg;
+                        y += 54f;
+                    }
+                    else y += 32f;
+                }
             }
 
             paint.Color = muted;
+            if (!string.IsNullOrWhiteSpace(ctxLine))
+                canvas.DrawText($"✦ {ctxLine}", xAnchor, height - 134f, skAlign, metaFont, paint);
             var stamp = showSd ? $"POESIS // STARDATE {_selected.Stardate} · DAYONE" : $"POESIS · {_selected.WrittenAtUtc.ToLocalTime():d MMM yyyy} · DAYONE";
-            canvas.DrawText(stamp, xAnchor, height - 104, skAlign, metaFont, paint);
+            canvas.DrawText(stamp, xAnchor, height - 96f, skAlign, metaFont, paint);
 
             using var image = surface.Snapshot();
             using var data = image.Encode(SKEncodedImageFormat.Png, 95);
@@ -1028,7 +1200,7 @@ public partial class PoesisView : UserControl
     private void OnToggleFullStudioClick(object? sender, RoutedEventArgs e) { _isFullStudio = !_isFullStudio; FullStudioModeChanged?.Invoke(_isFullStudio); ShowToast(_isFullStudio ? "Full Studio Mode ON" : "Split Workspace Restored"); }
     private void OnToggleZenClick(object? sender, RoutedEventArgs e) { _isZenMode = !_isZenMode; RenderSelected(); }
     private void OnToggleReorderClick(object? sender, RoutedEventArgs e) { _isReorderMode = !_isReorderMode; RenderList(); }
-    private void OnTogglePeekClick(object? sender, RoutedEventArgs e) { _isPeeking = !_isPeeking; ApplyLoreenVeil(); }
+    private void OnTogglePeekClick(object? sender, RoutedEventArgs e) { _isPeeking = !_isPeeking; ApplyLoreenVeil(); ApplyLiveEditorStyle(); }
     private void OnSearchChanged(object? sender, TextChangedEventArgs e) => RenderList();
 
     private async void OnSyncClick(object? sender, RoutedEventArgs e)
@@ -1064,13 +1236,67 @@ public partial class PoesisView : UserControl
 
     private async void OnFavoriteClick(object? sender, RoutedEventArgs e) { if (_selected != null) { await _poesis.ToggleFavoriteAsync(_selected.Id); await ReloadLocalAsync(); } }
     private async void OnSoftDeleteClick(object? sender, RoutedEventArgs e) { if (_selected != null) { await _poesis.SoftDeleteEntryAsync(_selected.Id); _selected = null; ShowToast("Moved to Trash"); await ReloadLocalAsync(); } }
-    private async void OnEmptyTrashClick(object? sender, RoutedEventArgs e) { await _poesis.EmptyTrashAsync(); _selected = null; ShowToast("Trash emptied"); await ReloadLocalAsync(); }
+    private async void OnEmptyTrashClick(object? sender, RoutedEventArgs e)
+    {
+        if (!_emptyTrashConfirmArmed)
+        {
+            _emptyTrashConfirmArmed = true;
+            EmptyTrashBtn.Content = "Confirm Empty?";
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                _emptyTrashConfirmArmed = false;
+                EmptyTrashBtn.Content = "Empty Trash";
+            };
+            timer.Start();
+            return;
+        }
+        _emptyTrashConfirmArmed = false;
+        EmptyTrashBtn.Content = "Empty Trash";
+        await _poesis.EmptyTrashAsync();
+        _selected = null;
+        ShowToast("Trash emptied");
+        await ReloadLocalAsync();
+    }
+
     private void OnSendToTagdosClick(object? sender, RoutedEventArgs e) { if (_selected != null) SendToTagdosRequested?.Invoke(_selected.DisplayTitle, _selected.Body); }
     private void OnOpenEditorClick(object? sender, RoutedEventArgs e) { if (_selected != null) OpenEditor(_selected); }
-    private void OnCancelEditorClick(object? sender, RoutedEventArgs e) { EditorOverlay.IsVisible = false; _editingEntry = null; }
+
+    private void OnCancelEditorClick(object? sender, RoutedEventArgs e)
+    {
+        bool dirty = _editingEntry != null && (
+            (EditorTitleBox.Text ?? "") != (_editorInitialSnapshot.Title ?? "") ||
+            (EditorSubtitleBox.Text ?? "") != (_editorInitialSnapshot.Subtitle ?? "") ||
+            (EditorBodyBox.Text ?? "") != (_editorInitialSnapshot.Body ?? ""));
+
+        if (dirty && !_cancelConfirmArmed)
+        {
+            _cancelConfirmArmed = true;
+            EditorCancelBtn.Content = "Discard?";
+            EditorCancelBtn.Background = new SolidColorBrush(Color.Parse("#AAFF453A"));
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                _cancelConfirmArmed = false;
+                EditorCancelBtn.Content = "Cancel";
+                EditorCancelBtn.Background = new SolidColorBrush(Color.Parse("#18FFFFFF"));
+            };
+            timer.Start();
+            return;
+        }
+        _cancelConfirmArmed = false;
+        EditorCancelBtn.Content = "Cancel";
+        EditorCancelBtn.Background = new SolidColorBrush(Color.Parse("#18FFFFFF"));
+        EditorOverlay.IsVisible = false;
+        _editingEntry = null;
+    }
+
     private async void OnSaveDraftClick(object? sender, RoutedEventArgs e) => await SaveEditorAsync(true);
     private async void OnSaveEntryClick(object? sender, RoutedEventArgs e) => await SaveEditorAsync(false);
-    private void OnEditorStyleChanged(object? sender, SelectionChangedEventArgs e) { _ = _suppressEditorStyle; }
+    private void OnEditorStyleChanged(object? sender, SelectionChangedEventArgs e) { if (!_suppressEditorStyle) ApplyLiveEditorStyle(); }
+    private void OnEditorCheckChanged(object? sender, RoutedEventArgs e) { if (!_suppressEditorStyle) ApplyLiveEditorStyle(); }
     private void OnCloseExportModalClick(object? sender, RoutedEventArgs e) => ExportPreviewModal.IsVisible = false;
     private void OnExportOptionChanged(object? sender, RoutedEventArgs e) => RenderExportControlsAndPreview();
 
@@ -1147,4 +1373,91 @@ public partial class PoesisView : UserControl
     };
 
     private static Control SetCol(Control c, int col) { Grid.SetColumn(c, col); return c; }
+
+    private static readonly Regex InlineMdRegex = new(@"(\*\*(.+?)\*\*|\*(.+?)\*|`([^`]+)`)", RegexOptions.Compiled);
+
+    private static TextBlock CreateFormattedTextBlock(string text, double fontSize, FontFamily font, IBrush foreground, TextAlignment align, double? lineHeight, bool rawVeil)
+    {
+        var tb = new TextBlock
+        {
+            FontSize = fontSize,
+            FontFamily = font,
+            Foreground = foreground,
+            TextAlignment = align,
+            TextWrapping = TextWrapping.Wrap
+        };
+        if (lineHeight.HasValue) tb.LineHeight = lineHeight.Value;
+        if (rawVeil || string.IsNullOrEmpty(text) || (!text.Contains('*') && !text.Contains('`')))
+        {
+            tb.Text = text;
+            return tb;
+        }
+        tb.Inlines ??= new InlineCollection();
+        int pos = 0;
+        foreach (Match m in InlineMdRegex.Matches(text))
+        {
+            if (m.Index > pos)
+                tb.Inlines.Add(new Run(text[pos..m.Index]));
+            if (m.Groups[2].Success)
+                tb.Inlines.Add(new Run(m.Groups[2].Value) { FontWeight = FontWeight.Bold });
+            else if (m.Groups[3].Success)
+                tb.Inlines.Add(new Run(m.Groups[3].Value) { FontStyle = FontStyle.Italic });
+            else if (m.Groups[4].Success)
+                tb.Inlines.Add(new Run(m.Groups[4].Value) { FontFamily = new FontFamily("JetBrains Mono, DejaVu Sans Mono, monospace") });
+            pos = m.Index + m.Length;
+        }
+        if (pos < text.Length)
+            tb.Inlines.Add(new Run(text[pos..]));
+        return tb;
+    }
+
+    private static SKTypeface ResolveSkiaTypeface(string? fontKey) => fontKey switch
+    {
+        "mono" => SKTypeface.FromFamilyName("JetBrains Mono") ?? SKTypeface.FromFamilyName("DejaVu Sans Mono") ?? SKTypeface.FromFamilyName("Liberation Mono") ?? SKTypeface.Default,
+        "sans" => SKTypeface.FromFamilyName("Inter") ?? SKTypeface.FromFamilyName("DejaVu Sans") ?? SKTypeface.Default,
+        _ => SKTypeface.FromFamilyName("Georgia") ?? SKTypeface.FromFamilyName("Liberation Serif") ?? SKTypeface.FromFamilyName("DejaVu Serif") ?? SKTypeface.Default
+    };
+
+    private static List<string> WrapSkiaParagraph(string text, SKFont font, float maxWidth)
+    {
+        var lines = new List<string>();
+        if (string.IsNullOrWhiteSpace(text)) { lines.Add(""); return lines; }
+        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var cur = "";
+        foreach (var word in words)
+        {
+            var candidate = string.IsNullOrEmpty(cur) ? word : $"{cur} {word}";
+            if (font.MeasureText(candidate) <= maxWidth)
+            {
+                cur = candidate;
+                continue;
+            }
+            if (!string.IsNullOrEmpty(cur))
+            {
+                lines.Add(cur);
+                cur = "";
+            }
+            if (font.MeasureText(word) <= maxWidth)
+            {
+                cur = word;
+            }
+            else
+            {
+                // Break ultra-long word cleanly by pixel width
+                var chunk = "";
+                foreach (var ch in word)
+                {
+                    if (font.MeasureText(chunk + ch) > maxWidth && chunk.Length > 0)
+                    {
+                        lines.Add(chunk);
+                        chunk = ch.ToString();
+                    }
+                    else chunk += ch;
+                }
+                cur = chunk;
+            }
+        }
+        if (!string.IsNullOrEmpty(cur)) lines.Add(cur);
+        return lines;
+    }
 }
