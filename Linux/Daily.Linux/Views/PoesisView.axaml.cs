@@ -51,6 +51,8 @@ public partial class PoesisView : UserControl
     private bool _isZenMode;
     private bool _isFullStudio;
     private bool _isReorderMode;
+    private bool _isCompactPane;
+    private bool _compactShowingReader;
     private bool _loaded;
 
     // Editor state
@@ -85,6 +87,49 @@ public partial class PoesisView : UserControl
         MountIcons();
         ApplySkin(_skin);
         RenderFilterChips();
+        SizeChanged += (_, e) => UpdateResponsiveLayout(e.NewSize.Width);
+    }
+
+    private void UpdateResponsiveLayout(double width)
+    {
+        _isCompactPane = width > 0 && width < 780 && !_isFullStudio;
+        ApplyPaneVisibility();
+    }
+
+    private void ApplyPaneVisibility()
+    {
+        if (_isCompactPane)
+        {
+            MainWorkspaceGrid.ColumnDefinitions = new ColumnDefinitions("*");
+            Grid.SetColumn(ListColumn, 0);
+            Grid.SetColumn(ReaderSurface, 0);
+            ListColumn.Width = double.NaN;
+            ListColumn.HorizontalAlignment = HorizontalAlignment.Stretch;
+            ListColumn.BorderThickness = new Thickness(0);
+            bool showReader = _compactShowingReader || _isZenMode;
+            ListColumn.IsVisible = !showReader;
+            ReaderSurface.IsVisible = showReader;
+            ReaderBackToListBtn.IsVisible = showReader && !_isZenMode;
+            ReaderScroll.Padding = new Thickness(18, 18, 18, 96);
+        }
+        else
+        {
+            MainWorkspaceGrid.ColumnDefinitions = new ColumnDefinitions("Auto,*");
+            Grid.SetColumn(ListColumn, 0);
+            Grid.SetColumn(ReaderSurface, 1);
+            ListColumn.Width = 300;
+            ListColumn.BorderThickness = new Thickness(0, 0, 1, 0);
+            ListColumn.IsVisible = !_isZenMode;
+            ReaderSurface.IsVisible = true;
+            ReaderBackToListBtn.IsVisible = false;
+            ReaderScroll.Padding = new Thickness(32, 26, 32, 96);
+        }
+    }
+
+    private void OnCompactBackToListClick(object? sender, RoutedEventArgs e)
+    {
+        _compactShowingReader = false;
+        ApplyPaneVisibility();
     }
 
     private void MountIcons()
@@ -494,6 +539,7 @@ public partial class PoesisView : UserControl
                 if (e.GetCurrentPoint(card).Properties.IsLeftButtonPressed && _filter != "trash")
                 {
                     _selected = entry;
+                    _compactShowingReader = true;
                     RenderList();
                     RenderSelected();
                 }
@@ -506,7 +552,7 @@ public partial class PoesisView : UserControl
 
     private void RenderSelected()
     {
-        ListColumn.IsVisible = !_isZenMode;
+        ApplyPaneVisibility();
         bool isTrash = _filter == "trash";
         TrashReaderPanel.IsVisible = isTrash;
         EmptyReaderPanel.IsVisible = !isTrash && _selected == null;

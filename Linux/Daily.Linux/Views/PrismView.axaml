@@ -66,7 +66,7 @@
                        VerticalContentAlignment="Center" KeyDown="OnOmniboxKeyDown" TextChanged="OnOmniboxTextChanged" />
 
               <!-- Zoom Controls -->
-              <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="1" VerticalAlignment="Center" Margin="4,0">
+              <StackPanel x:Name="ZoomControlsPanel" Grid.Column="3" Orientation="Horizontal" Spacing="1" VerticalAlignment="Center" Margin="4,0">
                 <Button Click="OnZoomOutClick" Content="−" Background="Transparent" BorderThickness="0" Padding="5,2" FontSize="12" Foreground="#9FB3C8" />
                 <TextBlock x:Name="ZoomLabelText" Text="100%" FontSize="10.5" Foreground="#9FB3C8" VerticalAlignment="Center" />
                 <Button Click="OnZoomInClick" Content="+" Background="Transparent" BorderThickness="0" Padding="5,2" FontSize="12" Foreground="#9FB3C8" />
@@ -314,7 +314,7 @@
     <!-- Modals: History / Vault Trash / Folder / Clip Editor / Add Pin     -->
     <!-- ══════════════════════════════════════════════════════════════════ -->
     <Grid x:Name="HistoryModal" Grid.RowSpan="3" IsVisible="False" Background="#A8000000">
-      <Border Width="540" MaxHeight="580" HorizontalAlignment="Center" VerticalAlignment="Center"
+      <Border MaxWidth="540" MaxHeight="580" Margin="18" HorizontalAlignment="Stretch" VerticalAlignment="Center"
               CornerRadius="22" Background="#F50D1526" BorderBrush="#36FFFFFF" BorderThickness="1" Padding="22"
               BoxShadow="0 20 50 0 #B0000000">
         <Grid RowDefinitions="Auto,Auto,*,Auto">
@@ -337,7 +337,7 @@
     </Grid>
 
     <Grid x:Name="TrashModal" Grid.RowSpan="3" IsVisible="False" Background="#A8000000">
-      <Border Width="520" MaxHeight="560" HorizontalAlignment="Center" VerticalAlignment="Center"
+      <Border MaxWidth="520" MaxHeight="560" Margin="18" HorizontalAlignment="Stretch" VerticalAlignment="Center"
               CornerRadius="22" Background="#F50D1526" BorderBrush="#36FFFFFF" BorderThickness="1" Padding="22"
               BoxShadow="0 20 50 0 #B0000000">
         <Grid RowDefinitions="Auto,*,Auto">
@@ -360,7 +360,7 @@
     </Grid>
 
     <Grid x:Name="FolderModal" Grid.RowSpan="3" IsVisible="False" Background="#A8000000">
-      <Border Width="400" HorizontalAlignment="Center" VerticalAlignment="Center"
+      <Border MaxWidth="400" Margin="18" HorizontalAlignment="Stretch" VerticalAlignment="Center"
               CornerRadius="20" Background="#F50D1526" BorderBrush="#36FFFFFF" BorderThickness="1" Padding="22">
         <StackPanel Spacing="12">
           <TextBlock x:Name="FolderModalTitle" Text="New Folder" FontSize="17" FontWeight="Bold" Foreground="White" />
@@ -376,7 +376,7 @@
     </Grid>
 
     <Grid x:Name="ClipEditorModal" Grid.RowSpan="3" IsVisible="False" Background="#A8000000">
-      <Border Width="460" HorizontalAlignment="Center" VerticalAlignment="Center"
+      <Border MaxWidth="460" Margin="18" HorizontalAlignment="Stretch" VerticalAlignment="Center"
               CornerRadius="20" Background="#F50D1526" BorderBrush="#36FFFFFF" BorderThickness="1" Padding="22">
         <StackPanel Spacing="11">
           <TextBlock Text="Edit Vault Clip" FontSize="17" FontWeight="Bold" Foreground="White" />
@@ -393,7 +393,7 @@
     </Grid>
 
     <Grid x:Name="AddPinModal" Grid.RowSpan="3" IsVisible="False" Background="#A8000000">
-      <Border Width="400" HorizontalAlignment="Center" VerticalAlignment="Center"
+      <Border MaxWidth="400" Margin="18" HorizontalAlignment="Stretch" VerticalAlignment="Center"
               CornerRadius="20" Background="#F50D1526" BorderBrush="#36FFFFFF" BorderThickness="1" Padding="22">
         <StackPanel Spacing="11">
           <TextBlock Text="Pin Site to Speed Dial" FontSize="17" FontWeight="Bold" Foreground="White" />

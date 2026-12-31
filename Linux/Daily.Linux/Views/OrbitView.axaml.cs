@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -25,6 +26,7 @@ public partial class OrbitView : UserControl
     private string _activeTab = "fleet"; // "fleet" | "inbox" | "cam"
     private bool _suppressVolumeEvent;
     private bool _loaded;
+    private bool? _isCompact;
     private Bitmap? _previewBitmap;
     private DispatcherTimer? _toastTimer;
 
@@ -73,6 +75,77 @@ public partial class OrbitView : UserControl
 
         MountIcons();
         RenderModeTabs();
+        SizeChanged += (_, e) => ApplyResponsiveLayout(e.NewSize.Width);
+    }
+
+    private void ApplyResponsiveLayout(double width)
+    {
+        bool compact = width > 0 && width < 820;
+        if (_isCompact == compact) return;
+        _isCompact = compact;
+
+        if (compact)
+        {
+            FleetOuterScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+            FleetLocalScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+            FleetListScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+            FleetTabPanel.ColumnDefinitions = new ColumnDefinitions("*");
+            FleetTabPanel.RowDefinitions = new RowDefinitions("Auto,Auto");
+            FleetTabPanel.ColumnSpacing = 0;
+            FleetTabPanel.RowSpacing = 12;
+            Grid.SetColumn(FleetCard, 0); Grid.SetRow(FleetCard, 0);
+            Grid.SetColumn(FleetLocalScroll, 0); Grid.SetRow(FleetLocalScroll, 1);
+
+            InboxOuterScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+            DropsListScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+            InboxTabPanel.ColumnDefinitions = new ColumnDefinitions("*");
+            InboxTabPanel.RowDefinitions = new RowDefinitions("Auto,Auto");
+            InboxTabPanel.ColumnSpacing = 0;
+            InboxTabPanel.RowSpacing = 12;
+            Grid.SetColumn(DropComposerCard, 0); Grid.SetRow(DropComposerCard, 0);
+            Grid.SetColumn(DropsListCard, 0); Grid.SetRow(DropsListCard, 1);
+
+            CamOuterScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+            CamControlsScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+            CamTabPanel.ColumnDefinitions = new ColumnDefinitions("*");
+            CamTabPanel.RowDefinitions = new RowDefinitions("Auto,Auto");
+            CamTabPanel.ColumnSpacing = 0;
+            CamTabPanel.RowSpacing = 12;
+            PreviewCard.Height = 230;
+            Grid.SetColumn(PreviewCard, 0); Grid.SetRow(PreviewCard, 0);
+            Grid.SetColumn(CamControlsScroll, 0); Grid.SetRow(CamControlsScroll, 1);
+        }
+        else
+        {
+            FleetOuterScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+            FleetLocalScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+            FleetListScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+            FleetTabPanel.ColumnDefinitions = new ColumnDefinitions("340,*");
+            FleetTabPanel.RowDefinitions = new RowDefinitions("*");
+            FleetTabPanel.ColumnSpacing = 14;
+            FleetTabPanel.RowSpacing = 0;
+            Grid.SetColumn(FleetLocalScroll, 0); Grid.SetRow(FleetLocalScroll, 0);
+            Grid.SetColumn(FleetCard, 1); Grid.SetRow(FleetCard, 0);
+
+            InboxOuterScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+            DropsListScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+            InboxTabPanel.ColumnDefinitions = new ColumnDefinitions("340,*");
+            InboxTabPanel.RowDefinitions = new RowDefinitions("*");
+            InboxTabPanel.ColumnSpacing = 14;
+            InboxTabPanel.RowSpacing = 0;
+            Grid.SetColumn(DropComposerCard, 0); Grid.SetRow(DropComposerCard, 0);
+            Grid.SetColumn(DropsListCard, 1); Grid.SetRow(DropsListCard, 0);
+
+            CamOuterScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+            CamControlsScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+            CamTabPanel.ColumnDefinitions = new ColumnDefinitions("340,*");
+            CamTabPanel.RowDefinitions = new RowDefinitions("*");
+            CamTabPanel.ColumnSpacing = 14;
+            CamTabPanel.RowSpacing = 0;
+            PreviewCard.Height = double.NaN;
+            Grid.SetColumn(CamControlsScroll, 0); Grid.SetRow(CamControlsScroll, 0);
+            Grid.SetColumn(PreviewCard, 1); Grid.SetRow(PreviewCard, 0);
+        }
     }
 
     private void MountIcons()
@@ -170,9 +243,9 @@ public partial class OrbitView : UserControl
             btn.Click += (_, _) =>
             {
                 _activeTab = id;
-                FleetTabPanel.IsVisible = id == "fleet";
-                InboxTabPanel.IsVisible = id == "inbox";
-                CamTabPanel.IsVisible = id == "cam";
+                FleetOuterScroll.IsVisible = id == "fleet";
+                InboxOuterScroll.IsVisible = id == "inbox";
+                CamOuterScroll.IsVisible = id == "cam";
                 if (id == "cam") RenderMultiCamState();
                 RenderModeTabs();
             };
@@ -297,7 +370,7 @@ public partial class OrbitView : UserControl
                 actions.Children.Add(MakeActionChip("Drop →", () =>
                 {
                     _activeTab = "inbox";
-                    FleetTabPanel.IsVisible = false; InboxTabPanel.IsVisible = true; CamTabPanel.IsVisible = false;
+                    FleetOuterScroll.IsVisible = false; InboxOuterScroll.IsVisible = true; CamOuterScroll.IsVisible = false;
                     RenderModeTabs();
                     foreach (var item in DropTargetCombo.Items)
                     {

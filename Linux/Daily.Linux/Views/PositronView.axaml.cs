@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -22,6 +23,7 @@ public partial class PositronView : UserControl
     private string _missionFilter = "all"; // "all" | "active" | "approval" | "done"
     private bool _showingDiff;
     private bool _loaded;
+    private bool? _isCompact;
     private DispatcherTimer? _toastTimer;
 
     public event Action? NavigateBackRequested;
@@ -56,6 +58,39 @@ public partial class PositronView : UserControl
         UpdateOutputModeButtons();
         RenderMissionFilters();
         RenderQuotaBars();
+        SizeChanged += (_, e) => ApplyResponsiveLayout(e.NewSize.Width);
+    }
+
+    private void ApplyResponsiveLayout(double width)
+    {
+        bool compact = width > 0 && width < 820;
+        if (_isCompact == compact) return;
+        _isCompact = compact;
+
+        if (compact)
+        {
+            PositronOuterScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+            PositronWorkspaceGrid.ColumnDefinitions = new ColumnDefinitions("*");
+            PositronWorkspaceGrid.RowDefinitions = new RowDefinitions("Auto,Auto");
+            PositronWorkspaceGrid.ColumnSpacing = 0;
+            PositronWorkspaceGrid.RowSpacing = 12;
+            Grid.SetColumn(PositronLeftRail, 0); Grid.SetRow(PositronLeftRail, 0);
+            Grid.SetColumn(PositronRightRail, 0); Grid.SetRow(PositronRightRail, 1);
+            MissionsCard.MaxHeight = 260;
+            OutputCard.MinHeight = 260;
+        }
+        else
+        {
+            PositronOuterScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+            PositronWorkspaceGrid.ColumnDefinitions = new ColumnDefinitions("340,*");
+            PositronWorkspaceGrid.RowDefinitions = new RowDefinitions("*");
+            PositronWorkspaceGrid.ColumnSpacing = 14;
+            PositronWorkspaceGrid.RowSpacing = 0;
+            Grid.SetColumn(PositronLeftRail, 0); Grid.SetRow(PositronLeftRail, 0);
+            Grid.SetColumn(PositronRightRail, 1); Grid.SetRow(PositronRightRail, 0);
+            MissionsCard.MaxHeight = double.PositiveInfinity;
+            OutputCard.MinHeight = 0;
+        }
     }
 
     public async Task EnsureLoadedAsync()

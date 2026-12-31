@@ -3,41 +3,45 @@
              x:Class="Daily.Linux.Views.OrbitView"
              Background="Transparent">
   <Grid RowDefinitions="Auto,*">
-    <!-- Pinned Header Bar -->
-    <Border Grid.Row="0" Padding="20,14,20,10" Background="Transparent">
-      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-          <Button x:Name="BackBtn" Click="OnBackClick" Width="32" Height="32" Padding="0" CornerRadius="16"
-                  Background="#1FFFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1"
-                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
-          <ContentControl x:Name="HeaderIconHost" VerticalAlignment="Center" />
-          <StackPanel VerticalAlignment="Center" Spacing="1">
-            <TextBlock Text="Orbit Constellation" FontSize="20" FontWeight="Bold" Foreground="White" />
+    <!-- Pinned 2-Row Responsive Header Bar -->
+    <Border Grid.Row="0" Padding="20,12,20,10" Background="Transparent">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <Button x:Name="BackBtn" Click="OnBackClick" Width="32" Height="32" Padding="0" CornerRadius="16"
+                    Background="#1FFFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+            <ContentControl x:Name="HeaderIconHost" VerticalAlignment="Center" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+            <TextBlock Text="Orbit Constellation" FontSize="19" FontWeight="Bold" Foreground="White" TextTrimming="CharacterEllipsis" />
             <StackPanel Orientation="Horizontal" Spacing="6">
               <Ellipse x:Name="ConnDot" Width="7" Height="7" Fill="#64748B" VerticalAlignment="Center" />
               <TextBlock x:Name="ConnBadgeText" Text="Offline" FontSize="11" Foreground="#9FB3C8" />
             </StackPanel>
           </StackPanel>
-        </StackPanel>
+          <Button x:Name="RefreshBtn" Grid.Column="2" Click="OnRefreshClick" Width="32" Height="32" Padding="0" CornerRadius="16"
+                  Background="#18FFFFFF" BorderBrush="#2AFFFFFF" BorderThickness="1"
+                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+        </Grid>
 
-        <!-- Segmented Tab Switcher -->
-        <Border Grid.Column="1" HorizontalAlignment="Center" CornerRadius="16" Background="#14FFFFFF"
-                BorderBrush="#24FFFFFF" BorderThickness="1" Padding="4">
-          <StackPanel x:Name="ModeTabsPanel" Orientation="Horizontal" Spacing="3" />
-        </Border>
-
-        <Button x:Name="RefreshBtn" Grid.Column="2" Click="OnRefreshClick" Width="32" Height="32" Padding="0" CornerRadius="16"
-                Background="#18FFFFFF" BorderBrush="#2AFFFFFF" BorderThickness="1"
-                HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
-      </Grid>
+        <!-- Segmented Tab Switcher (horizontally scrollable when narrow) -->
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <Border HorizontalAlignment="Center" CornerRadius="16" Background="#14FFFFFF"
+                  BorderBrush="#24FFFFFF" BorderThickness="1" Padding="4">
+            <StackPanel x:Name="ModeTabsPanel" Orientation="Horizontal" Spacing="3" />
+          </Border>
+        </ScrollViewer>
+      </StackPanel>
     </Border>
 
     <!-- Body -->
     <Grid Grid.Row="1" Margin="20,0,20,76">
       <!-- Tab 1: Constellation & Local Remote Deck -->
-      <Grid x:Name="FleetTabPanel" ColumnDefinitions="360,*" ColumnSpacing="14">
-        <ScrollViewer Grid.Column="0">
-          <StackPanel Spacing="12">
+      <ScrollViewer x:Name="FleetOuterScroll" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled">
+        <Grid x:Name="FleetTabPanel" ColumnDefinitions="340,*" ColumnSpacing="14">
+          <ScrollViewer x:Name="FleetLocalScroll" Grid.Column="0">
+            <StackPanel Spacing="12">
             <!-- MPRIS2 Now Playing -->
             <Border x:Name="LocalMediaCard" Classes="glassCard" Padding="16">
               <StackPanel Spacing="10">
@@ -100,7 +104,7 @@
 
         <!-- Right: Fleet Devices -->
         <Border x:Name="FleetCard" Grid.Column="1" Classes="glassCard" Padding="16">
-          <ScrollViewer>
+          <ScrollViewer x:Name="FleetListScroll">
             <StackPanel Spacing="10">
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Text="ORBIT FLEET DEVICES" FontSize="11" FontWeight="Bold" Foreground="#C084FC" LetterSpacing="0.8" VerticalAlignment="Center" />
@@ -110,10 +114,12 @@
             </StackPanel>
           </ScrollViewer>
         </Border>
-      </Grid>
+        </Grid>
+      </ScrollViewer>
 
       <!-- Tab 2: Continuity Inbox -->
-      <Grid x:Name="InboxTabPanel" ColumnDefinitions="360,*" ColumnSpacing="14" IsVisible="False">
+      <ScrollViewer x:Name="InboxOuterScroll" IsVisible="False" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled">
+        <Grid x:Name="InboxTabPanel" ColumnDefinitions="340,*" ColumnSpacing="14">
         <Border x:Name="DropComposerCard" Grid.Column="0" Classes="glassCard" Padding="16" VerticalAlignment="Top">
           <StackPanel Spacing="10">
             <Grid ColumnDefinitions="*,Auto">
@@ -138,18 +144,20 @@
         </Border>
 
         <Border x:Name="DropsListCard" Grid.Column="1" Classes="glassCard" Padding="16">
-          <ScrollViewer>
+          <ScrollViewer x:Name="DropsListScroll">
             <StackPanel Spacing="10">
               <TextBlock Text="INCOMING 24H DROPS" FontSize="11" FontWeight="Bold" Foreground="#34D399" LetterSpacing="0.8" />
               <StackPanel x:Name="DropsListPanel" Spacing="8" />
             </StackPanel>
           </ScrollViewer>
         </Border>
-      </Grid>
+        </Grid>
+      </ScrollViewer>
 
       <!-- Tab 3: Multi-Cam Director -->
-      <Grid x:Name="CamTabPanel" ColumnDefinitions="370,*" ColumnSpacing="14" IsVisible="False">
-        <ScrollViewer Grid.Column="0">
+      <ScrollViewer x:Name="CamOuterScroll" IsVisible="False" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled">
+        <Grid x:Name="CamTabPanel" ColumnDefinitions="340,*" ColumnSpacing="14">
+          <ScrollViewer x:Name="CamControlsScroll" Grid.Column="0">
           <StackPanel Spacing="12">
             <Border x:Name="ObsCard" Classes="glassCard" Padding="14">
               <StackPanel Spacing="8">
@@ -202,7 +210,7 @@
         </ScrollViewer>
 
         <!-- Studio Program Monitor -->
-        <Border x:Name="PreviewCard" Grid.Column="1" Classes="glassCard" Padding="0" ClipToBounds="True" Background="#050811">
+        <Border x:Name="PreviewCard" Grid.Column="1" Classes="glassCard" Padding="0" MinHeight="210" ClipToBounds="True" Background="#050811">
           <Grid>
             <Image x:Name="CamPreviewImage" Stretch="Uniform" />
             <StackPanel x:Name="CamPreviewHintPanel" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
@@ -219,7 +227,8 @@
             </Border>
           </Grid>
         </Border>
-      </Grid>
+        </Grid>
+      </ScrollViewer>
 
       <!-- Floating Toast Pill -->
       <Border x:Name="ToastBanner" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Bottom"

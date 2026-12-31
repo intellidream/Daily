@@ -88,18 +88,25 @@
       <!-- Right Column: Literary Folio Reader -->
       <Border x:Name="ReaderSurface" Grid.Column="1" Background="#0B1020">
         <Grid RowDefinitions="Auto,*">
-          <!-- Reader Top Chrome -->
-          <Border x:Name="ReaderTopBar" Grid.Row="0" Padding="18,12" Background="Transparent"
+          <!-- Responsive Reader Top Chrome -->
+          <Border x:Name="ReaderTopBar" Grid.Row="0" Padding="14,10" Background="Transparent"
                   BorderBrush="#1AFFFFFF" BorderThickness="0,0,0,1">
-            <Grid ColumnDefinitions="*,Auto">
-              <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="1">
-                <TextBlock x:Name="ReaderKindLabel" Text="Poesis" FontSize="12" FontWeight="Bold" Foreground="#7DD3FC" />
-                <TextBlock x:Name="ReaderDateLabel" Text="" FontSize="11" Foreground="#92A3C4" />
-              </StackPanel>
+            <StackPanel Spacing="7">
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                <Button x:Name="ReaderBackToListBtn" Grid.Column="0" IsVisible="False" Click="OnCompactBackToListClick"
+                        CornerRadius="12" Padding="10,5" Background="#1CFFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1"
+                        FontSize="11.5" FontWeight="SemiBold" Foreground="White" Content="← Folio" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                  <TextBlock x:Name="ReaderKindLabel" Text="Poesis" FontSize="12" FontWeight="Bold" Foreground="#7DD3FC" TextTrimming="CharacterEllipsis" />
+                  <TextBlock x:Name="ReaderDateLabel" Text="" FontSize="11" Foreground="#92A3C4" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Button x:Name="EditBtn" Grid.Column="2" Click="OnOpenEditorClick" CornerRadius="14" Padding="14,6"
+                        Background="#7DD3FC" Foreground="#0B1020" FontSize="12" FontWeight="Bold" Content="Edit" />
+              </Grid>
 
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <WrapPanel x:Name="ReaderActionsWrap" Orientation="Horizontal">
                 <!-- 3-Button Verse Alignment -->
-                <Border x:Name="AlignGroup" CornerRadius="8" Background="#16FFFFFF" Padding="2">
+                <Border x:Name="AlignGroup" CornerRadius="8" Background="#16FFFFFF" Padding="2" Margin="0,0,6,4">
                   <StackPanel Orientation="Horizontal" Spacing="2">
                     <Button x:Name="AlignLeftBtn" Click="OnAlignClick" Tag="leading" Width="26" Height="24" Padding="0" CornerRadius="6"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
@@ -111,25 +118,23 @@
                 </Border>
 
                 <!-- 5 Paper Theme Swatches -->
-                <StackPanel x:Name="ReaderPaperDotsPanel" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="2,0" />
+                <StackPanel x:Name="ReaderPaperDotsPanel" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,8,4" />
 
                 <!-- Action Icons -->
                 <Button x:Name="ReaderPeekBtn" IsVisible="False" Click="OnTogglePeekClick" Width="28" Height="28" Padding="0" CornerRadius="14"
-                        Background="#16FFFFFF" BorderThickness="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+                        Margin="0,0,5,4" Background="#16FFFFFF" BorderThickness="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
                 <Button x:Name="ZenToggleBtn" Click="OnToggleZenClick" Width="28" Height="28" Padding="0" CornerRadius="14"
-                        Background="#16FFFFFF" BorderThickness="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+                        Margin="0,0,5,4" Background="#16FFFFFF" BorderThickness="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
                 <Button x:Name="FavBtn" Click="OnFavoriteClick" Width="28" Height="28" Padding="0" CornerRadius="14"
-                        Background="#16FFFFFF" BorderThickness="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+                        Margin="0,0,5,4" Background="#16FFFFFF" BorderThickness="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
                 <Button x:Name="ExportCardBtn" Click="OnOpenExportModalClick" Width="28" Height="28" Padding="0" CornerRadius="14"
-                        Background="#16FFFFFF" BorderThickness="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+                        Margin="0,0,5,4" Background="#16FFFFFF" BorderThickness="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
                 <Button x:Name="SendTagdosBtn" Click="OnSendToTagdosClick" Padding="9,5" CornerRadius="12"
-                        Background="#16FFFFFF" BorderThickness="0" FontSize="11" Foreground="#C8D8EA" Content="→ TagDoS" />
+                        Margin="0,0,5,4" Background="#16FFFFFF" BorderThickness="0" FontSize="11" Foreground="#C8D8EA" Content="→ TagDoS" />
                 <Button x:Name="TrashBtn" Click="OnSoftDeleteClick" Width="28" Height="28" Padding="0" CornerRadius="14"
-                        Background="#22FF453A" BorderThickness="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
-                <Button x:Name="EditBtn" Click="OnOpenEditorClick" CornerRadius="14" Padding="14,6"
-                        Background="#7DD3FC" Foreground="#0B1020" FontSize="12" FontWeight="Bold" Content="Edit" />
-              </StackPanel>
-            </Grid>
+                        Margin="0,0,5,4" Background="#22FF453A" BorderThickness="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+              </WrapPanel>
+            </StackPanel>
           </Border>
 
           <!-- Reader Canvas -->
@@ -227,12 +232,12 @@
             <CheckBox x:Name="EditorVeilCheck" Content="Loreen Veil" FontSize="11.5" Foreground="#C4B5FD" IsCheckedChanged="OnEditorCheckChanged" />
           </WrapPanel>
 
-          <Grid ColumnDefinitions="190,*,Auto" ColumnSpacing="10">
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
             <ComboBox x:Name="EditorCollectionCombo" Grid.Column="0" HorizontalAlignment="Stretch" FontSize="12" />
             <TextBox x:Name="EditorTagsBox" Grid.Column="1" PlaceholderText="Tags (comma-separated, e.g. nocturne, 2026)"
                      Background="#14FFFFFF" BorderBrush="#26FFFFFF" Foreground="White" CornerRadius="10" FontSize="12" />
-            <StackPanel x:Name="EditorMoodPanel" Grid.Column="2" Orientation="Horizontal" Spacing="4" />
           </Grid>
+          <WrapPanel x:Name="EditorMoodPanel" Orientation="Horizontal" />
         </StackPanel>
       </Border>
     </Grid>
@@ -241,7 +246,7 @@
     <!-- EXPORT POEM CARD PREVIEW MODAL (PoesisPoemCardRenderer parity)     -->
     <!-- ══════════════════════════════════════════════════════════════════ -->
     <Grid x:Name="ExportPreviewModal" IsVisible="False" Background="#BD000000">
-      <Border Width="640" MaxHeight="740" HorizontalAlignment="Center" VerticalAlignment="Center"
+      <Border MaxWidth="640" MaxHeight="740" Margin="18" HorizontalAlignment="Stretch" VerticalAlignment="Center"
               CornerRadius="22" Background="#F50D1526" BorderBrush="#36FFFFFF" BorderThickness="1"
               BoxShadow="0 22 54 0 #C0000000">
         <Grid RowDefinitions="Auto,*,Auto">
@@ -278,7 +283,7 @@
 
     <!-- NEW COLLECTION MODAL -->
     <Grid x:Name="NewCollectionModal" IsVisible="False" Background="#A8000000">
-      <Border Width="380" HorizontalAlignment="Center" VerticalAlignment="Center"
+      <Border MaxWidth="380" Margin="18" HorizontalAlignment="Stretch" VerticalAlignment="Center"
               CornerRadius="20" Background="#F50D1526" BorderBrush="#36FFFFFF" BorderThickness="1" Padding="22">
         <StackPanel Spacing="12">
           <TextBlock Text="New Folio Collection" FontSize="17" FontWeight="Bold" Foreground="White" />

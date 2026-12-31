@@ -31,10 +31,11 @@
       </Grid>
     </Border>
 
-    <!-- Main Split Workspace -->
-    <Grid Grid.Row="1" ColumnDefinitions="340,*" ColumnSpacing="14" Margin="20,0,20,76">
-      <!-- Left Rail: Routing + Quota Bars + Missions -->
-      <Grid Grid.Column="0" RowDefinitions="Auto,Auto,*" RowSpacing="10">
+    <!-- Responsive Main Split Workspace -->
+    <ScrollViewer x:Name="PositronOuterScroll" Grid.Row="1" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled">
+      <Grid x:Name="PositronWorkspaceGrid" ColumnDefinitions="340,*" ColumnSpacing="14" Margin="20,0,20,76">
+        <!-- Left Rail: Routing + Quota Bars + Missions -->
+        <Grid x:Name="PositronLeftRail" Grid.Column="0" RowDefinitions="Auto,Auto,*" RowSpacing="10">
         <Border x:Name="TargetCard" Grid.Row="0" Classes="glassCard" Padding="13">
           <StackPanel Spacing="7">
             <TextBlock Text="TARGET &amp; ROUTING" FontSize="10.5" FontWeight="Bold" Foreground="#38BDF8" LetterSpacing="0.8" />
@@ -77,8 +78,8 @@
         </Border>
       </Grid>
 
-      <!-- Right: Composer + Detail + Dual Stream/Diff Surface -->
-      <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*" RowSpacing="10">
+        <!-- Right: Composer + Detail + Dual Stream/Diff Surface -->
+        <Grid x:Name="PositronRightRail" Grid.Column="1" RowDefinitions="Auto,Auto,*" RowSpacing="10">
         <Border x:Name="ComposerCard" Grid.Row="0" Classes="glassCard" Padding="13">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
             <TextBox x:Name="PromptBox" Grid.Column="0" AcceptsReturn="True" Height="64" TextWrapping="Wrap"
@@ -94,23 +95,21 @@
 
         <Border x:Name="DetailCard" Grid.Row="1" Classes="glassCard" Padding="13">
           <StackPanel Spacing="9">
-            <Grid ColumnDefinitions="*,Auto">
-              <StackPanel Grid.Column="0" Spacing="3">
-                <TextBlock x:Name="MissionTitleText" Text="Select a mission or dispatch a new one" FontSize="15" FontWeight="Bold" Foreground="White" TextWrapping="Wrap" />
-                <TextBlock x:Name="MissionMetaText" Text="" FontSize="11" Foreground="#9FB3C8" />
-              </StackPanel>
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                <Border CornerRadius="10" Background="#16FFFFFF" Padding="2">
-                  <StackPanel Orientation="Horizontal" Spacing="2">
-                    <Button x:Name="ViewStreamBtn" Click="OnShowStreamModeClick" Content="Stream" CornerRadius="8" Padding="9,4" FontSize="11" FontWeight="SemiBold" />
-                    <Button x:Name="ViewDiffBtn" Click="OnShowDiffModeClick" Content="Diff" CornerRadius="8" Padding="9,4" FontSize="11" FontWeight="SemiBold" />
-                  </StackPanel>
-                </Border>
-                <Button Classes="pill" Content="Merge" Click="OnMergeClick" FontSize="11" Padding="9,4" />
-                <Button Classes="pill" Content="Discard" Click="OnDiscardClick" FontSize="11" Padding="9,4" />
-                <Button Classes="pill" Content="Cancel" Click="OnCancelClick" FontSize="11" Padding="9,4" />
-              </StackPanel>
-            </Grid>
+            <StackPanel Spacing="6">
+              <TextBlock x:Name="MissionTitleText" Text="Select a mission or dispatch a new one" FontSize="15" FontWeight="Bold" Foreground="White" TextWrapping="Wrap" />
+              <TextBlock x:Name="MissionMetaText" Text="" FontSize="11" Foreground="#9FB3C8" TextWrapping="Wrap" />
+            </StackPanel>
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Border CornerRadius="10" Background="#16FFFFFF" Padding="2" Margin="0,0,6,4">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <Button x:Name="ViewStreamBtn" Click="OnShowStreamModeClick" Content="Stream" CornerRadius="8" Padding="9,4" FontSize="11" FontWeight="SemiBold" />
+                  <Button x:Name="ViewDiffBtn" Click="OnShowDiffModeClick" Content="Diff" CornerRadius="8" Padding="9,4" FontSize="11" FontWeight="SemiBold" />
+                </StackPanel>
+              </Border>
+              <Button Classes="pill" Content="Merge" Click="OnMergeClick" FontSize="11" Padding="9,4" Margin="0,0,5,4" />
+              <Button Classes="pill" Content="Discard" Click="OnDiscardClick" FontSize="11" Padding="9,4" Margin="0,0,5,4" />
+              <Button Classes="pill" Content="Cancel" Click="OnCancelClick" FontSize="11" Padding="9,4" Margin="0,0,5,4" />
+            </WrapPanel>
 
             <!-- Pending Approval Banner -->
             <Border x:Name="ApprovalBanner" IsVisible="False" CornerRadius="11" Padding="12,9" Background="#2BF59E0B" BorderBrush="#F59E0B" BorderThickness="1">
@@ -141,12 +140,13 @@
             </ScrollViewer>
           </Grid>
         </Border>
+        </Grid>
       </Grid>
-    </Grid>
+    </ScrollViewer>
 
     <!-- Setup & Daemon Modal (PositronSetupSheet parity) -->
     <Grid x:Name="SetupModal" Grid.RowSpan="2" IsVisible="False" Background="#A8000000">
-      <Border Width="480" HorizontalAlignment="Center" VerticalAlignment="Center"
+      <Border MaxWidth="480" Margin="18" HorizontalAlignment="Stretch" VerticalAlignment="Center"
               CornerRadius="22" Background="#F50D1526" BorderBrush="#36FFFFFF" BorderThickness="1" Padding="24"
               BoxShadow="0 20 50 0 #B0000000">
         <StackPanel Spacing="14">

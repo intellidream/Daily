@@ -1079,6 +1079,23 @@ public partial class NewsView : UserControl
     private void RenderPerspectivesPane()
     {
         PerspectivesPane.IsVisible = _perspectivesOpen;
+        if (_perspectivesOpen)
+        {
+            if (Bounds.Width > 0 && Bounds.Width < 820)
+            {
+                PerspectivesPane.Width = double.NaN;
+                PerspectivesPane.HorizontalAlignment = HorizontalAlignment.Stretch;
+                Grid.SetColumn(PerspectivesPane, 0);
+                Grid.SetColumnSpan(PerspectivesPane, 2);
+            }
+            else
+            {
+                PerspectivesPane.Width = 360;
+                PerspectivesPane.HorizontalAlignment = HorizontalAlignment.Right;
+                Grid.SetColumn(PerspectivesPane, 1);
+                Grid.SetColumnSpan(PerspectivesPane, 1);
+            }
+        }
         PerspectivesContentPanel.Children.Clear();
 
         int count = _selectedCluster?.UniqueOutletCount ?? 0;

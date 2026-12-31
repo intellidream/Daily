@@ -9,7 +9,7 @@
         <Button x:Name="BackBtn" Grid.Column="0" Classes="glassCircle" Width="36" Height="36" Padding="0"
                 ToolTip.Tip="Back to Dashboard" Click="OnBackClick" />
 
-        <Border x:Name="SubTabHost" Grid.Column="1" HorizontalAlignment="Center" MaxWidth="440" MinWidth="280"
+        <Border x:Name="SubTabHost" Grid.Column="1" HorizontalAlignment="Center" MaxWidth="440" MinWidth="210"
                 Background="#14FFFFFF" BorderBrush="#1FFFFFFF" BorderThickness="1" CornerRadius="20" Padding="3">
           <Grid x:Name="SubTabGrid" ColumnDefinitions="*,*,*" ColumnSpacing="4" />
         </Border>
@@ -35,7 +35,7 @@
 
     <!-- Modal 1: SmartLedger Quick Adjust Overlay -->
     <Border x:Name="QuickAdjustScrim" Grid.RowSpan="2" IsVisible="False" Background="#9902050B" PointerPressed="OnQuickAdjustScrimPressed">
-      <Border Width="450" MaxHeight="620" HorizontalAlignment="Center" VerticalAlignment="Center"
+      <Border MaxWidth="450" MaxHeight="620" Margin="16" HorizontalAlignment="Stretch" VerticalAlignment="Center"
               Background="#F50B1324" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="22" Padding="20">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Spacing="14">
@@ -83,7 +83,7 @@
 
     <!-- Modal 2: Add Ledger Item Overlay -->
     <Border x:Name="AddItemScrim" Grid.RowSpan="2" IsVisible="False" Background="#9902050B" PointerPressed="OnAddItemScrimPressed">
-      <Border Width="440" HorizontalAlignment="Center" VerticalAlignment="Center"
+      <Border MaxWidth="440" Margin="16" HorizontalAlignment="Stretch" VerticalAlignment="Center"
               Background="#F50B1324" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="22" Padding="20">
         <StackPanel Spacing="14">
           <Grid ColumnDefinitions="*,Auto">
@@ -125,7 +125,7 @@
 
     <!-- Modal 3: Raw SmartLedger DSL Editor Overlay -->
     <Border x:Name="RawEditorScrim" Grid.RowSpan="2" IsVisible="False" Background="#9902050B" PointerPressed="OnRawEditorScrimPressed">
-      <Border Width="700" Height="560" HorizontalAlignment="Center" VerticalAlignment="Center"
+      <Border MaxWidth="700" MaxHeight="560" Margin="16" HorizontalAlignment="Stretch" VerticalAlignment="Center"
               Background="#F50B1324" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="22" Padding="20">
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
           <Grid Grid.Row="0" ColumnDefinitions="*,Auto">

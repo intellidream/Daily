@@ -72,6 +72,22 @@ public partial class PrismView : UserControl
     public PrismView()
     {
         InitializeComponent();
+        SizeChanged += (_, e) =>
+        {
+            double w = e.NewSize.Width;
+            ZoomControlsPanel.IsVisible = w <= 0 || w >= 700;
+            if (w > 0 && w < 800)
+            {
+                double clamped = Math.Clamp(w - 28, 280, 360);
+                DockedStudioHost.Width = clamped;
+                FloatingStudioHost.Width = clamped;
+            }
+            else
+            {
+                DockedStudioHost.Width = 360;
+                FloatingStudioHost.Width = 360;
+            }
+        };
         _prism = App.Services.GetRequiredService<LinuxPrismService>();
         _reader = App.Services.GetRequiredService<LinuxArticleReaderService>();
 

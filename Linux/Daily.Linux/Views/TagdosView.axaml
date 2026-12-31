@@ -10,7 +10,7 @@
                 ToolTip.Tip="Back to Dashboard" Click="OnBackClick" />
 
         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-          <TextBlock x:Name="TitleText" Text="TagDoS &amp; Notes" FontSize="19" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
+          <TextBlock x:Name="TitleText" Text="TagDoS &amp; Notes" FontSize="19" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
           <TextBlock x:Name="StatusText" Text="Local SQLite + incremental Supabase sync" FontSize="11" Foreground="#9FB3C8" HorizontalAlignment="Center" />
         </StackPanel>
 
@@ -45,7 +45,7 @@
 
     <!-- Modal 1: Pill Action Sheet -->
     <Border x:Name="PillModalScrim" Grid.RowSpan="3" IsVisible="False" Background="#9902050B" PointerPressed="OnPillModalScrimPressed">
-      <Border Width="430" HorizontalAlignment="Center" VerticalAlignment="Center"
+      <Border MaxWidth="430" Margin="16" HorizontalAlignment="Stretch" VerticalAlignment="Center"
               Background="#F50B1324" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="22" Padding="20">
         <StackPanel Spacing="14">
           <Grid ColumnDefinitions="*,Auto">
@@ -73,7 +73,7 @@
 
     <!-- Modal 2: Add Tag Pill -->
     <Border x:Name="AddTagScrim" Grid.RowSpan="3" IsVisible="False" Background="#9902050B" PointerPressed="OnAddTagScrimPressed">
-      <Border Width="420" HorizontalAlignment="Center" VerticalAlignment="Center"
+      <Border MaxWidth="420" Margin="16" HorizontalAlignment="Stretch" VerticalAlignment="Center"
               Background="#F50B1324" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="22" Padding="20">
         <StackPanel Spacing="12">
           <Grid ColumnDefinitions="*,Auto">
@@ -92,7 +92,7 @@
 
     <!-- Modal 3: Rename Stream -->
     <Border x:Name="RenameScrim" Grid.RowSpan="3" IsVisible="False" Background="#9902050B" PointerPressed="OnRenameScrimPressed">
-      <Border Width="420" HorizontalAlignment="Center" VerticalAlignment="Center"
+      <Border MaxWidth="420" Margin="16" HorizontalAlignment="Stretch" VerticalAlignment="Center"
               Background="#F50B1324" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="22" Padding="20">
         <StackPanel Spacing="12">
           <Grid ColumnDefinitions="*,Auto">
@@ -116,7 +116,7 @@
 
     <!-- Modal 4: Import External Tasks -->
     <Border x:Name="ImportScrim" Grid.RowSpan="3" IsVisible="False" Background="#9902050B" PointerPressed="OnImportScrimPressed">
-      <Border Width="520" MaxHeight="560" HorizontalAlignment="Center" VerticalAlignment="Center"
+      <Border MaxWidth="520" MaxHeight="560" Margin="16" HorizontalAlignment="Stretch" VerticalAlignment="Center"
               Background="#F50B1324" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="22" Padding="20">
         <StackPanel Spacing="12">
           <Grid ColumnDefinitions="*,Auto">
@@ -139,7 +139,7 @@
 
     <!-- Modal 5: Stream & Cluster Reminder Picker -->
     <Border x:Name="ReminderScrim" Grid.RowSpan="3" IsVisible="False" Background="#9902050B" PointerPressed="OnReminderScrimPressed">
-      <Border Width="380" HorizontalAlignment="Center" VerticalAlignment="Center"
+      <Border MaxWidth="380" Margin="16" HorizontalAlignment="Stretch" VerticalAlignment="Center"
               Background="#F50B1324" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="22" Padding="20">
         <StackPanel Spacing="12">
           <Grid ColumnDefinitions="*,Auto">

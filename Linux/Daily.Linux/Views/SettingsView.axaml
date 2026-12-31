@@ -33,8 +33,8 @@
     </ScrollViewer>
 
     <!-- Scrollable Section Content -->
-    <ScrollViewer x:Name="SettingsScroll" Grid.Row="2" Padding="20,4,20,96">
-      <StackPanel MaxWidth="920" HorizontalAlignment="Center" Spacing="14">
+    <ScrollViewer x:Name="SettingsScroll" Grid.Row="2" Padding="18,4,18,96" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel MaxWidth="920" HorizontalAlignment="Stretch" Spacing="14">
 
         <!-- ================================================================ -->
         <!-- Section 1: Account & About (macOS Account + About parity)        -->
