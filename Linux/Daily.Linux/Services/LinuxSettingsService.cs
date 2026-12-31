@@ -38,8 +38,9 @@ public sealed class LinuxAppSettings
     public bool LoreenVeilApplyToNotes { get; set; } = true;
     public bool LoreenVeilApplyToPoesis { get; set; } = true;
 
-    public int WindowWidth { get; set; } = 1280;
-    public int WindowHeight { get; set; } = 820;
+    public int WindowWidth { get; set; } = 1120;
+    public int WindowHeight { get; set; } = 780;
+    public int MasterPaneWidth { get; set; } = 440;
     public int? WindowX { get; set; }
     public int? WindowY { get; set; }
     public bool WindowMaximized { get; set; } = false;
@@ -73,6 +74,7 @@ public sealed class LinuxAppSettings
     public bool ShowDashboardPoesis { get; set; } = true;
     public bool ShowDashboardStress { get; set; } = true;
     public bool ShowDashboardPositron { get; set; } = true;
+    public List<DashboardWidgetItemConfig>? DashboardWidgets { get; set; }
 
     // Phase 5: Smart Briefing & Local AI
     public bool SmartBriefingEnabled { get; set; } = true;

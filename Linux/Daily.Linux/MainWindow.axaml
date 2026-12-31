@@ -4,10 +4,10 @@
         xmlns:views="clr-namespace:Daily.Linux.Views"
         x:Class="Daily.Linux.MainWindow"
         Title="DayOne Daily"
-        Width="1280"
-        Height="820"
-        MinWidth="520"
-        MinHeight="620"
+        Width="1120"
+        Height="780"
+        MinWidth="440"
+        MinHeight="650"
         WindowStartupLocation="CenterScreen"
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaTitleBarHeightHint="44"
@@ -60,25 +60,6 @@
               </Border>
               <Button x:Name="TopGlanceBtn" Classes="chromeBtn" ToolTip.Tip="DayOne Glance Popover (Ctrl+Shift+G)" Click="OnToggleGlanceClick" />
               <Button x:Name="TopBriefingBtn" Classes="chromeBtn" ToolTip.Tip="Smart Briefing (Ctrl+Shift+B)" Click="OnOpenBriefingClick" />
-              <Button x:Name="TopVeilBtn" Classes="chromeBtn" ToolTip.Tip="Toggle Loreen Veil (Ctrl+Shift+V)" Click="OnQuickVeilClick" />
-              <Button x:Name="TopSyncBtn" Classes="chromeBtn" ToolTip.Tip="Sync All (Ctrl+R)" Click="OnQuickSyncClick" />
-              <Button x:Name="TopSettingsBtn" Classes="chromeBtn" ToolTip.Tip="Settings (Ctrl+,)" Click="OnOpenSettingsClick" />
-              <Button x:Name="TopAvatarBtn" Click="OnOpenSettingsClick" Width="28" Height="28" Padding="0" Margin="2,0,0,0"
-                      CornerRadius="14" Background="Transparent" BorderThickness="0" ToolTip.Tip="Account &amp; Profile">
-                <Border Width="28" Height="28" CornerRadius="14" ClipToBounds="True" BorderBrush="#6600E5FF" BorderThickness="1.2">
-                  <Border.Background>
-                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-                      <GradientStop Color="#4A9EFF" Offset="0.0" />
-                      <GradientStop Color="#00E5FF" Offset="1.0" />
-                    </LinearGradientBrush>
-                  </Border.Background>
-                  <Grid>
-                    <TextBlock x:Name="TopAvatarInitial" Text="D" FontSize="11.5" FontWeight="Bold" Foreground="White"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    <Image x:Name="TopAvatarImage" IsVisible="False" Stretch="UniformToFill" />
-                  </Grid>
-                </Border>
-              </Button>
             </StackPanel>
 
             <Rectangle Width="1" Height="16" Fill="#22FFFFFF" Margin="4,0,2,0" VerticalAlignment="Center" />
@@ -151,23 +132,30 @@
           </Grid>
         </Border>
 
-        <!-- Dual-Pane / Single-Column Workspace Area -->
-        <Grid x:Name="WorkspaceGrid" Grid.Column="1" ColumnDefinitions="450,1,*">
+        <!-- Dual-Pane / Single-Column Workspace Area (macOS proportions: 420..500 | 440..*) -->
+        <Grid x:Name="WorkspaceGrid" Grid.Column="1" ColumnDefinitions="440,5,*">
 
           <!-- Master Column: Single-Instance Modular Dashboard + FloatingGlassCapsule -->
           <Grid x:Name="MasterPane" Grid.Column="0">
             <views:DashboardView x:Name="MasterDashboard" />
           </Grid>
 
-          <!-- Vertical Glass Crease / LCARS Conduit Divider -->
+          <!-- Vertical Glass Crease / LCARS Conduit Divider + Resizable Splitter -->
           <Grid x:Name="WorkspaceDivider" Grid.Column="1">
-            <Rectangle x:Name="GlassDividerLine" Fill="#16FFFFFF" Width="1" />
-            <Grid x:Name="LcarsDividerConduit" IsVisible="False" RowDefinitions="60,*,80,36" Width="3">
+            <Rectangle x:Name="GlassDividerLine" Fill="#16FFFFFF" Width="1" HorizontalAlignment="Center" IsHitTestVisible="False" />
+            <Grid x:Name="LcarsDividerConduit" IsVisible="False" RowDefinitions="60,*,80,36" Width="3" HorizontalAlignment="Center" IsHitTestVisible="False">
               <Rectangle Grid.Row="0" Fill="#FF9900" Margin="0,0,0,2" />
               <Rectangle Grid.Row="1" Fill="#FFCC99" Margin="0,0,0,2" />
               <Rectangle Grid.Row="2" Fill="#CC99CC" Margin="0,0,0,2" />
               <Rectangle Grid.Row="3" Fill="#99CCFF" />
             </Grid>
+            <GridSplitter x:Name="WorkspaceSplitter"
+                          Background="Transparent"
+                          ResizeDirection="Columns"
+                          ResizeBehavior="PreviousAndNext"
+                          HorizontalAlignment="Stretch"
+                          VerticalAlignment="Stretch"
+                          DragCompleted="OnWorkspaceSplitterDragCompleted" />
           </Grid>
 
           <!-- Detail Column: Companion Pane or Active Studio / Hub -->
@@ -229,6 +217,9 @@
 
           <!-- Smart Briefing Overlay (Phase 5) -->
           <views:SmartBriefingOverlayView x:Name="BriefingOverlay" Grid.ColumnSpan="3" IsVisible="False" />
+
+          <!-- Customize Dashboard Overlay (macOS CustomizeDashboardSheet parity) -->
+          <views:CustomizeDashboardOverlayView x:Name="CustomizeDashboardOverlay" Grid.ColumnSpan="3" IsVisible="False" />
 
           <!-- Login Overlay (spans entire WorkspaceGrid) -->
           <views:LoginView x:Name="LoginOverlay" Grid.ColumnSpan="3" IsVisible="False" />

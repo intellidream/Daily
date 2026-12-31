@@ -161,16 +161,16 @@ public partial class SettingsView : UserControl
             NewsFontScaleSlider.Value = Math.Clamp(s.NewsReaderFontScale, 0.8, 1.5);
             NewsFontScaleLabel.Text = $"{NewsFontScaleSlider.Value:0.0}x";
 
-            ShowWeatherCheck.IsChecked = s.ShowDashboardWeather;
-            ShowHabitsCheck.IsChecked = s.ShowDashboardHabits;
-            ShowHealthCheck.IsChecked = s.ShowDashboardHealth;
-            ShowFinancesCheck.IsChecked = s.ShowDashboardFinances;
-            ShowTagdosCheck.IsChecked = s.ShowDashboardTagdos;
-            ShowCosmosCheck.IsChecked = s.ShowDashboardCosmos;
-            ShowNewsCheck.IsChecked = s.ShowDashboardNews;
-            ShowPoesisCheck.IsChecked = s.ShowDashboardPoesis;
-            ShowStressCheck.IsChecked = s.ShowDashboardStress;
-            ShowPositronCheck.IsChecked = s.ShowDashboardPositron;
+            ShowWeatherCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.Weather);
+            ShowHabitsCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.Habits);
+            ShowHealthCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.Health);
+            ShowFinancesCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.Finances);
+            ShowTagdosCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.TagdosNotes);
+            ShowCosmosCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.Cosmos);
+            ShowNewsCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.News);
+            ShowPoesisCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.Poesis);
+            ShowStressCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.Stress);
+            ShowPositronCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.Positron);
 
             // Smart AI (Phase 5)
             BriefingEnabledCheck.IsChecked = s.SmartBriefingEnabled;
@@ -603,16 +603,16 @@ public partial class SettingsView : UserControl
         if (_loadingSettings) return;
         LinuxSettingsService.Update(s =>
         {
-            s.ShowDashboardWeather = ShowWeatherCheck.IsChecked == true;
-            s.ShowDashboardHabits = ShowHabitsCheck.IsChecked == true;
-            s.ShowDashboardHealth = ShowHealthCheck.IsChecked == true;
-            s.ShowDashboardFinances = ShowFinancesCheck.IsChecked == true;
-            s.ShowDashboardTagdos = ShowTagdosCheck.IsChecked == true;
-            s.ShowDashboardCosmos = ShowCosmosCheck.IsChecked == true;
-            s.ShowDashboardNews = ShowNewsCheck.IsChecked == true;
-            s.ShowDashboardPoesis = ShowPoesisCheck.IsChecked == true;
-            s.ShowDashboardStress = ShowStressCheck.IsChecked == true;
-            s.ShowDashboardPositron = ShowPositronCheck.IsChecked == true;
+            DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.Weather, ShowWeatherCheck.IsChecked == true);
+            DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.Habits, ShowHabitsCheck.IsChecked == true);
+            DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.Health, ShowHealthCheck.IsChecked == true);
+            DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.Finances, ShowFinancesCheck.IsChecked == true);
+            DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.TagdosNotes, ShowTagdosCheck.IsChecked == true);
+            DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.Cosmos, ShowCosmosCheck.IsChecked == true);
+            DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.News, ShowNewsCheck.IsChecked == true);
+            DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.Poesis, ShowPoesisCheck.IsChecked == true);
+            DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.Stress, ShowStressCheck.IsChecked == true);
+            DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.Positron, ShowPositronCheck.IsChecked == true);
         });
         DashboardVisibilityChanged?.Invoke();
     }

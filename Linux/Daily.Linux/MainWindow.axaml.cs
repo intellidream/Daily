@@ -52,6 +52,7 @@ public partial class MainWindow : Window
     private string _activePage = "dashboard";
     private bool _sidebarOpen;
     private bool _dualPaneEnabled = true;
+    private double _masterPaneWidth = 440;
     private bool _prismFullResearchMode;
     private bool _poesisFullStudioMode;
     private bool _bubbleExpandedInFullBleed;
@@ -80,6 +81,7 @@ public partial class MainWindow : Window
         var settings = LinuxSettingsService.Load();
         _sidebarOpen = string.Equals(settings.NavStyle, "Sidebar", StringComparison.OrdinalIgnoreCase);
         _dualPaneEnabled = settings.UseDualPaneWorkspace;
+        _masterPaneWidth = Math.Clamp(settings.MasterPaneWidth > 0 ? settings.MasterPaneWidth : 440, 420, 500);
         RestoreWindowBounds(settings);
 
         MountChromeIcons();
@@ -124,6 +126,21 @@ public partial class MainWindow : Window
         MasterDashboard.VeilToggleRequested += ToggleLoreenVeil;
         MasterDashboard.SettingsRequested += () => NavigateTo("settings");
         MasterDashboard.OpenBriefingRequested += () => OpenSmartBriefing(forceRefresh: false);
+        MasterDashboard.CustomizeRequested += OpenCustomizeDashboard;
+        MasterDashboard.DashboardLayoutChanged += () => SettingsPanel.LoadSettingsIntoControls();
+
+        CustomizeDashboardOverlay.LayoutChanged += () =>
+        {
+            MasterDashboard.RebuildModularLayout();
+            SettingsPanel.LoadSettingsIntoControls();
+        };
+        CustomizeDashboardOverlay.ArrangeInlineRequested += () =>
+        {
+            if (_activePage != "dashboard" && !_dualPaneEnabled)
+                NavigateTo("dashboard");
+            MasterDashboard.SetInlineArrangeMode(true);
+        };
+        CustomizeDashboardOverlay.Closed += NotifyWebViewOverlays;
 
         BriefingOverlay.SaveToPoesisRequested += (title, body) =>
         {
@@ -167,6 +184,7 @@ public partial class MainWindow : Window
         SettingsPanel.DualPaneChanged += enabled =>
         {
             _dualPaneEnabled = enabled;
+            ApplyDualPaneWindowSizing(enabled);
             UpdateWorkspaceLayout();
         };
         SettingsPanel.SignedOut += () =>
@@ -332,9 +350,6 @@ public partial class MainWindow : Window
 
         TopGlanceBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Layers, 14, cyan);
         TopBriefingBtn.Content = VectorIcons.CreateFillIcon(VectorIcons.Sparkles, 13.5, new SolidColorBrush(Color.Parse("#FDE047")));
-        TopVeilBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Veil, 14, white);
-        TopSyncBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Sync, 14, white);
-        TopSettingsBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Settings, 14, white);
         RetractedNavBubbleBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Dashboard, 16, cyan);
         ApplyAvatarBitmaps(_avatarService.CurrentAvatar);
     }
@@ -552,6 +567,7 @@ public partial class MainWindow : Window
         OrbitPanel.ApplySkin(skin);
         PositronPanel.ApplySkin(skin);
         BriefingOverlay.ApplySkin(skin);
+        CustomizeDashboardOverlay.ApplySkin(skin);
 
         try
         {
@@ -764,7 +780,7 @@ public partial class MainWindow : Window
         var isFullBleed = _activePage is "cosmos" or "positron" or "login"
                           || (_activePage == "prism" && _prismFullResearchMode)
                           || (_activePage == "poesis" && _poesisFullStudioMode);
-        var wideEnough = Bounds.Width <= 0 || Bounds.Width >= 960;
+        var wideEnough = Bounds.Width <= 0 || Bounds.Width >= 860;
         var showDual = _dualPaneEnabled && wideEnough && !isFullBleed;
 
         DualPaneToggleBtn.Content = VectorIcons.CreateStrokeIcon(
@@ -774,6 +790,12 @@ public partial class MainWindow : Window
         var masterCol = WorkspaceGrid.ColumnDefinitions[0];
         var dividerCol = WorkspaceGrid.ColumnDefinitions[1];
         var detailCol = WorkspaceGrid.ColumnDefinitions[2];
+
+        // Reset constraints before switching modes so Avalonia never fights a 0-width column
+        masterCol.MinWidth = 0;
+        masterCol.MaxWidth = double.PositiveInfinity;
+        detailCol.MinWidth = 0;
+        WorkspaceSplitter.IsVisible = false;
 
         RetractedNavBubbleBtn.IsVisible = !isLogin && !_sidebarOpen && isFullBleed;
 
@@ -789,11 +811,16 @@ public partial class MainWindow : Window
         }
         else if (showDual)
         {
-            masterCol.Width = new GridLength(450);
-            dividerCol.Width = new GridLength(_skinManager.CurrentSkin.IsLcars() ? 3 : 1);
+            _masterPaneWidth = Math.Clamp(_masterPaneWidth, 420, 500);
+            masterCol.MinWidth = 420;
+            masterCol.MaxWidth = 500;
+            masterCol.Width = new GridLength(_masterPaneWidth);
+            dividerCol.Width = new GridLength(5);
+            detailCol.MinWidth = 440;
             detailCol.Width = new GridLength(1, GridUnitType.Star);
             MasterPane.IsVisible = true;
             WorkspaceDivider.IsVisible = true;
+            WorkspaceSplitter.IsVisible = true;
             DetailPane.IsVisible = true;
             CompanionPane.IsVisible = _activePage == "dashboard";
             Grid.SetColumn(FloatingCapsule, 0);
@@ -843,18 +870,38 @@ public partial class MainWindow : Window
         UpdateWorkspaceLayout();
     }
 
+    private void OnWorkspaceSplitterDragCompleted(object? sender, VectorEventArgs e)
+    {
+        var w = Math.Clamp(WorkspaceGrid.ColumnDefinitions[0].ActualWidth, 420, 500);
+        if (Math.Abs(w - _masterPaneWidth) >= 1)
+        {
+            _masterPaneWidth = w;
+            LinuxSettingsService.Update(s => s.MasterPaneWidth = (int)Math.Round(w));
+        }
+    }
+
+    private void ApplyDualPaneWindowSizing(bool enabled)
+    {
+        if (WindowState != WindowState.Normal) return;
+        var wa = Screens.ScreenFromWindow(this)?.WorkingArea ?? Screens.Primary?.WorkingArea;
+        var maxW = wa.HasValue ? (int)(wa.Value.Width / Math.Max(1.0, RenderScaling)) - 32 : 1120;
+        if (enabled && Width < 860)
+        {
+            Width = Math.Max(900, Math.Min(1120, maxW));
+        }
+        else if (!enabled && Width > 650)
+        {
+            Width = 480;
+        }
+    }
+
     private void OnToggleDualPaneClick(object? sender, RoutedEventArgs e)
     {
         _dualPaneEnabled = !_dualPaneEnabled;
         LinuxSettingsService.Update(s => s.UseDualPaneWorkspace = _dualPaneEnabled);
-        if (_dualPaneEnabled && WindowState == WindowState.Normal && Width < 1040)
-        {
-            var wa = Screens.ScreenFromWindow(this)?.WorkingArea ?? Screens.Primary?.WorkingArea;
-            var maxW = wa.HasValue ? (int)(wa.Value.Width / Math.Max(1.0, RenderScaling)) - 32 : 1280;
-            Width = Math.Max(Width, Math.Min(1280, maxW));
-        }
-        if (_dualPaneEnabled && Bounds.Width < 960 && WindowState == WindowState.Maximized)
-            SetFooter("Dual-Pane requires window width >= 960px.");
+        ApplyDualPaneWindowSizing(_dualPaneEnabled);
+        if (_dualPaneEnabled && Bounds.Width < 860 && WindowState == WindowState.Maximized)
+            SetFooter("Dual-Pane requires window width >= 860px.");
         LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Confirm);
         UpdateWorkspaceLayout();
     }
@@ -1120,7 +1167,6 @@ public partial class MainWindow : Window
         SidebarUserEmailText.Text = _authService.IsAuthenticated ? (_authService.CurrentUserEmail ?? "Signed in") : "Sign in via Settings";
         var initial = name[..1].ToUpperInvariant();
         SidebarAvatarInitial.Text = initial;
-        TopAvatarInitial.Text = initial;
         ApplyAvatarBitmaps(_avatarService.CurrentAvatar);
         MasterDashboard.UpdateGreeting();
     }
@@ -1129,20 +1175,21 @@ public partial class MainWindow : Window
     {
         if (bmp != null)
         {
-            TopAvatarImage.Source = bmp;
-            TopAvatarImage.IsVisible = true;
-            TopAvatarInitial.IsVisible = false;
             SidebarAvatarImage.Source = bmp;
             SidebarAvatarImage.IsVisible = true;
             SidebarAvatarInitial.IsVisible = false;
         }
         else
         {
-            TopAvatarImage.IsVisible = false;
-            TopAvatarInitial.IsVisible = true;
             SidebarAvatarImage.IsVisible = false;
             SidebarAvatarInitial.IsVisible = true;
         }
+    }
+
+    public void OpenCustomizeDashboard()
+    {
+        CustomizeDashboardOverlay.Present(_skinManager.CurrentSkin);
+        NotifyWebViewOverlays();
     }
 
     public void OpenSmartBriefing(bool forceRefresh = false)
@@ -1154,7 +1201,7 @@ public partial class MainWindow : Window
 
     private void NotifyWebViewOverlays()
     {
-        bool overlay = BriefingOverlay.IsVisible || LoginOverlay.IsVisible;
+        bool overlay = BriefingOverlay.IsVisible || CustomizeDashboardOverlay.IsVisible || LoginOverlay.IsVisible;
         NewsPanel.SetExternalOverlayActive(overlay);
         PrismPanel.SetExternalOverlayActive(overlay);
     }
@@ -1207,6 +1254,13 @@ public partial class MainWindow : Window
                 (Application.Current as App)?.RequestExplicitExit();
                 e.Handled = true;
             }
+            return;
+        }
+
+        if (CustomizeDashboardOverlay.IsVisible && e.Key == Key.Escape)
+        {
+            CustomizeDashboardOverlay.Dismiss();
+            e.Handled = true;
             return;
         }
 
