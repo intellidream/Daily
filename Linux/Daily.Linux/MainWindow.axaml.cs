@@ -520,11 +520,15 @@ public partial class MainWindow : Window
     {
         SaveWindowBoundsNow();
         if (App.IsExiting) return;
-        if (LinuxSettingsService.Load().CloseToTray)
+        var keepAliveForWidgets = App.Services.GetRequiredService<LinuxWidgetHostService>().HasAnyVisibleWidget;
+        if (LinuxSettingsService.Load().CloseToTray || keepAliveForWidgets)
         {
             e.Cancel = true;
             Hide();
+            return;
         }
+
+        (Application.Current as App)?.RequestExplicitExit();
     }
 
     public void ApplySkin(AppUiSkin skin)

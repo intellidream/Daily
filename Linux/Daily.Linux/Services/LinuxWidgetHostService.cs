@@ -106,6 +106,9 @@ public sealed class LinuxWidgetSnapshot
 
     // Orbit
     public int OrbitOnlineCount { get; set; }
+
+    // Live desktop widgets state (consumed by top-bar checkmark)
+    public bool HasVisibleWidgets { get; set; }
 }
 
 /// <summary>
@@ -145,6 +148,7 @@ public sealed class LinuxWidgetHostService
     private DispatcherTimer? _debounceTimer;
 
     public event Action<string>? OpenRouteRequested;
+    public event Action? WidgetsVisibilityChanged;
 
     public LinuxWidgetHostService(
         LinuxWeatherService weather,
@@ -219,6 +223,13 @@ public sealed class LinuxWidgetHostService
 
     public bool HasAnyVisibleWidget => _windows.Count > 0;
 
+    private void NotifyWidgetsVisibilityChanged()
+    {
+        _latestSnapshot.HasVisibleWidgets = _windows.Count > 0;
+        WriteSnapshotJson(_latestSnapshot);
+        WidgetsVisibilityChanged?.Invoke();
+    }
+
     public void RestoreEnabledWidgets()
     {
         // Migrate legacy widget keys cleanly if present
@@ -248,6 +259,7 @@ public sealed class LinuxWidgetHostService
             if (settings.EnabledWidgets.TryGetValue(kind, out var p) && p.Enabled)
                 ShowWidgetInternal(kind, p);
         }
+        NotifyWidgetsVisibilityChanged();
         _ = RefreshAllWidgetsAsync();
     }
 
@@ -270,11 +282,13 @@ public sealed class LinuxWidgetHostService
             {
                 var p = GetWidgetPlacement(norm);
                 ShowWidgetInternal(norm, p);
+                NotifyWidgetsVisibilityChanged();
                 _ = RefreshAllWidgetsAsync();
             }
             else if (_windows.Remove(norm, out var win))
             {
                 win.Close();
+                NotifyWidgetsVisibilityChanged();
             }
         });
     }
@@ -479,7 +493,8 @@ public sealed class LinuxWidgetHostService
             DateLabel = DateTime.Today.ToString("ddd, MMM d"),
             WaterTargetLiters = Math.Max(0.5, s.HabitsWaterTargetLiters),
             WaterTargetMl = Math.Max(500, s.HabitsWaterTargetLiters * 1000),
-            OrbitOnlineCount = _orbit.FleetDevices.Count(d => d.IsOnline)
+            OrbitOnlineCount = _orbit.FleetDevices.Count(d => d.IsOnline),
+            HasVisibleWidgets = _windows.Count > 0
         };
 
         // 1. Weather
@@ -737,6 +752,7 @@ public sealed class LinuxWidgetHostService
         }
         catch { }
 
+        snap.HasVisibleWidgets = _windows.Count > 0;
         _latestSnapshot = snap;
         WriteSnapshotJson(snap);
 
@@ -804,6 +820,7 @@ public sealed class LinuxWidgetHostService
                     if (st.EnabledWidgets.TryGetValue(kind, out var pl))
                         pl.Enabled = false;
                 });
+                NotifyWidgetsVisibilityChanged();
             }
         };
 
@@ -863,6 +880,7 @@ public sealed class LinuxWidgetHostService
                 if (_windows.Remove(k, out var win))
                     win.Close();
             }
+            NotifyWidgetsVisibilityChanged();
         });
     }
 
@@ -1060,6 +1078,20 @@ public sealed class LinuxWidgetHostService
         import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
         const ICON_PATH = GLib.build_filenamev([GLib.get_home_dir(), '.local', 'share', 'icons', 'hicolor', '256x256', 'apps', 'daily.png']);
+        const SNAPSHOT_PATH = GLib.build_filenamev([GLib.get_home_dir(), '.cache', 'Daily', 'widget_snapshot.json']);
+
+        function readWidgetsActive() {
+            try {
+                const f = Gio.File.new_for_path(SNAPSHOT_PATH);
+                if (!f.query_exists(null)) return false;
+                const [ok, bytes] = f.load_contents(null);
+                if (!ok) return false;
+                const snap = JSON.parse(new TextDecoder().decode(bytes));
+                return snap.HasVisibleWidgets === true;
+            } catch (_) {
+                return false;
+            }
+        }
 
         function getIpcSocketPath() {
             const user = GLib.get_user_name().replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -1108,23 +1140,31 @@ public sealed class LinuxWidgetHostService
                 this._box.add_child(this._fallbackLabel);
                 this.add_child(this._box);
 
-                const openApp = new PopupMenu.PopupMenuItem('Open Full DayOne');
-                openApp.connect('activate', () => sendIpcUri('daily://dashboard'));
-                this.menu.addMenuItem(openApp);
+                const glanceItem = new PopupMenu.PopupMenuItem('Glance');
+                glanceItem.connect('activate', () => sendIpcUri('daily://glance'));
+                this.menu.addMenuItem(glanceItem);
 
-                const openBrief = new PopupMenu.PopupMenuItem('Smart Briefing');
-                openBrief.connect('activate', () => sendIpcUri('daily://briefing'));
-                this.menu.addMenuItem(openBrief);
-
-                const toggleWidgets = new PopupMenu.PopupMenuItem('Toggle Desktop Widgets');
-                toggleWidgets.connect('activate', () => sendIpcUri('daily://widgets'));
-                this.menu.addMenuItem(toggleWidgets);
+                const orbitItem = new PopupMenu.PopupMenuItem('Orbit');
+                orbitItem.connect('activate', () => sendIpcUri('daily://dashboard'));
+                this.menu.addMenuItem(orbitItem);
 
                 this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
-                const quitApp = new PopupMenu.PopupMenuItem('Quit DayOne');
-                quitApp.connect('activate', () => sendIpcUri('daily://quit'));
-                this.menu.addMenuItem(quitApp);
+                this._widgetsItem = new PopupMenu.PopupMenuItem('Widgets');
+                this._widgetsItem.setOrnament(readWidgetsActive() ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
+                this._widgetsItem.connect('activate', () => sendIpcUri('daily://widgets'));
+                this.menu.addMenuItem(this._widgetsItem);
+
+                this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+
+                const exitItem = new PopupMenu.PopupMenuItem('Exit');
+                exitItem.connect('activate', () => sendIpcUri('daily://quit'));
+                this.menu.addMenuItem(exitItem);
+
+                this.menu.connect('open-state-changed', (_menu, isOpen) => {
+                    if (isOpen && this._widgetsItem)
+                        this._widgetsItem.setOrnament(readWidgetsActive() ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
+                });
             }
 
             vfunc_event(event) {
@@ -1140,6 +1180,8 @@ public sealed class LinuxWidgetHostService
                         return Clutter.EVENT_STOP;
                     }
                     if (btn === Clutter.BUTTON_SECONDARY) {
+                        if (this._widgetsItem)
+                            this._widgetsItem.setOrnament(readWidgetsActive() ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
                         this.menu.toggle();
                         return Clutter.EVENT_STOP;
                     }
@@ -1197,6 +1239,20 @@ public sealed class LinuxWidgetHostService
         const ByteArray = imports.byteArray;
 
         const ICON_PATH = GLib.build_filenamev([GLib.get_home_dir(), '.local', 'share', 'icons', 'hicolor', '256x256', 'apps', 'daily.png']);
+        const SNAPSHOT_PATH = GLib.build_filenamev([GLib.get_home_dir(), '.cache', 'Daily', 'widget_snapshot.json']);
+
+        function readWidgetsActive() {
+            try {
+                const f = Gio.File.new_for_path(SNAPSHOT_PATH);
+                if (!f.query_exists(null)) return false;
+                const [ok, bytes] = f.load_contents(null);
+                if (!ok) return false;
+                const snap = JSON.parse(ByteArray.toString(bytes));
+                return snap.HasVisibleWidgets === true;
+            } catch (_) {
+                return false;
+            }
+        }
 
         function getIpcSocketPath() {
             const user = GLib.get_user_name().replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -1245,23 +1301,31 @@ public sealed class LinuxWidgetHostService
                 this._box.add_child(this._fallbackLabel);
                 this.add_child(this._box);
 
-                const openApp = new PopupMenu.PopupMenuItem('Open Full DayOne');
-                openApp.connect('activate', () => sendIpcUri('daily://dashboard'));
-                this.menu.addMenuItem(openApp);
+                const glanceItem = new PopupMenu.PopupMenuItem('Glance');
+                glanceItem.connect('activate', () => sendIpcUri('daily://glance'));
+                this.menu.addMenuItem(glanceItem);
 
-                const openBrief = new PopupMenu.PopupMenuItem('Smart Briefing');
-                openBrief.connect('activate', () => sendIpcUri('daily://briefing'));
-                this.menu.addMenuItem(openBrief);
-
-                const toggleWidgets = new PopupMenu.PopupMenuItem('Toggle Desktop Widgets');
-                toggleWidgets.connect('activate', () => sendIpcUri('daily://widgets'));
-                this.menu.addMenuItem(toggleWidgets);
+                const orbitItem = new PopupMenu.PopupMenuItem('Orbit');
+                orbitItem.connect('activate', () => sendIpcUri('daily://dashboard'));
+                this.menu.addMenuItem(orbitItem);
 
                 this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
-                const quitApp = new PopupMenu.PopupMenuItem('Quit DayOne');
-                quitApp.connect('activate', () => sendIpcUri('daily://quit'));
-                this.menu.addMenuItem(quitApp);
+                this._widgetsItem = new PopupMenu.PopupMenuItem('Widgets');
+                this._widgetsItem.setOrnament(readWidgetsActive() ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
+                this._widgetsItem.connect('activate', () => sendIpcUri('daily://widgets'));
+                this.menu.addMenuItem(this._widgetsItem);
+
+                this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+
+                const exitItem = new PopupMenu.PopupMenuItem('Exit');
+                exitItem.connect('activate', () => sendIpcUri('daily://quit'));
+                this.menu.addMenuItem(exitItem);
+
+                this.menu.connect('open-state-changed', (_menu, isOpen) => {
+                    if (isOpen && this._widgetsItem)
+                        this._widgetsItem.setOrnament(readWidgetsActive() ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
+                });
             }
 
             vfunc_event(event) {
@@ -1277,6 +1341,8 @@ public sealed class LinuxWidgetHostService
                         return Clutter.EVENT_STOP;
                     }
                     if (btn === Clutter.BUTTON_SECONDARY) {
+                        if (this._widgetsItem)
+                            this._widgetsItem.setOrnament(readWidgetsActive() ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
                         this.menu.toggle();
                         return Clutter.EVENT_STOP;
                     }

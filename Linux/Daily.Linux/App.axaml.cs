@@ -19,6 +19,7 @@ namespace Daily.Linux;
 public partial class App : Application
 {
     private TrayIcon? _trayIcon;
+    private NativeMenuItem? _widgetsMenuItem;
     private MainWindow? _mainWindow;
     private GlanceWindow? _glanceWindow;
     private bool _isExiting;
@@ -67,12 +68,14 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             var widgetHost = Services.GetRequiredService<LinuxWidgetHostService>();
             widgetHost.OpenRouteRequested += route => Dispatcher.UIThread.Post(() =>
             {
                 ShowMainWindow();
                 _mainWindow?.NavigateTo(route);
             });
+            widgetHost.WidgetsVisibilityChanged += () => Dispatcher.UIThread.Post(UpdateWidgetsMenuCheckmark);
             skinManager.SkinChanged += skin => Dispatcher.UIThread.Post(() =>
             {
                 _glanceWindow?.ApplySkin(skin);
@@ -83,6 +86,7 @@ public partial class App : Application
             desktop.MainWindow = _mainWindow;
             SetupTrayIcon(desktop, skinManager);
             widgetHost.RestoreEnabledWidgets();
+            UpdateWidgetsMenuCheckmark();
 
             desktop.ShutdownRequested += (_, _) =>
             {
@@ -304,33 +308,49 @@ public partial class App : Application
         }
     }
 
+    public void UpdateWidgetsMenuCheckmark()
+    {
+        if (_widgetsMenuItem == null) return;
+        try
+        {
+            _widgetsMenuItem.IsChecked = Services.GetRequiredService<LinuxWidgetHostService>().HasAnyVisibleWidget;
+        }
+        catch { }
+    }
+
     private void SetupTrayIcon(IClassicDesktopStyleApplicationLifetime desktop, LinuxSkinManager skinManager)
     {
         try
         {
+            var widgetHost = Services.GetRequiredService<LinuxWidgetHostService>();
             var menu = new NativeMenu();
 
-            var glanceItem = new NativeMenuItem("Open DayOne Glance (or Double-Click)");
+            var glanceItem = new NativeMenuItem("Glance");
             glanceItem.Click += (_, _) => ToggleGlanceWindow();
 
-            var showItem = new NativeMenuItem("Open Full DayOne");
-            showItem.Click += (_, _) => ShowMainWindow();
+            var orbitItem = new NativeMenuItem("Orbit");
+            orbitItem.Click += (_, _) => ShowMainWindow();
 
-            var briefItem = new NativeMenuItem("Smart Briefing");
-            briefItem.Click += (_, _) => { ShowMainWindow(); _mainWindow?.OpenSmartBriefing(false); };
+            _widgetsMenuItem = new NativeMenuItem("Widgets")
+            {
+                ToggleType = MenuItemToggleType.CheckBox,
+                IsChecked = widgetHost.HasAnyVisibleWidget
+            };
+            _widgetsMenuItem.Click += (_, _) =>
+            {
+                widgetHost.ToggleAnyWidget();
+                UpdateWidgetsMenuCheckmark();
+            };
 
-            var widgetsItem = new NativeMenuItem("Toggle Desktop Widgets");
-            widgetsItem.Click += (_, _) => Services.GetRequiredService<LinuxWidgetHostService>().ToggleAnyWidget();
-
-            var quitItem = new NativeMenuItem("Quit DayOne");
-            quitItem.Click += (_, _) => RequestExplicitExit();
+            var exitItem = new NativeMenuItem("Exit");
+            exitItem.Click += (_, _) => RequestExplicitExit();
 
             menu.Items.Add(glanceItem);
-            menu.Items.Add(showItem);
-            menu.Items.Add(briefItem);
-            menu.Items.Add(widgetsItem);
+            menu.Items.Add(orbitItem);
             menu.Items.Add(new NativeMenuItemSeparator());
-            menu.Items.Add(quitItem);
+            menu.Items.Add(_widgetsMenuItem);
+            menu.Items.Add(new NativeMenuItemSeparator());
+            menu.Items.Add(exitItem);
 
             var settings = LinuxSettingsService.Load();
             var initialSkin = settings.SyncAppIconWithSkin ? skinManager.CurrentSkin : AppUiSkin.LiquidGlass;
