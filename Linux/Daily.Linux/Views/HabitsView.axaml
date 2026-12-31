@@ -32,8 +32,8 @@
       </Grid>
 
       <!-- Scrollable Habits Studio Body -->
-      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-        <StackPanel Spacing="18" MaxWidth="760" HorizontalAlignment="Center" Margin="0,4,0,100">
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="18" MaxWidth="980" HorizontalAlignment="Stretch" Margin="0,4,0,100">
 
           <!-- Bubbles vs Smokes Switcher -->
           <Border CornerRadius="24" Padding="4" Background="#12FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1" HorizontalAlignment="Center" MinWidth="320">

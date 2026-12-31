@@ -180,6 +180,24 @@ public partial class HealthView : UserControl
         }
     }
 
+    public void SelectSubTab(string subTab)
+    {
+        var target = (subTab ?? "").Trim().ToLowerInvariant() switch
+        {
+            "readiness" => HealthSubTab.Readiness,
+            "sleep" => HealthSubTab.Sleep,
+            "stress" => HealthSubTab.Stress,
+            "vitals" => HealthSubTab.Vitals,
+            "trends" => HealthSubTab.Trends,
+            _ => HealthSubTab.Overview
+        };
+        if (_activeTab == HealthSubTab.Stress && target != HealthSubTab.Stress)
+            StopTransientAnimations();
+        _activeTab = target;
+        RebuildSubTabs();
+        RenderActiveTab();
+    }
+
     // ── Sub-Tab Switcher ───────────────────────────────────────────────────
 
     private void RebuildSubTabs()

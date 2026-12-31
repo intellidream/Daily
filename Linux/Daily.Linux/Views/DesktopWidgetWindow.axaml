@@ -21,6 +21,7 @@
           PointerEntered="OnCardPointerEntered"
           PointerExited="OnCardPointerExited"
           PointerPressed="OnDragPressed"
+          PointerMoved="OnDragMoved"
           PointerReleased="OnDragReleased">
     <Grid>
       <!-- 1. Authentic Starfleet LCARS vector elbow chrome (active only in LCARS skins) -->

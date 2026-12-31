@@ -782,6 +782,17 @@ public partial class HabitsView : UserControl
     private async void OnNextDayClick(object? sender, RoutedEventArgs e) { if (_selectedDate.Date < DateTime.Today) { _selectedDate = _selectedDate.AddDays(1); await RefreshAsync(); } }
     private async void OnTodayClick(object? sender, RoutedEventArgs e) { _selectedDate = DateTime.Today; await RefreshAsync(); }
 
+    public async Task SelectHabitAsync(string habit)
+    {
+        _activeHabit = habit.Contains("smoke", StringComparison.OrdinalIgnoreCase) ? "smokes" : "water";
+        UpdateSwitcherVisuals();
+        UpdateMultiplierVisuals();
+        if (!_loaded)
+            await EnsureLoadedAsync();
+        else
+            await RefreshAsync();
+    }
+
     private async void OnSwitchWaterClick(object? sender, RoutedEventArgs e)
     {
         _activeHabit = "water";

@@ -55,7 +55,8 @@ public static class DesktopWidgetViewBuilder
 
     public static string GetRouteForKind(string kind) => kind switch
     {
-        "bubbles" or "smokes" => "habits",
+        "bubbles" => "habits/water",
+        "smokes" => "habits/smokes",
         "tagdos" => "tagdos",
         "weather" => "weather",
         "cosmos" => "cosmos",
@@ -249,8 +250,8 @@ public static class DesktopWidgetViewBuilder
             ColumnSpacing = isSmall ? 6 : 8,
             RowSpacing = isSmall ? 6 : 8
         };
-        var t1 = MakeClickableTile(skin, "Hydration", $"{s.WaterLiters:0.0}L", $"of {s.WaterTargetLiters:0.0}L", IsLcars(skin) ? lp.Secondary : Color.Parse("#38BDF8"), () => cb.OpenRoute("habits"), isSmall);
-        var t2 = MakeClickableTile(skin, "Smokes", s.SmokesCount == 0 ? "Free!" : $"{s.SmokesCount}/{s.SmokesGoal}", s.CravingFreeLabel, IsLcars(skin) ? lp.Highlight : Color.Parse("#FB7185"), () => cb.OpenRoute("habits"), isSmall);
+        var t1 = MakeClickableTile(skin, "Hydration", $"{s.WaterLiters:0.0}L", $"of {s.WaterTargetLiters:0.0}L", IsLcars(skin) ? lp.Secondary : Color.Parse("#38BDF8"), () => cb.OpenRoute("habits/water"), isSmall);
+        var t2 = MakeClickableTile(skin, "Smokes", s.SmokesCount == 0 ? "Free!" : $"{s.SmokesCount}/{s.SmokesGoal}", s.CravingFreeLabel, IsLcars(skin) ? lp.Highlight : Color.Parse("#FB7185"), () => cb.OpenRoute("habits/smokes"), isSmall);
         var t3 = MakeClickableTile(skin, "Net Worth", s.NetWorthRonLabel, s.NetWorthEurLabel, IsLcars(skin) ? lp.Primary : Color.Parse("#10B981"), () => cb.OpenRoute("finances"), isSmall);
         var t4 = MakeClickableTile(skin, "Recovery", s.ReadinessLabel, s.SleepDurationLabel, IsLcars(skin) ? lp.Accent : Color.Parse("#818CF8"), () => cb.OpenRoute("health/readiness"), isSmall);
         Grid.SetRow(t1, 0); Grid.SetColumn(t1, 0);

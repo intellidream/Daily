@@ -28,6 +28,11 @@ public partial class DesktopWidgetWindow : Window
     private DispatcherTimer? _posSaveTimer;
     private DispatcherTimer? _resizeSaveTimer;
     private bool _isHovered;
+    private Point _pressOrigin;
+    private PixelPoint _dragStartScreenPt;
+    private PixelPoint _dragStartWinPos;
+    private bool _pressPending;
+    private bool _didStartDrag;
 
     public event Action<string>? OpenRouteRequested;
     public event Action<string>? HideRequested;
@@ -247,17 +252,55 @@ public partial class DesktopWidgetWindow : Window
 
     private void OnDragPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (_locked) return;
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         // Let interactive child buttons & resize grip handle their own clicks
         if (e.Source is Control c && IsInteractiveControl(c)) return;
-        BeginMoveDrag(e);
+        _pressOrigin = e.GetPosition(RootCard);
+        _dragStartScreenPt = RootCard.PointToScreen(_pressOrigin);
+        _dragStartWinPos = Position;
+        _pressPending = true;
+        _didStartDrag = false;
+        e.Pointer.Capture(RootCard);
+    }
+
+    private void OnDragMoved(object? sender, PointerEventArgs e)
+    {
+        if ((!_pressPending && !_didStartDrag) || _locked) return;
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            _pressPending = false;
+            _didStartDrag = false;
+            e.Pointer.Capture(null);
+            return;
+        }
+        var curScreen = RootCard.PointToScreen(e.GetPosition(RootCard));
+        int dx = curScreen.X - _dragStartScreenPt.X;
+        int dy = curScreen.Y - _dragStartScreenPt.Y;
+        if (!_didStartDrag)
+        {
+            var localDelta = e.GetPosition(RootCard) - _pressOrigin;
+            if (Math.Abs(localDelta.X) < 6 && Math.Abs(localDelta.Y) < 6)
+                return;
+            _didStartDrag = true;
+            _pressPending = false;
+        }
+        Position = new PixelPoint(_dragStartWinPos.X + dx, _dragStartWinPos.Y + dy);
     }
 
     private void OnDragReleased(object? sender, PointerReleasedEventArgs e)
     {
-        if (_locked) return;
-        SnapAndPersistPosition();
+        e.Pointer.Capture(null);
+        if (_pressPending && !_didStartDrag)
+        {
+            _pressPending = false;
+            OpenRouteRequested?.Invoke(DesktopWidgetViewBuilder.GetRouteForKind(WidgetKind));
+            return;
+        }
+        if (_didStartDrag)
+        {
+            _didStartDrag = false;
+            SnapAndPersistPosition();
+        }
     }
 
     private void OnResizeGripPressed(object? sender, PointerPressedEventArgs e)

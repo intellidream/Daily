@@ -864,7 +864,10 @@ public partial class MainWindow : Window
         if (BriefingOverlay.IsVisible)
             BriefingOverlay.Dismiss();
         var prev = _activePage;
-        _activePage = page.ToLowerInvariant();
+        var parts = (page ?? "dashboard").Trim('/').ToLowerInvariant().Split('/', 2);
+        var root = string.IsNullOrWhiteSpace(parts[0]) ? "dashboard" : parts[0];
+        var sub = parts.Length > 1 ? parts[1] : null;
+        _activePage = root;
         _bubbleExpandedInFullBleed = false;
         if (prev == "health" && _activePage != "health")
             HealthPanel.StopTransientAnimations();
@@ -898,8 +901,16 @@ public partial class MainWindow : Window
             _ = MasterDashboard.RefreshAllCardsAsync(false);
             _ = CompanionPane.RefreshAsync();
         }
-        if (_activePage == "habits") _ = HabitsPanel.EnsureLoadedAsync();
-        if (_activePage == "health") _ = HealthPanel.LoadDateAsync(forceRefresh: false);
+        if (_activePage == "habits")
+        {
+            if (!string.IsNullOrEmpty(sub)) _ = HabitsPanel.SelectHabitAsync(sub);
+            else _ = HabitsPanel.EnsureLoadedAsync();
+        }
+        if (_activePage == "health")
+        {
+            if (!string.IsNullOrEmpty(sub)) HealthPanel.SelectSubTab(sub);
+            _ = HealthPanel.LoadDateAsync(forceRefresh: false);
+        }
         if (_activePage == "tagdos") _ = TagdosPanel.LoadAsync();
         if (_activePage == "finances") _ = FinancesPanel.EnsureLoadedAsync();
         if (_activePage == "weather") _ = WeatherPanel.EnsureLoadedAsync();
@@ -961,11 +972,31 @@ public partial class MainWindow : Window
         {
             NavigateTo("positron");
         }
-        else if (target.Contains("habits") || target.Contains("water") || target.Contains("bubble") || target.Contains("smoke"))
+        else if (target.Contains("smoke"))
+        {
+            NavigateTo("habits/smokes");
+        }
+        else if (target.Contains("water") || target.Contains("bubble"))
+        {
+            NavigateTo("habits/water");
+        }
+        else if (target.Contains("habits"))
         {
             NavigateTo("habits");
         }
-        else if (target.Contains("health") || target.Contains("readiness") || target.Contains("sleep") || target.Contains("stress"))
+        else if (target.Contains("readiness"))
+        {
+            NavigateTo("health/readiness");
+        }
+        else if (target.Contains("sleep"))
+        {
+            NavigateTo("health/sleep");
+        }
+        else if (target.Contains("stress"))
+        {
+            NavigateTo("health/stress");
+        }
+        else if (target.Contains("health"))
         {
             NavigateTo("health");
         }
