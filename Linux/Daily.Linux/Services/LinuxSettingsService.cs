@@ -5,6 +5,7 @@ namespace Daily.Linux.Services;
 public sealed class LinuxAppSettings
 {
     public string UiSkin { get; set; } = AppUiSkinExtensions.LiquidGlassKey;
+    public string GlassIntensity { get; set; } = "Standard"; // "Subtle" | "Standard" | "Vibrant"
     public string NavStyle { get; set; } = "FloatingCapsule"; // "FloatingCapsule" | "Sidebar"
     public bool SidebarCollapsed { get; set; } = false;
     public bool LcarsSoundEffectsEnabled { get; set; } = false;
@@ -18,10 +19,13 @@ public sealed class LinuxAppSettings
     public bool LcarsPanelCodesEnabled { get; set; } = true;
     public bool LcarsCommandDeckEnabled { get; set; } = true;
     public double HabitsWaterTargetLiters { get; set; } = 2.0;
+    public bool HabitsRemindersEnabled { get; set; } = false;
     public double HabitsSmokesBaseline { get; set; } = 10;
     public int SmokesPerPack { get; set; } = 20;
     public double SmokesPackCost { get; set; } = 26.50;
     public string SmokesCurrency { get; set; } = "RON";
+    public double HealthSleepTargetHours { get; set; } = 8.0;
+    public List<string> HealthDevicePriorityOrder { get; set; } = [];
     public bool LaunchAtLogin { get; set; } = false;
     public bool LastLocationIsAuto { get; set; } = true;
 
@@ -37,6 +41,10 @@ public sealed class LinuxAppSettings
     public bool LoreenVeilApplyToTagdos { get; set; } = true;
     public bool LoreenVeilApplyToNotes { get; set; } = true;
     public bool LoreenVeilApplyToPoesis { get; set; } = true;
+    public bool LoreenVeilApplyToWidgets { get; set; } = true;
+
+    public bool CloudSyncEnabled { get; set; } = true;
+    public DateTime? LastSyncUtc { get; set; }
 
     public int WindowWidth { get; set; } = 1120;
     public int WindowHeight { get; set; } = 780;
@@ -48,6 +56,8 @@ public sealed class LinuxAppSettings
 
     // Phase 4: Orbit Constellation & Positron
     public string? OrbitDeviceKey { get; set; }
+    public string OrbitWatchSyncFrequency { get; set; } = "realtime"; // "realtime" | "15m" | "30m" | "manual"
+    public string TopBarDisplayMode { get; set; } = "icon_and_weather";
     public string PositronDaemonUrl { get; set; } = "http://127.0.0.1:19850";
     public string? PositronDaemonToken { get; set; }
     public string? PositronDefaultNodeKey { get; set; }
@@ -58,9 +68,22 @@ public sealed class LinuxAppSettings
     // Polish Sprint 6 v2: News Reader & Prism Research Studio preferences
     public string NewsReaderTheme { get; set; } = "dark"; // "dark" | "sepia"
     public double NewsReaderFontScale { get; set; } = 1.0; // 0.8 .. 1.5
+    public bool NewsAutoRefreshOnStartup { get; set; } = true;
+    public bool NewsShowImages { get; set; } = true;
+    public string? NewsMediumUsername { get; set; }
+    public string? NewsMediumReadingListUrl { get; set; }
+    public string? NewsSubstackUsername { get; set; }
     public string PrismSearchEngine { get; set; } = "google"; // "google" | "duckduckgo" | "brave" | "perplexity"
     public bool PrismVerticalTabs { get; set; } = false;
     public bool PrismSideStudioFloating { get; set; } = false;
+
+    // Cosmos Observatory preferences
+    public bool CosmosNotifyIssPasses { get; set; } = true;
+    public bool CosmosNotifyAurora { get; set; } = true;
+    public bool CosmosNotifyPristineSky { get; set; } = true;
+    public string? NasaApiKey { get; set; }
+    public string? CosmosWeatherEndpoint { get; set; }
+    public string? CosmosWeatherApiKey { get; set; }
 
     // Features & Dashboard card visibility
     public bool WeatherAlwaysAutoLocation { get; set; } = true;
@@ -195,6 +218,21 @@ public static class LinuxSettingsService
             mutate(settings);
             Save(settings);
             return settings;
+        }
+    }
+
+    public static LinuxAppSettings ResetToDefaults()
+    {
+        lock (_sync)
+        {
+            var prev = Load();
+            var fresh = new LinuxAppSettings
+            {
+                OrbitDeviceKey = prev.OrbitDeviceKey,
+                GuestModeDismissedLogin = prev.GuestModeDismissedLogin
+            };
+            Save(fresh);
+            return fresh;
         }
     }
 }

@@ -218,7 +218,9 @@ public sealed class LinuxCosmosTelemetryService
 
         try
         {
-            var apod = await _http.GetFromJsonAsync<NasaApodSnapshot>("https://api.nasa.gov/planetary/apod?api_key=DEMO_KEY", ct).ConfigureAwait(false);
+            var customKey = LinuxSettingsService.Load().NasaApiKey;
+            var apiKey = string.IsNullOrWhiteSpace(customKey) ? "DEMO_KEY" : Uri.EscapeDataString(customKey.Trim());
+            var apod = await _http.GetFromJsonAsync<NasaApodSnapshot>($"https://api.nasa.gov/planetary/apod?api_key={apiKey}", ct).ConfigureAwait(false);
             if (apod != null && !string.IsNullOrWhiteSpace(apod.Title))
             {
                 _apod = apod;

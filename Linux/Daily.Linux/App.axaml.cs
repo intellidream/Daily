@@ -156,6 +156,7 @@ public partial class App : Application
         services.AddSingleton<LinuxCalendarService>();
         services.AddSingleton<LinuxSystemControlService>();
         services.AddSingleton<LinuxOrbitConstellationService>();
+        services.AddSingleton<LinuxOrbitWatchService>();
         services.AddSingleton<LinuxMultiCamService>();
         services.AddSingleton<LinuxPositronService>();
         services.AddSingleton<IAstronomyService>(_ => AstronomyService.Shared);

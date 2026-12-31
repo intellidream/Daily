@@ -20,31 +20,47 @@ public sealed class LiquidGlassBackdrop : Control
     public static readonly StyledProperty<AppUiSkin> SkinProperty =
         AvaloniaProperty.Register<LiquidGlassBackdrop, AppUiSkin>(nameof(Skin), AppUiSkin.LiquidGlass);
 
+    public static readonly StyledProperty<string> GlassIntensityProperty =
+        AvaloniaProperty.Register<LiquidGlassBackdrop, string>(nameof(GlassIntensity), "Standard");
+
     public AppUiSkin Skin
     {
         get => GetValue(SkinProperty);
         set => SetValue(SkinProperty, value);
     }
 
+    public string GlassIntensity
+    {
+        get => GetValue(GlassIntensityProperty);
+        set => SetValue(GlassIntensityProperty, value);
+    }
+
     static LiquidGlassBackdrop()
     {
-        AffectsRender<LiquidGlassBackdrop>(SkinProperty);
+        AffectsRender<LiquidGlassBackdrop>(SkinProperty, GlassIntensityProperty);
     }
 
     public override void Render(DrawingContext context)
     {
         var bounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
         if (bounds.Width < 2 || bounds.Height < 2) return;
-        context.Custom(new BackdropDrawOp(bounds, Skin.IsLcars()));
+        float glowMult = (GlassIntensity ?? "Standard").Trim().ToLowerInvariant() switch
+        {
+            "subtle" => 0.50f,
+            "vibrant" => 1.65f,
+            _ => 1.0f
+        };
+        context.Custom(new BackdropDrawOp(bounds, Skin.IsLcars(), glowMult));
     }
 
-    private sealed class BackdropDrawOp(Rect bounds, bool isLcars) : ICustomDrawOperation
+    private sealed class BackdropDrawOp(Rect bounds, bool isLcars, float glowMult) : ICustomDrawOperation
     {
         private readonly bool _isLcars = isLcars;
+        private readonly float _glowMult = glowMult;
         public Rect Bounds => bounds;
         public void Dispose() { }
         public bool Equals(ICustomDrawOperation? other) =>
-            other is BackdropDrawOp o && o.Bounds == Bounds && o._isLcars == _isLcars;
+            other is BackdropDrawOp o && o.Bounds == Bounds && o._isLcars == _isLcars && Math.Abs(o._glowMult - _glowMult) < 0.01f;
         public bool HitTest(Point p) => false;
 
         public void Render(ImmediateDrawingContext context)
@@ -84,6 +100,8 @@ public sealed class LiquidGlassBackdrop : Control
 
             // 2. Ambient radial glow centered at (0.5, 0.25) with screen blend
             var radius = Math.Max(420f, Math.Max(w, h) * 0.48f);
+            byte a1 = (byte)Math.Clamp((int)Math.Round(0x24 * _glowMult), 8, 96);
+            byte a2 = (byte)Math.Clamp((int)Math.Round(0x0A * _glowMult), 3, 36);
             using (var glowPaint = new SKPaint
             {
                 BlendMode = SKBlendMode.Screen,
@@ -91,8 +109,8 @@ public sealed class LiquidGlassBackdrop : Control
                     new SKPoint(w * 0.5f, h * 0.25f),
                     radius,
                     [
-                        new SKColor(0x4A, 0x9E, 0xFF, 0x24), // accentBlue 14%
-                        new SKColor(0x00, 0xE5, 0xFF, 0x0A), // accentCyan 4%
+                        new SKColor(0x4A, 0x9E, 0xFF, a1),
+                        new SKColor(0x00, 0xE5, 0xFF, a2),
                         SKColors.Transparent
                     ],
                     [0.0f, 0.52f, 1.0f],

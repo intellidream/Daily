@@ -181,6 +181,21 @@ public partial class MainWindow : Window
         SettingsPanel.NavigateBackRequested += () => NavigateTo("dashboard");
         SettingsPanel.OpenLoginRequested += () => NavigateTo("login");
         SettingsPanel.SyncNowRequested += TriggerManualSync;
+        SettingsPanel.CustomizeDashboardRequested += OpenCustomizeDashboard;
+        SettingsPanel.OpenOrbitRequested += () => NavigateTo("orbit");
+        SettingsPanel.SettingsResetRequested += () =>
+        {
+            _dualPaneEnabled = true;
+            _sidebarOpen = false;
+            _masterPaneWidth = 440;
+            ApplySkin(_skinManager.CurrentSkin);
+            MasterDashboard.ApplyDashboardVisibility();
+            MasterDashboard.ApplyLoreenVeil();
+            TagdosPanel.ApplyLoreenVeil();
+            PoesisPanel.ApplyLoreenVeil();
+            UpdateWorkspaceLayout();
+            _ = MasterDashboard.RefreshAllCardsAsync(false);
+        };
         SettingsPanel.DualPaneChanged += enabled =>
         {
             _dualPaneEnabled = enabled;
@@ -202,6 +217,7 @@ public partial class MainWindow : Window
         SettingsPanel.DashboardVisibilityChanged += () => MasterDashboard.ApplyDashboardVisibility();
         SettingsPanel.PreferencesChanged += () =>
         {
+            CanvasBackdrop.GlassIntensity = LinuxSettingsService.Load().GlassIntensity;
             MasterDashboard.ApplySkin(_skinManager.CurrentSkin);
             MasterDashboard.ApplyDashboardVisibility();
             _ = MasterDashboard.RefreshAllCardsAsync(false);
@@ -461,7 +477,7 @@ public partial class MainWindow : Window
         _periodicSyncTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(15) };
         _periodicSyncTimer.Tick += (_, _) =>
         {
-            if (!App.IsPausedForPower && _authService.IsAuthenticated)
+            if (!App.IsPausedForPower && _authService.IsAuthenticated && LinuxSettingsService.Load().CloudSyncEnabled)
             {
                 TriggerManualSync();
                 _ = _briefingService.CheckAndSendScheduledBriefingNotificationAsync();
@@ -550,6 +566,7 @@ public partial class MainWindow : Window
     {
         var isLcars = skin.IsLcars();
         CanvasBackdrop.Skin = skin;
+        CanvasBackdrop.GlassIntensity = LinuxSettingsService.Load().GlassIntensity;
         MasterDashboard.ApplySkin(skin);
         CompanionPane.ApplySkin(skin);
         HabitsPanel.ApplySkin(skin);
@@ -1111,9 +1128,11 @@ public partial class MainWindow : Window
                 try { await App.Services.GetRequiredService<LinuxPrismService>().SyncWithSupabaseAsync(force: true); } catch { }
                 try { await App.Services.GetRequiredService<IPoesisService>().SyncWithSupabaseAsync(force: true); } catch { }
                 try { await App.Services.GetRequiredService<LinuxCalendarService>().SyncExternalCalendarsAsync(force: true); } catch { }
+                LinuxSettingsService.Update(s => s.LastSyncUtc = DateTime.UtcNow);
                 Dispatcher.UIThread.Post(() =>
                 {
                     UpdateSyncBadge();
+                    SettingsPanel.RefreshAccountSummary();
                     SetFooter($"Synced with Supabase at {DateTime.Now:HH:mm:ss}");
                     _ = MasterDashboard.RefreshAllCardsAsync(true);
                     _ = CompanionPane.RefreshAsync();

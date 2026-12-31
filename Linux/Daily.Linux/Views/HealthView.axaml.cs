@@ -66,6 +66,7 @@ public partial class HealthView : UserControl
     private TextBlock? _breathCountdownLabel;
     private Button? _breathToggleBtn;
     private MonkeyMascotCanvas? _activeMascot;
+    private DispatcherTimer? _scrollAnimTimer;
 
     public event Action? NavigateBackRequested;
 
@@ -91,6 +92,7 @@ public partial class HealthView : UserControl
     {
         StopBreathing();
         _activeMascot?.StopPulse();
+        _scrollAnimTimer?.Stop();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -660,7 +662,8 @@ public partial class HealthView : UserControl
             ContentHost.Children.Add(segBar);
         }
 
-        // 1. Hero Sleep Score Card
+        // 1. Hero Sleep Score Card (tap score ring to smoothly scroll down to Hypnogram & Stage Details)
+        Border? hypCardRef = null;
         var heroStack = new StackPanel { Spacing = 14 };
         var hGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 16 };
         var hLeft = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
@@ -675,8 +678,18 @@ public partial class HealthView : UserControl
 
         var scoreRing = new SleepScoreRingCanvas { Width = 80, Height = 80, VerticalAlignment = VerticalAlignment.Center };
         scoreRing.Update(displayed.SleepScore, displayed.QualityRating ?? RateSleep(displayed.SleepScore));
-        Grid.SetColumn(scoreRing, 1);
-        hGrid.Children.Add(scoreRing);
+        var scoreRingBtn = new Button
+        {
+            Classes = { "dashCard" },
+            Content = scoreRing,
+            Cursor = new Cursor(StandardCursorType.Hand),
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        ToolTip.SetTip(scoreRingBtn, "Jump to Sleep Hypnogram & Stage Details");
+        scoreRingBtn.Click += (_, _) => ScrollToControlSmoothly(hypCardRef);
+        Grid.SetColumn(scoreRingBtn, 1);
+        hGrid.Children.Add(scoreRingBtn);
         heroStack.Children.Add(hGrid);
         heroStack.Children.Add(new Border { Height = 1, Background = new SolidColorBrush(Color.Parse("#14FFFFFF")) });
 
@@ -781,7 +794,8 @@ public partial class HealthView : UserControl
         var aLeg = CreateLegendDot("Awake", "#FF5E57", FormatHm(displayed.AwakeSeconds), displayed.AwakePercent);
         Grid.SetColumn(aLeg, 3); legend.Children.Add(aLeg);
         hypStack.Children.Add(legend);
-        ContentHost.Children.Add(Card(hypStack, 18, "#00E5FF"));
+        hypCardRef = Card(hypStack, 18, "#00E5FF");
+        ContentHost.Children.Add(hypCardRef);
 
         // 5. Architecture 2×2 Grid
         var arch = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), RowDefinitions = new RowDefinitions("Auto,Auto"), ColumnSpacing = 12, RowSpacing = 12 };
@@ -813,6 +827,33 @@ public partial class HealthView : UserControl
                 ContentHost.Children.Add(Card(ng, 14, "#00E5FF"));
             }
         }
+    }
+
+    private void ScrollToControlSmoothly(Control? target)
+    {
+        if (target == null || MainScroll.Content is not Visual contentVisual) return;
+        var pt = target.TranslatePoint(new Point(0, 0), contentVisual);
+        if (!pt.HasValue) return;
+
+        double maxY = Math.Max(0, MainScroll.ScrollBarMaximum.Y);
+        double targetY = Math.Clamp(pt.Value.Y - 12, 0, maxY);
+        double startY = MainScroll.Offset.Y;
+        if (Math.Abs(targetY - startY) < 2) return;
+
+        _scrollAnimTimer?.Stop();
+        int step = 0;
+        const int totalSteps = 20; // ~320ms @ 16ms
+        _scrollAnimTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        _scrollAnimTimer.Tick += (_, _) =>
+        {
+            step++;
+            double t = Math.Clamp((double)step / totalSteps, 0.0, 1.0);
+            double ease = 1.0 - Math.Pow(1.0 - t, 3.0);
+            MainScroll.Offset = new Vector(MainScroll.Offset.X, startY + (targetY - startY) * ease);
+            if (step >= totalSteps)
+                _scrollAnimTimer?.Stop();
+        };
+        _scrollAnimTimer.Start();
     }
 
     // ── Tab 4: Stress Studio (+ Interactive Breathwork) ────────────────────

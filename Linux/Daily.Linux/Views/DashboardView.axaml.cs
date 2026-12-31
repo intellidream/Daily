@@ -5,6 +5,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Daily.Linux.Controls;
 using Daily.Linux.Services;
 using Daily.Models;
@@ -940,6 +941,31 @@ public partial class DashboardView : UserControl
     private void OnOpenPrismClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("prism");
     private void OnOpenOrbitClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("orbit");
     private void OnOpenPositronClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("positron");
+
+    private void OnHabitsCardPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (e.InitialPressMouseButton != MouseButton.Left || _inlineArrangeMode) return;
+        if (e.Source is Visual v)
+        {
+            if (v is Button || v.FindAncestorOfType<Button>() != null) return;
+            // Detect direct tap on Water vs Smokes ring blocks for sub-route deep link
+            Visual? cur = v;
+            while (cur != null && cur != HabitsCard)
+            {
+                if (ReferenceEquals(cur, HabitsWaterBlock)) { NavigateRequested?.Invoke("habits/water"); return; }
+                if (ReferenceEquals(cur, HabitsSmokesBlock)) { NavigateRequested?.Invoke("habits/smokes"); return; }
+                cur = cur.GetVisualParent();
+            }
+        }
+        NavigateRequested?.Invoke("habits");
+    }
+
+    private void OnSystemOrbitCardPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (e.InitialPressMouseButton != MouseButton.Left || _inlineArrangeMode) return;
+        if (e.Source is Visual v && (v is Button || v.FindAncestorOfType<Button>() != null)) return;
+        NavigateRequested?.Invoke("orbit");
+    }
 
     private async void OnCoffee100Click(object? sender, RoutedEventArgs e) => await LogHabitAsync("water", 100, "ml", "{\"drink\":\"Coffee\"}");
     private async void OnWater150Click(object? sender, RoutedEventArgs e) => await LogHabitAsync("water", 150, "ml", "{\"drink\":\"Small Water\"}");

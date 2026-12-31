@@ -205,7 +205,7 @@
         </Button>
 
         <!-- Habits & Cravings -->
-        <Border x:Name="HabitsCard" Classes="glassCard" Padding="16,14">
+        <Border x:Name="HabitsCard" Classes="glassCard" Padding="16,14" Cursor="Hand" PointerReleased="OnHabitsCardPointerReleased">
           <StackPanel Spacing="10" VerticalAlignment="Center">
             <Grid ColumnDefinitions="Auto,*,Auto">
               <Button Grid.Column="0" Classes="dashCard" Click="OnOpenHabitsClick">
@@ -478,7 +478,7 @@
         </Button>
 
         <!-- System / Orbit Telemetry -->
-        <Border x:Name="SystemOrbitCard" Classes="glassCard" Padding="16,13">
+        <Border x:Name="SystemOrbitCard" Classes="glassCard" Padding="16,13" Cursor="Hand" PointerReleased="OnSystemOrbitCardPointerReleased">
           <Grid x:Name="SystemOrbitGrid" ColumnDefinitions="*,Auto" ColumnSpacing="10" VerticalAlignment="Center">
             <StackPanel Grid.Column="0" Spacing="4">
               <Grid ColumnDefinitions="Auto,*">
