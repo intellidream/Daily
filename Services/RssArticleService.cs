@@ -14,7 +14,8 @@ namespace Daily.Services
         private readonly IDatabaseService _databaseService;
         private readonly Supabase.Client _supabase;
         private readonly ISyncService _syncService;
-        private bool _initialized = false;
+        private bool _syncSubscribed = false;
+        private string? _loadedUserId = null;
 
         public List<LocalSavedArticle> ReadLaterItems { get; private set; } = new();
         public List<LocalSavedArticle> FavoriteItems { get; private set; } = new();
@@ -135,27 +136,44 @@ namespace Daily.Services
 
         public async Task InitializeAsync()
         {
-            if (_initialized) return;
             await _databaseService.InitializeAsync();
-            await DeduplicateSavedArticlesAsync();
-            await RefreshLocalCacheAsync();
 
-            _syncService.OnSavedArticlesPulled += () =>
+            if (!_syncSubscribed)
             {
-                _ = Task.Run(async () =>
+                _syncSubscribed = true;
+                _syncService.OnSavedArticlesPulled += () =>
                 {
-                    await RefreshLocalCacheAsync();
-                    OnItemsChanged?.Invoke();
-                });
-            };
+                    _ = Task.Run(async () =>
+                    {
+                        await RefreshLocalCacheAsync();
+                        OnItemsChanged?.Invoke();
+                    });
+                };
+            }
 
-            _initialized = true;
+            var userId = GetUserId();
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                // Auth session not hydrated yet — do NOT lock out future InitializeAsync() calls!
+                ReadLaterItems = new();
+                FavoriteItems = new();
+                return;
+            }
+
+            if (!string.Equals(_loadedUserId, userId, StringComparison.OrdinalIgnoreCase))
+            {
+                await DeduplicateSavedArticlesAsync();
+                _loadedUserId = userId;
+            }
+
+            await RefreshLocalCacheAsync();
+            OnItemsChanged?.Invoke();
         }
 
         private async Task RefreshLocalCacheAsync()
         {
             var userId = GetUserId();
-            if (userId == null)
+            if (string.IsNullOrWhiteSpace(userId))
             {
                 ReadLaterItems = new();
                 FavoriteItems = new();
@@ -163,18 +181,24 @@ namespace Daily.Services
             }
 
             var all = await _databaseService.Connection.Table<LocalSavedArticle>()
-                .Where(a => a.UserId == userId && !a.IsDeleted)
+                .Where(a => !a.IsDeleted)
                 .ToListAsync();
 
-            ReadLaterItems = all
-                .Where(a => a.ArticleType == "ReadLater")
+            var userRows = all
+                .Where(a => string.Equals(a.UserId, userId, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            ReadLaterItems = userRows
+                .Where(a => string.Equals(a.ArticleType, "ReadLater", StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(a => a.CreatedAt)
                 .ToList();
 
-            FavoriteItems = all
-                .Where(a => a.ArticleType == "Favorite")
+            FavoriteItems = userRows
+                .Where(a => string.Equals(a.ArticleType, "Favorite", StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(a => a.CreatedAt)
                 .ToList();
+
+            Console.WriteLine($"[RssArticleService] Loaded {ReadLaterItems.Count} ReadLater, {FavoriteItems.Count} Favorite for {userId}");
         }
 
         public async Task SaveArticleAsync(RssItem item, string publicationName, string? publicationIconUrl, SavedArticleType type)

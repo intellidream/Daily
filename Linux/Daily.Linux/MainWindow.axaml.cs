@@ -386,7 +386,6 @@ public partial class MainWindow : Window
         try
         {
             await _dbService.InitializeAsync();
-            await App.Services.GetRequiredService<IRssArticleService>().InitializeAsync();
             SetFooter($"SQLite WAL ready: {LinuxStoragePaths.DatabasePath}");
         }
         catch (Exception ex) { SetFooter($"SQLite init error: {ex.Message}"); }
@@ -453,6 +452,7 @@ public partial class MainWindow : Window
 
         try
         {
+            await App.Services.GetRequiredService<IRssArticleService>().InitializeAsync();
             await _habitsService.InitializeAsync(forceRecreateRealtime: false);
             await MasterDashboard.RefreshHabitsCardAsync();
             _ = _avatarService.RefreshAvatarAsync();
@@ -1034,6 +1034,8 @@ public partial class MainWindow : Window
             _ = NewsPanel.EnsureLoadedAsync();
             if (string.Equals(sub, "read", StringComparison.OrdinalIgnoreCase))
                 _ = NewsPanel.OpenFirstArticleForPreviewAsync();
+            else if (sub is "readlater" or "favorites" or "lens" or "feed")
+                _ = NewsPanel.SelectSubTabAsync(sub);
         }
         if (_activePage == "calendar") _ = CalendarPanel.EnsureLoadedAsync();
         if (_activePage == "orbit") _ = OrbitPanel.EnsureLoadedAsync();
@@ -1072,6 +1074,14 @@ public partial class MainWindow : Window
         else if (target.Contains("poesis"))
         {
             NavigateTo("poesis");
+        }
+        else if (target.Contains("news/readlater"))
+        {
+            NavigateTo("news/readlater");
+        }
+        else if (target.Contains("news/favorites"))
+        {
+            NavigateTo("news/favorites");
         }
         else if (target.Contains("news/read"))
         {

@@ -421,7 +421,7 @@ public sealed class LinuxArticleReaderService
                 <meta name='viewport' content='width=device-width, initial-scale=1.0' />
                 <style>
                     * { box-sizing: border-box; }
-                    html, body { min-height: 100%; margin: 0; padding: 0; background: {{bodyBg}}; }
+                    html, body { min-height: 100%; max-width: 100%; overflow-x: hidden; margin: 0; padding: 0; background: {{bodyBg}}; }
                     body {
                         font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Ubuntu, Helvetica, Arial, sans-serif;
                         color: {{textColor}};
@@ -430,9 +430,16 @@ public sealed class LinuxArticleReaderService
                         -webkit-font-smoothing: antialiased;
                     }
                     .article-wrap {
-                        max-width: 800px;
+                        width: 100%;
+                        max-width: 720px;
                         margin: 0 auto;
-                        padding: 32px 32px 140px 32px;
+                        padding: 28px 24px 120px 24px;
+                        overflow-wrap: anywhere;
+                        word-break: break-word;
+                    }
+                    .article-wrap img, .article-wrap figure, .article-wrap table, .article-wrap pre, .article-wrap video, .article-wrap iframe {
+                        max-width: 100% !important;
+                        box-sizing: border-box;
                     }
                     h1.title {
                         font-size: {{(int)Math.Round(baseFont * 1.65)}}px;

@@ -40,9 +40,11 @@ public partial class NewsView : UserControl
     private string _perspectivesBiasFilter = "all"; // "all" | "left" | "center" | "right" | "ind"
     private string _readerTheme = "dark";
     private double _fontScale = 1.0;
-    private bool _useNativeReader;
+    private bool _useNativeReader = true;
+    private bool _isFullWidthReader;
     private bool _perspectivesOpen;
     private bool _relatedExpanded;
+    private int _relatedCount;
     private int _displayLimit = 60;
     private bool _expandingSpectrum;
     private bool _suppressComboEvents;
@@ -80,7 +82,9 @@ public partial class NewsView : UserControl
         var settings = LinuxSettingsService.Load();
         _readerTheme = string.Equals(settings.NewsReaderTheme, "sepia", StringComparison.OrdinalIgnoreCase) ? "sepia" : "dark";
         _fontScale = Math.Clamp(settings.NewsReaderFontScale, 0.8, 1.5);
-        _useNativeReader = SpikeLaunchContext.UseWayland && OperatingSystem.IsLinux();
+        _useNativeReader = true;
+
+        SizeChanged += (_, _) => UpdateReaderToolbarCompactness();
 
         _rss.OnFeedChanged += () => Dispatcher.UIThread.Post(PopulateFeedPickers);
         _articles.OnItemsChanged += () => Dispatcher.UIThread.Post(() =>
@@ -119,7 +123,32 @@ public partial class NewsView : UserControl
         ReaderBackIconHost.Content = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronLeft, 13, white, 2.2);
         ReaderBookmarkBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Bookmark, 13, muted, 1.9);
         ReaderFavBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Star, 13, muted, 1.9);
+        ReaderExpandBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Maximize, 12.5, white, 1.9);
         ReaderExternalBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.ExternalLink, 13, white, 1.9);
+        RelatedSparkleHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Sparkles, 12, new SolidColorBrush(Color.Parse("#00E5FF")));
+        RelatedCardSparkleHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Sparkles, 11.5, new SolidColorBrush(Color.Parse("#00E5FF")));
+    }
+
+    private void UpdateReaderToolbarCompactness()
+    {
+        bool wide = Bounds.Width >= 820;
+        ReaderMetaBadge.IsVisible = wide;
+        RelatedStoriesOverlay.Margin = new Thickness(16, 0, _isFullWidthReader ? 72 : 18, 18);
+    }
+
+    public async Task SelectSubTabAsync(string tabId)
+    {
+        await EnsureLoadedAsync();
+        await _articles.InitializeAsync();
+        _activeTab = tabId;
+        _displayLimit = 60;
+        ContextSubBar.IsVisible = tabId is "feed" or "lens";
+        LiveFeedContextRow.IsVisible = tabId == "feed";
+        OrbitLensContextRow.IsVisible = tabId == "lens";
+        ExpandSpectrumBtn.IsVisible = tabId == "lens";
+        MultiOnlyToggle.IsVisible = tabId == "feed";
+        RenderSubTabs();
+        RenderFeedStream();
     }
 
     public async Task OpenFirstArticleForPreviewAsync()
@@ -144,8 +173,12 @@ public partial class NewsView : UserControl
         }
         else
         {
+            if (_articles.ReadLaterItems.Count == 0 && _articles.FavoriteItems.Count == 0)
+                try { await _articles.InitializeAsync(); } catch { }
             RenderSubTabs();
             RenderHeaderDietBar();
+            if (_activeTab is "readlater" or "favorites")
+                RenderFeedStream();
         }
     }
 
@@ -425,7 +458,7 @@ public partial class NewsView : UserControl
                 BorderBrush = border,
                 BorderThickness = new Thickness(1)
             };
-            btn.Click += (_, _) =>
+            btn.Click += async (_, _) =>
             {
                 _activeTab = id;
                 _displayLimit = 60;
@@ -434,6 +467,8 @@ public partial class NewsView : UserControl
                 OrbitLensContextRow.IsVisible = id == "lens";
                 ExpandSpectrumBtn.IsVisible = id == "lens";
                 MultiOnlyToggle.IsVisible = id == "feed";
+                if (id is "readlater" or "favorites" && _articles.ReadLaterItems.Count == 0 && _articles.FavoriteItems.Count == 0)
+                    try { await _articles.InitializeAsync(); } catch { }
                 RenderSubTabs();
                 RenderFeedStream();
             };
@@ -948,7 +983,7 @@ public partial class NewsView : UserControl
         ReaderOverlay.IsVisible = true;
         ReaderLoadingOverlay.IsVisible = true;
         ReaderMetaBadge.Text = "Extracting...";
-        FullReaderModeChanged?.Invoke(true);
+        UpdateReaderToolbarCompactness();
         UpdateReaderWebViewAirspace();
 
         ReaderOutletContent.Children.Clear();
@@ -1022,6 +1057,8 @@ public partial class NewsView : UserControl
                 Uri.TryCreate(article.CanonicalUrl ?? article.Url, UriKind.Absolute, out var baseUri);
                 _readerWebView.NavigateToString(html, baseUri);
                 ReaderFallbackScroll.IsVisible = false;
+                ReaderWebViewHost.InvalidateArrange();
+                UpdateRelatedVisibilityForRenderer();
                 UpdateReaderWebViewAirspace();
                 return;
             }
@@ -1034,6 +1071,7 @@ public partial class NewsView : UserControl
         // Crisp Editorial Native Typography Reader
         RenderFallbackBlocks(article);
         ReaderFallbackScroll.IsVisible = true;
+        UpdateRelatedVisibilityForRenderer();
         UpdateReaderWebViewAirspace();
     }
 
@@ -1048,17 +1086,42 @@ public partial class NewsView : UserControl
         ReaderFallbackPanel.Children.Add(new TextBlock
         {
             Text = article.Title,
-            FontSize = 28 * _fontScale,
+            FontSize = 25 * _fontScale,
             FontWeight = FontWeight.Bold,
             Foreground = fg,
             TextWrapping = TextWrapping.Wrap,
-            LineHeight = 36 * _fontScale
+            LineHeight = 32 * _fontScale
         });
-        ReaderFallbackPanel.Children.Add(new TextBlock
+
+        var metaWrap = new WrapPanel { Orientation = Orientation.Horizontal };
+        var metaText = $"{article.PublishDate:MMM d, yyyy} · {(string.IsNullOrWhiteSpace(article.Author) ? "" : $"By {article.Author} · ")}{article.ReadingMinutes} min read";
+        metaWrap.Children.Add(new TextBlock
         {
-            Text = $"{article.PublishDate:MMM d, yyyy} · {(string.IsNullOrWhiteSpace(article.Author) ? "" : $"By {article.Author} · ")}{article.ReadingMinutes} min · {article.ExtractionMethod}",
-            FontSize = 12.5,
-            Foreground = muted
+            Text = metaText,
+            FontSize = 12,
+            Foreground = muted,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 8, 2)
+        });
+        metaWrap.Children.Add(new Border
+        {
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(7, 2),
+            Background = new SolidColorBrush(Color.Parse(isSepia ? "#18000000" : "#1C00E5FF")),
+            Child = new TextBlock
+            {
+                Text = article.ExtractionMethod,
+                FontSize = 10,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = new SolidColorBrush(Color.Parse(isSepia ? "#4B453C" : "#9BEFFF"))
+            }
+        });
+        ReaderFallbackPanel.Children.Add(metaWrap);
+        ReaderFallbackPanel.Children.Add(new Border
+        {
+            Height = 1,
+            Background = new SolidColorBrush(Color.Parse(isSepia ? "#20000000" : "#1AFFFFFF")),
+            Margin = new Thickness(0, 0, 0, 2)
         });
 
         if (!string.IsNullOrWhiteSpace(article.HeroImageUrl))
@@ -1201,6 +1264,7 @@ public partial class NewsView : UserControl
     private void RenderRelatedStories(RssItem current)
     {
         RelatedStoriesPanel.Children.Clear();
+        RelatedStoriesWebPanel.Children.Clear();
         var keywords = Regex.Matches(current.Title, @"\b[\p{L}]{5,}\b")
             .Select(m => m.Value).Distinct(StringComparer.OrdinalIgnoreCase).Take(6).ToList();
 
@@ -1214,41 +1278,83 @@ public partial class NewsView : UserControl
             .Select(x => x.Item)
             .ToList();
 
-        if (related.Count == 0)
-        {
-            RelatedStoriesDock.IsVisible = false;
-            return;
-        }
-
-        RelatedStoriesDock.IsVisible = true;
-        RelatedStoriesPanel.IsVisible = _relatedExpanded;
-        RelatedBubbleBtn.Content = _relatedExpanded
-            ? $"Hide Related Stories ({related.Count}) ▾"
-            : $"✦ Related Stories ({related.Count}) ▴";
+        _relatedCount = related.Count;
+        RelatedCountText.Text = $"{_relatedCount}";
+        RelatedCardCountBadge.Text = $"{_relatedCount}";
 
         foreach (var rel in related)
         {
-            var btn = new Button
+            var captured = rel;
+            RelatedStoriesPanel.Children.Add(BuildRelatedCard(captured));
+            RelatedStoriesWebPanel.Children.Add(BuildRelatedCard(captured));
+        }
+
+        UpdateRelatedVisibilityForRenderer();
+    }
+
+    private Button BuildRelatedCard(RssItem rel)
+    {
+        var btn = new Button
+        {
+            Width = 215,
+            Padding = new Thickness(11, 8),
+            CornerRadius = new CornerRadius(12),
+            Background = new SolidColorBrush(Color.Parse("#18FFFFFF")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#2BFFFFFF")),
+            BorderThickness = new Thickness(1),
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            Content = new StackPanel
             {
-                MaxWidth = 240,
-                Margin = new Thickness(4, 0, 4, 4),
-                Padding = new Thickness(11, 7),
-                CornerRadius = new CornerRadius(10),
-                Background = new SolidColorBrush(Color.Parse("#18FFFFFF")),
-                BorderBrush = new SolidColorBrush(Color.Parse("#24FFFFFF")),
-                BorderThickness = new Thickness(1),
-                Content = new StackPanel
+                Spacing = 3,
+                Children =
                 {
-                    Spacing = 2,
-                    Children =
+                    new TextBlock
                     {
-                        new TextBlock { Text = rel.PublicationName ?? "Source", FontSize = 10, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#7FB5FF")) },
-                        new TextBlock { Text = rel.Title, FontSize = 11.5, Foreground = Brushes.White, MaxLines = 2, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis }
+                        Text = rel.PublicationName ?? "Source",
+                        FontSize = 10,
+                        FontWeight = FontWeight.Bold,
+                        Foreground = new SolidColorBrush(Color.Parse("#00E5FF")),
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    },
+                    new TextBlock
+                    {
+                        Text = LinuxArticleReaderService.StripTags(rel.Title),
+                        FontSize = 11.5,
+                        FontWeight = FontWeight.SemiBold,
+                        Foreground = Brushes.White,
+                        MaxLines = 2,
+                        TextWrapping = TextWrapping.Wrap,
+                        TextTrimming = TextTrimming.CharacterEllipsis,
+                        LineHeight = 15.5
                     }
                 }
-            };
-            btn.Click += (_, _) => _ = OpenArticleInReaderAsync(rel, null);
-            RelatedStoriesPanel.Children.Add(btn);
+            }
+        };
+        btn.Click += (_, _) => _ = OpenArticleInReaderAsync(rel, null);
+        return btn;
+    }
+
+    private void UpdateRelatedVisibilityForRenderer()
+    {
+        if (_relatedCount <= 0)
+        {
+            RelatedStoriesOverlay.IsVisible = false;
+            RelatedStoriesWebDock.IsVisible = false;
+            return;
+        }
+        bool webMode = !_useNativeReader && !(SpikeLaunchContext.UseWayland && OperatingSystem.IsLinux()) && !ReaderFallbackScroll.IsVisible;
+        if (webMode)
+        {
+            RelatedStoriesOverlay.IsVisible = false;
+            RelatedStoriesWebDock.IsVisible = _relatedExpanded;
+        }
+        else
+        {
+            RelatedStoriesWebDock.IsVisible = false;
+            RelatedStoriesOverlay.IsVisible = true;
+            RelatedBubbleWrap.IsVisible = !_relatedExpanded;
+            RelatedExpandedCard.IsVisible = _relatedExpanded;
+            RelatedStoriesOverlay.Margin = new Thickness(16, 0, _isFullWidthReader ? 72 : 18, 18);
         }
     }
 
@@ -1275,7 +1381,7 @@ public partial class NewsView : UserControl
         PerspectivesContentPanel.Children.Clear();
 
         int count = _selectedCluster?.UniqueOutletCount ?? 0;
-        PerspectivesToggleBtn.Content = count > 1 ? $"Perspectives ({count})" : "Perspectives";
+        PerspectivesToggleBtn.Content = count > 1 ? $"Lens ({count})" : "Lens";
         if (!_perspectivesOpen) return;
 
         if (_selectedCluster == null || !_selectedCluster.HasMultipleSources)
@@ -1791,8 +1897,26 @@ public partial class NewsView : UserControl
         ReaderOverlay.IsVisible = false;
         _perspectivesOpen = false;
         PerspectivesPane.IsVisible = false;
+        _isFullWidthReader = false;
+        UpdateReaderExpandBtn();
         FullReaderModeChanged?.Invoke(false);
         UpdateReaderWebViewAirspace();
+    }
+
+    private void OnToggleReaderExpandClick(object? sender, RoutedEventArgs e)
+    {
+        _isFullWidthReader = !_isFullWidthReader;
+        UpdateReaderExpandBtn();
+        FullReaderModeChanged?.Invoke(_isFullWidthReader);
+        UpdateRelatedVisibilityForRenderer();
+    }
+
+    private void UpdateReaderExpandBtn()
+    {
+        ReaderExpandBtn.Background = new SolidColorBrush(Color.Parse(_isFullWidthReader ? "#3D00E5FF" : "#1AFFFFFF"));
+        ReaderExpandBtn.BorderBrush = new SolidColorBrush(Color.Parse(_isFullWidthReader ? "#8000E5FF" : "#2AFFFFFF"));
+        ReaderExpandBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Maximize, 12.5,
+            new SolidColorBrush(Color.Parse(_isFullWidthReader ? "#00E5FF" : "#FFFFFF")), 1.9);
     }
 
     private void OnReaderModeToggleClick(object? sender, RoutedEventArgs e)
@@ -1874,11 +1998,7 @@ public partial class NewsView : UserControl
     private void OnToggleRelatedExpandedClick(object? sender, RoutedEventArgs e)
     {
         _relatedExpanded = !_relatedExpanded;
-        RelatedStoriesPanel.IsVisible = _relatedExpanded;
-        int n = RelatedStoriesPanel.Children.Count;
-        RelatedBubbleBtn.Content = _relatedExpanded
-            ? $"Hide Related Stories ({n}) ▾"
-            : $"✦ Related Stories ({n}) ▴";
+        UpdateRelatedVisibilityForRenderer();
     }
 
     private void OnOpenMediaDietClick(object? sender, RoutedEventArgs e)
