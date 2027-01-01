@@ -56,6 +56,7 @@ public partial class MainWindow : Window
     private DispatcherTimer? _toastTimer;
     private bool _prismFullResearchMode;
     private bool _poesisFullStudioMode;
+    private bool _newsFullReaderMode;
     private bool _bubbleExpandedInFullBleed;
     private int _syncInFlight;
     private DateTime _lastSyncStartedUtc = DateTime.MinValue;
@@ -242,6 +243,11 @@ public partial class MainWindow : Window
         };
 
         NewsPanel.NavigateBackRequested += () => NavigateTo("dashboard");
+        NewsPanel.FullReaderModeChanged += full =>
+        {
+            _newsFullReaderMode = full;
+            UpdateWorkspaceLayout();
+        };
         NewsPanel.OpenInPrismRequested += (url, title) =>
         {
             NavigateTo("prism");
@@ -820,7 +826,8 @@ public partial class MainWindow : Window
 
         var isFullBleed = _activePage is "cosmos" or "positron" or "login"
                           || (_activePage == "prism" && _prismFullResearchMode)
-                          || (_activePage == "poesis" && _poesisFullStudioMode);
+                          || (_activePage == "poesis" && _poesisFullStudioMode)
+                          || (_activePage == "news" && _newsFullReaderMode);
         var wideEnough = Bounds.Width <= 0 || Bounds.Width >= 860;
         var showDual = _dualPaneEnabled && wideEnough && !isFullBleed;
 
@@ -1022,7 +1029,12 @@ public partial class MainWindow : Window
         if (_activePage == "cosmos") _ = CosmosPanel.EnsureLoadedAsync();
         if (_activePage == "prism") _ = PrismPanel.EnsureLoadedAsync();
         if (_activePage == "poesis") _ = PoesisPanel.EnsureLoadedAsync();
-        if (_activePage == "news") _ = NewsPanel.EnsureLoadedAsync();
+        if (_activePage == "news")
+        {
+            _ = NewsPanel.EnsureLoadedAsync();
+            if (string.Equals(sub, "read", StringComparison.OrdinalIgnoreCase))
+                _ = NewsPanel.OpenFirstArticleForPreviewAsync();
+        }
         if (_activePage == "calendar") _ = CalendarPanel.EnsureLoadedAsync();
         if (_activePage == "orbit") _ = OrbitPanel.EnsureLoadedAsync();
         if (_activePage == "positron") _ = PositronPanel.EnsureLoadedAsync();
@@ -1060,6 +1072,10 @@ public partial class MainWindow : Window
         else if (target.Contains("poesis"))
         {
             NavigateTo("poesis");
+        }
+        else if (target.Contains("news/read"))
+        {
+            NavigateTo("news/read");
         }
         else if (target.Contains("news"))
         {

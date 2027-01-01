@@ -104,7 +104,10 @@ public sealed class LinuxArticleReaderService
     private static readonly string[] NoiseSelectors =
     [
         "script", "style", "noscript", "svg", "form", "nav", "header", "footer", "aside", "button",
-        "[role='menu']", "[role='navigation']", "[role='complementary']", "[aria-hidden='true']"
+        "[role='menu']", "[role='navigation']", "[role='complementary']", "[aria-hidden='true']",
+        "[itemtype*='BreadcrumbList']", ".breadcrumb", ".breadcrumbs", ".bread-crumbs", ".crumb",
+        ".article-breadcrumb", ".post-meta", ".article-meta", ".author-meta", ".article-tags",
+        ".tags", ".share", ".social", ".related-articles", ".article-info", ".entry-meta"
     ];
 
     private static readonly string[] JunkClassKeywords =
@@ -119,10 +122,12 @@ public sealed class LinuxArticleReaderService
     private static readonly string[] SemanticCandidateKeywords =
     [
         "articlebody", "article-body", "article_body", "entry-content",
-        "post-content", "story-body", "article__content", "article-text",
-        "articlecontent", "single__content", "single-content", "wp-block-post-content",
-        "pagebuilder-article", "text-content", "articleintro", "article-intro",
-        "content-article", "story-content", "articledetail", "body-markup", "available-content"
+        "post-content", "story-body", "story__body", "article__content", "article-text",
+        "articlecontent", "single__content", "single-content", "single-article",
+        "wp-block-post-content", "pagebuilder-article", "text-content", "articleintro",
+        "article-intro", "content-article", "story-content", "articledetail",
+        "body-markup", "available-content", "article-content", "articol", "continut",
+        "entry-inner", "td-post-content", "post_content", "news-content", "content-body"
     ];
 
     private static readonly HashSet<string> AllowedTags = new(StringComparer.OrdinalIgnoreCase)
@@ -200,38 +205,8 @@ public sealed class LinuxArticleReaderService
         DateTime bestDate = item.PublishDate;
         string method = "SmartReader";
 
-        // Layer 1: Shared SmartReader extraction (with Politico/dedup guards)
+        // Layer 1 (Fast Primary): Direct HTML fetch -> Metadata -> JSON-LD articleBody -> AngleSharp Readability
         if (!string.IsNullOrEmpty(url) && url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-        {
-            try
-            {
-                ct.ThrowIfCancellationRequested();
-                var full = await _rss.FetchFullArticleAsync(url).ConfigureAwait(false);
-                if (full != null && !string.IsNullOrWhiteSpace(full.Content)
-                    && !string.Equals(full.Title, "Error fetching article", StringComparison.OrdinalIgnoreCase))
-                {
-                    var candidate = isSubstack ? StripSubstackNoise(full.Content) : (isMedium ? StripMediumNoise(full.Content) : full.Content);
-                    bool isMenuArtifact = candidate.Contains("role=\"menu\"", StringComparison.OrdinalIgnoreCase)
-                                          || candidate.Contains("role=\"menuitem\"", StringComparison.OrdinalIgnoreCase)
-                                          || candidate.Contains("id=\"header\"", StringComparison.OrdinalIgnoreCase);
-                    var plain = StripTags(candidate);
-                    if (!isMenuArtifact && plain.Length >= 280 && !IsMediumTeaser(candidate) && !IsSubstackTeaser(candidate))
-                    {
-                        bestHtml = candidate;
-                        if (!string.IsNullOrWhiteSpace(full.Title) && !full.Title.Equals("Untitled", StringComparison.OrdinalIgnoreCase))
-                            bestTitle = full.Title;
-                        if (!string.IsNullOrWhiteSpace(full.Author)) bestAuthor = full.Author;
-                        if (!string.IsNullOrWhiteSpace(full.ImageUrl)) bestHero = full.ImageUrl;
-                        if (full.PublishDate != default) bestDate = full.PublishDate;
-                    }
-                }
-            }
-            catch (OperationCanceledException) { throw; }
-            catch { }
-        }
-
-        // Layer 2 & 3: Direct HTML fetch -> Metadata upgrade -> JSON-LD articleBody -> AngleSharp Multi-Candidate Readability
-        if (string.IsNullOrEmpty(bestHtml) && !string.IsNullOrEmpty(url) && url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
         {
             try
             {
@@ -254,25 +229,26 @@ public sealed class LinuxArticleReaderService
                         if (string.IsNullOrWhiteSpace(domAuthor) || domAuthor.Contains("://", StringComparison.Ordinal))
                             domAuthor = doc.QuerySelector("[rel='author'], .author, .byline, [itemprop='author']")?.TextContent?.Trim();
                         if (!string.IsNullOrWhiteSpace(domAuthor) && !domAuthor.Contains("://", StringComparison.Ordinal) && domAuthor.Length < 80)
-                            bestAuthor = domAuthor;
+                            bestAuthor = CleanAuthor(domAuthor);
                     }
 
-                    // Layer 2: JSON-LD articleBody
+                    // JSON-LD articleBody (most reliable on Digi24, HotNews, Republica, G4Media, Guardian, Reuters)
                     var jsonLd = TryExtractJsonLdBody(doc);
-                    if (jsonLd != null && jsonLd.Body.Length >= 280)
+                    if (jsonLd != null && jsonLd.Body.Length >= 250)
                     {
                         if (!string.IsNullOrWhiteSpace(jsonLd.Headline)) bestTitle = jsonLd.Headline;
                         if (!string.IsNullOrWhiteSpace(jsonLd.Author)) bestAuthor = jsonLd.Author;
                         if (string.IsNullOrWhiteSpace(bestHero) && !string.IsNullOrWhiteSpace(jsonLd.ImageUrl)) bestHero = jsonLd.ImageUrl;
 
                         var sb = new StringBuilder();
-                        foreach (var para in jsonLd.Body.Split(["\n\n", "\r\n\r\n"], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                        foreach (var para in jsonLd.Body.Split(["\n\n", "\r\n\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                         {
-                            if (para.Length > 18)
+                            if (para.Length > 18 && !IsJunkBoilerplate(para))
                                 sb.Append("<p>").Append(WebUtility.HtmlEncode(WebUtility.HtmlDecode(para))).Append("</p>\n");
                         }
                         var (jHtml, jBlocks) = SanitizeRichHtmlAndBlocks(sb.ToString(), url, bestHero);
-                        if (CountWords(jBlocks) >= 50)
+                        RemoveDuplicateTitleParagraph(jBlocks, bestTitle);
+                        if (CountWords(jBlocks) >= 45)
                         {
                             var res = BuildResult(originalUrl, url, bestTitle, CleanAuthor(bestAuthor), item.PublicationName, OptimizeImageUrl(bestHero), bestDate, "JSON-LD", false, jHtml, jBlocks);
                             CacheArticle(originalUrl, url, res);
@@ -280,13 +256,13 @@ public sealed class LinuxArticleReaderService
                         }
                     }
 
-                    // Layer 3: AngleSharp DOM Multi-Candidate Readability Scoring
+                    // AngleSharp DOM Multi-Candidate Readability Scoring
                     var containerHtml = ExtractBestContainerHtml(doc);
                     if (!string.IsNullOrWhiteSpace(containerHtml))
                     {
                         if (isSubstack) containerHtml = StripSubstackNoise(containerHtml);
                         if (isMedium) containerHtml = StripMediumNoise(containerHtml);
-                        if (StripTags(containerHtml).Length >= 240)
+                        if (StripTags(containerHtml).Length >= 220)
                         {
                             bestHtml = containerHtml;
                             method = "Readability DOM";
@@ -298,9 +274,41 @@ public sealed class LinuxArticleReaderService
             catch { }
         }
 
+        // Layer 2 (Fallback): Shared SmartReader extraction (6s timeout)
+        if (string.IsNullOrEmpty(bestHtml) && !string.IsNullOrEmpty(url) && url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                ct.ThrowIfCancellationRequested();
+                var full = await _rss.FetchFullArticleAsync(url).WaitAsync(TimeSpan.FromSeconds(6), ct).ConfigureAwait(false);
+                if (full != null && !string.IsNullOrWhiteSpace(full.Content)
+                    && !string.Equals(full.Title, "Error fetching article", StringComparison.OrdinalIgnoreCase))
+                {
+                    var candidate = isSubstack ? StripSubstackNoise(full.Content) : (isMedium ? StripMediumNoise(full.Content) : full.Content);
+                    bool isMenuArtifact = candidate.Contains("role=\"menu\"", StringComparison.OrdinalIgnoreCase)
+                                          || candidate.Contains("role=\"menuitem\"", StringComparison.OrdinalIgnoreCase)
+                                          || candidate.Contains("id=\"header\"", StringComparison.OrdinalIgnoreCase);
+                    var plain = StripTags(candidate);
+                    if (!isMenuArtifact && plain.Length >= 240 && !IsMediumTeaser(candidate) && !IsSubstackTeaser(candidate))
+                    {
+                        bestHtml = candidate;
+                        method = "SmartReader";
+                        if (!string.IsNullOrWhiteSpace(full.Title) && !full.Title.Equals("Untitled", StringComparison.OrdinalIgnoreCase))
+                            bestTitle = full.Title;
+                        if (!string.IsNullOrWhiteSpace(full.Author)) bestAuthor = full.Author;
+                        if (!string.IsNullOrWhiteSpace(full.ImageUrl)) bestHero = full.ImageUrl;
+                        if (full.PublishDate != default) bestDate = full.PublishDate;
+                    }
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch { }
+        }
+
         if (!string.IsNullOrEmpty(bestHtml))
         {
             var (cleanHtml, blocks) = SanitizeRichHtmlAndBlocks(bestHtml, url, bestHero);
+            RemoveDuplicateTitleParagraph(blocks, bestTitle);
             if (CountWords(blocks) >= 35)
             {
                 bool isTeaser = IsSubstackTeaser(bestHtml) || IsMediumTeaser(bestHtml);
@@ -817,7 +825,7 @@ public sealed class LinuxArticleReaderService
         try
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromSeconds(5));
+            cts.CancelAfter(TimeSpan.FromSeconds(3.5));
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
             req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36");
             using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
@@ -847,6 +855,17 @@ public sealed class LinuxArticleReaderService
                 if (el.QuerySelector("article") == null)
                     el.Remove();
             }
+        }
+
+        // BBC News data-component="text-block" fast path
+        var bbcBlocks = doc.QuerySelectorAll("[data-component='text-block']").ToList();
+        if (bbcBlocks.Count >= 3)
+        {
+            var bbcSb = new StringBuilder();
+            foreach (var blk in bbcBlocks)
+                bbcSb.Append(blk.InnerHtml).Append('\n');
+            if (StripTags(bbcSb.ToString()).Length >= 240)
+                return bbcSb.ToString();
         }
 
         var candidates = new List<(IElement El, int Bonus)>();
@@ -990,6 +1009,21 @@ public sealed class LinuxArticleReaderService
             var semanticClass = FilterAllowedClasses(el.GetAttribute("class"));
             StripAttributes(el, keepHref: false, keepSrc: false);
             if (!string.IsNullOrEmpty(semanticClass)) el.SetAttribute("class", semanticClass);
+        }
+
+        // Remove any leading short-link breadcrumb list (e.g. HOME / Știri / Actualitate / Title)
+        foreach (var listEl in root.QuerySelectorAll("ul, ol").ToList())
+        {
+            var items = listEl.QuerySelectorAll("li").ToList();
+            if (items.Count >= 2 && items.Count <= 7)
+            {
+                var allText = (listEl.TextContent ?? "").Trim();
+                int linkLen = listEl.QuerySelectorAll("a").Sum(a => (a.TextContent ?? "").Length);
+                double linkRatio = allText.Length > 0 ? (double)linkLen / allText.Length : 0;
+                bool startsWithHome = items[0].TextContent?.Trim() is "HOME" or "Home" or "Acasă" or "ACASĂ" or "Știri" or "Stiri";
+                if (startsWithHome || (linkRatio >= 0.72 && allText.Length < 220))
+                    listEl.Remove();
+            }
         }
 
         // Remove empty wrappers (2 passes)
@@ -1141,14 +1175,42 @@ public sealed class LinuxArticleReaderService
     private async Task<string?> FetchHtmlAsync(string url, CancellationToken ct)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(TimeSpan.FromSeconds(10));
+        cts.CancelAfter(TimeSpan.FromSeconds(7));
         using var req = new HttpRequestMessage(HttpMethod.Get, url);
         req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
         req.Headers.TryAddWithoutValidation("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
         req.Headers.TryAddWithoutValidation("Accept-Language", "ro-RO,ro;q=0.9,en-US;q=0.8,en;q=0.7");
-        using var resp = await _http.SendAsync(req, cts.Token).ConfigureAwait(false);
+        using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseContentRead, cts.Token).ConfigureAwait(false);
         if (!resp.IsSuccessStatusCode) return null;
-        return await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+
+        var bytes = await resp.Content.ReadAsByteArrayAsync(cts.Token).ConfigureAwait(false);
+        if (bytes.Length == 0) return null;
+
+        var charset = resp.Content.Headers.ContentType?.CharSet?.Trim('"', '\'', ' ');
+        if (string.IsNullOrWhiteSpace(charset))
+        {
+            var head = Encoding.ASCII.GetString(bytes, 0, Math.Min(bytes.Length, 4096));
+            var m = Regex.Match(head, @"charset\s*=\s*[""']?([a-zA-Z0-9\-_]+)", RegexOptions.IgnoreCase);
+            if (m.Success) charset = m.Groups[1].Value;
+        }
+
+        if (!string.IsNullOrWhiteSpace(charset) && !charset.Equals("utf-8", StringComparison.OrdinalIgnoreCase) && !charset.Equals("utf8", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                return Encoding.GetEncoding(charset).GetString(bytes);
+            }
+            catch
+            {
+                if (charset.Contains("8859-1", StringComparison.OrdinalIgnoreCase) || charset.Contains("latin1", StringComparison.OrdinalIgnoreCase))
+                    return Encoding.Latin1.GetString(bytes);
+            }
+        }
+
+        var utf8 = Encoding.UTF8.GetString(bytes);
+        if (utf8.Count(c => c == '\uFFFD') > 6)
+            return Encoding.Latin1.GetString(bytes);
+        return utf8;
     }
 
     private sealed record JsonLdExtraction(string Body, string? Headline, string? Author, string? ImageUrl);
@@ -1273,15 +1335,58 @@ public sealed class LinuxArticleReaderService
         var l = text.ToLowerInvariant();
         return l.Contains("all rights reserved")
                || l.Contains("accept cookies")
+               || l.Contains("acceptă cookie")
                || l.Contains("cookie policy")
                || l.Contains("subscribe to our newsletter")
-               || l.Contains("urmărește-ne pe")
+               || l.Contains("urmărește-ne")
+               || l.Contains("urmareste-ne")
                || l.Contains("abonează-te la newsletter")
-               || l.StartsWith("advertisement");
+               || l.StartsWith("advertisement")
+               || l.StartsWith("citește și")
+               || l.StartsWith("citeste si")
+               || l.StartsWith("citește mai mult")
+               || l.StartsWith("vezi și")
+               || l.StartsWith("sursa foto:")
+               || l.StartsWith("foto:")
+               || l.Equals("distribuie")
+               || l.Equals("comentează");
     }
 
-    public static string StripTags(string html) =>
-        string.IsNullOrWhiteSpace(html) ? "" : Regex.Replace(WebUtility.HtmlDecode(Regex.Replace(html, "<[^>]+>", " ")), @"\s+", " ").Trim();
+    public static string StripTags(string html)
+    {
+        if (string.IsNullOrWhiteSpace(html)) return "";
+        var decoded = WebUtility.HtmlDecode(Regex.Replace(html, "<[^>]+>", " "));
+        // Handle double-encoded HTML entities commonly seen in RSS feeds
+        if (decoded.Contains('&'))
+            decoded = WebUtility.HtmlDecode(decoded);
+        return Regex.Replace(decoded, @"\s+", " ").Trim();
+    }
+
+    public static string CleanHeadlineOrSummary(string? raw, string? duplicateTitle = null)
+    {
+        var cleaned = StripTags(raw ?? "");
+        if (string.IsNullOrWhiteSpace(cleaned)) return "";
+        if (!string.IsNullOrWhiteSpace(duplicateTitle))
+        {
+            var normTitle = StripTags(duplicateTitle).TrimEnd('.', '…', ' ');
+            if (cleaned.StartsWith(normTitle, StringComparison.OrdinalIgnoreCase) && cleaned.Length <= normTitle.Length + 18)
+                return "";
+        }
+        return cleaned;
+    }
+
+    private static void RemoveDuplicateTitleParagraph(List<ArticleBlock> blocks, string? title)
+    {
+        if (blocks.Count == 0 || string.IsNullOrWhiteSpace(title)) return;
+        var normT = StripTags(title).Trim().TrimEnd('.', '!', '?');
+        if (normT.Length < 12) return;
+        if (blocks[0].Kind is ArticleBlockKind.Heading2 or ArticleBlockKind.Paragraph)
+        {
+            var normFirst = blocks[0].Text.Trim().TrimEnd('.', '!', '?');
+            if (string.Equals(normFirst, normT, StringComparison.OrdinalIgnoreCase))
+                blocks.RemoveAt(0);
+        }
+    }
 
     private static string? CleanAuthor(string? raw)
     {
@@ -1289,7 +1394,15 @@ public sealed class LinuxArticleReaderService
         var a = raw.Trim();
         if (a.StartsWith("By ", StringComparison.OrdinalIgnoreCase)) a = a[3..].Trim();
         a = a.TrimEnd(',', '.', '-', '|').Trim();
-        return string.IsNullOrWhiteSpace(a) ? null : a;
+        if (string.IsNullOrWhiteSpace(a)) return null;
+        var lower = a.ToLowerInvariant();
+        if (lower.Contains("data actualiz") || lower.Contains("data public") ||
+            lower.Contains("actualizat") || lower.Contains("publicat") ||
+            lower.Contains("published") || lower.Contains("updated") ||
+            lower.Contains("citeste") || lower.Contains("redacția") ||
+            Regex.IsMatch(a, @"\b\d{2}\.\d{2}\.\d{4}\b") || Regex.IsMatch(a, @"\b\d{2}:\d{2}\b"))
+            return null;
+        return a;
     }
 
     private static string ExtractFilenameKey(string? url)

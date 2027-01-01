@@ -67,46 +67,166 @@ namespace Daily.Services
                 if (stream == null) return;
 
                 using (stream)
+                using (var doc = JsonDocument.Parse(stream))
                 {
-                    var entries = JsonSerializer.Deserialize<List<SeedOutletEntryDto>>(stream);
-                    if (entries == null) return;
+                    JsonElement arrayEl;
+                    if (doc.RootElement.ValueKind == JsonValueKind.Array)
+                    {
+                        arrayEl = doc.RootElement;
+                    }
+                    else if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                             doc.RootElement.TryGetProperty("outlets", out var outletsEl) &&
+                             outletsEl.ValueKind == JsonValueKind.Array)
+                    {
+                        arrayEl = outletsEl;
+                    }
+                    else
+                    {
+                        return;
+                    }
 
                     lock (_syncRoot)
                     {
-                        foreach (var dto in entries)
+                        foreach (var el in arrayEl.EnumerateArray())
                         {
-                            var domain = NormalizeHost(dto.Domain);
-                            if (string.IsNullOrEmpty(domain)) continue;
-                            var profile = new MediaOutletProfile
+                            try
                             {
-                                Domain = domain,
-                                DisplayName = dto.DisplayName,
-                                CountryCode = dto.CountryCode,
-                                LanguageCode = dto.LanguageCode,
-                                Bias = MediaBiasExtensions.Parse(dto.Bias),
-                                BiasScore = dto.BiasScore,
-                                BiasContext = dto.BiasContext,
-                                Factuality = FactualityTierExtensions.Parse(dto.Factuality),
-                                FactualityScore = dto.FactualityScore,
-                                OwnerName = dto.OwnerName,
-                                OwnershipType = OwnershipCategoryExtensions.Parse(dto.OwnershipType),
-                                FundingSummary = dto.FundingSummary,
-                                IsVerified = true
-                            };
-                            _byDomain[domain] = profile;
-                            var normName = NormalizePublisherName(dto.DisplayName);
-                            if (!string.IsNullOrEmpty(normName))
+                                if (el.ValueKind != JsonValueKind.Object) continue;
+                                var rawDomain = ReadJsonString(el, "domain");
+                                var domain = NormalizeHost(rawDomain);
+                                if (string.IsNullOrEmpty(domain)) continue;
+
+                                var displayName = ReadJsonString(el, "name")
+                                    ?? ReadJsonString(el, "displayName")
+                                    ?? domain;
+                                var countryCode = ReadJsonString(el, "countryCode") ?? "INT";
+                                var languageCode = ReadJsonString(el, "languageCode")
+                                    ?? (countryCode.Equals("RO", StringComparison.OrdinalIgnoreCase) ? "ro" : "en");
+                                var bias = MediaBiasExtensions.Parse(ReadJsonString(el, "bias"));
+                                var biasScore = ReadJsonDouble(el, "biasScore") ?? bias switch
+                                {
+                                    MediaBias.Left => -0.8,
+                                    MediaBias.LeanLeft => -0.4,
+                                    MediaBias.Center => 0.0,
+                                    MediaBias.LeanRight => 0.4,
+                                    MediaBias.Right => 0.8,
+                                    _ => 0.0
+                                };
+                                var biasContext = ReadJsonString(el, "biasContext");
+                                var factuality = FactualityTierExtensions.Parse(ReadJsonString(el, "factuality"));
+                                var rawFactScore = ReadJsonInt(el, "factualityScore");
+                                var factualityScore = rawFactScore is > 0 ? rawFactScore.Value : factuality switch
+                                {
+                                    FactualityTier.VeryHigh => 95,
+                                    FactualityTier.High => 85,
+                                    FactualityTier.MostlyFactual => 70,
+                                    FactualityTier.Low => 25,
+                                    _ => 50
+                                };
+                                var ownerName = ReadJsonString(el, "ownerLabel")
+                                    ?? ReadJsonString(el, "ownerName")
+                                    ?? "Independent / Unlisted";
+                                var ownershipType = OwnershipCategoryExtensions.Parse(ReadJsonString(el, "ownershipType"));
+                                var fundingSummary = ReadJsonString(el, "editorialNote")
+                                    ?? ReadJsonString(el, "fundingSummary")
+                                    ?? string.Empty;
+
+                                var profile = new MediaOutletProfile
+                                {
+                                    Domain = domain,
+                                    DisplayName = displayName,
+                                    CountryCode = countryCode,
+                                    LanguageCode = languageCode,
+                                    Bias = bias,
+                                    BiasScore = biasScore,
+                                    BiasContext = biasContext,
+                                    Factuality = factuality,
+                                    FactualityScore = factualityScore,
+                                    OwnerName = ownerName,
+                                    OwnershipType = ownershipType,
+                                    FundingSummary = fundingSummary,
+                                    IsVerified = true
+                                };
+
+                                _byDomain[domain] = profile;
+                                var normName = NormalizePublisherName(displayName);
+                                if (!string.IsNullOrEmpty(normName))
+                                    _byNormalizedName[normName] = profile;
+
+                                if (el.TryGetProperty("aliases", out var aliasesEl) && aliasesEl.ValueKind == JsonValueKind.Array)
+                                {
+                                    foreach (var aliasEl in aliasesEl.EnumerateArray())
+                                    {
+                                        if (aliasEl.ValueKind != JsonValueKind.String) continue;
+                                        var alias = aliasEl.GetString()?.Trim();
+                                        if (string.IsNullOrEmpty(alias)) continue;
+
+                                        if (alias.Contains('.') && !alias.Contains(' '))
+                                        {
+                                            var aliasDomain = NormalizeHost(alias);
+                                            if (!string.IsNullOrEmpty(aliasDomain))
+                                                _byDomain.TryAdd(aliasDomain, profile);
+                                        }
+
+                                        var normAlias = NormalizePublisherName(alias);
+                                        if (!string.IsNullOrEmpty(normAlias))
+                                            _byNormalizedName.TryAdd(normAlias, profile);
+                                    }
+                                }
+
+                                foreach (var extraProp in new[] { "additionalDomains", "domains" })
+                                {
+                                    if (el.TryGetProperty(extraProp, out var extraEl) && extraEl.ValueKind == JsonValueKind.Array)
+                                    {
+                                        foreach (var dEl in extraEl.EnumerateArray())
+                                        {
+                                            if (dEl.ValueKind != JsonValueKind.String) continue;
+                                            var extraDomain = NormalizeHost(dEl.GetString());
+                                            if (!string.IsNullOrEmpty(extraDomain))
+                                                _byDomain.TryAdd(extraDomain, profile);
+                                        }
+                                    }
+                                }
+                            }
+                            catch (Exception entryEx)
                             {
-                                _byNormalizedName[normName] = profile;
+                                System.Diagnostics.Debug.WriteLine($"[MediaIntelligenceRegistry] Skipped entry: {entryEx.Message}");
                             }
                         }
+
+                        Console.WriteLine($"[MediaIntelligenceRegistry] Loaded {_byDomain.Count} domains / {_byNormalizedName.Count} names from seed catalog.");
                     }
                 }
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[MediaIntelligenceRegistry] Seed load error: {ex.Message}");
+                Console.WriteLine($"[MediaIntelligenceRegistry] Seed load error: {ex.Message}");
             }
+        }
+
+        private static string? ReadJsonString(JsonElement el, string prop)
+        {
+            if (el.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String)
+            {
+                var s = v.GetString()?.Trim();
+                return string.IsNullOrWhiteSpace(s) ? null : s;
+            }
+            return null;
+        }
+
+        private static double? ReadJsonDouble(JsonElement el, string prop)
+        {
+            if (el.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d))
+                return d;
+            return null;
+        }
+
+        private static int? ReadJsonInt(JsonElement el, string prop)
+        {
+            if (el.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var i))
+                return i;
+            return null;
         }
 
         public void MergeRemoteRows(IEnumerable<RemoteMediaOutletProfileRow> rows)
