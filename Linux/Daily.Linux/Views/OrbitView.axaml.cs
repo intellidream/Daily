@@ -25,6 +25,7 @@ public partial class OrbitView : UserControl
     private AppUiSkin _skin = AppUiSkin.LiquidGlass;
     private string _activeTab = "fleet"; // "fleet" | "inbox" | "cam"
     private bool _suppressVolumeEvent;
+    private bool _isRefreshing;
     private bool? _isCompact;
     private string? _lastRenderedToast;
     private Bitmap? _previewBitmap;
@@ -165,10 +166,17 @@ public partial class OrbitView : UserControl
 
     public async Task EnsureLoadedAsync()
     {
-        LocalDeviceKeyText.Text = $"{_orbit.LocalDisplayName} · {_orbit.LocalDeviceKey}";
-        if (!_orbit.IsConnected)
-            await _orbit.StartAsync();
-        await RefreshAllAsync();
+        try
+        {
+            LocalDeviceKeyText.Text = $"{_orbit.LocalDisplayName} · {_orbit.LocalDeviceKey}";
+            await _orbit.ForceResyncPresenceAsync();
+            await RefreshAllAsync();
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[OrbitView] EnsureLoaded error: {ex}");
+            ShowToast($"Orbit warning: {ex.Message}");
+        }
     }
 
     public void ApplySkin(AppUiSkin skin)
@@ -252,48 +260,70 @@ public partial class OrbitView : UserControl
 
     private async Task RefreshAllAsync()
     {
-        if (!_orbit.IsConnected)
-            await _orbit.StartAsync();
-        await _orbit.RefreshFleetAndDropsAsync();
-        await RefreshLocalHardwareAsync();
-        RenderOrbitState();
-        RenderMultiCamState();
+        if (_isRefreshing) return;
+        _isRefreshing = true;
+        try
+        {
+            await _orbit.ForceResyncPresenceAsync();
+            await _orbit.RefreshFleetAndDropsAsync();
+            await RefreshLocalHardwareAsync();
+            RenderOrbitState();
+            RenderMultiCamState();
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[OrbitView] Refresh error: {ex}");
+            ShowToast($"Refresh warning: {ex.Message}");
+        }
+        finally
+        {
+            _isRefreshing = false;
+        }
     }
 
     private async Task RefreshLocalHardwareAsync()
     {
-        var players = await _sysControl.GetActivePlayersAsync();
-        var active = players.FirstOrDefault();
-        if (active != null)
+        try
         {
-            MediaTitleText.Text = string.IsNullOrWhiteSpace(active.Title) ? $"{active.Identity} ({active.PlaybackStatus})" : active.Title;
-            MediaArtistText.Text = $"{active.Identity} · {active.PlaybackStatus}" + (string.IsNullOrWhiteSpace(active.Artist) ? "" : $" · {active.Artist}");
-        }
-        else
-        {
-            MediaTitleText.Text = "No active MPRIS2 player";
-            MediaArtistText.Text = "Open Spotify, Chrome, Firefox, or VLC";
-        }
+            var players = await _sysControl.GetActivePlayersAsync();
+            var active = players.FirstOrDefault();
+            if (active != null)
+            {
+                MediaTitleText.Text = string.IsNullOrWhiteSpace(active.Title) ? $"{active.Identity} ({active.PlaybackStatus})" : active.Title;
+                MediaArtistText.Text = $"{active.Identity} · {active.PlaybackStatus}" + (string.IsNullOrWhiteSpace(active.Artist) ? "" : $" · {active.Artist}");
+            }
+            else
+            {
+                MediaTitleText.Text = "No active MPRIS2 player";
+                MediaArtistText.Text = "Open Spotify, Chrome, Firefox, or VLC";
+            }
 
-        var audio = await _sysControl.GetAudioStateAsync();
-        _suppressVolumeEvent = true;
-        VolumeSlider.Value = Math.Clamp(audio.VolumePct, 0, 100);
-        _suppressVolumeEvent = false;
-        AudioPctText.Text = audio.IsMuted ? "MUTED" : $"{audio.VolumePct}%";
-        MuteBtn.Content = audio.IsMuted ? "Unmute" : "Mute";
+            var audio = await _sysControl.GetAudioStateAsync();
+            _suppressVolumeEvent = true;
+            VolumeSlider.Value = Math.Clamp(audio.VolumePct, 0, 100);
+            _suppressVolumeEvent = false;
+            AudioPctText.Text = audio.IsMuted ? "MUTED" : $"{audio.VolumePct}%";
+            MuteBtn.Content = audio.IsMuted ? "Unmute" : "Mute";
 
-        var bat = await _sysControl.GetBatteryStatusAsync();
-        LocalBatteryText.Text = bat.Summary;
-        var pctMatch = System.Text.RegularExpressions.Regex.Match(bat.Summary ?? "", @"(\d{1,3})%");
-        if (pctMatch.Success && int.TryParse(pctMatch.Groups[1].Value, out var pct))
+            var bat = await _sysControl.GetBatteryStatusAsync();
+            LocalBatteryText.Text = bat.Summary;
+            var pctMatch = System.Text.RegularExpressions.Regex.Match(bat.Summary ?? "", @"(\d{1,3})%");
+            if (pctMatch.Success && int.TryParse(pctMatch.Groups[1].Value, out var pct))
+            {
+                LocalBatteryBar.Width = Math.Clamp(pct, 4, 100) * 3.0;
+                LocalBatteryBar.Background = new SolidColorBrush(Color.Parse(pct < 20 ? "#FF453A" : (pct < 45 ? "#FBBF24" : "#34D399")));
+            }
+        }
+        catch (Exception ex)
         {
-            LocalBatteryBar.Width = Math.Clamp(pct, 4, 100) * 3.0;
-            LocalBatteryBar.Background = new SolidColorBrush(Color.Parse(pct < 20 ? "#FF453A" : (pct < 45 ? "#FBBF24" : "#34D399")));
+            Console.Error.WriteLine($"[OrbitView] Local hardware warning: {ex.Message}");
         }
     }
 
     private void RenderOrbitState()
     {
+        try
+        {
         ConnBadgeText.Text = _orbit.IsConnected ? "Realtime Live" : "Offline / REST";
         ConnDot.Fill = new SolidColorBrush(Color.Parse(_orbit.IsConnected ? "#34D399" : "#64748B"));
         if (!string.IsNullOrWhiteSpace(_orbit.LastToast) && !string.Equals(_orbit.LastToast, _lastRenderedToast, StringComparison.Ordinal))
@@ -470,6 +500,11 @@ public partial class OrbitView : UserControl
                 });
             }
         }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[OrbitView] RenderOrbitState warning: {ex.Message}");
+        }
     }
 
     private void RenderMultiCamState()
@@ -516,83 +551,139 @@ public partial class OrbitView : UserControl
     }
 
     private void OnBackClick(object? sender, RoutedEventArgs e) => NavigateBackRequested?.Invoke();
-    private async void OnRefreshClick(object? sender, RoutedEventArgs e) => await RefreshAllAsync();
+    private async void OnRefreshClick(object? sender, RoutedEventArgs e)
+    {
+        try { await RefreshAllAsync(); }
+        catch (Exception ex) { Console.Error.WriteLine($"[OrbitView] OnRefreshClick error: {ex}"); ShowToast($"Refresh warning: {ex.Message}"); }
+    }
 
-    private async void OnMediaPrevClick(object? sender, RoutedEventArgs e) { ShowToast((await _sysControl.SendMediaCommandAsync("prev")).Message); await RefreshLocalHardwareAsync(); }
-    private async void OnMediaPlayPauseClick(object? sender, RoutedEventArgs e) { ShowToast((await _sysControl.SendMediaCommandAsync("playpause")).Message); await RefreshLocalHardwareAsync(); }
-    private async void OnMediaNextClick(object? sender, RoutedEventArgs e) { ShowToast((await _sysControl.SendMediaCommandAsync("next")).Message); await RefreshLocalHardwareAsync(); }
+    private async void OnMediaPrevClick(object? sender, RoutedEventArgs e)
+    {
+        try { ShowToast((await _sysControl.SendMediaCommandAsync("prev")).Message); await RefreshLocalHardwareAsync(); }
+        catch (Exception ex) { ShowToast($"Media error: {ex.Message}"); }
+    }
+    private async void OnMediaPlayPauseClick(object? sender, RoutedEventArgs e)
+    {
+        try { ShowToast((await _sysControl.SendMediaCommandAsync("playpause")).Message); await RefreshLocalHardwareAsync(); }
+        catch (Exception ex) { ShowToast($"Media error: {ex.Message}"); }
+    }
+    private async void OnMediaNextClick(object? sender, RoutedEventArgs e)
+    {
+        try { ShowToast((await _sysControl.SendMediaCommandAsync("next")).Message); await RefreshLocalHardwareAsync(); }
+        catch (Exception ex) { ShowToast($"Media error: {ex.Message}"); }
+    }
 
     private async void OnVolumeSliderChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
         if (_suppressVolumeEvent) return;
-        var pct = (int)Math.Round(e.NewValue);
-        await _sysControl.SetVolumePercentAsync(pct);
-        AudioPctText.Text = $"{pct}%";
+        try
+        {
+            var pct = (int)Math.Round(e.NewValue);
+            await _sysControl.SetVolumePercentAsync(pct);
+            AudioPctText.Text = $"{pct}%";
+        }
+        catch (Exception ex) { Console.Error.WriteLine($"[OrbitView] Volume slider warning: {ex.Message}"); }
     }
-    private async void OnVolDownClick(object? sender, RoutedEventArgs e) { ShowToast((await _sysControl.AdjustVolumeAsync(-10)).Message); await RefreshLocalHardwareAsync(); }
-    private async void OnVolUpClick(object? sender, RoutedEventArgs e) { ShowToast((await _sysControl.AdjustVolumeAsync(10)).Message); await RefreshLocalHardwareAsync(); }
-    private async void OnToggleMuteClick(object? sender, RoutedEventArgs e) { ShowToast((await _sysControl.ToggleMuteAsync()).Message); await RefreshLocalHardwareAsync(); }
-    private async void OnTestFindRingClick(object? sender, RoutedEventArgs e) { await _sysControl.TriggerFindRingAsync("Local Test"); ShowToast("Find My Linux chime sent"); }
-    private async void OnLockLocalClick(object? sender, RoutedEventArgs e) { ShowToast((await _sysControl.LockSessionAsync()).Message); }
+    private async void OnVolDownClick(object? sender, RoutedEventArgs e)
+    {
+        try { ShowToast((await _sysControl.AdjustVolumeAsync(-10)).Message); await RefreshLocalHardwareAsync(); }
+        catch (Exception ex) { ShowToast($"Volume error: {ex.Message}"); }
+    }
+    private async void OnVolUpClick(object? sender, RoutedEventArgs e)
+    {
+        try { ShowToast((await _sysControl.AdjustVolumeAsync(10)).Message); await RefreshLocalHardwareAsync(); }
+        catch (Exception ex) { ShowToast($"Volume error: {ex.Message}"); }
+    }
+    private async void OnToggleMuteClick(object? sender, RoutedEventArgs e)
+    {
+        try { ShowToast((await _sysControl.ToggleMuteAsync()).Message); await RefreshLocalHardwareAsync(); }
+        catch (Exception ex) { ShowToast($"Mute error: {ex.Message}"); }
+    }
+    private async void OnTestFindRingClick(object? sender, RoutedEventArgs e)
+    {
+        try { await _sysControl.TriggerFindRingAsync("Local Test"); ShowToast("Find My Linux chime sent"); }
+        catch (Exception ex) { ShowToast($"Find Ring error: {ex.Message}"); }
+    }
+    private async void OnLockLocalClick(object? sender, RoutedEventArgs e)
+    {
+        try { ShowToast((await _sysControl.LockSessionAsync()).Message); }
+        catch (Exception ex) { ShowToast($"Lock error: {ex.Message}"); }
+    }
 
     private async void OnPasteClipboardClick(object? sender, RoutedEventArgs e)
     {
-        var txt = (await LinuxClipboardHelper.GetTextUtf8Async(TopLevel.GetTopLevel(this)))?.Trim();
-        if (string.IsNullOrWhiteSpace(txt)) { ShowToast("Clipboard is empty"); return; }
-        if (Uri.TryCreate(txt, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https") DropUrlBox.Text = txt;
-        else DropTextBox.Text = txt;
-        ShowToast("Pasted from clipboard");
+        try
+        {
+            var txt = (await LinuxClipboardHelper.GetTextUtf8Async(TopLevel.GetTopLevel(this)))?.Trim();
+            if (string.IsNullOrWhiteSpace(txt)) { ShowToast("Clipboard is empty"); return; }
+            if (Uri.TryCreate(txt, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https") DropUrlBox.Text = txt;
+            else DropTextBox.Text = txt;
+            ShowToast("Pasted from clipboard");
+        }
+        catch (Exception ex) { ShowToast($"Clipboard error: {ex.Message}"); }
     }
 
     private async void OnSendDropClick(object? sender, RoutedEventArgs e)
     {
-        var target = (DropTargetCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString();
-        var type = (DropTypeCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "clipboard_text";
-        var res = await _orbit.SendDropAsync(target, type, DropTitleBox.Text, DropUrlBox.Text, DropTextBox.Text);
-        ShowToast(res.Message);
-        if (res.Ok) { DropTitleBox.Text = ""; DropUrlBox.Text = ""; DropTextBox.Text = ""; }
+        try
+        {
+            var target = (DropTargetCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString();
+            var type = (DropTypeCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "clipboard_text";
+            var res = await _orbit.SendDropAsync(target, type, DropTitleBox.Text, DropUrlBox.Text, DropTextBox.Text);
+            ShowToast(res.Message);
+            if (res.Ok) { DropTitleBox.Text = ""; DropUrlBox.Text = ""; DropTextBox.Text = ""; }
+        }
+        catch (Exception ex) { ShowToast($"Drop error: {ex.Message}"); }
     }
 
     private void OnStartObsClick(object? sender, RoutedEventArgs e) => _multiCam.StartObsServer();
     private void OnStopObsClick(object? sender, RoutedEventArgs e) { _multiCam.StopObsServer(); ResetMonitorStandby(); }
     private async void OnCopyObsUrlClick(object? sender, RoutedEventArgs e)
     {
-        if (_multiCam.ActiveObsUrl != null)
+        try
         {
-            await LinuxClipboardHelper.SetTextUtf8Async(TopLevel.GetTopLevel(this), _multiCam.ActiveObsUrl);
-            ShowToast("Copied OBS MJPEG URL");
+            if (_multiCam.ActiveObsUrl != null)
+            {
+                await LinuxClipboardHelper.SetTextUtf8Async(TopLevel.GetTopLevel(this), _multiCam.ActiveObsUrl);
+                ShowToast("Copied OBS MJPEG URL");
+            }
         }
+        catch (Exception ex) { ShowToast($"Copy error: {ex.Message}"); }
     }
     private async void OnScanLanClick(object? sender, RoutedEventArgs e)
     {
-        LanPeersPanel.Children.Clear();
-        var peers = await _multiCam.DiscoverLanPeersAsync();
-        if (peers.Count == 0)
+        try
         {
-            LanPeersPanel.Children.Add(new TextBlock { Text = "No _orbit-mesh._tcp peers discovered.", FontSize = 11.5, Foreground = new SolidColorBrush(Color.Parse("#9FB3C8")) });
-            return;
-        }
-        foreach (var p in peers)
-        {
-            var peer = p;
-            var tok = ExtractTxtValue(peer.Txt, "cam", "token", "tok");
-            var b = new Button { Content = $"{peer.Name} ({peer.Host}:{peer.Port}){(string.IsNullOrEmpty(tok) ? "" : " · TCP")}", HorizontalAlignment = HorizontalAlignment.Stretch, FontSize = 11.5, CornerRadius = new CornerRadius(8) };
-            b.Click += (_, _) =>
+            LanPeersPanel.Children.Clear();
+            var peers = await _multiCam.DiscoverLanPeersAsync();
+            if (peers.Count == 0)
             {
-                var uid = App.Services.GetRequiredService<LinuxAuthService>().CurrentUserId;
-                if (!string.IsNullOrWhiteSpace(tok) && !string.IsNullOrWhiteSpace(uid))
+                LanPeersPanel.Children.Add(new TextBlock { Text = "No _orbit-mesh._tcp peers discovered.", FontSize = 11.5, Foreground = new SolidColorBrush(Color.Parse("#9FB3C8")) });
+                return;
+            }
+            foreach (var p in peers)
+            {
+                var peer = p;
+                var tok = ExtractTxtValue(peer.Txt, "cam", "token", "tok");
+                var b = new Button { Content = $"{peer.Name} ({peer.Host}:{peer.Port}){(string.IsNullOrEmpty(tok) ? "" : " · TCP")}", HorizontalAlignment = HorizontalAlignment.Stretch, FontSize = 11.5, CornerRadius = new CornerRadius(8) };
+                b.Click += (_, _) =>
                 {
-                    MjpegUrlBox.Text = $"orbit-tcp://{peer.Host}:{peer.Port}?token={tok}";
-                    _multiCam.StartOrbitTcpIngest(peer.Name, peer.Host, peer.Port, tok, LinuxMultiCamService.DeriveLanAuthToken(uid));
-                }
-                else
-                {
-                    MjpegUrlBox.Text = $"http://{peer.Host}:{peer.Port}/cam.mjpeg";
-                    _multiCam.StartMjpegIngest(peer.Name, MjpegUrlBox.Text);
-                }
-            };
-            LanPeersPanel.Children.Add(b);
+                    var uid = App.Services.GetRequiredService<LinuxAuthService>().CurrentUserId;
+                    if (!string.IsNullOrWhiteSpace(tok) && !string.IsNullOrWhiteSpace(uid))
+                    {
+                        MjpegUrlBox.Text = $"orbit-tcp://{peer.Host}:{peer.Port}?token={tok}";
+                        _multiCam.StartOrbitTcpIngest(peer.Name, peer.Host, peer.Port, tok, LinuxMultiCamService.DeriveLanAuthToken(uid));
+                    }
+                    else
+                    {
+                        MjpegUrlBox.Text = $"http://{peer.Host}:{peer.Port}/cam.mjpeg";
+                        _multiCam.StartMjpegIngest(peer.Name, MjpegUrlBox.Text);
+                    }
+                };
+                LanPeersPanel.Children.Add(b);
+            }
         }
+        catch (Exception ex) { ShowToast($"LAN scan error: {ex.Message}"); }
     }
 
     private static string ExtractTxtValue(string txt, params string[] keys)

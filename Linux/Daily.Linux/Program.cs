@@ -30,6 +30,16 @@ internal static class Program
         LinuxStoragePaths.ConfigureOverrides(dataDirOverride, configDirOverride);
         LinuxStoragePaths.EnsureDirectories();
 
+        AppDomain.CurrentDomain.UnhandledException += (_, ev) =>
+        {
+            LogFatalException("UnhandledException", ev.ExceptionObject as Exception, ev.ExceptionObject?.ToString());
+        };
+        TaskScheduler.UnobservedTaskException += (_, ev) =>
+        {
+            LogFatalException("UnobservedTaskException", ev.Exception, ev.Exception?.ToString());
+            ev.SetObserved();
+        };
+
         // Single-instance check: forward URI callback (e.g. OAuth login-callback) or activate running instance.
         if (LinuxDesktopIntegrationService.TryForwardToRunningInstance(args))
             return;
@@ -81,6 +91,19 @@ internal static class Program
         }
 
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
+
+    private static void LogFatalException(string source, Exception? ex, string? fallback)
+    {
+        try
+        {
+            var path = Path.Combine(LinuxStoragePaths.CacheDir, "crash.log");
+            Directory.CreateDirectory(LinuxStoragePaths.CacheDir);
+            var line = $"[{DateTimeOffset.UtcNow:O}] [{source}] {ex?.ToString() ?? fallback ?? "unknown"}\n\n";
+            File.AppendAllText(path, line);
+            Console.Error.Write(line);
+        }
+        catch { }
     }
 
     private static string? ReadOptionValue(string[] args, string flag)
