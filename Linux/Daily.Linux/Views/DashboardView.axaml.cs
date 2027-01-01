@@ -40,6 +40,12 @@ public partial class DashboardView : UserControl
     private AppUiSkin _currentSkin = AppUiSkin.LiquidGlass;
     private bool _inlineArrangeMode;
     private int _lastStepsCount;
+    private int? _lastCloudCoverPct;
+    private int? _lastStressScore;
+    private int? _lastReadinessScore;
+    private bool _lastReadinessIsSleepFallback;
+    private bool _healthCardCompact;
+    private bool _newsPreloadAttempted;
 
     public event Action<string>? NavigateRequested;
     public event Action? SyncRequested;
@@ -71,6 +77,7 @@ public partial class DashboardView : UserControl
         MountVectorIcons();
 
         StepsProgressTrack.SizeChanged += (_, _) => UpdateStepsProgressBarWidth();
+        StressGaugeTrack.SizeChanged += (_, _) => UpdateStressGaugeWidth();
 
         _habits.OnHabitsUpdated += () => Dispatcher.UIThread.Post(() => _ = RefreshHabitsCardAsync());
         _tagdos.DataChanged += (_, _) => Dispatcher.UIThread.Post(() => _ = RefreshTagdosCardAsync());
@@ -124,6 +131,9 @@ public partial class DashboardView : UserControl
 
         WeatherIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Weather, 14, new SolidColorBrush(Color.Parse("#00E5FF")));
         WeatherChevronHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronRight, 11, new SolidColorBrush(Color.Parse("#88FFFFFF")));
+        WeatherCondIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Cloud, 15, new SolidColorBrush(Color.Parse("#BAE6FD")));
+        WeatherHumIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Drop, 11, new SolidColorBrush(Color.Parse("#00E5FF")));
+        WeatherWindIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Wind, 11, new SolidColorBrush(Color.Parse("#94A3B8")));
 
         HabitsIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Drop, 13, new SolidColorBrush(Color.Parse("#00E5FF")));
         HabitsChevronHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronRight, 11, new SolidColorBrush(Color.Parse("#00E5FF")));
@@ -131,6 +141,10 @@ public partial class DashboardView : UserControl
         SmokesRingIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Flame, 12, new SolidColorBrush(Color.Parse("#00FFB2")));
 
         HealthIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Heart, 13, new SolidColorBrush(Color.Parse("#FF2D55")));
+        ReadinessIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Bolt, 10, new SolidColorBrush(Color.Parse("#00E676")));
+        StepsLabelIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Activity, 10.5, new SolidColorBrush(Color.Parse("#88FFFFFF")), 2.0);
+        SleepIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Moon, 10.5, new SolidColorBrush(Color.Parse("#00E5FF")));
+        KcalIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Flame, 10.5, new SolidColorBrush(Color.Parse("#FF9500")));
         MoneyIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Finances, 13, new SolidColorBrush(Color.Parse("#00E676")));
         TagdosIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Tagdos, 13, new SolidColorBrush(Color.Parse("#AF52DE")));
         CosmosIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Moon, 13, new SolidColorBrush(Color.Parse("#FDE047")));
@@ -138,6 +152,7 @@ public partial class DashboardView : UserControl
         PoesisIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Poesis, 13, new SolidColorBrush(Color.Parse("#C084FC")));
         PrismIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Prism, 13, new SolidColorBrush(Color.Parse("#38BDF8")));
         StressIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Health, 13, new SolidColorBrush(Color.Parse("#A78BFA")));
+        StressMoodIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Smile, 20, new SolidColorBrush(Color.Parse("#34D399")), 1.85);
         PositronIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Positron, 13, new SolidColorBrush(Color.Parse("#38BDF8")));
         OrbitIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Orbit, 13, new SolidColorBrush(Color.Parse("#00E5FF")));
         BriefingSparkleHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Sparkles, 13, new SolidColorBrush(Color.Parse("#00E5FF")));
@@ -438,12 +453,44 @@ public partial class DashboardView : UserControl
         switch (id)
         {
             case DashboardWidgetCatalog.Weather:
-                WeatherTempText.FontSize = isSmall ? 34 : 44;
-                WeatherTempText.LineHeight = isSmall ? 36 : 46;
+                WeatherTempText.FontSize = isSmall ? 34 : 46;
+                WeatherTempText.LineHeight = isSmall ? 36 : 48;
                 WeatherSideMetrics.IsVisible = !compact;
                 WeatherMidCol.IsVisible = !isSmall;
                 WeatherLocText.MaxWidth = compact ? 90 : 160;
                 WeatherCard.Padding = compact ? new Thickness(13, 12) : new Thickness(16, 14);
+                break;
+
+            case DashboardWidgetCatalog.Cosmos:
+                CosmosMoonVisualWrap.Width = isSmall ? 38 : 58;
+                CosmosMoonVisualWrap.Height = isSmall ? 38 : 58;
+                CosmosMoonVisualWrap.CornerRadius = new CornerRadius(isSmall ? 19 : 29);
+                CosmosMoonCanvas.Width = isSmall ? 34 : 54;
+                CosmosMoonCanvas.Height = isSmall ? 34 : 54;
+                CosmosIllumText.IsVisible = !isSmall;
+                CosmosMoonText.FontSize = isSmall ? 13 : 15.5;
+                CosmosBodyGrid.ColumnSpacing = isSmall ? 9 : 14;
+                CosmosCard.Padding = compact ? new Thickness(13, 12) : new Thickness(16, 14);
+                break;
+
+            case DashboardWidgetCatalog.Health:
+                _healthCardCompact = compact;
+                UpdateReadinessBadgeText();
+                HealthCard.Padding = compact ? new Thickness(13, 12) : new Thickness(16, 14);
+                break;
+
+            case DashboardWidgetCatalog.Stress:
+                StressMoodBadge.Width = isSmall ? 34 : 44;
+                StressMoodBadge.Height = isSmall ? 34 : 44;
+                StressMoodBadge.CornerRadius = new CornerRadius(isSmall ? 17 : 22);
+                StressValueText.FontSize = isSmall ? 17 : 22;
+                StressCard.Padding = compact ? new Thickness(13, 12) : new Thickness(16, 14);
+                break;
+
+            case DashboardWidgetCatalog.News:
+                NewsExploreHint.IsVisible = !compact;
+                NewsHeadlineText.FontSize = isSmall ? 12.5 : 14;
+                NewsCard.Padding = compact ? new Thickness(13, 12) : new Thickness(16, 14);
                 break;
 
             case DashboardWidgetCatalog.Habits:
@@ -621,10 +668,10 @@ public partial class DashboardView : UserControl
             RefreshFinancesCardAsync(),
             RefreshTagdosCardAsync(),
             RefreshCosmosCardAsync(),
+            RefreshNewsCardAsync(forceNetwork),
             RefreshPoesisCardAsync(),
             RefreshPrismCardAsync(),
             RefreshSystemCardAsync());
-        RefreshNewsCard();
         RefreshPositronCard();
     }
 
@@ -695,8 +742,26 @@ public partial class DashboardView : UserControl
             {
                 WeatherHiLoText.Text = $"Feels {snap.FeelsLike:0}{snap.TempUnitSymbol} | Clouds {snap.Clouds}%";
             }
-            WeatherHumidityText.Text = $"Humidity {snap.Humidity}%";
+            WeatherHumidityText.Text = $"{snap.Humidity}%";
             WeatherWindText.Text = $"{snap.WindSpeed:0.0} {snap.WindUnitLabel}";
+
+            if (_lastCloudCoverPct != snap.Clouds)
+            {
+                _lastCloudCoverPct = snap.Clouds;
+                _ = RefreshCosmosCardAsync();
+            }
+
+            var desc = (snap.Description ?? "").ToLowerInvariant();
+            var (condPath, condHex) = desc switch
+            {
+                var d when d.Contains("thunder") || d.Contains("storm") => (VectorIcons.Bolt, "#FBBF24"),
+                var d when d.Contains("rain") || d.Contains("drizzle") || d.Contains("shower") => (VectorIcons.Drop, "#38BDF8"),
+                var d when d.Contains("snow") || d.Contains("sleet") || d.Contains("ice") => (VectorIcons.Sparkles, "#E0F2FE"),
+                var d when d.Contains("mist") || d.Contains("fog") || d.Contains("haze") || d.Contains("wind") => (VectorIcons.Wind, "#94A3B8"),
+                var d when d.Contains("clear") || d.Contains("sun") => (VectorIcons.Sun, "#FDE047"),
+                _ => (VectorIcons.Cloud, "#BAE6FD")
+            };
+            WeatherCondIconHost.Child = VectorIcons.CreateStrokeIcon(condPath, 15, new SolidColorBrush(Color.Parse(condHex)), 1.9);
         }
         catch { }
     }
@@ -706,6 +771,32 @@ public partial class DashboardView : UserControl
         var pct = Math.Clamp(_lastStepsCount / 10000.0, 0, 1);
         var trackW = StepsProgressTrack.Bounds.Width > 20 ? StepsProgressTrack.Bounds.Width : 150.0;
         StepsProgressFill.Width = _lastStepsCount > 0 ? Math.Max(4, pct * trackW) : 0;
+    }
+
+    private void UpdateStressGaugeWidth()
+    {
+        if (!_lastStressScore.HasValue)
+        {
+            StressGaugeFill.Width = 0;
+            return;
+        }
+        var pct = Math.Clamp(_lastStressScore.Value / 100.0, 0, 1);
+        var trackW = StressGaugeTrack.Bounds.Width > 20 ? StressGaugeTrack.Bounds.Width : 150.0;
+        StressGaugeFill.Width = Math.Max(6, pct * trackW);
+    }
+
+    private void UpdateReadinessBadgeText()
+    {
+        if (!_lastReadinessScore.HasValue)
+        {
+            ReadinessText.Text = "--";
+            return;
+        }
+        var score = _lastReadinessScore.Value;
+        if (_lastReadinessIsSleepFallback)
+            ReadinessText.Text = _healthCardCompact ? $"S {score}" : $"Sleep {score}";
+        else
+            ReadinessText.Text = _healthCardCompact ? $"{score}" : $"{score} Readiness";
     }
 
     private async Task RefreshHealthCardAsync(bool force)
@@ -724,35 +815,56 @@ public partial class DashboardView : UserControl
                 SleepValueText.Text = $"{(int)ts.TotalHours}h {ts.Minutes}m";
             }
             if (sum.ActiveKcal.HasValue && sum.ActiveKcal.Value > 0)
+            {
                 KcalValueText.Text = $"{sum.ActiveKcal.Value:0} kcal";
+                KcalFooterWrap.IsVisible = true;
+            }
+            else
+            {
+                KcalFooterWrap.IsVisible = false;
+            }
 
             var readinessScore = sum.Summary?.Readiness?.Score;
             if (readinessScore.HasValue)
             {
                 var score = (int)Math.Round((double)readinessScore.Value);
-                ReadinessText.Text = $"{score}";
+                _lastReadinessScore = score;
+                _lastReadinessIsSleepFallback = false;
+                UpdateReadinessBadgeText();
                 var col = score >= 80 ? "#00E676" : (score >= 60 ? "#FFD166" : "#FF6B6B");
-                ReadinessText.Foreground = new SolidColorBrush(Color.Parse(col));
+                var brush = new SolidColorBrush(Color.Parse(col));
+                ReadinessText.Foreground = brush;
+                ReadinessIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Bolt, 10, brush);
                 ReadinessPill.Background = new SolidColorBrush(Color.Parse(col)) { Opacity = 0.16 };
             }
             else if (sum.SleepScore.HasValue)
             {
                 var score = (int)Math.Round((double)sum.SleepScore.Value);
-                ReadinessText.Text = $"S {score}";
+                _lastReadinessScore = score;
+                _lastReadinessIsSleepFallback = true;
+                UpdateReadinessBadgeText();
                 var col = score >= 80 ? "#00E676" : (score >= 60 ? "#FFD166" : "#FF6B6B");
-                ReadinessText.Foreground = new SolidColorBrush(Color.Parse(col));
+                var brush = new SolidColorBrush(Color.Parse(col));
+                ReadinessText.Foreground = brush;
+                ReadinessIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Moon, 10, brush);
                 ReadinessPill.Background = new SolidColorBrush(Color.Parse(col)) { Opacity = 0.16 };
             }
 
             if (sum.StressAvg.HasValue)
             {
                 var st = sum.StressAvg.Value;
+                _lastStressScore = st;
+                UpdateStressGaugeWidth();
                 var band = st <= 35 ? "Calm" : (st <= 65 ? "Balanced" : "Elevated");
                 var sCol = st <= 35 ? "#34D399" : (st <= 65 ? "#FBBF24" : "#FF453A");
+                var moodPath = st <= 35 ? VectorIcons.Smile : (st <= 65 ? VectorIcons.Meh : VectorIcons.Frown);
                 StressValueText.Text = $"{st} / 100";
                 StressBandText.Text = band;
                 StressBandText.Foreground = new SolidColorBrush(Color.Parse(sCol));
                 StressBandPill.Background = new SolidColorBrush(Color.Parse(sCol)) { Opacity = 0.18 };
+                StressMoodBadge.Background = new SolidColorBrush(Color.Parse(sCol)) { Opacity = 0.16 };
+                StressMoodBadge.BorderBrush = new SolidColorBrush(Color.Parse(sCol)) { Opacity = 0.45 };
+                StressMoodIconHost.Child = VectorIcons.CreateStrokeIcon(moodPath, 20, new SolidColorBrush(Color.Parse(sCol)), 1.9);
             }
             var hrvStr = sum.HrvSdnn.HasValue ? $"{sum.HrvSdnn:0} ms" : "-- ms";
             var rhrStr = sum.Rhr.HasValue ? $"{sum.Rhr:0} bpm" : "-- bpm";
@@ -852,20 +964,120 @@ public partial class DashboardView : UserControl
             var settings = LinuxSettingsService.Load();
             var lat = settings.LastLatitude ?? 44.4323;
             var lon = settings.LastLongitude ?? 26.1063;
-            var moon = _astro.GetMoonPhase(DateTime.UtcNow, lat, lon);
+            var now = DateTime.UtcNow;
+            var moon = _astro.GetMoonPhase(now, lat, lon);
             var bortle = _catalog.IsLoaded ? _catalog.GetBortleClass(lat, lon) : 5;
+            var cond = _astro.EvaluateStargazingConditions(lat, lon, now, cloudCoverTotal: _lastCloudCoverPct, bortleClass: bortle);
+
+            int visiblePlanets = 0;
+            try
+            {
+                var bodies = _astro.GetAllVisibleBodies(now, lat, lon);
+                visiblePlanets = bodies.Count(b =>
+                    b.IsAboveHorizon &&
+                    b.Body != CelestialBody.Sun &&
+                    b.Body != CelestialBody.Moon);
+            }
+            catch { }
+
+            CosmosMoonCanvas.Update(moon.IlluminatedFraction, moon.IsWaxing, nightVision: false);
             CosmosMoonText.Text = $"{moon.Description}";
-            CosmosSubText.Text = $"{moon.IlluminationPercent}% lit · Bortle {bortle} · 15.5k stars";
+            CosmosIllumText.Text = $"{moon.IlluminationPercent}% illuminated · Age {moon.AgeDays:0.0}d";
+            CosmosSubText.Text = visiblePlanets > 0
+                ? $"Bortle {bortle} · {visiblePlanets} planet{(visiblePlanets == 1 ? "" : "s")} up · 15.5k stars"
+                : $"Bortle {bortle} · 15.5k stars";
+
+            CosmosScoreText.Text = $"{cond.Score} {cond.Quality}";
+            var sCol = cond.Score >= 80 ? "#34D399" : (cond.Score >= 60 ? "#38BDF8" : (cond.Score >= 40 ? "#FBBF24" : "#FF6B6B"));
+            CosmosScoreText.Foreground = new SolidColorBrush(Color.Parse(sCol));
+            CosmosScorePill.Background = new SolidColorBrush(Color.Parse(sCol)) { Opacity = 0.18 };
         }
         catch { }
     }
 
-    private void RefreshNewsCard()
+    private async Task RefreshNewsCardAsync(bool force)
     {
-        var item = _rss.Items.FirstOrDefault();
-        if (item == null) return;
-        NewsHeadlineText.Text = item.Title ?? "Latest News";
-        NewsSubText.Text = $"{item.PublicationName ?? _rss.CurrentFeed?.Name ?? "RSS"}";
+        try
+        {
+            var top = FindBestCachedNewsItem();
+            if (top != null)
+            {
+                BindTopNewsItem(top);
+                if (!force) return;
+            }
+
+            if (_newsPreloadAttempted && !force) return;
+            _newsPreloadAttempted = true;
+
+            if (_rss.Feeds.Count == 0)
+            {
+                try { await _rss.InitializeCustomFeedsAsync().WaitAsync(TimeSpan.FromSeconds(4)).ConfigureAwait(false); } catch { }
+            }
+
+            var firstFeed = _rss.Feeds.FirstOrDefault();
+            if (firstFeed != null)
+            {
+                var items = await _rss.GetFeedItemsAsync(firstFeed, forceRefresh: force)
+                    .WaitAsync(TimeSpan.FromSeconds(5))
+                    .ConfigureAwait(false);
+                var freshTop = items.OrderByDescending(i => i.PublishDate).FirstOrDefault() ?? FindBestCachedNewsItem();
+                if (freshTop != null && string.IsNullOrWhiteSpace(freshTop.PublicationName))
+                    freshTop.PublicationName = firstFeed.Name;
+                Dispatcher.UIThread.Post(() => BindTopNewsItem(freshTop));
+                return;
+            }
+
+            Dispatcher.UIThread.Post(() => BindTopNewsItem(FindBestCachedNewsItem()));
+        }
+        catch
+        {
+            Dispatcher.UIThread.Post(() => BindTopNewsItem(FindBestCachedNewsItem()));
+        }
+    }
+
+    private RssItem? FindBestCachedNewsItem()
+    {
+        var current = _rss.Items.OrderByDescending(i => i.PublishDate).FirstOrDefault();
+        if (current != null) return current;
+        try
+        {
+            return _rss.GetCachedFeedsSnapshot().Values
+                .SelectMany(v => v)
+                .OrderByDescending(i => i.PublishDate)
+                .FirstOrDefault();
+        }
+        catch { return null; }
+    }
+
+    private void RefreshNewsCard() => BindTopNewsItem(FindBestCachedNewsItem());
+
+    private void BindTopNewsItem(RssItem? item)
+    {
+        var feedCount = _rss.Feeds.Count;
+        if (item == null)
+        {
+            NewsHeadlineText.Text = "Briefings & RSS";
+            NewsSourceText.Text = feedCount > 0 ? $"{feedCount} feeds" : "RSS";
+            NewsSubText.Text = "Tap to load stories";
+            return;
+        }
+
+        NewsHeadlineText.Text = string.IsNullOrWhiteSpace(item.Title) ? "Latest News" : item.Title.Trim();
+        NewsSourceText.Text = item.PublicationName ?? _rss.CurrentFeed?.Name ?? "RSS";
+        var rel = FormatRelativeAge(item.PublishDate);
+        NewsSubText.Text = feedCount > 0 ? $"{rel} · {feedCount} feeds" : rel;
+    }
+
+    private static string FormatRelativeAge(DateTime dt)
+    {
+        if (dt == default || dt.Year < 2000) return "Recent";
+        var utc = dt.Kind == DateTimeKind.Utc ? dt : dt.ToUniversalTime();
+        var span = DateTime.UtcNow - utc;
+        if (span.TotalMinutes < 2) return "Just now";
+        if (span.TotalMinutes < 60) return $"{(int)span.TotalMinutes}m ago";
+        if (span.TotalHours < 24) return $"{(int)span.TotalHours}h ago";
+        if (span.TotalDays < 7) return $"{(int)span.TotalDays}d ago";
+        return dt.ToLocalTime().ToString("MMM d");
     }
 
     private async Task RefreshPoesisCardAsync()

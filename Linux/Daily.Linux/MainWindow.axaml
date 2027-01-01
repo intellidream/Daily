@@ -18,8 +18,8 @@
     <!-- Layer 0: Full-bleed macOS LiquidGlassBackground / OLED Black LCARS -->
     <controls:LiquidGlassBackdrop x:Name="CanvasBackdrop" />
 
-    <!-- Layer 1: App Shell -->
-    <Grid RowDefinitions="Auto,*,Auto">
+    <!-- Layer 1: App Shell (clean edge-to-edge macOS Liquid Glass silhouette) -->
+    <Grid RowDefinitions="Auto,*">
 
       <!-- Row 0: Slim Unified macOS-style CSD HeaderBar + Optional LCARS Segmented Bar -->
       <Border x:Name="HeaderBar" Grid.Row="0" Padding="12,7" Background="Transparent" BorderBrush="#14FFFFFF" BorderThickness="0,0,0,1"
@@ -178,6 +178,21 @@
             <views:SettingsView x:Name="SettingsPanel" IsVisible="False" Margin="12,8,12,72" />
           </Grid>
 
+          <!-- Bottom fade scrim behind FloatingGlassCapsule (macOS DashboardView parity) -->
+          <Border x:Name="CapsuleBottomScrim"
+                  Grid.Column="0"
+                  VerticalAlignment="Bottom"
+                  Height="88"
+                  IsHitTestVisible="False">
+            <Border.Background>
+              <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                <GradientStop Color="#00030609" Offset="0.0" />
+                <GradientStop Color="#B8030609" Offset="0.58" />
+                <GradientStop Color="#EE030609" Offset="1.0" />
+              </LinearGradientBrush>
+            </Border.Background>
+          </Border>
+
           <!-- FloatingGlassCapsule (anchored cleanly at bottom of MasterPane in Dual-Pane or full width in Single-Column) -->
           <Border x:Name="FloatingCapsule"
                   Grid.Column="0"
@@ -195,6 +210,23 @@
               <StackPanel x:Name="CapsuleTabsPanel" Orientation="Horizontal" Spacing="4" />
               <Border x:Name="CapsuleLcarsRightCap" IsVisible="False" Width="10" Height="30" CornerRadius="2,14,14,2" Background="#CC99CC" />
             </StackPanel>
+          </Border>
+
+          <!-- Transient auto-fading toast pill for explicit user actions -->
+          <Border x:Name="ActionToastPill"
+                  Grid.Column="0"
+                  IsVisible="False"
+                  IsHitTestVisible="False"
+                  VerticalAlignment="Bottom"
+                  HorizontalAlignment="Center"
+                  Margin="0,0,0,74"
+                  CornerRadius="16"
+                  Padding="14,6"
+                  Background="#E0081224"
+                  BorderBrush="#5500E5FF"
+                  BorderThickness="1"
+                  BoxShadow="0 6 18 0 #66000000">
+            <TextBlock x:Name="ActionToastText" FontSize="11.5" FontWeight="SemiBold" Foreground="#E2E8F0" />
           </Border>
 
           <!-- Retracted Navigation Bubble for full-bleed views (matches macOS) -->
@@ -225,14 +257,6 @@
           <views:LoginView x:Name="LoginOverlay" Grid.ColumnSpan="3" IsVisible="False" />
         </Grid>
       </Grid>
-
-      <!-- Row 2: Subtle Status Bar -->
-      <Border Grid.Row="2" Padding="14,4" Background="#40000000" BorderBrush="#12FFFFFF" BorderThickness="0,1,0,0">
-        <Grid ColumnDefinitions="*,Auto">
-          <TextBlock x:Name="FooterStatusText" Grid.Column="0" FontSize="10.5" Foreground="#8894A3B8" Text="Ready." />
-          <TextBlock x:Name="FooterScalingText" Grid.Column="1" FontSize="10.5" Foreground="#8894A3B8" Text="" />
-        </Grid>
-      </Border>
     </Grid>
   </Grid>
 </Window>

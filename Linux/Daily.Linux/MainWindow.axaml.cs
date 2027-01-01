@@ -53,6 +53,7 @@ public partial class MainWindow : Window
     private bool _sidebarOpen;
     private bool _dualPaneEnabled = true;
     private double _masterPaneWidth = 440;
+    private DispatcherTimer? _toastTimer;
     private bool _prismFullResearchMode;
     private bool _poesisFullStudioMode;
     private bool _bubbleExpandedInFullBleed;
@@ -625,6 +626,17 @@ public partial class MainWindow : Window
             FloatingCapsule.BorderBrush = new SolidColorBrush(p.Primary);
             FloatingCapsule.BorderThickness = new Thickness(1.5);
             FloatingCapsule.BoxShadow = default;
+            CapsuleBottomScrim.Background = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+                GradientStops =
+                [
+                    new GradientStop(Color.Parse("#00000000"), 0.0),
+                    new GradientStop(Color.Parse("#C0000000"), 0.58),
+                    new GradientStop(Color.Parse("#F0000000"), 1.0)
+                ]
+            };
             CapsuleLcarsLeftCap.IsVisible = true;
             CapsuleLcarsRightCap.IsVisible = true;
             CapsuleLcarsLeftCap.Background = new SolidColorBrush(p.Secondary);
@@ -649,6 +661,17 @@ public partial class MainWindow : Window
             FloatingCapsule.BorderBrush = LiquidGlassCardStyle.GlassBorder;
             FloatingCapsule.BorderThickness = new Thickness(1);
             FloatingCapsule.BoxShadow = BoxShadows.Parse("0 8 20 0 #73000000");
+            CapsuleBottomScrim.Background = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+                GradientStops =
+                [
+                    new GradientStop(Color.Parse("#00030609"), 0.0),
+                    new GradientStop(Color.Parse("#B8030609"), 0.58),
+                    new GradientStop(Color.Parse("#EE030609"), 1.0)
+                ]
+            };
             CapsuleLcarsLeftCap.IsVisible = false;
             CapsuleLcarsRightCap.IsVisible = false;
         }
@@ -825,6 +848,7 @@ public partial class MainWindow : Window
             WorkspaceDivider.IsVisible = false;
             DetailPane.IsVisible = true;
             FloatingCapsule.IsVisible = false;
+            CapsuleBottomScrim.IsVisible = false;
         }
         else if (showDual)
         {
@@ -842,7 +866,12 @@ public partial class MainWindow : Window
             CompanionPane.IsVisible = _activePage == "dashboard";
             Grid.SetColumn(FloatingCapsule, 0);
             Grid.SetColumnSpan(FloatingCapsule, 1);
+            Grid.SetColumn(CapsuleBottomScrim, 0);
+            Grid.SetColumnSpan(CapsuleBottomScrim, 1);
+            Grid.SetColumn(ActionToastPill, 0);
+            Grid.SetColumnSpan(ActionToastPill, 1);
             FloatingCapsule.IsVisible = !_sidebarOpen;
+            CapsuleBottomScrim.IsVisible = FloatingCapsule.IsVisible;
         }
         else if (_activePage == "dashboard")
         {
@@ -855,7 +884,12 @@ public partial class MainWindow : Window
             CompanionPane.IsVisible = false;
             Grid.SetColumn(FloatingCapsule, 0);
             Grid.SetColumnSpan(FloatingCapsule, 3);
+            Grid.SetColumn(CapsuleBottomScrim, 0);
+            Grid.SetColumnSpan(CapsuleBottomScrim, 3);
+            Grid.SetColumn(ActionToastPill, 0);
+            Grid.SetColumnSpan(ActionToastPill, 3);
             FloatingCapsule.IsVisible = !_sidebarOpen;
+            CapsuleBottomScrim.IsVisible = FloatingCapsule.IsVisible;
         }
         else
         {
@@ -868,7 +902,12 @@ public partial class MainWindow : Window
             CompanionPane.IsVisible = false;
             Grid.SetColumn(FloatingCapsule, 0);
             Grid.SetColumnSpan(FloatingCapsule, 3);
+            Grid.SetColumn(CapsuleBottomScrim, 0);
+            Grid.SetColumnSpan(CapsuleBottomScrim, 3);
+            Grid.SetColumn(ActionToastPill, 0);
+            Grid.SetColumnSpan(ActionToastPill, 3);
             FloatingCapsule.IsVisible = !_sidebarOpen && (!isFullBleed || _bubbleExpandedInFullBleed);
+            CapsuleBottomScrim.IsVisible = FloatingCapsule.IsVisible && !isFullBleed;
         }
     }
 
@@ -1258,9 +1297,7 @@ public partial class MainWindow : Window
 
     private void UpdateScalingFooter()
     {
-        var s = RenderScaling;
-        var px = new PixelSize((int)Math.Round(Bounds.Width * s), (int)Math.Round(Bounds.Height * s));
-        FooterScalingText.Text = $"{s:0.00}x | {px.Width}x{px.Height}px | {SpikeLaunchContext.BackendMode}";
+        // Edge-to-edge macOS shell: scaling diagnostics live in Settings → Diagnostics.
     }
 
     private void OnGlobalKeyDown(object? sender, KeyEventArgs e)
@@ -1329,7 +1366,58 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SetFooter(string text) => FooterStatusText.Text = text;
+    private void SetFooter(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+
+        // Suppress routine startup/background telemetry so the shell stays clean edge-to-edge like macOS.
+        if (text.StartsWith("SQLite WAL ready", StringComparison.OrdinalIgnoreCase) ||
+            text.StartsWith("Restored session", StringComparison.OrdinalIgnoreCase) ||
+            text.StartsWith("Synced with Supabase", StringComparison.OrdinalIgnoreCase) ||
+            text.StartsWith("Offline with cached", StringComparison.OrdinalIgnoreCase) ||
+            text.StartsWith("Offline / Guest mode", StringComparison.OrdinalIgnoreCase) ||
+            text.StartsWith("Smart Briefing dismissed", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine($"[Daily.Linux] {text}");
+            return;
+        }
+
+        // Only surface actionable/user-facing feedback as a transient auto-fading toast pill.
+        bool showToast =
+            text.StartsWith("Saved ", StringComparison.OrdinalIgnoreCase) ||
+            text.StartsWith("Sent ", StringComparison.OrdinalIgnoreCase) ||
+            text.StartsWith("Loreen Veil", StringComparison.OrdinalIgnoreCase) ||
+            text.StartsWith("Dual-Pane requires", StringComparison.OrdinalIgnoreCase) ||
+            text.StartsWith("Sync error", StringComparison.OrdinalIgnoreCase) ||
+            text.StartsWith("Sync skipped", StringComparison.OrdinalIgnoreCase) ||
+            text.StartsWith("Offline mode", StringComparison.OrdinalIgnoreCase) ||
+            text.StartsWith("System locked", StringComparison.OrdinalIgnoreCase) ||
+            text.StartsWith("System resumed", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("failed", StringComparison.OrdinalIgnoreCase);
+
+        if (!showToast)
+        {
+            Console.WriteLine($"[Daily.Linux] {text}");
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            ActionToastText.Text = text;
+            ActionToastPill.IsVisible = true;
+            _toastTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.8) };
+            _toastTimer.Stop();
+            _toastTimer.Tick -= OnToastTimerTick;
+            _toastTimer.Tick += OnToastTimerTick;
+            _toastTimer.Start();
+        });
+    }
+
+    private void OnToastTimerTick(object? sender, EventArgs e)
+    {
+        _toastTimer?.Stop();
+        ActionToastPill.IsVisible = false;
+    }
 
     private void OnHeaderBarPointerPressed(object? sender, PointerPressedEventArgs e)
     {

@@ -689,3 +689,15 @@ Strictly scoped inside `Linux/Daily.Linux/` (zero edits to `MacOS/`, `Services/`
   - **Poesis Favorites Chip (`PoesisView.axaml.cs`):** Replaced ambiguous Unicode `"★"` with a crisp `VectorIcons.Star` + `"Fav"` pill distinct from `"+ Folio"`.
   - **Verification:** Rebuilt `build-linux.sh all` (`53 MB` ARM64 + x64); live `HUNNICUT` (`PID 1893212`, `NO_CRASH_LOG`) visual contact sheets confirmed all 8 fixes cleanly.
 
+- **Wave 2 — macOS-Standard Edge-to-Edge Shell & Dashboard Cards Polish (2027-01-01):**
+  - **Edge-to-Edge Shell (`MainWindow.axaml(.cs)`):** Removed the permanent bottom debug status bar (`FooterStatusText` / `FooterScalingText`, outer Grid changed from `Auto,*,Auto` to `Auto,*`); added non-interactive `CapsuleBottomScrim` bottom gradient fade behind `FloatingCapsule` (skin-synced for Liquid Glass & LCARS) and a transient auto-fading `ActionToastPill` (`2.8s` `DispatcherTimer`, user-actionable feedback only while silencing routine startup/sync messages).
+  - **Dashboard Cards macOS Parity (`DashboardView.axaml(.cs)`, `Controls/VectorIcons.cs`):**
+    - Increased `ScrollViewer` bottom clearance (`Margin="16,12,16,114"`) and added `Activity`, `Smile`, `Meh`, and `Frown` vector icons.
+    - **WeatherCard:** `46pt` thin temperature, colored weather condition icon, inline `Drop` (humidity) and `Wind` metric icons, plus live cloud-cover wiring (`_lastCloudCoverPct = snap.Clouds`) pushing updates directly to `CosmosCard`.
+    - **CosmosCard:** Embedded Skia `MoonPhaseInspectorCanvas` inside a `58×58` circular orbital disc, live Stargazing Score pill (`cloudCoverTotal` + Bortle aware), illumination % + age (`:0.0`), and visible planets count via `AstronomyService.Shared.GetAllVisibleBodies`.
+    - **NewsCard:** Live top story headline, `Explore ›` CTA, publication pill badge, relative timestamp + feed count (cache-first with a single 5s non-blocking preload).
+    - **HealthCard:** `Bolt`/`Moon` iconized Readiness pill (`77 Readiness`), `Activity` icon beside `STEPS`, `6px` rounded gradient progress bar, and `Moon`/`Flame` footer icons.
+    - **StressCard:** Circular colored mood emblem (`Smile`/`Meh`/`Frown`), `STRESS LEVEL`, green→amber→red spectrum gauge bar (`StressGaugeFill`), and `HRV`/`RHR` footer.
+    - Extended `ApplyCardSizeAdaptation` for `Cosmos`, `Health`, `Stress`, and `News` across `1×1`/`2×1`/`1×2`/`2×2`.
+  - **Verification:** Rebuilt `build-linux.sh all` (`0 Error(s)`, `53 MB` `linux-arm64` + `linux-x64`); live `HUNNICUT` (`PID 1897154`, `NO_CRASH_LOG`, `3 live` Orbit peers `[HAWKEYE, HUNNICUT, WINCHESTER]`, synced `22:03:04`). Visual screenshot confirmed clean edge-to-edge Liquid Glass window with zero debug footer, smooth bottom fade behind `FloatingCapsule`, live `Republica` headline on `News`, cloud-aware `Cosmos` score shifting **`89 Excellent` → `76 Good`** during light rain in Bucharest, crisp `Weather`/`Health`/`Stress` cards. *(Synthetic XTest scroll triggers GNOME Wayland's Remote Desktop permission dialog, so scrolled bottom cards rely on confirmed `Margin="16,12,16,114"` + top-edge fade.)*
+

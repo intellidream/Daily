@@ -97,6 +97,10 @@ public static class VectorIcons
     public const string Clock = "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2";
     public const string ListView = "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01";
     public const string ExportCard = "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12";
+    public const string Activity = "M22 12h-4l-3 9L9 3l-3 9H2";
+    public const string Smile = "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01";
+    public const string Meh = "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM8 15h8M9 9h.01M15 9h.01";
+    public const string Frown = "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM16 16s-1.5-2-4-2-4 2-4 2M9 9h.01M15 9h.01";
 
     public static PathIcon CreateIcon(string pathData, double size, IBrush stroke, double strokeWidth = 1.9, bool filled = false)
     {
