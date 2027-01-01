@@ -498,10 +498,11 @@
               </Grid>
 
               <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="12" VerticalAlignment="Center">
-                <Border x:Name="StressMoodBadge" Grid.Column="0" Width="44" Height="44" CornerRadius="22"
-                        Background="#2434D399" BorderBrush="#6634D399" BorderThickness="1.2"
-                        VerticalAlignment="Center">
-                  <Border x:Name="StressMoodIconHost" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Border x:Name="StressMoodBadge" Grid.Column="0" Width="46" Height="46" CornerRadius="23"
+                        Background="#2034D399" BorderBrush="#4834D399" BorderThickness="1.2"
+                        ClipToBounds="True" VerticalAlignment="Center">
+                  <controls:MonkeyMascotCanvas x:Name="StressCardMascot" Width="42" Height="42"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
                   <TextBlock Text="STRESS LEVEL" FontSize="8.5" FontWeight="Bold" Foreground="#88FFFFFF" />

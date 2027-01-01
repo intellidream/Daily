@@ -165,6 +165,7 @@ public partial class MainWindow : Window
             SetFooter("Smart Briefing dismissed.");
         };
         CompanionPane.NavigateRequested += NavigateTo;
+        CompanionPane.OpenBriefingRequested += () => OpenSmartBriefing(false);
         HabitsPanel.NavigateBackRequested += () => NavigateTo("dashboard");
         HealthPanel.NavigateBackRequested += () => NavigateTo("dashboard");
         WeatherPanel.NavigateBackRequested += () => NavigateTo("dashboard");

@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Daily.Linux.Controls"
         x:Class="Daily.Linux.Views.GlanceWindow"
         Title="DayOne Glance"
         Width="368"
@@ -56,65 +57,110 @@
       <!-- Scrollable Companion Body (MenuBarCompanionView.swift parity) -->
       <ScrollViewer Grid.Row="1" Padding="12,10,12,10">
         <StackPanel Spacing="9">
-          <!-- 1. Weather & Vitals Row -->
+          <!-- 1. Weather & Vitals Row (macOS horizontal icon + metric parity) -->
           <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
             <Button Grid.Column="0" Classes="dashCard" Click="OnJumpWeatherClick">
-              <Border x:Name="WeatherTile" CornerRadius="13" Padding="10,9" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
-                <StackPanel Spacing="2">
-                  <TextBlock x:Name="WeatherLabel" Text="WEATHER" FontSize="9" FontWeight="Bold" Foreground="#00E5FF" LetterSpacing="0.7" />
-                  <TextBlock x:Name="WeatherTempText" Text="--°" FontSize="22" FontWeight="Bold" Foreground="White" />
-                  <TextBlock x:Name="WeatherCityText" Text="Loading..." FontSize="10.5" Foreground="#9FB3C8" TextTrimming="CharacterEllipsis" />
+              <Border x:Name="WeatherTile" CornerRadius="14" Padding="10,9" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+                <StackPanel Spacing="3">
+                  <TextBlock x:Name="WeatherLabel" Text="WEATHER" FontSize="8.5" FontWeight="Bold" Foreground="#00E5FF" LetterSpacing="0.7" />
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                    <Border x:Name="WeatherCondIconHost" Grid.Column="0" Width="24" Height="24" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                      <TextBlock x:Name="WeatherTempText" Text="--°" FontSize="20" FontWeight="Bold" Foreground="White" LineHeight="22" />
+                      <TextBlock x:Name="WeatherCityText" Text="Loading..." FontSize="10" Foreground="#9FB3C8" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </Grid>
                 </StackPanel>
               </Border>
             </Button>
 
             <Button Grid.Column="1" Classes="dashCard" Click="OnJumpHealthClick">
-              <Border x:Name="VitalsTile" CornerRadius="13" Padding="10,9" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
-                <StackPanel Spacing="2">
-                  <TextBlock x:Name="VitalsLabel" Text="VITALS" FontSize="9" FontWeight="Bold" Foreground="#FF2D55" LetterSpacing="0.7" />
-                  <TextBlock x:Name="HealthBpmText" Text="-- bpm" FontSize="20" FontWeight="Bold" Foreground="White" />
-                  <TextBlock x:Name="HealthStepsText" Text="-- steps" FontSize="10.5" Foreground="#9FB3C8" />
+              <Border x:Name="VitalsTile" CornerRadius="14" Padding="10,9" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+                <StackPanel Spacing="3">
+                  <TextBlock x:Name="VitalsLabel" Text="VITALS" FontSize="8.5" FontWeight="Bold" Foreground="#FF2D55" LetterSpacing="0.7" />
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                    <Border x:Name="VitalsHeartIconHost" Grid.Column="0" Width="22" Height="22" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                      <TextBlock x:Name="HealthBpmText" Text="-- bpm" FontSize="18" FontWeight="Bold" Foreground="White" LineHeight="22" />
+                      <StackPanel Orientation="Horizontal" Spacing="3">
+                        <Border x:Name="VitalsStepsIconHost" VerticalAlignment="Center" />
+                        <TextBlock x:Name="HealthStepsText" Text="-- steps" FontSize="10" Foreground="#00E5FF" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Grid>
                 </StackPanel>
               </Border>
             </Button>
           </Grid>
 
-          <!-- 2. Cosmos Night Sky Glance -->
+          <!-- 2. Cosmos Night Sky Glance (live Skia Moon disc + cloud-aware score) -->
           <Button Classes="dashCard" Click="OnJumpCosmosClick">
-            <Border x:Name="CosmosTile" CornerRadius="13" Padding="11,8" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
-              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                <ContentControl x:Name="MoonIconHost" Grid.Column="0" VerticalAlignment="Center" />
-                <StackPanel Grid.Column="1" Spacing="1">
-                  <TextBlock x:Name="CosmosMoonText" Text="Moon Phase" FontSize="12" FontWeight="SemiBold" Foreground="White" />
-                  <TextBlock x:Name="CosmosSubText" Text="Night Sky Observatory" FontSize="10" Foreground="#9FB3C8" />
+            <Border x:Name="CosmosTile" CornerRadius="14" Padding="11,8" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                <Border Grid.Column="0" Width="36" Height="36" CornerRadius="18"
+                        Background="#CC060C1A" BorderBrush="#38FDE047" BorderThickness="1" ClipToBounds="True"
+                        VerticalAlignment="Center">
+                  <controls:MoonPhaseInspectorCanvas x:Name="GlanceMoonCanvas" Width="34" Height="34"
+                                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                  <TextBlock x:Name="CosmosMoonText" Text="Moon Phase" FontSize="12" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis" />
+                  <TextBlock x:Name="CosmosSubText" Text="Night Sky Observatory" FontSize="10" Foreground="#9FB3C8" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-                <TextBlock x:Name="CosmosIllumText" Grid.Column="2" Text="--%" FontSize="12" FontWeight="Bold" Foreground="#FDE047" VerticalAlignment="Center" />
+                <Border x:Name="GlanceSkyScorePill" Grid.Column="2" CornerRadius="9" Padding="7,2.5" Background="#2238BDF8" VerticalAlignment="Center">
+                  <TextBlock x:Name="GlanceSkyScoreText" Text="--" FontSize="10" FontWeight="Bold" Foreground="#38BDF8" />
+                </Border>
               </Grid>
             </Border>
           </Button>
 
-          <!-- 3. Orbit & Media Quick Strip -->
-          <Border x:Name="OrbitTile" CornerRadius="13" Padding="11,8" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
-            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="5">
-              <StackPanel Grid.Column="0" Spacing="1" VerticalAlignment="Center">
-                <TextBlock x:Name="OrbitStatusText" Text="Orbit Mesh · 0 online" FontSize="10.5" FontWeight="Bold" Foreground="#34D399" />
-                <TextBlock x:Name="MediaTitleText" Text="No MPRIS2 player" FontSize="10.5" Foreground="#CBD5E1" TextTrimming="CharacterEllipsis" />
+          <!-- 3. Orbit Constellation & Media Quick Strip (expandable macOS parity) -->
+          <Border x:Name="OrbitTile" CornerRadius="14" Padding="11,8" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+            <StackPanel Spacing="7">
+              <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="4">
+                <StackPanel Grid.Column="0" Spacing="1" VerticalAlignment="Center">
+                  <TextBlock x:Name="OrbitStatusText" Text="Orbit Mesh · 0 online" FontSize="10.5" FontWeight="Bold" Foreground="#34D399" TextTrimming="CharacterEllipsis" />
+                  <TextBlock x:Name="MediaTitleText" Text="No MPRIS2 player" FontSize="10" Foreground="#CBD5E1" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Button x:Name="MediaPlayBtn" Grid.Column="1" Click="OnMediaPlayClick" Width="24" Height="24" Padding="0" CornerRadius="12" Background="#1EFFFFFF" />
+                <Button x:Name="MediaNextBtn" Grid.Column="2" Click="OnMediaNextClick" Width="24" Height="24" Padding="0" CornerRadius="12" Background="#1EFFFFFF" />
+                <Button x:Name="MuteBtn" Grid.Column="3" Click="OnMuteClick" Width="24" Height="24" Padding="0" CornerRadius="12" Background="#1EFFFFFF" />
+                <Button x:Name="OrbitExpandBtn" Grid.Column="4" Click="OnToggleOrbitExpandClick" Width="24" Height="24" Padding="0" CornerRadius="12" Background="#1A00E5FF" ToolTip.Tip="Expand Constellation Fleet" />
+              </Grid>
+
+              <StackPanel x:Name="OrbitExpandedPanel" IsVisible="False" Spacing="6">
+                <Rectangle Height="1" Fill="#16FFFFFF" />
+                <StackPanel x:Name="OrbitDevicesListPanel" Spacing="4" />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                  <Button x:Name="OrbitVeilAllBtn" Grid.Column="0" Classes="quickChip" Content="Veil All"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                          Background="#2200E5FF" BorderBrush="#4C00E5FF" Foreground="#00E5FF"
+                          FontSize="10" Padding="6,4" Click="OnOrbitVeilAllClick" />
+                  <Button Grid.Column="1" Classes="quickChip" Content="Drop Clipboard"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                          Background="#1EFFFFFF" BorderBrush="#33FFFFFF" Foreground="White"
+                          FontSize="10" Padding="6,4" Click="OnOrbitDropClipboardClick" />
+                </Grid>
               </StackPanel>
-              <Button Grid.Column="1" Click="OnMediaPlayClick" Width="26" Height="26" Padding="0" CornerRadius="13" Background="#1EFFFFFF" x:Name="MediaPlayBtn" />
-              <Button Grid.Column="2" Click="OnMediaNextClick" Width="26" Height="26" Padding="0" CornerRadius="13" Background="#1EFFFFFF" x:Name="MediaNextBtn" />
-              <Button Grid.Column="3" Click="OnMuteClick" Width="26" Height="26" Padding="0" CornerRadius="13" Background="#1EFFFFFF" x:Name="MuteBtn" />
-            </Grid>
+            </StackPanel>
           </Border>
 
-          <!-- 4. Hydration Quick Log (with +100 Coffee parity) -->
-          <Border x:Name="HydrationTile" CornerRadius="13" Padding="11,9" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+          <!-- 4. Hydration Quick Log (gradient bar + ml parity) -->
+          <Border x:Name="HydrationTile" CornerRadius="14" Padding="11,9" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
             <StackPanel Spacing="6">
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock x:Name="HydrationLabel" Text="HYDRATION" FontSize="9.5" FontWeight="Bold" Foreground="#00E5FF" LetterSpacing="0.7" />
-                <TextBlock x:Name="WaterSummaryText" Grid.Column="1" Text="0.00 / 2.0 L" FontSize="11" FontWeight="Bold" Foreground="White" />
+                <TextBlock x:Name="WaterSummaryText" Grid.Column="1" Text="0 / 2,000 ml" FontSize="11" FontWeight="Bold" Foreground="White" />
               </Grid>
               <Border Height="6" CornerRadius="3" Background="#20FFFFFF" ClipToBounds="True">
-                <Border x:Name="WaterBarFill" HorizontalAlignment="Left" Width="4" CornerRadius="3" Background="#00E5FF" />
+                <Border x:Name="WaterBarFill" HorizontalAlignment="Left" Width="4" CornerRadius="3">
+                  <Border.Background>
+                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                      <GradientStop Color="#4A9EFF" Offset="0.0" />
+                      <GradientStop Color="#00E5FF" Offset="1.0" />
+                    </LinearGradientBrush>
+                  </Border.Background>
+                </Border>
               </Border>
               <StackPanel Orientation="Horizontal" Spacing="5">
                 <Button Classes="quickChip" Content="+100 Coffee" Background="#26F59E0B" BorderBrush="#55F59E0B" Foreground="#FDE68A" FontSize="10" Padding="7,4" Click="OnCoffee100Click" />
@@ -171,7 +217,7 @@
       </ScrollViewer>
 
       <!-- Footer -->
-      <Border Grid.Row="2" Padding="12,8" Background="#36000000" BorderBrush="#18FFFFFF" BorderThickness="0,1,0,0">
+      <Border Grid.Row="2" Padding="12,8" Background="#36000000" BorderBrush="#1FFFFFFF" BorderThickness="0,1,0,0">
         <Grid ColumnDefinitions="*,Auto">
           <Button Grid.Column="0" Click="OnToggleWidgetsClick" Content="Toggle Widgets" Background="Transparent" BorderThickness="0"
                   HorizontalAlignment="Left" Foreground="#9FB3C8" FontSize="11" Padding="4,2" />

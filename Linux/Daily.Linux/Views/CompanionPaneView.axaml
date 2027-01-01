@@ -3,174 +3,326 @@
              xmlns:controls="clr-namespace:Daily.Linux.Controls"
              x:Class="Daily.Linux.Views.CompanionPaneView">
 
-  <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <StackPanel Spacing="16" Margin="24,20,24,40" MaxWidth="760" HorizontalAlignment="Center">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Spacing="14" Margin="20,16,20,44" MaxWidth="740" HorizontalAlignment="Stretch">
 
-      <!-- Ambient Co-Pilot Welcome -->
-      <StackPanel Spacing="6" Margin="0,6,0,2">
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <Border x:Name="EmblemIconHost" VerticalAlignment="Center" />
-          <TextBlock x:Name="TimeClockText" Text="00:00" FontSize="36" FontWeight="Thin" Foreground="White" />
-          <TextBlock x:Name="StardateBadgeText" Text="STARDATE 60991.0" FontFamily="{StaticResource LcarsFont}" FontSize="12"
-                     Foreground="#00E5FF" VerticalAlignment="Bottom" Margin="4,0,0,8" />
+      <!-- Optional LCARS Console Rule -->
+      <Grid x:Name="LcarsConsoleRule" IsVisible="False" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Height="16">
+        <Border x:Name="LcarsRuleLeftCap" Grid.Column="0" CornerRadius="8,2,2,8" Background="#FF9900" Padding="8,0">
+          <TextBlock x:Name="LcarsRuleLabel" Text="CO-PILOT // TELEMETRY CONSOLE" FontFamily="{StaticResource LcarsFont}"
+                     FontSize="10" FontWeight="Bold" Foreground="Black" VerticalAlignment="Center" />
+        </Border>
+        <Border x:Name="LcarsRuleMidBar" Grid.Column="1" Height="4" Background="#CC99CC" VerticalAlignment="Center" CornerRadius="2" />
+        <TextBlock x:Name="LcarsRuleStardate" Grid.Column="2" Text="STARDATE 61002.5" FontFamily="{StaticResource LcarsFont}"
+                   FontSize="10.5" Foreground="#99CCFF" VerticalAlignment="Center" />
+      </Grid>
+
+      <!-- ================================================================ -->
+      <!-- 1. Diurnal Intelligence Header + Live BPM Pill                   -->
+      <!-- ================================================================ -->
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="2,2,2,0">
+        <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Border x:Name="DiurnalSlotIconHost" VerticalAlignment="Center" />
+            <TextBlock x:Name="DiurnalSlotLabel" Text="NIGHT PULSE" FontSize="11" FontWeight="Bold"
+                       Foreground="#00E5FF" LetterSpacing="0.9" VerticalAlignment="Center" />
+          </StackPanel>
+          <TextBlock x:Name="DiurnalWishText" Text="Wind down &amp; recover" FontSize="21" FontWeight="Bold"
+                     Foreground="White" TextTrimming="CharacterEllipsis" />
         </StackPanel>
-        <TextBlock Text="DayOne Studio Workspace · Select any hub on the left or launch a studio below."
-                   FontSize="13" Foreground="#99FFFFFF" TextWrapping="Wrap" />
-      </StackPanel>
 
-      <!-- Recovery & Balance Rings Strip -->
-      <Border x:Name="RecoveryCard" Classes="glassCard" Padding="16,14">
-        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
-          <StackPanel Grid.Column="0" HorizontalAlignment="Center" Spacing="4">
-            <Grid Width="54" Height="54" HorizontalAlignment="Center">
-              <controls:CircularProgressRing x:Name="ReadinessRing" Width="54" Height="54" StrokeThickness="5" Progress="0" StartColor="#00E676" EndColor="#00E5FF" />
-              <TextBlock x:Name="ReadinessRingText" Text="--" FontSize="13" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Grid>
-            <TextBlock Text="Readiness" FontSize="10.5" Foreground="#9FB3C8" HorizontalAlignment="Center" />
-          </StackPanel>
-
-          <StackPanel Grid.Column="1" HorizontalAlignment="Center" Spacing="4">
-            <Grid Width="54" Height="54" HorizontalAlignment="Center">
-              <controls:CircularProgressRing x:Name="SleepRing" Width="54" Height="54" StrokeThickness="5" Progress="0" StartColor="#AF52DE" EndColor="#4A9EFF" />
-              <TextBlock x:Name="SleepRingText" Text="--h" FontSize="12" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Grid>
-            <TextBlock Text="Sleep" FontSize="10.5" Foreground="#9FB3C8" HorizontalAlignment="Center" />
-          </StackPanel>
-
-          <StackPanel Grid.Column="2" HorizontalAlignment="Center" Spacing="4">
-            <Grid Width="54" Height="54" HorizontalAlignment="Center">
-              <controls:CircularProgressRing x:Name="HydrationRing" Width="54" Height="54" StrokeThickness="5" Progress="0" StartColor="#00E5FF" EndColor="#00FFB2" />
-              <TextBlock x:Name="HydrationRingText" Text="--L" FontSize="12" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Grid>
-            <TextBlock Text="Hydration" FontSize="10.5" Foreground="#9FB3C8" HorizontalAlignment="Center" />
-          </StackPanel>
-        </Grid>
-      </Border>
-
-      <!-- Conversational DayOne Co-Pilot -->
-      <Border x:Name="CoPilotCard" Classes="glassCard" Padding="16">
-        <StackPanel Spacing="9">
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="DAYONE CO-PILOT" FontFamily="{StaticResource LcarsFont}" FontSize="12.5" Foreground="#00E5FF" VerticalAlignment="Center" />
-            <Border Grid.Column="1" CornerRadius="8" Background="#1E00E5FF" Padding="7,2">
-              <TextBlock x:Name="CoPilotEngineBadge" Text="On-Device" FontSize="9.5" FontWeight="Bold" Foreground="#9BEFFF" />
-            </Border>
-          </Grid>
-
-          <WrapPanel Orientation="Horizontal">
-            <Button Classes="quickChip" Content="Daily Focus" Margin="0,0,6,4" Foreground="#00E5FF" Background="#1A00E5FF" BorderBrush="#4400E5FF" Click="OnPromptFocusClick" />
-            <Button Classes="quickChip" Content="Recovery Check" Margin="0,0,6,4" Foreground="#00E676" Background="#1A00E676" BorderBrush="#4400E676" Click="OnPromptRecoveryClick" />
-            <Button Classes="quickChip" Content="Evening Wind-Down" Margin="0,0,6,4" Foreground="#C4B5FD" Background="#1AC4B5FD" BorderBrush="#44C4B5FD" Click="OnPromptEveningClick" />
-          </WrapPanel>
-
-          <ScrollViewer x:Name="CoPilotScroll" MaxHeight="180" VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="CoPilotTurnsPanel" Spacing="7">
-              <TextBlock Text="Ask anything about your day, recovery, schedule, or top priorities." FontSize="11.5" Foreground="#88FFFFFF" TextWrapping="Wrap" />
-            </StackPanel>
-          </ScrollViewer>
-
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <TextBox x:Name="CoPilotInputBox" Grid.Column="0" PlaceholderText="Ask DayOne Co-Pilot..." FontSize="12" KeyDown="OnCoPilotKeyDown" />
-            <Button x:Name="CoPilotAskBtn" Grid.Column="1" Classes="pill" Content="Ask" Padding="14,6"
-                    Background="#3300E5FF" BorderBrush="#6600E5FF" BorderThickness="1" Foreground="White" FontWeight="Bold"
-                    Click="OnCoPilotAskClick" />
-          </Grid>
-        </StackPanel>
-      </Border>
-
-      <!-- Studio Launch Grid (crisp vector icon tiles) -->
-      <TextBlock Text="STUDIOS &amp; CONTINUITY" FontFamily="{StaticResource LcarsFont}" FontSize="11.5" Foreground="#88FFFFFF" />
-      <Grid x:Name="StudioTilesGrid" ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="10">
-        <Button Grid.Row="0" Grid.Column="0" Classes="hubTile" Click="OnCosmosClick">
-          <StackPanel Spacing="6">
-            <Border x:Name="TileCosmosIcon" HorizontalAlignment="Left" />
-            <TextBlock Text="Cosmos" FontSize="13.5" FontWeight="SemiBold" Foreground="White" />
-            <TextBlock Text="15k+ stars · Ctrl+9" FontSize="10.5" Foreground="#88FFFFFF" />
-          </StackPanel>
-        </Button>
-        <Button Grid.Row="0" Grid.Column="1" Classes="hubTile" Click="OnPrismClick">
-          <StackPanel Spacing="6">
-            <Border x:Name="TilePrismIcon" HorizontalAlignment="Left" />
-            <TextBlock Text="Prism" FontSize="13.5" FontWeight="SemiBold" Foreground="White" />
-            <TextBlock Text="WebKitGTK · Ctrl+0" FontSize="10.5" Foreground="#88FFFFFF" />
-          </StackPanel>
-        </Button>
-        <Button Grid.Row="0" Grid.Column="2" Classes="hubTile" Click="OnPoesisClick">
-          <StackPanel Spacing="6">
-            <Border x:Name="TilePoesisIcon" HorizontalAlignment="Left" />
-            <TextBlock Text="Poesis" FontSize="13.5" FontWeight="SemiBold" Foreground="White" />
-            <TextBlock Text="Folio · Ctrl+⇧+L" FontSize="10.5" Foreground="#88FFFFFF" />
-          </StackPanel>
-        </Button>
-        <Button Grid.Row="1" Grid.Column="0" Classes="hubTile" Click="OnNewsClick">
-          <StackPanel Spacing="6">
-            <Border x:Name="TileNewsIcon" HorizontalAlignment="Left" />
-            <TextBlock Text="News" FontSize="13.5" FontWeight="SemiBold" Foreground="White" />
-            <TextBlock Text="Media Intel · Ctrl+8" FontSize="10.5" Foreground="#88FFFFFF" />
-          </StackPanel>
-        </Button>
-        <Button Grid.Row="1" Grid.Column="1" Classes="hubTile" Click="OnCalendarClick">
-          <StackPanel Spacing="6">
-            <Border x:Name="TileCalIcon" HorizontalAlignment="Left" />
-            <TextBlock Text="Calendar" FontSize="13.5" FontWeight="SemiBold" Foreground="White" />
-            <TextBlock Text="Month grid · Ctrl+6" FontSize="10.5" Foreground="#88FFFFFF" />
-          </StackPanel>
-        </Button>
-        <Button Grid.Row="1" Grid.Column="2" Classes="hubTile" Click="OnWeatherClick">
-          <StackPanel Spacing="6">
-            <Border x:Name="TileWeatherIcon" HorizontalAlignment="Left" />
-            <TextBlock Text="Weather" FontSize="13.5" FontWeight="SemiBold" Foreground="White" />
-            <TextBlock Text="OpenWeather · Ctrl+7" FontSize="10.5" Foreground="#88FFFFFF" />
-          </StackPanel>
-        </Button>
-        <Button Grid.Row="2" Grid.Column="0" Classes="hubTile" Click="OnOrbitClick">
-          <StackPanel Spacing="6">
-            <Border x:Name="TileOrbitIcon" HorizontalAlignment="Left" />
-            <TextBlock Text="Orbit" FontSize="13.5" FontWeight="SemiBold" Foreground="White" />
-            <TextBlock Text="Mesh &amp; Cam · Ctrl+⇧+O" FontSize="10.5" Foreground="#88FFFFFF" />
-          </StackPanel>
-        </Button>
-        <Button Grid.Row="2" Grid.Column="1" Classes="hubTile" Click="OnPositronClick">
-          <StackPanel Spacing="6">
-            <Border x:Name="TilePositronIcon" HorizontalAlignment="Left" />
-            <TextBlock Text="Positron" FontSize="13.5" FontWeight="SemiBold" Foreground="White" />
-            <TextBlock Text="OAP/1 · Ctrl+⇧+P" FontSize="10.5" Foreground="#88FFFFFF" />
-          </StackPanel>
-        </Button>
-        <Button Grid.Row="2" Grid.Column="2" Classes="hubTile" Click="OnSettingsClick">
-          <StackPanel Spacing="6">
-            <Border x:Name="TileSettingsIcon" HorizontalAlignment="Left" />
-            <TextBlock Text="Settings" FontSize="13.5" FontWeight="SemiBold" Foreground="White" />
-            <TextBlock Text="Skins &amp; Diag · Ctrl+," FontSize="10.5" Foreground="#88FFFFFF" />
+        <Button x:Name="BpmPillBtn" Grid.Column="1" CornerRadius="18" Padding="13,7"
+                Background="#14FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1"
+                VerticalAlignment="Center" ToolTip.Tip="Open Health &amp; Vitals Hub"
+                Click="OnHealthClick">
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Border x:Name="BpmHeartIconHost" VerticalAlignment="Center" />
+            <TextBlock x:Name="LiveBpmText" Text="-- BPM" FontSize="13" FontWeight="SemiBold"
+                       Foreground="White" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
       </Grid>
 
-      <!-- Today's Agenda Preview -->
-      <Border x:Name="AgendaCard" Classes="glassCard" Padding="16">
-        <StackPanel Spacing="8">
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Grid.Column="0" Text="TODAY'S AGENDA" FontFamily="{StaticResource LcarsFont}" FontSize="12.5" Foreground="#00E5FF" />
-            <Button Grid.Column="1" Classes="dashCard" Click="OnCalendarClick">
-              <TextBlock Text="Open Calendar →" FontSize="11" Foreground="#00E5FF" />
+      <!-- ================================================================ -->
+      <!-- 2. Concentric Recovery Rings + Live Monkey Mascot Hero Card      -->
+      <!-- ================================================================ -->
+      <Border x:Name="RecoveryCard" Classes="glassCard" CornerRadius="24" Padding="20,18">
+        <StackPanel Spacing="14">
+          <Grid Width="174" Height="174" HorizontalAlignment="Center">
+            <controls:CircularProgressRing x:Name="StepsRing" Width="170" Height="170" StrokeThickness="10"
+                                           Progress="0" StartColor="#FF9100" EndColor="#FF5722"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <controls:CircularProgressRing x:Name="SleepRing" Width="136" Height="136" StrokeThickness="10"
+                                           Progress="0" StartColor="#8B5CF6" EndColor="#A855F7"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <controls:CircularProgressRing x:Name="HydrationRing" Width="102" Height="102" StrokeThickness="10"
+                                           Progress="0" StartColor="#00E5FF" EndColor="#00B0FF"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="1">
+              <controls:MonkeyMascotCanvas x:Name="HeroMonkeyMascot" Width="48" Height="48" HorizontalAlignment="Center" />
+              <TextBlock x:Name="HeroStressMoodText" Text="Calm" FontSize="10" FontWeight="Bold"
+                         Foreground="#E6FFFFFF" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Grid>
+
+          <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10" MaxWidth="460" HorizontalAlignment="Stretch">
+            <Button Grid.Column="0" Classes="dashCard" Click="OnHealthClick">
+              <Border CornerRadius="11" Background="#0FFFFFFF" Padding="10,7">
+                <StackPanel HorizontalAlignment="Center" Spacing="2">
+                  <TextBlock x:Name="LegendStepsValue" Text="--" FontSize="15.5" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
+                  <TextBlock Text="STEPS" FontSize="10" FontWeight="Bold" Foreground="#FF9100" LetterSpacing="0.6" HorizontalAlignment="Center" />
+                </StackPanel>
+              </Border>
+            </Button>
+            <Button Grid.Column="1" Classes="dashCard" Click="OnHealthSleepClick">
+              <Border CornerRadius="11" Background="#0FFFFFFF" Padding="10,7">
+                <StackPanel HorizontalAlignment="Center" Spacing="2">
+                  <TextBlock x:Name="LegendSleepValue" Text="--%" FontSize="15.5" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
+                  <TextBlock Text="SLEEP" FontSize="10" FontWeight="Bold" Foreground="#A855F7" LetterSpacing="0.6" HorizontalAlignment="Center" />
+                </StackPanel>
+              </Border>
+            </Button>
+            <Button Grid.Column="2" Classes="dashCard" Click="OnHabitsClick">
+              <Border CornerRadius="11" Background="#0FFFFFFF" Padding="10,7">
+                <StackPanel HorizontalAlignment="Center" Spacing="2">
+                  <TextBlock x:Name="LegendWaterValue" Text="--%" FontSize="15.5" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
+                  <TextBlock Text="WATER" FontSize="10" FontWeight="Bold" Foreground="#00E5FF" LetterSpacing="0.6" HorizontalAlignment="Center" />
+                </StackPanel>
+              </Border>
             </Button>
           </Grid>
-          <StackPanel x:Name="AgendaListPanel" Spacing="5" />
         </StackPanel>
       </Border>
 
-      <!-- Live Linux Media & Remote Deck -->
-      <Border x:Name="MediaCard" Classes="glassCard" Padding="16">
+      <!-- ================================================================ -->
+      <!-- 3. Monkey Co-Pilot Conversational Studio                         -->
+      <!-- ================================================================ -->
+      <Border x:Name="CoPilotCard" Classes="glassCard" CornerRadius="22" Padding="16">
+        <StackPanel Spacing="12">
+          <!-- Studio Header -->
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Border x:Name="CoPilotSparkleHost" VerticalAlignment="Center" />
+              <TextBlock x:Name="CoPilotHeaderLabel" Text="MONKEY CO-PILOT · STUDIO" FontSize="11" FontWeight="Bold"
+                         Foreground="#00E5FF" LetterSpacing="0.8" VerticalAlignment="Center" />
+            </StackPanel>
+
+            <Button x:Name="CoPilotResetBtn" Grid.Column="1" IsVisible="False" Classes="quickChip"
+                    Content="↺ Overview" Foreground="#E2E8F0" Background="#1AFFFFFF" BorderBrush="#2AFFFFFF"
+                    Padding="9,4" FontSize="10" Click="OnResetCoPilotClick" />
+
+            <Button x:Name="CoPilotBriefingBtn" Grid.Column="2" Classes="quickChip"
+                    Content="Full Briefing" Foreground="White" Background="#2400E5FF" BorderBrush="#5500E5FF"
+                    Padding="10,4" FontSize="10" FontWeight="SemiBold" Click="OnOpenBriefingClick" />
+          </Grid>
+
+          <!-- Default Cross-Domain Pulse Card -->
+          <Border x:Name="DefaultPulseCard" CornerRadius="15" Padding="13,11"
+                  Background="#120E1D34" BorderBrush="#3800E5FF" BorderThickness="1">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="11">
+              <Border Grid.Column="0" Width="32" Height="32" CornerRadius="16" Background="#2200E5FF" VerticalAlignment="Top">
+                <Border x:Name="PulseBrainIconHost" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock x:Name="PulseHeadlineText" Text="Synthesizing your live pulse..." FontSize="13" FontWeight="Bold" Foreground="White" TextWrapping="Wrap" />
+                <TextBlock x:Name="PulseBodyText" Text="Loading health, hydration, focus streams, weather, and cashflow signals."
+                           FontSize="12" Foreground="#D8FFFFFF" TextWrapping="Wrap" LineHeight="17" />
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <!-- Active Inline Conversation Turn -->
+          <StackPanel x:Name="InlineTurnHost" IsVisible="False" Spacing="9">
+            <Border HorizontalAlignment="Right" MaxWidth="520" CornerRadius="13" Padding="12,7"
+                    x:Name="TurnQuestionBubble" Background="#3600E5FF" BorderBrush="#6600E5FF" BorderThickness="1">
+              <TextBlock x:Name="TurnQuestionText" FontSize="12" FontWeight="SemiBold" Foreground="White" TextWrapping="Wrap" />
+            </Border>
+
+            <Border x:Name="TurnAnswerCard" CornerRadius="15" Padding="13,11"
+                    Background="#10FFFFFF" BorderBrush="#4000E5FF" BorderThickness="1">
+              <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <TextBlock x:Name="TurnHeadlineText" Grid.Column="0" FontSize="13" FontWeight="Bold" Foreground="White" TextWrapping="Wrap" VerticalAlignment="Center" />
+                  <Border Grid.Column="1" CornerRadius="8" Background="#1E00E5FF" Padding="7,2" VerticalAlignment="Center">
+                    <TextBlock x:Name="CoPilotEngineBadge" Text="Live" FontSize="9.5" FontWeight="Bold" Foreground="#9BEFFF" />
+                  </Border>
+                </Grid>
+                <TextBlock x:Name="TurnBodyText" FontSize="12" Foreground="#E2FFFFFF" TextWrapping="Wrap" LineHeight="17.5" />
+                <StackPanel x:Name="TurnHighlightsPanel" Spacing="4" />
+                <Button x:Name="TurnPortalBtn" HorizontalAlignment="Left" CornerRadius="14" Padding="12,6"
+                        Background="#00E5FF" Foreground="Black" FontSize="11.5" FontWeight="Bold"
+                        Click="OnTurnPortalClick" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- 6 Prefabricated Smart Insight Chips -->
+          <StackPanel Spacing="7">
+            <TextBlock Text="INSTANT PREFABRICATED INSIGHTS" FontSize="9" FontWeight="Bold"
+                       Foreground="#73FFFFFF" LetterSpacing="0.8" />
+            <WrapPanel x:Name="PrefabChipsPanel" Orientation="Horizontal" />
+          </StackPanel>
+
+          <!-- Free-Form Input Row -->
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox x:Name="CoPilotInputBox" Grid.Column="0"
+                     PlaceholderText="Ask Co-Pilot about sleep, water, tasks, sky, wealth..."
+                     FontSize="12" KeyDown="OnCoPilotKeyDown" />
+            <Button x:Name="CoPilotAskBtn" Grid.Column="1" Classes="pill" Content="Ask" Padding="15,6"
+                    Background="#3300E5FF" BorderBrush="#6600E5FF" BorderThickness="1"
+                    Foreground="White" FontWeight="Bold" Click="OnCoPilotAskClick" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- ================================================================ -->
+      <!-- 4. Unified Daily Spotlight & Hub Portals (4 macOS Bands)         -->
+      <!-- ================================================================ -->
+      <StackPanel Spacing="7">
+        <Grid ColumnDefinitions="*,Auto" Margin="4,0">
+          <TextBlock Grid.Column="0" Text="DAILY SPOTLIGHT &amp; HUB PORTALS" FontSize="10" FontWeight="Bold"
+                     Foreground="#80FFFFFF" LetterSpacing="0.9" />
+          <TextBlock Grid.Column="1" Text="Click any row to open Hub" FontSize="10" Foreground="#59FFFFFF" />
+        </Grid>
+
+        <Border x:Name="SpotlightCard" Classes="glassCard" CornerRadius="22" Padding="0">
+          <StackPanel Spacing="0">
+
+            <!-- Band 1: Focus & Mental Stream (TagDoS) -->
+            <Button Classes="dashCard" Click="OnTagdosClick">
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="14,13">
+                <Border Grid.Column="0" Width="36" Height="36" CornerRadius="11" Background="#24FFB300" VerticalAlignment="Center">
+                  <Border x:Name="SpotFocusIconHost" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="Focus &amp; Mental Stream" FontSize="13" FontWeight="Bold" Foreground="White" />
+                    <Border CornerRadius="8" Background="#24FFB300" Padding="6,1.5" VerticalAlignment="Center">
+                      <TextBlock Text="TAGDOS" FontSize="8.5" FontWeight="Bold" Foreground="#FFB300" />
+                    </Border>
+                  </StackPanel>
+                  <WrapPanel x:Name="SpotlightFocusPillsPanel" Orientation="Horizontal" />
+                  <TextBlock x:Name="SpotlightFocusFallback" IsVisible="False" FontSize="11.5" Foreground="#B8FFFFFF" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Border x:Name="SpotFocusChevron" Grid.Column="2" VerticalAlignment="Center" />
+              </Grid>
+            </Button>
+
+            <Rectangle Height="1" Fill="#14FFFFFF" Margin="16,0" />
+
+            <!-- Band 2: Circadian Bio-Guidance -->
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="14,13">
+              <Border Grid.Column="0" Width="36" Height="36" CornerRadius="11" Background="#2200E5FF" VerticalAlignment="Center">
+                <Border x:Name="SpotCircadianIconHost" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <StackPanel Grid.Column="1" Spacing="4">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock x:Name="SpotlightCircadianTitle" Text="Cellular Hydration" FontSize="13" FontWeight="Bold" Foreground="White" />
+                  <Border CornerRadius="8" Background="#2200E5FF" Padding="6,1.5" VerticalAlignment="Center">
+                    <TextBlock x:Name="SpotlightCircadianRange" Text="All Day" FontSize="9" FontWeight="Bold" Foreground="#00E5FF" />
+                  </Border>
+                </StackPanel>
+                <TextBlock x:Name="SpotlightCircadianBody" Text="Maintain steady water intake for optimal cognitive focus."
+                           FontSize="11.5" Foreground="#B8FFFFFF" TextWrapping="Wrap" MaxLines="2" />
+                <WrapPanel Orientation="Horizontal" Margin="0,2,0,0">
+                  <Button x:Name="SpotlightHydroBtn" Classes="quickChip" Content="+300ml · Habits ↗"
+                          Margin="0,0,7,3" FontSize="10" Foreground="#00E5FF" Background="#1F00E5FF" BorderBrush="#4400E5FF"
+                          Click="OnHabitsWaterClick" />
+                  <Button x:Name="SpotlightVitalsBtn" Classes="quickChip" Content="Vitals &amp; Recovery ↗"
+                          Margin="0,0,0,3" FontSize="10" Foreground="#C084FC" Background="#1FA855F7" BorderBrush="#44A855F7"
+                          Click="OnHealthClick" />
+                </WrapPanel>
+              </StackPanel>
+            </Grid>
+
+            <Rectangle Height="1" Fill="#14FFFFFF" Margin="16,0" />
+
+            <!-- Band 3: Cashflow Momentum -->
+            <Button Classes="dashCard" Click="OnFinancesClick">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="14,13">
+                <Border Grid.Column="0" Width="36" Height="36" CornerRadius="11" Background="#2410B981" VerticalAlignment="Center">
+                  <Border x:Name="SpotCashIconHost" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0" Text="Cashflow Momentum" FontSize="13" FontWeight="Bold" Foreground="White" />
+                    <TextBlock x:Name="SpotlightNetFlowText" Grid.Column="1" Text="--" FontSize="10.5" FontWeight="Bold" Foreground="#10B981" VerticalAlignment="Center" />
+                  </Grid>
+                  <Border x:Name="SpotlightCashTrack" Height="6" CornerRadius="3" Background="#16FFFFFF" ClipToBounds="True">
+                    <Grid x:Name="SpotlightCashSplitGrid" ColumnDefinitions="50*,50*" ColumnSpacing="2">
+                      <Border Grid.Column="0" CornerRadius="3" Background="#10B981" />
+                      <Border Grid.Column="1" CornerRadius="3" Background="#FF2D55" />
+                    </Grid>
+                  </Border>
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock x:Name="SpotlightCashRatioText" Grid.Column="0" Text="Inflow vs Outflow" FontSize="10.5" Foreground="#A6FFFFFF" />
+                    <TextBlock Grid.Column="1" Text="Smart Ledger ↗" FontSize="10" FontWeight="Bold" Foreground="#10B981" />
+                  </Grid>
+                </StackPanel>
+              </Grid>
+            </Button>
+
+            <Rectangle Height="1" Fill="#14FFFFFF" Margin="16,0" />
+
+            <!-- Band 4: Editorial Radar & Sky -->
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="14,13">
+              <Border Grid.Column="0" Width="36" Height="36" CornerRadius="11" Background="#2438BDF8" VerticalAlignment="Center">
+                <Border x:Name="SpotRadarIconHost" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <StackPanel Grid.Column="1" Spacing="5">
+                <Button Classes="dashCard" Click="OnNewsClick">
+                  <StackPanel Spacing="1">
+                    <TextBlock x:Name="SpotlightNewsSource" Text="Editorial Radar" FontSize="9.5" FontWeight="Bold" Foreground="#38BDF8" />
+                    <TextBlock x:Name="SpotlightNewsTitle" Text="Tap to explore latest briefings &amp; feeds" FontSize="12" FontWeight="SemiBold"
+                               Foreground="White" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="SpotlightWeatherAdviceBtn" Classes="quickChip" HorizontalAlignment="Left"
+                        Content="Weather · Tap to open ↗" FontSize="10" Foreground="#BAE6FD"
+                        Background="#1A38BDF8" BorderBrush="#4038BDF8" Click="OnWeatherClick" />
+              </StackPanel>
+            </Grid>
+
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
+      <!-- ================================================================ -->
+      <!-- 5. Quick Studios Strip, Agenda & Linux Media Remote              -->
+      <!-- ================================================================ -->
+      <WrapPanel Orientation="Horizontal" Margin="2,0">
+        <Button Classes="quickChip" Margin="0,0,6,6" Content="Cosmos · ^9" Click="OnCosmosClick" />
+        <Button Classes="quickChip" Margin="0,0,6,6" Content="Prism · ^0" Click="OnPrismClick" />
+        <Button Classes="quickChip" Margin="0,0,6,6" Content="Poesis · ^⇧L" Click="OnPoesisClick" />
+        <Button Classes="quickChip" Margin="0,0,6,6" Content="Calendar · ^6" Click="OnCalendarClick" />
+        <Button Classes="quickChip" Margin="0,0,6,6" Content="Orbit · ^⇧O" Click="OnOrbitClick" />
+        <Button Classes="quickChip" Margin="0,0,6,6" Content="Positron · ^⇧P" Click="OnPositronClick" />
+        <Button Classes="quickChip" Margin="0,0,6,6" Content="Settings · ^," Click="OnSettingsClick" />
+      </WrapPanel>
+
+      <Border x:Name="AgendaCard" Classes="glassCard" CornerRadius="18" Padding="14,12">
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Text="TODAY'S AGENDA" FontSize="10" FontWeight="Bold" Foreground="#00E5FF" LetterSpacing="0.8" />
+            <Button Grid.Column="1" Classes="dashCard" Click="OnCalendarClick">
+              <TextBlock Text="Calendar →" FontSize="10.5" Foreground="#00E5FF" />
+            </Button>
+          </Grid>
+          <StackPanel x:Name="AgendaListPanel" Spacing="4" />
+        </StackPanel>
+      </Border>
+
+      <Border x:Name="MediaCard" Classes="glassCard" CornerRadius="18" Padding="14,12">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-          <StackPanel Grid.Column="0" Spacing="3">
-            <TextBlock Text="LINUX MEDIA &amp; REMOTE" FontFamily="{StaticResource LcarsFont}" FontSize="12" Foreground="#34D399" />
-            <TextBlock x:Name="NowPlayingText" Text="No active MPRIS2 player" FontSize="13.5" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis" />
-            <TextBlock x:Name="AudioStatusText" Text="PipeWire ready" FontSize="11" Foreground="#99FFFFFF" />
+          <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+            <TextBlock Text="LINUX MEDIA &amp; REMOTE" FontSize="10" FontWeight="Bold" Foreground="#34D399" LetterSpacing="0.8" />
+            <TextBlock x:Name="NowPlayingText" Text="No active MPRIS2 player" FontSize="12.5" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="AudioStatusText" Text="PipeWire ready" FontSize="10.5" Foreground="#99FFFFFF" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <Button x:Name="PrevBtn" Classes="glassCircle" Width="34" Height="34" Click="OnPrevClick" />
-            <Button x:Name="PlayBtn" Classes="glassCircle" Width="38" Height="38" Click="OnPlayPauseClick" />
-            <Button x:Name="NextBtn" Classes="glassCircle" Width="34" Height="34" Click="OnNextClick" />
+            <Button x:Name="PrevBtn" Classes="glassCircle" Width="32" Height="32" Click="OnPrevClick" />
+            <Button x:Name="PlayBtn" Classes="glassCircle" Width="36" Height="36" Click="OnPlayPauseClick" />
+            <Button x:Name="NextBtn" Classes="glassCircle" Width="32" Height="32" Click="OnNextClick" />
           </StackPanel>
         </Grid>
       </Border>

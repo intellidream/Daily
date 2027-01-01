@@ -32,6 +32,7 @@ public partial class GlanceWindow : Window
     private readonly LinuxWidgetHostService _widgets;
     private string _entryMode = "note";
     private AppUiSkin _skin = AppUiSkin.LiquidGlass;
+    private bool _orbitExpanded;
     private DateTime _shownAtUtc = DateTime.MinValue;
     private DispatcherTimer? _feedbackTimer;
 
@@ -72,7 +73,15 @@ public partial class GlanceWindow : Window
 
     private void OnAvatarChanged(Bitmap? bmp) => Dispatcher.UIThread.Post(() => ApplyAvatar(bmp));
     private void OnLiveHabitsUpdated() { if (IsVisible) Dispatcher.UIThread.Post(() => _ = RefreshHabitsAsync()); }
-    private void OnLiveOrbitUpdated() { if (IsVisible) Dispatcher.UIThread.Post(() => OrbitStatusText.Text = $"Orbit Mesh · {_orbit.FleetDevices.Count(d => d.IsOnline)} online"); }
+    private void OnLiveOrbitUpdated()
+    {
+        if (!IsVisible) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            OrbitStatusText.Text = $"Orbit Mesh · {_orbit.FleetDevices.Count(d => d.IsOnline)} online";
+            if (_orbitExpanded) RenderOrbitExpandedDevices();
+        });
+    }
 
     private void OnWindowClosing(object? sender, WindowClosingEventArgs e)
     {
@@ -109,10 +118,13 @@ public partial class GlanceWindow : Window
     {
         var white = Brushes.White;
         VeilToggleBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Veil, 12, white, 1.9);
-        MoonIconHost.Content = VectorIcons.CreateFillIcon(VectorIcons.Moon, 16, new SolidColorBrush(Color.Parse("#FDE047")));
-        MediaPlayBtn.Content = VectorIcons.CreateFillIcon(VectorIcons.Play, 10, new SolidColorBrush(Color.Parse("#00E5FF")));
-        MediaNextBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.SkipNext, 11, white, 1.9);
-        MuteBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Volume, 11, white, 1.9);
+        WeatherCondIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Cloud, 20, new SolidColorBrush(Color.Parse("#BAE6FD")), 1.9);
+        VitalsHeartIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Heart, 18, new SolidColorBrush(Color.Parse("#FF2D55")));
+        VitalsStepsIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Activity, 10, new SolidColorBrush(Color.Parse("#00E5FF")), 2.0);
+        MediaPlayBtn.Content = VectorIcons.CreateFillIcon(VectorIcons.Play, 9.5, new SolidColorBrush(Color.Parse("#00E5FF")));
+        MediaNextBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.SkipNext, 10.5, white, 1.9);
+        MuteBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Volume, 10.5, white, 1.9);
+        OrbitExpandBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.ArrowDown, 10.5, new SolidColorBrush(Color.Parse("#00E5FF")), 2.0);
     }
 
     private void BuildQuickJumpGrid()
@@ -272,13 +284,26 @@ public partial class GlanceWindow : Window
         VeilToggleBtn.IsVisible = LinuxSettingsService.Load().LoreenVeilUnlocked;
         ApplyAvatar(_avatar.CurrentAvatar);
 
+        int? cloudPct = null;
         try
         {
             var wx = await _weather.GetWeatherForSavedOrDetectedAsync(forceRefresh: false);
             if (wx != null)
             {
+                cloudPct = wx.Clouds;
                 WeatherTempText.Text = $"{wx.Temperature:0}{wx.TempUnitSymbol}";
-                WeatherCityText.Text = $"{wx.CityName} · {wx.Condition}";
+                WeatherCityText.Text = $"{wx.CityName}";
+                var desc = (wx.Description ?? wx.Condition ?? "").ToLowerInvariant();
+                var (wIcon, wHex) = desc switch
+                {
+                    var d when d.Contains("thunder") || d.Contains("storm") => (VectorIcons.Bolt, "#FBBF24"),
+                    var d when d.Contains("rain") || d.Contains("drizzle") || d.Contains("shower") => (VectorIcons.Drop, "#38BDF8"),
+                    var d when d.Contains("snow") || d.Contains("sleet") => (VectorIcons.Sparkles, "#E0F2FE"),
+                    var d when d.Contains("mist") || d.Contains("fog") || d.Contains("wind") => (VectorIcons.Wind, "#94A3B8"),
+                    var d when d.Contains("clear") || d.Contains("sun") => (VectorIcons.Sun, "#FDE047"),
+                    _ => (VectorIcons.Cloud, "#BAE6FD")
+                };
+                WeatherCondIconHost.Child = VectorIcons.CreateStrokeIcon(wIcon, 20, new SolidColorBrush(Color.Parse(wHex)), 1.9);
             }
         }
         catch { }
@@ -291,7 +316,7 @@ public partial class GlanceWindow : Window
                 var latestBpm = hs.Summary?.Cardiovascular?.IntradayHeartRate?.LastOrDefault()?.Bpm;
                 var bpm = latestBpm > 0 ? latestBpm : hs.Rhr;
                 HealthBpmText.Text = bpm.HasValue && bpm > 0 ? $"{bpm:0} bpm" : "-- bpm";
-                HealthStepsText.Text = hs.Steps.HasValue ? $"{hs.Steps:N0} steps" : "-- steps";
+                HealthStepsText.Text = hs.Steps.HasValue ? $"{hs.Steps:N0}" : "--";
             }
         }
         catch { }
@@ -299,9 +324,20 @@ public partial class GlanceWindow : Window
         try
         {
             var s = LinuxSettingsService.Load();
-            var moon = AstronomyService.Shared.GetMoonPhase(DateTime.UtcNow, s.LastLatitude ?? 44.4323, s.LastLongitude ?? 26.1063);
+            var lat = s.LastLatitude ?? 44.4323;
+            var lon = s.LastLongitude ?? 26.1063;
+            var now = DateTime.UtcNow;
+            var moon = AstronomyService.Shared.GetMoonPhase(now, lat, lon);
+            var bortle = CosmosCatalogRepository.Shared.IsLoaded ? CosmosCatalogRepository.Shared.GetBortleClass(lat, lon) : 5;
+            var cond = AstronomyService.Shared.EvaluateStargazingConditions(lat, lon, now, cloudCoverTotal: cloudPct, bortleClass: bortle);
+
+            GlanceMoonCanvas.Update(moon.IlluminatedFraction, moon.IsWaxing, nightVision: false);
             CosmosMoonText.Text = moon.Description;
-            CosmosIllumText.Text = $"{moon.IlluminationPercent}%";
+            CosmosSubText.Text = $"{moon.IlluminationPercent}% illuminated · Bortle {bortle}";
+            GlanceSkyScoreText.Text = $"{cond.Score} {cond.Quality}";
+            var sCol = cond.Score >= 80 ? "#34D399" : (cond.Score >= 60 ? "#38BDF8" : (cond.Score >= 40 ? "#FBBF24" : "#FF6B6B"));
+            GlanceSkyScoreText.Foreground = new SolidColorBrush(Color.Parse(sCol));
+            GlanceSkyScorePill.Background = new SolidColorBrush(Color.Parse(sCol)) { Opacity = 0.18 };
         }
         catch { }
 
@@ -309,6 +345,8 @@ public partial class GlanceWindow : Window
         {
             var online = _orbit.FleetDevices.Count(d => d.IsOnline);
             OrbitStatusText.Text = $"Orbit Mesh · {online} online";
+            UpdateOrbitVeilLabel();
+            if (_orbitExpanded) RenderOrbitExpandedDevices();
             var players = await _sysControl.GetActivePlayersAsync();
             var p = players.FirstOrDefault();
             MediaTitleText.Text = p != null ? (string.IsNullOrWhiteSpace(p.Title) ? p.Identity : p.Title) : "No MPRIS2 player";
@@ -329,7 +367,7 @@ public partial class GlanceWindow : Window
                 : Math.Max(500, s.HabitsWaterTargetLiters * 1000);
             var waterLogs = await _habits.GetLogsAsync("water", DateTime.Today);
             double waterMl = waterLogs.Sum(l => l.Unit?.Equals("L", StringComparison.OrdinalIgnoreCase) == true ? l.Value * 1000 : l.Value);
-            WaterSummaryText.Text = $"{waterMl / 1000.0:0.00} / {targetMl / 1000.0:0.0} L";
+            WaterSummaryText.Text = $"{waterMl:N0} / {targetMl:N0} ml";
             WaterBarFill.Width = Math.Max(4, Math.Clamp(waterMl / Math.Max(1, targetMl), 0, 1) * 308);
 
             var smokesGoal = await _habits.GetGoalAsync("smokes");
@@ -370,6 +408,107 @@ public partial class GlanceWindow : Window
     private async void OnMediaPlayClick(object? sender, RoutedEventArgs e) => await RunSafeAsync(() => _sysControl.SendMediaCommandAsync("playpause"));
     private async void OnMediaNextClick(object? sender, RoutedEventArgs e) => await RunSafeAsync(() => _sysControl.SendMediaCommandAsync("next"));
     private async void OnMuteClick(object? sender, RoutedEventArgs e) => await RunSafeAsync(() => _sysControl.ToggleMuteAsync());
+
+    private void OnToggleOrbitExpandClick(object? sender, RoutedEventArgs e)
+    {
+        _orbitExpanded = !_orbitExpanded;
+        OrbitExpandedPanel.IsVisible = _orbitExpanded;
+        OrbitExpandBtn.Content = VectorIcons.CreateStrokeIcon(
+            _orbitExpanded ? VectorIcons.ArrowUp : VectorIcons.ArrowDown,
+            10.5, new SolidColorBrush(Color.Parse("#00E5FF")), 2.0);
+        if (_orbitExpanded) RenderOrbitExpandedDevices();
+    }
+
+    private void UpdateOrbitVeilLabel()
+    {
+        var veiled = LinuxSettingsService.Load().IsLoreenVeilActive;
+        OrbitVeilAllBtn.Content = veiled ? "Unveil All" : "Veil All";
+    }
+
+    private void RenderOrbitExpandedDevices()
+    {
+        OrbitDevicesListPanel.Children.Clear();
+        var devs = _orbit.FleetDevices.Take(5).ToList();
+        if (devs.Count == 0)
+        {
+            OrbitDevicesListPanel.Children.Add(new TextBlock
+            {
+                Text = "No Constellation peers discovered yet.",
+                FontSize = 10,
+                Foreground = new SolidColorBrush(Color.Parse("#80FFFFFF"))
+            });
+            return;
+        }
+        foreach (var dev in devs)
+        {
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 6 };
+            row.Children.Add(new TextBlock
+            {
+                Text = dev.DisplayName,
+                FontSize = 10.5,
+                Foreground = dev.IsOnline ? Brushes.White : new SolidColorBrush(Color.Parse("#80FFFFFF")),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            if (dev.BatteryPct.HasValue)
+            {
+                var batTb = new TextBlock
+                {
+                    Text = $"{dev.BatteryPct.Value}%",
+                    FontSize = 10,
+                    FontWeight = FontWeight.SemiBold,
+                    Foreground = new SolidColorBrush(Color.Parse(dev.BatteryPct.Value <= 15 ? "#FF453A" : "#9FB3C8"))
+                };
+                Grid.SetColumn(batTb, 1);
+                row.Children.Add(batTb);
+            }
+            var stTb = new TextBlock
+            {
+                Text = dev.IsOnline ? "Online" : "Offline",
+                FontSize = 9.5,
+                FontWeight = FontWeight.Bold,
+                Foreground = new SolidColorBrush(Color.Parse(dev.IsOnline ? "#34D399" : "#64748B"))
+            };
+            Grid.SetColumn(stTb, 2);
+            row.Children.Add(stTb);
+            OrbitDevicesListPanel.Children.Add(row);
+        }
+    }
+
+    private async void OnOrbitVeilAllClick(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var nextVeil = !LinuxSettingsService.Load().IsLoreenVeilActive;
+            var res = await _orbit.SendCommandAsync("all", "loreen_veil_set", new Dictionary<string, string>
+            {
+                ["enabled"] = nextVeil ? "true" : "false"
+            });
+            ToggleVeilRequested?.Invoke();
+            UpdateOrbitVeilLabel();
+            ShowSaved(res.Ok ? $"Broadcasted Veil={(nextVeil ? "ON" : "OFF")}" : res.Message);
+        }
+        catch (Exception ex) { ShowSaved($"Veil broadcast failed: {ex.Message}"); }
+    }
+
+    private async void OnOrbitDropClipboardClick(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var raw = (await LinuxClipboardHelper.GetTextUtf8Async(this))?.Trim() ?? "";
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                ShowSaved("Clipboard is empty");
+                return;
+            }
+            bool isUrl = raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+            var res = await _orbit.SendDropAsync("all", isUrl ? "link" : "clipboard_text",
+                isUrl ? "Clipboard Link" : "Clipboard Text",
+                isUrl ? raw : null,
+                raw);
+            ShowSaved(res.Ok ? "Dropped clipboard to Fleet!" : res.Message);
+        }
+        catch (Exception ex) { ShowSaved($"Drop failed: {ex.Message}"); }
+    }
 
     private async void OnCoffee100Click(object? sender, RoutedEventArgs e) => await LogHabitAsync("water", 100, "ml", "{\"drink\":\"Coffee\"}");
     private async void OnWater150Click(object? sender, RoutedEventArgs e) => await LogHabitAsync("water", 150, "ml", "{\"drink\":\"Water\"}");

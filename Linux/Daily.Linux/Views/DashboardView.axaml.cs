@@ -152,7 +152,7 @@ public partial class DashboardView : UserControl
         PoesisIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Poesis, 13, new SolidColorBrush(Color.Parse("#C084FC")));
         PrismIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Prism, 13, new SolidColorBrush(Color.Parse("#38BDF8")));
         StressIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Health, 13, new SolidColorBrush(Color.Parse("#A78BFA")));
-        StressMoodIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Smile, 20, new SolidColorBrush(Color.Parse("#34D399")), 1.85);
+        StressCardMascot.Update("zen", animate: false);
         PositronIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Positron, 13, new SolidColorBrush(Color.Parse("#38BDF8")));
         OrbitIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Orbit, 13, new SolidColorBrush(Color.Parse("#00E5FF")));
         BriefingSparkleHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Sparkles, 13, new SolidColorBrush(Color.Parse("#00E5FF")));
@@ -480,9 +480,11 @@ public partial class DashboardView : UserControl
                 break;
 
             case DashboardWidgetCatalog.Stress:
-                StressMoodBadge.Width = isSmall ? 34 : 44;
-                StressMoodBadge.Height = isSmall ? 34 : 44;
-                StressMoodBadge.CornerRadius = new CornerRadius(isSmall ? 17 : 22);
+                StressMoodBadge.Width = isSmall ? 36 : 46;
+                StressMoodBadge.Height = isSmall ? 36 : 46;
+                StressMoodBadge.CornerRadius = new CornerRadius(isSmall ? 18 : 23);
+                StressCardMascot.Width = isSmall ? 32 : 42;
+                StressCardMascot.Height = isSmall ? 32 : 42;
                 StressValueText.FontSize = isSmall ? 17 : 22;
                 StressCard.Padding = compact ? new Thickness(13, 12) : new Thickness(16, 14);
                 break;
@@ -857,14 +859,14 @@ public partial class DashboardView : UserControl
                 UpdateStressGaugeWidth();
                 var band = st <= 35 ? "Calm" : (st <= 65 ? "Balanced" : "Elevated");
                 var sCol = st <= 35 ? "#34D399" : (st <= 65 ? "#FBBF24" : "#FF453A");
-                var moodPath = st <= 35 ? VectorIcons.Smile : (st <= 65 ? VectorIcons.Meh : VectorIcons.Frown);
+                var mood = st >= 75 ? "overheated" : (st >= 50 ? "busy" : (st >= 25 ? "curious" : "zen"));
                 StressValueText.Text = $"{st} / 100";
                 StressBandText.Text = band;
                 StressBandText.Foreground = new SolidColorBrush(Color.Parse(sCol));
                 StressBandPill.Background = new SolidColorBrush(Color.Parse(sCol)) { Opacity = 0.18 };
-                StressMoodBadge.Background = new SolidColorBrush(Color.Parse(sCol)) { Opacity = 0.16 };
-                StressMoodBadge.BorderBrush = new SolidColorBrush(Color.Parse(sCol)) { Opacity = 0.45 };
-                StressMoodIconHost.Child = VectorIcons.CreateStrokeIcon(moodPath, 20, new SolidColorBrush(Color.Parse(sCol)), 1.9);
+                StressMoodBadge.Background = new SolidColorBrush(Color.Parse(sCol)) { Opacity = 0.14 };
+                StressMoodBadge.BorderBrush = new SolidColorBrush(Color.Parse(sCol)) { Opacity = 0.40 };
+                StressCardMascot.Update(mood, animate: false);
             }
             var hrvStr = sum.HrvSdnn.HasValue ? $"{sum.HrvSdnn:0} ms" : "-- ms";
             var rhrStr = sum.Rhr.HasValue ? $"{sum.Rhr:0} bpm" : "-- bpm";
