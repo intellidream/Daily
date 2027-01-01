@@ -2253,6 +2253,17 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         await SendBroadcastAsync("ack", ack).ConfigureAwait(false);
     }
 
+    private static string ComputeDeterministicDeviceId(string userId, string deviceKey)
+    {
+        var bytes = System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes($"daily-orbit:{userId.ToLowerInvariant()}:{deviceKey.ToLowerInvariant()}"));
+        var guidBytes = new byte[16];
+        Array.Copy(bytes, guidBytes, 16);
+        guidBytes[6] = (byte)((guidBytes[6] & 0x0F) | 0x40);
+        guidBytes[8] = (byte)((guidBytes[8] & 0x3F) | 0x80);
+        return new Guid(guidBytes).ToString("D").ToLowerInvariant();
+    }
+
     private async Task UpsertLocalDeviceRecordAsync(bool force)
     {
         string? uid = _activeUserId;
@@ -2268,6 +2279,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         {
             var row = new OrbitDeviceRecord
             {
+                Id = ComputeDeterministicDeviceId(uid, LocalDeviceKey),
                 UserId = uid,
                 DeviceKey = LocalDeviceKey,
                 DisplayName = LocalDisplayName,
@@ -2290,7 +2302,10 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                 })
                 .ConfigureAwait(false);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[OrbitConstellation] Upsert orbit_devices warning: {ex.Message}");
+        }
     }
 
     private bool MarkDropNotified(string dropId)
