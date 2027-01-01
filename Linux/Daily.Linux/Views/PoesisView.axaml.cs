@@ -547,16 +547,13 @@ public partial class PoesisView : UserControl
                 Cursor = new Cursor(StandardCursorType.Hand),
                 Child = stack
             };
-            card.PointerPressed += (_, e) =>
+            ScrollSafeTapHelper.Attach(card, () =>
             {
-                if (e.GetCurrentPoint(card).Properties.IsLeftButtonPressed && _filter != "trash")
-                {
-                    _selected = entry;
-                    _compactShowingReader = true;
-                    RenderList();
-                    RenderSelected();
-                }
-            };
+                _selected = entry;
+                _compactShowingReader = true;
+                RenderList();
+                RenderSelected();
+            }, canTap: () => _filter != "trash");
             EntriesListPanel.Children.Add(card);
         }
     }

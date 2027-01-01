@@ -431,7 +431,7 @@ public partial class HealthView : UserControl
 
         var card = Card(grid, 16, colHex);
         card.Cursor = new Cursor(StandardCursorType.Hand);
-        card.PointerPressed += (_, _) => SwitchSubTab(HealthSubTab.Readiness);
+        ScrollSafeTapHelper.Attach(card, () => SwitchSubTab(HealthSubTab.Readiness));
         return card;
     }
 
@@ -463,7 +463,7 @@ public partial class HealthView : UserControl
 
         var card = Card(grid, 16, "#AF52DE");
         card.Cursor = new Cursor(StandardCursorType.Hand);
-        card.PointerPressed += (_, _) => SwitchSubTab(HealthSubTab.Sleep);
+        ScrollSafeTapHelper.Attach(card, () => SwitchSubTab(HealthSubTab.Sleep));
         return card;
     }
 
@@ -505,7 +505,7 @@ public partial class HealthView : UserControl
 
         var card = Card(grid, 16, colHex);
         card.Cursor = new Cursor(StandardCursorType.Hand);
-        card.PointerPressed += (_, _) => SwitchSubTab(HealthSubTab.Stress);
+        ScrollSafeTapHelper.Attach(card, () => SwitchSubTab(HealthSubTab.Stress));
         return card;
     }
 

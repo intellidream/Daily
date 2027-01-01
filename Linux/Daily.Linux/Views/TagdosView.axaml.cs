@@ -343,7 +343,7 @@ public partial class TagdosView : UserControl
                     sp.Children.Add(new TextBlock { Text = note.Content.Length > 140 ? note.Content[..140] + "…" : note.Content, FontSize = 12, FontFamily = nFont, Foreground = MutedBrush(), TextWrapping = TextWrapping.Wrap });
                 var card = Card(sp, 14, "#FF9500");
                 card.Cursor = new Cursor(StandardCursorType.Hand);
-                card.PointerPressed += (_, _) => { _selectedNote = note; _selectedIndex = -2; RebuildSelectorBar(); RenderActiveContent(); };
+                ScrollSafeTapHelper.Attach(card, () => { _selectedNote = note; _selectedIndex = -2; RebuildSelectorBar(); RenderActiveContent(); });
                 ContentHost.Children.Add(card);
             }
         }
@@ -359,7 +359,7 @@ public partial class TagdosView : UserControl
                     sp.Children.Add(new TextBlock { Text = note.Content.Length > 120 ? note.Content[..120] + "…" : note.Content, FontSize = 11.5, FontFamily = nFont, Foreground = MutedBrush(), TextWrapping = TextWrapping.Wrap });
                 var card = Card(sp, 12, "#38BDF8");
                 card.Cursor = new Cursor(StandardCursorType.Hand);
-                card.PointerPressed += (_, _) => { _selectedNote = note; _selectedIndex = -2; RebuildSelectorBar(); RenderActiveContent(); };
+                ScrollSafeTapHelper.Attach(card, () => { _selectedNote = note; _selectedIndex = -2; RebuildSelectorBar(); RenderActiveContent(); });
                 ContentHost.Children.Add(card);
             }
         }

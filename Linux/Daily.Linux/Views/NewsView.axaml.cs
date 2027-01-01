@@ -780,24 +780,12 @@ public partial class NewsView : UserControl
         }
         root.Children.Add(midGrid);
 
-        // Row 3: Clickable BiasSpectrumBar (opens Orbit Lens Perspectives directly!)
+        // Row 3: Scroll-safe clickable BiasSpectrumBar (opens Orbit Lens Perspectives directly!)
         if (cluster != null && cluster.HasMultipleSources)
         {
-            var specBtn = new Button
-            {
-                Background = Brushes.Transparent,
-                BorderThickness = new Thickness(0),
-                Padding = new Thickness(0),
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Content = BuildBiasSpectrumRow(cluster)
-            };
-            specBtn.Click += (_, e) =>
-            {
-                e.Handled = true;
-                _ = OpenArticleInReaderAsync(item, cluster, openPerspectives: true);
-            };
-            root.Children.Add(specBtn);
+            var specRow = BuildBiasSpectrumRow(cluster);
+            ScrollSafeTapHelper.Attach(specRow, () => _ = OpenArticleInReaderAsync(item, cluster, openPerspectives: true), FeedScrollViewer);
+            root.Children.Add(specRow);
         }
 
         // Row 4: Author + Quick Actions
@@ -847,11 +835,7 @@ public partial class NewsView : UserControl
         root.Children.Add(footer);
 
         card.Child = root;
-        card.PointerPressed += (_, e) =>
-        {
-            if (e.GetCurrentPoint(card).Properties.IsLeftButtonPressed)
-                _ = OpenArticleInReaderAsync(item, cluster);
-        };
+        ScrollSafeTapHelper.Attach(card, () => _ = OpenArticleInReaderAsync(item, cluster), FeedScrollViewer);
         return card;
     }
 

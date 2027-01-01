@@ -106,7 +106,7 @@
       </Border>
 
       <!-- Centered Single-Column Feed Stream -->
-      <ScrollViewer x:Name="FeedScrollViewer" Grid.Row="4" Padding="18,2,18,108" HorizontalScrollBarVisibility="Disabled">
+      <ScrollViewer x:Name="FeedScrollViewer" Grid.Row="4" Padding="18,2,18,108" HorizontalScrollBarVisibility="Disabled" IsScrollInertiaEnabled="True">
         <StackPanel MaxWidth="860" HorizontalAlignment="Stretch" Spacing="12">
           <Border x:Name="FeedLoadingBanner" IsVisible="False" CornerRadius="14" Background="#1600E5FF" BorderBrush="#3300E5FF" BorderThickness="1" Padding="14,9">
             <TextBlock x:Name="FeedLoadingText" Text="Refreshing news feeds..." FontSize="12" Foreground="#C8F7FF" />
