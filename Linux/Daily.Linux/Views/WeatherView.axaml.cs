@@ -300,7 +300,7 @@ public partial class WeatherView : UserControl
 
         var tiles = new (string Icon, string Title, string Value, string Unit, string Sub, string Accent)[]
         {
-            (VectorIcons.Wind, "Wind", $"{s.WindSpeed:0.1}", s.WindUnitLabel, $"Direction: {s.WindCardinalDirection} ({s.WindDeg}°)", "#00E5FF"),
+            (VectorIcons.Wind, "Wind", $"{s.WindSpeed:0.0}", s.WindUnitLabel, $"Direction: {s.WindCardinalDirection} ({s.WindDeg}°)", "#00E5FF"),
             (VectorIcons.Drop, "Humidity", $"{s.Humidity}", "%", s.Humidity > 65 ? "High moisture" : (s.Humidity < 35 ? "Dry air" : "Comfortable"), "#4A9EFF"),
             (VectorIcons.Thermometer, "Pressure", $"{s.Pressure}", "hPa", s.Pressure >= 1013 ? "High pressure" : "Low pressure", "#7FF0D5"),
             (VectorIcons.Eye, "Visibility", $"{visKm:0.0}", "km", visKm >= 10 ? "Clear view" : "Reduced visibility", "#A0B2C6"),

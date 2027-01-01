@@ -334,13 +334,13 @@ public partial class CosmosView : UserControl
         var cond = _astro.EvaluateStargazingConditions(lat, lon, utc, cloudCoverTotal: _liveCloudCoverPct, bortleClass: bortle);
         SkyScoreNumberText.Text = $"{cond.Score}";
         SkyQualityText.Text = $"/ 100 · {cond.Quality}";
-        BortleText.Text = $"Bortle {cond.LightPollutionBortle} · NELM {cond.LimitingMagnitude:0.1}";
+        BortleText.Text = $"Bortle {cond.LightPollutionBortle} · NELM {cond.LimitingMagnitude:0.0}";
         SkyDetailsText.Text = cond.Summary;
 
         var moon = _astro.GetMoonPhase(utc, lat, lon);
         MoonCanvas.Update(moon.IlluminatedFraction, moon.IsWaxing, SkyCanvas.NightVisionMode);
         MoonSummaryText.Text = $"{moon.Description} ({moon.IlluminationPercent}%)";
-        MoonMetaText.Text = $"Age {moon.AgeDays:0.1}d · {(moon.TopocentricDistanceKm ?? moon.DistanceKm):N0} km";
+        MoonMetaText.Text = $"Age {moon.AgeDays:0.0}d · {(moon.TopocentricDistanceKm ?? moon.DistanceKm):N0} km";
 
         var sun = _astro.GetSunTimes(utc, lat, lon);
         SunTimesText.Text =
@@ -372,7 +372,7 @@ public partial class CosmosView : UserControl
             });
             left.Children.Add(new TextBlock
             {
-                Text = $"Alt {body.Altitude:+0.0;-0.0}° · Az {body.Azimuth:0.0}°" + (body.Magnitude.HasValue ? $" · mag {body.Magnitude:0.1}" : ""),
+                Text = $"Alt {body.Altitude:+0.0;-0.0}° · Az {body.Azimuth:0.0}°" + (body.Magnitude.HasValue ? $" · mag {body.Magnitude:0.0}" : ""),
                 FontSize = 10.5,
                 FontFamily = new FontFamily("monospace"),
                 Foreground = isUp ? new SolidColorBrush(Color.Parse("#9FB3C8")) : new SolidColorBrush(Color.Parse("#55FFFFFF"))

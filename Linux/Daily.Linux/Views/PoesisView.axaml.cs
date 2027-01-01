@@ -277,7 +277,7 @@ public partial class PoesisView : UserControl
             ("prose", "Prose"),
             ("journal", "Journal"),
             ("drafts", "Drafts"),
-            ("favorites", "★"),
+            ("favorites", "Fav"),
             ("trash", trashCount > 0 ? $"Trash ({trashCount})" : "Trash")
         };
 
@@ -285,9 +285,22 @@ public partial class PoesisView : UserControl
         {
             bool active = _filter == key;
             var activeHex = key == "trash" ? "#44FF453A" : "#3DC4B5FD";
+            object content = key == "favorites"
+                ? new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 4,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Children =
+                    {
+                        VectorIcons.CreateFillIcon(VectorIcons.Star, 10.5, new SolidColorBrush(Color.Parse(active ? "#FDE047" : "#C4B5FD"))),
+                        new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center }
+                    }
+                }
+                : label;
             var btn = new Button
             {
-                Content = label,
+                Content = content,
                 CornerRadius = new CornerRadius(11),
                 Padding = new Thickness(9, 4),
                 FontSize = 11.5,

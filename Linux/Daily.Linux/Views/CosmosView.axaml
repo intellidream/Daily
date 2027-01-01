@@ -11,8 +11,8 @@
       <!-- Real-Sky Skia GPU Planetarium -->
       <controls:CosmosObservatoryCanvas x:Name="SkyCanvas" />
 
-      <!-- Floating Top HUD Bar -->
-      <StackPanel VerticalAlignment="Top" Margin="14,12,14,0" Spacing="8">
+      <!-- Floating Top HUD Bar (3 non-overlapping rows) -->
+      <StackPanel VerticalAlignment="Top" Margin="14,12,14,0" Spacing="6">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
 
           <!-- Left: Back + Weather shortcut -->
@@ -28,21 +28,6 @@
             </Button>
           </StackPanel>
 
-          <!-- Center: Isolated Live Heading Readout -->
-          <Border Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center"
-                  Background="#CC070D19" BorderBrush="#26FFFFFF" BorderThickness="1"
-                  CornerRadius="14" Padding="12,4">
-            <StackPanel Spacing="1">
-              <TextBlock x:Name="HeadingReadoutText" Text="Loading sky..." FontSize="12" FontWeight="Bold"
-                         Foreground="White" HorizontalAlignment="Center" />
-              <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
-                <Ellipse x:Name="StatusDot" Width="6" Height="6" Fill="#00E676" VerticalAlignment="Center" />
-                <TextBlock x:Name="EphemerisStatusText" Text="LIVE EPHEMERIS" FontFamily="monospace" FontSize="10"
-                           Foreground="#CBD5E1" VerticalAlignment="Center" />
-              </StackPanel>
-            </StackPanel>
-          </Border>
-
           <!-- Right: Night-Vision, Layers, Split Toggle, Search -->
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
             <Button x:Name="NightVisionBtn" Classes="glassCircle" Width="34" Height="34" Padding="0"
@@ -56,18 +41,32 @@
           </StackPanel>
         </Grid>
 
-        <!-- Floating Zoom Presets Strip -->
-        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Left">
-          <Button x:Name="ZoomEyeBtn" Classes="quickChip" Content="Naked Eye 85°" FontSize="10.5" Padding="10,4" Click="OnZoomNakedEyeClick" />
-          <Button x:Name="ZoomBinoBtn" Classes="quickChip" Content="Binoculars 45°" FontSize="10.5" Padding="10,4" Click="OnZoomBinocularsClick" />
-          <Button x:Name="ZoomWideBtn" Classes="quickChip" Content="Wide 22°" FontSize="10.5" Padding="10,4" Click="OnZoomWideClick" />
-          <Button x:Name="ZoomPlanetBtn" Classes="quickChip" Content="Planetary 12°" FontSize="10.5" Padding="10,4" Click="OnZoomPlanetaryClick" />
-          <Border Width="1" Background="#30FFFFFF" Margin="2,3" />
-          <ToggleButton x:Name="AtmosphereToggle" Classes="pill" Content="Atmosphere" FontSize="10.5" Padding="10,4"
+        <!-- Row 2: Isolated Live Heading Readout -->
+        <Border HorizontalAlignment="Center" MaxWidth="520"
+                Background="#CC070D19" BorderBrush="#26FFFFFF" BorderThickness="1"
+                CornerRadius="14" Padding="12,4">
+          <StackPanel Spacing="1">
+            <TextBlock x:Name="HeadingReadoutText" Text="Loading sky..." FontSize="11.5" FontWeight="Bold"
+                       Foreground="White" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+              <Ellipse x:Name="StatusDot" Width="6" Height="6" Fill="#00E676" VerticalAlignment="Center" />
+              <TextBlock x:Name="EphemerisStatusText" Text="LIVE EPHEMERIS" FontFamily="monospace" FontSize="9.5"
+                         Foreground="#CBD5E1" VerticalAlignment="Center" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- Row 3: Wrapping Zoom Presets Strip -->
+        <WrapPanel Orientation="Horizontal" HorizontalAlignment="Left">
+          <Button x:Name="ZoomEyeBtn" Classes="quickChip" Content="Naked Eye 85°" FontSize="10.5" Padding="10,4" Margin="0,0,5,4" Click="OnZoomNakedEyeClick" />
+          <Button x:Name="ZoomBinoBtn" Classes="quickChip" Content="Binoculars 45°" FontSize="10.5" Padding="10,4" Margin="0,0,5,4" Click="OnZoomBinocularsClick" />
+          <Button x:Name="ZoomWideBtn" Classes="quickChip" Content="Wide 22°" FontSize="10.5" Padding="10,4" Margin="0,0,5,4" Click="OnZoomWideClick" />
+          <Button x:Name="ZoomPlanetBtn" Classes="quickChip" Content="Planetary 12°" FontSize="10.5" Padding="10,4" Margin="0,0,5,4" Click="OnZoomPlanetaryClick" />
+          <ToggleButton x:Name="AtmosphereToggle" Classes="pill" Content="Atmosphere" FontSize="10.5" Padding="10,4" Margin="0,0,5,4"
                         IsChecked="True" IsCheckedChanged="OnLayerToggleChanged" />
-          <ToggleButton x:Name="ZenithToggle" Classes="pill" Content="Planisphere" FontSize="10.5" Padding="10,4"
+          <ToggleButton x:Name="ZenithToggle" Classes="pill" Content="Planisphere" FontSize="10.5" Padding="10,4" Margin="0,0,5,4"
                         IsChecked="False" IsCheckedChanged="OnZenithToggleChanged" />
-        </StackPanel>
+        </WrapPanel>
       </StackPanel>
 
       <!-- Floating Layers Popover -->
@@ -176,11 +175,13 @@
           <!-- Jupiter & Galilean Moons + Saturn Ring Tilt -->
           <Border x:Name="DeckJupiterCard" Padding="14">
             <StackPanel Spacing="6">
-              <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="2">
                 <TextBlock Text="JUPITER &amp; GALILEAN MOONS" FontSize="9.5" FontWeight="Bold" Foreground="#FDBA74" />
-                <TextBlock x:Name="SaturnTiltText" Grid.Column="1" FontSize="10" FontFamily="monospace" Foreground="#FDE68A" />
-              </Grid>
-              <controls:JupiterMoonsInspectorCanvas x:Name="JupiterCanvas" Height="64" />
+                <TextBlock x:Name="SaturnTiltText" FontSize="10.5" FontFamily="monospace" Foreground="#FDE68A" />
+              </StackPanel>
+              <Border ClipToBounds="True" CornerRadius="8" Background="#12000000">
+                <controls:JupiterMoonsInspectorCanvas x:Name="JupiterCanvas" Height="74" />
+              </Border>
             </StackPanel>
           </Border>
 

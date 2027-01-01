@@ -690,7 +690,7 @@ public sealed class LinuxWidgetHostService
             snap.MoonIllumPct = moon.IlluminationPercent;
             snap.MoonIlluminatedFraction = moon.IlluminatedFraction;
             snap.MoonIsWaxing = moon.IsWaxing;
-            snap.MoonAgeLabel = $"Age {moon.AgeDays:0.1}d";
+            snap.MoonAgeLabel = $"Age {moon.AgeDays:0.0}d";
 
             var sun = AstronomyService.Shared.GetSunTimes(utc, lat, lon);
             snap.SunriseLabel = sun.SunriseUtc?.ToLocalTime().ToString("HH:mm") ?? "--:--";

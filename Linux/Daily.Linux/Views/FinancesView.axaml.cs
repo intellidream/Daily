@@ -482,7 +482,7 @@ public partial class FinancesView : UserControl
                     Children = { new Border { CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(secCol) } }
                 }
             });
-            var pctTxt = new TextBlock { Text = $"{pct * 100:0.1}%", FontSize = 10, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(secCol) };
+            var pctTxt = new TextBlock { Text = $"{pct * 100:0.0}%", FontSize = 10, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(secCol) };
             Grid.SetColumn(pctTxt, 1); pg.Children.Add(pctTxt);
             rowStack.Children.Add(pg);
         }
@@ -937,9 +937,9 @@ public partial class FinancesView : UserControl
     };
 
     private static string FormatVolume(long v) =>
-        v >= 1_000_000_000 ? $"{v / 1_000_000_000.0:0.1}B"
-        : v >= 1_000_000 ? $"{v / 1_000_000.0:0.1}M"
-        : v >= 1_000 ? $"{v / 1_000.0:0.1}K"
+        v >= 1_000_000_000 ? $"{v / 1_000_000_000.0:0.0}B"
+        : v >= 1_000_000 ? $"{v / 1_000_000.0:0.0}M"
+        : v >= 1_000 ? $"{v / 1_000.0:0.0}K"
         : v.ToString();
 
     private void ShowStatus(string msg) { StatusText.IsVisible = true; StatusText.Text = msg; }

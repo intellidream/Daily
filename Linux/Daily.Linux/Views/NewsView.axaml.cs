@@ -199,13 +199,18 @@ public partial class NewsView : UserControl
                 return;
             }
 
-            using var sem = new SemaphoreSlim(4);
+            using var sem = new SemaphoreSlim(6);
+            var collected = new List<RssItem>();
+            var collectLock = new object();
+            var lastProgressiveRender = DateTime.MinValue;
             var tasks = feeds.Select(async f =>
             {
                 await sem.WaitAsync().ConfigureAwait(false);
                 try
                 {
-                    var items = await _rss.GetFeedItemsAsync(f, forceRefresh).ConfigureAwait(false);
+                    var items = await _rss.GetFeedItemsAsync(f, forceRefresh)
+                        .WaitAsync(TimeSpan.FromSeconds(8))
+                        .ConfigureAwait(false);
                     foreach (var it in items)
                     {
                         if (string.IsNullOrWhiteSpace(it.PublicationName)) it.PublicationName = f.Name;
@@ -214,6 +219,34 @@ public partial class NewsView : UserControl
                         {
                             lock (_articleCategoryByUrl)
                                 _articleCategoryByUrl[normKey] = f.Category.ToString();
+                        }
+                    }
+                    if (items.Count > 0)
+                    {
+                        bool shouldRender = false;
+                        List<RssItem>? snapshot = null;
+                        lock (collectLock)
+                        {
+                            collected.AddRange(items);
+                            if ((DateTime.UtcNow - lastProgressiveRender).TotalMilliseconds >= 600)
+                            {
+                                lastProgressiveRender = DateTime.UtcNow;
+                                shouldRender = true;
+                                var seenSnap = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                                snapshot = collected
+                                    .Where(it => !string.IsNullOrWhiteSpace(it.Title) && seenSnap.Add(StoryClusterEngine.NormalizeArticleUrl(it.Link)))
+                                    .OrderByDescending(it => it.PublishDate)
+                                    .ToList();
+                            }
+                        }
+                        if (shouldRender && snapshot != null)
+                        {
+                            Dispatcher.UIThread.Post(() =>
+                            {
+                                _allItems = snapshot;
+                                RebuildClustersAndRender();
+                                StatusText.Text = $"Loading... {_allItems.Count} stories so far";
+                            });
                         }
                     }
                     return items;

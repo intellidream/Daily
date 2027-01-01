@@ -194,7 +194,7 @@ public sealed class JupiterMoonsInspectorCanvas : Control
                     var myPos = cy - (float)(m.YRadius * pxPerR * 0.35);
                     mp.Color = nightVision ? new SKColor(0xFF, 0x6E, 0x55) : (m.IsTransiting ? new SKColor(0x00, 0xE5, 0xFF) : new SKColor(0xFD, 0xE6, 0x8A));
                     c.DrawCircle(mxPos, myPos, 3.0f, mp);
-                    var labelY = i % 2 == 0 ? myPos - 8f : myPos + 15f;
+                    var labelY = Math.Clamp(i % 2 == 0 ? myPos - 8f : myPos + 14f, 11f, h - 4f);
                     c.DrawText(shortNames[i], mxPos, labelY, SKTextAlign.Center, lblFont, lp);
                 }
             }

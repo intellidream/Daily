@@ -1238,7 +1238,7 @@ public partial class HealthView : UserControl
             ("Stress Score", "stress", r => r.StressAvg ?? 0, v => v > 0 ? $"{v:0}" : "--", false),
             ("Active Energy", "default", r => r.ActiveKcal ?? 0, v => v > 0 ? $"{v:0} kcal" : "--", true),
             ("HRV (RMSSD/SDNN)", "fluctuating", r => r.HrvRmssd ?? r.HrvSdnn ?? 0, v => v > 0 ? $"{v:0} ms" : "--", false),
-            ("Weight", "fluctuating", r => r.Weight ?? 0, v => v > 0 ? $"{v:0.1} kg" : "--", false)
+            ("Weight", "fluctuating", r => r.Weight ?? 0, v => v > 0 ? $"{v:0.0} kg" : "--", false)
         };
 
         foreach (var sp in specs)
@@ -1307,7 +1307,7 @@ public partial class HealthView : UserControl
             ("Respiratory Rate", Find("respiratory_rate") is { } rr ? $"{rr.Value:0.0}" : "--", "br/min", "#00E5FF", Find("respiratory_rate")?.SourceDevice),
             ("Blood Pressure", bpText, "mmHg", "#FF6666", bpSys?.SourceDevice),
             ("Stress", _summary?.StressAvg is int sv && sv > 0 ? $"{sv}" : "--", "/100", "#FFB333", _summary?.Summary?.Stress?.SourceDevice),
-            ("Weight", _summary?.Weight is double wt ? $"{wt:0.1}" : "--", "kg", "#AF52DE", Find("weight")?.SourceDevice)
+            ("Weight", _summary?.Weight is double wt ? $"{wt:0.0}" : "--", "kg", "#AF52DE", Find("weight")?.SourceDevice)
         };
 
         if (!string.IsNullOrWhiteSpace(_selectedDeviceFilter))

@@ -60,6 +60,7 @@ public partial class GlanceWindow : Window
         Closing += OnWindowClosing;
         Deactivated += OnWindowDeactivated;
         KeyDown += OnWindowKeyDown;
+        Opened += (_, _) => Dispatcher.UIThread.Post(() => PositionNearTopRight());
 
         MountIcons();
         BuildQuickJumpGrid();
@@ -166,14 +167,22 @@ public partial class GlanceWindow : Window
             if (screen == null) return;
 
             var wa = screen.WorkingArea;
+            var bounds = screen.Bounds;
             var scale = screen.Scaling <= 0 ? 1.0 : screen.Scaling;
-            int maxDipH = Math.Max(360, (int)(wa.Height / scale) - 44);
+            int rightEdge = Math.Min(wa.X + wa.Width, bounds.X + bounds.Width);
+            int bottomEdge = Math.Min(wa.Y + wa.Height, bounds.Y + bounds.Height);
+            int availH = Math.Max(360, bottomEdge - Math.Max(wa.Y, bounds.Y));
+            int maxDipH = Math.Max(360, (int)(availH / scale) - 40);
             Height = Math.Min(692, maxDipH);
 
-            int wPx = (int)Math.Round(Width * scale);
-            Position = new PixelPoint(
-                Math.Max(wa.X, wa.X + wa.Width - wPx - (int)(16 * scale)),
-                wa.Y + (int)(16 * scale));
+            double effectiveW = Bounds.Width > 100 ? Bounds.Width : (double.IsNaN(Width) ? 368 : Width);
+            int wPx = (int)Math.Round(effectiveW * scale);
+            int marginPx = (int)Math.Round(16 * scale);
+            int minX = Math.Max(wa.X, bounds.X) + marginPx;
+            int maxX = Math.Max(minX, rightEdge - wPx - marginPx);
+            int targetX = Math.Clamp(rightEdge - wPx - marginPx, minX, maxX);
+            int targetY = Math.Max(wa.Y, bounds.Y) + marginPx;
+            Position = new PixelPoint(targetX, targetY);
         }
         catch { }
     }

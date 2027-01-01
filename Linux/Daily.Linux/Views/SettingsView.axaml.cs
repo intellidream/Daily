@@ -111,7 +111,8 @@ public partial class SettingsView : UserControl
             {
                 Content = label,
                 CornerRadius = new CornerRadius(12),
-                Padding = new Thickness(11, 5),
+                Margin = new Thickness(2),
+                Padding = new Thickness(10, 4.5),
                 FontSize = 11.5,
                 FontWeight = active ? FontWeight.Bold : FontWeight.Medium,
                 Foreground = active ? (isLcars ? Brushes.Black : Brushes.White) : new SolidColorBrush(Color.Parse("#A8BDD3")),

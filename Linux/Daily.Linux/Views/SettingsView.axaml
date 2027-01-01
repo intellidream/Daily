@@ -24,13 +24,11 @@
       </Grid>
     </StackPanel>
 
-    <!-- 9-Pill macOS Section Switcher -->
-    <ScrollViewer Grid.Row="1" Margin="16,0,16,10" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-      <Border HorizontalAlignment="Center" CornerRadius="16"
-              Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="4">
-        <StackPanel x:Name="SectionTabsPanel" Orientation="Horizontal" Spacing="3" />
-      </Border>
-    </ScrollViewer>
+    <!-- 9-Pill macOS Section Switcher (wrapping cleanly with zero truncation) -->
+    <Border Grid.Row="1" Margin="16,0,16,10" CornerRadius="16"
+            Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="6,5">
+      <WrapPanel x:Name="SectionTabsPanel" Orientation="Horizontal" HorizontalAlignment="Center" />
+    </Border>
 
     <!-- Scrollable Section Content -->
     <ScrollViewer x:Name="SettingsScroll" Grid.Row="2" Padding="18,4,18,96" HorizontalScrollBarVisibility="Disabled">
