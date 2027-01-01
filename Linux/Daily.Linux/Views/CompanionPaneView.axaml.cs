@@ -144,10 +144,14 @@ public partial class CompanionPaneView : UserControl
     {
         PrefabChipsPanel.Children.Clear();
         bool isLcars = _skin.IsLcars();
+        var lp = LcarsPalette.ForSkin(_skin);
+        Color[] lcarsCycle = [lp.Primary, lp.Secondary, lp.Info, lp.Highlight, lp.Accent, lp.Alert];
+        int i = 0;
         foreach (var topic in PrefabTopics)
         {
             bool selected = _selectedPrefabId == topic.Id;
-            var accentColor = Color.Parse(topic.Hex);
+            var accentColor = isLcars ? lcarsCycle[i % lcarsCycle.Length] : Color.Parse(topic.Hex);
+            i++;
             var sp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
             sp.Children.Add(VectorIcons.CreateStrokeIcon(topic.IconPath, 11,
                 selected ? Brushes.Black : new SolidColorBrush(accentColor), 2.0));
@@ -165,11 +169,11 @@ public partial class CompanionPaneView : UserControl
             {
                 Margin = new Thickness(0, 0, 6, 6),
                 Padding = new Thickness(10, 5.5),
-                CornerRadius = new CornerRadius(isLcars ? 6 : 16),
+                CornerRadius = isLcars ? new CornerRadius(10, 3, 3, 10) : new CornerRadius(16),
                 Background = selected
                     ? new SolidColorBrush(accentColor)
-                    : new SolidColorBrush(Color.FromArgb(0x16, accentColor.R, accentColor.G, accentColor.B)),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(selected ? (byte)0xFF : (byte)0x55, accentColor.R, accentColor.G, accentColor.B)),
+                    : new SolidColorBrush(Color.FromArgb(isLcars ? (byte)0x22 : (byte)0x16, accentColor.R, accentColor.G, accentColor.B)),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(selected ? (byte)0xFF : (byte)0x66, accentColor.R, accentColor.G, accentColor.B)),
                 BorderThickness = new Thickness(1),
                 Content = sp
             };
@@ -183,6 +187,7 @@ public partial class CompanionPaneView : UserControl
         _skin = skin;
         bool isLcars = skin.IsLcars();
         var lp = LcarsPalette.ForSkin(skin);
+        var lcarsFont = Application.Current?.Resources["LcarsFont"] as FontFamily;
         LcarsConsoleRule.IsVisible = isLcars;
         if (isLcars)
         {
@@ -190,14 +195,98 @@ public partial class CompanionPaneView : UserControl
             LcarsRuleMidBar.Background = new SolidColorBrush(lp.Accent);
             LcarsRuleStardate.Foreground = new SolidColorBrush(lp.Highlight);
             CoPilotHeaderLabel.Foreground = new SolidColorBrush(lp.Primary);
+            CoPilotHeaderLabel.FontFamily = lcarsFont ?? FontFamily.Default;
+
             BpmPillBtn.Background = new SolidColorBrush(lp.Secondary);
             BpmPillBtn.BorderBrush = Brushes.Transparent;
+            BpmPillBtn.CornerRadius = new CornerRadius(10, 3, 3, 10);
+            LiveBpmText.Foreground = Brushes.Black;
+            BpmHeartIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Heart, 13, Brushes.Black);
+
+            StepsRing.StartColor = lp.Primary; StepsRing.EndColor = lp.Secondary;
+            SleepRing.StartColor = lp.Accent; SleepRing.EndColor = lp.Highlight;
+            HydrationRing.StartColor = lp.Info; HydrationRing.EndColor = lp.Secondary;
+
+            CoPilotBriefingBtn.Background = new SolidColorBrush(lp.Primary);
+            CoPilotBriefingBtn.BorderBrush = Brushes.Transparent;
+            CoPilotBriefingBtn.Foreground = Brushes.Black;
+            CoPilotBriefingBtn.CornerRadius = new CornerRadius(6);
+
+            CoPilotAskBtn.Background = new SolidColorBrush(lp.Secondary);
+            CoPilotAskBtn.BorderBrush = Brushes.Transparent;
+            CoPilotAskBtn.Foreground = Brushes.Black;
+            CoPilotAskBtn.CornerRadius = new CornerRadius(6);
+
+            DefaultPulseCard.Background = new SolidColorBrush(lp.SurfaceElevated);
+            DefaultPulseCard.BorderBrush = new SolidColorBrush(lp.Primary);
+            DefaultPulseCard.BorderThickness = new Thickness(4, 1, 1, 1);
+            DefaultPulseCard.CornerRadius = new CornerRadius(2, 12, 12, 2);
+
+            TurnQuestionBubble.Background = new SolidColorBrush(lp.Secondary);
+            TurnQuestionBubble.BorderBrush = Brushes.Transparent;
+            TurnQuestionText.Foreground = Brushes.Black;
+            TurnAnswerCard.Background = new SolidColorBrush(lp.SurfaceElevated);
+            TurnAnswerCard.BorderBrush = new SolidColorBrush(lp.Primary);
+            TurnPortalBtn.Background = new SolidColorBrush(lp.Primary);
+            TurnPortalBtn.Foreground = Brushes.Black;
+
+            SpotlightHydroBtn.Background = new SolidColorBrush(lp.Info);
+            SpotlightHydroBtn.BorderBrush = Brushes.Transparent;
+            SpotlightHydroBtn.Foreground = Brushes.Black;
+            SpotlightVitalsBtn.Background = new SolidColorBrush(lp.Accent);
+            SpotlightVitalsBtn.BorderBrush = Brushes.Transparent;
+            SpotlightVitalsBtn.Foreground = Brushes.Black;
+            SpotlightWeatherAdviceBtn.Background = new SolidColorBrush(lp.Highlight);
+            SpotlightWeatherAdviceBtn.BorderBrush = Brushes.Transparent;
+            SpotlightWeatherAdviceBtn.Foreground = Brushes.Black;
         }
         else
         {
             CoPilotHeaderLabel.Foreground = new SolidColorBrush(Color.Parse("#00E5FF"));
+            CoPilotHeaderLabel.FontFamily = FontFamily.Default;
+
             BpmPillBtn.Background = new SolidColorBrush(Color.Parse("#14FFFFFF"));
             BpmPillBtn.BorderBrush = new SolidColorBrush(Color.Parse("#26FFFFFF"));
+            BpmPillBtn.CornerRadius = new CornerRadius(18);
+            LiveBpmText.Foreground = Brushes.White;
+            BpmHeartIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Heart, 13, new SolidColorBrush(Color.Parse("#FF2D55")));
+
+            StepsRing.StartColor = Color.Parse("#FF9100"); StepsRing.EndColor = Color.Parse("#FF5722");
+            SleepRing.StartColor = Color.Parse("#8B5CF6"); SleepRing.EndColor = Color.Parse("#A855F7");
+            HydrationRing.StartColor = Color.Parse("#00E5FF"); HydrationRing.EndColor = Color.Parse("#00B0FF");
+
+            CoPilotBriefingBtn.Background = new SolidColorBrush(Color.Parse("#2400E5FF"));
+            CoPilotBriefingBtn.BorderBrush = new SolidColorBrush(Color.Parse("#5500E5FF"));
+            CoPilotBriefingBtn.Foreground = Brushes.White;
+            CoPilotBriefingBtn.CornerRadius = new CornerRadius(14);
+
+            CoPilotAskBtn.Background = new SolidColorBrush(Color.Parse("#3300E5FF"));
+            CoPilotAskBtn.BorderBrush = new SolidColorBrush(Color.Parse("#6600E5FF"));
+            CoPilotAskBtn.Foreground = Brushes.White;
+            CoPilotAskBtn.CornerRadius = new CornerRadius(14);
+
+            DefaultPulseCard.Background = new SolidColorBrush(Color.Parse("#120E1D34"));
+            DefaultPulseCard.BorderBrush = new SolidColorBrush(Color.Parse("#3800E5FF"));
+            DefaultPulseCard.BorderThickness = new Thickness(1);
+            DefaultPulseCard.CornerRadius = new CornerRadius(15);
+
+            TurnQuestionBubble.Background = new SolidColorBrush(Color.Parse("#3600E5FF"));
+            TurnQuestionBubble.BorderBrush = new SolidColorBrush(Color.Parse("#6600E5FF"));
+            TurnQuestionText.Foreground = Brushes.White;
+            TurnAnswerCard.Background = new SolidColorBrush(Color.Parse("#10FFFFFF"));
+            TurnAnswerCard.BorderBrush = new SolidColorBrush(Color.Parse("#4000E5FF"));
+            TurnPortalBtn.Background = new SolidColorBrush(Color.Parse("#00E5FF"));
+            TurnPortalBtn.Foreground = Brushes.Black;
+
+            SpotlightHydroBtn.Background = new SolidColorBrush(Color.Parse("#1F00E5FF"));
+            SpotlightHydroBtn.BorderBrush = new SolidColorBrush(Color.Parse("#4400E5FF"));
+            SpotlightHydroBtn.Foreground = new SolidColorBrush(Color.Parse("#00E5FF"));
+            SpotlightVitalsBtn.Background = new SolidColorBrush(Color.Parse("#1FA855F7"));
+            SpotlightVitalsBtn.BorderBrush = new SolidColorBrush(Color.Parse("#44A855F7"));
+            SpotlightVitalsBtn.Foreground = new SolidColorBrush(Color.Parse("#C084FC"));
+            SpotlightWeatherAdviceBtn.Background = new SolidColorBrush(Color.Parse("#1A38BDF8"));
+            SpotlightWeatherAdviceBtn.BorderBrush = new SolidColorBrush(Color.Parse("#4038BDF8"));
+            SpotlightWeatherAdviceBtn.Foreground = new SolidColorBrush(Color.Parse("#BAE6FD"));
         }
 
         LiquidGlassCardStyle.ApplyTo(RecoveryCard, skin, 24, keepPadding: true);

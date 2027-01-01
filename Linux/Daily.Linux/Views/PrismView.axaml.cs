@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Daily.Linux.Controls;
 using Daily.Linux.Services;
@@ -87,6 +88,7 @@ public partial class PrismView : UserControl
                 DockedStudioHost.Width = 360;
                 FloatingStudioHost.Width = 360;
             }
+            UpdateCompactChrome();
         };
         _prism = App.Services.GetRequiredService<LinuxPrismService>();
         _reader = App.Services.GetRequiredService<LinuxArticleReaderService>();
@@ -196,16 +198,163 @@ public partial class PrismView : UserControl
         _skin = skin;
         bool isLcars = skin.IsLcars();
         var p = LcarsPalette.ForSkin(skin);
+        var lcarsFont = Application.Current?.Resources["LcarsFont"] as FontFamily;
+
         LcarsHeaderRule.IsVisible = isLcars;
         if (isLcars)
         {
             LcarsBadge.Background = new SolidColorBrush(p.Primary);
             LcarsBar.Background = new SolidColorBrush(p.Accent);
             LcarsHeaderLabel.Foreground = Brushes.Black;
+            LcarsHeaderLabel.FontFamily = lcarsFont ?? FontFamily.Default;
+
+            WebHostBorder.Background = Brushes.Black;
+            WebHostBorder.BorderBrush = new SolidColorBrush(p.Primary);
+            WebHostBorder.CornerRadius = new CornerRadius(12);
+            StartPagePanel.Background = Brushes.Black;
+
+            OmniboxInnerBorder.Background = new SolidColorBrush(p.SurfaceElevated);
+            OmniboxInnerBorder.BorderBrush = new SolidColorBrush(p.Primary) { Opacity = 0.65 };
+            OmniboxInnerBorder.CornerRadius = new CornerRadius(6);
+
+            SearchEngineBadgeBtn.Background = new SolidColorBrush(p.Primary);
+            SearchEngineBadgeBtn.BorderBrush = Brushes.Transparent;
+            SearchEngineBadgeBtn.Foreground = Brushes.Black;
+            SearchEngineBadgeBtn.CornerRadius = new CornerRadius(4);
+
+            StartTitleText.Text = "PRISM";
+            StartTitleText.FontFamily = lcarsFont ?? FontFamily.Default;
+            StartTitleText.Foreground = new SolidColorBrush(p.Primary);
+            StartSubtitleText.Foreground = new SolidColorBrush(p.TextMuted);
+
+            StartSearchBorder.Background = new SolidColorBrush(p.SurfaceElevated);
+            StartSearchBorder.BorderBrush = new SolidColorBrush(p.Primary);
+            StartSearchBorder.CornerRadius = new CornerRadius(10, 4, 4, 10);
+
+            StartSearchGoBtn.Background = new SolidColorBrush(p.Primary);
+            StartSearchGoBtn.BorderBrush = Brushes.Transparent;
+            StartSearchGoBtn.Foreground = Brushes.Black;
+            StartSearchGoBtn.CornerRadius = new CornerRadius(4, 10, 10, 4);
+
+            SpeedDialHeaderText.FontFamily = lcarsFont ?? FontFamily.Default;
+            SpeedDialHeaderText.Foreground = new SolidColorBrush(p.Highlight);
+            RecentHistoryHeaderText.FontFamily = lcarsFont ?? FontFamily.Default;
+            RecentHistoryHeaderText.Foreground = new SolidColorBrush(p.Highlight);
+
+            AddPinBtn.Background = new SolidColorBrush(p.Secondary);
+            AddPinBtn.BorderBrush = Brushes.Transparent;
+            AddPinBtn.Foreground = Brushes.Black;
+            AddPinBtn.CornerRadius = new CornerRadius(8, 3, 3, 8);
+
+            SideStudioBtn.Background = new SolidColorBrush(p.Secondary);
+            SideStudioBtn.BorderBrush = Brushes.Transparent;
+            SideStudioBtn.CornerRadius = new CornerRadius(8, 3, 3, 8);
+            SideStudioLabel.Foreground = Brushes.Black;
+            SideStudioIconHost.Content = VectorIcons.CreateStrokeIcon(VectorIcons.PanelRight, 13, Brushes.Black, 2.0);
+
+            DockedStudioHost.Background = Brushes.Black;
+            DockedStudioHost.BorderBrush = new SolidColorBrush(p.Primary);
+            DockedStudioHost.CornerRadius = new CornerRadius(12);
+            FloatingStudioHost.Background = Brushes.Black;
+            FloatingStudioHost.BorderBrush = new SolidColorBrush(p.Primary);
+            FloatingStudioHost.CornerRadius = new CornerRadius(12);
+            SideStudioTabsShell.Background = new SolidColorBrush(p.SurfaceElevated);
+            SideStudioTabsShell.BorderBrush = new SolidColorBrush(p.Primary) { Opacity = 0.55 };
+            SideStudioTabsShell.CornerRadius = new CornerRadius(8);
         }
+        else
+        {
+            WebHostBorder.Background = new SolidColorBrush(Color.Parse("#0A101E"));
+            WebHostBorder.BorderBrush = new SolidColorBrush(Color.Parse("#26FFFFFF"));
+            WebHostBorder.CornerRadius = new CornerRadius(18);
+            StartPagePanel.Background = new SolidColorBrush(Color.Parse("#0A101E"));
+
+            OmniboxInnerBorder.Background = new SolidColorBrush(Color.Parse("#28000000"));
+            OmniboxInnerBorder.BorderBrush = new SolidColorBrush(Color.Parse("#24FFFFFF"));
+            OmniboxInnerBorder.CornerRadius = new CornerRadius(12);
+
+            SearchEngineBadgeBtn.Background = new SolidColorBrush(Color.Parse("#2200E5FF"));
+            SearchEngineBadgeBtn.BorderBrush = new SolidColorBrush(Color.Parse("#4400E5FF"));
+            SearchEngineBadgeBtn.Foreground = new SolidColorBrush(Color.Parse("#C8F7FF"));
+            SearchEngineBadgeBtn.CornerRadius = new CornerRadius(7);
+
+            StartTitleText.Text = "Prism";
+            StartTitleText.FontFamily = FontFamily.Default;
+            StartTitleText.Foreground = Brushes.White;
+            StartSubtitleText.Foreground = new SolidColorBrush(Color.Parse("#8FA5BC"));
+
+            StartSearchBorder.Background = new SolidColorBrush(Color.Parse("#16FFFFFF"));
+            StartSearchBorder.BorderBrush = new SolidColorBrush(Color.Parse("#2EFFFFFF"));
+            StartSearchBorder.CornerRadius = new CornerRadius(16);
+
+            StartSearchGoBtn.Background = new SolidColorBrush(Color.Parse("#3300E5FF"));
+            StartSearchGoBtn.BorderBrush = new SolidColorBrush(Color.Parse("#6600E5FF"));
+            StartSearchGoBtn.Foreground = Brushes.White;
+            StartSearchGoBtn.CornerRadius = new CornerRadius(12);
+
+            SpeedDialHeaderText.FontFamily = FontFamily.Default;
+            SpeedDialHeaderText.Foreground = new SolidColorBrush(Color.Parse("#7FB5FF"));
+            RecentHistoryHeaderText.FontFamily = FontFamily.Default;
+            RecentHistoryHeaderText.Foreground = new SolidColorBrush(Color.Parse("#7FB5FF"));
+
+            AddPinBtn.Background = new SolidColorBrush(Color.Parse("#18FFFFFF"));
+            AddPinBtn.BorderBrush = new SolidColorBrush(Color.Parse("#2AFFFFFF"));
+            AddPinBtn.Foreground = Brushes.White;
+            AddPinBtn.CornerRadius = new CornerRadius(10);
+
+            SideStudioBtn.Background = new SolidColorBrush(Color.Parse("#1A00E5FF"));
+            SideStudioBtn.BorderBrush = new SolidColorBrush(Color.Parse("#4400E5FF"));
+            SideStudioBtn.CornerRadius = new CornerRadius(14);
+            SideStudioLabel.Foreground = Brushes.White;
+            SideStudioIconHost.Content = VectorIcons.CreateStrokeIcon(VectorIcons.PanelRight, 13, new SolidColorBrush(Color.Parse("#00E5FF")), 1.9);
+
+            DockedStudioHost.Background = new SolidColorBrush(Color.Parse("#E60B1120"));
+            DockedStudioHost.BorderBrush = new SolidColorBrush(Color.Parse("#2CFFFFFF"));
+            DockedStudioHost.CornerRadius = new CornerRadius(18);
+            FloatingStudioHost.Background = new SolidColorBrush(Color.Parse("#F00B1120"));
+            FloatingStudioHost.BorderBrush = new SolidColorBrush(Color.Parse("#36FFFFFF"));
+            FloatingStudioHost.CornerRadius = new CornerRadius(18);
+            SideStudioTabsShell.Background = new SolidColorBrush(Color.Parse("#14FFFFFF"));
+            SideStudioTabsShell.BorderBrush = new SolidColorBrush(Color.Parse("#22FFFFFF"));
+            SideStudioTabsShell.CornerRadius = new CornerRadius(12);
+        }
+
         LiquidGlassCardStyle.ApplyTo(OmniboxCard, skin, 16, keepPadding: true);
         RenderTabs();
+        RenderStartEngineChips();
         UpdateStudioTabButtons();
+        UpdateCompactChrome();
+        if (_loaded)
+            _ = RefreshPinsAsync();
+    }
+
+    private void UpdateCompactChrome()
+    {
+        double w = Bounds.Width;
+        bool narrow = w > 0 && w < 780;
+        bool isStart = _activeTab?.IsStartPage ?? true;
+
+        SideStudioLabel.IsVisible = !narrow;
+        SideStudioBtn.Padding = narrow ? new Thickness(7, 6) : new Thickness(10, 6);
+        SideStudioBtn.Width = narrow ? 30 : double.NaN;
+        SideStudioBtn.Height = narrow ? 30 : double.NaN;
+
+        TabLayoutBtn.IsVisible = !narrow;
+        LeftNavPanel.Spacing = narrow ? 2 : 4;
+        RightActionsPanel.Spacing = narrow ? 3 : 5;
+        OmniboxGrid.ColumnSpacing = narrow ? 5 : 8;
+        OmniboxCard.Padding = narrow ? new Thickness(6, 5) : new Thickness(8, 6);
+
+        double navSize = narrow ? 25 : 28;
+        NavBackBtn.Width = navSize; NavBackBtn.Height = navSize;
+        NavFwdBtn.Width = navSize; NavFwdBtn.Height = navSize;
+        NavReloadBtn.Width = navSize; NavReloadBtn.Height = navSize;
+
+        // Hide page-only buttons while on Start Page in narrow dual-pane so Omnibox stays spacious
+        bool showPageTools = !narrow || !isStart;
+        ReaderModeBtn.IsVisible = showPageTools;
+        SaveBookmarkBtn.IsVisible = showPageTools;
+        if (narrow) ZoomControlsPanel.IsVisible = false;
     }
 
     // ── Tab Management (Horizontal / Vertical, Private, Sleep, Reopen) ────────
@@ -235,20 +384,27 @@ public partial class PrismView : UserControl
 
     private Control BuildTabButton(PrismTabState tab, bool active, bool vertical)
     {
+        bool isLcars = _skin.IsLcars();
+        var lp = LcarsPalette.ForSkin(_skin);
         var accentHex = tab.IsPrivate ? "#AF52DE" : "#00E5FF";
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 6, VerticalAlignment = VerticalAlignment.Center };
 
         var iconPath = tab.IsPrivate ? VectorIcons.Shield : (tab.IsHibernated ? VectorIcons.Moon : (tab.IsReaderMode ? VectorIcons.BookOpen : VectorIcons.Globe));
-        var icon = VectorIcons.CreateStrokeIcon(iconPath, 11.5, new SolidColorBrush(Color.Parse(tab.IsPrivate ? "#D08AFF" : (active ? "#00E5FF" : "#8AA0B8"))), 1.9);
+        IBrush iconBrush = isLcars
+            ? (active ? Brushes.Black : new SolidColorBrush(tab.IsPrivate ? lp.Secondary : lp.Primary))
+            : new SolidColorBrush(Color.Parse(tab.IsPrivate ? "#D08AFF" : (active ? "#00E5FF" : "#8AA0B8")));
+        var icon = VectorIcons.CreateStrokeIcon(iconPath, 11.5, iconBrush, 1.9);
         Grid.SetColumn(icon, 0);
         row.Children.Add(icon);
 
         var title = new TextBlock
         {
-            Text = tab.IsHibernated ? $"Zz {tab.Title}" : tab.Title,
+            Text = tab.IsHibernated ? $"Zz {tab.Title}" : (isLcars ? tab.Title.ToUpperInvariant() : tab.Title),
             FontSize = 12,
-            FontWeight = active ? FontWeight.SemiBold : FontWeight.Normal,
-            Foreground = active ? Brushes.White : new SolidColorBrush(Color.Parse("#B0C4D8")),
+            FontWeight = active ? FontWeight.Bold : FontWeight.Normal,
+            Foreground = isLcars
+                ? (active ? Brushes.Black : new SolidColorBrush(lp.TextPrimary))
+                : (active ? Brushes.White : new SolidColorBrush(Color.Parse("#B0C4D8"))),
             MaxWidth = vertical ? 130 : 145,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center
@@ -264,7 +420,7 @@ public partial class PrismView : UserControl
                 Background = Brushes.Transparent,
                 BorderThickness = new Thickness(0),
                 Padding = new Thickness(3, 0),
-                Foreground = new SolidColorBrush(Color.Parse("#8AA0B8")),
+                Foreground = isLcars && active ? Brushes.Black : new SolidColorBrush(Color.Parse("#8AA0B8")),
                 FontSize = 12.5
             };
             close.Click += (_, e) => { e.Handled = true; CloseTab(tab); };
@@ -277,10 +433,14 @@ public partial class PrismView : UserControl
             Content = row,
             HorizontalAlignment = vertical ? HorizontalAlignment.Stretch : HorizontalAlignment.Left,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            CornerRadius = new CornerRadius(11),
+            CornerRadius = isLcars ? new CornerRadius(10, 3, 3, 10) : new CornerRadius(11),
             Padding = new Thickness(10, 6),
-            Background = new SolidColorBrush(Color.Parse(active ? (tab.IsPrivate ? "#33AF52DE" : "#2D00E5FF") : "#12FFFFFF")),
-            BorderBrush = new SolidColorBrush(Color.Parse(active ? accentHex : "#1EFFFFFF")),
+            Background = isLcars
+                ? new SolidColorBrush(active ? (tab.IsPrivate ? lp.Secondary : lp.Primary) : lp.SurfaceElevated)
+                : new SolidColorBrush(Color.Parse(active ? (tab.IsPrivate ? "#33AF52DE" : "#2D00E5FF") : "#12FFFFFF")),
+            BorderBrush = isLcars
+                ? new SolidColorBrush(active ? (tab.IsPrivate ? lp.Secondary : lp.Primary) : lp.Primary) { Opacity = active ? 1 : 0.4 }
+                : new SolidColorBrush(Color.Parse(active ? accentHex : "#1EFFFFFF")),
             BorderThickness = new Thickness(1)
         };
         btn.Click += (_, _) => SwitchToTab(tab);
@@ -407,6 +567,7 @@ public partial class PrismView : UserControl
         SuggestionsPopup.IsVisible = false;
         UpdateUrlModeBadge();
         RenderTabs();
+        UpdateCompactChrome();
 
         if (tab.IsStartPage)
         {
@@ -463,6 +624,7 @@ public partial class PrismView : UserControl
         _suppressSuggestions = false;
         UpdateUrlModeBadge();
         RenderTabs();
+        UpdateCompactChrome();
 
         var wv = EnsureWebViewForTab(_activeTab);
         if (wv != null && Uri.TryCreate(resolved, UriKind.Absolute, out var uri))
@@ -597,6 +759,7 @@ public partial class PrismView : UserControl
         UpdateWebViewModalAirspace();
         UpdateUrlModeBadge();
         RenderTabs();
+        UpdateCompactChrome();
     }
 
     private ScrollViewer BuildNativeReaderBlocksView(ExtractedArticle article, string theme, double fontScale)
@@ -785,10 +948,26 @@ public partial class PrismView : UserControl
     private void UpdateStudioTabButtons()
     {
         bool cp = _studioTab == "copilot";
-        StudioCoPilotTabBtn.Background = new SolidColorBrush(Color.Parse(cp ? "#3D00E5FF" : "Transparent"));
-        StudioCoPilotTabBtn.Foreground = cp ? Brushes.White : new SolidColorBrush(Color.Parse("#A8BDD3"));
-        StudioVaultTabBtn.Background = new SolidColorBrush(Color.Parse(!cp ? "#3D00E5FF" : "Transparent"));
-        StudioVaultTabBtn.Foreground = !cp ? Brushes.White : new SolidColorBrush(Color.Parse("#A8BDD3"));
+        bool isLcars = _skin.IsLcars();
+        var lp = LcarsPalette.ForSkin(_skin);
+        if (isLcars)
+        {
+            StudioCoPilotTabBtn.Background = cp ? new SolidColorBrush(lp.Primary) : Brushes.Transparent;
+            StudioCoPilotTabBtn.Foreground = cp ? Brushes.Black : new SolidColorBrush(lp.TextPrimary);
+            StudioCoPilotTabBtn.CornerRadius = new CornerRadius(6);
+            StudioVaultTabBtn.Background = !cp ? new SolidColorBrush(lp.Primary) : Brushes.Transparent;
+            StudioVaultTabBtn.Foreground = !cp ? Brushes.Black : new SolidColorBrush(lp.TextPrimary);
+            StudioVaultTabBtn.CornerRadius = new CornerRadius(6);
+        }
+        else
+        {
+            StudioCoPilotTabBtn.Background = new SolidColorBrush(Color.Parse(cp ? "#3D00E5FF" : "Transparent"));
+            StudioCoPilotTabBtn.Foreground = cp ? Brushes.White : new SolidColorBrush(Color.Parse("#A8BDD3"));
+            StudioCoPilotTabBtn.CornerRadius = new CornerRadius(9);
+            StudioVaultTabBtn.Background = new SolidColorBrush(Color.Parse(!cp ? "#3D00E5FF" : "Transparent"));
+            StudioVaultTabBtn.Foreground = !cp ? Brushes.White : new SolidColorBrush(Color.Parse("#A8BDD3"));
+            StudioVaultTabBtn.CornerRadius = new CornerRadius(9);
+        }
         CoPilotPane.IsVisible = cp;
         VaultPane.IsVisible = !cp;
     }
@@ -815,19 +994,27 @@ public partial class PrismView : UserControl
     private void RenderStartEngineChips()
     {
         StartEnginesPanel.Children.Clear();
+        bool isLcars = _skin.IsLcars();
+        var lp = LcarsPalette.ForSkin(_skin);
         foreach (var eng in new[] { PrismSearchEngine.Google, PrismSearchEngine.DuckDuckGo, PrismSearchEngine.Brave, PrismSearchEngine.Perplexity })
         {
             bool active = eng == _searchEngine;
             var btn = new Button
             {
-                Content = eng.DisplayName(),
-                CornerRadius = new CornerRadius(12),
+                Content = isLcars ? eng.DisplayName().ToUpperInvariant() : eng.DisplayName(),
+                CornerRadius = isLcars ? new CornerRadius(6) : new CornerRadius(12),
                 Padding = new Thickness(12, 5),
                 FontSize = 11.5,
                 FontWeight = active ? FontWeight.Bold : FontWeight.Normal,
-                Foreground = active ? Brushes.White : new SolidColorBrush(Color.Parse("#9FB3C8")),
-                Background = new SolidColorBrush(Color.Parse(active ? "#3300E5FF" : "#12FFFFFF")),
-                BorderBrush = new SolidColorBrush(Color.Parse(active ? "#7700E5FF" : "#22FFFFFF")),
+                Foreground = isLcars
+                    ? (active ? Brushes.Black : new SolidColorBrush(lp.TextPrimary))
+                    : (active ? Brushes.White : new SolidColorBrush(Color.Parse("#9FB3C8"))),
+                Background = isLcars
+                    ? new SolidColorBrush(active ? lp.Primary : lp.SurfaceElevated)
+                    : new SolidColorBrush(Color.Parse(active ? "#3300E5FF" : "#12FFFFFF")),
+                BorderBrush = isLcars
+                    ? new SolidColorBrush(active ? lp.Primary : lp.Secondary) { Opacity = active ? 1 : 0.45 }
+                    : new SolidColorBrush(Color.Parse(active ? "#7700E5FF" : "#22FFFFFF")),
                 BorderThickness = new Thickness(1)
             };
             btn.Click += (_, _) =>
@@ -840,26 +1027,49 @@ public partial class PrismView : UserControl
         }
     }
 
+    private static (string Hex, string Monogram) ResolveBrandBadge(string title, string domain)
+    {
+        var d = (domain ?? "").ToLowerInvariant();
+        if (d.Contains("github.com")) return ("#8B949E", "GH");
+        if (d.Contains("news.ycombinator.com")) return ("#FF6600", "HN");
+        if (d.Contains("substack.com")) return ("#FF6719", "SS");
+        if (d.Contains("medium.com")) return ("#10B981", "Me");
+        if (d.Contains("perplexity.ai")) return ("#20B2AA", "Px");
+        if (d.Contains("wikipedia.org")) return ("#94A3B8", "W");
+
+        string[] palette = ["#00E5FF", "#4A9EFF", "#AF52DE", "#00E676", "#FF9500", "#FF2D55"];
+        int hash = Math.Abs(d.GetHashCode());
+        var words = (title ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string mono = words.Length >= 2
+            ? $"{char.ToUpperInvariant(words[0][0])}{char.ToUpperInvariant(words[1][0])}"
+            : (string.IsNullOrWhiteSpace(title) ? "W" : title[..Math.Min(2, title.Length)].ToUpperInvariant());
+        return (palette[hash % palette.Length], mono);
+    }
+
     private async Task RefreshPinsAsync()
     {
         PinnedSitesPanel.Children.Clear();
+        bool isLcars = _skin.IsLcars();
+        var lp = LcarsPalette.ForSkin(_skin);
         var pins = await _prism.GetPinnedSitesAsync();
-        string[] palette = ["#00E5FF", "#4A9EFF", "#AF52DE", "#00E676", "#FF9500", "#FF2D55"];
-        int i = 0;
         foreach (var pin in pins)
         {
-            var col = Color.Parse(palette[i++ % palette.Length]);
+            var (hex, mono) = ResolveBrandBadge(pin.Title, pin.Domain);
+            var col = isLcars ? lp.Primary : Color.Parse(hex);
             var iconHost = new Border
             {
-                Width = 34,
-                Height = 34,
-                CornerRadius = new CornerRadius(10),
-                Background = new SolidColorBrush(col) { Opacity = 0.22 },
+                Width = 38,
+                Height = 38,
+                CornerRadius = isLcars ? new CornerRadius(7) : new CornerRadius(11),
+                ClipToBounds = true,
+                Background = new SolidColorBrush(col) { Opacity = 0.2 },
+                BorderBrush = new SolidColorBrush(col) { Opacity = 0.55 },
+                BorderThickness = new Thickness(1),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Child = new TextBlock
                 {
-                    Text = string.IsNullOrWhiteSpace(pin.Title) ? "W" : pin.Title[..1].ToUpperInvariant(),
-                    FontSize = 16,
+                    Text = mono,
+                    FontSize = mono.Length == 1 ? 16 : 13.5,
                     FontWeight = FontWeight.Bold,
                     Foreground = Brushes.White,
                     HorizontalAlignment = HorizontalAlignment.Center,
@@ -869,18 +1079,34 @@ public partial class PrismView : UserControl
             _ = Task.Run(async () =>
             {
                 var bmp = await _reader.TryFetchBitmapAsync(pin.ResolvedFaviconUrl);
-                if (bmp != null)
-                    Dispatcher.UIThread.Post(() => iconHost.Child = new Image { Source = bmp, Width = 22, Height = 22 });
+                // Keep crisp vector monogram unless favicon is reasonably high resolution
+                if (bmp != null && bmp.PixelSize.Width >= 24 && bmp.PixelSize.Height >= 24)
+                {
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        var img = new Image { Source = bmp, Width = 24, Height = 24, Stretch = Stretch.Uniform };
+                        RenderOptions.SetBitmapInterpolationMode(img, BitmapInterpolationMode.HighQuality);
+                        iconHost.Child = new Border
+                        {
+                            CornerRadius = new CornerRadius(5),
+                            ClipToBounds = true,
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                            VerticalAlignment = VerticalAlignment.Center,
+                            Child = img
+                        };
+                    });
+                }
             });
 
             var unpinBtn = new Button
             {
                 Content = "×",
+                Opacity = 0.45,
                 Background = Brushes.Transparent,
                 BorderThickness = new Thickness(0),
                 Padding = new Thickness(4, 0),
                 FontSize = 11.5,
-                Foreground = new SolidColorBrush(Color.Parse("#66FFFFFF")),
+                Foreground = new SolidColorBrush(Color.Parse("#AAFFFFFF")),
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Top
             };
@@ -888,13 +1114,13 @@ public partial class PrismView : UserControl
 
             var card = new Button
             {
-                Width = 148,
-                Margin = new Thickness(6),
-                Padding = new Thickness(10, 10),
-                CornerRadius = new CornerRadius(14),
-                Background = new SolidColorBrush(Color.Parse("#14FFFFFF")),
-                BorderBrush = new SolidColorBrush(Color.Parse("#24FFFFFF")),
-                BorderThickness = new Thickness(1),
+                Width = 136,
+                Margin = new Thickness(5),
+                Padding = new Thickness(10, 11),
+                CornerRadius = isLcars ? new CornerRadius(2, 10, 10, 2) : new CornerRadius(14),
+                Background = isLcars ? new SolidColorBrush(lp.SurfaceElevated) : new SolidColorBrush(Color.Parse("#14FFFFFF")),
+                BorderBrush = isLcars ? new SolidColorBrush(lp.Primary) { Opacity = 0.7 } : new SolidColorBrush(Color.Parse("#24FFFFFF")),
+                BorderThickness = isLcars ? new Thickness(3, 1, 1, 1) : new Thickness(1),
                 Content = new Grid
                 {
                     Children =
@@ -907,8 +1133,8 @@ public partial class PrismView : UserControl
                             Children =
                             {
                                 iconHost,
-                                new TextBlock { Text = pin.Title, FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis },
-                                new TextBlock { Text = pin.Domain, FontSize = 10, Foreground = new SolidColorBrush(Color.Parse("#8AA0B8")), HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }
+                                new TextBlock { Text = isLcars ? pin.Title.ToUpperInvariant() : pin.Title, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis },
+                                new TextBlock { Text = pin.Domain, FontSize = 9.5, Foreground = new SolidColorBrush(Color.Parse("#8AA0B8")), HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }
                             }
                         }
                     }

@@ -219,7 +219,8 @@ public sealed class LinuxWeatherService
 
             if (f?.List != null)
             {
-                snap.Hourly = f.List.Take(8).Select(item =>
+                var nowLocal = DateTime.Now;
+                var hourlyList = f.List.Take(8).Select(item =>
                 {
                     var w = item.Weather?.FirstOrDefault();
                     return new LinuxHourlyForecastItem(
@@ -230,7 +231,46 @@ public sealed class LinuxWeatherService
                         PopPercent: item.Pop * 100.0);
                 }).ToList();
 
-                snap.Daily = f.List
+                // Fix "Now" slot so it always reflects the live Hero temperature
+                if (hourlyList.Count == 0 || (hourlyList[0].TimeLocal - nowLocal).TotalMinutes > 75)
+                {
+                    hourlyList.Insert(0, new LinuxHourlyForecastItem(
+                        TimeLocal: nowLocal,
+                        Temp: snap.Temperature,
+                        Icon: snap.Icon,
+                        Description: snap.Description,
+                        PopPercent: 0));
+                    hourlyList = hourlyList.Take(8).ToList();
+                }
+                snap.Hourly = hourlyList;
+
+                // True daily H/L range (avoid OpenWeatherMap /weather's collapsed instant temp_min == temp_max)
+                var todayLocal = DateTime.Today;
+                var todaySlots = f.List
+                    .Where(item => DateTimeOffset.FromUnixTimeSeconds(item.Dt).ToLocalTime().Date == todayLocal)
+                    .ToList();
+                var rangeCandidates = new List<double> { snap.Temperature, snap.TempMin, snap.TempMax };
+                if (todaySlots.Count >= 2)
+                {
+                    foreach (var slot in todaySlots)
+                    {
+                        if (slot.Main != null)
+                        {
+                            rangeCandidates.Add(slot.Main.Temp);
+                            rangeCandidates.Add(slot.Main.TempMin);
+                            rangeCandidates.Add(slot.Main.TempMax);
+                        }
+                    }
+                }
+                else
+                {
+                    foreach (var h in snap.Hourly)
+                        rangeCandidates.Add(h.Temp);
+                }
+                snap.TempMin = rangeCandidates.Min();
+                snap.TempMax = rangeCandidates.Max();
+
+                var dailyList = f.List
                     .GroupBy(item => DateTimeOffset.FromUnixTimeSeconds(item.Dt).ToLocalTime().Date)
                     .Take(5)
                     .Select(g =>
@@ -248,6 +288,17 @@ public sealed class LinuxWeatherService
                             PopMax: g.Max(i => i.Pop));
                     })
                     .ToList();
+
+                if (dailyList.Count > 0 && dailyList[0].Date.Date == todayLocal)
+                {
+                    var d0 = dailyList[0];
+                    dailyList[0] = d0 with
+                    {
+                        TempMin = Math.Min(d0.TempMin, snap.TempMin),
+                        TempMax = Math.Max(d0.TempMax, snap.TempMax)
+                    };
+                }
+                snap.Daily = dailyList;
             }
 
             _cached = snap;

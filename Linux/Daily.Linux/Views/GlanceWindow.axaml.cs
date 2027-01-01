@@ -235,6 +235,14 @@ public partial class GlanceWindow : Window
             HydrationLabel.Foreground = new SolidColorBrush(lp.Secondary);
             SmokesLabel.Foreground = new SolidColorBrush(lp.Accent);
             TagdosLabel.Foreground = new SolidColorBrush(lp.Primary);
+            OrbitStatusText.Foreground = new SolidColorBrush(lp.Highlight);
+            GlanceSkyScorePill.Background = new SolidColorBrush(lp.Info);
+            GlanceSkyScoreText.Foreground = Brushes.Black;
+            OrbitExpandBtn.Background = new SolidColorBrush(lp.Primary);
+            OrbitVeilAllBtn.Background = new SolidColorBrush(lp.Primary);
+            OrbitVeilAllBtn.BorderBrush = Brushes.Transparent;
+            OrbitVeilAllBtn.Foreground = Brushes.Black;
+            WaterBarFill.Background = new SolidColorBrush(lp.Info);
         }
         else
         {
@@ -256,6 +264,23 @@ public partial class GlanceWindow : Window
             HydrationLabel.Foreground = new SolidColorBrush(Color.Parse("#00E5FF"));
             SmokesLabel.Foreground = new SolidColorBrush(Color.Parse("#00FFB2"));
             TagdosLabel.Foreground = new SolidColorBrush(Color.Parse("#AF52DE"));
+            OrbitStatusText.Foreground = new SolidColorBrush(Color.Parse("#34D399"));
+            GlanceSkyScorePill.Background = new SolidColorBrush(Color.Parse("#2238BDF8"));
+            GlanceSkyScoreText.Foreground = new SolidColorBrush(Color.Parse("#38BDF8"));
+            OrbitExpandBtn.Background = new SolidColorBrush(Color.Parse("#1A00E5FF"));
+            OrbitVeilAllBtn.Background = new SolidColorBrush(Color.Parse("#2200E5FF"));
+            OrbitVeilAllBtn.BorderBrush = new SolidColorBrush(Color.Parse("#4C00E5FF"));
+            OrbitVeilAllBtn.Foreground = new SolidColorBrush(Color.Parse("#00E5FF"));
+            WaterBarFill.Background = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
+                GradientStops =
+                [
+                    new GradientStop(Color.Parse("#4A9EFF"), 0.0),
+                    new GradientStop(Color.Parse("#00E5FF"), 1.0)
+                ]
+            };
         }
 
         BuildQuickJumpGrid();

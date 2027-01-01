@@ -39,7 +39,7 @@
 
       <!-- LCARS Segmented Rule -->
       <Grid x:Name="LcarsHeaderRule" IsVisible="False" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-        <Border Grid.Column="0" Height="3" CornerRadius="1.5" Background="#FF9900" VerticalAlignment="Center" />
+        <Border x:Name="LcarsHeaderBar" Grid.Column="0" Height="3" CornerRadius="1.5" Background="#FF9900" VerticalAlignment="Center" />
         <TextBlock x:Name="LcarsHeaderLabel" Grid.Column="1" Text="METEOROLOGY // ENV" FontFamily="{StaticResource LcarsFont}"
                    FontSize="11" FontWeight="Bold" Foreground="#FF9900" />
       </Grid>
@@ -58,7 +58,7 @@
               <!-- Top Condition + High/Low Pill -->
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock x:Name="ConditionText" Grid.Column="0" Text="Loading Weather..." FontSize="17" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center" />
-                <Border Grid.Column="1" Background="#1AFFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="14" Padding="11,5">
+                <Border x:Name="HeroHiLoPill" Grid.Column="1" Background="#1AFFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="14" Padding="11,5">
                   <StackPanel Orientation="Horizontal" Spacing="10">
                     <TextBlock x:Name="TempMinText" Text="↓ --°" FontSize="12.5" FontWeight="Bold" Foreground="#93C5FD" />
                     <TextBlock x:Name="TempMaxText" Text="↑ --°" FontSize="12.5" FontWeight="Bold" Foreground="#FFD166" />
@@ -85,7 +85,7 @@
         <Border x:Name="HourlyCard" Padding="16">
           <StackPanel Spacing="12">
             <StackPanel Orientation="Horizontal" Spacing="6">
-              <TextBlock Text="24-HOUR FORECAST" FontSize="11" FontWeight="Bold" Foreground="#9FB3C8" />
+              <TextBlock x:Name="HourlyHeaderText" Text="24-HOUR FORECAST" FontSize="11" FontWeight="Bold" Foreground="#9FB3C8" />
             </StackPanel>
             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
               <StackPanel x:Name="HourlyStrip" Orientation="Horizontal" Spacing="10" />
@@ -96,8 +96,8 @@
         <!-- 5-Day Forecast Card -->
         <Border x:Name="DailyCard" Padding="18">
           <StackPanel Spacing="12">
-            <TextBlock Text="5-DAY FORECAST" FontSize="11" FontWeight="Bold" Foreground="#9FB3C8" />
-            <Border Height="1" Background="#1AFFFFFF" />
+            <TextBlock x:Name="DailyHeaderText" Text="5-DAY FORECAST" FontSize="11" FontWeight="Bold" Foreground="#9FB3C8" />
+            <Border x:Name="DailyDivider" Height="1" Background="#1AFFFFFF" />
             <StackPanel x:Name="DailyList" Spacing="11" />
           </StackPanel>
         </Border>

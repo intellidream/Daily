@@ -33,9 +33,9 @@
 
       <!-- Navigation Bar + Unified Omnibox -->
       <Border x:Name="OmniboxCard" CornerRadius="16" Background="#16FFFFFF" BorderBrush="#2CFFFFFF" BorderThickness="1" Padding="8,6">
-        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+        <Grid x:Name="OmniboxGrid" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
           <!-- Left Controls -->
-          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <StackPanel x:Name="LeftNavPanel" Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
             <Button x:Name="BackBtn" Click="OnBackToDashboardClick" Width="30" Height="30" Padding="0" CornerRadius="15"
                     Background="#18FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1"
                     HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
@@ -54,14 +54,14 @@
           </StackPanel>
 
           <!-- Center Smart Omnibox -->
-          <Border Grid.Column="1" CornerRadius="12" Background="#28000000" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="6,2">
+          <Border x:Name="OmniboxInnerBorder" Grid.Column="1" CornerRadius="12" Background="#28000000" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="6,2">
             <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto">
               <Border x:Name="UrlModeBadge" Grid.Column="0" CornerRadius="8" Padding="5,2" Background="Transparent" VerticalAlignment="Center" Margin="0,0,4,0" />
               <Button x:Name="SearchEngineBadgeBtn" Grid.Column="1" Click="OnCycleSearchEngineClick"
                       CornerRadius="7" Padding="7,2" Margin="0,0,6,0" FontSize="10.5" FontWeight="Bold"
                       Background="#2200E5FF" BorderBrush="#4400E5FF" BorderThickness="1" Foreground="#C8F7FF"
                       Content="G" VerticalAlignment="Center" />
-              <TextBox x:Name="OmniboxBox" Grid.Column="2" PlaceholderText="Search or enter URL (Ctrl+L)..."
+              <TextBox x:Name="OmniboxBox" Grid.Column="2" MinWidth="110" PlaceholderText="Search or enter URL (Ctrl+L)..."
                        Background="Transparent" BorderThickness="0" Foreground="White" FontSize="12.5"
                        VerticalContentAlignment="Center" KeyDown="OnOmniboxKeyDown" TextChanged="OnOmniboxTextChanged" />
 
@@ -87,7 +87,7 @@
           </Border>
 
           <!-- Right Actions -->
-          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+          <StackPanel x:Name="RightActionsPanel" Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
             <Border x:Name="ToastBanner" IsVisible="False" CornerRadius="12" Background="#EE101C30"
                     BorderBrush="#5500E5FF" BorderThickness="1" Padding="10,4" Margin="0,0,4,0" VerticalAlignment="Center">
               <TextBlock x:Name="ToastText" Text="" FontSize="11.5" FontWeight="SemiBold" Foreground="White" MaxWidth="220" TextTrimming="CharacterEllipsis" />
@@ -96,10 +96,11 @@
                     Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1"
                     HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
             <Button x:Name="SideStudioBtn" Click="OnToggleSideStudioClick" CornerRadius="14" Padding="10,6"
-                    Background="#1A00E5FF" BorderBrush="#4400E5FF" BorderThickness="1">
-              <StackPanel Orientation="Horizontal" Spacing="5">
+                    Background="#1A00E5FF" BorderBrush="#4400E5FF" BorderThickness="1"
+                    ToolTip.Tip="Side Studio (Co-Pilot &amp; Vault)">
+              <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <ContentControl x:Name="SideStudioIconHost" />
-                <TextBlock Text="Studio" FontSize="11.5" FontWeight="SemiBold" Foreground="White" />
+                <TextBlock x:Name="SideStudioLabel" Text="Studio" FontSize="11.5" FontWeight="SemiBold" Foreground="White" />
               </StackPanel>
             </Button>
             <Button x:Name="FocusToggleBtn" Click="OnToggleFocusModeClick" Width="30" Height="30" Padding="0" CornerRadius="15"
@@ -151,18 +152,18 @@
               </Border>
 
               <StackPanel Spacing="6" HorizontalAlignment="Center">
-                <TextBlock Text="Prism" FontSize="38" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
+                <TextBlock x:Name="StartTitleText" Text="Prism" FontSize="38" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
                 <TextBlock x:Name="StartSubtitleText" Text="Research Browser · Local Vault · Co-Pilot" FontSize="13" Foreground="#8FA5BC" HorizontalAlignment="Center" />
               </StackPanel>
 
               <!-- Start Page Search Bar + Engine Chips -->
               <StackPanel Spacing="10">
-                <Border CornerRadius="16" Background="#16FFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1" Padding="14,6">
+                <Border x:Name="StartSearchBorder" CornerRadius="16" Background="#16FFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1" Padding="14,6">
                   <Grid ColumnDefinitions="*,Auto">
                     <TextBox x:Name="StartSearchBox" PlaceholderText="Ask, search the web, or enter a URL..."
                              Background="Transparent" BorderThickness="0" Foreground="White" FontSize="14.5"
                              VerticalContentAlignment="Center" KeyDown="OnStartSearchKeyDown" />
-                    <Button Grid.Column="1" Click="OnStartSearchGoClick" Content="Go" CornerRadius="12" Padding="16,7"
+                    <Button x:Name="StartSearchGoBtn" Grid.Column="1" Click="OnStartSearchGoClick" Content="Go" CornerRadius="12" Padding="16,7"
                             Background="#3300E5FF" BorderBrush="#6600E5FF" BorderThickness="1" Foreground="White" FontWeight="SemiBold" />
                   </Grid>
                 </Border>
@@ -174,8 +175,8 @@
               <!-- Speed Dial -->
               <StackPanel Spacing="8">
                 <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Text="SPEED DIAL" FontSize="10.5" FontWeight="Bold" Foreground="#7FB5FF" LetterSpacing="0.8" VerticalAlignment="Center" />
-                  <Button Grid.Column="1" Click="OnOpenAddPinModalClick" Content="+ Pin Site" CornerRadius="10" Padding="10,4"
+                  <TextBlock x:Name="SpeedDialHeaderText" Text="SPEED DIAL" FontSize="10.5" FontWeight="Bold" Foreground="#7FB5FF" LetterSpacing="0.8" VerticalAlignment="Center" />
+                  <Button x:Name="AddPinBtn" Grid.Column="1" Click="OnOpenAddPinModalClick" Content="+ Pin Site" CornerRadius="10" Padding="10,4"
                           Background="#18FFFFFF" BorderBrush="#2AFFFFFF" BorderThickness="1" Foreground="White" FontSize="11.5" />
                 </Grid>
                 <WrapPanel x:Name="PinnedSitesPanel" HorizontalAlignment="Center" />
@@ -183,7 +184,7 @@
 
               <!-- Recent History Strip -->
               <StackPanel x:Name="RecentHistorySection" Spacing="8" IsVisible="False">
-                <TextBlock Text="RECENTLY VISITED" FontSize="10.5" FontWeight="Bold" Foreground="#7FB5FF" LetterSpacing="0.8" />
+                <TextBlock x:Name="RecentHistoryHeaderText" Text="RECENTLY VISITED" FontSize="10.5" FontWeight="Bold" Foreground="#7FB5FF" LetterSpacing="0.8" />
                 <WrapPanel x:Name="RecentHistoryPanel" />
               </StackPanel>
 
@@ -215,7 +216,7 @@
           <Grid RowDefinitions="Auto,*">
             <!-- Studio Header: Co-Pilot | Vault + Dock/Float + Close -->
             <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,12">
-              <Border Grid.Column="0" CornerRadius="12" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1" Padding="3" HorizontalAlignment="Left">
+              <Border x:Name="SideStudioTabsShell" Grid.Column="0" CornerRadius="12" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1" Padding="3" HorizontalAlignment="Left">
                 <StackPanel Orientation="Horizontal" Spacing="3">
                   <Button x:Name="StudioCoPilotTabBtn" Click="OnShowCoPilotTabClick" CornerRadius="9" Padding="11,5" FontSize="12" FontWeight="SemiBold" Content="Co-Pilot" />
                   <Button x:Name="StudioVaultTabBtn" Click="OnShowVaultTabClick" CornerRadius="9" Padding="11,5" FontSize="12" FontWeight="SemiBold" Content="Vault" />

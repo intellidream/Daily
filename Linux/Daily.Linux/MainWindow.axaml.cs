@@ -648,6 +648,13 @@ public partial class MainWindow : Window
             CapsuleLcarsRightCap.IsVisible = true;
             CapsuleLcarsLeftCap.Background = new SolidColorBrush(p.Secondary);
             CapsuleLcarsRightCap.Background = new SolidColorBrush(p.Accent);
+
+            ActionToastPill.Background = Brushes.Black;
+            ActionToastPill.BorderBrush = new SolidColorBrush(p.Primary);
+            ActionToastPill.BorderThickness = new Thickness(1.5);
+            ActionToastPill.CornerRadius = new CornerRadius(10, 3, 3, 10);
+            ActionToastText.Foreground = new SolidColorBrush(p.Primary);
+            ActionToastText.FontFamily = Application.Current?.Resources["LcarsFont"] as FontFamily ?? FontFamily.Default;
         }
         else
         {
@@ -681,6 +688,13 @@ public partial class MainWindow : Window
             };
             CapsuleLcarsLeftCap.IsVisible = false;
             CapsuleLcarsRightCap.IsVisible = false;
+
+            ActionToastPill.Background = new SolidColorBrush(Color.Parse("#E0081224"));
+            ActionToastPill.BorderBrush = new SolidColorBrush(Color.Parse("#5500E5FF"));
+            ActionToastPill.BorderThickness = new Thickness(1);
+            ActionToastPill.CornerRadius = new CornerRadius(16);
+            ActionToastText.Foreground = new SolidColorBrush(Color.Parse("#E2E8F0"));
+            ActionToastText.FontFamily = FontFamily.Default;
         }
 
         RebuildSidebarItems();
@@ -1074,6 +1088,11 @@ public partial class MainWindow : Window
         else if (target.Contains("poesis"))
         {
             NavigateTo("poesis");
+        }
+        else if (target.Contains("skin"))
+        {
+            var id = query.GetValueOrDefault("id", "liquid_glass");
+            _skinManager.SetSkin(AppUiSkinExtensions.Parse(id), persist: false);
         }
         else if (target.Contains("news/readlater"))
         {

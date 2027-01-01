@@ -187,15 +187,127 @@ public partial class NewsView : UserControl
         _skin = skin;
         bool isLcars = skin.IsLcars();
         var p = LcarsPalette.ForSkin(skin);
+        var lcarsFont = Application.Current?.Resources["LcarsFont"] as FontFamily;
+
         LcarsHeaderRule.IsVisible = isLcars;
         if (isLcars)
         {
             LcarsBadge.Background = new SolidColorBrush(p.Primary);
             LcarsBar.Background = new SolidColorBrush(p.Accent);
             LcarsHeaderLabel.Foreground = Brushes.Black;
+            LcarsHeaderLabel.FontFamily = lcarsFont ?? FontFamily.Default;
+
+            SearchCapsule.Background = new SolidColorBrush(p.SurfaceElevated);
+            SearchCapsule.BorderBrush = new SolidColorBrush(p.Primary) { Opacity = 0.65 };
+            SearchCapsule.CornerRadius = new CornerRadius(8);
+
+            MediaDietBtn.Background = new SolidColorBrush(p.SurfaceElevated);
+            MediaDietBtn.BorderBrush = new SolidColorBrush(p.Secondary);
+            MediaDietBtn.CornerRadius = new CornerRadius(8);
+            ManageFeedsBtn.Background = new SolidColorBrush(p.Secondary);
+            ManageFeedsBtn.BorderBrush = Brushes.Transparent;
+            ManageFeedsBtn.CornerRadius = new CornerRadius(6);
+            RefreshBtn.Background = new SolidColorBrush(p.Primary);
+            RefreshBtn.BorderBrush = Brushes.Transparent;
+            RefreshBtn.CornerRadius = new CornerRadius(6);
+
+            SubTabsShell.Background = Brushes.Black;
+            SubTabsShell.BorderBrush = new SolidColorBrush(p.Primary) { Opacity = 0.7 };
+            SubTabsShell.CornerRadius = new CornerRadius(10);
+
+            ContextSubBar.Background = new SolidColorBrush(p.SurfaceElevated);
+            ContextSubBar.BorderBrush = new SolidColorBrush(p.Primary) { Opacity = 0.45 };
+            ContextSubBar.CornerRadius = new CornerRadius(8);
+
+            LoadMoreBtn.Background = new SolidColorBrush(p.Primary);
+            LoadMoreBtn.BorderBrush = Brushes.Transparent;
+            LoadMoreBtn.Foreground = Brushes.Black;
+            LoadMoreBtn.CornerRadius = new CornerRadius(8);
+
+            ReaderOverlay.Background = Brushes.Black;
+            ReaderToolbar.Background = Brushes.Black;
+            ReaderToolbar.BorderBrush = new SolidColorBrush(p.Primary);
+            ReaderBackBtn.Background = new SolidColorBrush(p.Primary);
+            ReaderBackBtn.BorderBrush = Brushes.Transparent;
+            ReaderBackBtn.CornerRadius = new CornerRadius(12, 3, 3, 12);
+            ReaderBackText.Foreground = Brushes.Black;
+            ReaderBackIconHost.Content = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronLeft, 13, Brushes.Black, 2.2);
+            PerspectivesToggleBtn.Background = new SolidColorBrush(p.Secondary);
+            PerspectivesToggleBtn.BorderBrush = Brushes.Transparent;
+            PerspectivesToggleBtn.Foreground = Brushes.Black;
+            PerspectivesToggleBtn.CornerRadius = new CornerRadius(6);
+            PerspectivesPane.Background = new SolidColorBrush(p.SurfaceElevated);
+            PerspectivesPane.BorderBrush = new SolidColorBrush(p.Primary);
+
+            RelatedBubbleBtn.Background = new SolidColorBrush(p.Primary);
+            RelatedBubbleBtn.BorderBrush = Brushes.Transparent;
+            RelatedBubbleBtn.CornerRadius = new CornerRadius(12, 3, 3, 12);
+            RelatedCountText.Foreground = Brushes.Black;
+            RelatedLabelText.Foreground = Brushes.Black;
+            RelatedExpandedCard.Background = new SolidColorBrush(p.SurfaceElevated);
+            RelatedExpandedCard.BorderBrush = new SolidColorBrush(p.Primary);
+            RelatedExpandedCard.CornerRadius = new CornerRadius(10, 3, 3, 10);
         }
+        else
+        {
+            SearchCapsule.Background = new SolidColorBrush(Color.Parse("#14FFFFFF"));
+            SearchCapsule.BorderBrush = new SolidColorBrush(Color.Parse("#26FFFFFF"));
+            SearchCapsule.CornerRadius = new CornerRadius(18);
+
+            MediaDietBtn.Background = new SolidColorBrush(Color.Parse("#18FFFFFF"));
+            MediaDietBtn.BorderBrush = new SolidColorBrush(Color.Parse("#2CFFFFFF"));
+            MediaDietBtn.CornerRadius = new CornerRadius(17);
+            ManageFeedsBtn.Background = new SolidColorBrush(Color.Parse("#18FFFFFF"));
+            ManageFeedsBtn.BorderBrush = new SolidColorBrush(Color.Parse("#2CFFFFFF"));
+            ManageFeedsBtn.CornerRadius = new CornerRadius(17);
+            RefreshBtn.Background = new SolidColorBrush(Color.Parse("#18FFFFFF"));
+            RefreshBtn.BorderBrush = new SolidColorBrush(Color.Parse("#2CFFFFFF"));
+            RefreshBtn.CornerRadius = new CornerRadius(17);
+
+            SubTabsShell.Background = new SolidColorBrush(Color.Parse("#12FFFFFF"));
+            SubTabsShell.BorderBrush = new SolidColorBrush(Color.Parse("#24FFFFFF"));
+            SubTabsShell.CornerRadius = new CornerRadius(18);
+
+            ContextSubBar.Background = new SolidColorBrush(Color.Parse("#10FFFFFF"));
+            ContextSubBar.BorderBrush = new SolidColorBrush(Color.Parse("#1CFFFFFF"));
+            ContextSubBar.CornerRadius = new CornerRadius(14);
+
+            LoadMoreBtn.Background = new SolidColorBrush(Color.Parse("#1A00E5FF"));
+            LoadMoreBtn.BorderBrush = new SolidColorBrush(Color.Parse("#4400E5FF"));
+            LoadMoreBtn.Foreground = new SolidColorBrush(Color.Parse("#C8F7FF"));
+            LoadMoreBtn.CornerRadius = new CornerRadius(16);
+
+            ReaderOverlay.Background = new SolidColorBrush(Color.Parse("#FA0E0B14"));
+            ReaderToolbar.Background = new SolidColorBrush(Color.Parse("#E6110E1A"));
+            ReaderToolbar.BorderBrush = new SolidColorBrush(Color.Parse("#22FFFFFF"));
+            ReaderBackBtn.Background = new SolidColorBrush(Color.Parse("#1FFFFFFF"));
+            ReaderBackBtn.BorderBrush = new SolidColorBrush(Color.Parse("#33FFFFFF"));
+            ReaderBackBtn.CornerRadius = new CornerRadius(14);
+            ReaderBackText.Foreground = Brushes.White;
+            ReaderBackIconHost.Content = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronLeft, 13, Brushes.White, 2.2);
+            PerspectivesToggleBtn.Background = new SolidColorBrush(Color.Parse("#2200E5FF"));
+            PerspectivesToggleBtn.BorderBrush = new SolidColorBrush(Color.Parse("#4400E5FF"));
+            PerspectivesToggleBtn.Foreground = new SolidColorBrush(Color.Parse("#C8F7FF"));
+            PerspectivesToggleBtn.CornerRadius = new CornerRadius(11);
+            PerspectivesPane.Background = new SolidColorBrush(Color.Parse("#F50F1524"));
+            PerspectivesPane.BorderBrush = new SolidColorBrush(Color.Parse("#2AFFFFFF"));
+
+            RelatedBubbleBtn.Background = new SolidColorBrush(Color.Parse("#DC0A1220"));
+            RelatedBubbleBtn.BorderBrush = new SolidColorBrush(Color.Parse("#6600E5FF"));
+            RelatedBubbleBtn.CornerRadius = new CornerRadius(18);
+            RelatedCountText.Foreground = Brushes.White;
+            RelatedLabelText.Foreground = new SolidColorBrush(Color.Parse("#C8F7FF"));
+            RelatedExpandedCard.Background = new SolidColorBrush(Color.Parse("#F20B1222"));
+            RelatedExpandedCard.BorderBrush = new SolidColorBrush(Color.Parse("#4000E5FF"));
+            RelatedExpandedCard.CornerRadius = new CornerRadius(18);
+        }
+
         RenderSubTabs();
         RenderHeaderDietBar();
+        if (_loaded)
+            RenderFeedStream();
+        if (_selectedItem != null && ReaderOverlay.IsVisible)
+            RenderRelatedStories(_selectedItem);
         if (_selectedExtracted != null && ReaderOverlay.IsVisible)
             RenderArticleInReader(_selectedExtracted);
     }
@@ -1278,14 +1390,16 @@ public partial class NewsView : UserControl
 
     private Button BuildRelatedCard(RssItem rel)
     {
+        bool isLcars = _skin.IsLcars();
+        var lp = LcarsPalette.ForSkin(_skin);
         var btn = new Button
         {
             Width = 215,
             Padding = new Thickness(11, 8),
-            CornerRadius = new CornerRadius(12),
-            Background = new SolidColorBrush(Color.Parse("#18FFFFFF")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#2BFFFFFF")),
-            BorderThickness = new Thickness(1),
+            CornerRadius = isLcars ? new CornerRadius(2, 10, 10, 2) : new CornerRadius(12),
+            Background = isLcars ? new SolidColorBrush(Colors.Black) : new SolidColorBrush(Color.Parse("#18FFFFFF")),
+            BorderBrush = isLcars ? new SolidColorBrush(lp.Primary) : new SolidColorBrush(Color.Parse("#2BFFFFFF")),
+            BorderThickness = isLcars ? new Thickness(3, 1, 1, 1) : new Thickness(1),
             HorizontalContentAlignment = HorizontalAlignment.Left,
             Content = new StackPanel
             {
@@ -1294,10 +1408,10 @@ public partial class NewsView : UserControl
                 {
                     new TextBlock
                     {
-                        Text = rel.PublicationName ?? "Source",
+                        Text = isLcars ? (rel.PublicationName ?? "Source").ToUpperInvariant() : (rel.PublicationName ?? "Source"),
                         FontSize = 10,
                         FontWeight = FontWeight.Bold,
-                        Foreground = new SolidColorBrush(Color.Parse("#00E5FF")),
+                        Foreground = new SolidColorBrush(isLcars ? lp.Primary : Color.Parse("#00E5FF")),
                         TextTrimming = TextTrimming.CharacterEllipsis
                     },
                     new TextBlock

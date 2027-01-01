@@ -73,22 +73,70 @@ public partial class WeatherView : UserControl
         LcarsHeaderRule.IsVisible = isLcars;
         if (isLcars)
         {
+            var black = Brushes.Black;
+            LcarsHeaderBar.Background = new SolidColorBrush(p.Primary);
             LcarsHeaderLabel.Foreground = new SolidColorBrush(p.Primary);
             LocationTitleText.FontFamily = lcarsFont ?? FontFamily.Default;
             LocationTitleText.Foreground = new SolidColorBrush(p.Primary);
             SourceBadge.Background = new SolidColorBrush(p.Info);
-            SourceBadgeText.Foreground = Brushes.Black;
+            SourceBadge.CornerRadius = new CornerRadius(4);
+            SourceBadgeText.Foreground = black;
             HeroCard.BorderBrush = new SolidColorBrush(p.Primary);
             HeroCard.CornerRadius = new CornerRadius(18, 4, 4, 18);
+            HeroHiLoPill.Background = new SolidColorBrush(p.SurfaceElevated);
+            HeroHiLoPill.BorderBrush = new SolidColorBrush(p.Primary);
+            HeroHiLoPill.CornerRadius = new CornerRadius(6);
+            HourlyHeaderText.FontFamily = lcarsFont ?? FontFamily.Default;
+            HourlyHeaderText.Foreground = new SolidColorBrush(p.Primary);
+            DailyHeaderText.FontFamily = lcarsFont ?? FontFamily.Default;
+            DailyHeaderText.Foreground = new SolidColorBrush(p.Primary);
+            DailyDivider.Background = new SolidColorBrush(p.Primary) { Opacity = 0.45 };
+
+            StyleLcarsHeaderBtn(BackBtn, p.Primary, new CornerRadius(15, 3, 3, 15), VectorIcons.ChevronLeft, black);
+            StyleLcarsHeaderBtn(AutoLocBtn, p.Secondary, new CornerRadius(4), VectorIcons.MapPin, black);
+            StyleLcarsHeaderBtn(CosmosBtn, p.Accent, new CornerRadius(4), VectorIcons.Cosmos, black);
+            UnitToggleBtn.Background = new SolidColorBrush(p.Accent);
+            UnitToggleBtn.BorderBrush = Brushes.Transparent;
+            UnitToggleBtn.CornerRadius = new CornerRadius(4);
+            UnitToggleBtn.Foreground = black;
+            StyleLcarsHeaderBtn(RefreshBtn, p.Highlight, new CornerRadius(4), VectorIcons.Refresh, black);
+            StyleLcarsHeaderBtn(SearchOpenBtn, p.Info, new CornerRadius(3, 15, 15, 3), VectorIcons.Search, black);
+
+            SearchModal.Background = new SolidColorBrush(Colors.Black);
+            SearchModal.BorderBrush = new SolidColorBrush(p.Primary);
+            SearchModal.CornerRadius = new CornerRadius(16, 4, 4, 16);
         }
         else
         {
             LocationTitleText.FontFamily = FontFamily.Default;
             LocationTitleText.Foreground = Brushes.White;
             SourceBadge.Background = new SolidColorBrush(Color.Parse("#2B00E5FF"));
+            SourceBadge.CornerRadius = new CornerRadius(10);
             SourceBadgeText.Foreground = new SolidColorBrush(Color.Parse("#00E5FF"));
             HeroCard.BorderBrush = new SolidColorBrush(Color.Parse("#33FFFFFF"));
             HeroCard.CornerRadius = new CornerRadius(24);
+            HeroHiLoPill.Background = new SolidColorBrush(Color.Parse("#1AFFFFFF"));
+            HeroHiLoPill.BorderBrush = new SolidColorBrush(Color.Parse("#26FFFFFF"));
+            HeroHiLoPill.CornerRadius = new CornerRadius(14);
+            HourlyHeaderText.FontFamily = FontFamily.Default;
+            HourlyHeaderText.Foreground = new SolidColorBrush(Color.Parse("#9FB3C8"));
+            DailyHeaderText.FontFamily = FontFamily.Default;
+            DailyHeaderText.Foreground = new SolidColorBrush(Color.Parse("#9FB3C8"));
+            DailyDivider.Background = new SolidColorBrush(Color.Parse("#1AFFFFFF"));
+
+            RestoreGlassHeaderBtn(BackBtn, VectorIcons.ChevronLeft, Brushes.White);
+            RestoreGlassHeaderBtn(AutoLocBtn, VectorIcons.MapPin, new SolidColorBrush(Color.Parse("#00E5FF")));
+            RestoreGlassHeaderBtn(CosmosBtn, VectorIcons.Cosmos, new SolidColorBrush(Color.Parse("#00E5FF")));
+            UnitToggleBtn.Background = new SolidColorBrush(Color.Parse("#14FFFFFF"));
+            UnitToggleBtn.BorderBrush = new SolidColorBrush(Color.Parse("#24FFFFFF"));
+            UnitToggleBtn.CornerRadius = new CornerRadius(14);
+            UnitToggleBtn.Foreground = new SolidColorBrush(Color.Parse("#00E5FF"));
+            RestoreGlassHeaderBtn(RefreshBtn, VectorIcons.Refresh, new SolidColorBrush(Color.Parse("#D0DCEB")));
+            RestoreGlassHeaderBtn(SearchOpenBtn, VectorIcons.Search, Brushes.White);
+
+            SearchModal.Background = new SolidColorBrush(Color.Parse("#F50B1324"));
+            SearchModal.BorderBrush = new SolidColorBrush(Color.Parse("#33FFFFFF"));
+            SearchModal.CornerRadius = new CornerRadius(22);
         }
 
         LiquidGlassCardStyle.ApplyTo(HourlyCard, skin, 22, keepPadding: true);
@@ -101,6 +149,24 @@ public partial class WeatherView : UserControl
             BannerCanvas.Skin = skin;
             BannerCanvas.InvalidateVisual();
         }
+    }
+
+    private static void StyleLcarsHeaderBtn(Button btn, Color bg, CornerRadius cr, string iconPath, IBrush iconBrush)
+    {
+        btn.Background = new SolidColorBrush(bg);
+        btn.BorderBrush = Brushes.Transparent;
+        btn.BorderThickness = new Thickness(0);
+        btn.CornerRadius = cr;
+        btn.Content = VectorIcons.CreateStrokeIcon(iconPath, 14, iconBrush, 2.2);
+    }
+
+    private static void RestoreGlassHeaderBtn(Button btn, string iconPath, IBrush iconBrush)
+    {
+        btn.Background = new SolidColorBrush(Color.Parse("#14FFFFFF"));
+        btn.BorderBrush = new SolidColorBrush(Color.Parse("#26FFFFFF"));
+        btn.BorderThickness = new Thickness(1);
+        btn.CornerRadius = new CornerRadius(18);
+        btn.Content = VectorIcons.CreateStrokeIcon(iconPath, 14, iconBrush, 2.0);
     }
 
     public async Task EnsureLoadedAsync()
@@ -160,7 +226,11 @@ public partial class WeatherView : UserControl
     private void BuildHourlyCarousel(LinuxWeatherSnapshot s)
     {
         HourlyStrip.Children.Clear();
-        var cyan = Color.Parse("#00E5FF");
+        bool isLcars = _skin.IsLcars();
+        var lp = LcarsPalette.ForSkin(_skin);
+        var lcarsFont = Application.Current?.Resources["LcarsFont"] as FontFamily;
+        var accent = isLcars ? lp.Primary : Color.Parse("#00E5FF");
+        var popAccent = isLcars ? lp.Info : Color.Parse("#4A9EFF");
 
         for (int i = 0; i < s.Hourly.Count; i++)
         {
@@ -177,10 +247,13 @@ public partial class WeatherView : UserControl
             };
             col.Children.Add(new TextBlock
             {
-                Text = isNow ? "Now" : item.TimeLocal.ToString("HH:mm"),
+                Text = isNow ? (isLcars ? "NOW" : "Now") : item.TimeLocal.ToString("HH:mm"),
                 FontSize = 12,
                 FontWeight = isNow ? FontWeight.Bold : FontWeight.SemiBold,
-                Foreground = isNow ? new SolidColorBrush(cyan) : new SolidColorBrush(Color.Parse("#CCFFFFFF")),
+                FontFamily = isLcars ? (lcarsFont ?? FontFamily.Default) : FontFamily.Default,
+                Foreground = isNow
+                    ? (isLcars ? Brushes.Black : new SolidColorBrush(accent))
+                    : new SolidColorBrush(Color.Parse("#CCFFFFFF")),
                 HorizontalAlignment = HorizontalAlignment.Center
             });
             col.Children.Add(glyph);
@@ -189,7 +262,7 @@ public partial class WeatherView : UserControl
                 Text = item.PopPercent >= 10 ? $"{item.PopPercent:0}%" : " ",
                 FontSize = 10,
                 FontWeight = FontWeight.Bold,
-                Foreground = new SolidColorBrush(Color.Parse("#4A9EFF")),
+                Foreground = isNow && isLcars ? Brushes.Black : new SolidColorBrush(popAccent),
                 HorizontalAlignment = HorizontalAlignment.Center
             });
             col.Children.Add(new TextBlock
@@ -197,16 +270,21 @@ public partial class WeatherView : UserControl
                 Text = $"{item.Temp:0}{s.TempUnitSymbol}",
                 FontSize = 15,
                 FontWeight = FontWeight.Bold,
-                Foreground = Brushes.White,
+                FontFamily = isLcars ? (lcarsFont ?? FontFamily.Default) : FontFamily.Default,
+                Foreground = isNow && isLcars ? Brushes.Black : Brushes.White,
                 HorizontalAlignment = HorizontalAlignment.Center
             });
 
             HourlyStrip.Children.Add(new Border
             {
-                CornerRadius = new CornerRadius(16),
+                CornerRadius = isLcars ? new CornerRadius(10, 3, 3, 10) : new CornerRadius(16),
                 Padding = new Thickness(8, 10),
-                Background = isNow ? new SolidColorBrush(Color.Parse("#2600E5FF")) : new SolidColorBrush(Color.Parse("#0DFFFFFF")),
-                BorderBrush = isNow ? new SolidColorBrush(Color.Parse("#6600E5FF")) : new SolidColorBrush(Color.Parse("#14FFFFFF")),
+                Background = isLcars
+                    ? new SolidColorBrush(isNow ? lp.Primary : lp.SurfaceElevated)
+                    : (isNow ? new SolidColorBrush(Color.Parse("#2600E5FF")) : new SolidColorBrush(Color.Parse("#0DFFFFFF"))),
+                BorderBrush = isLcars
+                    ? new SolidColorBrush(isNow ? lp.Primary : lp.Secondary) { Opacity = isNow ? 1 : 0.45 }
+                    : (isNow ? new SolidColorBrush(Color.Parse("#6600E5FF")) : new SolidColorBrush(Color.Parse("#14FFFFFF"))),
                 BorderThickness = new Thickness(1),
                 Child = col
             });
@@ -218,13 +296,19 @@ public partial class WeatherView : UserControl
         DailyList.Children.Clear();
         if (s.Daily.Count == 0) return;
 
+        bool isLcars = _skin.IsLcars();
+        var lp = LcarsPalette.ForSkin(_skin);
+        var lcarsFont = Application.Current?.Resources["LcarsFont"] as FontFamily;
+        var todayAccent = isLcars ? lp.Primary : Color.Parse("#00E5FF");
+        var popAccent = isLcars ? lp.Info : Color.Parse("#4A9EFF");
+
         var overallMin = s.Daily.Min(d => d.TempMin);
         var overallMax = Math.Max(overallMin + 1.0, s.Daily.Max(d => d.TempMax));
 
         for (int i = 0; i < s.Daily.Count; i++)
         {
             var d = s.Daily[i];
-            var isToday = i == 0 || d.Date.Date == DateTime.Today;
+            var isToday = d.Date.Date == DateTime.Today;
 
             var row = new Grid
             {
@@ -236,10 +320,11 @@ public partial class WeatherView : UserControl
             var dayStack = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
             dayStack.Children.Add(new TextBlock
             {
-                Text = isToday ? "Today" : d.Date.ToString("ddd"),
+                Text = isToday ? (isLcars ? "TODAY" : "Today") : (isLcars ? d.Date.ToString("ddd").ToUpperInvariant() : d.Date.ToString("ddd")),
                 FontSize = 14.5,
                 FontWeight = isToday ? FontWeight.Bold : FontWeight.SemiBold,
-                Foreground = isToday ? new SolidColorBrush(Color.Parse("#00E5FF")) : Brushes.White
+                FontFamily = isLcars ? (lcarsFont ?? FontFamily.Default) : FontFamily.Default,
+                Foreground = isToday ? new SolidColorBrush(todayAccent) : Brushes.White
             });
             dayStack.Children.Add(new TextBlock
             {
@@ -258,7 +343,7 @@ public partial class WeatherView : UserControl
                 Text = d.PopMax >= 0.15 ? $"{d.PopMax * 100:0}%" : "",
                 FontSize = 10.5,
                 FontWeight = FontWeight.Bold,
-                Foreground = new SolidColorBrush(Color.Parse("#4A9EFF")),
+                Foreground = new SolidColorBrush(popAccent),
                 VerticalAlignment = VerticalAlignment.Center
             };
             Grid.SetColumn(pop, 2); row.Children.Add(pop);
@@ -296,14 +381,20 @@ public partial class WeatherView : UserControl
     private void BuildAtmosphericGrid(LinuxWeatherSnapshot s)
     {
         MetricsGrid.Children.Clear();
+        bool isLcars = _skin.IsLcars();
+        var lp = LcarsPalette.ForSkin(_skin);
+        var lcarsFont = Application.Current?.Resources["LcarsFont"] as FontFamily;
         var visKm = s.VisibilityMeters / 1000.0;
+        var visStr = visKm >= 10 ? $"{visKm:0}" : $"{visKm:0.0}";
+
+        Color[] lcarsRails = [lp.Primary, lp.Secondary, lp.Info, lp.Highlight, lp.Accent, lp.Alert];
 
         var tiles = new (string Icon, string Title, string Value, string Unit, string Sub, string Accent)[]
         {
             (VectorIcons.Wind, "Wind", $"{s.WindSpeed:0.0}", s.WindUnitLabel, $"Direction: {s.WindCardinalDirection} ({s.WindDeg}°)", "#00E5FF"),
             (VectorIcons.Drop, "Humidity", $"{s.Humidity}", "%", s.Humidity > 65 ? "High moisture" : (s.Humidity < 35 ? "Dry air" : "Comfortable"), "#4A9EFF"),
             (VectorIcons.Thermometer, "Pressure", $"{s.Pressure}", "hPa", s.Pressure >= 1013 ? "High pressure" : "Low pressure", "#7FF0D5"),
-            (VectorIcons.Eye, "Visibility", $"{visKm:0.0}", "km", visKm >= 10 ? "Clear view" : "Reduced visibility", "#A0B2C6"),
+            (VectorIcons.Eye, "Visibility", visStr, "km", visKm >= 10 ? "Clear view" : "Reduced visibility", "#A0B2C6"),
             (VectorIcons.Cloud, "Clouds", $"{s.Clouds}", "%", s.Clouds > 70 ? "Overcast skies" : (s.Clouds > 30 ? "Partly cloudy" : "Clear skies"), "#90A4AE"),
             (VectorIcons.Sunrise, "Sun Schedule", s.SunriseLocal.ToString("HH:mm"), "↑", $"Sunset: {s.SunsetLocal:HH:mm} ↓", "#FFD166")
         };
@@ -311,24 +402,57 @@ public partial class WeatherView : UserControl
         for (int i = 0; i < tiles.Length; i++)
         {
             var t = tiles[i];
-            var accentCol = Color.Parse(t.Accent);
+            var accentCol = isLcars ? lcarsRails[i % lcarsRails.Length] : Color.Parse(t.Accent);
             var stack = new StackPanel { Spacing = 8 };
 
             var hdr = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7 };
             hdr.Children.Add(VectorIcons.CreateStrokeIcon(t.Icon, 13, new SolidColorBrush(accentCol), 1.9));
-            hdr.Children.Add(new TextBlock { Text = t.Title.ToUpperInvariant(), FontSize = 11, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#9FB3C8")), VerticalAlignment = VerticalAlignment.Center });
+            hdr.Children.Add(new TextBlock
+            {
+                Text = t.Title.ToUpperInvariant(),
+                FontSize = 11,
+                FontWeight = FontWeight.Bold,
+                FontFamily = isLcars ? (lcarsFont ?? FontFamily.Default) : FontFamily.Default,
+                Foreground = new SolidColorBrush(isLcars ? lp.TextMuted : Color.Parse("#9FB3C8")),
+                VerticalAlignment = VerticalAlignment.Center
+            });
             stack.Children.Add(hdr);
 
             var valRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-            valRow.Children.Add(new TextBlock { Text = t.Value, FontSize = 25, FontWeight = FontWeight.Bold, Foreground = Brushes.White });
-            valRow.Children.Add(new TextBlock { Text = t.Unit, FontSize = 13.5, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(Color.Parse("#B3FFFFFF")), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 4) });
+            valRow.Children.Add(new TextBlock
+            {
+                Text = t.Value,
+                FontSize = 25,
+                FontWeight = FontWeight.Bold,
+                FontFamily = isLcars ? (lcarsFont ?? FontFamily.Default) : FontFamily.Default,
+                Foreground = Brushes.White
+            });
+            valRow.Children.Add(new TextBlock
+            {
+                Text = isLcars ? t.Unit.ToUpperInvariant() : t.Unit,
+                FontSize = 13.5,
+                FontWeight = FontWeight.SemiBold,
+                FontFamily = isLcars ? (lcarsFont ?? FontFamily.Default) : FontFamily.Default,
+                Foreground = new SolidColorBrush(isLcars ? accentCol : Color.Parse("#B3FFFFFF")),
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(0, 0, 0, 4)
+            });
             stack.Children.Add(valRow);
 
             stack.Children.Add(new TextBlock { Text = t.Sub, FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#99FFFFFF")) });
 
             var border = new Border { Padding = new Thickness(16), Child = stack };
-            LiquidGlassCardStyle.ApplyTo(border, _skin, 18, keepPadding: true);
-            if (_skin.IsLcars()) border.BorderBrush = new SolidColorBrush(accentCol);
+            if (isLcars)
+            {
+                border.Background = new SolidColorBrush(lp.SurfaceElevated);
+                border.BorderBrush = new SolidColorBrush(accentCol);
+                border.BorderThickness = new Thickness(4, 1, 1, 1);
+                border.CornerRadius = new CornerRadius(2, 10, 10, 2);
+            }
+            else
+            {
+                LiquidGlassCardStyle.ApplyTo(border, _skin, 18, keepPadding: true);
+            }
 
             Grid.SetRow(border, i / 2);
             Grid.SetColumn(border, i % 2);

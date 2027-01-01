@@ -635,6 +635,7 @@ public partial class DashboardView : UserControl
     {
         _currentSkin = skin;
         var isLcars = skin.IsLcars();
+        var lcarsFont = Application.Current?.Resources["LcarsFont"] as FontFamily;
         GlassHeroBanner.IsVisible = !isLcars;
         LcarsHeroPanel.IsVisible = isLcars;
         UpdateLcarsDecorations(isLcars, LinuxSettingsService.Load());
@@ -648,6 +649,78 @@ public partial class DashboardView : UserControl
             LcarsHeroDateText.Foreground = new SolidColorBrush(p.Primary);
             LcarsHeroGreetingText.Foreground = new SolidColorBrush(p.TextPrimary);
             LcarsHeroStardateText.Text = $"STARDATE {LcarsStardate.NowString()} · {skin.ShortLabel()}";
+
+            BriefingStripBorder.Background = new SolidColorBrush(p.SurfaceElevated);
+            BriefingStripBorder.BorderBrush = new SolidColorBrush(p.Primary);
+            BriefingStripBorder.BorderThickness = new Thickness(4, 1, 1, 1);
+            BriefingStripBorder.CornerRadius = new CornerRadius(2, 14, 14, 2);
+            BriefingStripTitle.Foreground = new SolidColorBrush(p.Primary);
+            BriefingStripTitle.FontFamily = lcarsFont ?? FontFamily.Default;
+
+            CosmosMoonVisualWrap.BorderBrush = new SolidColorBrush(p.Primary);
+            CosmosScorePill.Background = new SolidColorBrush(p.Info);
+            CosmosScoreText.Foreground = Brushes.Black;
+            NewsExploreHint.Foreground = new SolidColorBrush(p.Primary);
+            NewsSourcePill.Background = new SolidColorBrush(p.Secondary);
+            NewsSourceText.Foreground = Brushes.Black;
+            ReadinessPill.Background = new SolidColorBrush(p.Primary);
+            ReadinessText.Foreground = Brushes.Black;
+            StepsProgressFill.Background = new SolidColorBrush(p.Primary);
+            StressBandPill.Background = new SolidColorBrush(p.Accent);
+            StressBandText.Foreground = Brushes.Black;
+            StressMoodBadge.BorderBrush = new SolidColorBrush(p.Primary);
+            StressGaugeFill.Background = new SolidColorBrush(p.Accent);
+        }
+        else
+        {
+            BriefingStripBorder.Background = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
+                GradientStops =
+                [
+                    new GradientStop(Color.Parse("#2200E5FF"), 0.0),
+                    new GradientStop(Color.Parse("#20AF52DE"), 1.0)
+                ]
+            };
+            BriefingStripBorder.BorderBrush = new SolidColorBrush(Color.Parse("#4400E5FF"));
+            BriefingStripBorder.BorderThickness = new Thickness(1);
+            BriefingStripBorder.CornerRadius = new CornerRadius(16);
+            BriefingStripTitle.Foreground = new SolidColorBrush(Color.Parse("#00E5FF"));
+            BriefingStripTitle.FontFamily = FontFamily.Default;
+
+            CosmosMoonVisualWrap.BorderBrush = new SolidColorBrush(Color.Parse("#38FDE047"));
+            CosmosScorePill.Background = new SolidColorBrush(Color.Parse("#2238BDF8"));
+            CosmosScoreText.Foreground = new SolidColorBrush(Color.Parse("#38BDF8"));
+            NewsExploreHint.Foreground = new SolidColorBrush(Color.Parse("#4A9EFF"));
+            NewsSourcePill.Background = new SolidColorBrush(Color.Parse("#224A9EFF"));
+            NewsSourceText.Foreground = new SolidColorBrush(Color.Parse("#7CC4FF"));
+            ReadinessPill.Background = new SolidColorBrush(Color.Parse("#2200E676"));
+            ReadinessText.Foreground = new SolidColorBrush(Color.Parse("#00E676"));
+            StepsProgressFill.Background = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
+                GradientStops =
+                [
+                    new GradientStop(Color.Parse("#FF2D55"), 0.0),
+                    new GradientStop(Color.Parse("#00E5FF"), 1.0)
+                ]
+            };
+            StressBandPill.Background = new SolidColorBrush(Color.Parse("#22A78BFA"));
+            StressBandText.Foreground = new SolidColorBrush(Color.Parse("#A78BFA"));
+            StressMoodBadge.BorderBrush = new SolidColorBrush(Color.Parse("#4834D399"));
+            StressGaugeFill.Background = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
+                GradientStops =
+                [
+                    new GradientStop(Color.Parse("#34D399"), 0.0),
+                    new GradientStop(Color.Parse("#FBBF24"), 0.55),
+                    new GradientStop(Color.Parse("#FF453A"), 1.0)
+                ]
+            };
         }
 
         ApplyCardSkins();
