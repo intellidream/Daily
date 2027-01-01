@@ -541,7 +541,7 @@ private struct WatchTargetControlSheet: View {
                     }
                 }
 
-                if target.platform == "windows" || target.capabilities.canLock {
+                if target.platform == "windows" || target.platform == "linux" || target.capabilities.canLock {
                     watchPillActionButton(
                         icon: "lock.fill",
                         label: "Lock PC",

@@ -461,4 +461,21 @@ final class OrbitConstellationTests: XCTestCase {
         XCTAssertEqual(OrbitConstellationEngine.formatZoomLabel(2.0), "2x")
         XCTAssertEqual(OrbitConstellationEngine.formatZoomLabel(5.0), "5x")
     }
+
+    func testLinuxAndUnknownPlatformDefensiveDecoding() throws {
+        let linuxPresenceJson = #"{"device_key":"linux-hunnicut-abc123","display_name":"HUNNICUT","platform":"linux","form_factor":"desktop","state":"active"}"#
+        let decodedPresence = try JSONDecoder().decode(OrbitPresencePayload.self, from: Data(linuxPresenceJson.utf8))
+        XCTAssertEqual(decodedPresence.platform, .linux)
+        XCTAssertEqual(decodedPresence.platform.displayLabel, "Linux")
+        XCTAssertEqual(decodedPresence.platform.sfSymbolName, "desktopcomputer")
+
+        let linuxRaw = try JSONEncoder().encode(decodedPresence.platform)
+        XCTAssertEqual(String(data: linuxRaw, encoding: .utf8), "\"linux\"")
+
+        let futureRecordJson = #"{"id":"11111111-1111-1111-1111-111111111111","user_id":"user-1","device_key":"future-1","display_name":"Future","platform":"future_os","form_factor":"desktop","push_provider":"none","push_env":"production","capabilities":{},"last_state":"active","last_seen_at":"2027-01-01T12:00:00Z","is_active":true}"#
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decodedFuture = try decoder.decode(OrbitDeviceRecord.self, from: Data(futureRecordJson.utf8))
+        XCTAssertEqual(decodedFuture.platform, .windows)
+    }
 }

@@ -311,4 +311,42 @@ class OrbitConstellationModelsTest {
         assertEquals("2x", OrbitConstellationEngine.formatZoomLabel(2.0))
         assertEquals("5x", OrbitConstellationEngine.formatZoomLabel(5.0))
     }
+
+    @Test
+    fun decodesLinuxAndUnknownPlatformsDefensively() {
+        val linuxRecordJson = """
+            {
+              "id": "lin-1",
+              "user_id": "user-1",
+              "device_key": "linux-hunnicut-abc123",
+              "display_name": "HUNNICUT",
+              "platform": "linux",
+              "form_factor": "desktop",
+              "last_state": "active"
+            }
+        """.trimIndent()
+        val linuxRecord = json.decodeFromString<OrbitDeviceRecord>(linuxRecordJson)
+        assertEquals(OrbitDevicePlatform.LINUX, linuxRecord.platform)
+        assertEquals("Linux", linuxRecord.platform.displayLabel)
+        assertTrue(json.encodeToString(linuxRecord).contains("\"platform\":\"linux\""))
+
+        val linuxPresence = json.decodeFromString<OrbitPresencePayload>(
+            """{"device_key":"linux-hunnicut-abc123","display_name":"HUNNICUT","platform":"linux","form_factor":"desktop","state":"active"}"""
+        )
+        assertEquals(OrbitDevicePlatform.LINUX, linuxPresence.platform)
+
+        val futureRecordJson = """
+            {
+              "id": "fut-1",
+              "user_id": "user-1",
+              "device_key": "future-1",
+              "display_name": "Future Device",
+              "platform": "future_os",
+              "form_factor": "desktop",
+              "last_state": "active"
+            }
+        """.trimIndent()
+        val futureRecord = json.decodeFromString<OrbitDeviceRecord>(futureRecordJson)
+        assertEquals(OrbitDevicePlatform.WINDOWS, futureRecord.platform)
+    }
 }

@@ -1,17 +1,40 @@
 package com.intellidream.daily.model
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import java.security.MessageDigest
 
-@Serializable
+@Serializable(with = OrbitDevicePlatformSerializer::class)
 enum class OrbitDevicePlatform(val wireValue: String, val displayLabel: String) {
     @SerialName("ios") IOS("ios", "iOS"),
     @SerialName("android") ANDROID("android", "Android"),
     @SerialName("macos") MACOS("macos", "macOS"),
     @SerialName("windows") WINDOWS("windows", "Windows 11"),
     @SerialName("watchos") WATCHOS("watchos", "watchOS"),
-    @SerialName("wearos") WEAROS("wearos", "Wear OS")
+    @SerialName("wearos") WEAROS("wearos", "Wear OS"),
+    @SerialName("linux") LINUX("linux", "Linux")
+}
+
+object OrbitDevicePlatformSerializer : KSerializer<OrbitDevicePlatform> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("OrbitDevicePlatform", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: OrbitDevicePlatform) {
+        encoder.encodeString(value.wireValue)
+    }
+
+    override fun deserialize(decoder: Decoder): OrbitDevicePlatform {
+        val raw = runCatching { decoder.decodeString() }.getOrDefault("").trim()
+        return OrbitDevicePlatform.entries.firstOrNull {
+            it.wireValue.equals(raw, ignoreCase = true)
+        } ?: OrbitDevicePlatform.WINDOWS
+    }
 }
 
 @Serializable

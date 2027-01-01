@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Devices
@@ -1424,6 +1425,7 @@ private fun platformIcon(platform: OrbitDevicePlatform): ImageVector = when (pla
     OrbitDevicePlatform.ANDROID -> Icons.Rounded.PhoneAndroid
     OrbitDevicePlatform.MACOS -> Icons.Rounded.LaptopMac
     OrbitDevicePlatform.WINDOWS -> Icons.Rounded.Devices
+    OrbitDevicePlatform.LINUX -> Icons.Rounded.Computer
     OrbitDevicePlatform.WATCHOS, OrbitDevicePlatform.WEAROS -> Icons.Rounded.Watch
 }
 

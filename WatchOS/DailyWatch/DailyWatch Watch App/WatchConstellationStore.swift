@@ -287,6 +287,7 @@ public struct WatchOrbitDevice: Identifiable, Hashable {
         case "android": return "smartphone"
         case "macos": return "laptopcomputer"
         case "windows": return "pc"
+        case "linux": return "desktopcomputer"
         case "watchos": return "applewatch"
         case "wearos": return "watch.analog"
         default: return "dot.radiowaves.left.and.right"

@@ -262,6 +262,13 @@ public enum OrbitDevicePlatform: String, Codable, Sendable, CaseIterable {
     case windows
     case watchos
     case wearos
+    case linux
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = (try? container.decode(String.self))?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        self = OrbitDevicePlatform(rawValue: raw) ?? .windows
+    }
 
     public var displayLabel: String {
         switch self {
@@ -271,6 +278,7 @@ public enum OrbitDevicePlatform: String, Codable, Sendable, CaseIterable {
         case .windows: return "Windows 11"
         case .watchos: return "watchOS"
         case .wearos: return "Wear OS"
+        case .linux: return "Linux"
         }
     }
 
@@ -282,6 +290,7 @@ public enum OrbitDevicePlatform: String, Codable, Sendable, CaseIterable {
         case .windows: return "pc"
         case .watchos: return "applewatch"
         case .wearos: return "watch.analog"
+        case .linux: return "desktopcomputer"
         }
     }
 }

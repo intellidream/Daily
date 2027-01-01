@@ -1148,7 +1148,7 @@ public final class OrbitConstellationService: ObservableObject {
 
     private var maxIncomingCameraSlots: Int {
         switch localPlatform {
-        case .macos, .windows: return 3
+        case .macos, .windows, .linux: return 3
         case .ios, .android: return localFormFactor == .foldable ? 2 : 1
         case .watchos, .wearos: return 0
         }

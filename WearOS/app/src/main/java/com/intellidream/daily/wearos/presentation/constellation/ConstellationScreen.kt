@@ -527,7 +527,7 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
                     val showShutter = !isWatchTarget && (target.platform == "ios" || target.platform == "android" || target.canCameraShutter)
                     val showTorch = !isWatchTarget && (target.platform == "ios" || target.platform == "android" || target.canTorch)
                     val showShortcuts = !isWatchTarget && (target.platform == "macos" || target.platform == "ios" || target.canShortcuts)
-                    val showLock = target.platform == "windows" || target.canLock
+                    val showLock = target.platform == "windows" || target.platform == "linux" || target.canLock
 
                     HierarchicalFocusCoordinator(requiresFocus = { true }) {
                         ScreenScaffold(scrollState = dialogColumnState) {
@@ -1224,5 +1224,6 @@ internal fun platformIcon(platform: String): ImageVector = when (platform) {
     "android" -> Icons.Filled.PhoneAndroid
     "macos" -> Icons.Filled.LaptopMac
     "windows" -> Icons.Filled.Devices
+    "linux" -> Icons.Filled.Devices
     else -> Icons.Filled.Watch
 }
