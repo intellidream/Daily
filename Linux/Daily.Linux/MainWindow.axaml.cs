@@ -455,6 +455,7 @@ public partial class MainWindow : Window
             await App.Services.GetRequiredService<IRssArticleService>().InitializeAsync();
             await _habitsService.InitializeAsync(forceRecreateRealtime: false);
             await MasterDashboard.RefreshHabitsCardAsync();
+            _ = App.Services.GetRequiredService<LinuxNewsStore>().EnsureLoadedAsync(forceRefresh: false);
             _ = _avatarService.RefreshAvatarAsync();
             _ = _orbitService.StartAsync();
             TriggerManualSync();

@@ -56,7 +56,7 @@ public partial class CompanionPaneView : UserControl
     private readonly ITagdosService _tagdos;
     private readonly IFinancesService _finances;
     private readonly LinuxWeatherService _weather;
-    private readonly IRssFeedService _rss;
+    private readonly LinuxNewsStore _newsStore;
     private readonly LinuxLocalAiService _localAi;
     private readonly IAstronomyService _astro = AstronomyService.Shared;
     private readonly CosmosCatalogRepository _catalog = CosmosCatalogRepository.Shared;
@@ -81,8 +81,9 @@ public partial class CompanionPaneView : UserControl
         _tagdos = App.Services.GetRequiredService<ITagdosService>();
         _finances = App.Services.GetRequiredService<IFinancesService>();
         _weather = App.Services.GetRequiredService<LinuxWeatherService>();
-        _rss = App.Services.GetRequiredService<IRssFeedService>();
+        _newsStore = App.Services.GetRequiredService<LinuxNewsStore>();
         _localAi = App.Services.GetRequiredService<LinuxLocalAiService>();
+        _newsStore.StateChanged += () => Dispatcher.UIThread.Post(UpdateSpotlightNewsFromStore);
 
         MountIcons();
         BuildPrefabChips();
@@ -447,18 +448,8 @@ public partial class CompanionPaneView : UserControl
         }
         catch { }
 
-        // 6. Spotlight Band 4: News & Sky
-        try
-        {
-            var item = _rss.Items.OrderByDescending(i => i.PublishDate).FirstOrDefault()
-                       ?? _rss.GetCachedFeedsSnapshot().Values.SelectMany(v => v).OrderByDescending(i => i.PublishDate).FirstOrDefault();
-            if (item != null)
-            {
-                SpotlightNewsSource.Text = item.PublicationName ?? _rss.CurrentFeed?.Name ?? "Editorial Radar";
-                SpotlightNewsTitle.Text = item.Title ?? "Latest News";
-            }
-        }
-        catch { }
+        // 6. Spotlight Band 4: News & Sky (synced with LinuxNewsStore)
+        UpdateSpotlightNewsFromStore();
 
         try
         {
@@ -538,6 +529,18 @@ public partial class CompanionPaneView : UserControl
                 : "No active MPRIS2 player";
             var audio = await _sysControl.GetAudioStateAsync();
             AudioStatusText.Text = $"{audio.Backend} · {(audio.IsMuted ? "Muted" : $"{audio.VolumePct}% volume")}";
+        }
+        catch { }
+    }
+
+    private void UpdateSpotlightNewsFromStore()
+    {
+        try
+        {
+            var item = _newsStore.TopHeadline;
+            if (item == null) return;
+            SpotlightNewsSource.Text = LinuxNewsStore.SanitizePublicationName(item.PublicationName, null, item.Link);
+            SpotlightNewsTitle.Text = item.Title ?? "Latest News";
         }
         catch { }
     }

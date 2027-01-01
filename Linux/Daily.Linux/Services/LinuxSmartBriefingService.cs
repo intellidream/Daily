@@ -55,6 +55,7 @@ public sealed class LinuxSmartBriefingService
     private readonly LinuxCalendarService _calendar;
     private readonly ITagdosService _tagdos;
     private readonly IFinancesService _finances;
+    private readonly LinuxNewsStore _newsStore;
     private readonly IRssFeedService _rss;
     private readonly LinuxLocalAiService _localAi;
     private readonly LinuxDBusService _dbus;
@@ -67,6 +68,7 @@ public sealed class LinuxSmartBriefingService
         LinuxCalendarService calendar,
         ITagdosService tagdos,
         IFinancesService finances,
+        LinuxNewsStore newsStore,
         IRssFeedService rss,
         LinuxLocalAiService localAi,
         LinuxDBusService dbus)
@@ -78,6 +80,7 @@ public sealed class LinuxSmartBriefingService
         _calendar = calendar;
         _tagdos = tagdos;
         _finances = finances;
+        _newsStore = newsStore;
         _rss = rss;
         _localAi = localAi;
         _dbus = dbus;
@@ -229,9 +232,9 @@ public sealed class LinuxSmartBriefingService
         catch { }
         try
         {
-            var headline = _rss.Items.FirstOrDefault();
+            var headline = _newsStore.TopHeadline ?? _rss.Items.FirstOrDefault();
             if (headline != null && !string.IsNullOrWhiteSpace(headline.Title))
-                topHeadline = $"{headline.PublicationName ?? "News"}: {headline.Title}";
+                topHeadline = $"{LinuxNewsStore.SanitizePublicationName(headline.PublicationName, null, headline.Link)}: {headline.Title}";
         }
         catch { }
 

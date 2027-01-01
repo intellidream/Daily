@@ -25,9 +25,11 @@ public partial class NewsView : UserControl
 {
     private readonly IRssFeedService _rss;
     private readonly IRssArticleService _articles;
+    private readonly LinuxNewsStore _newsStore;
     private readonly LinuxArticleReaderService _reader;
     private readonly MediaIntelligenceRegistry _intel = MediaIntelligenceRegistry.Shared;
     private readonly Dictionary<string, string> _articleCategoryByUrl = new(StringComparer.OrdinalIgnoreCase);
+    private string _lastRenderedSignature = "";
 
     private AppUiSkin _skin = AppUiSkin.LiquidGlass;
     private bool _loaded;
@@ -77,6 +79,7 @@ public partial class NewsView : UserControl
         InitializeComponent();
         _rss = App.Services.GetRequiredService<IRssFeedService>();
         _articles = App.Services.GetRequiredService<IRssArticleService>();
+        _newsStore = App.Services.GetRequiredService<LinuxNewsStore>();
         _reader = App.Services.GetRequiredService<LinuxArticleReaderService>();
 
         var settings = LinuxSettingsService.Load();
@@ -104,6 +107,7 @@ public partial class NewsView : UserControl
                 StatusText.Text = _rss.Error ?? $"Showing {_activeSourceItems.Count} stories from {_rss.CurrentFeed?.Name}.";
             }
         });
+        _newsStore.StateChanged += () => Dispatcher.UIThread.Post(SyncFromNewsStore);
 
         MountIcons();
         UpdateReaderChromeControls();
@@ -342,12 +346,16 @@ public partial class NewsView : UserControl
         {
             var sources = new List<SourceOption> { new("__all__", "All News (Consolidated)") };
             var settings = LinuxSettingsService.Load();
+            var deduped = LinuxNewsStore.DeduplicateFeeds(_rss.Feeds);
             var feedList = string.Equals(category, "All", StringComparison.OrdinalIgnoreCase)
-                ? _rss.Feeds
-                : _rss.Feeds.Where(f => string.Equals(f.Category.ToString(), category, StringComparison.OrdinalIgnoreCase)).ToList();
+                ? deduped
+                : deduped.Where(f => string.Equals(f.Category.ToString(), category, StringComparison.OrdinalIgnoreCase)).ToList();
 
             foreach (var f in feedList)
-                sources.Add(new(f.Url, $"{f.Name}  ·  {f.Category}"));
+            {
+                var cleanName = LinuxNewsStore.SanitizePublicationName(f.Name, f.Url);
+                sources.Add(new(f.Url, $"{cleanName}  ·  {f.Category}"));
+            }
 
             if (!string.IsNullOrWhiteSpace(settings.NewsSubstackUsername))
                 sources.Add(new("__substack__", "Substack Inbox"));
@@ -368,99 +376,59 @@ public partial class NewsView : UserControl
         public override string ToString() => Label;
     }
 
+    private void SyncFromNewsStore()
+    {
+        FeedLoadingBanner.IsVisible = _newsStore.IsLoading && _consolidatedItems.Count == 0;
+        if (_newsStore.IsLoading && _consolidatedItems.Count == 0)
+            FeedLoadingText.Text = "Loading consolidated news feed...";
+
+        var incoming = _newsStore.ConsolidatedItems.ToList();
+        var clusters = _newsStore.Clusters.ToList();
+        var byUrl = _newsStore.ClusterByUrl;
+        var cats = _newsStore.CategoryByUrl;
+
+        // Avoid redundant UI list churn when background refresh finishes with identical visible top items
+        var topSig = string.Join('|', incoming.Take(6).Select(i => i.Link));
+        var multiCount = clusters.Count(c => c.HasMultipleSources);
+        var sig = $"{_activeTab}|{_selectedCategory}|{_selectedSourceUrl}|{_searchQuery}|{_multiOnly}|{_lensSubMode}|{incoming.Count}|{multiCount}|{_skin}|{topSig}";
+
+        _consolidatedItems = incoming;
+        _clusters = clusters;
+        _clusterByUrl.Clear();
+        foreach (var kv in byUrl)
+            _clusterByUrl[kv.Key] = kv.Value;
+        foreach (var kv in cats)
+            _articleCategoryByUrl[kv.Key] = kv.Value;
+
+        if (!string.IsNullOrWhiteSpace(_newsStore.LastStatus))
+            StatusText.Text = _newsStore.LastStatus;
+
+        RenderSubTabs();
+        RenderHeaderDietBar();
+
+        if (ReaderOverlay.IsVisible)
+        {
+            _lastRenderedSignature = "";
+            return;
+        }
+        if (sig != _lastRenderedSignature)
+        {
+            _lastRenderedSignature = sig;
+            RenderFeedStream();
+        }
+    }
+
     private async Task LoadAllNewsConsolidatedAsync(bool forceRefresh)
     {
-        FeedLoadingBanner.IsVisible = true;
-        FeedLoadingText.Text = forceRefresh ? "Refreshing all subscribed feeds..." : "Loading consolidated news feed...";
-        StatusText.Text = "Syncing feeds...";
-
-        try
+        // Sync immediately from disk cache / in-memory store (zero blank flicker)
+        SyncFromNewsStore();
+        if (_consolidatedItems.Count == 0)
         {
-            var feeds = _rss.Feeds.ToList();
-            if (feeds.Count == 0)
-            {
-                _consolidatedItems = [];
-                RebuildClustersAndRender();
-                StatusText.Text = "No feeds configured. Open Feeds to subscribe.";
-                return;
-            }
-
-            using var sem = new SemaphoreSlim(6);
-            var collected = new List<RssItem>();
-            var collectLock = new object();
-            var lastProgressiveRender = DateTime.MinValue;
-            var tasks = feeds.Select(async f =>
-            {
-                await sem.WaitAsync().ConfigureAwait(false);
-                try
-                {
-                    var items = await _rss.GetFeedItemsAsync(f, forceRefresh)
-                        .WaitAsync(TimeSpan.FromSeconds(8))
-                        .ConfigureAwait(false);
-                    foreach (var it in items)
-                    {
-                        if (string.IsNullOrWhiteSpace(it.PublicationName)) it.PublicationName = f.Name;
-                        var normKey = StoryClusterEngine.NormalizeArticleUrl(it.Link);
-                        if (!string.IsNullOrEmpty(normKey))
-                        {
-                            lock (_articleCategoryByUrl)
-                                _articleCategoryByUrl[normKey] = f.Category.ToString();
-                        }
-                    }
-                    if (items.Count > 0)
-                    {
-                        bool shouldRender = false;
-                        List<RssItem>? snapshot = null;
-                        lock (collectLock)
-                        {
-                            collected.AddRange(items);
-                            if ((DateTime.UtcNow - lastProgressiveRender).TotalMilliseconds >= 600)
-                            {
-                                lastProgressiveRender = DateTime.UtcNow;
-                                shouldRender = true;
-                                var seenSnap = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                                snapshot = collected
-                                    .Where(it => !string.IsNullOrWhiteSpace(it.Title) && seenSnap.Add(StoryClusterEngine.NormalizeArticleUrl(it.Link)))
-                                    .OrderByDescending(it => it.PublishDate)
-                                    .ToList();
-                            }
-                        }
-                        if (shouldRender && snapshot != null)
-                        {
-                            Dispatcher.UIThread.Post(() =>
-                            {
-                                _consolidatedItems = snapshot;
-                                RebuildClustersAndRender();
-                                StatusText.Text = $"Loading... {_consolidatedItems.Count} stories so far";
-                            });
-                        }
-                    }
-                    return items;
-                }
-                catch { return []; }
-                finally { sem.Release(); }
-            });
-
-            var batches = await Task.WhenAll(tasks);
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            _consolidatedItems = batches
-                .SelectMany(b => b)
-                .Where(it => !string.IsNullOrWhiteSpace(it.Title) && seen.Add(StoryClusterEngine.NormalizeArticleUrl(it.Link)))
-                .OrderByDescending(it => it.PublishDate)
-                .ToList();
-
-            RebuildClustersAndRender();
-            int multi = _clusters.Count(c => c.HasMultipleSources);
-            StatusText.Text = $"{_consolidatedItems.Count} stories · {feeds.Count} feeds · {multi} multi-source · {_intel.CatalogCount} rated outlets";
+            FeedLoadingBanner.IsVisible = true;
+            FeedLoadingText.Text = forceRefresh ? "Refreshing all subscribed feeds..." : "Loading consolidated news feed...";
         }
-        catch (Exception ex)
-        {
-            StatusText.Text = $"Feed load warning: {ex.Message}";
-        }
-        finally
-        {
-            FeedLoadingBanner.IsVisible = false;
-        }
+        await _newsStore.EnsureLoadedAsync(forceRefresh);
+        SyncFromNewsStore();
     }
 
     private void RebuildClustersAndRender()
@@ -743,7 +711,9 @@ public partial class NewsView : UserControl
             });
         }
 
-        var pubDisplay = string.IsNullOrWhiteSpace(outlet.DisplayName) ? (item.PublicationName ?? "Source") : outlet.DisplayName;
+        var pubDisplay = outlet.IsVerified
+            ? outlet.DisplayName
+            : LinuxNewsStore.SanitizePublicationName(item.PublicationName, null, item.Link);
         var pubBtn = new Button
         {
             Margin = new Thickness(0, 0, 5, 2),
@@ -1083,9 +1053,12 @@ public partial class NewsView : UserControl
         UpdateReaderWebViewAirspace();
 
         ReaderOutletContent.Children.Clear();
+        var readerOutletLabel = outlet.IsVerified
+            ? outlet.DisplayName
+            : LinuxNewsStore.SanitizePublicationName(item.PublicationName, null, item.Link);
         ReaderOutletContent.Children.Add(new TextBlock
         {
-            Text = string.IsNullOrWhiteSpace(outlet.DisplayName) ? (item.PublicationName ?? "Source") : outlet.DisplayName,
+            Text = readerOutletLabel,
             FontSize = 12,
             FontWeight = FontWeight.SemiBold,
             Foreground = Brushes.White,
@@ -1408,7 +1381,9 @@ public partial class NewsView : UserControl
                 {
                     new TextBlock
                     {
-                        Text = isLcars ? (rel.PublicationName ?? "Source").ToUpperInvariant() : (rel.PublicationName ?? "Source"),
+                        Text = isLcars
+                            ? LinuxNewsStore.SanitizePublicationName(rel.PublicationName, null, rel.Link).ToUpperInvariant()
+                            : LinuxNewsStore.SanitizePublicationName(rel.PublicationName, null, rel.Link),
                         FontSize = 10,
                         FontWeight = FontWeight.Bold,
                         Foreground = new SolidColorBrush(isLcars ? lp.Primary : Color.Parse("#00E5FF")),
@@ -1913,12 +1888,13 @@ public partial class NewsView : UserControl
 
             var feed = _rss.Feeds.FirstOrDefault(f => f.Url.Equals(sourceUrl, StringComparison.OrdinalIgnoreCase));
             if (feed == null) return;
-            FeedLoadingText.Text = $"Loading {feed.Name}...";
-            var items = await _rss.GetFeedItemsAsync(feed, forceRefresh).WaitAsync(TimeSpan.FromSeconds(8));
+            var cleanFeedName = LinuxNewsStore.SanitizePublicationName(feed.Name, feed.Url);
+            FeedLoadingText.Text = $"Loading {cleanFeedName}...";
+            var items = await _rss.GetFeedItemsAsync(feed, forceRefresh).WaitAsync(TimeSpan.FromSeconds(6));
             foreach (var it in items)
-                if (string.IsNullOrWhiteSpace(it.PublicationName)) it.PublicationName = feed.Name;
+                it.PublicationName = LinuxNewsStore.SanitizePublicationName(it.PublicationName, feed.Url, it.Link);
             _activeSourceItems = items.OrderByDescending(i => i.PublishDate).ToList();
-            StatusText.Text = $"{_activeSourceItems.Count} stories from {feed.Name}";
+            StatusText.Text = $"{_activeSourceItems.Count} stories from {cleanFeedName}";
             RenderFeedStream();
         }
         catch (Exception ex)

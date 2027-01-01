@@ -27,6 +27,7 @@ public partial class DashboardView : UserControl
     private readonly IFinancesService _finances;
     private readonly ITagdosService _tagdos;
     private readonly IRssFeedService _rss;
+    private readonly LinuxNewsStore _newsStore;
     private readonly IPoesisService _poesis;
     private readonly LinuxPrismService _prism;
     private readonly LinuxSystemControlService _sysControl;
@@ -45,7 +46,6 @@ public partial class DashboardView : UserControl
     private int? _lastReadinessScore;
     private bool _lastReadinessIsSleepFallback;
     private bool _healthCardCompact;
-    private bool _newsPreloadAttempted;
 
     public event Action<string>? NavigateRequested;
     public event Action? SyncRequested;
@@ -67,6 +67,7 @@ public partial class DashboardView : UserControl
         _finances = App.Services.GetRequiredService<IFinancesService>();
         _tagdos = App.Services.GetRequiredService<ITagdosService>();
         _rss = App.Services.GetRequiredService<IRssFeedService>();
+        _newsStore = App.Services.GetRequiredService<LinuxNewsStore>();
         _poesis = App.Services.GetRequiredService<IPoesisService>();
         _prism = App.Services.GetRequiredService<LinuxPrismService>();
         _sysControl = App.Services.GetRequiredService<LinuxSystemControlService>();
@@ -88,6 +89,7 @@ public partial class DashboardView : UserControl
         _habits.OnHabitsUpdated += () => Dispatcher.UIThread.Post(() => _ = RefreshHabitsCardAsync());
         _tagdos.DataChanged += (_, _) => Dispatcher.UIThread.Post(() => _ = RefreshTagdosCardAsync());
         _rss.OnItemsUpdated += () => Dispatcher.UIThread.Post(RefreshNewsCard);
+        _newsStore.StateChanged += () => Dispatcher.UIThread.Post(RefreshNewsCard);
         _orbit.StateChanged += () => Dispatcher.UIThread.Post(() => _ = RefreshSystemCardAsync());
         _positron.StateChanged += () => Dispatcher.UIThread.Post(RefreshPositronCard);
         _avatar.AvatarChanged += bmp => Dispatcher.UIThread.Post(() => ApplyHeroAvatar(bmp));
@@ -1080,71 +1082,31 @@ public partial class DashboardView : UserControl
     {
         try
         {
-            var top = FindBestCachedNewsItem();
-            if (top != null)
-            {
-                BindTopNewsItem(top);
-                if (!force) return;
-            }
-
-            if (_newsPreloadAttempted && !force) return;
-            _newsPreloadAttempted = true;
-
-            if (_rss.Feeds.Count == 0)
-            {
-                try { await _rss.InitializeCustomFeedsAsync().WaitAsync(TimeSpan.FromSeconds(4)).ConfigureAwait(false); } catch { }
-            }
-
-            var firstFeed = _rss.Feeds.FirstOrDefault();
-            if (firstFeed != null)
-            {
-                var items = await _rss.GetFeedItemsAsync(firstFeed, forceRefresh: force)
-                    .WaitAsync(TimeSpan.FromSeconds(5))
-                    .ConfigureAwait(false);
-                var freshTop = items.OrderByDescending(i => i.PublishDate).FirstOrDefault() ?? FindBestCachedNewsItem();
-                if (freshTop != null && string.IsNullOrWhiteSpace(freshTop.PublicationName))
-                    freshTop.PublicationName = firstFeed.Name;
-                Dispatcher.UIThread.Post(() => BindTopNewsItem(freshTop));
-                return;
-            }
-
-            Dispatcher.UIThread.Post(() => BindTopNewsItem(FindBestCachedNewsItem()));
+            BindTopNewsItem(_newsStore.TopHeadline);
+            await _newsStore.EnsureLoadedAsync(forceRefresh: force).ConfigureAwait(false);
+            Dispatcher.UIThread.Post(RefreshNewsCard);
         }
         catch
         {
-            Dispatcher.UIThread.Post(() => BindTopNewsItem(FindBestCachedNewsItem()));
+            Dispatcher.UIThread.Post(RefreshNewsCard);
         }
     }
 
-    private RssItem? FindBestCachedNewsItem()
-    {
-        var current = _rss.Items.OrderByDescending(i => i.PublishDate).FirstOrDefault();
-        if (current != null) return current;
-        try
-        {
-            return _rss.GetCachedFeedsSnapshot().Values
-                .SelectMany(v => v)
-                .OrderByDescending(i => i.PublishDate)
-                .FirstOrDefault();
-        }
-        catch { return null; }
-    }
-
-    private void RefreshNewsCard() => BindTopNewsItem(FindBestCachedNewsItem());
+    private void RefreshNewsCard() => BindTopNewsItem(_newsStore.TopHeadline);
 
     private void BindTopNewsItem(RssItem? item)
     {
-        var feedCount = _rss.Feeds.Count;
+        var feedCount = _newsStore.ActiveFeedCount > 0 ? _newsStore.ActiveFeedCount : _rss.Feeds.Count;
         if (item == null)
         {
-            NewsHeadlineText.Text = "Briefings & RSS";
-            NewsSourceText.Text = feedCount > 0 ? $"{feedCount} feeds" : "RSS";
-            NewsSubText.Text = "Tap to load stories";
+            NewsHeadlineText.Text = "Briefings & Headlines";
+            NewsSourceText.Text = feedCount > 0 ? $"{feedCount} feeds" : "News";
+            NewsSubText.Text = _newsStore.IsLoading ? "Loading consolidated feed..." : "Tap to load stories";
             return;
         }
 
         NewsHeadlineText.Text = string.IsNullOrWhiteSpace(item.Title) ? "Latest News" : item.Title.Trim();
-        NewsSourceText.Text = item.PublicationName ?? _rss.CurrentFeed?.Name ?? "RSS";
+        NewsSourceText.Text = LinuxNewsStore.SanitizePublicationName(item.PublicationName, null, item.Link);
         var rel = FormatRelativeAge(item.PublishDate);
         NewsSubText.Text = feedCount > 0 ? $"{rel} · {feedCount} feeds" : rel;
     }
