@@ -287,46 +287,6 @@
         </Border>
       </StackPanel>
 
-      <!-- ================================================================ -->
-      <!-- 5. Quick Studios Strip, Agenda & Linux Media Remote              -->
-      <!-- ================================================================ -->
-      <WrapPanel Orientation="Horizontal" Margin="2,0">
-        <Button Classes="quickChip" Margin="0,0,6,6" Content="Cosmos · ^9" Click="OnCosmosClick" />
-        <Button Classes="quickChip" Margin="0,0,6,6" Content="Prism · ^0" Click="OnPrismClick" />
-        <Button Classes="quickChip" Margin="0,0,6,6" Content="Poesis · ^⇧L" Click="OnPoesisClick" />
-        <Button Classes="quickChip" Margin="0,0,6,6" Content="Calendar · ^6" Click="OnCalendarClick" />
-        <Button Classes="quickChip" Margin="0,0,6,6" Content="Orbit · ^⇧O" Click="OnOrbitClick" />
-        <Button Classes="quickChip" Margin="0,0,6,6" Content="Positron · ^⇧P" Click="OnPositronClick" />
-        <Button Classes="quickChip" Margin="0,0,6,6" Content="Settings · ^," Click="OnSettingsClick" />
-      </WrapPanel>
-
-      <Border x:Name="AgendaCard" Classes="glassCard" CornerRadius="18" Padding="14,12">
-        <StackPanel Spacing="6">
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Grid.Column="0" Text="TODAY'S AGENDA" FontSize="10" FontWeight="Bold" Foreground="#00E5FF" LetterSpacing="0.8" />
-            <Button Grid.Column="1" Classes="dashCard" Click="OnCalendarClick">
-              <TextBlock Text="Calendar →" FontSize="10.5" Foreground="#00E5FF" />
-            </Button>
-          </Grid>
-          <StackPanel x:Name="AgendaListPanel" Spacing="4" />
-        </StackPanel>
-      </Border>
-
-      <Border x:Name="MediaCard" Classes="glassCard" CornerRadius="18" Padding="14,12">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-          <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-            <TextBlock Text="LINUX MEDIA &amp; REMOTE" FontSize="10" FontWeight="Bold" Foreground="#34D399" LetterSpacing="0.8" />
-            <TextBlock x:Name="NowPlayingText" Text="No active MPRIS2 player" FontSize="12.5" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis" />
-            <TextBlock x:Name="AudioStatusText" Text="PipeWire ready" FontSize="10.5" Foreground="#99FFFFFF" />
-          </StackPanel>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <Button x:Name="PrevBtn" Classes="glassCircle" Width="32" Height="32" Click="OnPrevClick" />
-            <Button x:Name="PlayBtn" Classes="glassCircle" Width="36" Height="36" Click="OnPlayPauseClick" />
-            <Button x:Name="NextBtn" Classes="glassCircle" Width="32" Height="32" Click="OnNextClick" />
-          </StackPanel>
-        </Grid>
-      </Border>
-
     </StackPanel>
   </ScrollViewer>
 </UserControl>

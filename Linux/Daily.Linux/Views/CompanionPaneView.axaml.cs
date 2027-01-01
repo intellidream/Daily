@@ -50,7 +50,6 @@ public partial class CompanionPaneView : UserControl
 
     private readonly LinuxAuthService _auth;
     private readonly LinuxCalendarService _calendar;
-    private readonly LinuxSystemControlService _sysControl;
     private readonly LinuxHealthService _health;
     private readonly IHabitsService _habits;
     private readonly ITagdosService _tagdos;
@@ -75,7 +74,6 @@ public partial class CompanionPaneView : UserControl
         InitializeComponent();
         _auth = App.Services.GetRequiredService<LinuxAuthService>();
         _calendar = App.Services.GetRequiredService<LinuxCalendarService>();
-        _sysControl = App.Services.GetRequiredService<LinuxSystemControlService>();
         _health = App.Services.GetRequiredService<LinuxHealthService>();
         _habits = App.Services.GetRequiredService<IHabitsService>();
         _tagdos = App.Services.GetRequiredService<ITagdosService>();
@@ -112,10 +110,6 @@ public partial class CompanionPaneView : UserControl
         SpotCircadianIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Drop, 16, new SolidColorBrush(Color.Parse("#00E5FF")));
         SpotCashIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.TrendingUp, 17, new SolidColorBrush(Color.Parse("#10B981")), 2.0);
         SpotRadarIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.News, 16, new SolidColorBrush(Color.Parse("#38BDF8")), 2.0);
-
-        PrevBtn.Content = VectorIcons.CreateFillIcon(VectorIcons.SkipPrev, 12, Brushes.White);
-        PlayBtn.Content = VectorIcons.CreateFillIcon(VectorIcons.Play, 13, new SolidColorBrush(Color.Parse("#00E5FF")));
-        NextBtn.Content = VectorIcons.CreateFillIcon(VectorIcons.SkipNext, 12, Brushes.White);
     }
 
     private void UpdateDiurnalHeader()
@@ -293,8 +287,6 @@ public partial class CompanionPaneView : UserControl
         LiquidGlassCardStyle.ApplyTo(RecoveryCard, skin, 24, keepPadding: true);
         LiquidGlassCardStyle.ApplyTo(CoPilotCard, skin, 22, keepPadding: true);
         LiquidGlassCardStyle.ApplyTo(SpotlightCard, skin, 22, keepPadding: true);
-        LiquidGlassCardStyle.ApplyTo(AgendaCard, skin, 18, keepPadding: true);
-        LiquidGlassCardStyle.ApplyTo(MediaCard, skin, 18, keepPadding: true);
 
         UpdateDiurnalHeader();
         BuildPrefabChips();
@@ -478,59 +470,6 @@ public partial class CompanionPaneView : UserControl
         PulseBodyText.Text = $"Steps {steps:N0} · Sleep {sleepStr} · Water {waterMl / 1000.0:0.0}/{targetMl / 1000.0:0.0}L · " +
                              (smokes <= 0 ? "Smoke-Free Today!" : $"{smokes:0} smokes logged") +
                              (topPills.Count > 0 ? $" · Next focus: {topPills[0]}." : " · Focus streams clear.");
-
-        // 8. Agenda Preview
-        try
-        {
-            var events = await _calendar.GetEventsForDayAsync(DateTime.Today);
-            AgendaListPanel.Children.Clear();
-            if (events.Count == 0)
-            {
-                AgendaListPanel.Children.Add(new TextBlock
-                {
-                    Text = "Clear schedule today — tap Calendar to plan an event.",
-                    FontSize = 11.5,
-                    Foreground = new SolidColorBrush(Color.Parse("#80FFFFFF"))
-                });
-            }
-            else
-            {
-                foreach (var ev in events.Take(4))
-                {
-                    AgendaListPanel.Children.Add(new StackPanel
-                    {
-                        Orientation = Orientation.Horizontal,
-                        Spacing = 10,
-                        Children =
-                        {
-                            new TextBlock
-                            {
-                                Text = ev.IsAllDay ? "ALL DAY" : ev.Start.ToString("HH:mm"),
-                                FontSize = 10.5,
-                                FontWeight = FontWeight.Bold,
-                                Foreground = new SolidColorBrush(Color.Parse("#00E5FF")),
-                                Width = 52
-                            },
-                            new TextBlock { Text = ev.Title, FontSize = 12, Foreground = Brushes.White }
-                        }
-                    });
-                }
-            }
-        }
-        catch { }
-
-        // 9. Media Remote
-        try
-        {
-            var players = await _sysControl.GetActivePlayersAsync();
-            var p = players.FirstOrDefault();
-            NowPlayingText.Text = p != null && !string.IsNullOrWhiteSpace(p.Title)
-                ? $"{p.Title} — {p.Artist}"
-                : "No active MPRIS2 player";
-            var audio = await _sysControl.GetAudioStateAsync();
-            AudioStatusText.Text = $"{audio.Backend} · {(audio.IsMuted ? "Muted" : $"{audio.VolumePct}% volume")}";
-        }
-        catch { }
     }
 
     private void UpdateSpotlightNewsFromStore()
@@ -779,23 +718,14 @@ public partial class CompanionPaneView : UserControl
         }
     }
 
-    private async void OnPrevClick(object? sender, RoutedEventArgs e) { await _sysControl.SendMediaCommandAsync("prev"); await RefreshAsync(); }
-    private async void OnPlayPauseClick(object? sender, RoutedEventArgs e) { await _sysControl.SendMediaCommandAsync("playpause"); await RefreshAsync(); }
-    private async void OnNextClick(object? sender, RoutedEventArgs e) { await _sysControl.SendMediaCommandAsync("next"); await RefreshAsync(); }
-
     private void OnHealthClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("health");
     private void OnHealthSleepClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("health/sleep");
     private void OnHabitsClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("habits");
     private void OnHabitsWaterClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("habits/water");
     private void OnTagdosClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("tagdos");
     private void OnFinancesClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("finances");
-    private void OnCosmosClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("cosmos");
-    private void OnPrismClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("prism");
-    private void OnPoesisClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("poesis");
     private void OnNewsClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("news");
-    private void OnCalendarClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("calendar");
     private void OnWeatherClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("weather");
-    private void OnOrbitClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("orbit");
     private void OnPositronClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("positron");
     private void OnSettingsClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("settings");
 }

@@ -30,8 +30,6 @@ public partial class DashboardView : UserControl
     private readonly LinuxNewsStore _newsStore;
     private readonly IPoesisService _poesis;
     private readonly LinuxPrismService _prism;
-    private readonly LinuxSystemControlService _sysControl;
-    private readonly LinuxOrbitConstellationService _orbit;
     private readonly LinuxPositronService _positron;
     private readonly IAstronomyService _astro = AstronomyService.Shared;
     private readonly CosmosCatalogRepository _catalog = CosmosCatalogRepository.Shared;
@@ -42,12 +40,15 @@ public partial class DashboardView : UserControl
     private bool _inlineArrangeMode;
     private int _lastStepsCount;
     private int? _lastCloudCoverPct;
-    private int? _lastStressScore;
     private int? _lastReadinessScore;
     private bool _lastReadinessIsSleepFallback;
     private bool _healthCardCompact;
+    private DashboardCardSize _tagdosSize = DashboardCardSize.Wide;
+    private DashboardCardSize _poesisSize = DashboardCardSize.Wide;
+    private DashboardCardSize _prismSize = DashboardCardSize.Wide;
 
     public event Action<string>? NavigateRequested;
+    public event Action<string, string>? OpenUrlInPrismRequested;
     public event Action? SyncRequested;
     public event Action? VeilToggleRequested;
     public event Action? SettingsRequested;
@@ -70,8 +71,6 @@ public partial class DashboardView : UserControl
         _newsStore = App.Services.GetRequiredService<LinuxNewsStore>();
         _poesis = App.Services.GetRequiredService<IPoesisService>();
         _prism = App.Services.GetRequiredService<LinuxPrismService>();
-        _sysControl = App.Services.GetRequiredService<LinuxSystemControlService>();
-        _orbit = App.Services.GetRequiredService<LinuxOrbitConstellationService>();
         _positron = App.Services.GetRequiredService<LinuxPositronService>();
 
         RegisterModularCards();
@@ -81,16 +80,13 @@ public partial class DashboardView : UserControl
         ScrollSafeTapHelper.Attach(HabitsWaterBlock, () => NavigateRequested?.Invoke("habits/water"), canTap: () => !_inlineArrangeMode);
         ScrollSafeTapHelper.Attach(HabitsSmokesBlock, () => NavigateRequested?.Invoke("habits/smokes"), canTap: () => !_inlineArrangeMode);
         ScrollSafeTapHelper.Attach(HabitsCard, () => NavigateRequested?.Invoke("habits"), canTap: () => !_inlineArrangeMode);
-        ScrollSafeTapHelper.Attach(SystemOrbitCard, () => NavigateRequested?.Invoke("orbit"), canTap: () => !_inlineArrangeMode);
 
         StepsProgressTrack.SizeChanged += (_, _) => UpdateStepsProgressBarWidth();
-        StressGaugeTrack.SizeChanged += (_, _) => UpdateStressGaugeWidth();
 
         _habits.OnHabitsUpdated += () => Dispatcher.UIThread.Post(() => _ = RefreshHabitsCardAsync());
         _tagdos.DataChanged += (_, _) => Dispatcher.UIThread.Post(() => _ = RefreshTagdosCardAsync());
         _rss.OnItemsUpdated += () => Dispatcher.UIThread.Post(RefreshNewsCard);
         _newsStore.StateChanged += () => Dispatcher.UIThread.Post(RefreshNewsCard);
-        _orbit.StateChanged += () => Dispatcher.UIThread.Post(() => _ = RefreshSystemCardAsync());
         _positron.StateChanged += () => Dispatcher.UIThread.Post(RefreshPositronCard);
         _avatar.AvatarChanged += bmp => Dispatcher.UIThread.Post(() => ApplyHeroAvatar(bmp));
 
@@ -104,27 +100,23 @@ public partial class DashboardView : UserControl
         _cardRegistry[DashboardWidgetCatalog.Cosmos] = CosmosCardBtn;
         _cardRegistry[DashboardWidgetCatalog.News] = NewsCardBtn;
         _cardRegistry[DashboardWidgetCatalog.Health] = HealthCardBtn;
-        _cardRegistry[DashboardWidgetCatalog.Stress] = StressCardBtn;
         _cardRegistry[DashboardWidgetCatalog.Habits] = HabitsCard;
         _cardRegistry[DashboardWidgetCatalog.Finances] = MoneyCardBtn;
         _cardRegistry[DashboardWidgetCatalog.TagdosNotes] = TagdosCardBtn;
         _cardRegistry[DashboardWidgetCatalog.Poesis] = PoesisCardBtn;
         _cardRegistry[DashboardWidgetCatalog.Prism] = PrismCardBtn;
         _cardRegistry[DashboardWidgetCatalog.Positron] = PositronCardBtn;
-        _cardRegistry[DashboardWidgetCatalog.SystemOrbit] = SystemOrbitCard;
 
         _cardSurfaceMap[DashboardWidgetCatalog.Weather] = WeatherCard;
         _cardSurfaceMap[DashboardWidgetCatalog.Cosmos] = CosmosCard;
         _cardSurfaceMap[DashboardWidgetCatalog.News] = NewsCard;
         _cardSurfaceMap[DashboardWidgetCatalog.Health] = HealthCard;
-        _cardSurfaceMap[DashboardWidgetCatalog.Stress] = StressCard;
         _cardSurfaceMap[DashboardWidgetCatalog.Habits] = HabitsCard;
         _cardSurfaceMap[DashboardWidgetCatalog.Finances] = MoneyCard;
         _cardSurfaceMap[DashboardWidgetCatalog.TagdosNotes] = TagdosCard;
         _cardSurfaceMap[DashboardWidgetCatalog.Poesis] = PoesisCard;
         _cardSurfaceMap[DashboardWidgetCatalog.Prism] = PrismCard;
         _cardSurfaceMap[DashboardWidgetCatalog.Positron] = PositronCard;
-        _cardSurfaceMap[DashboardWidgetCatalog.SystemOrbit] = SystemOrbitCard;
 
         CardStagingHost.Children.Clear();
     }
@@ -135,7 +127,7 @@ public partial class DashboardView : UserControl
         HeroCustomizeBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Sliders, 15, Brushes.White);
         HeroVeilBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Veil, 15, Brushes.White);
         HeroSettingsBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Settings, 15, Brushes.White);
-        QuickPlayBtn.Content = VectorIcons.CreateFillIcon(VectorIcons.Play, 12, new SolidColorBrush(Color.Parse("#00E5FF")));
+        HeroBriefingSparkleHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Sparkles, 12.5, new SolidColorBrush(Color.Parse("#00E5FF")));
 
         WeatherIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Weather, 14, new SolidColorBrush(Color.Parse("#00E5FF")));
         WeatherChevronHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronRight, 11, new SolidColorBrush(Color.Parse("#88FFFFFF")));
@@ -149,21 +141,22 @@ public partial class DashboardView : UserControl
         SmokesRingIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Flame, 12, new SolidColorBrush(Color.Parse("#00FFB2")));
 
         HealthIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Heart, 13, new SolidColorBrush(Color.Parse("#FF2D55")));
-        ReadinessIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Bolt, 10, new SolidColorBrush(Color.Parse("#00E676")));
-        StepsLabelIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Activity, 10.5, new SolidColorBrush(Color.Parse("#88FFFFFF")), 2.0);
-        SleepIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Moon, 10.5, new SolidColorBrush(Color.Parse("#00E5FF")));
-        KcalIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Flame, 10.5, new SolidColorBrush(Color.Parse("#FF9500")));
+        ReadinessIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Bolt, 9.5, new SolidColorBrush(Color.Parse("#00E676")));
+        StepsLabelIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Activity, 9.5, new SolidColorBrush(Color.Parse("#FF2D55")), 2.0);
+        HeartLabelIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Activity, 9.5, new SolidColorBrush(Color.Parse("#FF2D55")), 2.0);
+        HeartRestIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Heart, 7.5, new SolidColorBrush(Color.Parse("#FF2D55")));
+        SleepIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Moon, 9.5, new SolidColorBrush(Color.Parse("#00E5FF")));
+        KcalIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Flame, 8.5, new SolidColorBrush(Color.Parse("#FF9500")));
+        HealthStressMascot.Update("zen", animate: false);
+
         MoneyIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Finances, 13, new SolidColorBrush(Color.Parse("#00E676")));
         TagdosIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Tagdos, 13, new SolidColorBrush(Color.Parse("#AF52DE")));
         CosmosIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Moon, 13, new SolidColorBrush(Color.Parse("#FDE047")));
         NewsIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.News, 13, new SolidColorBrush(Color.Parse("#4A9EFF")));
         PoesisIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Poesis, 13, new SolidColorBrush(Color.Parse("#C084FC")));
+        PoesisVeilIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Veil, 10, new SolidColorBrush(Color.Parse("#C084FC")), 1.8);
         PrismIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Prism, 13, new SolidColorBrush(Color.Parse("#38BDF8")));
-        StressIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Health, 13, new SolidColorBrush(Color.Parse("#A78BFA")));
-        StressCardMascot.Update("zen", animate: false);
         PositronIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Positron, 13, new SolidColorBrush(Color.Parse("#38BDF8")));
-        OrbitIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Orbit, 13, new SolidColorBrush(Color.Parse("#00E5FF")));
-        BriefingSparkleHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Sparkles, 13, new SolidColorBrush(Color.Parse("#00E5FF")));
     }
 
     private void ApplyHeroAvatar(Avalonia.Media.Imaging.Bitmap? bmp)
@@ -191,8 +184,8 @@ public partial class DashboardView : UserControl
     public void ApplyDashboardVisibility()
     {
         var s = LinuxSettingsService.Load();
-        SmartBriefingStripBtn.IsVisible = s.SmartBriefingEnabled;
-        BriefingStripTitle.Text = $"{LinuxSmartBriefingService.CurrentSlot().ToString().ToUpperInvariant()} BRIEFING";
+        HeroBriefingSparkleBtn.IsVisible = s.SmartBriefingEnabled;
+        LcarsBriefingPillBtn.IsVisible = s.SmartBriefingEnabled;
         HeroVeilBtn.IsVisible = s.LoreenVeilUnlocked;
         LcarsVeilBtn.IsVisible = s.LoreenVeilUnlocked;
         UpdateLcarsDecorations(LcarsHeroPanel.IsVisible, s);
@@ -483,18 +476,22 @@ public partial class DashboardView : UserControl
 
             case DashboardWidgetCatalog.Health:
                 _healthCardCompact = compact;
+                HealthTitleText.Text = compact ? "Health" : "Health & Vitals";
+                HealthWideBody.IsVisible = !compact;
+                HealthCompactBody.IsVisible = compact;
+                ReadinessPill.IsVisible = !compact;
+                HealthCompactStressPill.IsVisible = compact;
+                HealthOpenHint.IsVisible = !compact;
                 UpdateReadinessBadgeText();
-                HealthCard.Padding = compact ? new Thickness(13, 12) : new Thickness(16, 14);
+                HealthCard.Padding = compact ? new Thickness(13, 12) : new Thickness(15, 14);
                 break;
 
-            case DashboardWidgetCatalog.Stress:
-                StressMoodBadge.Width = isSmall ? 36 : 46;
-                StressMoodBadge.Height = isSmall ? 36 : 46;
-                StressMoodBadge.CornerRadius = new CornerRadius(isSmall ? 18 : 23);
-                StressCardMascot.Width = isSmall ? 32 : 42;
-                StressCardMascot.Height = isSmall ? 32 : 42;
-                StressValueText.FontSize = isSmall ? 17 : 22;
-                StressCard.Padding = compact ? new Thickness(13, 12) : new Thickness(16, 14);
+            case DashboardWidgetCatalog.Finances:
+                MoneyTitleText.Text = compact ? "Money" : "Finances & Money";
+                MoneyWideBody.IsVisible = !compact;
+                MoneyCompactBody.IsVisible = compact;
+                MoneyOpenHint.IsVisible = !compact;
+                MoneyCard.Padding = compact ? new Thickness(13, 12) : new Thickness(15, 14);
                 break;
 
             case DashboardWidgetCatalog.News:
@@ -533,14 +530,32 @@ public partial class DashboardView : UserControl
                 HabitsCard.Padding = compact ? new Thickness(13, 12) : new Thickness(16, 14);
                 break;
 
-            case DashboardWidgetCatalog.SystemOrbit:
-                SystemQuickBtns.IsVisible = !compact;
-                SystemOrbitCard.Padding = compact ? new Thickness(13, 12) : new Thickness(16, 13);
+            case DashboardWidgetCatalog.TagdosNotes:
+                _tagdosSize = size;
+                TagdosTitleText.Text = compact ? "TagDoS" : "TagDoS & Notes";
+                TagdosOpenHint.IsVisible = !compact;
+                TagdosCard.Padding = compact ? new Thickness(13, 12) : new Thickness(15, 14);
+                _ = RefreshTagdosCardAsync();
                 break;
 
-            case DashboardWidgetCatalog.TagdosNotes:
-                TagdosFocusText.FontSize = compact ? 12.5 : 13.5;
-                TagdosCard.Padding = compact ? new Thickness(13, 12) : new Thickness(16, 14);
+            case DashboardWidgetCatalog.Poesis:
+                _poesisSize = size;
+                PoesisExcerptText.MaxLines = size is DashboardCardSize.Tall or DashboardCardSize.Large ? 4 : 2;
+                PoesisOpenHint.IsVisible = !compact;
+                PoesisCard.Padding = compact ? new Thickness(13, 12) : new Thickness(15, 14);
+                break;
+
+            case DashboardWidgetCatalog.Prism:
+                _prismSize = size;
+                PrismTitleText.Text = compact ? "Prism" : "Prism & Web Studio";
+                PrismPinsScroll.IsVisible = !isSmall;
+                PrismCard.Padding = compact ? new Thickness(13, 12) : new Thickness(15, 14);
+                break;
+
+            case DashboardWidgetCatalog.Positron:
+                PositronTitleText.Text = compact ? "Positron" : "Positron Studio";
+                PositronMidRow.IsVisible = !isSmall;
+                PositronCard.Padding = compact ? new Thickness(13, 12) : new Thickness(15, 14);
                 break;
         }
     }
@@ -609,7 +624,7 @@ public partial class DashboardView : UserControl
                  {
                      WeatherCodeText, HabitsCodeText, HealthCodeText, MoneyCodeText,
                      TagdosCodeText, CosmosCodeText, NewsCodeText, PoesisCodeText,
-                     PrismCodeText, StressCodeText, PositronCodeText, OrbitCodeText
+                     PrismCodeText, PositronCodeText
                  })
         {
             tb.IsVisible = showCodes;
@@ -651,13 +666,7 @@ public partial class DashboardView : UserControl
             LcarsHeroDateText.Foreground = new SolidColorBrush(p.Primary);
             LcarsHeroGreetingText.Foreground = new SolidColorBrush(p.TextPrimary);
             LcarsHeroStardateText.Text = $"STARDATE {LcarsStardate.NowString()} · {skin.ShortLabel()}";
-
-            BriefingStripBorder.Background = new SolidColorBrush(p.SurfaceElevated);
-            BriefingStripBorder.BorderBrush = new SolidColorBrush(p.Primary);
-            BriefingStripBorder.BorderThickness = new Thickness(4, 1, 1, 1);
-            BriefingStripBorder.CornerRadius = new CornerRadius(2, 14, 14, 2);
-            BriefingStripTitle.Foreground = new SolidColorBrush(p.Primary);
-            BriefingStripTitle.FontFamily = lcarsFont ?? FontFamily.Default;
+            LcarsBriefingPillBtn.Background = new SolidColorBrush(p.Info);
 
             CosmosMoonVisualWrap.BorderBrush = new SolidColorBrush(p.Primary);
             CosmosScorePill.Background = new SolidColorBrush(p.Info);
@@ -667,30 +676,24 @@ public partial class DashboardView : UserControl
             NewsSourceText.Foreground = Brushes.Black;
             ReadinessPill.Background = new SolidColorBrush(p.Primary);
             ReadinessText.Foreground = Brushes.Black;
+            HealthOpenHint.Foreground = new SolidColorBrush(p.Primary);
+            MoneyOpenHint.Foreground = new SolidColorBrush(p.Primary);
+            TagdosOpenHint.Foreground = new SolidColorBrush(p.Primary);
+            PoesisOpenHint.Foreground = new SolidColorBrush(p.Primary);
+            PoesisCardHeaderLabel.Text = "PERSONAL LOG";
+            PoesisCardHeaderLabel.FontFamily = lcarsFont ?? FontFamily.Default;
+            PoesisStardateSub.IsVisible = true;
+            PoesisKindPill.Background = new SolidColorBrush(p.Secondary);
+            PoesisKindText.Foreground = Brushes.Black;
+            PoesisIconBadge.Background = new SolidColorBrush(p.Accent);
+            PoesisIconBadge.CornerRadius = new CornerRadius(5);
+            PrismSavedText.Foreground = new SolidColorBrush(p.Primary);
+            PositronConnPill.Background = new SolidColorBrush(p.Secondary);
+            PositronConnText.Foreground = Brushes.Black;
             StepsProgressFill.Background = new SolidColorBrush(p.Primary);
-            StressBandPill.Background = new SolidColorBrush(p.Accent);
-            StressBandText.Foreground = Brushes.Black;
-            StressMoodBadge.BorderBrush = new SolidColorBrush(p.Primary);
-            StressGaugeFill.Background = new SolidColorBrush(p.Accent);
         }
         else
         {
-            BriefingStripBorder.Background = new LinearGradientBrush
-            {
-                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-                EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
-                GradientStops =
-                [
-                    new GradientStop(Color.Parse("#2200E5FF"), 0.0),
-                    new GradientStop(Color.Parse("#20AF52DE"), 1.0)
-                ]
-            };
-            BriefingStripBorder.BorderBrush = new SolidColorBrush(Color.Parse("#4400E5FF"));
-            BriefingStripBorder.BorderThickness = new Thickness(1);
-            BriefingStripBorder.CornerRadius = new CornerRadius(16);
-            BriefingStripTitle.Foreground = new SolidColorBrush(Color.Parse("#00E5FF"));
-            BriefingStripTitle.FontFamily = FontFamily.Default;
-
             CosmosMoonVisualWrap.BorderBrush = new SolidColorBrush(Color.Parse("#38FDE047"));
             CosmosScorePill.Background = new SolidColorBrush(Color.Parse("#2238BDF8"));
             CosmosScoreText.Foreground = new SolidColorBrush(Color.Parse("#38BDF8"));
@@ -699,6 +702,20 @@ public partial class DashboardView : UserControl
             NewsSourceText.Foreground = new SolidColorBrush(Color.Parse("#7CC4FF"));
             ReadinessPill.Background = new SolidColorBrush(Color.Parse("#2200E676"));
             ReadinessText.Foreground = new SolidColorBrush(Color.Parse("#00E676"));
+            HealthOpenHint.Foreground = new SolidColorBrush(Color.Parse("#FF2D55"));
+            MoneyOpenHint.Foreground = new SolidColorBrush(Color.Parse("#00E676"));
+            TagdosOpenHint.Foreground = new SolidColorBrush(Color.Parse("#00E5FF"));
+            PoesisOpenHint.Foreground = new SolidColorBrush(Color.Parse("#C084FC"));
+            PoesisCardHeaderLabel.Text = "Poesis & Journal";
+            PoesisCardHeaderLabel.FontFamily = FontFamily.Default;
+            PoesisStardateSub.IsVisible = false;
+            PoesisKindPill.Background = new SolidColorBrush(Color.Parse("#2CC084FC"));
+            PoesisKindText.Foreground = new SolidColorBrush(Color.Parse("#E9D5FF"));
+            PoesisIconBadge.Background = new SolidColorBrush(Color.Parse("#28C084FC"));
+            PoesisIconBadge.CornerRadius = new CornerRadius(7);
+            PrismSavedText.Foreground = new SolidColorBrush(Color.Parse("#38BDF8"));
+            PositronConnPill.Background = new SolidColorBrush(Color.Parse("#2264748B"));
+            PositronConnText.Foreground = new SolidColorBrush(Color.Parse("#CBD5E1"));
             StepsProgressFill.Background = new LinearGradientBrush
             {
                 StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
@@ -709,24 +726,13 @@ public partial class DashboardView : UserControl
                     new GradientStop(Color.Parse("#00E5FF"), 1.0)
                 ]
             };
-            StressBandPill.Background = new SolidColorBrush(Color.Parse("#22A78BFA"));
-            StressBandText.Foreground = new SolidColorBrush(Color.Parse("#A78BFA"));
-            StressMoodBadge.BorderBrush = new SolidColorBrush(Color.Parse("#4834D399"));
-            StressGaugeFill.Background = new LinearGradientBrush
-            {
-                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-                EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
-                GradientStops =
-                [
-                    new GradientStop(Color.Parse("#34D399"), 0.0),
-                    new GradientStop(Color.Parse("#FBBF24"), 0.55),
-                    new GradientStop(Color.Parse("#FF453A"), 1.0)
-                ]
-            };
         }
 
         ApplyCardSkins();
         UpdateGreeting();
+        _ = RefreshTagdosCardAsync();
+        _ = RefreshPrismCardAsync();
+        RefreshPositronCard();
     }
 
     private void ApplyCardSkins()
@@ -753,8 +759,7 @@ public partial class DashboardView : UserControl
             RefreshCosmosCardAsync(),
             RefreshNewsCardAsync(forceNetwork),
             RefreshPoesisCardAsync(),
-            RefreshPrismCardAsync(),
-            RefreshSystemCardAsync());
+            RefreshPrismCardAsync());
         RefreshPositronCard();
     }
 
@@ -856,18 +861,6 @@ public partial class DashboardView : UserControl
         StepsProgressFill.Width = _lastStepsCount > 0 ? Math.Max(4, pct * trackW) : 0;
     }
 
-    private void UpdateStressGaugeWidth()
-    {
-        if (!_lastStressScore.HasValue)
-        {
-            StressGaugeFill.Width = 0;
-            return;
-        }
-        var pct = Math.Clamp(_lastStressScore.Value / 100.0, 0, 1);
-        var trackW = StressGaugeTrack.Bounds.Width > 20 ? StressGaugeTrack.Bounds.Width : 150.0;
-        StressGaugeFill.Width = Math.Max(6, pct * trackW);
-    }
-
     private void UpdateReadinessBadgeText()
     {
         if (!_lastReadinessScore.HasValue)
@@ -888,25 +881,44 @@ public partial class DashboardView : UserControl
         {
             var sum = await _health.GetDailySummaryAsync(DateTime.Today, forceRefresh: force);
             if (sum == null) return;
+
+            // Steps + Active Calories
             _lastStepsCount = (int)Math.Round((double)(sum.Steps ?? 0));
-            StepsValueText.Text = _lastStepsCount > 0 ? $"{_lastStepsCount:N0}" : "--";
+            var stepsStr = _lastStepsCount > 0 ? $"{_lastStepsCount:N0}" : "--";
+            StepsValueText.Text = stepsStr;
+            StepsCompactValueText.Text = stepsStr;
             UpdateStepsProgressBarWidth();
 
-            if (sum.SleepAsleepS.HasValue && sum.SleepAsleepS.Value > 0)
-            {
-                var ts = TimeSpan.FromSeconds(sum.SleepAsleepS.Value);
-                SleepValueText.Text = $"{(int)ts.TotalHours}h {ts.Minutes}m";
-            }
             if (sum.ActiveKcal.HasValue && sum.ActiveKcal.Value > 0)
             {
                 KcalValueText.Text = $"{sum.ActiveKcal.Value:0} kcal";
+                KcalCompactText.Text = $"{sum.ActiveKcal.Value:0} kcal";
                 KcalFooterWrap.IsVisible = true;
             }
             else
             {
                 KcalFooterWrap.IsVisible = false;
+                KcalCompactText.Text = "";
             }
 
+            // Heart Rate + Resting HR
+            var latestBpm = sum.Summary?.Cardiovascular?.IntradayHeartRate?.LastOrDefault()?.Bpm;
+            var bpm = latestBpm > 0 ? latestBpm : sum.Rhr;
+            HeartValueText.Text = bpm is > 0 ? $"{bpm:0} bpm" : "--";
+            HeartRestText.Text = sum.Rhr is > 0 ? $"Rest {sum.Rhr:0}" : "Rest --";
+
+            // Sleep Duration + Efficiency
+            if (sum.SleepAsleepS.HasValue && sum.SleepAsleepS.Value > 0)
+            {
+                var ts = TimeSpan.FromSeconds(sum.SleepAsleepS.Value);
+                var slp = $"{(int)ts.TotalHours}h {ts.Minutes}m";
+                SleepValueText.Text = slp;
+                SleepCompactText.Text = slp;
+            }
+            var eff = sum.Summary?.Sleep?.PrimarySession?.EfficiencyPercent;
+            SleepEffText.Text = eff is > 0 ? $"{eff}% eff" : (sum.SleepScore is > 0 ? $"Score {sum.SleepScore}" : "-- eff");
+
+            // Readiness Header Pill
             var readinessScore = sum.Summary?.Readiness?.Score;
             if (readinessScore.HasValue)
             {
@@ -915,10 +927,11 @@ public partial class DashboardView : UserControl
                 _lastReadinessIsSleepFallback = false;
                 UpdateReadinessBadgeText();
                 var col = score >= 80 ? "#00E676" : (score >= 60 ? "#FFD166" : "#FF6B6B");
-                var brush = new SolidColorBrush(Color.Parse(col));
+                var isLcars = _currentSkin.IsLcars();
+                IBrush brush = isLcars ? Brushes.Black : new SolidColorBrush(Color.Parse(col));
                 ReadinessText.Foreground = brush;
-                ReadinessIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Bolt, 10, brush);
-                ReadinessPill.Background = new SolidColorBrush(Color.Parse(col)) { Opacity = 0.16 };
+                ReadinessIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Bolt, 9.5, brush);
+                ReadinessPill.Background = isLcars ? new SolidColorBrush(LcarsPalette.ForSkin(_currentSkin).Primary) : new SolidColorBrush(Color.Parse(col)) { Opacity = 0.16 };
             }
             else if (sum.SleepScore.HasValue)
             {
@@ -927,31 +940,43 @@ public partial class DashboardView : UserControl
                 _lastReadinessIsSleepFallback = true;
                 UpdateReadinessBadgeText();
                 var col = score >= 80 ? "#00E676" : (score >= 60 ? "#FFD166" : "#FF6B6B");
-                var brush = new SolidColorBrush(Color.Parse(col));
+                var isLcars = _currentSkin.IsLcars();
+                IBrush brush = isLcars ? Brushes.Black : new SolidColorBrush(Color.Parse(col));
                 ReadinessText.Foreground = brush;
-                ReadinessIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Moon, 10, brush);
-                ReadinessPill.Background = new SolidColorBrush(Color.Parse(col)) { Opacity = 0.16 };
+                ReadinessIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Moon, 9.5, brush);
+                ReadinessPill.Background = isLcars ? new SolidColorBrush(LcarsPalette.ForSkin(_currentSkin).Primary) : new SolidColorBrush(Color.Parse(col)) { Opacity = 0.16 };
             }
 
-            if (sum.StressAvg.HasValue)
+            // Stress (integrated 4th column with live Monkey Mascot — macOS HealthDashboardCard parity)
+            var stressObj = sum.Summary?.Stress;
+            var stFallback = stressObj?.CurrentScore > 0 ? stressObj.CurrentScore : (stressObj?.DailyAverageScore ?? 0);
+            var stVal = sum.StressAvg ?? (stFallback > 0 ? stFallback : (int?)null);
+            if (stVal.HasValue && stVal.Value > 0)
             {
-                var st = sum.StressAvg.Value;
-                _lastStressScore = st;
-                UpdateStressGaugeWidth();
+                var st = stVal.Value;
                 var band = st <= 35 ? "Calm" : (st <= 65 ? "Balanced" : "Elevated");
                 var sCol = st <= 35 ? "#34D399" : (st <= 65 ? "#FBBF24" : "#FF453A");
                 var mood = st >= 75 ? "overheated" : (st >= 50 ? "busy" : (st >= 25 ? "curious" : "zen"));
-                StressValueText.Text = $"{st} / 100";
-                StressBandText.Text = band;
-                StressBandText.Foreground = new SolidColorBrush(Color.Parse(sCol));
-                StressBandPill.Background = new SolidColorBrush(Color.Parse(sCol)) { Opacity = 0.18 };
-                StressMoodBadge.Background = new SolidColorBrush(Color.Parse(sCol)) { Opacity = 0.14 };
-                StressMoodBadge.BorderBrush = new SolidColorBrush(Color.Parse(sCol)) { Opacity = 0.40 };
-                StressCardMascot.Update(mood, animate: false);
+                var sBrush = new SolidColorBrush(Color.Parse(sCol));
+                HealthStressScoreText.Text = $"{st}";
+                HealthStressScoreText.Foreground = sBrush;
+                HealthStressDot.Fill = sBrush;
+                HealthStressLevelText.Text = band;
+                HealthStressMascot.Update(mood, animate: false);
+
+                HealthCompactStressText.Text = $"{st}";
+                HealthCompactStressText.Foreground = sBrush;
+                HealthCompactStressPill.Background = new SolidColorBrush(Color.Parse(sCol)) { Opacity = 0.18 };
             }
-            var hrvStr = sum.HrvSdnn.HasValue ? $"{sum.HrvSdnn:0} ms" : "-- ms";
-            var rhrStr = sum.Rhr.HasValue ? $"{sum.Rhr:0} bpm" : "-- bpm";
-            StressSubText.Text = $"HRV {hrvStr} · RHR {rhrStr}";
+            else
+            {
+                HealthStressScoreText.Text = "--";
+                HealthStressScoreText.Foreground = new SolidColorBrush(Color.Parse("#88FFFFFF"));
+                HealthStressDot.Fill = new SolidColorBrush(Color.Parse("#64748B"));
+                HealthStressLevelText.Text = "No Data";
+                HealthStressMascot.Update("zen", animate: false);
+                HealthCompactStressText.Text = "--";
+            }
         }
         catch { }
     }
@@ -960,27 +985,103 @@ public partial class DashboardView : UserControl
     {
         try
         {
+            bool isLcars = _currentSkin.IsLcars();
+            var lp = LcarsPalette.ForSkin(_currentSkin);
             var conn = _positron.ConnectionLabel;
             var active = _positron.Missions.Count(m => m.IsActive);
             var awaiting = _positron.Missions.Count(m => m.IsWaitingApproval);
-            var cHex = _positron.LanConnected ? "#34D399" : (conn == "Cloud" ? "#38BDF8" : "#94A3B8");
-            PositronConnText.Text = conn.Contains("LAN") ? "LAN" : conn;
-            PositronConnText.Foreground = new SolidColorBrush(Color.Parse(cHex));
-            PositronConnPill.Background = new SolidColorBrush(Color.Parse(cHex)) { Opacity = 0.18 };
-            PositronValueText.Text = awaiting > 0 ? $"{awaiting} approval!" : $"{active} active";
+            var nodeLabel = _positron.LanConnected
+                ? $"{_positron.Nodes.FirstOrDefault()?.DisplayName ?? "Node"} · LAN"
+                : (conn == "Cloud" ? (_positron.Nodes.FirstOrDefault()?.DisplayName is string nn && !string.IsNullOrWhiteSpace(nn) ? $"{nn} · Cloud" : "Cloud") : "Setup");
 
-            int? minQuota = null;
+            var cHex = _positron.LanConnected ? "#34D399" : (conn == "Cloud" ? "#38BDF8" : "#F59E0B");
+            PositronConnDot.Fill = isLcars ? Brushes.Black : new SolidColorBrush(Color.Parse(cHex));
+            PositronConnText.Text = isLcars ? nodeLabel.ToUpperInvariant() : nodeLabel;
+            PositronConnText.Foreground = isLcars ? Brushes.Black : new SolidColorBrush(Color.Parse(cHex));
+            PositronConnPill.Background = isLcars ? new SolidColorBrush(lp.Secondary) : new SolidColorBrush(Color.Parse(cHex)) { Opacity = 0.16 };
+
+            int availEngines = _positron.Providers.Count(p => p.Available);
+            PositronEnginesBadge.IsVisible = availEngines > 1;
+            PositronEnginesText.Text = $"{availEngines} Engines";
+
+            // Quota strip pills
+            PositronQuotaStrip.Children.Clear();
             if (_positron.Quotas != null)
             {
-                var vals = new[] { _positron.Quotas.GeminiFiveHourPct, _positron.Quotas.GeminiWeeklyPct, _positron.Quotas.ThirdPartyFiveHourPct, _positron.Quotas.ThirdPartyWeeklyPct }
-                    .Where(v => v.HasValue).Select(v => v!.Value).ToList();
-                if (vals.Count > 0) minQuota = vals.Min();
+                AddQuotaPill("G-5h", _positron.Quotas.GeminiFiveHourPct);
+                AddQuotaPill("G-wk", _positron.Quotas.GeminiWeeklyPct);
+                AddQuotaPill("3P-5h", _positron.Quotas.ThirdPartyFiveHourPct);
             }
-            PositronSubText.Text = minQuota.HasValue
-                ? $"{_positron.Missions.Count} missions · min quota {minQuota}% left"
-                : $"OAP/1 · {_positron.Missions.Count} missions";
+
+            // Mission status badge
+            if (awaiting > 0)
+            {
+                PositronValueText.Text = $"{awaiting} approval!";
+                PositronValueText.Foreground = isLcars ? Brushes.Black : new SolidColorBrush(Color.Parse("#FF9500"));
+                PositronStatusBadge.Background = isLcars ? new SolidColorBrush(lp.Alert) : new SolidColorBrush(Color.Parse("#24FF9500"));
+            }
+            else if (active > 0)
+            {
+                PositronValueText.Text = $"{active} active";
+                PositronValueText.Foreground = isLcars ? Brushes.Black : new SolidColorBrush(Color.Parse("#00E5FF"));
+                PositronStatusBadge.Background = isLcars ? new SolidColorBrush(lp.Primary) : new SolidColorBrush(Color.Parse("#2200E5FF"));
+            }
+            else
+            {
+                PositronValueText.Text = "Standby";
+                PositronValueText.Foreground = new SolidColorBrush(isLcars ? lp.TextMuted : Color.Parse("#94A3B8"));
+                PositronStatusBadge.Background = new SolidColorBrush(Color.Parse("#14FFFFFF"));
+            }
+
+            // Latest mission row (Loreen Veil aware)
+            var latest = _positron.Missions.FirstOrDefault();
+            if (latest != null)
+            {
+                var s = LinuxSettingsService.Load();
+                var veiled = s.IsLoreenVeilActive && (s.LoreenVeilApplyToTagdos || s.LoreenVeilApplyToNotes);
+                var dotHex = latest.IsWaitingApproval ? "#FF9500" : (latest.IsActive ? "#00E5FF" : "#34D399");
+                PositronMissionDot.Fill = new SolidColorBrush(Color.Parse(dotHex));
+                PositronSubText.Text = veiled ? "Mission ••••" : latest.DisplayTitle;
+                PositronSlugText.Text = veiled ? "repo" : latest.ProjectSlug;
+            }
+            else
+            {
+                PositronMissionDot.Fill = new SolidColorBrush(Color.Parse("#64748B"));
+                PositronSubText.Text = "Isolated Git worktrees · Live Antigravity quotas · Voice dispatch";
+                PositronSlugText.Text = "";
+            }
         }
         catch { }
+    }
+
+    private void AddQuotaPill(string label, int? pct)
+    {
+        if (!pct.HasValue) return;
+        var col = pct.Value >= 50 ? "#34D399" : (pct.Value >= 20 ? "#FBBF24" : "#FF453A");
+        PositronQuotaStrip.Children.Add(new Border
+        {
+            Margin = new Thickness(0, 0, 5, 0),
+            Padding = new Thickness(6, 2),
+            CornerRadius = new CornerRadius(7),
+            Background = new SolidColorBrush(Color.Parse(col)) { Opacity = 0.16 },
+            Child = new TextBlock
+            {
+                Text = $"{label} {pct.Value}%",
+                FontSize = 9,
+                FontWeight = FontWeight.Bold,
+                FontFamily = new FontFamily("monospace"),
+                Foreground = new SolidColorBrush(Color.Parse(col))
+            }
+        });
+    }
+
+    private static string FormatCompactMoney(decimal value)
+    {
+        var abs = Math.Abs(value);
+        if (abs >= 1_000_000m) return $"{value / 1_000_000m:0.0}M";
+        if (abs >= 10_000m) return $"{value / 1_000m:0.0}k";
+        if (abs >= 1_000m) return $"{value / 1_000m:0.0}k";
+        return $"{value:0}";
     }
 
     private async Task RefreshFinancesCardAsync()
@@ -990,9 +1091,27 @@ public partial class DashboardView : UserControl
             var latest = await _finances.GetSmartLedgerAsync(false);
             if (latest == null || string.IsNullOrWhiteSpace(latest.LedgerText)) return;
             var parsed = SmartLedgerParser.Parse(latest.LedgerText);
-            NetWorthValueText.Text = $"{parsed.NetWorth:N0} RON";
-            NetWorthEurText.Text = $"{parsed.NetWorthEUR:N0} EUR";
-            MoneyFooterText.Text = $"In {parsed.IncomingTotal:N0} | Out {parsed.OutgoingTotal:N0}";
+
+            var nwLei = $"{parsed.NetWorth:N0} lei";
+            var eur = $"{parsed.NetWorthEUR:N0} EUR";
+            NetWorthValueText.Text = nwLei;
+            NetWorthCompactText.Text = $"{FormatCompactMoney(parsed.NetWorth)} lei";
+            NetWorthEurText.Text = eur;
+            NetWorthEurCompactText.Text = eur;
+            MoneyInText.Text = $"{FormatCompactMoney(parsed.IncomingTotal)} lei";
+            MoneyOutText.Text = $"{FormatCompactMoney(parsed.OutgoingTotal)} lei";
+            MoneyDepositsText.Text = $"{FormatCompactMoney(parsed.DepositTotal)} lei";
+
+            decimal cardAmt = 0, cashAmt = 0;
+            var inc = parsed.Sections.FirstOrDefault(s => string.Equals(s.Name, "Incoming", StringComparison.OrdinalIgnoreCase));
+            if (inc != null)
+            {
+                cardAmt = inc.Items.FirstOrDefault(i => string.Equals(i.Key, "Card", StringComparison.OrdinalIgnoreCase))?.CalculatedAmount ?? 0;
+                cashAmt = inc.Items.FirstOrDefault(i => string.Equals(i.Key, "Cash", StringComparison.OrdinalIgnoreCase))?.CalculatedAmount ?? 0;
+            }
+            var liquid = $"Crd {FormatCompactMoney(cardAmt)} · Csh {FormatCompactMoney(cashAmt)}";
+            MoneyLiquidText.Text = liquid;
+            MoneyLiquidCompactText.Text = liquid;
         }
         catch { }
     }
@@ -1002,39 +1121,96 @@ public partial class DashboardView : UserControl
         try
         {
             var streams = await _tagdos.GetStreamsAsync();
-            var s1 = streams.FirstOrDefault();
-            if (s1 == null) return;
-            var activePills = s1.Clusters.SelectMany(c => c.Pills).Where(p => !p.IsCompleted).ToList();
-            TagdosCountBadge.Text = $"{activePills.Count} tags";
+            var totalActive = streams.Sum(st => st.Clusters.SelectMany(c => c.Pills).Count(p => !p.IsCompleted));
+            TagdosCountBadge.Text = $"{totalActive} Active";
 
             var s = LinuxSettingsService.Load();
             var veiled = s.IsLoreenVeilActive && s.LoreenVeilApplyToTagdos;
             var veilFont = Application.Current?.Resources["LoreenFont"] as FontFamily;
+            var font = (veiled && veilFont != null) ? veilFont : FontFamily.Default;
+            bool isLcars = _currentSkin.IsLcars();
 
-            var focus = activePills.FirstOrDefault();
-            if (focus != null)
+            TagdosStreamsHost.Children.Clear();
+            int maxStreams = _tagdosSize switch
             {
-                TagdosFocusText.Text = focus.Text;
-                TagdosFocusText.FontFamily = (veiled && veilFont != null) ? veilFont : FontFamily.Default;
-                var hex = focus.Type switch
+                DashboardCardSize.Small => 1,
+                DashboardCardSize.Tall or DashboardCardSize.Large => 3,
+                _ => 2
+            };
+            int maxPills = _tagdosSize == DashboardCardSize.Small ? 3 : 6;
+
+            var activeStreams = streams.Take(maxStreams).ToList();
+            if (activeStreams.Count == 0)
+            {
+                TagdosStreamsHost.Children.Add(new TextBlock
                 {
-                    TagDoPillType.Financial => "#00E676",
-                    TagDoPillType.Urgent => "#FF2D55",
-                    TagDoPillType.TemporalOrMetric => "#FF9500",
-                    _ => "#00E5FF"
-                };
-                TagdosFocusText.Foreground = new SolidColorBrush(Color.Parse(hex));
-                TagdosFocusPill.BorderBrush = new SolidColorBrush(Color.Parse(hex)) { Opacity = 0.45 };
-                TagdosFocusPill.Background = new SolidColorBrush(Color.Parse(hex)) { Opacity = 0.14 };
-
-                var next = activePills.Skip(1).FirstOrDefault();
-                TagdosNextText.Text = next != null ? $"Then: {next.Text}" : "Focus stream active";
-                TagdosNextText.FontFamily = (veiled && veilFont != null) ? veilFont : FontFamily.Default;
+                    Text = "All Done! Zero pending tags.",
+                    FontSize = 12,
+                    FontWeight = FontWeight.SemiBold,
+                    Foreground = new SolidColorBrush(Color.Parse("#00E676"))
+                });
+                return;
             }
-            else
+
+            foreach (var stream in activeStreams)
             {
-                TagdosFocusText.Text = "All Done!";
-                TagdosNextText.Text = "Zero pending tags in primary stream.";
+                var pills = stream.Clusters.SelectMany(c => c.Pills).Where(p => !p.IsCompleted).Take(maxPills).ToList();
+                var row = new StackPanel { Spacing = 3.5 };
+                row.Children.Add(new TextBlock
+                {
+                    Text = isLcars ? stream.Title.ToUpperInvariant() : stream.Title,
+                    FontSize = 9.5,
+                    FontWeight = FontWeight.Bold,
+                    FontFamily = font,
+                    Foreground = new SolidColorBrush(Color.Parse("#A0FFFFFF")),
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+
+                var wrap = new WrapPanel { Orientation = Orientation.Horizontal };
+                if (pills.Count == 0)
+                {
+                    wrap.Children.Add(new TextBlock
+                    {
+                        Text = "Clear ✓",
+                        FontSize = 10,
+                        Foreground = new SolidColorBrush(Color.Parse("#00E676"))
+                    });
+                }
+                else
+                {
+                    foreach (var pill in pills)
+                    {
+                        var hex = pill.Type switch
+                        {
+                            TagDoPillType.Financial => "#00E676",
+                            TagDoPillType.Urgent => "#FF2D55",
+                            TagDoPillType.TemporalOrMetric => "#FF9500",
+                            _ => "#00E5FF"
+                        };
+                        var col = Color.Parse(hex);
+                        wrap.Children.Add(new Border
+                        {
+                            Margin = new Thickness(0, 0, 5, 4),
+                            CornerRadius = new CornerRadius(isLcars ? 5 : 9),
+                            Padding = new Thickness(7, 2.5),
+                            Background = new SolidColorBrush(col) { Opacity = 0.16 },
+                            BorderBrush = new SolidColorBrush(col) { Opacity = 0.45 },
+                            BorderThickness = new Thickness(1),
+                            Child = new TextBlock
+                            {
+                                Text = pill.Text,
+                                FontSize = 10.5,
+                                FontWeight = FontWeight.SemiBold,
+                                FontFamily = font,
+                                Foreground = new SolidColorBrush(col),
+                                MaxWidth = 110,
+                                TextTrimming = TextTrimming.CharacterEllipsis
+                            }
+                        });
+                    }
+                }
+                row.Children.Add(wrap);
+                TagdosStreamsHost.Children.Add(row);
             }
         }
         catch { }
@@ -1128,14 +1304,47 @@ public partial class DashboardView : UserControl
         try
         {
             var entries = await _poesis.GetActiveEntriesAsync();
+            var draftsCount = entries.Count(e => e.IsDraft);
+            PoesisCountText.Text = _currentSkin.IsLcars() ? $"{entries.Count} LOGS" : $"{entries.Count} entries";
+            PoesisDraftsText.IsVisible = draftsCount > 0;
+            PoesisDraftsText.Text = $"· {draftsCount} draft{(draftsCount == 1 ? "" : "s")}";
+
             var latest = entries.FirstOrDefault();
-            if (latest == null) return;
+            if (latest == null)
+            {
+                PoesisTitleText.Text = _currentSkin.IsLcars() ? "NO LOGS RECORDED" : "Begin Your Folio";
+                PoesisExcerptText.IsVisible = false;
+                PoesisDraftBadge.IsVisible = false;
+                PoesisVeilIconHost.IsVisible = false;
+                PoesisDateText.Text = "";
+                PoesisStardateSub.Text = "";
+                return;
+            }
+
             var s = LinuxSettingsService.Load();
             var veiled = (s.IsLoreenVeilActive && s.LoreenVeilApplyToPoesis) || latest.IsVeiled;
             var veilFont = Application.Current?.Resources["LoreenFont"] as FontFamily;
+
+            PoesisKindText.Text = _currentSkin.IsLcars()
+                ? latest.LcarsKindLabel
+                : (string.IsNullOrWhiteSpace(latest.EntryKind) ? "Poem" : char.ToUpperInvariant(latest.EntryKind[0]) + latest.EntryKind[1..]);
+            PoesisDraftBadge.IsVisible = latest.IsDraft;
+            PoesisVeilIconHost.IsVisible = veiled;
+            PoesisDateText.Text = latest.WrittenAtUtc.ToLocalTime().ToString("MMM d");
+            PoesisStardateSub.Text = $"SD {latest.Stardate}";
+
             PoesisTitleText.Text = latest.DisplayTitle;
             PoesisTitleText.FontFamily = (veiled && veilFont != null) ? veilFont : FontFamily.Default;
-            PoesisSubText.Text = $"{entries.Count} entries · STARDATE {latest.Stardate}";
+            if (!string.IsNullOrWhiteSpace(latest.Excerpt))
+            {
+                PoesisExcerptText.Text = latest.Excerpt;
+                PoesisExcerptText.FontFamily = (veiled && veilFont != null) ? veilFont : FontFamily.Default;
+                PoesisExcerptText.IsVisible = true;
+            }
+            else
+            {
+                PoesisExcerptText.IsVisible = false;
+            }
         }
         catch { }
     }
@@ -1145,26 +1354,74 @@ public partial class DashboardView : UserControl
         try
         {
             var clips = await _prism.GetClipsAsync();
-            PrismValueText.Text = $"{clips.Count} saved clip{(clips.Count == 1 ? "" : "s")}";
-            PrismSubText.Text = "WebKitGTK · Ollama Co-Pilot";
-        }
-        catch { }
-    }
+            var pins = await _prism.GetPinnedSitesAsync();
+            bool isLcars = _currentSkin.IsLcars();
+            var lp = LcarsPalette.ForSkin(_currentSkin);
 
-    private async Task RefreshSystemCardAsync()
-    {
-        try
-        {
-            var bat = await _sysControl.GetBatteryStatusAsync();
-            var audio = await _sysControl.GetAudioStateAsync();
-            var players = await _sysControl.GetActivePlayersAsync();
-            var online = _orbit.FleetDevices.Count(d => d.IsOnline);
+            PrismSavedText.Text = $"{clips.Count} Saved ›";
+            PrismPinsPanel.Children.Clear();
+            foreach (var pin in pins.Take(6))
+            {
+                var captured = pin;
+                var chip = new Button
+                {
+                    Padding = new Thickness(9, 4.5),
+                    CornerRadius = new CornerRadius(isLcars ? 6 : 12),
+                    Background = isLcars ? new SolidColorBrush(lp.SurfaceElevated) : new SolidColorBrush(Color.Parse("#14FFFFFF")),
+                    BorderBrush = isLcars ? new SolidColorBrush(lp.Primary) { Opacity = 0.6 } : new SolidColorBrush(Color.Parse("#24FFFFFF")),
+                    BorderThickness = new Thickness(1),
+                    Content = new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        Spacing = 5,
+                        Children =
+                        {
+                            VectorIcons.CreateStrokeIcon(VectorIcons.Globe, 10, new SolidColorBrush(isLcars ? lp.Primary : Color.Parse("#38BDF8")), 1.8),
+                            new TextBlock
+                            {
+                                Text = isLcars ? pin.Title.ToUpperInvariant() : pin.Title,
+                                FontSize = 10.5,
+                                FontWeight = FontWeight.SemiBold,
+                                Foreground = Brushes.White,
+                                MaxWidth = 92,
+                                TextTrimming = TextTrimming.CharacterEllipsis
+                            }
+                        }
+                    }
+                };
+                chip.Click += (_, e) =>
+                {
+                    e.Handled = true;
+                    OpenUrlInPrismRequested?.Invoke(captured.Url, captured.Title);
+                };
+                PrismPinsPanel.Children.Add(chip);
+            }
 
-            SystemBatteryText.Text = $"{bat.Summary} | Orbit: {online} online";
-            var p = players.FirstOrDefault();
-            SystemMediaText.Text = p != null && !string.IsNullOrWhiteSpace(p.Title)
-                ? $"{p.Identity}: {p.Title} | Audio {(audio.IsMuted ? "Muted" : audio.VolumePct + "%")}"
-                : $"PipeWire: {(audio.IsMuted ? "Muted" : audio.VolumePct + "%")} | MPRIS2 standby";
+            var latest = clips.FirstOrDefault();
+            if (latest != null)
+            {
+                var typeHex = latest.ClipType switch
+                {
+                    PrismClipType.Quote => "#AF52DE",
+                    PrismClipType.Image => "#FF9500",
+                    PrismClipType.AiSummary => "#34D399",
+                    _ => "#38BDF8"
+                };
+                var tc = isLcars ? lp.Primary : Color.Parse(typeHex);
+                PrismClipTypeText.Text = latest.TypeBadge.ToUpperInvariant();
+                PrismClipTypeText.Foreground = isLcars ? Brushes.Black : new SolidColorBrush(tc);
+                PrismClipTypePill.Background = isLcars ? new SolidColorBrush(lp.Primary) : new SolidColorBrush(tc) { Opacity = 0.18 };
+                PrismClipTitleText.Text = latest.ClipType == PrismClipType.Quote && !string.IsNullOrWhiteSpace(latest.ContentText)
+                    ? $"\"{latest.ContentText}\""
+                    : latest.Title;
+                PrismClipDomainText.Text = latest.Domain;
+            }
+            else
+            {
+                PrismClipTypeText.Text = "VAULT";
+                PrismClipTitleText.Text = "Highlight passages or pin sites in Prism";
+                PrismClipDomainText.Text = "";
+            }
         }
         catch { }
     }
@@ -1193,7 +1450,6 @@ public partial class DashboardView : UserControl
     private void OnOpenNewsClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("news");
     private void OnOpenPoesisClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("poesis");
     private void OnOpenPrismClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("prism");
-    private void OnOpenOrbitClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("orbit");
     private void OnOpenPositronClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("positron");
 
     private async void OnCoffee100Click(object? sender, RoutedEventArgs e) => await LogHabitAsync("water", 100, "ml", "{\"drink\":\"Coffee\"}");
@@ -1201,10 +1457,4 @@ public partial class DashboardView : UserControl
     private async void OnWater300Click(object? sender, RoutedEventArgs e) => await LogHabitAsync("water", 300, "ml", "{\"drink\":\"Large Water\"}");
     private async void OnSmokeCigClick(object? sender, RoutedEventArgs e) => await LogHabitAsync("smokes", 1, "unit", "{\"type\":\"Cigarette\"}");
     private async void OnSmokeHeatClick(object? sender, RoutedEventArgs e) => await LogHabitAsync("smokes", 1, "unit", "{\"type\":\"Heated Tobacco\"}");
-
-    private async void OnQuickPlayPauseClick(object? sender, RoutedEventArgs e)
-    {
-        await _sysControl.SendMediaCommandAsync("playpause");
-        await RefreshSystemCardAsync();
-    }
 }

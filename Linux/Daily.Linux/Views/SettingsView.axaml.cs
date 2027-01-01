@@ -231,14 +231,12 @@ public partial class SettingsView : UserControl
             ShowCosmosCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.Cosmos);
             ShowNewsCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.News);
             ShowHealthCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.Health);
-            ShowStressCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.Stress);
             ShowHabitsCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.Habits);
             ShowFinancesCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.Finances);
             ShowTagdosCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.TagdosNotes);
             ShowPoesisCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.Poesis);
             ShowPrismCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.Prism);
             ShowPositronCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.Positron);
-            ShowOrbitCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.SystemOrbit);
 
             // Cosmos Observatory
             CosmosIssCheck.IsChecked = s.CosmosNotifyIssPasses;
@@ -1159,14 +1157,12 @@ public partial class SettingsView : UserControl
             DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.Cosmos, ShowCosmosCheck.IsChecked == true);
             DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.News, ShowNewsCheck.IsChecked == true);
             DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.Health, ShowHealthCheck.IsChecked == true);
-            DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.Stress, ShowStressCheck.IsChecked == true);
             DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.Habits, ShowHabitsCheck.IsChecked == true);
             DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.Finances, ShowFinancesCheck.IsChecked == true);
             DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.TagdosNotes, ShowTagdosCheck.IsChecked == true);
             DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.Poesis, ShowPoesisCheck.IsChecked == true);
             DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.Prism, ShowPrismCheck.IsChecked == true);
             DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.Positron, ShowPositronCheck.IsChecked == true);
-            DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.SystemOrbit, ShowOrbitCheck.IsChecked == true);
         });
         DashboardVisibilityChanged?.Invoke();
     }

@@ -117,14 +117,12 @@ public static class DashboardWidgetCatalog
         new(Cosmos,      "Cosmos & Night Sky",        VectorIcons.Moon,     "#FDE047", "cosmos"),
         new(News,        "News & Briefings",          VectorIcons.News,     "#4A9EFF", "news"),
         new(Health,      "Health & Vitals",           VectorIcons.Heart,    "#FF2D55", "health"),
-        new(Stress,      "Stress & Mind Balance",     VectorIcons.Health,   "#A78BFA", "health/stress"),
         new(Habits,      "Habits & Cravings",         VectorIcons.Drop,     "#00E5FF", "habits"),
         new(Finances,    "Finances & Markets",        VectorIcons.Finances, "#00E676", "finances"),
         new(TagdosNotes, "TagDoS & Notes",            VectorIcons.Tagdos,   "#AF52DE", "tagdos"),
         new(Poesis,      "Poesis & Journal",          VectorIcons.Poesis,   "#C084FC", "poesis"),
         new(Prism,       "Prism & Web Studio",        VectorIcons.Prism,    "#38BDF8", "prism"),
-        new(Positron,    "Positron & Agentic Studio", VectorIcons.Positron, "#38BDF8", "positron"),
-        new(SystemOrbit, "Orbit & Linux Telemetry",   VectorIcons.Orbit,    "#00E5FF", "orbit")
+        new(Positron,    "Positron & Agentic Studio", VectorIcons.Positron, "#38BDF8", "positron")
     ];
 
     private static readonly Dictionary<string, DashboardWidgetMeta> ById =

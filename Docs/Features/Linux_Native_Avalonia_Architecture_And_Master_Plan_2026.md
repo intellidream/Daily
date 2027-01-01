@@ -765,3 +765,30 @@ Strictly scoped inside `Linux/Daily.Linux/` (zero edits to `MacOS/`, `Services/`
     - Wired `LinuxNewsStore` into startup preload (`MainWindow`), `DashboardView`, `CompanionPaneView`, `LinuxSmartBriefingService`, and `NewsView` (with render-signature deduplication so identical background refreshes never flicker or reset scroll).
   - **Verification:** `build-linux.sh all` (`0 Error(s)`, `53 MB` ARM64 + x64); live `HUNNICUT` (`PID 1944105`, `NO_CRASH_LOG`) verified `news_consolidated_cache.json` (`250` cached / `425` consolidated items across `40` deduplicated feeds, **`BAD_RSS_COUNT = 0`**, **`HN_COUNT = 11` labeled `"Hacker News"`**). Screenshot `wave5_news_sync_check.png` confirmed **1:1 sync** between Dashboard `News` card and `NewsView` story #1 (`The Papers: 'Nigel weds in secret' and 'Power struggle over oil'` · `BBC News` · `8m ago · 40 feeds`).
 
+- **Wave 5.2 — macOS-Parity Dashboard Cards & Co-Pilot Cleanup (2027-01-02):**
+  - **Canonical 10-Card In-App Catalog (`Services/LinuxDashboardLayout.cs`, `Views/SettingsView.axaml(.cs)`):** Removed `Stress` (now integrated into `Health`, matching macOS; OS desktop widget `stress` remains intact) and `Orbit & Linux Telemetry` (Constellation lives in the title-bar pill). `EnsureInitialized(...)` automatically migrates existing `settings.json` to the 10 canonical cards (`weather`, `cosmos`, `news`, `health`, `habits`, `finances`, `tagdos_notes`, `poesis`, `prism`, `positron`).
+  - **Hero Header Briefing Integration (`Views/DashboardView.axaml(.cs)`):** Removed the standalone `SmartBriefingStripBtn` below the Hero; added macOS-parity **Briefing Sparkle icon** next to the Date pill (`HeroBriefingSparkleBtn`) and LCARS **`BRIEF`** capsule pill (`LcarsBriefingPillBtn`).
+  - **Upgraded In-App Cards to macOS Parity (`Views/DashboardView.axaml(.cs)`, `MainWindow.axaml.cs`):**
+    - **`Health & Vitals`:** Full 4-column split (`STEPS` + kcal | `HEART` + RHR | `SLEEP` + efficiency | `STRESS` with live `MonkeyMascotCanvas` + level dot), Readiness header pill, plus compact `1×1` mode.
+    - **`Finances & Money`:** Full 3-column split (`NET WORTH` lei/EUR | `MONTHLY FLOW` In/Out | `DEPOSITS & LIQUID` Card/Cash parsed from `Incoming`), plus compact `1×1` mode.
+    - **`TagDoS & Notes`:** Multi-stream pill pipeline (up to 2 streams × 6 color-coded pills on `2×1`, 3 streams on Tall/Large, 1 driving stream on Small) with Loreen Veil font parity.
+    - **`Poesis & Journal`:** Kind pill badge (`Poem`/`Journal`/etc.), draft/veil indicators, written date, serif title, 2–4 line excerpt, total entries + drafts footer, and LCARS `PERSONAL LOG` + `SD` subtitle.
+    - **`Prism & Web Studio`:** Horizontal clickable Speed Dial pinned-site pills (wired to `MainWindow` → `OpenUrlInPrismRequested`) + latest Vault capture row (type pill, quote/title, domain).
+    - **`Positron Studio`:** `^⇧P` keycap, live engine count badge, LAN/Cloud/Setup status pill, quota pills (`G-5h`, `G-wk`, `3P-5h`), mission status badge, and latest mission row (Loreen Veil aware).
+  - **Cleaned Right-Side `CompanionPaneView` (`Views/CompanionPaneView.axaml(.cs)`):** Removed the redundant Quick Studios shortcut strip, `Today's Agenda` card, and `Linux Media & Remote` card so the pane matches the 4-section macOS Hybrid Co-Pilot cleanly.
+  - **Verification:** `build-linux.sh all` (`0 Error(s)`, `53 MB` ARM64 + x64); live `HUNNICUT` (`PID 1950745`, `NO_CRASH_LOG`) verified `settings.json` auto-migrated to **`10` IDs** (`stress` & `system_orbit` removed). Live screenshots (`wave52_dash_top_glass.png`, `wave52_dash_lcars.png`) confirmed crisp Hero sparkle/`BRIEF` pill, 4-column Health, 3-column Money, multi-stream TagDoS, and clean Co-Pilot pane across both Liquid Glass and LCARS TNG.
+
+---
+
+## 20. Deferred Backlog (Calup Ulterior — Prioritized)
+
+Items explicitly deferred for dedicated discussion and follow-up after Wave 5.2:
+
+1. **Calendar Refinement & Daily Spotlight Agenda Integration *(Discuss First)*:** Review current `CalendarView` / `LinuxCalendarService` gaps vs. macOS, align UX/sync features, and then re-integrate **Today's Agenda** cleanly inside `CompanionPaneView`'s **Daily Spotlight & Hub Portals**.
+2. **Linux Media & Remote (`MPRIS2` / `PipeWire`):** Decide ideal placement, UX, and scope (e.g., Glance-only vs. dedicated pill/widget/controls) before re-introducing outside `GlanceWindow`.
+3. **Remaining Phase 5 & Phase 6 Roadmap Items:**
+   - **Phase 5 (extended local AI):** Optional in-process **`LLamaSharp`** backend (`CUDA 12` RTX 4070 / `Vulkan` AMD 350 & Adreno / CPU fallback) alongside `Ollama`.
+   - **Phase 6 (packaging & desktop integration):** Automated **`.deb`** (`amd64` + `arm64`) / AppImage / Flatpak CI builds, **`wlr-layer-shell`** widget host (KDE/Hyprland/COSMIC), **GNOME Search Provider**, **CLI commands** (`daily ...`).
+   - **Multi-Hardware Linux Verification:** Live testing on **Zorin OS 17** (older Intel GPU), **Zorin OS 18** (AMD 350 integrated GPU), and **Zorin OS 18 MeteorLake + NVIDIA RTX 4070**.
+   - *(Minor visual note spotted during Wave 5.2 LCARS capture: hide `WeatherCodeText` `01-MET` when `Weather` card is resized to `1×1` Small so it doesn't crowd the title.)*
+

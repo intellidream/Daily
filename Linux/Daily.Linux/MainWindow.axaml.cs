@@ -128,6 +128,11 @@ public partial class MainWindow : Window
         MasterDashboard.VeilToggleRequested += ToggleLoreenVeil;
         MasterDashboard.SettingsRequested += () => NavigateTo("settings");
         MasterDashboard.OpenBriefingRequested += () => OpenSmartBriefing(forceRefresh: false);
+        MasterDashboard.OpenUrlInPrismRequested += (url, title) =>
+        {
+            NavigateTo("prism");
+            _ = PrismPanel.OpenUrlAsync(url, title);
+        };
         MasterDashboard.CustomizeRequested += OpenCustomizeDashboard;
         MasterDashboard.DashboardLayoutChanged += () => SettingsPanel.LoadSettingsIntoControls();
 

@@ -451,19 +451,17 @@
                 <TextBlock Text="Dashboard Layout &amp; Card Visibility (12 Cards)" FontSize="14.5" FontWeight="Bold" Foreground="#7DD3FC" VerticalAlignment="Center" />
                 <Button Grid.Column="1" Classes="pill" Content="Customize Layout &amp; Sizes..." Background="#2800E5FF" Foreground="#D4F9FF" FontWeight="SemiBold" Click="OnCustomizeDashboardClick" />
               </Grid>
-              <UniformGrid Columns="4" Rows="3">
+              <UniformGrid Columns="5" Rows="2">
                 <CheckBox x:Name="ShowWeatherCheck" Content="Weather" IsCheckedChanged="OnDashboardVisibilityChanged" />
                 <CheckBox x:Name="ShowCosmosCheck" Content="Cosmos" IsCheckedChanged="OnDashboardVisibilityChanged" />
                 <CheckBox x:Name="ShowNewsCheck" Content="News" IsCheckedChanged="OnDashboardVisibilityChanged" />
                 <CheckBox x:Name="ShowHealthCheck" Content="Health" IsCheckedChanged="OnDashboardVisibilityChanged" />
-                <CheckBox x:Name="ShowStressCheck" Content="Stress" IsCheckedChanged="OnDashboardVisibilityChanged" />
                 <CheckBox x:Name="ShowHabitsCheck" Content="Habits" IsCheckedChanged="OnDashboardVisibilityChanged" />
                 <CheckBox x:Name="ShowFinancesCheck" Content="Money" IsCheckedChanged="OnDashboardVisibilityChanged" />
                 <CheckBox x:Name="ShowTagdosCheck" Content="TagDoS" IsCheckedChanged="OnDashboardVisibilityChanged" />
                 <CheckBox x:Name="ShowPoesisCheck" Content="Poesis" IsCheckedChanged="OnDashboardVisibilityChanged" />
                 <CheckBox x:Name="ShowPrismCheck" Content="Prism" IsCheckedChanged="OnDashboardVisibilityChanged" />
                 <CheckBox x:Name="ShowPositronCheck" Content="Positron" IsCheckedChanged="OnDashboardVisibilityChanged" />
-                <CheckBox x:Name="ShowOrbitCheck" Content="Orbit / Sys" IsCheckedChanged="OnDashboardVisibilityChanged" />
               </UniformGrid>
             </StackPanel>
           </Border>

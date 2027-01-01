@@ -54,17 +54,23 @@
             </Grid>
           </Button>
 
-          <!-- Date Micro Pill + Greeting (click → Smart Briefing, matching macOS) -->
+          <!-- Date Micro Pill + Briefing Sparkle + Greeting (click → Smart Briefing, matching macOS) -->
           <Border x:Name="HeroGreetingBorder" Grid.Column="1" Background="Transparent"
                   ToolTip.Tip="Open Smart Briefing">
             <StackPanel VerticalAlignment="Center" Spacing="4">
-              <Border HorizontalAlignment="Left" CornerRadius="10" Padding="8,2.5"
-                      Background="#1F00E5FF" BorderBrush="#4000E5FF" BorderThickness="0.8">
-                <StackPanel Orientation="Horizontal" Spacing="5">
-                  <Ellipse Width="5" Height="5" Fill="#00E5FF" VerticalAlignment="Center" />
-                  <TextBlock x:Name="HeroDatePillText" Text="TUE, DEC 29" FontSize="9.5" FontWeight="Bold" Foreground="#00E5FF" />
-                </StackPanel>
-              </Border>
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Border HorizontalAlignment="Left" CornerRadius="10" Padding="8,2.5"
+                        Background="#1F00E5FF" BorderBrush="#4000E5FF" BorderThickness="0.8">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <Ellipse Width="5" Height="5" Fill="#00E5FF" VerticalAlignment="Center" />
+                    <TextBlock x:Name="HeroDatePillText" Text="TUE, DEC 29" FontSize="9.5" FontWeight="Bold" Foreground="#00E5FF" />
+                  </StackPanel>
+                </Border>
+                <Button x:Name="HeroBriefingSparkleBtn" Classes="dashCard" Padding="3"
+                        ToolTip.Tip="Open Smart Briefing (Ctrl+Shift+B)" Click="OnOpenBriefingClick">
+                  <Border x:Name="HeroBriefingSparkleHost" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Button>
+              </StackPanel>
               <TextBlock x:Name="HeroGreetingText" Text="Hi, Friend!" FontSize="21" FontWeight="Bold" Foreground="White" TextTrimming="CharacterEllipsis" />
             </StackPanel>
           </Border>
@@ -93,7 +99,13 @@
         <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="10" Margin="0,2">
           <Border x:Name="LcarsHeroLeftBar" Grid.Column="0" Background="#99CCFF" CornerRadius="2" />
           <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
-            <TextBlock x:Name="LcarsHeroDateText" Text="TUE, DEC 29" FontFamily="{StaticResource LcarsFont}" FontSize="11" FontWeight="Bold" Foreground="#FF9900" />
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <TextBlock x:Name="LcarsHeroDateText" Text="TUE, DEC 29" FontFamily="{StaticResource LcarsFont}" FontSize="11" FontWeight="Bold" Foreground="#FF9900" VerticalAlignment="Center" />
+              <Button x:Name="LcarsBriefingPillBtn" Classes="quickChip" Content="BRIEF"
+                      Padding="7,1.5" FontSize="9.5" FontFamily="{StaticResource LcarsFont}"
+                      Background="#55CCFF" Foreground="Black" BorderThickness="0" CornerRadius="8"
+                      ToolTip.Tip="Open Smart Briefing (Ctrl+Shift+B)" Click="OnOpenBriefingClick" />
+            </StackPanel>
             <TextBlock x:Name="LcarsHeroGreetingText" Text="HI, FRIEND" FontFamily="{StaticResource LcarsFont}" FontSize="25" FontWeight="Bold" Foreground="#FFEECC" />
           </StackPanel>
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
@@ -114,32 +126,6 @@
           </StackPanel>
         </ScrollViewer>
       </StackPanel>
-
-      <!-- ================================================================ -->
-      <!-- 1C. Smart Briefing Diurnal Strip (Phase 5)                       -->
-      <!-- ================================================================ -->
-      <Button x:Name="SmartBriefingStripBtn" Classes="dashCard" Click="OnOpenBriefingClick">
-        <Border x:Name="BriefingStripBorder" CornerRadius="16" Padding="14,10" BorderThickness="1" BorderBrush="#4400E5FF">
-          <Border.Background>
-            <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
-              <GradientStop Color="#2200E5FF" Offset="0.0" />
-              <GradientStop Color="#20AF52DE" Offset="1.0" />
-            </LinearGradientBrush>
-          </Border.Background>
-          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-            <Border Grid.Column="0" Width="28" Height="28" CornerRadius="14" Background="#2C00E5FF">
-              <Border x:Name="BriefingSparkleHost" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Border>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-              <TextBlock x:Name="BriefingStripTitle" Text="SMART BRIEFING" FontSize="10.5" FontWeight="Bold" Foreground="#00E5FF" LetterSpacing="0.8" />
-              <TextBlock x:Name="BriefingStripSub" Text="Tap for your personalized pulse across weather, habits, agenda &amp; markets" FontSize="11" Foreground="#CBD5E1" TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-            <Border Grid.Column="2" CornerRadius="10" Padding="9,4" Background="#28FFFFFF" VerticalAlignment="Center">
-              <TextBlock Text="Open ↗" FontSize="10.5" FontWeight="Bold" Foreground="White" />
-            </Border>
-          </Grid>
-        </Border>
-      </Button>
 
       <!-- ================================================================ -->
       <!-- 1D. Inline Arrange Mode Banner (shown when arranging inline)     -->
@@ -280,105 +266,182 @@
           </StackPanel>
         </Border>
 
-        <!-- Health -->
+        <!-- Health & Vitals (macOS 4-Column HealthDashboardCard parity incl. Stress) -->
         <Button x:Name="HealthCardBtn" Classes="dashCard" Click="OnOpenHealthClick">
           <Border x:Name="HealthCard" Classes="glassCard" Padding="15,14">
-            <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="8">
-              <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto">
+            <StackPanel Spacing="11" VerticalAlignment="Center">
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5">
                   <Border x:Name="HealthIconHost" VerticalAlignment="Center" />
-                  <TextBlock Text="Health" FontSize="12.5" FontWeight="SemiBold" Foreground="#FF2D55" VerticalAlignment="Center" />
+                  <TextBlock x:Name="HealthTitleText" Text="Health &amp; Vitals" FontSize="12.5" FontWeight="SemiBold" Foreground="#FF2D55" VerticalAlignment="Center" />
                 </StackPanel>
                 <TextBlock x:Name="HealthCodeText" Grid.Column="1" Text="04-BIO" FontFamily="{StaticResource LcarsFont}" FontSize="9"
-                           Foreground="#66FFFFFF" HorizontalAlignment="Right" Margin="0,0,6,0" IsVisible="False" VerticalAlignment="Center" />
-                <Border x:Name="ReadinessPill" Grid.Column="2" CornerRadius="10" Padding="7,2.5" Background="#2200E676">
-                  <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                           Foreground="#66FFFFFF" HorizontalAlignment="Right" Margin="0,0,4,0" IsVisible="False" VerticalAlignment="Center" />
+                <Border x:Name="ReadinessPill" Grid.Column="2" CornerRadius="10" Padding="6.5,2" Background="#2200E676">
+                  <StackPanel Orientation="Horizontal" Spacing="3.5" VerticalAlignment="Center">
                     <Border x:Name="ReadinessIconHost" VerticalAlignment="Center" />
-                    <TextBlock x:Name="ReadinessText" Text="--" FontSize="10" FontWeight="Bold" Foreground="#00E676" VerticalAlignment="Center" />
+                    <TextBlock x:Name="ReadinessText" Text="--" FontSize="9.5" FontWeight="Bold" Foreground="#00E676" VerticalAlignment="Center" />
                   </StackPanel>
                 </Border>
-              </Grid>
-
-              <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="2">
-                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                  <Border x:Name="StepsLabelIconHost" VerticalAlignment="Center" />
-                  <TextBlock Text="STEPS" FontSize="8.5" FontWeight="Bold" Foreground="#88FFFFFF" VerticalAlignment="Center" />
-                </StackPanel>
-                <TextBlock x:Name="StepsValueText" Text="--" FontSize="26" FontWeight="Bold" Foreground="White" />
-              </StackPanel>
-
-              <Border x:Name="StepsProgressTrack" Grid.Row="2" Height="6" CornerRadius="3" Background="#1FFFFFFF" ClipToBounds="True">
-                <Border x:Name="StepsProgressFill" HorizontalAlignment="Left" Width="0" CornerRadius="3">
-                  <Border.Background>
-                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
-                      <GradientStop Color="#FF2D55" Offset="0.0" />
-                      <GradientStop Color="#00E5FF" Offset="1.0" />
-                    </LinearGradientBrush>
-                  </Border.Background>
+                <Border x:Name="HealthCompactStressPill" Grid.Column="2" IsVisible="False" CornerRadius="10" Padding="6,2" Background="#2234D399">
+                  <TextBlock x:Name="HealthCompactStressText" Text="--" FontSize="9.5" FontWeight="Bold" Foreground="#34D399" />
                 </Border>
-              </Border>
+                <TextBlock x:Name="HealthOpenHint" Grid.Column="3" Text="Open Hub ›" FontSize="10" FontWeight="SemiBold" Foreground="#FF2D55" VerticalAlignment="Center" />
+              </Grid>
 
-              <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto">
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                  <Border x:Name="SleepIconHost" VerticalAlignment="Center" />
-                  <TextBlock x:Name="SleepValueText" Text="--" FontSize="11" FontWeight="SemiBold" Foreground="#00E5FF" VerticalAlignment="Center" />
+              <!-- Wide / Large 4-Column Split: STEPS | HEART | SLEEP | STRESS -->
+              <Grid x:Name="HealthWideBody" ColumnDefinitions="*,1,*,1,*,1,*" ColumnSpacing="7" VerticalAlignment="Center">
+                <!-- Steps -->
+                <StackPanel Grid.Column="0" Spacing="3">
+                  <StackPanel Orientation="Horizontal" Spacing="3">
+                    <Border x:Name="StepsLabelIconHost" VerticalAlignment="Center" />
+                    <TextBlock Text="STEPS" FontSize="8.5" FontWeight="Bold" Foreground="#88FFFFFF" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <TextBlock x:Name="StepsValueText" Text="--" FontSize="15.5" FontWeight="Bold" Foreground="White" TextTrimming="CharacterEllipsis" />
+                  <StackPanel x:Name="KcalFooterWrap" Orientation="Horizontal" Spacing="2.5" IsVisible="False">
+                    <Border x:Name="KcalIconHost" VerticalAlignment="Center" />
+                    <TextBlock x:Name="KcalValueText" Text="" FontSize="8.5" FontWeight="SemiBold" Foreground="#FF9500" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
                 </StackPanel>
-                <StackPanel x:Name="KcalFooterWrap" Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" IsVisible="False">
-                  <Border x:Name="KcalIconHost" VerticalAlignment="Center" />
-                  <TextBlock x:Name="KcalValueText" Text="" FontSize="10.5" FontWeight="SemiBold" Foreground="#FF9500" VerticalAlignment="Center" />
+
+                <Rectangle Grid.Column="1" Width="1" Height="34" Fill="#26FFFFFF" VerticalAlignment="Center" />
+
+                <!-- Heart -->
+                <StackPanel Grid.Column="2" Spacing="3">
+                  <StackPanel Orientation="Horizontal" Spacing="3">
+                    <Border x:Name="HeartLabelIconHost" VerticalAlignment="Center" />
+                    <TextBlock Text="HEART" FontSize="8.5" FontWeight="Bold" Foreground="#88FFFFFF" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <TextBlock x:Name="HeartValueText" Text="--" FontSize="15" FontWeight="Bold" Foreground="#FF2D55" TextTrimming="CharacterEllipsis" />
+                  <StackPanel Orientation="Horizontal" Spacing="2.5">
+                    <Border x:Name="HeartRestIconHost" VerticalAlignment="Center" />
+                    <TextBlock x:Name="HeartRestText" Text="Rest --" FontSize="8.5" Foreground="#99FFFFFF" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </StackPanel>
+
+                <Rectangle Grid.Column="3" Width="1" Height="34" Fill="#26FFFFFF" VerticalAlignment="Center" />
+
+                <!-- Sleep -->
+                <StackPanel Grid.Column="4" Spacing="3">
+                  <StackPanel Orientation="Horizontal" Spacing="3">
+                    <Border x:Name="SleepIconHost" VerticalAlignment="Center" />
+                    <TextBlock Text="SLEEP" FontSize="8.5" FontWeight="Bold" Foreground="#88FFFFFF" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <TextBlock x:Name="SleepValueText" Text="--" FontSize="15" FontWeight="Bold" Foreground="#00E5FF" TextTrimming="CharacterEllipsis" />
+                  <TextBlock x:Name="SleepEffText" Text="-- eff" FontSize="8.5" Foreground="#99FFFFFF" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+
+                <Rectangle Grid.Column="5" Width="1" Height="34" Fill="#26FFFFFF" VerticalAlignment="Center" />
+
+                <!-- Stress (with live Monkey Mascot) -->
+                <StackPanel Grid.Column="6" Spacing="3">
+                  <StackPanel Orientation="Horizontal" Spacing="3">
+                    <controls:MonkeyMascotCanvas x:Name="HealthStressMascot" Width="14" Height="14" VerticalAlignment="Center" />
+                    <TextBlock Text="STRESS" FontSize="8.5" FontWeight="Bold" Foreground="#88FFFFFF" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <TextBlock x:Name="HealthStressScoreText" Text="--" FontSize="15.5" FontWeight="Bold" Foreground="#88FFFFFF" TextTrimming="CharacterEllipsis" />
+                  <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                    <Ellipse x:Name="HealthStressDot" Width="5" Height="5" Fill="#64748B" VerticalAlignment="Center" />
+                    <TextBlock x:Name="HealthStressLevelText" Text="No Data" FontSize="8.5" Foreground="#99FFFFFF" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
                 </StackPanel>
               </Grid>
-            </Grid>
+
+              <!-- Compact 1x1 Small Body -->
+              <StackPanel x:Name="HealthCompactBody" IsVisible="False" Spacing="6">
+                <TextBlock x:Name="StepsCompactValueText" Text="--" FontSize="24" FontWeight="Bold" Foreground="White" />
+                <Border x:Name="StepsProgressTrack" Height="5" CornerRadius="3" Background="#1FFFFFFF" ClipToBounds="True">
+                  <Border x:Name="StepsProgressFill" HorizontalAlignment="Left" Width="0" CornerRadius="3">
+                    <Border.Background>
+                      <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                        <GradientStop Color="#FF2D55" Offset="0.0" />
+                        <GradientStop Color="#00E5FF" Offset="1.0" />
+                      </LinearGradientBrush>
+                    </Border.Background>
+                  </Border>
+                </Border>
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <TextBlock x:Name="SleepCompactText" Grid.Column="0" Text="--" FontSize="10.5" FontWeight="SemiBold" Foreground="#00E5FF" />
+                  <TextBlock x:Name="KcalCompactText" Grid.Column="2" Text="" FontSize="9.5" FontWeight="SemiBold" Foreground="#FF9500" />
+                </Grid>
+              </StackPanel>
+            </StackPanel>
           </Border>
         </Button>
 
-        <!-- Money / Finances -->
+        <!-- Money / Finances (macOS 3-Column FinancesDashboardCard parity) -->
         <Button x:Name="MoneyCardBtn" Classes="dashCard" Click="OnOpenFinancesClick">
           <Border x:Name="MoneyCard" Classes="glassCard" Padding="15,14">
-            <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
-              <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto">
+            <StackPanel Spacing="11" VerticalAlignment="Center">
+              <Grid ColumnDefinitions="Auto,*,Auto">
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5">
                   <Border x:Name="MoneyIconHost" VerticalAlignment="Center" />
-                  <TextBlock Text="Money" FontSize="12.5" FontWeight="SemiBold" Foreground="#00E676" VerticalAlignment="Center" />
+                  <TextBlock x:Name="MoneyTitleText" Text="Finances &amp; Money" FontSize="12.5" FontWeight="SemiBold" Foreground="#00E676" VerticalAlignment="Center" />
                 </StackPanel>
                 <TextBlock x:Name="MoneyCodeText" Grid.Column="1" Text="07-FIN" FontFamily="{StaticResource LcarsFont}" FontSize="9"
                            Foreground="#66FFFFFF" HorizontalAlignment="Right" Margin="0,0,6,0" IsVisible="False" VerticalAlignment="Center" />
-                <Border Grid.Column="2" CornerRadius="10" Padding="6,2" Background="#2200E5FF">
-                  <TextBlock x:Name="NetWorthEurText" Text="-- EUR" FontSize="9.5" FontWeight="Bold" Foreground="#00E5FF" />
-                </Border>
+                <TextBlock x:Name="MoneyOpenHint" Grid.Column="2" Text="Open Hub ›" FontSize="10" FontWeight="SemiBold" Foreground="#00E676" VerticalAlignment="Center" />
               </Grid>
 
-              <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="1">
-                <TextBlock Text="NET WORTH" FontSize="8.5" FontWeight="Bold" Foreground="#88FFFFFF" />
-                <TextBlock x:Name="NetWorthValueText" Text="--" FontSize="23" FontWeight="Bold" Foreground="White" TextTrimming="CharacterEllipsis" />
-              </StackPanel>
+              <!-- Wide 3-Column Split: NET WORTH | MONTHLY FLOW | DEPOSITS & LIQUID -->
+              <Grid x:Name="MoneyWideBody" ColumnDefinitions="*,1,*,1,*" ColumnSpacing="9" VerticalAlignment="Center">
+                <StackPanel Grid.Column="0" Spacing="3">
+                  <TextBlock Text="NET WORTH" FontSize="8.5" FontWeight="Bold" Foreground="#88FFFFFF" />
+                  <TextBlock x:Name="NetWorthValueText" Text="--" FontSize="15.5" FontWeight="Bold" Foreground="White" TextTrimming="CharacterEllipsis" />
+                  <TextBlock x:Name="NetWorthEurText" Text="-- EUR" FontSize="10" FontWeight="SemiBold" Foreground="#00E5FF" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
 
-              <TextBlock x:Name="MoneyFooterText" Grid.Row="2" Text="Smart Ledger &amp; Markets" FontSize="10" Foreground="#99FFFFFF" TextTrimming="CharacterEllipsis" />
-            </Grid>
+                <Rectangle Grid.Column="1" Width="1" Height="36" Fill="#26FFFFFF" VerticalAlignment="Center" />
+
+                <StackPanel Grid.Column="2" Spacing="2.5">
+                  <TextBlock Text="MONTHLY FLOW" FontSize="8.5" FontWeight="Bold" Foreground="#88FFFFFF" />
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="In" FontSize="9" Foreground="#88FFFFFF" />
+                    <TextBlock x:Name="MoneyInText" Text="--" FontSize="11" FontWeight="Bold" Foreground="#00E676" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="Out" FontSize="9" Foreground="#88FFFFFF" />
+                    <TextBlock x:Name="MoneyOutText" Text="--" FontSize="11" FontWeight="Bold" Foreground="#FF2D55" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </StackPanel>
+
+                <Rectangle Grid.Column="3" Width="1" Height="36" Fill="#26FFFFFF" VerticalAlignment="Center" />
+
+                <StackPanel Grid.Column="4" Spacing="3">
+                  <TextBlock Text="DEPOSITS &amp; LIQUID" FontSize="8.5" FontWeight="Bold" Foreground="#88FFFFFF" TextTrimming="CharacterEllipsis" />
+                  <TextBlock x:Name="MoneyDepositsText" Text="--" FontSize="13.5" FontWeight="Bold" Foreground="#C084FC" TextTrimming="CharacterEllipsis" />
+                  <TextBlock x:Name="MoneyLiquidText" Text="Crd -- · Csh --" FontSize="9" Foreground="#99FFFFFF" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </Grid>
+
+              <!-- Compact 1x1 Small Body -->
+              <StackPanel x:Name="MoneyCompactBody" IsVisible="False" Spacing="4">
+                <TextBlock x:Name="NetWorthCompactText" Text="--" FontSize="20" FontWeight="Bold" Foreground="White" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="NetWorthEurCompactText" Text="-- EUR" FontSize="10" FontWeight="SemiBold" Foreground="#00E5FF" />
+                <TextBlock x:Name="MoneyLiquidCompactText" Text="Crd -- · Csh --" FontSize="9.5" Foreground="#99FFFFFF" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </StackPanel>
           </Border>
         </Button>
 
-        <!-- TagDoS & Notes -->
+        <!-- TagDoS & Notes (macOS multi-stream pill pipeline parity) -->
         <Button x:Name="TagdosCardBtn" Classes="dashCard" Click="OnOpenTagdosClick">
-          <Border x:Name="TagdosCard" Classes="glassCard" Padding="16,14">
-            <StackPanel Spacing="7" VerticalAlignment="Center">
-              <Grid ColumnDefinitions="Auto,*,Auto">
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+          <Border x:Name="TagdosCard" Classes="glassCard" Padding="15,14">
+            <StackPanel Spacing="8" VerticalAlignment="Center">
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5">
                   <Border x:Name="TagdosIconHost" VerticalAlignment="Center" />
-                  <TextBlock Text="TagDoS &amp; Notes" FontSize="13" FontWeight="SemiBold" Foreground="#AF52DE" VerticalAlignment="Center" />
+                  <TextBlock x:Name="TagdosTitleText" Text="TagDoS &amp; Notes" FontSize="12.5" FontWeight="SemiBold" Foreground="#AF52DE" VerticalAlignment="Center" />
                 </StackPanel>
-                <TextBlock x:Name="TagdosCodeText" Grid.Column="1" Text="08-OPS" FontFamily="{StaticResource LcarsFont}" FontSize="9.5"
-                           Foreground="#66FFFFFF" HorizontalAlignment="Right" Margin="0,0,8,0" IsVisible="False" VerticalAlignment="Center" />
-                <Border Grid.Column="2" CornerRadius="10" Padding="7,2" Background="#16FFFFFF">
-                  <TextBlock x:Name="TagdosCountBadge" Text="0 tags" FontSize="9.5" FontWeight="Bold" Foreground="#B3FFFFFF" />
+                <TextBlock x:Name="TagdosCodeText" Grid.Column="1" Text="08-OPS" FontFamily="{StaticResource LcarsFont}" FontSize="9"
+                           Foreground="#66FFFFFF" HorizontalAlignment="Right" Margin="0,0,4,0" IsVisible="False" VerticalAlignment="Center" />
+                <Border x:Name="TagdosCountPill" Grid.Column="2" CornerRadius="10" Padding="6.5,2" Background="#16FFFFFF">
+                  <TextBlock x:Name="TagdosCountBadge" Text="0 Active" FontSize="9" FontWeight="Bold" Foreground="#B3FFFFFF" />
                 </Border>
+                <TextBlock x:Name="TagdosOpenHint" Grid.Column="3" Text="Open Hub ›" FontSize="10" FontWeight="SemiBold" Foreground="#00E5FF" VerticalAlignment="Center" />
               </Grid>
-              <TextBlock Text="CURRENT FOCUS" FontSize="8.5" FontWeight="Bold" Foreground="#73FFFFFF" />
-              <Border x:Name="TagdosFocusPill" HorizontalAlignment="Left" CornerRadius="12" Padding="10,4"
-                      Background="#2400E5FF" BorderBrush="#5900E5FF" BorderThickness="1">
-                <TextBlock x:Name="TagdosFocusText" Text="Tap to open your TagDoS streams" FontSize="13.5" FontWeight="Bold" Foreground="#00E5FF" TextTrimming="CharacterEllipsis" />
-              </Border>
-              <TextBlock x:Name="TagdosNextText" Text="" FontSize="10.5" Foreground="#88FFFFFF" TextTrimming="CharacterEllipsis" />
+
+              <StackPanel x:Name="TagdosStreamsHost" Spacing="6" />
             </StackPanel>
           </Border>
         </Button>
@@ -444,131 +507,120 @@
           </Border>
         </Button>
 
-        <!-- Poesis -->
+        <!-- Poesis & Journal (macOS PoesisDashboardCard parity) -->
         <Button x:Name="PoesisCardBtn" Classes="dashCard" Click="OnOpenPoesisClick">
           <Border x:Name="PoesisCard" Classes="glassCard" Padding="15,14">
-            <StackPanel Spacing="5" VerticalAlignment="Center">
-              <Grid ColumnDefinitions="Auto,*">
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5">
-                  <Border x:Name="PoesisIconHost" VerticalAlignment="Center" />
-                  <TextBlock Text="Poesis" FontSize="12.5" FontWeight="SemiBold" Foreground="#C084FC" VerticalAlignment="Center" />
+            <StackPanel Spacing="8" VerticalAlignment="Center">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                  <Border x:Name="PoesisIconBadge" Width="24" Height="24" CornerRadius="7" Background="#28C084FC">
+                    <Border x:Name="PoesisIconHost" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                  <StackPanel Spacing="0" VerticalAlignment="Center">
+                    <TextBlock x:Name="PoesisCardHeaderLabel" Text="Poesis &amp; Journal" FontSize="12.5" FontWeight="SemiBold" Foreground="White" />
+                    <TextBlock x:Name="PoesisStardateSub" Text="" FontFamily="{StaticResource LcarsFont}" FontSize="9" Foreground="#99FFFFFF" IsVisible="False" />
+                  </StackPanel>
                 </StackPanel>
                 <TextBlock x:Name="PoesisCodeText" Grid.Column="1" Text="09-POE" FontFamily="{StaticResource LcarsFont}" FontSize="9"
-                           Foreground="#66FFFFFF" HorizontalAlignment="Right" IsVisible="False" VerticalAlignment="Center" />
+                           Foreground="#66FFFFFF" HorizontalAlignment="Right" Margin="0,0,6,0" IsVisible="False" VerticalAlignment="Center" />
+                <TextBlock x:Name="PoesisOpenHint" Grid.Column="2" Text="Open Hub ›" FontSize="10" FontWeight="SemiBold" Foreground="#C084FC" VerticalAlignment="Center" />
               </Grid>
-              <TextBlock x:Name="PoesisTitleText" Text="Personal Log" FontSize="13" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis" />
-              <TextBlock x:Name="PoesisSubText" Text="Folio · Loreen Veil" FontSize="10" Foreground="#99FFFFFF" />
+
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                  <Border x:Name="PoesisKindPill" CornerRadius="8" Padding="6,1.5" Background="#2CC084FC">
+                    <TextBlock x:Name="PoesisKindText" Text="Poem" FontSize="9.5" FontWeight="Bold" Foreground="#E9D5FF" />
+                  </Border>
+                  <Border x:Name="PoesisDraftBadge" IsVisible="False" CornerRadius="8" Padding="5,1" Background="#28FF9500">
+                    <TextBlock Text="Draft" FontSize="9" FontWeight="Bold" Foreground="#FFB74D" />
+                  </Border>
+                  <Border x:Name="PoesisVeilIconHost" IsVisible="False" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock x:Name="PoesisDateText" Grid.Column="2" Text="" FontSize="9.5" Foreground="#80FFFFFF" VerticalAlignment="Center" />
+              </Grid>
+
+              <TextBlock x:Name="PoesisTitleText" Text="Begin Your Folio" FontSize="14.5" FontWeight="Bold" Foreground="White" TextTrimming="CharacterEllipsis" />
+              <TextBlock x:Name="PoesisExcerptText" Text="" FontSize="11.5" Foreground="#B3FFFFFF" TextWrapping="Wrap" MaxLines="2" LineHeight="16" TextTrimming="CharacterEllipsis" IsVisible="False" />
+
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock x:Name="PoesisCountText" Text="0 entries" FontSize="10" FontWeight="SemiBold" Foreground="#80FFFFFF" />
+                <TextBlock x:Name="PoesisDraftsText" Text="" FontSize="10" FontWeight="SemiBold" Foreground="#FF9500" IsVisible="False" />
+              </StackPanel>
             </StackPanel>
           </Border>
         </Button>
 
-        <!-- Prism -->
+        <!-- Prism & Web Studio (macOS PrismDashboardCard parity) -->
         <Button x:Name="PrismCardBtn" Classes="dashCard" Click="OnOpenPrismClick">
           <Border x:Name="PrismCard" Classes="glassCard" Padding="15,14">
-            <StackPanel Spacing="5" VerticalAlignment="Center">
-              <Grid ColumnDefinitions="Auto,*">
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5">
-                  <Border x:Name="PrismIconHost" VerticalAlignment="Center" />
-                  <TextBlock Text="Prism" FontSize="12.5" FontWeight="SemiBold" Foreground="#38BDF8" VerticalAlignment="Center" />
-                </StackPanel>
-                <TextBlock x:Name="PrismCodeText" Grid.Column="1" Text="11-PRZ" FontFamily="{StaticResource LcarsFont}" FontSize="9"
-                           Foreground="#66FFFFFF" HorizontalAlignment="Right" IsVisible="False" VerticalAlignment="Center" />
-              </Grid>
-              <TextBlock x:Name="PrismValueText" Text="Research Vault" FontSize="13" FontWeight="SemiBold" Foreground="White" />
-              <TextBlock x:Name="PrismSubText" Text="WebKitGTK · Co-Pilot" FontSize="10" Foreground="#99FFFFFF" />
-            </StackPanel>
-          </Border>
-        </Button>
-
-        <!-- Stress -->
-        <Button x:Name="StressCardBtn" Classes="dashCard" Click="OnOpenHealthClick">
-          <Border x:Name="StressCard" Classes="glassCard" Padding="16,14">
-            <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="8">
-              <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto">
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5">
-                  <Border x:Name="StressIconHost" VerticalAlignment="Center" />
-                  <TextBlock Text="Stress" FontSize="12.5" FontWeight="SemiBold" Foreground="#A78BFA" VerticalAlignment="Center" />
-                </StackPanel>
-                <TextBlock x:Name="StressCodeText" Grid.Column="1" Text="05-STR" FontFamily="{StaticResource LcarsFont}" FontSize="9"
-                           Foreground="#66FFFFFF" HorizontalAlignment="Right" Margin="0,0,6,0" IsVisible="False" VerticalAlignment="Center" />
-                <Border x:Name="StressBandPill" Grid.Column="2" CornerRadius="10" Padding="7,2.5" Background="#22A78BFA">
-                  <TextBlock x:Name="StressBandText" Text="--" FontSize="9.5" FontWeight="Bold" Foreground="#A78BFA" />
-                </Border>
-              </Grid>
-
-              <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="12" VerticalAlignment="Center">
-                <Border x:Name="StressMoodBadge" Grid.Column="0" Width="46" Height="46" CornerRadius="23"
-                        Background="#2034D399" BorderBrush="#4834D399" BorderThickness="1.2"
-                        ClipToBounds="True" VerticalAlignment="Center">
-                  <controls:MonkeyMascotCanvas x:Name="StressCardMascot" Width="42" Height="42"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                  <TextBlock Text="STRESS LEVEL" FontSize="8.5" FontWeight="Bold" Foreground="#88FFFFFF" />
-                  <TextBlock x:Name="StressValueText" Text="-- / 100" FontSize="22" FontWeight="Bold" Foreground="White" />
-                </StackPanel>
-              </Grid>
-
-              <Border x:Name="StressGaugeTrack" Grid.Row="2" Height="5" CornerRadius="3" Background="#1FFFFFFF" ClipToBounds="True">
-                <Border x:Name="StressGaugeFill" HorizontalAlignment="Left" Width="0" CornerRadius="3">
-                  <Border.Background>
-                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
-                      <GradientStop Color="#34D399" Offset="0.0" />
-                      <GradientStop Color="#FBBF24" Offset="0.55" />
-                      <GradientStop Color="#FF453A" Offset="1.0" />
-                    </LinearGradientBrush>
-                  </Border.Background>
-                </Border>
-              </Border>
-
-              <TextBlock x:Name="StressSubText" Grid.Row="3" Text="HRV -- ms · RHR -- bpm" FontSize="10.5" Foreground="#99FFFFFF" TextTrimming="CharacterEllipsis" />
-            </Grid>
-          </Border>
-        </Button>
-
-        <!-- Positron -->
-        <Button x:Name="PositronCardBtn" Classes="dashCard" Click="OnOpenPositronClick">
-          <Border x:Name="PositronCard" Classes="glassCard" Padding="15,14">
-            <StackPanel Spacing="6" VerticalAlignment="Center">
+            <StackPanel Spacing="9" VerticalAlignment="Center">
               <Grid ColumnDefinitions="Auto,*,Auto">
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5">
-                  <Border x:Name="PositronIconHost" VerticalAlignment="Center" />
-                  <TextBlock Text="Positron" FontSize="12.5" FontWeight="SemiBold" Foreground="#38BDF8" VerticalAlignment="Center" />
+                  <Border x:Name="PrismIconHost" VerticalAlignment="Center" />
+                  <TextBlock x:Name="PrismTitleText" Text="Prism &amp; Web Studio" FontSize="12.5" FontWeight="SemiBold" Foreground="#38BDF8" VerticalAlignment="Center" />
                 </StackPanel>
-                <TextBlock x:Name="PositronCodeText" Grid.Column="1" Text="12-POS" FontFamily="{StaticResource LcarsFont}" FontSize="9"
+                <TextBlock x:Name="PrismCodeText" Grid.Column="1" Text="11-PRZ" FontFamily="{StaticResource LcarsFont}" FontSize="9"
                            Foreground="#66FFFFFF" HorizontalAlignment="Right" Margin="0,0,6,0" IsVisible="False" VerticalAlignment="Center" />
-                <Border x:Name="PositronConnPill" Grid.Column="2" CornerRadius="10" Padding="6,2" Background="#2264748B">
-                  <TextBlock x:Name="PositronConnText" Text="Offline" FontSize="9.5" FontWeight="Bold" Foreground="#CBD5E1" />
-                </Border>
+                <TextBlock x:Name="PrismSavedText" Grid.Column="2" Text="0 Saved ›" FontSize="10" FontWeight="SemiBold" Foreground="#38BDF8" VerticalAlignment="Center" />
               </Grid>
-              <TextBlock x:Name="PositronValueText" Text="0 active" FontSize="22" FontWeight="Bold" Foreground="White" />
-              <TextBlock x:Name="PositronSubText" Text="OAP/1 · Quotas --%" FontSize="10" Foreground="#99FFFFFF" TextTrimming="CharacterEllipsis" />
+
+              <ScrollViewer x:Name="PrismPinsScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="PrismPinsPanel" Orientation="Horizontal" Spacing="6" />
+              </ScrollViewer>
+
+              <Grid x:Name="PrismLatestClipRow" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                <Border x:Name="PrismClipTypePill" Grid.Column="0" CornerRadius="6" Padding="5,1" Background="#2238BDF8" VerticalAlignment="Center">
+                  <TextBlock x:Name="PrismClipTypeText" Text="CLIP" FontSize="8.5" FontWeight="Bold" Foreground="#38BDF8" />
+                </Border>
+                <TextBlock x:Name="PrismClipTitleText" Grid.Column="1" Text="Research Vault · Save links &amp; quotes" FontSize="11.5" Foreground="#D9FFFFFF" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock x:Name="PrismClipDomainText" Grid.Column="2" Text="" FontSize="9.5" Foreground="#80FFFFFF" TextTrimming="CharacterEllipsis" MaxWidth="95" VerticalAlignment="Center" />
+              </Grid>
             </StackPanel>
           </Border>
         </Button>
 
-        <!-- System / Orbit Telemetry -->
-        <Border x:Name="SystemOrbitCard" Classes="glassCard" Padding="16,13">
-          <Grid x:Name="SystemOrbitGrid" ColumnDefinitions="*,Auto" ColumnSpacing="10" VerticalAlignment="Center">
-            <StackPanel Grid.Column="0" Spacing="4">
-              <Grid ColumnDefinitions="Auto,*">
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
-                  <Border x:Name="OrbitIconHost" VerticalAlignment="Center" />
-                  <TextBlock Text="Orbit &amp; Linux Telemetry" FontSize="12.5" FontWeight="SemiBold" Foreground="#00E5FF" VerticalAlignment="Center" />
+        <!-- Positron Studio (macOS PositronDashboardCard parity) -->
+        <Button x:Name="PositronCardBtn" Classes="dashCard" Click="OnOpenPositronClick">
+          <Border x:Name="PositronCard" Classes="glassCard" Padding="15,14">
+            <StackPanel Spacing="8" VerticalAlignment="Center">
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                  <Border x:Name="PositronIconHost" VerticalAlignment="Center" />
+                  <TextBlock x:Name="PositronTitleText" Text="Positron Studio" FontSize="12.5" FontWeight="SemiBold" Foreground="#38BDF8" VerticalAlignment="Center" />
+                  <Border CornerRadius="5" Padding="5,1" Background="#12FFFFFF" VerticalAlignment="Center">
+                    <TextBlock Text="^⇧P" FontSize="8.5" FontWeight="SemiBold" Foreground="#80FFFFFF" />
+                  </Border>
+                  <Border x:Name="PositronEnginesBadge" IsVisible="False" CornerRadius="8" Padding="5,1" Background="#2234D399" VerticalAlignment="Center">
+                    <TextBlock x:Name="PositronEnginesText" Text="" FontSize="8.5" FontWeight="Bold" Foreground="#34D399" />
+                  </Border>
                 </StackPanel>
-                <TextBlock x:Name="OrbitCodeText" Grid.Column="1" Text="13-SYS" FontFamily="{StaticResource LcarsFont}" FontSize="9.5"
-                           Foreground="#66FFFFFF" HorizontalAlignment="Right" Margin="0,0,6,0" IsVisible="False" VerticalAlignment="Center" />
+                <TextBlock x:Name="PositronCodeText" Grid.Column="1" Text="10-ENG" FontFamily="{StaticResource LcarsFont}" FontSize="9"
+                           Foreground="#66FFFFFF" HorizontalAlignment="Right" Margin="0,0,4,0" IsVisible="False" VerticalAlignment="Center" />
+                <Border x:Name="PositronConnPill" Grid.Column="2" CornerRadius="10" Padding="7,2" Background="#2264748B">
+                  <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <Ellipse x:Name="PositronConnDot" Width="5" Height="5" Fill="#94A3B8" VerticalAlignment="Center" />
+                    <TextBlock x:Name="PositronConnText" Text="Setup" FontSize="9.5" FontWeight="Bold" Foreground="#CBD5E1" />
+                  </StackPanel>
+                </Border>
               </Grid>
-              <TextBlock x:Name="SystemBatteryText" Text="UPower: probing..." FontSize="11.5" Foreground="#E2E8F0" TextTrimming="CharacterEllipsis" />
-              <TextBlock x:Name="SystemMediaText" Text="PipeWire · MPRIS2 standby" FontSize="10.5" Foreground="#99FFFFFF" TextTrimming="CharacterEllipsis" />
+
+              <Grid x:Name="PositronMidRow" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <WrapPanel x:Name="PositronQuotaStrip" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" />
+                <Border x:Name="PositronStatusBadge" Grid.Column="1" CornerRadius="8" Padding="7,2" Background="#1A38BDF8" VerticalAlignment="Center">
+                  <TextBlock x:Name="PositronValueText" Text="Standby" FontSize="9.5" FontWeight="Bold" Foreground="#38BDF8" />
+                </Border>
+              </Grid>
+
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                <Ellipse x:Name="PositronMissionDot" Grid.Column="0" Width="6" Height="6" Fill="#64748B" VerticalAlignment="Center" />
+                <TextBlock x:Name="PositronSubText" Grid.Column="1" Text="Isolated Git worktrees · Live Antigravity quotas · Voice dispatch"
+                           FontSize="11" Foreground="#B3FFFFFF" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock x:Name="PositronSlugText" Grid.Column="2" Text="" FontFamily="monospace" FontSize="9.5" Foreground="#38BDF8"
+                           MaxWidth="90" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              </Grid>
             </StackPanel>
-            <StackPanel x:Name="SystemQuickBtns" Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-              <Button x:Name="QuickPlayBtn" Classes="glassCircle" Width="34" Height="34" ToolTip.Tip="MPRIS2 Play/Pause" Click="OnQuickPlayPauseClick" />
-              <Button Classes="quickChip" Content="Orbit" Background="#1F00E5FF" BorderBrush="#4000E5FF" Foreground="#00E5FF" Click="OnOpenOrbitClick" />
-              <Button Classes="quickChip" Content="Positron" Background="#1FAF52DE" BorderBrush="#40AF52DE" Foreground="#C084FC" Click="OnOpenPositronClick" />
-            </StackPanel>
-          </Grid>
-        </Border>
+          </Border>
+        </Button>
 
       </Panel>
 
