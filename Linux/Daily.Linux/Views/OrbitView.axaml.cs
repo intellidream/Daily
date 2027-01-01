@@ -25,8 +25,8 @@ public partial class OrbitView : UserControl
     private AppUiSkin _skin = AppUiSkin.LiquidGlass;
     private string _activeTab = "fleet"; // "fleet" | "inbox" | "cam"
     private bool _suppressVolumeEvent;
-    private bool _loaded;
     private bool? _isCompact;
+    private string? _lastRenderedToast;
     private Bitmap? _previewBitmap;
     private DispatcherTimer? _toastTimer;
 
@@ -166,11 +166,8 @@ public partial class OrbitView : UserControl
     public async Task EnsureLoadedAsync()
     {
         LocalDeviceKeyText.Text = $"{_orbit.LocalDisplayName} · {_orbit.LocalDeviceKey}";
-        if (!_loaded)
-        {
-            _loaded = true;
+        if (!_orbit.IsConnected)
             await _orbit.StartAsync();
-        }
         await RefreshAllAsync();
     }
 
@@ -255,6 +252,8 @@ public partial class OrbitView : UserControl
 
     private async Task RefreshAllAsync()
     {
+        if (!_orbit.IsConnected)
+            await _orbit.StartAsync();
         await _orbit.RefreshFleetAndDropsAsync();
         await RefreshLocalHardwareAsync();
         RenderOrbitState();
@@ -297,16 +296,30 @@ public partial class OrbitView : UserControl
     {
         ConnBadgeText.Text = _orbit.IsConnected ? "Realtime Live" : "Offline / REST";
         ConnDot.Fill = new SolidColorBrush(Color.Parse(_orbit.IsConnected ? "#34D399" : "#64748B"));
-        if (!string.IsNullOrWhiteSpace(_orbit.LastToast)) ShowToast(_orbit.LastToast);
+        if (!string.IsNullOrWhiteSpace(_orbit.LastToast) && !string.Equals(_orbit.LastToast, _lastRenderedToast, StringComparison.Ordinal))
+        {
+            _lastRenderedToast = _orbit.LastToast;
+            ShowToast(_orbit.LastToast);
+        }
         RenderModeTabs();
 
+        var previousTarget = (DropTargetCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString();
         DropTargetCombo.Items.Clear();
-        DropTargetCombo.Items.Add(new ComboBoxItem { Content = "All Devices", Tag = "all" });
-        foreach (var d in _orbit.FleetDevices)
-            DropTargetCombo.Items.Add(new ComboBoxItem { Content = $"{d.DisplayName} ({d.Platform})", Tag = d.DeviceKey });
-        DropTargetCombo.SelectedIndex = 0;
+        var allItem = new ComboBoxItem { Content = "All Devices", Tag = "all" };
+        DropTargetCombo.Items.Add(allItem);
+        ComboBoxItem selectedItem = allItem;
+        foreach (var d in _orbit.FleetDevices.Where(d => !d.IsLocalDevice))
+        {
+            var ci = new ComboBoxItem { Content = $"{d.DisplayName} ({d.Platform})", Tag = d.DeviceKey };
+            DropTargetCombo.Items.Add(ci);
+            if (!string.IsNullOrWhiteSpace(previousTarget) && string.Equals(previousTarget, d.DeviceKey, StringComparison.OrdinalIgnoreCase))
+                selectedItem = ci;
+        }
+        DropTargetCombo.SelectedItem = selectedItem;
 
-        FleetCountText.Text = $"{_orbit.FleetDevices.Count} device{(_orbit.FleetDevices.Count == 1 ? "" : "s")}";
+        var totalDevices = _orbit.FleetDevices.Count;
+        var onlineDevices = _orbit.FleetDevices.Count(d => d.IsOnline);
+        FleetCountText.Text = $"{totalDevices} device{(totalDevices == 1 ? "" : "s")} · {onlineDevices} online";
         FleetListPanel.Children.Clear();
         if (_orbit.FleetDevices.Count == 0)
         {
@@ -317,7 +330,7 @@ public partial class OrbitView : UserControl
                 Background = new SolidColorBrush(Color.Parse("#10FFFFFF")),
                 Child = new TextBlock
                 {
-                    Text = "No other Orbit devices found yet. Sign in to Supabase to discover your iPhone, Mac, Pixel, Fold, Windows, and Watches.",
+                    Text = "No Orbit devices found yet. Sign in to Supabase to discover your iPhone, Mac, Pixel, Fold, Windows, Linux, and Watches.",
                     FontSize = 12.5,
                     Foreground = new SolidColorBrush(Color.Parse("#9FB3C8")),
                     TextWrapping = TextWrapping.Wrap
@@ -335,7 +348,22 @@ public partial class OrbitView : UserControl
                 var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 8 };
                 header.Children.Add(new Ellipse { Width = 9, Height = 9, Fill = new SolidColorBrush(Color.Parse(dotHex)), VerticalAlignment = VerticalAlignment.Center });
                 var titleStack = new StackPanel { Spacing = 1 };
-                titleStack.Children.Add(new TextBlock { Text = d.DisplayName, FontSize = 14.5, FontWeight = FontWeight.Bold, Foreground = Brushes.White });
+                var nameRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, VerticalAlignment = VerticalAlignment.Center };
+                nameRow.Children.Add(new TextBlock { Text = d.DisplayName, FontSize = 14.5, FontWeight = FontWeight.Bold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center });
+                if (d.IsLocalDevice)
+                {
+                    nameRow.Children.Add(new Border
+                    {
+                        CornerRadius = new CornerRadius(6),
+                        Padding = new Thickness(6, 1.5),
+                        Background = new SolidColorBrush(Color.Parse("#2B38BDF8")),
+                        BorderBrush = new SolidColorBrush(Color.Parse("#6638BDF8")),
+                        BorderThickness = new Thickness(1),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Child = new TextBlock { Text = "THIS DEVICE", FontSize = 9, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#7DD3FC")), LetterSpacing = 0.4 }
+                    });
+                }
+                titleStack.Children.Add(nameRow);
                 titleStack.Children.Add(new TextBlock { Text = $"{d.Platform} · {d.State.DisplayLabel()}" + (!string.IsNullOrWhiteSpace(d.ActiveModule) ? $" · {d.ActiveModule}" : ""), FontSize = 11, Foreground = new SolidColorBrush(Color.Parse("#9FB3C8")) });
                 Grid.SetColumn(titleStack, 1); header.Children.Add(titleStack);
 
@@ -355,38 +383,43 @@ public partial class OrbitView : UserControl
                     Grid.SetColumn(batStack, 2); header.Children.Add(batStack);
                 }
 
-                var actions = new WrapPanel { Orientation = Orientation.Horizontal };
-                actions.Children.Add(MakeActionChip("Nudge", async () => await _orbit.SendCommandAsync(d.DeviceKey, "haptic_nudge")));
-                actions.Children.Add(MakeActionChip("Find Ring", async () => await _orbit.SendCommandAsync(d.DeviceKey, "find_ping")));
-                actions.Children.Add(MakeActionChip("Veil", async () =>
+                var cardContent = new StackPanel { Spacing = 10, Children = { header } };
+                if (!d.IsLocalDevice)
                 {
-                    bool nextEnabled = !LinuxSettingsService.Load().LoreenVeilEnabled;
-                    await _orbit.SendCommandAsync(d.DeviceKey, "loreen_veil_set", new() { ["enabled"] = nextEnabled ? "true" : "false" });
-                }));
-                actions.Children.Add(MakeActionChip("Play/Pause", async () => await _orbit.SendCommandAsync(d.DeviceKey, "media_toggle", new() { ["op"] = "play_pause" })));
-                actions.Children.Add(MakeActionChip("Vol -", async () => await _orbit.SendCommandAsync(d.DeviceKey, "volume_set", new() { ["delta"] = "-10" })));
-                actions.Children.Add(MakeActionChip("Vol +", async () => await _orbit.SendCommandAsync(d.DeviceKey, "volume_set", new() { ["delta"] = "10" })));
-                actions.Children.Add(MakeActionChip("Lock", async () => await _orbit.SendCommandAsync(d.DeviceKey, "lock_device")));
-                actions.Children.Add(MakeActionChip("Drop →", () =>
-                {
-                    _activeTab = "inbox";
-                    FleetOuterScroll.IsVisible = false; InboxOuterScroll.IsVisible = true; CamOuterScroll.IsVisible = false;
-                    RenderModeTabs();
-                    foreach (var item in DropTargetCombo.Items)
+                    var actions = new WrapPanel { Orientation = Orientation.Horizontal };
+                    actions.Children.Add(MakeActionChip("Nudge", async () => await _orbit.SendCommandAsync(d.DeviceKey, "haptic_nudge")));
+                    actions.Children.Add(MakeActionChip("Find Ring", async () => await _orbit.SendCommandAsync(d.DeviceKey, "find_ping")));
+                    actions.Children.Add(MakeActionChip("Veil", async () =>
                     {
-                        if (item is ComboBoxItem ci && ci.Tag?.ToString() == d.DeviceKey)
-                        { DropTargetCombo.SelectedItem = ci; break; }
-                    }
-                }));
+                        bool nextEnabled = !LinuxSettingsService.Load().LoreenVeilEnabled;
+                        await _orbit.SendCommandAsync(d.DeviceKey, "loreen_veil_set", new() { ["enabled"] = nextEnabled ? "true" : "false" });
+                    }));
+                    actions.Children.Add(MakeActionChip("Play/Pause", async () => await _orbit.SendCommandAsync(d.DeviceKey, "media_toggle", new() { ["op"] = "play_pause" })));
+                    actions.Children.Add(MakeActionChip("Vol -", async () => await _orbit.SendCommandAsync(d.DeviceKey, "volume_set", new() { ["delta"] = "-10" })));
+                    actions.Children.Add(MakeActionChip("Vol +", async () => await _orbit.SendCommandAsync(d.DeviceKey, "volume_set", new() { ["delta"] = "10" })));
+                    actions.Children.Add(MakeActionChip("Lock", async () => await _orbit.SendCommandAsync(d.DeviceKey, "lock_device")));
+                    actions.Children.Add(MakeActionChip("Drop →", () =>
+                    {
+                        _activeTab = "inbox";
+                        FleetOuterScroll.IsVisible = false; InboxOuterScroll.IsVisible = true; CamOuterScroll.IsVisible = false;
+                        RenderModeTabs();
+                        foreach (var item in DropTargetCombo.Items)
+                        {
+                            if (item is ComboBoxItem ci && ci.Tag?.ToString() == d.DeviceKey)
+                            { DropTargetCombo.SelectedItem = ci; break; }
+                        }
+                    }));
+                    cardContent.Children.Add(actions);
+                }
 
                 FleetListPanel.Children.Add(new Border
                 {
                     CornerRadius = new CornerRadius(14),
                     Padding = new Thickness(14, 12),
-                    Background = new SolidColorBrush(Color.Parse("#14FFFFFF")),
-                    BorderBrush = new SolidColorBrush(Color.Parse(d.IsOnline ? "#4434D399" : "#22FFFFFF")),
+                    Background = new SolidColorBrush(Color.Parse(d.IsLocalDevice ? "#1B38BDF8" : "#14FFFFFF")),
+                    BorderBrush = new SolidColorBrush(Color.Parse(d.IsLocalDevice ? "#6638BDF8" : (d.IsOnline ? "#4434D399" : "#22FFFFFF"))),
                     BorderThickness = new Thickness(1),
-                    Child = new StackPanel { Spacing = 10, Children = { header, actions } }
+                    Child = cardContent
                 });
             }
         }

@@ -74,7 +74,10 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
     private string _lastDbSig = string.Empty;
     private bool _isConnected;
     private readonly SemaphoreSlim _startLock = new(1, 1);
-    private readonly HashSet<string> _presentDeviceKeys = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _fleetLock = new();
+    private List<OrbitDeviceRecord> _dbRecords = [];
+    private readonly Dictionary<string, OrbitPresencePayload> _livePresences = new(StringComparer.OrdinalIgnoreCase);
+    private DateTime _lastPresenceTriggeredRefreshUtc = DateTime.MinValue;
     private readonly HashSet<string> _processedCmdIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<string> _processedCmdOrder = new();
 
@@ -156,26 +159,49 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
                         if (msg != null) _ = HandleIncomingBroadcastAsync(msg);
                     });
 
-                    // Live Realtime Presence tracker + observer
+                    // Live Realtime Presence tracker + observer (WinUI-parity merge)
                     try
                     {
                         var presence = channel.Register<LinuxOrbitRealtimePresence>(LocalDeviceKey);
                         _presence = presence;
                         void SyncPresence()
                         {
+                            bool shouldRefreshDb = false;
                             try
                             {
                                 var state = presence.CurrentState;
-                                lock (_presentDeviceKeys)
+                                if (state == null) return;
+
+                                lock (_fleetLock)
                                 {
-                                    _presentDeviceKeys.Clear();
-                                    foreach (var key in state.Keys)
+                                    var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                                    foreach (var kvp in state)
                                     {
-                                        if (!string.IsNullOrWhiteSpace(key))
-                                            _presentDeviceKeys.Add(key);
+                                        var first = kvp.Value?.FirstOrDefault();
+                                        if (first == null) continue;
+                                        var key = string.IsNullOrWhiteSpace(first.DeviceKey) ? kvp.Key : first.DeviceKey;
+                                        if (string.IsNullOrWhiteSpace(key)) continue;
+                                        seenKeys.Add(key);
+                                        _livePresences[key] = MapToWirePayload(first);
+
+                                        if (!string.Equals(key, LocalDeviceKey, StringComparison.OrdinalIgnoreCase)
+                                            && !_dbRecords.Any(r => string.Equals(r.DeviceKey, key, StringComparison.OrdinalIgnoreCase))
+                                            && (DateTime.UtcNow - _lastPresenceTriggeredRefreshUtc).TotalSeconds >= 5)
+                                        {
+                                            shouldRefreshDb = true;
+                                            _lastPresenceTriggeredRefreshUtc = DateTime.UtcNow;
+                                        }
                                     }
+
+                                    var toRemove = _livePresences.Keys
+                                        .Where(k => !seenKeys.Contains(k) && !string.Equals(k, LocalDeviceKey, StringComparison.OrdinalIgnoreCase))
+                                        .ToList();
+                                    foreach (var k in toRemove) _livePresences.Remove(k);
                                 }
-                                StateChanged?.Invoke();
+
+                                RebuildMergedFleet();
+                                if (shouldRefreshDb)
+                                    _ = RefreshFleetAndDropsAsync();
                             }
                             catch { }
                         }
@@ -191,6 +217,11 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
                     _isConnected = true;
 
                     await PublishPresenceNowAsync().ConfigureAwait(false);
+                }
+                else
+                {
+                    Console.Error.WriteLine("[LinuxOrbit] EnsureRealtimeConnectedAsync returned false; staying on REST until next retry.");
+                    _isConnected = false;
                 }
             }
             catch (Exception ex)
@@ -238,13 +269,45 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
         _heartbeatTimer?.Dispose();
         _heartbeatTimer = new Timer(_ =>
         {
-            if (App.IsPausedForPower || !_isConnected) return;
+            if (App.IsPausedForPower) return;
             _ = Task.Run(async () =>
             {
+                if (!_isConnected)
+                {
+                    await StartAsync().ConfigureAwait(false);
+                    return;
+                }
                 await PublishPresenceNowAsync().ConfigureAwait(false);
                 await UpsertLocalDeviceAsync(force: false).ConfigureAwait(false);
+                await RefreshFleetAndDropsAsync().ConfigureAwait(false);
             });
         }, null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
+    }
+
+    private static OrbitPresencePayload MapToWirePayload(LinuxOrbitRealtimePresence p) => new()
+    {
+        DeviceKey = p.DeviceKey,
+        DisplayName = string.IsNullOrWhiteSpace(p.DisplayName) ? "Orbit Device" : p.DisplayName,
+        Platform = string.IsNullOrWhiteSpace(p.Platform) ? "linux" : p.Platform,
+        FormFactor = string.IsNullOrWhiteSpace(p.FormFactor) ? "desktop" : p.FormFactor,
+        State = string.IsNullOrWhiteSpace(p.State) ? "active" : p.State,
+        BatteryPct = p.BatteryPct,
+        BatteryState = string.IsNullOrWhiteSpace(p.BatteryState) ? "unknown" : p.BatteryState,
+        ActiveModule = p.ActiveModule,
+        LoreenVeil = p.LoreenVeil,
+        LastInteractionMs = p.LastInteractionMs,
+        Capabilities = p.Capabilities ?? new OrbitDeviceCapabilities()
+    };
+
+    private void RebuildMergedFleet()
+    {
+        List<OrbitConstellationDevice> merged;
+        lock (_fleetLock)
+        {
+            merged = OrbitConstellationEngine.MergeFleet(_dbRecords, _livePresences, LocalDeviceKey);
+        }
+        FleetDevices = merged;
+        StateChanged?.Invoke();
     }
 
     private async Task<LinuxOrbitRealtimePresence> BuildPresencePayloadAsync()
@@ -297,6 +360,11 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
         try
         {
             var payload = await BuildPresencePayloadAsync().ConfigureAwait(false);
+            lock (_fleetLock)
+            {
+                _livePresences[LocalDeviceKey] = MapToWirePayload(payload);
+            }
+            RebuildMergedFleet();
             await presence.Track(payload).ConfigureAwait(false);
         }
         catch (Exception ex)
@@ -373,7 +441,7 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
         _isConnected = false;
         _heartbeatTimer?.Dispose();
         _heartbeatTimer = null;
-        lock (_presentDeviceKeys) _presentDeviceKeys.Clear();
+        lock (_fleetLock) _livePresences.Clear();
         try
         {
             if (_presence != null)
@@ -390,6 +458,7 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
         _presence = null;
         _channel = null;
         _broadcast = null;
+        RebuildMergedFleet();
         return Task.CompletedTask;
     }
 
@@ -400,7 +469,7 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
 
         try
         {
-            // 1. Read fleet devices (read-only! Linux does NOT upsert into orbit_devices yet)
+            // 1. Read active fleet devices and merge with live Realtime Presence
             var devResp = await _supabase.From<OrbitDeviceRecord>()
                 .Where(d => d.UserId == userId && d.IsActive == true)
                 .Order(d => d.LastSeenAt, Supabase.Postgrest.Constants.Ordering.Descending)
@@ -409,33 +478,26 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
                 .ConfigureAwait(false);
 
             var now = DateTime.UtcNow;
-            var devModels = devResp?.Models ?? [];
-            FleetDevices = devModels
+            var validRecords = (devResp?.Models ?? [])
                 .Where(r => r != null && !string.IsNullOrWhiteSpace(r.DeviceKey))
-                .Where(r => !string.Equals(r.DeviceKey, LocalDeviceKey, StringComparison.OrdinalIgnoreCase))
-                .Select(r =>
-                {
-                    var key = r.DeviceKey ?? "";
-                    var lastSeenUtc = r.LastSeenAt == default ? DateTime.MinValue : r.LastSeenAt.ToUniversalTime();
-                    bool present;
-                    lock (_presentDeviceKeys) present = _presentDeviceKeys.Contains(key);
-
-                    return new OrbitConstellationDevice
-                    {
-                        DeviceKey = key,
-                        DisplayName = string.IsNullOrWhiteSpace(r.DisplayName) ? "Device" : r.DisplayName,
-                        Platform = OrbitDevicePlatformExtensions.FromWireValue(r.Platform ?? ""),
-                        FormFactor = OrbitDeviceFormFactorExtensions.FromWireValue(r.FormFactor ?? ""),
-                        State = OrbitActivityStateExtensions.FromWireValue(r.LastState ?? ""),
-                        BatteryPct = r.LastBatteryPct,
-                        BatteryState = OrbitBatteryStateExtensions.FromWireValue(r.LastBatteryState ?? ""),
-                        ActiveModule = r.LastActiveModule,
-                        Capabilities = r.Capabilities ?? new OrbitDeviceCapabilities(),
-                        LastInteractionMs = lastSeenUtc == DateTime.MinValue ? 0 : new DateTimeOffset(lastSeenUtc).ToUnixTimeMilliseconds(),
-                        IsLiveConnected = present || (lastSeenUtc != DateTime.MinValue && (now - lastSeenUtc).TotalMinutes < 10)
-                    };
-                })
                 .ToList();
+
+            lock (_fleetLock)
+            {
+                _dbRecords = validRecords;
+            }
+
+            if (!_isConnected)
+            {
+                var localPayload = await BuildPresencePayloadAsync().ConfigureAwait(false);
+                lock (_fleetLock)
+                {
+                    if (!_livePresences.ContainsKey(LocalDeviceKey))
+                        _livePresences[LocalDeviceKey] = MapToWirePayload(localPayload);
+                }
+            }
+
+            RebuildMergedFleet();
 
             // 2. Read unconsumed, non-expired drops
             var dropResp = await _supabase.From<OrbitDropRecord>()
