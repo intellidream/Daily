@@ -114,15 +114,14 @@ Because **GNOME Shell / Mutter (Zorin OS & Ubuntu Wayland) intentionally refuses
 
 ## 5. Supabase Egress & Cross-Platform Safety Contract
 
-### 5.1 Safe Rollout Order for `platform = 'linux'` (Prevent Breaking Existing Clients!)
-- `public.positron_nodes` (`20261219000001_positron_control_plane.sql`) **already allows `'linux'`**.
-- `public.orbit_devices` (`20261213000001_orbit_constellation_m1.sql`) currently enforces:
+### 5.1 Safe Rollout Order for `platform = 'linux'` ✅ COMPLETED (2027-01-01)
+- `public.positron_nodes` (`20261219000001_positron_control_plane.sql`) already allowed `'linux'`.
+- `public.orbit_devices` (`20261213000001_orbit_constellation_m1.sql`) originally enforced:
   `CHECK (platform IN ('ios', 'android', 'macos', 'windows', 'watchos', 'wearos'))`.
-- Existing Swift (`OrbitConstellationModels.swift`) and Kotlin (`OrbitConstellationModels.kt`) `OrbitDevicePlatform` enums are **strict** without an unknown-value fallback.
-- **Mandatory Sequence (Phase 4+):**
-  1. Add `linux` / `LINUX` / `Linux` + resilient unknown-value decoding to `DailyCore`, `Android`, and `Models/OrbitConstellationModels.cs`, and deploy updated clients.
-  2. Only **then** apply an additive migration extending `orbit_devices` (and optionally `feedback_reports`) `CHECK` constraints with `'linux'`.
-  3. Prototype / Phase 0–3 **never** write `platform = 'linux'` to `orbit_devices`.
+- **Completed Safe Sequence:**
+  1. Added `linux` / `LINUX` / `Linux` + defensive unknown-value fallback decoding (`.windows` / `WINDOWS`) to `DailyCore` (`OrbitConstellationModels.swift`), `WatchOS` (`WatchConstellationStore.swift`, `WatchConstellationView.swift`), `Android` (`OrbitConstellationModels.kt`, `ConstellationSheet.kt`), and `WearOS` (`ConstellationScreen.kt`) — with unit tests passing on both Swift and Kotlin. Deployed to **Schmitz** (iPhone 16 Pro), **Mihai’s Apple Watch** (Ultra 2), **macOS** (`HAWKEYE`), **Trapper** (Pixel 9 Pro), **RADAR** (SM-F971B), **Pixel Watch 5** (Release R8), and built **WinUI ARM64** on the Windows 11 VM.
+  2. Applied additive migration `supabase/migrations/20270101000001_orbit_devices_add_linux_platform.sql` (`orbit_devices_platform_check` now allows `'linux'`), verified zero new `get_advisors(security)` warnings on `orbit_devices`.
+  3. Activated live `platform = 'linux'` upserts (with deterministic UUID v4 derived from `user_id:device_key` to avoid PostgREST `23502` null `id` violations, `ReturnType.Minimal`, 240s throttle), Realtime Presence (`Track`/`Untrack`), and 5-minute heartbeat in `LinuxOrbitConstellationService.cs`, respecting `App.IsPausedForPower`. Live-verified `HUNNICUT` (`linux-hunnicut-f5f041`) appearing in `public.orbit_devices` with live module transitions (`dashboard` → `orbit`).
 - All other tables (`health_*`, `habits_*`, `tagdos_*`, `smart_ledgers`, `rss_*`, `prism_*`, `poesis_*`, `cosmos_*`) are already OS-agnostic.
 
 ### 5.2 Egress Budget
@@ -656,5 +655,18 @@ Strictly scoped inside `Linux/Daily.Linux/` (zero edits to `MacOS/`, `Services/`
   - **`Views/NewsView.axaml(.cs)`:** Split header & reader toolbar into 2 clean wrapping rows, made sub-tabs horizontally scrollable, converted context sub-bar to `WrapPanel`, expanded `PerspectivesPane` full-width below `820 DIP`, and converted modals to `MaxWidth`.
   - **`Views/PositronView.axaml(.cs)`:** Wrapped workspace in `PositronOuterScroll` stacking `PositronLeftRail` + `PositronRightRail` vertically below `820 DIP`, converted detail action buttons to `WrapPanel`, and changed `SetupModal` to `MaxWidth`.
   - **`Views/PrismView.axaml(.cs)`, `WeatherView.axaml`, `FinancesView.axaml`, `TagdosView.axaml`, `SettingsView.axaml`:** Auto-hid Prism zoom controls `<700 DIP` and clamped Side Studio width (`280..360`), lowered `FinancesView` tab bar `MinWidth` to `210`, disabled horizontal scrollbar on `SettingsView` (`HorizontalAlignment="Stretch"`), and converted all fixed-width modals across views to `MaxWidth` + `Margin`.
-  - **Verification:** `dotnet build` (`0 Error(s)`, `0` new warnings); `build-linux.sh all` (`53 MB` ARM64, x64 archived); live `HUNNICUT` (`PID 1603581`): all 10 IPC routes (`orbit`, `poesis`, `news`, `positron`, `prism`, `weather`, `finances`, `tagdos`, `settings`, `dashboard`) returned **`OK`**, zero exceptions/errors. *(Linux remains read-only on `public.orbit_devices` until strict Swift/Kotlin/WinUI `OrbitDevicePlatform` enums add `linux`.)*
+  - **Verification:** `dotnet build` (`0 Error(s)`, `0` new warnings); `build-linux.sh all` (`53 MB` ARM64, x64 archived); live `HUNNICUT` (`PID 1603581`): all 10 IPC routes (`orbit`, `poesis`, `news`, `positron`, `prism`, `weather`, `finances`, `tagdos`, `settings`, `dashboard`) returned **`OK`**, zero exceptions/errors.
+
+- **First-Class `platform = 'linux'` Orbit Constellation Rollout Across the Full Ecosystem (2027-01-01):**
+  - **Defensive Clients & Native `linux` Platform Support (`e8f705d4`):**
+    - **`DailyCore` / `iOS` / `macOS`:** Added `OrbitDevicePlatform.linux` (`"Linux"`, SF Symbol `"desktopcomputer"`) + defensive `init(from:)` fallback (`.windows`), updated `maxIncomingCameraSlots` (`.macos, .windows, .linux` → `3`), verified `10/10` `OrbitConstellationTests`.
+    - **`WatchOS`:** Added `"linux"` SF Symbol (`"desktopcomputer"`) and Lock PC action parity.
+    - **`Android` / `WearOS`:** Added `OrbitDevicePlatform.LINUX` + defensive `OrbitDevicePlatformSerializer` fallback (`WINDOWS`), added `Icons.Rounded.Computer` in `ConstellationSheet.kt`, Lock + `Icons.Filled.Devices` in Wear OS `ConstellationScreen.kt`, verified `:core-model:testDebugUnitTest`.
+    - **`WinUI` / `Models`:** Confirmed `OrbitDevicePlatform.Linux` (`"linux"`, Fluent glyph `"\uE756"`) already present; rebuilt `Daily.WinUI` ARM64 on Windows 11 VM (`0 Error(s)`). *(Follow-up noted: `WinUI/Daily.WinUI/Services/OrbitConstellationService.cs:2270` omits `OrbitDeviceRecord.Id`, which can trigger PostgREST `23502` on insert and is currently swallowed by `catch { }`.)*
+  - **Supabase Migration (`20270101000001_orbit_devices_add_linux_platform.sql`):** Extended `orbit_devices_platform_check` to include `'linux'`. Verified via SQL and `get_advisors(security)` (zero new warnings on `orbit_devices`).
+  - **Live Linux Activation (`LinuxOrbitConstellationService.cs`, `MainWindow.axaml.cs`, `OrbitView.axaml`):**
+    - Upgraded `LinuxOrbitRealtimePresence` with full payload (`device_key`, `display_name`, `platform`, `form_factor`, `state`, `battery_pct`, `battery_state`, `active_module`, `loreen_veil`, `last_interaction_ms`, `capabilities`).
+    - Implemented throttled `UpsertLocalDeviceAsync` (deterministic SHA-256 UUID v4 `id` derived from `user_id:device_key`, `ReturnType.Minimal`, 240s throttle, `OnConflict = "user_id,device_key"`, respects `App.IsPausedForPower`), Realtime `presence.Track` / `Untrack`, and 5-minute heartbeat.
+    - Wired `SetActiveModule` and `SetLoreenVeilState` in `MainWindow.axaml.cs` and updated `OrbitView.axaml` status text to live green status.
+  - **End-to-End Verification:** Packaged `build-linux.sh all` (`53 MB` ARM64 + x64); deployed to unlocked `HUNNICUT` (`PID 1853754`). Confirmed `public.orbit_devices` row `linux-hunnicut-f5f041` (`platform='linux'`, `last_state='active'`, `last_battery_pct=80`, `vol=40`, `can_lock=true`, `last_active_module` updated live from `'dashboard'` → `'orbit'`). Zero errors/exceptions in `HUNNICUT` logs, `macOS`, `Trapper`, and `RADAR` logcat.
 

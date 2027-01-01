@@ -932,6 +932,7 @@ public partial class MainWindow : Window
         var root = string.IsNullOrWhiteSpace(parts[0]) ? "dashboard" : parts[0];
         var sub = parts.Length > 1 ? parts[1] : null;
         _activePage = root;
+        _orbitService.SetActiveModule(root);
         _bubbleExpandedInFullBleed = false;
         if (prev == "health" && _activePage != "health")
             HealthPanel.StopTransientAnimations();
@@ -1174,6 +1175,7 @@ public partial class MainWindow : Window
         TagdosPanel.ApplyLoreenVeil();
         PoesisPanel.ApplyLoreenVeil();
         MasterDashboard.ApplyLoreenVeil();
+        _orbitService.SetLoreenVeilState(updated.IsLoreenVeilActive);
         LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Scan);
         SetFooter(updated.IsLoreenVeilActive ? "Loreen Veil ENABLED" : "Loreen Veil DISABLED");
     }

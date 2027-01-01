@@ -92,7 +92,7 @@
                 <Border Height="6" CornerRadius="3" Background="#20FFFFFF" ClipToBounds="True">
                   <Border x:Name="LocalBatteryBar" HorizontalAlignment="Left" Width="120" CornerRadius="3" Background="#34D399" />
                 </Border>
-                <TextBlock Text="Read-only on orbit_devices until strict Swift/Kotlin enums add linux." FontSize="10" Foreground="#7F95AD" TextWrapping="Wrap" />
+                <TextBlock Text="Live in Orbit Constellation · Visible across your fleet" FontSize="10" Foreground="#34D399" TextWrapping="Wrap" />
                 <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,0,0">
                   <Button Classes="pill" Content="Find My Linux" Click="OnTestFindRingClick" FontSize="11.5" Padding="11,5" />
                   <Button Classes="pill" Content="Lock Screen" Click="OnLockLocalClick" FontSize="11.5" Padding="11,5" />

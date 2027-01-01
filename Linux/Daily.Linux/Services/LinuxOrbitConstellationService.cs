@@ -17,18 +17,44 @@ public sealed class LinuxOrbitRealtimeBroadcast : BaseBroadcast
 public sealed class LinuxOrbitRealtimePresence : BasePresence
 {
     [JsonProperty("device_key")]
-    public string? DeviceKey { get; set; }
+    public string DeviceKey { get; set; } = string.Empty;
 
     [JsonProperty("display_name")]
-    public string? DisplayName { get; set; }
+    public string DisplayName { get; set; } = "Linux Desktop";
+
+    [JsonProperty("platform")]
+    public string Platform { get; set; } = "linux";
+
+    [JsonProperty("form_factor")]
+    public string FormFactor { get; set; } = "desktop";
+
+    [JsonProperty("state")]
+    public string State { get; set; } = "active";
+
+    [JsonProperty("battery_pct")]
+    public int? BatteryPct { get; set; }
+
+    [JsonProperty("battery_state")]
+    public string BatteryState { get; set; } = "unknown";
+
+    [JsonProperty("active_module")]
+    public string? ActiveModule { get; set; } = "dashboard";
+
+    [JsonProperty("loreen_veil")]
+    public bool LoreenVeil { get; set; }
+
+    [JsonProperty("last_interaction_ms")]
+    public long LastInteractionMs { get; set; }
+
+    [JsonProperty("capabilities")]
+    public OrbitDeviceCapabilities Capabilities { get; set; } = new();
 }
 
 /// <summary>
-/// Safe Orbit Constellation service for Daily.Linux.
-/// IMPORTANT (Section 5.1 Safety Contract):
-/// Reads `public.orbit_devices`, reads/writes `public.orbit_drops` (ReturnType.Minimal),
-/// and uses Realtime Broadcast on `orbit_remote:{userId}` for commands.
-/// NEVER upserts `platform = 'linux'` into `public.orbit_devices` until strict Swift/Kotlin enums ship.
+/// Live Orbit Constellation service for Daily.Linux.
+/// Upserts `platform = 'linux'` into `public.orbit_devices` (throttled, ReturnType.Minimal),
+/// tracks Realtime Presence and Broadcast commands on `orbit_remote:{userId}`,
+/// and reads/writes `public.orbit_drops` (ReturnType.Minimal).
 /// </summary>
 public sealed class LinuxOrbitConstellationService : IAsyncDisposable
 {
@@ -39,7 +65,13 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
 
     private RealtimeChannel? _channel;
     private RealtimeBroadcast<LinuxOrbitRealtimeBroadcast>? _broadcast;
+    private RealtimePresence<LinuxOrbitRealtimePresence>? _presence;
+    private Timer? _heartbeatTimer;
     private string? _activeUserId;
+    private string _activeModule = "dashboard";
+    private bool _loreenVeilActive;
+    private DateTime _lastDbUpsertUtc = DateTime.MinValue;
+    private string _lastDbSig = string.Empty;
     private bool _isConnected;
     private readonly SemaphoreSlim _startLock = new(1, 1);
     private readonly HashSet<string> _presentDeviceKeys = new(StringComparer.OrdinalIgnoreCase);
@@ -124,10 +156,11 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
                         if (msg != null) _ = HandleIncomingBroadcastAsync(msg);
                     });
 
-                    // Read-only Presence observer (never upserts orbit_devices or calls Track)
+                    // Live Realtime Presence tracker + observer
                     try
                     {
                         var presence = channel.Register<LinuxOrbitRealtimePresence>(LocalDeviceKey);
+                        _presence = presence;
                         void SyncPresence()
                         {
                             try
@@ -156,6 +189,8 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
                     _channel = channel;
                     _broadcast = broadcast;
                     _isConnected = true;
+
+                    await PublishPresenceNowAsync().ConfigureAwait(false);
                 }
             }
             catch (Exception ex)
@@ -164,6 +199,8 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
                 _isConnected = false;
             }
 
+            await UpsertLocalDeviceAsync(force: true).ConfigureAwait(false);
+            StartHeartbeatTimer();
             await RefreshFleetAndDropsAsync().ConfigureAwait(false);
             StateChanged?.Invoke();
         }
@@ -171,6 +208,156 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
         {
             _startLock.Release();
         }
+    }
+
+    public void SetActiveModule(string module)
+    {
+        var normalized = string.IsNullOrWhiteSpace(module) ? "dashboard" : module.Trim().ToLowerInvariant();
+        if (string.Equals(_activeModule, normalized, StringComparison.Ordinal)) return;
+        _activeModule = normalized;
+        if (_isConnected && !App.IsPausedForPower)
+        {
+            _ = PublishPresenceNowAsync();
+            _ = UpsertLocalDeviceAsync(force: false);
+        }
+    }
+
+    public void SetLoreenVeilState(bool active)
+    {
+        if (_loreenVeilActive == active) return;
+        _loreenVeilActive = active;
+        if (_isConnected && !App.IsPausedForPower)
+        {
+            _ = PublishPresenceNowAsync();
+            _ = UpsertLocalDeviceAsync(force: false);
+        }
+    }
+
+    private void StartHeartbeatTimer()
+    {
+        _heartbeatTimer?.Dispose();
+        _heartbeatTimer = new Timer(_ =>
+        {
+            if (App.IsPausedForPower || !_isConnected) return;
+            _ = Task.Run(async () =>
+            {
+                await PublishPresenceNowAsync().ConfigureAwait(false);
+                await UpsertLocalDeviceAsync(force: false).ConfigureAwait(false);
+            });
+        }, null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
+    }
+
+    private async Task<LinuxOrbitRealtimePresence> BuildPresencePayloadAsync()
+    {
+        LinuxBatteryStatus? battery = null;
+        LinuxAudioState? audio = null;
+        try { battery = await _sysControl.GetBatteryStatusAsync().ConfigureAwait(false); } catch { }
+        try { audio = await _sysControl.GetAudioStateAsync().ConfigureAwait(false); } catch { }
+
+        return new LinuxOrbitRealtimePresence
+        {
+            DeviceKey = LocalDeviceKey,
+            DisplayName = LocalDisplayName,
+            Platform = "linux",
+            FormFactor = "desktop",
+            State = App.IsPausedForPower ? "idle" : "active",
+            BatteryPct = battery?.Percent,
+            BatteryState = battery?.State.ToWireValue() ?? "unknown",
+            ActiveModule = _activeModule,
+            LoreenVeil = _loreenVeilActive,
+            LastInteractionMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            Capabilities = new OrbitDeviceCapabilities
+            {
+                CanBeam = true,
+                CanClipboard = true,
+                CanScreenDirector = true,
+                CanLoreenVeil = true,
+                CanVolume = true,
+                CanLock = true,
+                CanFindRing = true,
+                CanMedia = true,
+                CanNudge = true,
+                CanSlides = false,
+                CanAiOffload = false,
+                CanCameraShutter = false,
+                CanTorch = false,
+                CanShortcuts = false,
+                CanWatchDirector = false,
+                LoreenVeilActive = _loreenVeilActive,
+                VolumePct = audio?.VolumePct,
+                IsMuted = audio?.IsMuted
+            }
+        };
+    }
+
+    private async Task PublishPresenceNowAsync()
+    {
+        var presence = _presence;
+        if (presence == null || App.IsPausedForPower) return;
+        try
+        {
+            var payload = await BuildPresencePayloadAsync().ConfigureAwait(false);
+            await presence.Track(payload).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[LinuxOrbit] Presence track warning: {ex.Message}");
+        }
+    }
+
+    public async Task UpsertLocalDeviceAsync(bool force = false)
+    {
+        var userId = _supabase.Auth.CurrentUser?.Id ?? _activeUserId;
+        if (string.IsNullOrWhiteSpace(userId) || App.IsPausedForPower) return;
+
+        var payload = await BuildPresencePayloadAsync().ConfigureAwait(false);
+        var sig = $"{payload.State}-{payload.BatteryPct}-{payload.BatteryState}-{payload.ActiveModule}-{payload.LoreenVeil}-{payload.Capabilities.VolumePct}-{payload.Capabilities.IsMuted}";
+        if (!force && (DateTime.UtcNow - _lastDbUpsertUtc).TotalSeconds < 240 && sig == _lastDbSig) return;
+        _lastDbUpsertUtc = DateTime.UtcNow;
+        _lastDbSig = sig;
+
+        try
+        {
+            var row = new OrbitDeviceRecord
+            {
+                Id = ComputeDeterministicDeviceId(userId, LocalDeviceKey),
+                UserId = userId,
+                DeviceKey = LocalDeviceKey,
+                DisplayName = LocalDisplayName,
+                Platform = "linux",
+                FormFactor = "desktop",
+                Capabilities = payload.Capabilities,
+                LastBatteryPct = payload.BatteryPct,
+                LastBatteryState = payload.BatteryState,
+                LastState = payload.State,
+                LastActiveModule = _activeModule,
+                LastSeenAt = DateTime.UtcNow,
+                IsActive = true
+            };
+            await _supabase.From<OrbitDeviceRecord>()
+                .Upsert(row, new QueryOptions
+                {
+                    Upsert = true,
+                    OnConflict = "user_id,device_key",
+                    Returning = QueryOptions.ReturnType.Minimal
+                })
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[LinuxOrbit] Upsert orbit_devices warning: {ex.Message}");
+        }
+    }
+
+    private static string ComputeDeterministicDeviceId(string userId, string deviceKey)
+    {
+        var bytes = System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes($"daily-orbit:{userId.ToLowerInvariant()}:{deviceKey.ToLowerInvariant()}"));
+        var guidBytes = new byte[16];
+        Array.Copy(bytes, guidBytes, 16);
+        guidBytes[6] = (byte)((guidBytes[6] & 0x0F) | 0x40);
+        guidBytes[8] = (byte)((guidBytes[8] & 0x3F) | 0x80);
+        return new Guid(guidBytes).ToString("D").ToLowerInvariant();
     }
 
     public async Task StopAsync()
@@ -184,9 +371,15 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
     private Task StopInternalAsync()
     {
         _isConnected = false;
+        _heartbeatTimer?.Dispose();
+        _heartbeatTimer = null;
         lock (_presentDeviceKeys) _presentDeviceKeys.Clear();
         try
         {
+            if (_presence != null)
+            {
+                try { _presence.Untrack(); } catch { }
+            }
             if (_channel != null)
             {
                 try { _channel.Unsubscribe(); } catch { }
@@ -194,6 +387,7 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
             }
         }
         catch { }
+        _presence = null;
         _channel = null;
         _broadcast = null;
         return Task.CompletedTask;
