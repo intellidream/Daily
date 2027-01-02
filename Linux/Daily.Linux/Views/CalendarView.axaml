@@ -69,14 +69,14 @@
         </Grid>
 
         <!-- Row 1: 5-Mode Switcher + Search Capsule -->
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
           <Border x:Name="ViewModeShell" Grid.Column="0" HorizontalAlignment="Left" CornerRadius="16"
                   Background="#12FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="3">
             <StackPanel x:Name="ViewModePanel" Orientation="Horizontal" Spacing="2" />
           </Border>
 
-          <Border x:Name="SearchCapsule" Grid.Column="1" CornerRadius="16" Background="#14FFFFFF"
-                  BorderBrush="#24FFFFFF" BorderThickness="1" Padding="10,0" Height="32" MinWidth="120" MaxWidth="250">
+          <Border x:Name="SearchCapsule" Grid.Column="1" HorizontalAlignment="Stretch" CornerRadius="16" Background="#14FFFFFF"
+                  BorderBrush="#24FFFFFF" BorderThickness="1" Padding="10,0" Height="32" MinWidth="140">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
               <Border x:Name="SearchIconHost" Grid.Column="0" VerticalAlignment="Center" />
               <TextBox x:Name="SearchBox" Grid.Column="1" PlaceholderText="Search events..."
@@ -95,7 +95,7 @@
       <!-- Docked Sidebar Host (no ColumnSpacing so hiding collapses gap to 0px) -->
       <Border x:Name="DockedSidebarHost" Grid.Column="0" Width="272" Margin="0,0,14,0" IsVisible="False">
         <!-- Single-instance SidebarScroll reparented between DockedSidebarHost & FloatingDrawerCard -->
-        <ScrollViewer x:Name="SidebarScroll" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer x:Name="SidebarScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Spacing="12">
             <!-- Sidebar Header: Label + Pin/Unpin + Close -->
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="2,0,2,-2">
@@ -133,7 +133,7 @@
           </Border>
 
           <!-- Connected Accounts -->
-          <Border x:Name="AccountsCard" Classes="glassCard" CornerRadius="18" Padding="12">
+          <Border x:Name="AccountsCard" Classes="glassCard" CornerRadius="18" Padding="12" ClipToBounds="True">
             <StackPanel Spacing="8">
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock x:Name="AccountsHeaderLabel" Text="CONNECTED ACCOUNTS" FontSize="10" FontWeight="Bold"
@@ -147,7 +147,7 @@
           </Border>
 
           <!-- Tasks (Microsoft To Do + Local) -->
-          <Border x:Name="TodosCard" Classes="glassCard" CornerRadius="18" Padding="12">
+          <Border x:Name="TodosCard" Classes="glassCard" CornerRadius="18" Padding="12" ClipToBounds="True">
             <StackPanel Spacing="8">
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock x:Name="TodosHeaderLabel" Text="TASKS &amp; TO DO" FontSize="10" FontWeight="Bold"
@@ -161,7 +161,9 @@
                 <Button Grid.Column="1" Click="OnAddTodoClick" Content="+" Padding="9,4" CornerRadius="9"
                         Background="#2834D399" Foreground="White" FontWeight="Bold" />
               </Grid>
-              <StackPanel x:Name="TodosListPanel" Spacing="5" />
+              <ScrollViewer x:Name="TodosScroll" MaxHeight="260" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="TodosListPanel" Spacing="5" Margin="0,0,4,0" />
+              </ScrollViewer>
             </StackPanel>
           </Border>
         </StackPanel>

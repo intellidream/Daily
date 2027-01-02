@@ -277,9 +277,19 @@ public partial class CalendarView : UserControl
         }
 
         // Responsive search capsule & tabs
-        SearchCapsule.MinWidth = width < 700 ? 105 : 160;
-        SearchCapsule.MaxWidth = width < 700 ? 165 : 250;
-        SearchBox.PlaceholderText = width < 640 ? "Search..." : "Search events...";
+        if (width < 940)
+        {
+            SearchCapsule.HorizontalAlignment = HorizontalAlignment.Stretch;
+            SearchCapsule.Width = double.NaN;
+            SearchCapsule.MinWidth = 120;
+        }
+        else
+        {
+            SearchCapsule.HorizontalAlignment = HorizontalAlignment.Right;
+            SearchCapsule.Width = Math.Clamp(width * 0.42, 360, 560);
+            SearchCapsule.MinWidth = 240;
+        }
+        SearchBox.PlaceholderText = width < 540 ? "Search..." : "Search events...";
 
         ApplySidebarPresentation();
 
@@ -746,7 +756,7 @@ public partial class CalendarView : UserControl
             return;
         }
 
-        foreach (var t in _todos.Take(14))
+        foreach (var t in _todos.Take(100))
         {
             var color = ParseColor(t.Color, "#34D399");
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 7 };
@@ -771,19 +781,30 @@ public partial class CalendarView : UserControl
             Grid.SetColumn(checkBtn, 0); row.Children.Add(checkBtn);
 
             var info = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
-            var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-            if (string.Equals(t.Importance, "high", StringComparison.OrdinalIgnoreCase) && !t.IsCompleted)
-                titleRow.Children.Add(new TextBlock { Text = "★", FontSize = 10, Foreground = new SolidColorBrush(Color.Parse("#FBBF24")), VerticalAlignment = VerticalAlignment.Center });
-            titleRow.Children.Add(new TextBlock
+            var titleTb = new TextBlock
             {
                 Text = t.Title,
                 FontSize = 11.5,
                 Foreground = new SolidColorBrush(t.IsCompleted ? Color.Parse("#6E8299") : Colors.White),
                 TextDecorations = t.IsCompleted ? TextDecorations.Strikethrough : null,
                 TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxLines = 2
-            });
-            info.Children.Add(titleRow);
+            };
+            ToolTip.SetTip(titleTb, t.Title);
+
+            if (string.Equals(t.Importance, "high", StringComparison.OrdinalIgnoreCase) && !t.IsCompleted)
+            {
+                var titleRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 4 };
+                var star = new TextBlock { Text = "★", FontSize = 10, Foreground = new SolidColorBrush(Color.Parse("#FBBF24")), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1, 0, 0) };
+                Grid.SetColumn(star, 0); titleRow.Children.Add(star);
+                Grid.SetColumn(titleTb, 1); titleRow.Children.Add(titleTb);
+                info.Children.Add(titleRow);
+            }
+            else
+            {
+                info.Children.Add(titleTb);
+            }
 
             if (t.DueDate.HasValue && !t.IsCompleted)
             {
@@ -808,6 +829,7 @@ public partial class CalendarView : UserControl
                 CornerRadius = new CornerRadius(9),
                 Padding = new Thickness(7, 5),
                 Background = new SolidColorBrush(Color.Parse("#0DFFFFFF")),
+                ClipToBounds = true,
                 Child = row
             });
         }
