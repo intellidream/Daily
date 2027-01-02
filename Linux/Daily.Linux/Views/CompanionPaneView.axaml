@@ -4,7 +4,7 @@
              x:Class="Daily.Linux.Views.CompanionPaneView">
 
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <StackPanel Spacing="14" Margin="20,16,20,44" MaxWidth="740" HorizontalAlignment="Stretch">
+    <StackPanel Spacing="14" Margin="20,16,20,44" HorizontalAlignment="Stretch">
 
       <!-- Optional LCARS Console Rule -->
       <Grid x:Name="LcarsConsoleRule" IsVisible="False" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Height="16">
@@ -65,7 +65,7 @@
             </StackPanel>
           </Grid>
 
-          <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10" MaxWidth="460" HorizontalAlignment="Stretch">
+          <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10" HorizontalAlignment="Stretch">
             <Button Grid.Column="0" Classes="dashCard" Click="OnHealthClick">
               <Border CornerRadius="11" Background="#0FFFFFFF" Padding="10,7">
                 <StackPanel HorizontalAlignment="Center" Spacing="2">

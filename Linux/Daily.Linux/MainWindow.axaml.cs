@@ -347,9 +347,20 @@ public partial class MainWindow : Window
                 }
                 else if (_authService.IsAuthenticated)
                 {
-                    try { _ = App.Services.GetRequiredService<Supabase.Client>().Realtime.ConnectAsync(); } catch { }
                     _sessionGuardian.StartBackgroundGuardian();
-                    _ = _orbitService.StartAsync();
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            await _sessionGuardian.EnsureValidSessionAsync(forceRefresh: false).ConfigureAwait(false);
+                            await _sessionGuardian.EnsureRealtimeConnectedAsync().ConfigureAwait(false);
+                            await _orbitService.StartAsync(forceRecreate: true).ConfigureAwait(false);
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.Error.WriteLine($"[MainWindow] Power resume reconnect warning: {ex.Message}");
+                        }
+                    });
                 }
                 UpdateSyncBadge();
                 SetFooter(paused ? "System locked/sleeping — sync paused (0 egress)." : "System resumed — sync active.");

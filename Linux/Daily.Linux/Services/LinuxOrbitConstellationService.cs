@@ -75,7 +75,10 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
     private DateTime _lastDbUpsertUtc = DateTime.MinValue;
     private string _lastDbSig = string.Empty;
     private bool _isConnected;
+    private int _heartbeatRunning;
     private readonly SemaphoreSlim _startLock = new(1, 1);
+    private readonly SemaphoreSlim _presenceTrackLock = new(1, 1);
+    private readonly SemaphoreSlim _refreshLock = new(1, 1);
     private readonly object _fleetLock = new();
     private List<OrbitDeviceRecord> _dbRecords = [];
     private readonly Dictionary<string, OrbitPresencePayload> _livePresences = new(StringComparer.OrdinalIgnoreCase);
@@ -83,10 +86,11 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
     private readonly HashSet<string> _processedCmdIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<string> _processedCmdOrder = new();
     private readonly Supabase.Gotrue.Interfaces.IGotrueClient<Supabase.Gotrue.User, Supabase.Gotrue.Session>.AuthEventHandler _authListener;
+    private readonly Action _wakeHandler;
 
     public string LocalDeviceKey { get; }
     public string LocalDisplayName { get; }
-    public bool IsConnected => _isConnected && _channel != null && _supabase.Realtime.Socket?.IsConnected == true;
+    public bool IsConnected => _isConnected && _channel != null && _channel.IsJoined && _supabase.Realtime.Socket?.IsConnected == true;
     public IReadOnlyList<OrbitConstellationDevice> FleetDevices { get; private set; } = [];
     public IReadOnlyList<OrbitDropItem> IncomingDrops { get; private set; } = [];
     public string? LastToast { get; private set; }
@@ -142,11 +146,51 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
                 {
                     try { _supabase.Realtime.SetAuth(token); } catch { }
                 }
-                if (!IsConnected && !App.IsPausedForPower)
-                    _ = Task.Run(StartAsync);
+                if (!App.IsPausedForPower)
+                {
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            await Task.Delay(350).ConfigureAwait(false);
+                            if (App.IsPausedForPower) return;
+                            if (!IsConnected)
+                            {
+                                await StartAsync(forceRecreate: true).ConfigureAwait(false);
+                            }
+                            else
+                            {
+                                var tracked = await PublishPresenceNowAsync().ConfigureAwait(false);
+                                if (!tracked && !App.IsPausedForPower)
+                                    await StartAsync(forceRecreate: true).ConfigureAwait(false);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.Error.WriteLine($"[LinuxOrbit] TokenRefreshed recovery warning: {ex.Message}");
+                        }
+                    });
+                }
             }
         };
         try { _supabase.Auth.AddStateChangedListener(_authListener); } catch { }
+
+        _wakeHandler = () =>
+        {
+            if (App.IsPausedForPower || string.IsNullOrWhiteSpace(_supabase.Auth.CurrentUser?.Id)) return;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await StartAsync(forceRecreate: true).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine($"[LinuxOrbit] Wake reconnect warning: {ex.Message}");
+                }
+            });
+        };
+        try { _sessionGuardian.OnSystemWakeDetected += _wakeHandler; } catch { }
 
         try
         {
@@ -162,7 +206,7 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
                             {
                                 await Task.Delay(500).ConfigureAwait(false);
                                 if (!IsConnected && !App.IsPausedForPower)
-                                    await StartAsync().ConfigureAwait(false);
+                                    await StartAsync(forceRecreate: true).ConfigureAwait(false);
                             }
                             catch (Exception ex)
                             {
@@ -187,97 +231,193 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
         }
     }
 
-    public async Task ForceResyncPresenceAsync()
+    public async Task ForceResyncPresenceAsync(bool forceReconnect = false)
     {
-        if (!IsConnected)
+        if (App.IsPausedForPower) return;
+
+        try
         {
-            await StartAsync().ConfigureAwait(false);
-            return;
+            await _sessionGuardian.EnsureValidSessionAsync(forceRefresh: false)
+                .WaitAsync(TimeSpan.FromSeconds(8))
+                .ConfigureAwait(false);
         }
-        SyncPresenceFromCurrentState();
-        await PublishPresenceNowAsync().ConfigureAwait(false);
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[LinuxOrbit] ForceResync session check warning: {ex.Message}");
+        }
+
+        bool needReconnect = forceReconnect || !IsConnected || _presence == null;
+        if (!needReconnect)
+        {
+            SyncPresenceFromCurrentState();
+            var tracked = await PublishPresenceNowAsync().ConfigureAwait(false);
+            if (!tracked)
+                needReconnect = true;
+        }
+
+        if (needReconnect)
+        {
+            await StartAsync(forceRecreate: true).ConfigureAwait(false);
+        }
     }
 
-    public async Task StartAsync()
+    public Task StartAsync() => StartAsync(forceRecreate: false);
+
+    public async Task StartAsync(bool forceRecreate)
     {
         var userId = _supabase.Auth.CurrentUser?.Id?.ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(userId) || App.IsPausedForPower) return;
-        if (IsConnected && _activeUserId == userId)
+        if (!forceRecreate && IsConnected && _activeUserId == userId)
         {
             SyncPresenceFromCurrentState();
             await PublishPresenceNowAsync().ConfigureAwait(false);
             return;
         }
 
-        await _startLock.WaitAsync().ConfigureAwait(false);
+        if (!await _startLock.WaitAsync(TimeSpan.FromSeconds(12)).ConfigureAwait(false))
+        {
+            Console.Error.WriteLine("[LinuxOrbit] StartAsync skipped: previous start still in progress.");
+            return;
+        }
         try
         {
             userId = _supabase.Auth.CurrentUser?.Id?.ToLowerInvariant();
             if (string.IsNullOrWhiteSpace(userId) || App.IsPausedForPower) return;
-            if (IsConnected && _activeUserId == userId)
+            if (!forceRecreate && IsConnected && _activeUserId == userId)
             {
                 SyncPresenceFromCurrentState();
                 await PublishPresenceNowAsync().ConfigureAwait(false);
                 return;
             }
 
-            await StopInternalAsync().ConfigureAwait(false);
-            _activeUserId = userId;
-
             try
             {
-                if (await _sessionGuardian.EnsureRealtimeConnectedAsync().ConfigureAwait(false))
-                {
-                    var channelName = $"orbit_remote:{userId}";
-                    var existing = _supabase.Realtime.Subscriptions.Values
-                        .FirstOrDefault(c => string.Equals(c.Topic, $"realtime:{channelName}", StringComparison.OrdinalIgnoreCase));
-                    if (existing != null)
-                    {
-                        try { existing.Unsubscribe(); } catch { }
-                        try { _supabase.Realtime.Remove(existing); } catch { }
-                    }
-
-                    var channel = _supabase.Realtime.Channel(channelName);
-                    var broadcast = channel.Register<LinuxOrbitRealtimeBroadcast>(broadcastSelf: false, broadcastAck: true);
-                    broadcast.AddBroadcastEventHandler((sender, msg) =>
-                    {
-                        _ = HandleIncomingBroadcastAsync(sender, msg);
-                    });
-
-                    // Live Realtime Presence tracker + observer (WinUI-parity merge)
-                    try
-                    {
-                        var presence = channel.Register<LinuxOrbitRealtimePresence>(LocalDeviceKey);
-                        _presence = presence;
-                        presence.AddPresenceEventHandler(Supabase.Realtime.Interfaces.IRealtimePresence.EventType.Sync, (_, _) => SyncPresenceFromCurrentState());
-                        presence.AddPresenceEventHandler(Supabase.Realtime.Interfaces.IRealtimePresence.EventType.Join, (_, _) => SyncPresenceFromCurrentState());
-                        presence.AddPresenceEventHandler(Supabase.Realtime.Interfaces.IRealtimePresence.EventType.Leave, (_, _) => SyncPresenceFromCurrentState());
-                    }
-                    catch (Exception ex)
-                    {
-                        Console.Error.WriteLine($"[LinuxOrbit] Presence register warning: {ex.Message}");
-                    }
-
-                    await channel.Subscribe().ConfigureAwait(false);
-                    _channel = channel;
-                    _broadcast = broadcast;
-                    _isConnected = true;
-
-                    SyncPresenceFromCurrentState();
-                    await PublishPresenceNowAsync().ConfigureAwait(false);
-                    SyncPresenceFromCurrentState();
-                    Console.Error.WriteLine($"[LinuxOrbit] Subscribed to {channelName} (socketConnected={_supabase.Realtime.Socket?.IsConnected == true}).");
-                }
-                else
-                {
-                    Console.Error.WriteLine("[LinuxOrbit] EnsureRealtimeConnectedAsync returned false; staying on REST until next retry.");
-                    _isConnected = false;
-                }
+                await _sessionGuardian.EnsureValidSessionAsync(forceRefresh: false)
+                    .WaitAsync(TimeSpan.FromSeconds(8))
+                    .ConfigureAwait(false);
             }
             catch (Exception ex)
             {
-                Console.Error.WriteLine($"[LinuxOrbit] Realtime connect warning: {ex.Message}");
+                Console.Error.WriteLine($"[LinuxOrbit] StartAsync session check warning: {ex.Message}");
+            }
+
+            await StopInternalAsync().ConfigureAwait(false);
+            _activeUserId = userId;
+
+            var channelName = $"orbit_remote:{userId}";
+            async Task<bool> TrySubscribeChannelAsync()
+            {
+                if (!await _sessionGuardian.EnsureRealtimeConnectedAsync()
+                    .WaitAsync(TimeSpan.FromSeconds(8))
+                    .ConfigureAwait(false))
+                {
+                    Console.Error.WriteLine("[LinuxOrbit] EnsureRealtimeConnectedAsync returned false.");
+                    return false;
+                }
+
+                try
+                {
+                    var subs = _supabase.Realtime.Subscriptions.Values.ToArray();
+                    foreach (var existing in subs)
+                    {
+                        if (string.Equals(existing.Topic, $"realtime:{channelName}", StringComparison.OrdinalIgnoreCase))
+                        {
+                            try { existing.Unsubscribe(); } catch { }
+                            try { _supabase.Realtime.Remove(existing); } catch { }
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine($"[LinuxOrbit] Existing channel cleanup warning: {ex.Message}");
+                }
+
+                var channel = _supabase.Realtime.Channel(channelName);
+                var broadcast = channel.Register<LinuxOrbitRealtimeBroadcast>(broadcastSelf: false, broadcastAck: true);
+                broadcast.AddBroadcastEventHandler((sender, msg) =>
+                {
+                    _ = HandleIncomingBroadcastAsync(sender, msg);
+                });
+
+                RealtimePresence<LinuxOrbitRealtimePresence>? presence = null;
+                try
+                {
+                    presence = channel.Register<LinuxOrbitRealtimePresence>(LocalDeviceKey);
+                    _presence = presence;
+                    presence.AddPresenceEventHandler(Supabase.Realtime.Interfaces.IRealtimePresence.EventType.Sync, (_, _) => SyncPresenceFromCurrentState());
+                    presence.AddPresenceEventHandler(Supabase.Realtime.Interfaces.IRealtimePresence.EventType.Join, (_, _) => SyncPresenceFromCurrentState());
+                    presence.AddPresenceEventHandler(Supabase.Realtime.Interfaces.IRealtimePresence.EventType.Leave, (_, _) => SyncPresenceFromCurrentState());
+                }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine($"[LinuxOrbit] Presence register warning: {ex.Message}");
+                }
+
+                await channel.Subscribe().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+                _channel = channel;
+                _broadcast = broadcast;
+                _presence = presence;
+                _isConnected = true;
+                return true;
+            }
+
+            bool subscribed = false;
+            try
+            {
+                subscribed = await TrySubscribeChannelAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[LinuxOrbit] Realtime subscribe warning (attempt 1): {ex.Message}");
                 _isConnected = false;
+            }
+
+            if (!subscribed && !App.IsPausedForPower)
+            {
+                try
+                {
+                    Console.Error.WriteLine("[LinuxOrbit] Recycling Realtime transport and retrying subscribe once...");
+                    try { _channel?.Unsubscribe(); } catch { }
+                    if (_channel != null)
+                    {
+                        try { _supabase.Realtime.Remove(_channel); } catch { }
+                    }
+                    _presence = null;
+                    _channel = null;
+                    _broadcast = null;
+                    try { _supabase.Realtime.Disconnect(); } catch { }
+                    await Task.Delay(350).ConfigureAwait(false);
+                    subscribed = await TrySubscribeChannelAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine($"[LinuxOrbit] Realtime connect warning (attempt 2): {ex.Message}");
+                    _isConnected = false;
+                }
+            }
+
+            if (subscribed)
+            {
+                SyncPresenceFromCurrentState();
+                await PublishPresenceNowAsync().ConfigureAwait(false);
+                SyncPresenceFromCurrentState();
+                Console.Error.WriteLine($"[LinuxOrbit] Subscribed to {channelName} (socketConnected={_supabase.Realtime.Socket?.IsConnected == true}, channelJoined={_channel?.IsJoined == true}).");
+
+                // Merge any delayed presence_state frame that arrives shortly after join
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await Task.Delay(700).ConfigureAwait(false);
+                        if (IsConnected) SyncPresenceFromCurrentState();
+                    }
+                    catch { }
+                });
+            }
+            else
+            {
+                _isConnected = false;
+                Console.Error.WriteLine("[LinuxOrbit] Staying on REST until next retry.");
             }
 
             await UpsertLocalDeviceAsync(force: true).ConfigureAwait(false);
@@ -296,14 +436,34 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
         var presence = _presence;
         if (presence == null) return;
 
+        KeyValuePair<string, List<LinuxOrbitRealtimePresence>>[]? snapshot = null;
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            try
+            {
+                var state = presence.CurrentState;
+                if (state == null) return;
+                snapshot = state.ToArray();
+                break;
+            }
+            catch (InvalidOperationException)
+            {
+                // Concurrent modification from WebSocket receive thread — retry once
+                if (attempt == 1) return;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[LinuxOrbit] SyncPresence snapshot warning: {ex.Message}");
+                return;
+            }
+        }
+
+        if (snapshot == null) return;
+
         bool shouldRefreshDb = false;
         string? peerLogLine = null;
         try
         {
-            var state = presence.CurrentState;
-            if (state == null) return;
-
-            var snapshot = state.ToArray();
             var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var peerNames = new List<string>();
 
@@ -311,7 +471,9 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
             {
                 foreach (var kvp in snapshot)
                 {
-                    var items = kvp.Value?.ToArray();
+                    LinuxOrbitRealtimePresence[]? items = null;
+                    try { items = kvp.Value?.ToArray(); }
+                    catch (InvalidOperationException) { continue; }
                     var first = items != null && items.Length > 0 ? items[0] : null;
                     if (first == null) continue;
                     var key = string.IsNullOrWhiteSpace(first.DeviceKey) ? kvp.Key : first.DeviceKey;
@@ -387,19 +549,36 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
         _heartbeatTimer = new Timer(_ =>
         {
             if (App.IsPausedForPower) return;
+            if (Interlocked.CompareExchange(ref _heartbeatRunning, 1, 0) != 0) return;
             _ = Task.Run(async () =>
             {
-                if (!IsConnected)
+                try
                 {
-                    await StartAsync().ConfigureAwait(false);
-                    return;
+                    if (!IsConnected)
+                    {
+                        await StartAsync(forceRecreate: true).ConfigureAwait(false);
+                        return;
+                    }
+                    _heartbeatTick++;
+                    SyncPresenceFromCurrentState();
+                    var tracked = await PublishPresenceNowAsync().ConfigureAwait(false);
+                    if (!tracked && !App.IsPausedForPower)
+                    {
+                        await StartAsync(forceRecreate: true).ConfigureAwait(false);
+                        return;
+                    }
+                    await UpsertLocalDeviceAsync(force: false).ConfigureAwait(false);
+                    if (_heartbeatTick % 7 == 0)
+                        await RefreshFleetAndDropsAsync().ConfigureAwait(false);
                 }
-                _heartbeatTick++;
-                SyncPresenceFromCurrentState();
-                await PublishPresenceNowAsync().ConfigureAwait(false);
-                await UpsertLocalDeviceAsync(force: false).ConfigureAwait(false);
-                if (_heartbeatTick % 7 == 0)
-                    await RefreshFleetAndDropsAsync().ConfigureAwait(false);
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine($"[LinuxOrbit] Heartbeat warning: {ex.Message}");
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref _heartbeatRunning, 0);
+                }
             });
         }, null, TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(45));
     }
@@ -473,23 +652,40 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
         };
     }
 
-    private async Task PublishPresenceNowAsync()
+    private async Task<bool> PublishPresenceNowAsync()
     {
-        var presence = _presence;
-        if (presence == null || App.IsPausedForPower) return;
+        if (App.IsPausedForPower) return false;
+        if (!await _presenceTrackLock.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false))
+        {
+            Console.Error.WriteLine("[LinuxOrbit] Presence track skipped: lock busy.");
+            return false;
+        }
         try
         {
+            var presence = _presence;
+            var channel = _channel;
+            if (presence == null || channel == null || !channel.IsJoined || _supabase.Realtime.Socket?.IsConnected != true)
+                return false;
+
             var payload = await BuildPresencePayloadAsync().ConfigureAwait(false);
             lock (_fleetLock)
             {
                 _livePresences[LocalDeviceKey] = MapToWirePayload(payload);
             }
             RebuildMergedFleet();
-            await presence.Track(payload).ConfigureAwait(false);
+            await presence.Track(payload).WaitAsync(TimeSpan.FromSeconds(6)).ConfigureAwait(false);
+            return true;
         }
         catch (Exception ex)
         {
             Console.Error.WriteLine($"[LinuxOrbit] Presence track warning: {ex.Message}");
+            _isConnected = false;
+            StateChanged?.Invoke();
+            return false;
+        }
+        finally
+        {
+            _presenceTrackLock.Release();
         }
     }
 
@@ -522,13 +718,16 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
                 LastSeenAt = DateTime.UtcNow,
                 IsActive = true
             };
-            await _supabase.From<OrbitDeviceRecord>()
-                .Upsert(row, new QueryOptions
-                {
-                    Upsert = true,
-                    OnConflict = "user_id,device_key",
-                    Returning = QueryOptions.ReturnType.Minimal
-                })
+            await _sessionGuardian.ExecuteWithAuthRetryAsync(
+                () => _supabase.From<OrbitDeviceRecord>()
+                    .Upsert(row, new QueryOptions
+                    {
+                        Upsert = true,
+                        OnConflict = "user_id,device_key",
+                        Returning = QueryOptions.ReturnType.Minimal
+                    }),
+                "OrbitUpsertDevice")
+                .WaitAsync(TimeSpan.FromSeconds(8))
                 .ConfigureAwait(false);
         }
         catch (Exception ex)
@@ -587,14 +786,23 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
         var userId = _supabase.Auth.CurrentUser?.Id;
         if (string.IsNullOrWhiteSpace(userId) || App.IsPausedForPower) return;
 
+        if (!await _refreshLock.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false))
+        {
+            Console.Error.WriteLine("[LinuxOrbit] RefreshFleetAndDropsAsync skipped: previous refresh still running.");
+            return;
+        }
+
         try
         {
             // 1. Read active fleet devices and merge with live Realtime Presence
-            var devResp = await _supabase.From<OrbitDeviceRecord>()
-                .Where(d => d.UserId == userId && d.IsActive == true)
-                .Order(d => d.LastSeenAt, Supabase.Postgrest.Constants.Ordering.Descending)
-                .Limit(32)
-                .Get()
+            var devResp = await _sessionGuardian.ExecuteWithAuthRetryAsync(
+                () => _supabase.From<OrbitDeviceRecord>()
+                    .Where(d => d.UserId == userId && d.IsActive == true)
+                    .Order(d => d.LastSeenAt, Supabase.Postgrest.Constants.Ordering.Descending)
+                    .Limit(32)
+                    .Get(),
+                "OrbitRefreshDevices")
+                .WaitAsync(TimeSpan.FromSeconds(10))
                 .ConfigureAwait(false);
 
             var now = DateTime.UtcNow;
@@ -624,11 +832,14 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
             RebuildMergedFleet();
 
             // 2. Read unconsumed, non-expired drops
-            var dropResp = await _supabase.From<OrbitDropRecord>()
-                .Where(d => d.UserId == userId && d.IsConsumed == false)
-                .Order(d => d.CreatedAt, Supabase.Postgrest.Constants.Ordering.Descending)
-                .Limit(40)
-                .Get()
+            var dropResp = await _sessionGuardian.ExecuteWithAuthRetryAsync(
+                () => _supabase.From<OrbitDropRecord>()
+                    .Where(d => d.UserId == userId && d.IsConsumed == false)
+                    .Order(d => d.CreatedAt, Supabase.Postgrest.Constants.Ordering.Descending)
+                    .Limit(40)
+                    .Get(),
+                "OrbitRefreshDrops")
+                .WaitAsync(TimeSpan.FromSeconds(10))
                 .ConfigureAwait(false);
 
             var dropModels = dropResp?.Models ?? [];
@@ -655,11 +866,18 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
                     CreatedAt = d.CreatedAt
                 })
                 .ToList();
+
+            if (LastToast?.StartsWith("Refresh error:", StringComparison.Ordinal) == true)
+                LastToast = null;
         }
         catch (Exception ex)
         {
             Console.Error.WriteLine($"[LinuxOrbit] Refresh warning: {ex}");
             LastToast = $"Refresh error: {ex.Message}";
+        }
+        finally
+        {
+            _refreshLock.Release();
         }
 
         StateChanged?.Invoke();
@@ -1002,6 +1220,8 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        try { _sessionGuardian.OnSystemWakeDetected -= _wakeHandler; } catch { }
+        try { _supabase.Auth.RemoveStateChangedListener(_authListener); } catch { }
         await StopAsync().ConfigureAwait(false);
     }
 }

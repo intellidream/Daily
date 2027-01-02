@@ -168,9 +168,12 @@ public partial class OrbitView : UserControl
     {
         try
         {
-            LocalDeviceKeyText.Text = $"{_orbit.LocalDisplayName} · {_orbit.LocalDeviceKey}";
-            await _orbit.ForceResyncPresenceAsync();
-            await RefreshAllAsync();
+            if (Dispatcher.UIThread.CheckAccess())
+                LocalDeviceKeyText.Text = $"{_orbit.LocalDisplayName} · {_orbit.LocalDeviceKey}";
+            else
+                Dispatcher.UIThread.Post(() => LocalDeviceKeyText.Text = $"{_orbit.LocalDisplayName} · {_orbit.LocalDeviceKey}");
+
+            await RefreshAllAsync(forceReconnect: !_orbit.IsConnected, showSuccessToast: false);
         }
         catch (Exception ex)
         {
@@ -258,17 +261,32 @@ public partial class OrbitView : UserControl
         }
     }
 
-    private async Task RefreshAllAsync()
+    private async Task RefreshAllAsync(bool forceReconnect = false, bool showSuccessToast = false)
     {
         if (_isRefreshing) return;
         _isRefreshing = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            RefreshBtn.IsEnabled = false;
+            RefreshBtn.Opacity = 0.55;
+        });
         try
         {
-            await _orbit.ForceResyncPresenceAsync();
-            await _orbit.RefreshFleetAndDropsAsync();
-            await RefreshLocalHardwareAsync();
-            RenderOrbitState();
-            RenderMultiCamState();
+            var resyncTask = _orbit.ForceResyncPresenceAsync(forceReconnect);
+            await resyncTask.WaitAsync(TimeSpan.FromSeconds(18)).ConfigureAwait(false);
+            var refreshTask = _orbit.RefreshFleetAndDropsAsync();
+            await refreshTask.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+            await RefreshLocalHardwareAsync().ConfigureAwait(false);
+            Dispatcher.UIThread.Post(() =>
+            {
+                RenderOrbitState();
+                RenderMultiCamState();
+                if (showSuccessToast && string.IsNullOrWhiteSpace(_orbit.LastToast))
+                {
+                    var onlineCount = _orbit.FleetDevices.Count(d => d.IsOnline);
+                    ShowToast($"Synced · {onlineCount} online");
+                }
+            });
         }
         catch (Exception ex)
         {
@@ -278,6 +296,11 @@ public partial class OrbitView : UserControl
         finally
         {
             _isRefreshing = false;
+            Dispatcher.UIThread.Post(() =>
+            {
+                RefreshBtn.IsEnabled = true;
+                RefreshBtn.Opacity = 1.0;
+            });
         }
     }
 
@@ -285,34 +308,38 @@ public partial class OrbitView : UserControl
     {
         try
         {
-            var players = await _sysControl.GetActivePlayersAsync();
+            var players = await _sysControl.GetActivePlayersAsync().ConfigureAwait(false);
             var active = players.FirstOrDefault();
-            if (active != null)
-            {
-                MediaTitleText.Text = string.IsNullOrWhiteSpace(active.Title) ? $"{active.Identity} ({active.PlaybackStatus})" : active.Title;
-                MediaArtistText.Text = $"{active.Identity} · {active.PlaybackStatus}" + (string.IsNullOrWhiteSpace(active.Artist) ? "" : $" · {active.Artist}");
-            }
-            else
-            {
-                MediaTitleText.Text = "No active MPRIS2 player";
-                MediaArtistText.Text = "Open Spotify, Chrome, Firefox, or VLC";
-            }
+            var audio = await _sysControl.GetAudioStateAsync().ConfigureAwait(false);
+            var bat = await _sysControl.GetBatteryStatusAsync().ConfigureAwait(false);
 
-            var audio = await _sysControl.GetAudioStateAsync();
-            _suppressVolumeEvent = true;
-            VolumeSlider.Value = Math.Clamp(audio.VolumePct, 0, 100);
-            _suppressVolumeEvent = false;
-            AudioPctText.Text = audio.IsMuted ? "MUTED" : $"{audio.VolumePct}%";
-            MuteBtn.Content = audio.IsMuted ? "Unmute" : "Mute";
-
-            var bat = await _sysControl.GetBatteryStatusAsync();
-            LocalBatteryText.Text = bat.Summary;
-            var pctMatch = System.Text.RegularExpressions.Regex.Match(bat.Summary ?? "", @"(\d{1,3})%");
-            if (pctMatch.Success && int.TryParse(pctMatch.Groups[1].Value, out var pct))
+            Dispatcher.UIThread.Post(() =>
             {
-                LocalBatteryBar.Width = Math.Clamp(pct, 4, 100) * 3.0;
-                LocalBatteryBar.Background = new SolidColorBrush(Color.Parse(pct < 20 ? "#FF453A" : (pct < 45 ? "#FBBF24" : "#34D399")));
-            }
+                if (active != null)
+                {
+                    MediaTitleText.Text = string.IsNullOrWhiteSpace(active.Title) ? $"{active.Identity} ({active.PlaybackStatus})" : active.Title;
+                    MediaArtistText.Text = $"{active.Identity} · {active.PlaybackStatus}" + (string.IsNullOrWhiteSpace(active.Artist) ? "" : $" · {active.Artist}");
+                }
+                else
+                {
+                    MediaTitleText.Text = "No active MPRIS2 player";
+                    MediaArtistText.Text = "Open Spotify, Chrome, Firefox, or VLC";
+                }
+
+                _suppressVolumeEvent = true;
+                VolumeSlider.Value = Math.Clamp(audio.VolumePct, 0, 100);
+                _suppressVolumeEvent = false;
+                AudioPctText.Text = audio.IsMuted ? "MUTED" : $"{audio.VolumePct}%";
+                MuteBtn.Content = audio.IsMuted ? "Unmute" : "Mute";
+
+                LocalBatteryText.Text = bat.Summary;
+                var pctMatch = System.Text.RegularExpressions.Regex.Match(bat.Summary ?? "", @"(\d{1,3})%");
+                if (pctMatch.Success && int.TryParse(pctMatch.Groups[1].Value, out var pct))
+                {
+                    LocalBatteryBar.Width = Math.Clamp(pct, 4, 100) * 3.0;
+                    LocalBatteryBar.Background = new SolidColorBrush(Color.Parse(pct < 20 ? "#FF453A" : (pct < 45 ? "#FBBF24" : "#34D399")));
+                }
+            });
         }
         catch (Exception ex)
         {
@@ -322,6 +349,11 @@ public partial class OrbitView : UserControl
 
     private void RenderOrbitState()
     {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(RenderOrbitState);
+            return;
+        }
         try
         {
         ConnBadgeText.Text = _orbit.IsConnected ? "Realtime Live" : "Offline / REST";
@@ -509,6 +541,11 @@ public partial class OrbitView : UserControl
 
     private void RenderMultiCamState()
     {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(RenderMultiCamState);
+            return;
+        }
         bool running = _multiCam.IsServerRunning && _multiCam.ActiveObsUrl != null;
         ObsUrlText.Text = running ? _multiCam.ActiveObsUrl! : "Stopped (127.0.0.1:19847)";
         ObsStatusBadge.Text = running ? "LIVE" : "IDLE";
@@ -553,7 +590,7 @@ public partial class OrbitView : UserControl
     private void OnBackClick(object? sender, RoutedEventArgs e) => NavigateBackRequested?.Invoke();
     private async void OnRefreshClick(object? sender, RoutedEventArgs e)
     {
-        try { await RefreshAllAsync(); }
+        try { await RefreshAllAsync(forceReconnect: true, showSuccessToast: true); }
         catch (Exception ex) { Console.Error.WriteLine($"[OrbitView] OnRefreshClick error: {ex}"); ShowToast($"Refresh warning: {ex.Message}"); }
     }
 
@@ -729,6 +766,11 @@ public partial class OrbitView : UserControl
 
     private void ShowToast(string msg)
     {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => ShowToast(msg));
+            return;
+        }
         ToastText.Text = msg;
         ToastBanner.IsVisible = true;
         _toastTimer?.Stop();
