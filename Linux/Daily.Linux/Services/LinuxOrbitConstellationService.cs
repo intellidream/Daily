@@ -40,6 +40,9 @@ public sealed class LinuxOrbitRealtimePresence : BasePresence
     [JsonProperty("active_module")]
     public string? ActiveModule { get; set; } = "dashboard";
 
+    [JsonProperty("now_playing", NullValueHandling = NullValueHandling.Ignore)]
+    public OrbitNowPlaying? NowPlaying { get; set; }
+
     [JsonProperty("loreen_veil")]
     public bool LoreenVeil { get; set; }
 
@@ -593,6 +596,7 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
         BatteryPct = p.BatteryPct,
         BatteryState = string.IsNullOrWhiteSpace(p.BatteryState) ? "unknown" : p.BatteryState,
         ActiveModule = p.ActiveModule,
+        NowPlaying = p.NowPlaying,
         LoreenVeil = p.LoreenVeil,
         LastInteractionMs = p.LastInteractionMs,
         Capabilities = p.Capabilities ?? new OrbitDeviceCapabilities()
@@ -613,8 +617,29 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
     {
         LinuxBatteryStatus? battery = null;
         LinuxAudioState? audio = null;
+        OrbitNowPlaying? nowPlaying = null;
         try { battery = await _sysControl.GetBatteryStatusAsync().ConfigureAwait(false); } catch { }
         try { audio = await _sysControl.GetAudioStateAsync().ConfigureAwait(false); } catch { }
+        try
+        {
+            var players = await _sysControl.GetActivePlayersAsync().ConfigureAwait(false);
+            var active = players.FirstOrDefault(p =>
+                string.Equals(p.PlaybackStatus, "Playing", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(p.PlaybackStatus, "Paused", StringComparison.OrdinalIgnoreCase));
+            if (active != null && (!string.IsNullOrWhiteSpace(active.Title) || !string.IsNullOrWhiteSpace(active.Identity)))
+            {
+                var status = string.Equals(active.PlaybackStatus, "Playing", StringComparison.OrdinalIgnoreCase) ? "playing" : "paused";
+                nowPlaying = new OrbitNowPlaying
+                {
+                    Title = string.IsNullOrWhiteSpace(active.Title) ? FormatMprisAppName(active.Identity) : active.Title.Trim(),
+                    Artist = string.IsNullOrWhiteSpace(active.Artist) ? null : active.Artist.Trim(),
+                    App = FormatMprisAppName(active.Identity),
+                    Status = status,
+                    UpdatedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                };
+            }
+        }
+        catch { }
 
         return new LinuxOrbitRealtimePresence
         {
@@ -626,6 +651,7 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
             BatteryPct = battery?.Percent,
             BatteryState = battery?.State.ToWireValue() ?? "unknown",
             ActiveModule = _activeModule,
+            NowPlaying = nowPlaying,
             LoreenVeil = _loreenVeilActive,
             LastInteractionMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             Capabilities = new OrbitDeviceCapabilities
@@ -650,6 +676,28 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
                 IsMuted = audio?.IsMuted
             }
         };
+    }
+
+    public async Task NotifyLocalMediaChangedAsync()
+    {
+        if (!_isConnected || App.IsPausedForPower) return;
+        await Task.Delay(350).ConfigureAwait(false);
+        await PublishPresenceNowAsync().ConfigureAwait(false);
+    }
+
+    private static string FormatMprisAppName(string? identity)
+    {
+        var raw = (identity ?? string.Empty).Trim().ToLowerInvariant();
+        if (raw.Contains("spotify")) return "Spotify";
+        if (raw.Contains("chromium")) return "Chromium";
+        if (raw.Contains("chrome")) return "Chrome";
+        if (raw.Contains("brave")) return "Brave";
+        if (raw.Contains("firefox")) return "Firefox";
+        if (raw.Contains("vlc")) return "VLC";
+        if (raw.Contains("mpv")) return "mpv";
+        if (raw.Contains("rhythmbox")) return "Rhythmbox";
+        if (raw.Contains("celluloid")) return "Celluloid";
+        return string.IsNullOrWhiteSpace(identity) ? "Media" : char.ToUpperInvariant(identity[0]) + identity[1..];
     }
 
     private async Task<bool> PublishPresenceNowAsync()
@@ -1098,6 +1146,7 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
                     payload.TryGetValue("op", out var mediaOp);
                     var (ok, mMsg) = await _sysControl.SendMediaCommandAsync(mediaOp ?? "play_pause").ConfigureAwait(false);
                     await SendAckAsync(cmd, ok, mMsg).ConfigureAwait(false);
+                    if (ok) _ = NotifyLocalMediaChangedAsync();
                     break;
                 }
 
@@ -1114,6 +1163,7 @@ public sealed class LinuxOrbitConstellationService : IAsyncDisposable
                     else
                         res = (false, "Invalid volume payload");
                     await SendAckAsync(cmd, res.Ok, res.Message).ConfigureAwait(false);
+                    if (res.Ok) _ = NotifyLocalMediaChangedAsync();
                     break;
                 }
 

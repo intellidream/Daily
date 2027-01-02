@@ -106,6 +106,26 @@
         <Border x:Name="FleetCard" Grid.Column="1" Classes="glassCard" Padding="16">
           <ScrollViewer x:Name="FleetListScroll">
             <StackPanel Spacing="10">
+              <!-- Auto-Active Fleet Now Playing Banner (hidden when idle) -->
+              <Border x:Name="FleetNowPlayingBanner" IsVisible="False" CornerRadius="14" Padding="13,11"
+                      Background="#1E00E5FF" BorderBrush="#5500E5FF" BorderThickness="1">
+                <StackPanel Spacing="8">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <StackPanel Grid.Column="0" Spacing="1">
+                      <TextBlock x:Name="FleetNpSourceText" Text="NOW PLAYING" FontSize="9.5" FontWeight="Bold"
+                                 Foreground="#7DD3FC" LetterSpacing="0.8" TextTrimming="CharacterEllipsis" />
+                      <TextBlock x:Name="FleetNpTitleText" Text="" FontSize="13.5" FontWeight="Bold"
+                                 Foreground="White" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Button x:Name="FleetNpSwitchBtn" Grid.Column="1" IsVisible="False" Click="OnCycleFleetMediaClick"
+                            Content="Switch ›" CornerRadius="10" Padding="8,3" FontSize="10" FontWeight="SemiBold"
+                            Background="#24FFFFFF" BorderBrush="#33FFFFFF" BorderThickness="1" Foreground="White"
+                            VerticalAlignment="Center" />
+                  </Grid>
+                  <WrapPanel x:Name="FleetNpControlsPanel" Orientation="Horizontal" />
+                </StackPanel>
+              </Border>
+
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Text="ORBIT FLEET DEVICES" FontSize="11" FontWeight="Bold" Foreground="#C084FC" LetterSpacing="0.8" VerticalAlignment="Center" />
                 <TextBlock x:Name="FleetCountText" Grid.Column="1" Text="0 devices" FontSize="11.5" Foreground="#9FB3C8" />

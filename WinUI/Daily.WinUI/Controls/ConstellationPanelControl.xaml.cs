@@ -22,6 +22,8 @@ public sealed partial class ConstellationPanelControl : UserControl
     private IOrbitConstellationService? _constellation;
     private IPrismService? _prismService;
     private string? _selectedTargetKey;
+    private string? _preferredMediaDeviceKey;
+    private OrbitConstellationDevice? _activeMediaDevice;
 
     public event Action<string, string?>? OpenPrismUrlRequested;
 
@@ -235,6 +237,21 @@ public sealed partial class ConstellationPanelControl : UserControl
             };
             info.Children.Add(nameText);
             info.Children.Add(subText);
+            if (dev.IsOnline && dev.NowPlaying?.HasContent == true)
+            {
+                string npIcon = dev.NowPlaying.IsPlaying ? "♪" : "⏸";
+                string npApp = !string.IsNullOrWhiteSpace(dev.NowPlaying.App) ? $" · {dev.NowPlaying.App}" : string.Empty;
+                info.Children.Add(new TextBlock
+                {
+                    Text = $"{npIcon} {dev.NowPlaying.DisplayLine}{npApp}",
+                    FontSize = 10,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    Foreground = new SolidColorBrush(dev.NowPlaying.IsPlaying
+                        ? (isLcars ? lcarsPalette.Accent : Color.FromArgb(0xFF, 0x7D, 0xD3, 0xFC))
+                        : Color.FromArgb(0xAA, 0xCB, 0xD5, 0xE1)),
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+            }
             Grid.SetColumn(info, 2);
             row.Children.Add(info);
 
@@ -264,6 +281,40 @@ public sealed partial class ConstellationPanelControl : UserControl
                 };
             }
             FleetListPanel.Children.Add(border);
+        }
+
+        // Auto-Active Fleet Now Playing Banner
+        var mediaList = _constellation.Devices.Where(d => d.IsOnline && d.NowPlaying?.HasContent == true).ToList();
+        var activeMedia = OrbitConstellationEngine.SelectActiveMediaDevice(_constellation.Devices, _preferredMediaDeviceKey);
+        _activeMediaDevice = activeMedia;
+        if (activeMedia?.NowPlaying != null)
+        {
+            _preferredMediaDeviceKey = activeMedia.DeviceKey;
+            var np = activeMedia.NowPlaying;
+            string appPart = !string.IsNullOrWhiteSpace(np.App) ? $"{np.App} on " : string.Empty;
+            NowPlayingSourceText.Text = $"{(np.IsPlaying ? "NOW PLAYING" : "PAUSED")} · {appPart}{activeMedia.DisplayName}".ToUpperInvariant();
+            NowPlayingTitleText.Text = np.DisplayLine;
+            NowPlayingPlayBtn.Content = np.IsPlaying ? "⏸" : "▶";
+            NowPlayingSwitchBtn.Visibility = mediaList.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            NowPlayingVolPanel.Visibility = activeMedia.Capabilities.CanVolume ? Visibility.Visible : Visibility.Collapsed;
+            if (isLcars)
+            {
+                var p = Daily_WinUI.Services.SkinManager.CurrentPalette;
+                NowPlayingBanner.Background = new SolidColorBrush(p.SurfaceElevated);
+                NowPlayingBanner.BorderBrush = new SolidColorBrush(p.Primary);
+                NowPlayingSourceText.Foreground = new SolidColorBrush(p.Primary);
+            }
+            else
+            {
+                NowPlayingBanner.Background = new SolidColorBrush(Color.FromArgb(0x1E, 0x00, 0xE5, 0xFF));
+                NowPlayingBanner.BorderBrush = new SolidColorBrush(Color.FromArgb(0x55, 0x00, 0xE5, 0xFF));
+                NowPlayingSourceText.Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0x7D, 0xD3, 0xFC));
+            }
+            NowPlayingBanner.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            NowPlayingBanner.Visibility = Visibility.Collapsed;
         }
 
         // Target Director Card
@@ -588,6 +639,42 @@ public sealed partial class ConstellationPanelControl : UserControl
         if (sender is Button btn && btn.Tag is string op)
         {
             _ = _constellation.SendMediaAsync(op, _selectedTargetKey);
+        }
+    }
+
+    private void NowPlayingSwitchBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_constellation == null) return;
+        var list = _constellation.Devices.Where(d => d.IsOnline && d.NowPlaying?.HasContent == true).ToList();
+        if (list.Count <= 1) return;
+        int idx = list.FindIndex(d => string.Equals(d.DeviceKey, _preferredMediaDeviceKey, StringComparison.OrdinalIgnoreCase));
+        _preferredMediaDeviceKey = list[(idx + 1) % list.Count].DeviceKey;
+        RefreshUI();
+    }
+
+    private async void NowPlayingMediaBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_constellation == null || _activeMediaDevice == null) return;
+        if (sender is not Button btn || btn.Tag is not string op) return;
+        if (_activeMediaDevice.IsLocalDevice)
+            await WindowsSystemRemoteController.HandleMediaAsync(op);
+        else
+            await _constellation.SendMediaAsync(op, _activeMediaDevice.DeviceKey);
+    }
+
+    private void NowPlayingVolBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_constellation == null || _activeMediaDevice == null) return;
+        if (sender is not Button btn || btn.Tag is not string tag) return;
+        if (_activeMediaDevice.IsLocalDevice)
+        {
+            if (tag == "mute") WindowsSystemRemoteController.HandleVolume(null, null, "toggle");
+            else if (int.TryParse(tag, out int d)) WindowsSystemRemoteController.HandleVolume(null, d, null);
+        }
+        else
+        {
+            if (tag == "mute") _ = _constellation.SendVolumeAsync(null, null, "toggle", _activeMediaDevice.DeviceKey);
+            else if (int.TryParse(tag, out int d)) _ = _constellation.SendVolumeAsync(null, d, null, _activeMediaDevice.DeviceKey);
         }
     }
 

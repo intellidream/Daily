@@ -28,6 +28,7 @@ public partial class OrbitView : UserControl
     private bool _isRefreshing;
     private bool? _isCompact;
     private string? _lastRenderedToast;
+    private string? _preferredMediaDeviceKey;
     private Bitmap? _previewBitmap;
     private DispatcherTimer? _toastTimer;
 
@@ -201,6 +202,19 @@ public partial class OrbitView : UserControl
                 if (!c.Classes.Contains("glassCard")) c.Classes.Add("glassCard");
                 c.ClearValue(Border.BorderBrushProperty);
             }
+        }
+        if (skin.IsLcars())
+        {
+            var lp = LcarsPalette.ForSkin(skin);
+            FleetNowPlayingBanner.Background = new SolidColorBrush(lp.SurfaceElevated);
+            FleetNowPlayingBanner.BorderBrush = new SolidColorBrush(lp.Primary);
+            FleetNpSourceText.Foreground = new SolidColorBrush(lp.Primary);
+        }
+        else
+        {
+            FleetNowPlayingBanner.Background = new SolidColorBrush(Color.Parse("#1E00E5FF"));
+            FleetNowPlayingBanner.BorderBrush = new SolidColorBrush(Color.Parse("#5500E5FF"));
+            FleetNpSourceText.Foreground = new SolidColorBrush(Color.Parse("#7DD3FC"));
         }
         RenderModeTabs();
     }
@@ -382,6 +396,7 @@ public partial class OrbitView : UserControl
         var totalDevices = _orbit.FleetDevices.Count;
         var onlineDevices = _orbit.FleetDevices.Count(d => d.IsOnline);
         FleetCountText.Text = $"{totalDevices} device{(totalDevices == 1 ? "" : "s")} · {onlineDevices} online";
+        RenderFleetNowPlayingBanner();
         FleetListPanel.Children.Clear();
         if (_orbit.FleetDevices.Count == 0)
         {
@@ -446,6 +461,25 @@ public partial class OrbitView : UserControl
                 }
 
                 var cardContent = new StackPanel { Spacing = 10, Children = { header } };
+                if (d.NowPlaying?.HasContent == true)
+                {
+                    var npTag = d.NowPlaying.IsPlaying ? "♪" : "⏸";
+                    var appSuffix = !string.IsNullOrWhiteSpace(d.NowPlaying.App) ? $" · {d.NowPlaying.App}" : "";
+                    cardContent.Children.Add(new Border
+                    {
+                        CornerRadius = new CornerRadius(8),
+                        Padding = new Thickness(9, 5),
+                        Background = new SolidColorBrush(Color.Parse(d.NowPlaying.IsPlaying ? "#1D00E5FF" : "#12FFFFFF")),
+                        Child = new TextBlock
+                        {
+                            Text = $"{npTag} {d.NowPlaying.DisplayLine}{appSuffix}",
+                            FontSize = 11,
+                            FontWeight = FontWeight.SemiBold,
+                            Foreground = new SolidColorBrush(Color.Parse(d.NowPlaying.IsPlaying ? "#BAE6FD" : "#CBD5E1")),
+                            TextTrimming = TextTrimming.CharacterEllipsis
+                        }
+                    });
+                }
                 if (!d.IsLocalDevice)
                 {
                     var actions = new WrapPanel { Orientation = Orientation.Horizontal };
@@ -456,10 +490,20 @@ public partial class OrbitView : UserControl
                         bool nextEnabled = !LinuxSettingsService.Load().LoreenVeilEnabled;
                         await _orbit.SendCommandAsync(d.DeviceKey, "loreen_veil_set", new() { ["enabled"] = nextEnabled ? "true" : "false" });
                     }));
-                    actions.Children.Add(MakeActionChip("Play/Pause", async () => await _orbit.SendCommandAsync(d.DeviceKey, "media_toggle", new() { ["op"] = "play_pause" })));
-                    actions.Children.Add(MakeActionChip("Vol -", async () => await _orbit.SendCommandAsync(d.DeviceKey, "volume_set", new() { ["delta"] = "-10" })));
-                    actions.Children.Add(MakeActionChip("Vol +", async () => await _orbit.SendCommandAsync(d.DeviceKey, "volume_set", new() { ["delta"] = "10" })));
-                    actions.Children.Add(MakeActionChip("Lock", async () => await _orbit.SendCommandAsync(d.DeviceKey, "lock_device")));
+                    if (d.Capabilities.CanMedia)
+                    {
+                        actions.Children.Add(MakeActionChip("⏮", async () => await _orbit.SendCommandAsync(d.DeviceKey, "media_toggle", new() { ["op"] = "previous" })));
+                        actions.Children.Add(MakeActionChip("⏯", async () => await _orbit.SendCommandAsync(d.DeviceKey, "media_toggle", new() { ["op"] = "play_pause" })));
+                        actions.Children.Add(MakeActionChip("⏭", async () => await _orbit.SendCommandAsync(d.DeviceKey, "media_toggle", new() { ["op"] = "next" })));
+                    }
+                    if (d.Capabilities.CanVolume)
+                    {
+                        actions.Children.Add(MakeActionChip("Vol -", async () => await _orbit.SendCommandAsync(d.DeviceKey, "volume_set", new() { ["delta"] = "-10" })));
+                        actions.Children.Add(MakeActionChip(d.Capabilities.IsMuted == true ? "Unmute" : "Mute", async () => await _orbit.SendCommandAsync(d.DeviceKey, "volume_set", new() { ["muted"] = "toggle" })));
+                        actions.Children.Add(MakeActionChip("Vol +", async () => await _orbit.SendCommandAsync(d.DeviceKey, "volume_set", new() { ["delta"] = "10" })));
+                    }
+                    if (d.Capabilities.CanLock)
+                        actions.Children.Add(MakeActionChip("Lock", async () => await _orbit.SendCommandAsync(d.DeviceKey, "lock_device")));
                     actions.Children.Add(MakeActionChip("Drop →", () =>
                     {
                         _activeTab = "inbox";
@@ -596,18 +640,91 @@ public partial class OrbitView : UserControl
 
     private async void OnMediaPrevClick(object? sender, RoutedEventArgs e)
     {
-        try { ShowToast((await _sysControl.SendMediaCommandAsync("prev")).Message); await RefreshLocalHardwareAsync(); }
+        try { ShowToast((await _sysControl.SendMediaCommandAsync("prev")).Message); await RefreshLocalHardwareAsync(); _ = _orbit.NotifyLocalMediaChangedAsync(); }
         catch (Exception ex) { ShowToast($"Media error: {ex.Message}"); }
     }
     private async void OnMediaPlayPauseClick(object? sender, RoutedEventArgs e)
     {
-        try { ShowToast((await _sysControl.SendMediaCommandAsync("playpause")).Message); await RefreshLocalHardwareAsync(); }
+        try { ShowToast((await _sysControl.SendMediaCommandAsync("playpause")).Message); await RefreshLocalHardwareAsync(); _ = _orbit.NotifyLocalMediaChangedAsync(); }
         catch (Exception ex) { ShowToast($"Media error: {ex.Message}"); }
     }
     private async void OnMediaNextClick(object? sender, RoutedEventArgs e)
     {
-        try { ShowToast((await _sysControl.SendMediaCommandAsync("next")).Message); await RefreshLocalHardwareAsync(); }
+        try { ShowToast((await _sysControl.SendMediaCommandAsync("next")).Message); await RefreshLocalHardwareAsync(); _ = _orbit.NotifyLocalMediaChangedAsync(); }
         catch (Exception ex) { ShowToast($"Media error: {ex.Message}"); }
+    }
+
+    private void RenderFleetNowPlayingBanner()
+    {
+        var activeList = _orbit.FleetDevices.Where(d => d.IsOnline && d.NowPlaying?.HasContent == true).ToList();
+        var target = OrbitConstellationEngine.SelectActiveMediaDevice(_orbit.FleetDevices, _preferredMediaDeviceKey);
+        if (target == null || target.NowPlaying == null)
+        {
+            FleetNowPlayingBanner.IsVisible = false;
+            return;
+        }
+
+        _preferredMediaDeviceKey = target.DeviceKey;
+        var np = target.NowPlaying;
+        var appPart = !string.IsNullOrWhiteSpace(np.App) ? $"{np.App} on " : "";
+        FleetNpSourceText.Text = $"{(np.IsPlaying ? "NOW PLAYING" : "PAUSED")} · {appPart}{target.DisplayName}".ToUpperInvariant();
+        FleetNpTitleText.Text = np.DisplayLine;
+        FleetNpSwitchBtn.IsVisible = activeList.Count > 1;
+
+        FleetNpControlsPanel.Children.Clear();
+        FleetNpControlsPanel.Children.Add(MakeActionChip("⏮", async () => await DispatchMediaAsync(target, "previous")));
+        FleetNpControlsPanel.Children.Add(MakeActionChip(np.IsPlaying ? "⏸ Pause" : "▶ Play", async () => await DispatchMediaAsync(target, "play_pause")));
+        FleetNpControlsPanel.Children.Add(MakeActionChip("⏭", async () => await DispatchMediaAsync(target, "next")));
+        if (target.Capabilities.CanVolume)
+        {
+            FleetNpControlsPanel.Children.Add(MakeActionChip("Vol -", async () => await DispatchVolumeAsync(target, delta: -10, muteToggle: false)));
+            FleetNpControlsPanel.Children.Add(MakeActionChip(target.Capabilities.IsMuted == true ? "Unmute" : "Mute", async () => await DispatchVolumeAsync(target, delta: 0, muteToggle: true)));
+            FleetNpControlsPanel.Children.Add(MakeActionChip("Vol +", async () => await DispatchVolumeAsync(target, delta: 10, muteToggle: false)));
+        }
+        FleetNowPlayingBanner.IsVisible = true;
+    }
+
+    private void OnCycleFleetMediaClick(object? sender, RoutedEventArgs e)
+    {
+        var activeList = _orbit.FleetDevices.Where(d => d.IsOnline && d.NowPlaying?.HasContent == true).ToList();
+        if (activeList.Count <= 1) return;
+        int idx = activeList.FindIndex(d => string.Equals(d.DeviceKey, _preferredMediaDeviceKey, StringComparison.OrdinalIgnoreCase));
+        _preferredMediaDeviceKey = activeList[(idx + 1) % activeList.Count].DeviceKey;
+        RenderFleetNowPlayingBanner();
+    }
+
+    private async Task DispatchMediaAsync(OrbitConstellationDevice target, string op)
+    {
+        if (target.IsLocalDevice)
+        {
+            var localOp = op switch { "previous" => "prev", "play_pause" => "playpause", _ => op };
+            ShowToast((await _sysControl.SendMediaCommandAsync(localOp)).Message);
+            await RefreshLocalHardwareAsync();
+            _ = _orbit.NotifyLocalMediaChangedAsync();
+        }
+        else
+        {
+            await _orbit.SendCommandAsync(target.DeviceKey, "media_toggle", new() { ["op"] = op });
+        }
+    }
+
+    private async Task DispatchVolumeAsync(OrbitConstellationDevice target, int delta, bool muteToggle)
+    {
+        if (target.IsLocalDevice)
+        {
+            var res = muteToggle ? await _sysControl.ToggleMuteAsync() : await _sysControl.AdjustVolumeAsync(delta);
+            ShowToast(res.Message);
+            await RefreshLocalHardwareAsync();
+            _ = _orbit.NotifyLocalMediaChangedAsync();
+        }
+        else if (muteToggle)
+        {
+            await _orbit.SendCommandAsync(target.DeviceKey, "volume_set", new() { ["muted"] = "toggle" });
+        }
+        else
+        {
+            await _orbit.SendCommandAsync(target.DeviceKey, "volume_set", new() { ["delta"] = delta.ToString() });
+        }
     }
 
     private async void OnVolumeSliderChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)

@@ -131,19 +131,33 @@
             </Border>
           </Button>
 
-          <!-- 3. Orbit Constellation & Media Quick Strip (expandable macOS parity) -->
+          <!-- 3. Orbit Constellation & Dynamic Now Playing Strip -->
           <Border x:Name="OrbitTile" CornerRadius="14" Padding="11,8" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
             <StackPanel Spacing="7">
-              <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="4">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                 <StackPanel Grid.Column="0" Spacing="1" VerticalAlignment="Center">
                   <TextBlock x:Name="OrbitStatusText" Text="Orbit Mesh · 0 online" FontSize="10.5" FontWeight="Bold" Foreground="#34D399" TextTrimming="CharacterEllipsis" />
-                  <TextBlock x:Name="MediaTitleText" Text="No MPRIS2 player" FontSize="10" Foreground="#CBD5E1" TextTrimming="CharacterEllipsis" />
+                  <TextBlock x:Name="OrbitSubText" Text="Cross-device continuity &amp; veil" FontSize="9.5" Foreground="#9FB3C8" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-                <Button x:Name="MediaPlayBtn" Grid.Column="1" Click="OnMediaPlayClick" Width="24" Height="24" Padding="0" CornerRadius="12" Background="#1EFFFFFF" />
-                <Button x:Name="MediaNextBtn" Grid.Column="2" Click="OnMediaNextClick" Width="24" Height="24" Padding="0" CornerRadius="12" Background="#1EFFFFFF" />
-                <Button x:Name="MuteBtn" Grid.Column="3" Click="OnMuteClick" Width="24" Height="24" Padding="0" CornerRadius="12" Background="#1EFFFFFF" />
-                <Button x:Name="OrbitExpandBtn" Grid.Column="4" Click="OnToggleOrbitExpandClick" Width="24" Height="24" Padding="0" CornerRadius="12" Background="#1A00E5FF" ToolTip.Tip="Expand Constellation Fleet" />
+                <Button x:Name="OrbitExpandBtn" Grid.Column="1" Click="OnToggleOrbitExpandClick" Width="24" Height="24" Padding="0" CornerRadius="12" Background="#1A00E5FF" ToolTip.Tip="Expand Constellation Fleet" />
               </Grid>
+
+              <!-- Dynamic Auto-Hide Now Playing Row (shown only when local or Orbit peer has active media) -->
+              <Border x:Name="GlanceNowPlayingRow" IsVisible="False" CornerRadius="10" Padding="8,6"
+                      Background="#1600E5FF" BorderBrush="#3300E5FF" BorderThickness="1">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="3">
+                  <StackPanel Grid.Column="0" Spacing="0.5" VerticalAlignment="Center" Margin="0,0,4,0">
+                    <TextBlock x:Name="MediaTitleText" Text="" FontSize="10.5" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis" />
+                    <Button x:Name="MediaSourceBtn" Click="OnCycleMediaDeviceClick" Background="Transparent" BorderThickness="0" Padding="0" HorizontalAlignment="Left">
+                      <TextBlock x:Name="MediaSourceText" Text="" FontSize="9" Foreground="#7DD3FC" TextTrimming="CharacterEllipsis" />
+                    </Button>
+                  </StackPanel>
+                  <Button x:Name="MediaPrevBtn" Grid.Column="1" Click="OnMediaPrevClick" Width="22" Height="22" Padding="0" CornerRadius="11" Background="#1EFFFFFF" />
+                  <Button x:Name="MediaPlayBtn" Grid.Column="2" Click="OnMediaPlayClick" Width="24" Height="24" Padding="0" CornerRadius="12" Background="#2800E5FF" />
+                  <Button x:Name="MediaNextBtn" Grid.Column="3" Click="OnMediaNextClick" Width="22" Height="22" Padding="0" CornerRadius="11" Background="#1EFFFFFF" />
+                  <Button x:Name="MuteBtn" Grid.Column="4" Click="OnMuteClick" Width="22" Height="22" Padding="0" CornerRadius="11" Background="#1EFFFFFF" />
+                </Grid>
+              </Border>
 
               <StackPanel x:Name="OrbitExpandedPanel" IsVisible="False" Spacing="6">
                 <Rectangle Height="1" Fill="#16FFFFFF" />

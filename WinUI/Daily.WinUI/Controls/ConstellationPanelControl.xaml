@@ -131,6 +131,33 @@
                 </Button>
             </StackPanel>
 
+            <!-- Auto-Active Fleet Now Playing Banner (collapsed when idle) -->
+            <Border x:Name="NowPlayingBanner" Visibility="Collapsed" Background="#1E00E5FF" BorderBrush="#5500E5FF" BorderThickness="1" CornerRadius="12" Padding="10,8">
+                <StackPanel Spacing="6">
+                    <Grid ColumnSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Spacing="1">
+                            <TextBlock x:Name="NowPlayingSourceText" Text="NOW PLAYING" FontSize="9" FontWeight="Bold" Foreground="#FF7DD3FC" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="NowPlayingTitleText" Text="" FontSize="12" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                        <Button x:Name="NowPlayingSwitchBtn" Grid.Column="1" Visibility="Collapsed" Click="NowPlayingSwitchBtn_Click" Content="Switch ›" FontSize="10" Padding="7,3" CornerRadius="9" VerticalAlignment="Center"/>
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <Button Click="NowPlayingMediaBtn_Click" Tag="previous" Content="⏮" FontSize="11" Padding="8,4" CornerRadius="9"/>
+                        <Button x:Name="NowPlayingPlayBtn" Click="NowPlayingMediaBtn_Click" Tag="play_pause" Content="⏯" FontSize="11" Padding="10,4" CornerRadius="9"/>
+                        <Button Click="NowPlayingMediaBtn_Click" Tag="next" Content="⏭" FontSize="11" Padding="8,4" CornerRadius="9"/>
+                        <StackPanel x:Name="NowPlayingVolPanel" Orientation="Horizontal" Spacing="5">
+                            <Button Click="NowPlayingVolBtn_Click" Tag="-10" Content="−" FontSize="12" Padding="8,4" CornerRadius="9"/>
+                            <Button Click="NowPlayingVolBtn_Click" Tag="mute" Content="🔇" FontSize="11" Padding="8,4" CornerRadius="9"/>
+                            <Button Click="NowPlayingVolBtn_Click" Tag="10" Content="+" FontSize="12" Padding="8,4" CornerRadius="9"/>
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
             <!-- Fleet List -->
             <TextBlock Text="FLEET PRESENCE" FontSize="10" FontWeight="Bold" Opacity="0.55" Foreground="{ThemeResource AppFgColorBrush}"/>
             <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto">

@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using Daily.Models;
 using Windows.Media.Control;
 
 namespace Daily_WinUI.Services;
@@ -75,6 +76,86 @@ internal static class WindowsSystemRemoteController
         {
             return (false, $"Volume error: {ex.Message}");
         }
+    }
+
+    public static async Task<OrbitNowPlaying?> ReadCurrentNowPlayingAsync()
+    {
+        try
+        {
+            var mgr = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+            if (mgr == null) return null;
+
+            GlobalSystemMediaTransportControlsSession? picked = null;
+            string status = "paused";
+            var sessions = mgr.GetSessions();
+            if (sessions != null)
+            {
+                foreach (var s in sessions)
+                {
+                    var pb = s.GetPlaybackInfo()?.PlaybackStatus;
+                    if (pb == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+                    {
+                        picked = s;
+                        status = "playing";
+                        break;
+                    }
+                }
+            }
+
+            if (picked == null)
+            {
+                var current = mgr.GetCurrentSession();
+                if (current == null) return null;
+                var pb = current.GetPlaybackInfo()?.PlaybackStatus;
+                if (pb == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+                {
+                    picked = current;
+                    status = "playing";
+                }
+                else if (pb == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused)
+                {
+                    picked = current;
+                    status = "paused";
+                }
+                else
+                {
+                    return null;
+                }
+            }
+
+            var props = await picked.TryGetMediaPropertiesAsync();
+            var title = props?.Title?.Trim();
+            if (string.IsNullOrWhiteSpace(title)) return null;
+
+            return new OrbitNowPlaying
+            {
+                Title = title,
+                Artist = string.IsNullOrWhiteSpace(props?.Artist) ? null : props!.Artist.Trim(),
+                App = FormatSourceApp(picked.SourceAppUserModelId),
+                Status = status,
+                UpdatedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+            };
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string FormatSourceApp(string? aumid)
+    {
+        var raw = (aumid ?? string.Empty).Trim().ToLowerInvariant();
+        if (raw.Contains("spotify")) return "Spotify";
+        if (raw.Contains("brave")) return "Brave";
+        if (raw.Contains("msedge") || raw.Contains("edge")) return "Edge";
+        if (raw.Contains("chrome")) return "Chrome";
+        if (raw.Contains("firefox")) return "Firefox";
+        if (raw.Contains("vlc")) return "VLC";
+        if (raw.Contains("zunemusic") || raw.Contains("mediaplayer")) return "Media Player";
+        if (raw.Contains("itunes") || raw.Contains("applemusic")) return "Apple Music";
+        if (string.IsNullOrWhiteSpace(aumid)) return "Media";
+        var baseName = aumid.Split('!')[0].Split('.')[0];
+        return string.IsNullOrWhiteSpace(baseName) ? "Media" : baseName;
     }
 
     public static async Task<(bool ok, string message)> HandleMediaAsync(string op)

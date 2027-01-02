@@ -55,6 +55,9 @@ public sealed class OrbitRealtimePresence : BasePresence
     [JsonProperty("handoff")]
     public OrbitHandoffContext? Handoff { get; set; }
 
+    [JsonProperty("now_playing", NullValueHandling = NullValueHandling.Ignore)]
+    public OrbitNowPlaying? NowPlaying { get; set; }
+
     [JsonProperty("loreen_veil")]
     public bool LoreenVeil { get; set; }
 
@@ -81,6 +84,10 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
     private Supabase.Gotrue.Interfaces.IGotrueClient<Supabase.Gotrue.User, Supabase.Gotrue.Session>.AuthEventHandler? _authListener;
     private Timer? _heartbeatTimer;
     private Timer? _debounceTimer;
+    private Timer? _mediaDebounceTimer;
+    private OrbitNowPlaying? _cachedNowPlaying;
+    private Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager? _gsmtcManager;
+    private Windows.Media.Control.GlobalSystemMediaTransportControlsSession? _gsmtcSession;
 
     private readonly Dictionary<string, OrbitPresencePayload> _livePresences = new(StringComparer.OrdinalIgnoreCase);
     private List<OrbitDeviceRecord> _dbRecords = new();
@@ -295,11 +302,13 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
             {
                 _ = Task.Run(async () =>
                 {
+                    await RefreshNowPlayingAsync(publishIfChanged: false).ConfigureAwait(false);
                     await PublishPresenceNowAsync().ConfigureAwait(false);
                     await UpsertLocalDeviceRecordAsync(force: false).ConfigureAwait(false);
                     await EvaluateAndDispatchBatteryGuardianAsync().ConfigureAwait(false);
                 });
             }, null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+            _ = InitGsmtcWatcherAsync();
 
             await PublishPresenceNowAsync().ConfigureAwait(false);
             await UpsertLocalDeviceRecordAsync(force: true).ConfigureAwait(false);
@@ -326,6 +335,9 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         _heartbeatTimer = null;
         _debounceTimer?.Dispose();
         _debounceTimer = null;
+        _mediaDebounceTimer?.Dispose();
+        _mediaDebounceTimer = null;
+        DetachGsmtcWatcher();
 
         if (_presence != null)
         {
@@ -1722,6 +1734,7 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
             BatteryState = batState.ToWireValue(),
             ActiveModule = _localActiveModule,
             Handoff = handoff,
+            NowPlaying = _cachedNowPlaying,
             LoreenVeil = veilActive,
             LastInteractionMs = _localLastInteractionMs,
             Capabilities = BuildCapabilitiesWithVeil(veilActive, volPct, volMuted)
@@ -1760,10 +1773,92 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
         BatteryState = p.BatteryState,
         ActiveModule = p.ActiveModule,
         Handoff = p.Handoff,
+        NowPlaying = p.NowPlaying,
         LoreenVeil = p.LoreenVeil,
         LastInteractionMs = p.LastInteractionMs,
         Capabilities = p.Capabilities
     };
+
+    private async Task InitGsmtcWatcherAsync()
+    {
+        try
+        {
+            await RefreshNowPlayingAsync(publishIfChanged: false).ConfigureAwait(false);
+            if (_gsmtcManager != null) return;
+            _gsmtcManager = await Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+            if (_gsmtcManager == null) return;
+            _gsmtcManager.CurrentSessionChanged += OnGsmtcCurrentSessionChanged;
+            AttachGsmtcSession(_gsmtcManager.GetCurrentSession());
+        }
+        catch { }
+    }
+
+    private void DetachGsmtcWatcher()
+    {
+        try
+        {
+            if (_gsmtcSession != null)
+            {
+                _gsmtcSession.MediaPropertiesChanged -= OnGsmtcSessionChanged;
+                _gsmtcSession.PlaybackInfoChanged -= OnGsmtcSessionChanged;
+                _gsmtcSession = null;
+            }
+            if (_gsmtcManager != null)
+            {
+                _gsmtcManager.CurrentSessionChanged -= OnGsmtcCurrentSessionChanged;
+                _gsmtcManager = null;
+            }
+        }
+        catch { }
+    }
+
+    private void AttachGsmtcSession(Windows.Media.Control.GlobalSystemMediaTransportControlsSession? session)
+    {
+        if (_gsmtcSession != null)
+        {
+            try
+            {
+                _gsmtcSession.MediaPropertiesChanged -= OnGsmtcSessionChanged;
+                _gsmtcSession.PlaybackInfoChanged -= OnGsmtcSessionChanged;
+            }
+            catch { }
+        }
+        _gsmtcSession = session;
+        if (_gsmtcSession != null)
+        {
+            try
+            {
+                _gsmtcSession.MediaPropertiesChanged += OnGsmtcSessionChanged;
+                _gsmtcSession.PlaybackInfoChanged += OnGsmtcSessionChanged;
+            }
+            catch { }
+        }
+    }
+
+    private void OnGsmtcCurrentSessionChanged(Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager sender, Windows.Media.Control.CurrentSessionChangedEventArgs args)
+    {
+        try { AttachGsmtcSession(sender.GetCurrentSession()); } catch { }
+        ScheduleNowPlayingRefresh();
+    }
+
+    private void OnGsmtcSessionChanged(Windows.Media.Control.GlobalSystemMediaTransportControlsSession sender, object args) => ScheduleNowPlayingRefresh();
+
+    private void ScheduleNowPlayingRefresh()
+    {
+        _mediaDebounceTimer?.Dispose();
+        _mediaDebounceTimer = new Timer(_ => _ = RefreshNowPlayingAsync(publishIfChanged: true), null, TimeSpan.FromMilliseconds(1500), Timeout.InfiniteTimeSpan);
+    }
+
+    private async Task RefreshNowPlayingAsync(bool publishIfChanged)
+    {
+        var next = await WindowsSystemRemoteController.ReadCurrentNowPlayingAsync().ConfigureAwait(false);
+        string prevSig = _cachedNowPlaying == null ? "" : $"{_cachedNowPlaying.Title}|{_cachedNowPlaying.Artist}|{_cachedNowPlaying.App}|{_cachedNowPlaying.Status}";
+        string nextSig = next == null ? "" : $"{next.Title}|{next.Artist}|{next.App}|{next.Status}";
+        if (string.Equals(prevSig, nextSig, StringComparison.Ordinal)) return;
+        _cachedNowPlaying = next;
+        if (publishIfChanged && IsConnected)
+            await PublishPresenceNowAsync().ConfigureAwait(false);
+    }
 
     private async Task PublishPresenceNowAsync()
     {
@@ -1967,6 +2062,14 @@ public sealed class OrbitConstellationService : IOrbitConstellationService
                     string op = cmd.Payload.TryGetValue("op", out var opVal) ? opVal : "play_pause";
                     var (ok, msg) = await WindowsSystemRemoteController.HandleMediaAsync(op).ConfigureAwait(false);
                     await SendAckAsync(cmd, ok, msg).ConfigureAwait(false);
+                    if (ok)
+                    {
+                        _ = Task.Run(async () =>
+                        {
+                            await Task.Delay(350).ConfigureAwait(false);
+                            await RefreshNowPlayingAsync(publishIfChanged: true).ConfigureAwait(false);
+                        });
+                    }
                     break;
                 }
 

@@ -478,4 +478,60 @@ final class OrbitConstellationTests: XCTestCase {
         let decodedFuture = try decoder.decode(OrbitDeviceRecord.self, from: Data(futureRecordJson.utf8))
         XCTAssertEqual(decodedFuture.platform, .windows)
     }
+
+    func testNowPlayingWireRoundTripAndActiveDeviceSelection() throws {
+        // Legacy payload without now_playing decodes cleanly as nil
+        let legacyJson = #"{"device_key":"linux-mubuntu","display_name":"MUBUNTU","platform":"linux","form_factor":"desktop","state":"active"}"#
+        let legacy = try JSONDecoder().decode(OrbitPresencePayload.self, from: Data(legacyJson.utf8))
+        XCTAssertNil(legacy.nowPlaying)
+
+        // Full now_playing round-trip
+        let np = OrbitNowPlaying(title: "Bohemian Rhapsody", artist: "Queen", app: "Spotify", status: "playing", updatedAtMs: 1_767_326_400_000)
+        XCTAssertTrue(np.isPlaying)
+        XCTAssertTrue(np.hasContent)
+        XCTAssertEqual(np.displayLine, "Bohemian Rhapsody — Queen")
+
+        let payload = OrbitPresencePayload(
+            deviceKey: "linux-mubuntu",
+            displayName: "MUBUNTU",
+            platform: .linux,
+            formFactor: .desktop,
+            state: .active,
+            nowPlaying: np
+        )
+        let encoded = try JSONEncoder().encode(payload)
+        let jsonStr = try XCTUnwrap(String(data: encoded, encoding: .utf8))
+        XCTAssertTrue(jsonStr.contains("\"now_playing\""))
+        XCTAssertTrue(jsonStr.contains("\"updated_at_ms\":1767326400000"))
+
+        let decoded = try JSONDecoder().decode(OrbitPresencePayload.self, from: encoded)
+        XCTAssertEqual(decoded.nowPlaying, np)
+
+        // Priority selection: playing > paused > offline, preferred overrides
+        let now = Date()
+        let pausedLive = OrbitConstellationDevice(
+            deviceKey: "win-1", displayName: "WIN", platform: .windows, formFactor: .desktop,
+            state: .active, batteryState: .unknown, nowPlaying: OrbitNowPlaying(title: "Paused Track", status: "paused", updatedAtMs: 2_000),
+            loreenVeil: false, lastInteractionMs: 2_000, lastSeenAt: now, capabilities: OrbitDeviceCapabilities(canMedia: true),
+            isLocalDevice: false, isLiveConnected: true
+        )
+        let playingLive = OrbitConstellationDevice(
+            deviceKey: "lin-1", displayName: "MUBUNTU", platform: .linux, formFactor: .desktop,
+            state: .active, batteryState: .unknown, nowPlaying: OrbitNowPlaying(title: "Live Track", artist: "Artist", app: "Spotify", status: "playing", updatedAtMs: 1_000),
+            loreenVeil: false, lastInteractionMs: 1_000, lastSeenAt: now, capabilities: OrbitDeviceCapabilities(canMedia: true),
+            isLocalDevice: false, isLiveConnected: true
+        )
+        let offlineMedia = OrbitConstellationDevice(
+            deviceKey: "off-1", displayName: "OFF", platform: .windows, formFactor: .desktop,
+            state: .offline, batteryState: .unknown, nowPlaying: OrbitNowPlaying(title: "Stale", status: "playing", updatedAtMs: 9_000),
+            loreenVeil: false, lastInteractionMs: 9_000, lastSeenAt: now, capabilities: OrbitDeviceCapabilities(canMedia: true),
+            isLocalDevice: false, isLiveConnected: false
+        )
+
+        let fleet = [offlineMedia, pausedLive, playingLive]
+        XCTAssertEqual(OrbitConstellationEngine.selectActiveMediaDevice(from: fleet)?.deviceKey, "lin-1")
+        XCTAssertEqual(OrbitConstellationEngine.selectActiveMediaDevice(from: fleet, preferredDeviceKey: "win-1")?.deviceKey, "win-1")
+        XCTAssertEqual(OrbitConstellationEngine.selectActiveMediaDevice(from: fleet, preferredDeviceKey: "off-1")?.deviceKey, "lin-1")
+        XCTAssertNil(OrbitConstellationEngine.selectActiveMediaDevice(from: [offlineMedia]))
+    }
 }

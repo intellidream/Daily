@@ -200,21 +200,41 @@
 
                     <!-- Orbit Constellation Quick Glance -->
                     <Border Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="12" Padding="11,9">
-                        <Grid ColumnSpacing="8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <FontIcon Grid.Column="0" Glyph="&#xE701;" FontFamily="Segoe Fluent Icons" FontSize="16" Foreground="#FF00E5FF" VerticalAlignment="Center"/>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                                <TextBlock x:Name="GlanceConstellationTitle" Text="Constellation • 0 live" FontSize="12.5" FontWeight="SemiBold" Foreground="{ThemeResource AppFgColorBrush}"/>
-                                <TextBlock x:Name="GlanceConstellationSub" Text="Cross-device continuity &amp; veil" FontSize="10.5" Foreground="{ThemeResource AppFgMutedColorBrush}" TextTrimming="CharacterEllipsis"/>
-                            </StackPanel>
-                            <Button Grid.Column="2" Click="GlanceConstellationVeilAll_Click" Background="#2400E5FF" BorderBrush="#4D00E5FF" BorderThickness="1" CornerRadius="10" Padding="8,4">
-                                <TextBlock x:Name="GlanceConstellationVeilLabel" Text="Veil All" FontSize="10.5" FontWeight="SemiBold" Foreground="#FF00E5FF"/>
-                            </Button>
-                        </Grid>
+                        <StackPanel Spacing="7">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Grid.Column="0" Glyph="&#xE701;" FontFamily="Segoe Fluent Icons" FontSize="16" Foreground="#FF00E5FF" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                    <TextBlock x:Name="GlanceConstellationTitle" Text="Constellation • 0 live" FontSize="12.5" FontWeight="SemiBold" Foreground="{ThemeResource AppFgColorBrush}"/>
+                                    <TextBlock x:Name="GlanceConstellationSub" Text="Cross-device continuity &amp; veil" FontSize="10.5" Foreground="{ThemeResource AppFgMutedColorBrush}" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                                <Button Grid.Column="2" Click="GlanceConstellationVeilAll_Click" Background="#2400E5FF" BorderBrush="#4D00E5FF" BorderThickness="1" CornerRadius="10" Padding="8,4">
+                                    <TextBlock x:Name="GlanceConstellationVeilLabel" Text="Veil All" FontSize="10.5" FontWeight="SemiBold" Foreground="#FF00E5FF"/>
+                                </Button>
+                            </Grid>
+                            <!-- Dynamic Auto-Hide Now Playing Strip -->
+                            <Border x:Name="GlanceNowPlayingRow" Visibility="Collapsed" Background="#1600E5FF" BorderBrush="#3300E5FF" BorderThickness="1" CornerRadius="9" Padding="8,5">
+                                <Grid ColumnSpacing="4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="0">
+                                        <TextBlock x:Name="GlanceNowPlayingTitle" Text="" FontSize="10.5" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock x:Name="GlanceNowPlayingSource" Text="" FontSize="9" Foreground="#FF7DD3FC" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Click="GlanceMediaBtn_Click" Tag="previous" Content="⏮" FontSize="10" Padding="6,3" CornerRadius="8"/>
+                                    <Button x:Name="GlanceMediaPlayBtn" Grid.Column="2" Click="GlanceMediaBtn_Click" Tag="play_pause" Content="⏯" FontSize="10" Padding="7,3" CornerRadius="8"/>
+                                    <Button Grid.Column="3" Click="GlanceMediaBtn_Click" Tag="next" Content="⏭" FontSize="10" Padding="6,3" CornerRadius="8"/>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
                     </Border>
 
                     <!-- Prism Assisted Web Studio Quick Glance -->

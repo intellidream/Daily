@@ -222,6 +222,35 @@ public sealed class OrbitHandoffContext
     public string? Url { get; set; }
 }
 
+public sealed class OrbitNowPlaying
+{
+    [JsonProperty("title")]
+    public string Title { get; set; } = string.Empty;
+
+    [JsonProperty("artist")]
+    public string? Artist { get; set; }
+
+    [JsonProperty("app")]
+    public string? App { get; set; }
+
+    [JsonProperty("status")]
+    public string Status { get; set; } = "playing"; // "playing" | "paused"
+
+    [JsonProperty("updated_at_ms")]
+    public long UpdatedAtMs { get; set; } = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+    [JsonIgnore]
+    public bool IsPlaying => string.Equals(Status, "playing", StringComparison.OrdinalIgnoreCase);
+
+    [JsonIgnore]
+    public bool HasContent => !string.IsNullOrWhiteSpace(Title);
+
+    [JsonIgnore]
+    public string DisplayLine => !string.IsNullOrWhiteSpace(Artist)
+        ? $"{Title.Trim()} — {Artist!.Trim()}"
+        : Title.Trim();
+}
+
 public sealed class OrbitPresencePayload
 {
     [JsonProperty("device_key")]
@@ -250,6 +279,9 @@ public sealed class OrbitPresencePayload
 
     [JsonProperty("handoff")]
     public OrbitHandoffContext? Handoff { get; set; }
+
+    [JsonProperty("now_playing", NullValueHandling = NullValueHandling.Ignore)]
+    public OrbitNowPlaying? NowPlaying { get; set; }
 
     [JsonProperty("loreen_veil")]
     public bool LoreenVeil { get; set; }
@@ -465,6 +497,7 @@ public sealed class OrbitConstellationDevice
     public OrbitBatteryState BatteryState { get; set; }
     public string? ActiveModule { get; set; }
     public OrbitHandoffContext? Handoff { get; set; }
+    public OrbitNowPlaying? NowPlaying { get; set; }
     public bool LoreenVeil { get; set; }
     public long LastInteractionMs { get; set; }
     public OrbitDeviceCapabilities Capabilities { get; set; } = new();
@@ -597,6 +630,7 @@ public static class OrbitConstellationEngine
                 BatteryState = OrbitBatteryStateExtensions.FromWireValue(record.LastBatteryState),
                 ActiveModule = record.LastActiveModule,
                 Handoff = null,
+                NowPlaying = null,
                 LoreenVeil = record.Capabilities?.LoreenVeilActive ?? false,
                 LastInteractionMs = new DateTimeOffset(DateTime.SpecifyKind(record.LastSeenAt, DateTimeKind.Utc)).ToUnixTimeMilliseconds(),
                 Capabilities = record.Capabilities ?? new OrbitDeviceCapabilities(),
@@ -620,6 +654,7 @@ public static class OrbitConstellationEngine
                 BatteryState = OrbitBatteryStateExtensions.FromWireValue(p.BatteryState),
                 ActiveModule = p.ActiveModule,
                 Handoff = p.Handoff,
+                NowPlaying = p.NowPlaying,
                 LoreenVeil = p.LoreenVeil,
                 LastInteractionMs = p.LastInteractionMs,
                 Capabilities = p.Capabilities ?? new OrbitDeviceCapabilities(),
@@ -646,6 +681,28 @@ public static class OrbitConstellationEngine
                         && d.Handoff != null
                         && !string.IsNullOrWhiteSpace(d.Handoff.Title))
             .OrderByDescending(d => d.LastInteractionMs)
+            .FirstOrDefault();
+    }
+
+    public static OrbitConstellationDevice? SelectActiveMediaDevice(
+        IEnumerable<OrbitConstellationDevice> devices,
+        string? preferredDeviceKey = null)
+    {
+        var active = devices
+            .Where(d => d.IsOnline && d.NowPlaying?.HasContent == true)
+            .ToList();
+        if (active.Count == 0) return null;
+
+        if (!string.IsNullOrWhiteSpace(preferredDeviceKey))
+        {
+            var preferred = active.FirstOrDefault(d => string.Equals(d.DeviceKey, preferredDeviceKey, StringComparison.OrdinalIgnoreCase));
+            if (preferred != null) return preferred;
+        }
+
+        return active
+            .OrderByDescending(d => d.NowPlaying!.IsPlaying)
+            .ThenByDescending(d => d.NowPlaying!.UpdatedAtMs)
+            .ThenByDescending(d => d.IsLocalDevice)
             .FirstOrDefault();
     }
 

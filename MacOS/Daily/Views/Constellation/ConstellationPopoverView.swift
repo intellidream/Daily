@@ -12,6 +12,7 @@ public struct ConstellationPopoverView: View {
     @State private var shortcutInput: String = ""
     @State private var beamableTab: (url: String, title: String)? = nil
     @State private var recentActionBadge: String? = nil
+    @State private var preferredMediaDeviceKey: String? = nil
 
     public var onSelectModule: ((NavigationTab) -> Void)?
 
@@ -72,6 +73,12 @@ public struct ConstellationPopoverView: View {
                 }
                 targetIndicatorBar
                 globalContinuityBar
+                if let mediaDevice = OrbitConstellationEngine.selectActiveMediaDevice(
+                    from: constellation.devices,
+                    preferredDeviceKey: preferredMediaDeviceKey
+                ), let np = mediaDevice.nowPlaying {
+                    nowPlayingBanner(device: mediaDevice, nowPlaying: np)
+                }
                 if let aiResult = constellation.lastAiOffloadResult {
                     aiResultCard(aiResult)
                 }
@@ -113,6 +120,77 @@ public struct ConstellationPopoverView: View {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             if recentActionBadge == key { recentActionBadge = nil }
         }
+    }
+
+    private func nowPlayingBanner(device: OrbitConstellationDevice, nowPlaying np: OrbitNowPlaying) -> some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        let activeList = constellation.devices.filter { $0.isOnline && ($0.nowPlaying?.hasContent == true) }
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 7) {
+                Image(systemName: np.isPlaying ? "music.note" : "pause.fill")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(isLcars ? p.primary : ThemeColors.accentCyan)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("\(np.isPlaying ? "NOW PLAYING" : "PAUSED") · \(np.app.map { "\($0) on " } ?? "")\(device.displayName)".uppercased())
+                        .font(isLcars ? .lcars(size: 9.5, weight: .bold) : .system(size: 9, weight: .bold))
+                        .foregroundColor(isLcars ? p.primary : ThemeColors.accentCyan)
+                        .lineLimit(1)
+                    Text(np.displayLine)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                if activeList.count > 1 {
+                    Button {
+                        if let idx = activeList.firstIndex(where: { $0.deviceKey == device.deviceKey }) {
+                            preferredMediaDeviceKey = activeList[(idx + 1) % activeList.count].deviceKey
+                        }
+                    } label: {
+                        Text("\(activeList.count) ›")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(Color.white.opacity(0.14), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            HStack(spacing: 5) {
+                remoteIconChip("backward.fill", help: "Previous Track") {
+                    Task { await constellation.sendMedia(op: "previous", targetDeviceKey: device.deviceKey) }
+                }
+                remoteIconChip(np.isPlaying ? "pause.fill" : "play.fill", tint: isLcars ? p.primary : ThemeColors.accentCyan, help: "Play / Pause") {
+                    Task { await constellation.sendMedia(op: "play_pause", targetDeviceKey: device.deviceKey) }
+                }
+                remoteIconChip("forward.fill", help: "Next Track") {
+                    Task { await constellation.sendMedia(op: "next", targetDeviceKey: device.deviceKey) }
+                }
+                if device.capabilities.canVolume {
+                    Divider().frame(height: 14).overlay(Color.white.opacity(0.2))
+                    remoteIconChip("speaker.wave.1.fill", help: "Volume -10%") {
+                        Task { await constellation.sendVolume(delta: -10, targetDeviceKey: device.deviceKey) }
+                    }
+                    remoteIconChip(device.capabilities.isMuted == true ? "speaker.slash.fill" : "speaker.wave.2.fill", tint: device.capabilities.isMuted == true ? .red : .white.opacity(0.9), help: "Mute Toggle") {
+                        Task { await constellation.sendVolume(muted: "toggle", targetDeviceKey: device.deviceKey) }
+                    }
+                    remoteIconChip("speaker.wave.3.fill", help: "Volume +10%") {
+                        Task { await constellation.sendVolume(delta: 10, targetDeviceKey: device.deviceKey) }
+                    }
+                }
+                Spacer()
+            }
+        }
+        .padding(10)
+        .background((isLcars ? p.surfaceElevated : ThemeColors.accentCyan.opacity(0.12)), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(isLcars ? p.primary.opacity(0.8) : ThemeColors.accentCyan.opacity(0.35), lineWidth: 1)
+        )
     }
 
     private func inlineStatusBanner(_ message: String) -> some View {
@@ -435,6 +513,17 @@ public struct ConstellationPopoverView: View {
                         }
                     }
                     .font(isLcars ? .lcarsNumeric(size: 10.5, weight: .medium) : .system(size: 10.5, weight: .medium))
+
+                    if let np = device.nowPlaying, np.hasContent, device.isOnline {
+                        HStack(spacing: 4) {
+                            Image(systemName: np.isPlaying ? "music.note" : "pause.fill")
+                                .font(.system(size: 8.5, weight: .bold))
+                            Text(np.app.map { "\(np.displayLine) · \($0)" } ?? np.displayLine)
+                                .lineLimit(1)
+                        }
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(np.isPlaying ? (isLcars ? p.accentInfo : ThemeColors.accentCyan) : .white.opacity(0.6))
+                    }
                 }
 
                 Spacer()

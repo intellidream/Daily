@@ -460,6 +460,61 @@ public struct OrbitHandoffContext: Codable, Hashable, Sendable {
     }
 }
 
+public struct OrbitNowPlaying: Codable, Hashable, Sendable {
+    public var title: String
+    public var artist: String?
+    public var app: String?
+    public var status: String
+    public var updatedAtMs: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case title
+        case artist
+        case app
+        case status
+        case updatedAtMs = "updated_at_ms"
+    }
+
+    public init(
+        title: String,
+        artist: String? = nil,
+        app: String? = nil,
+        status: String = "playing",
+        updatedAtMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    ) {
+        self.title = title
+        self.artist = artist
+        self.app = app
+        self.status = status
+        self.updatedAtMs = updatedAtMs
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        artist = try c.decodeIfPresent(String.self, forKey: .artist)
+        app = try c.decodeIfPresent(String.self, forKey: .app)
+        status = try c.decodeIfPresent(String.self, forKey: .status) ?? "playing"
+        updatedAtMs = try c.decodeIfPresent(Int64.self, forKey: .updatedAtMs) ?? 0
+    }
+
+    public var isPlaying: Bool {
+        status.lowercased() == "playing"
+    }
+
+    public var hasContent: Bool {
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    public var displayLine: String {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let a = artist?.trimmingCharacters(in: .whitespacesAndNewlines), !a.isEmpty {
+            return "\(t) — \(a)"
+        }
+        return t
+    }
+}
+
 // MARK: - Realtime Presence Wire Payload
 
 public struct OrbitPresencePayload: Codable, Hashable, Sendable {
@@ -472,6 +527,7 @@ public struct OrbitPresencePayload: Codable, Hashable, Sendable {
     public var batteryState: OrbitBatteryState
     public var activeModule: String?
     public var handoff: OrbitHandoffContext?
+    public var nowPlaying: OrbitNowPlaying?
     public var loreenVeil: Bool
     public var lastInteractionMs: Int64
     public var capabilities: OrbitDeviceCapabilities
@@ -486,6 +542,7 @@ public struct OrbitPresencePayload: Codable, Hashable, Sendable {
         case batteryState = "battery_state"
         case activeModule = "active_module"
         case handoff
+        case nowPlaying = "now_playing"
         case loreenVeil = "loreen_veil"
         case lastInteractionMs = "last_interaction_ms"
         case capabilities
@@ -501,6 +558,7 @@ public struct OrbitPresencePayload: Codable, Hashable, Sendable {
         batteryState: OrbitBatteryState = .unknown,
         activeModule: String? = nil,
         handoff: OrbitHandoffContext? = nil,
+        nowPlaying: OrbitNowPlaying? = nil,
         loreenVeil: Bool = false,
         lastInteractionMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000),
         capabilities: OrbitDeviceCapabilities = OrbitDeviceCapabilities()
@@ -514,6 +572,7 @@ public struct OrbitPresencePayload: Codable, Hashable, Sendable {
         self.batteryState = batteryState
         self.activeModule = activeModule
         self.handoff = handoff
+        self.nowPlaying = nowPlaying
         self.loreenVeil = loreenVeil
         self.lastInteractionMs = lastInteractionMs
         self.capabilities = capabilities
@@ -530,6 +589,7 @@ public struct OrbitPresencePayload: Codable, Hashable, Sendable {
         batteryState = try c.decodeIfPresent(OrbitBatteryState.self, forKey: .batteryState) ?? .unknown
         activeModule = try c.decodeIfPresent(String.self, forKey: .activeModule)
         handoff = try c.decodeIfPresent(OrbitHandoffContext.self, forKey: .handoff)
+        nowPlaying = try? c.decodeIfPresent(OrbitNowPlaying.self, forKey: .nowPlaying)
         loreenVeil = try c.decodeIfPresent(Bool.self, forKey: .loreenVeil) ?? false
         lastInteractionMs = try c.decodeIfPresent(Int64.self, forKey: .lastInteractionMs) ?? 0
         capabilities = try c.decodeIfPresent(OrbitDeviceCapabilities.self, forKey: .capabilities) ?? OrbitDeviceCapabilities()
@@ -787,6 +847,7 @@ public struct OrbitConstellationDevice: Identifiable, Hashable, Sendable {
     public var batteryState: OrbitBatteryState
     public var activeModule: String?
     public var handoff: OrbitHandoffContext?
+    public var nowPlaying: OrbitNowPlaying?
     public var loreenVeil: Bool
     public var lastInteractionMs: Int64
     public var lastSeenAt: Date
@@ -956,6 +1017,7 @@ public enum OrbitConstellationEngine {
                 batteryState: record.lastBatteryState ?? .unknown,
                 activeModule: record.lastActiveModule,
                 handoff: nil,
+                nowPlaying: nil,
                 loreenVeil: record.capabilities.loreenVeilActive,
                 lastInteractionMs: Int64(record.lastSeenAt.timeIntervalSince1970 * 1000),
                 lastSeenAt: record.lastSeenAt,
@@ -981,6 +1043,7 @@ public enum OrbitConstellationEngine {
                 batteryState: presence.batteryState,
                 activeModule: presence.activeModule,
                 handoff: presence.handoff,
+                nowPlaying: presence.nowPlaying,
                 loreenVeil: presence.loreenVeil,
                 lastInteractionMs: presence.lastInteractionMs,
                 lastSeenAt: interactionDate,
@@ -1027,6 +1090,29 @@ public enum OrbitConstellationEngine {
             next[join.deviceKey] = join
         }
         return next
+    }
+
+    public static func selectActiveMediaDevice(
+        from devices: [OrbitConstellationDevice],
+        preferredDeviceKey: String? = nil
+    ) -> OrbitConstellationDevice? {
+        let active = devices.filter { $0.isOnline && ($0.nowPlaying?.hasContent == true) }
+        guard !active.isEmpty else { return nil }
+
+        if let preferredKey = preferredDeviceKey, !preferredKey.isEmpty,
+           let preferred = active.first(where: { $0.deviceKey.caseInsensitiveCompare(preferredKey) == .orderedSame }) {
+            return preferred
+        }
+
+        return active.sorted { lhs, rhs in
+            let lp = lhs.nowPlaying?.isPlaying ?? false
+            let rp = rhs.nowPlaying?.isPlaying ?? false
+            if lp != rp { return lp }
+            let lt = lhs.nowPlaying?.updatedAtMs ?? 0
+            let rt = rhs.nowPlaying?.updatedAtMs ?? 0
+            if lt != rt { return lt > rt }
+            return lhs.isLocalDevice && !rhs.isLocalDevice
+        }.first
     }
 
     /// Evaluates battery telemetry with hysteresis + 45-minute cooldown to prevent alert spam.

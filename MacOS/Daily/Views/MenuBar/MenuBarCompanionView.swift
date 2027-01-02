@@ -372,6 +372,82 @@ public struct MenuBarCompanionView: View {
                     .buttonStyle(.plain)
                 }
 
+                // Dynamic Auto-Hide Now Playing Strip (renders only when a live Orbit peer has active media)
+                if let mediaDevice = OrbitConstellationEngine.selectActiveMediaDevice(from: constellation.devices),
+                   let np = mediaDevice.nowPlaying {
+                    HStack(spacing: 6) {
+                        Image(systemName: np.isPlaying ? "music.note" : "pause.fill")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(isLcars ? p.primary : ThemeColors.accentCyan)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(np.displayLine)
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                            Text("\(np.app.map { "\($0) · " } ?? "")\(mediaDevice.displayName)")
+                                .font(.system(size: 9, weight: .medium))
+                                .foregroundColor(isLcars ? p.accentInfo : ThemeColors.accentCyan.opacity(0.85))
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 2)
+                        HStack(spacing: 3) {
+                            Button {
+                                triggerHaptic()
+                                Task { await constellation.sendMedia(op: "previous", targetDeviceKey: mediaDevice.deviceKey) }
+                            } label: {
+                                Image(systemName: "backward.fill")
+                                    .font(.system(size: 9))
+                                    .foregroundColor(.white)
+                                    .frame(width: 20, height: 20)
+                                    .background(Color.white.opacity(0.12), in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            Button {
+                                triggerHaptic()
+                                Task { await constellation.sendMedia(op: "play_pause", targetDeviceKey: mediaDevice.deviceKey) }
+                            } label: {
+                                Image(systemName: np.isPlaying ? "pause.fill" : "play.fill")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                    .foregroundColor(isLcars ? p.textOnPill : ThemeColors.accentCyan)
+                                    .frame(width: 22, height: 22)
+                                    .background(isLcars ? p.primary : ThemeColors.accentCyan.opacity(0.22), in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            Button {
+                                triggerHaptic()
+                                Task { await constellation.sendMedia(op: "next", targetDeviceKey: mediaDevice.deviceKey) }
+                            } label: {
+                                Image(systemName: "forward.fill")
+                                    .font(.system(size: 9))
+                                    .foregroundColor(.white)
+                                    .frame(width: 20, height: 20)
+                                    .background(Color.white.opacity(0.12), in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            if mediaDevice.capabilities.canVolume {
+                                Button {
+                                    triggerHaptic()
+                                    Task { await constellation.sendVolume(muted: "toggle", targetDeviceKey: mediaDevice.deviceKey) }
+                                } label: {
+                                    Image(systemName: mediaDevice.capabilities.isMuted == true ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                        .font(.system(size: 9))
+                                        .foregroundColor(mediaDevice.capabilities.isMuted == true ? .red : .white)
+                                        .frame(width: 20, height: 20)
+                                        .background(Color.white.opacity(0.12), in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(isLcars ? p.surface : ThemeColors.accentCyan.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .strokeBorder(isLcars ? p.primary.opacity(0.55) : ThemeColors.accentCyan.opacity(0.28), lineWidth: 1)
+                    )
+                }
+
                 if isConstellationExpanded {
                     VStack(spacing: 5) {
                         ForEach(constellation.devices.prefix(5)) { dev in

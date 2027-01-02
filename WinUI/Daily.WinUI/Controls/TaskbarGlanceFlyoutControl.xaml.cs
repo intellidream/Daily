@@ -29,6 +29,7 @@ namespace Daily_WinUI.Controls
         private ISettingsService? _settingsService;
         private IRefreshService? _refreshService;
         private IOrbitConstellationService? _constellationService;
+        private OrbitConstellationDevice? _activeGlanceMediaDevice;
         private DispatcherTimer? _liveRefreshTimer;
         private bool _eventsSubscribed = false;
         private DateTime _lastRemoteSyncUtc = DateTime.MinValue;
@@ -179,6 +180,32 @@ namespace Daily_WinUI.Controls
             GlanceConstellationSub.Text = remote != null
                 ? $"{remote.DisplayName} ({remote.State.DisplayLabel()})"
                 : "Cross-device continuity & veil";
+
+            var activeMedia = OrbitConstellationEngine.SelectActiveMediaDevice(_constellationService.Devices);
+            _activeGlanceMediaDevice = activeMedia;
+            if (activeMedia?.NowPlaying != null && GlanceNowPlayingRow != null && GlanceNowPlayingTitle != null && GlanceNowPlayingSource != null && GlanceMediaPlayBtn != null)
+            {
+                var np = activeMedia.NowPlaying;
+                GlanceNowPlayingTitle.Text = np.DisplayLine;
+                string appPart = !string.IsNullOrWhiteSpace(np.App) ? $"{np.App} · " : string.Empty;
+                GlanceNowPlayingSource.Text = $"{appPart}{activeMedia.DisplayName}";
+                GlanceMediaPlayBtn.Content = np.IsPlaying ? "⏸" : "▶";
+                GlanceNowPlayingRow.Visibility = Visibility.Visible;
+            }
+            else if (GlanceNowPlayingRow != null)
+            {
+                GlanceNowPlayingRow.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private async void GlanceMediaBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (_constellationService == null || _activeGlanceMediaDevice == null) return;
+            if (sender is not Button btn || btn.Tag is not string op) return;
+            if (_activeGlanceMediaDevice.IsLocalDevice)
+                await WindowsSystemRemoteController.HandleMediaAsync(op);
+            else
+                await _constellationService.SendMediaAsync(op, _activeGlanceMediaDevice.DeviceKey);
         }
 
         private void GlanceConstellationVeilAll_Click(object sender, RoutedEventArgs e)

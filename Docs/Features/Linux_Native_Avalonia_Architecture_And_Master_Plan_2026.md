@@ -827,7 +827,7 @@ Strictly scoped inside `Linux/Daily.Linux/` (zero edits to `MacOS/`, `Services/`
 Items explicitly deferred for dedicated discussion and follow-up:
 
 1. ~~**Calendar Refinement & Daily Spotlight Agenda Integration**~~ — **Completed in Wave 5.4 (`2027-01-02`).**
-2. **Linux Media & Remote (`MPRIS2` / `PipeWire`):** Decide ideal placement, UX, and scope (e.g., Glance-only vs. dedicated pill/widget/controls) before re-introducing outside `GlanceWindow`.
+2. ~~**Linux Media & Remote (`MPRIS2` / `PipeWire`):**~~ — **Superseded & Implemented Cross-Platform as Orbit Now Playing & Universal Remote (Phase 1: Linux, macOS, Windows — `Docs/Features/Orbit_Now_Playing_And_Universal_Remote_2027.md`, 2027-01-02).** Phase 2 (Android, iOS, watchOS, Wear OS) next.
 3. **Remaining Phase 5 & Phase 6 Roadmap Items:**
    - **Phase 5 (extended local AI):** Optional in-process **`LLamaSharp`** backend (`CUDA 12` RTX 4070 / `Vulkan` AMD 350 & Adreno / CPU fallback) alongside `Ollama`.
    - **Phase 6 (packaging & desktop integration):** Automated **`.deb`** (`amd64` + `arm64`) / AppImage / Flatpak CI builds, **`wlr-layer-shell`** widget host (KDE/Hyprland/COSMIC), **GNOME Search Provider**, **CLI commands** (`daily ...`).

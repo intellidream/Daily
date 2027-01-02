@@ -8,6 +8,7 @@ using Avalonia.Platform;
 using Avalonia.Threading;
 using Daily.Linux.Controls;
 using Daily.Linux.Services;
+using Daily.Models;
 using Daily.Services;
 using Daily_WinUI.Services.Cosmos;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,6 +35,8 @@ public partial class GlanceWindow : Window
     private string _entryMode = "note";
     private AppUiSkin _skin = AppUiSkin.LiquidGlass;
     private bool _orbitExpanded;
+    private string? _preferredMediaDeviceKey;
+    private OrbitConstellationDevice? _activeMediaDevice;
     private DateTime _shownAtUtc = DateTime.MinValue;
     private DispatcherTimer? _feedbackTimer;
 
@@ -126,9 +129,10 @@ public partial class GlanceWindow : Window
         WeatherCondIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Cloud, 20, new SolidColorBrush(Color.Parse("#BAE6FD")), 1.9);
         VitalsHeartIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Heart, 18, new SolidColorBrush(Color.Parse("#FF2D55")));
         VitalsStepsIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Activity, 10, new SolidColorBrush(Color.Parse("#00E5FF")), 2.0);
+        MediaPrevBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.SkipPrev, 9.5, white, 1.9);
         MediaPlayBtn.Content = VectorIcons.CreateFillIcon(VectorIcons.Play, 9.5, new SolidColorBrush(Color.Parse("#00E5FF")));
-        MediaNextBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.SkipNext, 10.5, white, 1.9);
-        MuteBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Volume, 10.5, white, 1.9);
+        MediaNextBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.SkipNext, 10, white, 1.9);
+        MuteBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Volume, 10, white, 1.9);
         OrbitExpandBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.ArrowDown, 10.5, new SolidColorBrush(Color.Parse("#00E5FF")), 2.0);
     }
 
@@ -244,6 +248,9 @@ public partial class GlanceWindow : Window
             GlanceNextTimePill.Background = new SolidColorBrush(lp.Secondary);
             GlanceNextTimeText.Foreground = Brushes.Black;
             OrbitStatusText.Foreground = new SolidColorBrush(lp.Highlight);
+            GlanceNowPlayingRow.Background = new SolidColorBrush(lp.Surface);
+            GlanceNowPlayingRow.BorderBrush = new SolidColorBrush(lp.Primary) { Opacity = 0.65 };
+            MediaSourceText.Foreground = new SolidColorBrush(lp.Accent);
             GlanceSkyScorePill.Background = new SolidColorBrush(lp.Info);
             GlanceSkyScoreText.Foreground = Brushes.Black;
             OrbitExpandBtn.Background = new SolidColorBrush(lp.Primary);
@@ -276,6 +283,9 @@ public partial class GlanceWindow : Window
             GlanceNextTimePill.Background = new SolidColorBrush(Color.Parse("#2238BDF8"));
             GlanceNextTimeText.Foreground = new SolidColorBrush(Color.Parse("#7DD3FC"));
             OrbitStatusText.Foreground = new SolidColorBrush(Color.Parse("#34D399"));
+            GlanceNowPlayingRow.Background = new SolidColorBrush(Color.Parse("#1600E5FF"));
+            GlanceNowPlayingRow.BorderBrush = new SolidColorBrush(Color.Parse("#3300E5FF"));
+            MediaSourceText.Foreground = new SolidColorBrush(Color.Parse("#7DD3FC"));
             GlanceSkyScorePill.Background = new SolidColorBrush(Color.Parse("#2238BDF8"));
             GlanceSkyScoreText.Foreground = new SolidColorBrush(Color.Parse("#38BDF8"));
             OrbitExpandBtn.Background = new SolidColorBrush(Color.Parse("#1A00E5FF"));
@@ -381,11 +391,11 @@ public partial class GlanceWindow : Window
         {
             var online = _orbit.FleetDevices.Count(d => d.IsOnline);
             OrbitStatusText.Text = $"Orbit Mesh · {online} online";
+            var remote = _orbit.FleetDevices.FirstOrDefault(d => !d.IsLocalDevice && d.IsOnline);
+            OrbitSubText.Text = remote != null ? $"{remote.DisplayName} ({remote.State.DisplayLabel()})" : "Cross-device continuity & veil";
             UpdateOrbitVeilLabel();
             if (_orbitExpanded) RenderOrbitExpandedDevices();
-            var players = await _sysControl.GetActivePlayersAsync();
-            var p = players.FirstOrDefault();
-            MediaTitleText.Text = p != null ? (string.IsNullOrWhiteSpace(p.Title) ? p.Identity : p.Title) : "No MPRIS2 player";
+            await RefreshNowPlayingStripAsync();
         }
         catch { }
 
@@ -464,9 +474,87 @@ public partial class GlanceWindow : Window
     private void OnJumpCosmosClick(object? sender, RoutedEventArgs e) { Hide(); OpenFullAppRequested?.Invoke("cosmos"); }
     private void OnJumpCalendarClick(object? sender, RoutedEventArgs e) { Hide(); OpenFullAppRequested?.Invoke("calendar"); }
 
-    private async void OnMediaPlayClick(object? sender, RoutedEventArgs e) => await RunSafeAsync(() => _sysControl.SendMediaCommandAsync("playpause"));
-    private async void OnMediaNextClick(object? sender, RoutedEventArgs e) => await RunSafeAsync(() => _sysControl.SendMediaCommandAsync("next"));
-    private async void OnMuteClick(object? sender, RoutedEventArgs e) => await RunSafeAsync(() => _sysControl.ToggleMuteAsync());
+    private async Task RefreshNowPlayingStripAsync()
+    {
+        var activeFleet = OrbitConstellationEngine.SelectActiveMediaDevice(_orbit.FleetDevices, _preferredMediaDeviceKey);
+        if (activeFleet?.NowPlaying?.HasContent == true)
+        {
+            _activeMediaDevice = activeFleet;
+            _preferredMediaDeviceKey = activeFleet.DeviceKey;
+            var np = activeFleet.NowPlaying;
+            MediaTitleText.Text = np.DisplayLine;
+            var appPart = !string.IsNullOrWhiteSpace(np.App) ? $"{np.App} · " : "";
+            var count = _orbit.FleetDevices.Count(d => d.IsOnline && d.NowPlaying?.HasContent == true);
+            MediaSourceText.Text = $"{appPart}{activeFleet.DisplayName}{(count > 1 ? $" ({count} ›)" : "")}";
+            MediaPlayBtn.Content = VectorIcons.CreateFillIcon(
+                np.IsPlaying ? VectorIcons.Pause : VectorIcons.Play,
+                9.5, new SolidColorBrush(_skin.IsLcars() ? LcarsPalette.ForSkin(_skin).Primary : Color.Parse("#00E5FF")));
+            MuteBtn.IsVisible = activeFleet.Capabilities.CanVolume;
+            GlanceNowPlayingRow.IsVisible = true;
+            return;
+        }
+
+        // Fallback: local MPRIS2 player before Orbit presence refreshes
+        var players = await _sysControl.GetActivePlayersAsync();
+        var p = players.FirstOrDefault(x =>
+            string.Equals(x.PlaybackStatus, "Playing", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(x.PlaybackStatus, "Paused", StringComparison.OrdinalIgnoreCase));
+        if (p != null && (!string.IsNullOrWhiteSpace(p.Title) || !string.IsNullOrWhiteSpace(p.Identity)))
+        {
+            _activeMediaDevice = null;
+            MediaTitleText.Text = string.IsNullOrWhiteSpace(p.Title) ? p.Identity : (string.IsNullOrWhiteSpace(p.Artist) ? p.Title : $"{p.Title} — {p.Artist}");
+            MediaSourceText.Text = $"{p.Identity} · Local";
+            MediaPlayBtn.Content = VectorIcons.CreateFillIcon(
+                string.Equals(p.PlaybackStatus, "Playing", StringComparison.OrdinalIgnoreCase) ? VectorIcons.Pause : VectorIcons.Play,
+                9.5, new SolidColorBrush(_skin.IsLcars() ? LcarsPalette.ForSkin(_skin).Primary : Color.Parse("#00E5FF")));
+            MuteBtn.IsVisible = true;
+            GlanceNowPlayingRow.IsVisible = true;
+            return;
+        }
+
+        _activeMediaDevice = null;
+        GlanceNowPlayingRow.IsVisible = false;
+    }
+
+    private async void OnCycleMediaDeviceClick(object? sender, RoutedEventArgs e)
+    {
+        var list = _orbit.FleetDevices.Where(d => d.IsOnline && d.NowPlaying?.HasContent == true).ToList();
+        if (list.Count <= 1) return;
+        int idx = list.FindIndex(d => string.Equals(d.DeviceKey, _preferredMediaDeviceKey, StringComparison.OrdinalIgnoreCase));
+        _preferredMediaDeviceKey = list[(idx + 1) % list.Count].DeviceKey;
+        await RefreshNowPlayingStripAsync();
+    }
+
+    private async Task DispatchGlanceMediaAsync(string op)
+    {
+        var target = _activeMediaDevice;
+        if (target != null && !target.IsLocalDevice)
+        {
+            await _orbit.SendCommandAsync(target.DeviceKey, "media_toggle", new() { ["op"] = op });
+        }
+        else
+        {
+            var localOp = op switch { "previous" => "prev", "play_pause" => "playpause", _ => op };
+            await _sysControl.SendMediaCommandAsync(localOp);
+            _ = _orbit.NotifyLocalMediaChangedAsync();
+            await RefreshNowPlayingStripAsync();
+        }
+    }
+
+    private async void OnMediaPrevClick(object? sender, RoutedEventArgs e) => await RunSafeAsync(() => DispatchGlanceMediaAsync("previous"));
+    private async void OnMediaPlayClick(object? sender, RoutedEventArgs e) => await RunSafeAsync(() => DispatchGlanceMediaAsync("play_pause"));
+    private async void OnMediaNextClick(object? sender, RoutedEventArgs e) => await RunSafeAsync(() => DispatchGlanceMediaAsync("next"));
+    private async void OnMuteClick(object? sender, RoutedEventArgs e)
+    {
+        await RunSafeAsync(async () =>
+        {
+            var target = _activeMediaDevice;
+            if (target != null && !target.IsLocalDevice)
+                await _orbit.SendCommandAsync(target.DeviceKey, "volume_set", new() { ["muted"] = "toggle" });
+            else
+                await _sysControl.ToggleMuteAsync();
+        });
+    }
 
     private void OnToggleOrbitExpandClick(object? sender, RoutedEventArgs e)
     {
