@@ -57,6 +57,7 @@ public partial class MainWindow : Window
     private bool _prismFullResearchMode;
     private bool _poesisFullStudioMode;
     private bool _newsFullReaderMode;
+    private bool _calendarFullStudioMode;
     private bool _bubbleExpandedInFullBleed;
     private int _syncInFlight;
     private DateTime _lastSyncStartedUtc = DateTime.MinValue;
@@ -302,6 +303,11 @@ public partial class MainWindow : Window
         };
 
         CalendarPanel.NavigateBackRequested += () => NavigateTo("dashboard");
+        CalendarPanel.FullWindowModeChanged += full =>
+        {
+            _calendarFullStudioMode = full;
+            UpdateWorkspaceLayout();
+        };
         CalendarPanel.OpenUrlRequested += (url, title) =>
         {
             NavigateTo("prism");
@@ -863,7 +869,8 @@ public partial class MainWindow : Window
         var isFullBleed = _activePage is "cosmos" or "positron" or "login"
                           || (_activePage == "prism" && _prismFullResearchMode)
                           || (_activePage == "poesis" && _poesisFullStudioMode)
-                          || (_activePage == "news" && _newsFullReaderMode);
+                          || (_activePage == "news" && _newsFullReaderMode)
+                          || (_activePage == "calendar" && _calendarFullStudioMode);
         var wideEnough = Bounds.Width <= 0 || Bounds.Width >= 860;
         var showDual = _dualPaneEnabled && wideEnough && !isFullBleed;
 

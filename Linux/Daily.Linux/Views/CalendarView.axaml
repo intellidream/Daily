@@ -29,8 +29,8 @@
                     Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1"
                     HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Toggle Accounts &amp; Tasks" />
             <StackPanel VerticalAlignment="Center" Spacing="1" Margin="2,0,0,0">
-              <TextBlock x:Name="CalendarTitleText" Text="Calendar" FontSize="20" FontWeight="Bold" Foreground="White" />
-              <TextBlock x:Name="PeriodTitleText" Text="" FontSize="11.5" Foreground="#7DD3FC" FontWeight="SemiBold" />
+              <TextBlock x:Name="CalendarTitleText" Text="Calendar" FontSize="20" FontWeight="Bold" Foreground="White" TextTrimming="CharacterEllipsis" />
+              <TextBlock x:Name="PeriodTitleText" Text="" FontSize="11.5" Foreground="#7DD3FC" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
             </StackPanel>
           </StackPanel>
 
@@ -61,6 +61,10 @@
                 </MenuFlyout>
               </Button.Flyout>
             </Button>
+            <Button x:Name="FullWindowBtn" Click="OnToggleFullWindowClick" CornerRadius="16" Width="32" Height="32" Padding="0"
+                    Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                    ToolTip.Tip="Toggle Full Window" />
           </StackPanel>
         </Grid>
 
@@ -72,7 +76,7 @@
           </Border>
 
           <Border x:Name="SearchCapsule" Grid.Column="1" CornerRadius="16" Background="#14FFFFFF"
-                  BorderBrush="#24FFFFFF" BorderThickness="1" Padding="10,0" Height="32" MinWidth="170" MaxWidth="250">
+                  BorderBrush="#24FFFFFF" BorderThickness="1" Padding="10,0" Height="32" MinWidth="120" MaxWidth="250">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
               <Border x:Name="SearchIconHost" Grid.Column="0" VerticalAlignment="Center" />
               <TextBox x:Name="SearchBox" Grid.Column="1" PlaceholderText="Search events..."
@@ -85,14 +89,30 @@
     </Border>
 
     <!-- ══════════════════════════════════════════════════════════════════ -->
-    <!-- Body: Collapsible Sidebar + Active View Canvas                     -->
+    <!-- Body: Docked/Collapsible Sidebar + Active View Canvas (full height)-->
     <!-- ══════════════════════════════════════════════════════════════════ -->
-    <Grid Grid.Row="2" ColumnDefinitions="Auto,*" Margin="20,0,20,76" ColumnSpacing="14">
-      <!-- Left Sidebar: Mini Month + Connected Accounts + Tasks -->
-      <ScrollViewer x:Name="SidebarScroll" Grid.Column="0" Width="272" VerticalScrollBarVisibility="Auto">
-        <StackPanel Spacing="12">
-          <!-- Mini Month Navigator with Event Dots -->
-          <Border x:Name="MiniCalCard" Classes="glassCard" CornerRadius="18" Padding="12">
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,*" Margin="20,0,20,16">
+      <!-- Docked Sidebar Host (no ColumnSpacing so hiding collapses gap to 0px) -->
+      <Border x:Name="DockedSidebarHost" Grid.Column="0" Width="272" Margin="0,0,14,0" IsVisible="False">
+        <!-- Single-instance SidebarScroll reparented between DockedSidebarHost & FloatingDrawerCard -->
+        <ScrollViewer x:Name="SidebarScroll" VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="12">
+            <!-- Sidebar Header: Label + Pin/Unpin + Close -->
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="2,0,2,-2">
+              <TextBlock x:Name="SidebarDrawerLabel" Grid.Column="0" Text="ACCOUNTS &amp; TASKS" FontSize="9.5" FontWeight="Bold"
+                         Foreground="#8FA5BC" LetterSpacing="0.8" VerticalAlignment="Center" />
+              <Button x:Name="SidebarPinBtn" Grid.Column="1" Click="OnTogglePinSidebarClick" Content="Unpin"
+                      CornerRadius="9" Padding="8,2.5" FontSize="10" FontWeight="SemiBold"
+                      Background="#18FFFFFF" BorderBrush="#28FFFFFF" BorderThickness="1" Foreground="#C8D8EA"
+                      ToolTip.Tip="Pin sidebar inline or float over calendar" />
+              <Button x:Name="SidebarCloseBtn" Grid.Column="2" Click="OnSidebarCloseClick" Content="×"
+                      Width="22" Height="22" Padding="0" CornerRadius="11" FontSize="13"
+                      Background="#14FFFFFF" BorderThickness="0" Foreground="#CBD5E1"
+                      HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Close Sidebar" />
+            </Grid>
+
+            <!-- Mini Month Navigator with Event Dots -->
+            <Border x:Name="MiniCalCard" Classes="glassCard" CornerRadius="18" Padding="12">
             <StackPanel Spacing="6">
               <Grid ColumnDefinitions="*,Auto,Auto">
                 <TextBlock x:Name="MiniMonthLabel" Grid.Column="0" FontSize="12.5" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
@@ -146,6 +166,7 @@
           </Border>
         </StackPanel>
       </ScrollViewer>
+      </Border>
 
       <!-- Main Calendar View Host -->
       <Border x:Name="MainViewCard" Grid.Column="1" Classes="glassCard" CornerRadius="20" Padding="12">
@@ -174,14 +195,14 @@
           </Grid>
 
           <!-- 3. DAY VIEW -->
-          <Grid x:Name="DayViewHost" IsVisible="False" ColumnDefinitions="*,290" ColumnSpacing="14">
+          <Grid x:Name="DayViewHost" IsVisible="False" ColumnDefinitions="*,Auto">
             <Grid Grid.Column="0" RowDefinitions="Auto,*">
               <StackPanel x:Name="DayAllDayPanel" Grid.Row="0" Orientation="Horizontal" Spacing="6" Margin="54,0,0,6" />
               <ScrollViewer x:Name="DayScroll" Grid.Row="1">
                 <Grid x:Name="DayTimeGrid" />
               </ScrollViewer>
             </Grid>
-            <Border x:Name="DaySideCard" Grid.Column="1" CornerRadius="16" Background="#12FFFFFF" BorderBrush="#20FFFFFF" BorderThickness="1" Padding="14">
+            <Border x:Name="DaySideCard" Grid.Column="1" Width="290" Margin="14,0,0,0" CornerRadius="16" Background="#12FFFFFF" BorderBrush="#20FFFFFF" BorderThickness="1" Padding="14">
               <Grid RowDefinitions="Auto,*,Auto">
                 <StackPanel Grid.Row="0" Spacing="2" Margin="0,0,0,10">
                   <TextBlock x:Name="DaySideTitle" Text="Today" FontSize="16" FontWeight="Bold" Foreground="White" />
@@ -203,6 +224,17 @@
           </ScrollViewer>
         </Grid>
       </Border>
+    </Grid>
+
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <!-- Floating Unpinned Sidebar Drawer Overlay (narrow panes)            -->
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <Grid x:Name="FloatingDrawerOverlay" Grid.Row="2" IsVisible="False" Margin="20,0,20,16" ColumnDefinitions="Auto,*">
+      <Border x:Name="FloatingDrawerScrim" Grid.Column="0" Grid.ColumnSpan="2" CornerRadius="20"
+              Background="#66000000" PointerPressed="OnFloatingScrimPressed" />
+      <Border x:Name="FloatingDrawerCard" Grid.Column="0" Width="288" Margin="8,8,0,8"
+              CornerRadius="18" Background="#F00B1424" BorderBrush="#36FFFFFF" BorderThickness="1"
+              Padding="10" BoxShadow="0 18 42 0 #B8000000" />
     </Grid>
 
     <!-- ══════════════════════════════════════════════════════════════════ -->
@@ -389,7 +421,7 @@
 
     <!-- Floating Toast Pill -->
     <Border x:Name="ToastBanner" Grid.RowSpan="3" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Bottom"
-            Margin="0,0,0,86" CornerRadius="18" Background="#EE101C30" BorderBrush="#5500E5FF" BorderThickness="1"
+            Margin="0,0,0,26" CornerRadius="18" Background="#EE101C30" BorderBrush="#5500E5FF" BorderThickness="1"
             Padding="16,8" BoxShadow="0 10 24 0 #88000000">
       <TextBlock x:Name="ToastText" Text="" FontSize="12.5" FontWeight="SemiBold" Foreground="White" />
     </Border>

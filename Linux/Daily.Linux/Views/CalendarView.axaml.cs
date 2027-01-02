@@ -31,8 +31,12 @@ public partial class CalendarView : UserControl
     private readonly LinuxCalendarService _calendar;
     private AppUiSkin _skin = AppUiSkin.LiquidGlass;
     private string _viewMode = "month"; // "day" | "workweek" | "week" | "month" | "agenda"
-    private bool _sidebarVisible = true;
-    private bool _userToggledSidebar;
+    private bool _sidebarOpen;
+    private bool _sidebarPinned;
+    private bool _isFullWindow;
+    private string? _viewModeBeforeAutoAgenda;
+    private double _lastWidth;
+    private bool? _wasWideLayout;
     private DateTime _selectedDay = DateTime.Today;
     private DateTime _miniMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
 
@@ -57,6 +61,7 @@ public partial class CalendarView : UserControl
 
     public event Action? NavigateBackRequested;
     public event Action<string, string>? OpenUrlRequested;
+    public event Action<bool>? FullWindowModeChanged;
 
     public CalendarView()
     {
@@ -66,16 +71,14 @@ public partial class CalendarView : UserControl
 
         BackBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronLeft, 14, Brushes.White, 2.2);
         SidebarToggleBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Sidebar, 13.5, new SolidColorBrush(Color.Parse("#C8D8EA")), 1.9);
+        FullWindowBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Maximize, 12.5, new SolidColorBrush(Color.Parse("#C8D8EA")), 1.9);
         SearchIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Search, 12.5, new SolidColorBrush(Color.Parse("#8FA5BC")), 1.8);
         RenderViewModeTabs();
 
         SizeChanged += (_, e) =>
         {
-            if (!_userToggledSidebar && e.NewSize.Width > 0)
-            {
-                _sidebarVisible = e.NewSize.Width >= 740;
-                SidebarScroll.IsVisible = _sidebarVisible;
-            }
+            if (e.NewSize.Width > 0)
+                ApplyResponsiveLayout(e.NewSize.Width);
         };
 
         Loaded += (_, _) =>
@@ -148,6 +151,11 @@ public partial class CalendarView : UserControl
             ViewModeShell.BorderBrush = new SolidColorBrush(lp.Primary);
             SearchCapsule.BorderBrush = new SolidColorBrush(lp.Secondary);
             NavClusterBorder.BorderBrush = new SolidColorBrush(lp.Primary);
+            SidebarDrawerLabel.Foreground = new SolidColorBrush(lp.Primary);
+            FloatingDrawerCard.Background = new SolidColorBrush(Color.Parse("#F5000000"));
+            FloatingDrawerCard.BorderBrush = new SolidColorBrush(lp.Primary);
+            SidebarPinBtn.BorderBrush = new SolidColorBrush(lp.Secondary);
+            SidebarPinBtn.Foreground = new SolidColorBrush(lp.Accent);
         }
         else
         {
@@ -166,7 +174,15 @@ public partial class CalendarView : UserControl
             ViewModeShell.BorderBrush = new SolidColorBrush(Color.Parse("#24FFFFFF"));
             SearchCapsule.BorderBrush = new SolidColorBrush(Color.Parse("#24FFFFFF"));
             NavClusterBorder.BorderBrush = new SolidColorBrush(Color.Parse("#24FFFFFF"));
+            SidebarDrawerLabel.Foreground = new SolidColorBrush(Color.Parse("#8FA5BC"));
+            FloatingDrawerCard.Background = new SolidColorBrush(Color.Parse("#F00B1424"));
+            FloatingDrawerCard.BorderBrush = new SolidColorBrush(Color.Parse("#36FFFFFF"));
+            SidebarPinBtn.BorderBrush = new SolidColorBrush(Color.Parse("#28FFFFFF"));
+            SidebarPinBtn.Foreground = new SolidColorBrush(Color.Parse("#C8D8EA"));
         }
+
+        UpdateFullWindowButtonVisual();
+        UpdateSidebarToggleVisual();
 
         foreach (var c in new[] { MiniCalCard, AccountsCard, TodosCard, MainViewCard, DaySideCard, EventInspectorCard, EventEditorCard, NewCalendarCard })
         {
@@ -196,6 +212,7 @@ public partial class CalendarView : UserControl
     {
         ViewModePanel.Children.Clear();
         bool isLcars = _skin.IsLcars();
+        bool compact = _lastWidth > 0 && _lastWidth < 580;
         var lp = LcarsPalette.ForSkin(_skin);
         foreach (var (id, label) in new[] { ("day", "Day"), ("workweek", "Work"), ("week", "Week"), ("month", "Month"), ("agenda", "Agenda") })
         {
@@ -204,8 +221,8 @@ public partial class CalendarView : UserControl
             {
                 Content = isLcars ? label.ToUpperInvariant() : label,
                 CornerRadius = new CornerRadius(isLcars ? 8 : 12),
-                Padding = new Thickness(12, 4.5),
-                FontSize = 11.5,
+                Padding = new Thickness(compact ? 8 : 12, 4.5),
+                FontSize = compact ? 10.5 : 11.5,
                 FontWeight = active ? FontWeight.Bold : FontWeight.Medium,
                 Foreground = active ? (isLcars ? Brushes.Black : Brushes.White) : new SolidColorBrush(Color.Parse("#A8BDD3")),
                 Background = active ? (isLcars ? new SolidColorBrush(lp.Primary) : new SolidColorBrush(Color.Parse("#4400E5FF"))) : Brushes.Transparent,
@@ -214,10 +231,163 @@ public partial class CalendarView : UserControl
             btn.Click += async (_, _) =>
             {
                 _viewMode = id;
+                // If user explicitly requests a grid view while sidebar is pinned in a narrow pane, auto-unpin so it fits cleanly.
+                if (id != "agenda" && _sidebarOpen && _sidebarPinned && ComputeCalendarWidth(_lastWidth) < 560)
+                {
+                    _sidebarPinned = false;
+                    _sidebarOpen = false;
+                    _viewModeBeforeAutoAgenda = null;
+                    ApplySidebarPresentation();
+                    ShowToast("Sidebar unpinned to fit view");
+                }
+                else
+                {
+                    _viewModeBeforeAutoAgenda = null;
+                }
                 RenderViewModeTabs();
                 await RefreshAsync();
             };
             ViewModePanel.Children.Add(btn);
+        }
+    }
+
+    private double ComputeCalendarWidth(double totalWidth)
+    {
+        if (totalWidth <= 0) return 900;
+        return totalWidth - 40 - (_sidebarOpen && _sidebarPinned ? 286 : 0);
+    }
+
+    private void ApplyResponsiveLayout(double width)
+    {
+        if (width <= 0) return;
+        _lastWidth = width;
+        bool isWide = width >= 980;
+
+        if (!_wasWideLayout.HasValue)
+        {
+            _wasWideLayout = isWide;
+            _sidebarPinned = isWide;
+            _sidebarOpen = isWide;
+        }
+        else if (_wasWideLayout.Value != isWide)
+        {
+            _wasWideLayout = isWide;
+            _sidebarPinned = isWide;
+            _sidebarOpen = isWide;
+        }
+
+        // Responsive search capsule & tabs
+        SearchCapsule.MinWidth = width < 700 ? 105 : 160;
+        SearchCapsule.MaxWidth = width < 700 ? 165 : 250;
+        SearchBox.PlaceholderText = width < 640 ? "Search..." : "Search events...";
+
+        ApplySidebarPresentation();
+
+        double calendarW = ComputeCalendarWidth(width);
+        DaySideCard.IsVisible = calendarW >= 640;
+
+        // Auto-Agenda rule: pinned sidebar + narrow calendar canvas -> switch to Agenda automatically.
+        bool needsAutoAgenda = _sidebarOpen && _sidebarPinned && calendarW < 560;
+        if (needsAutoAgenda)
+        {
+            if (_viewMode != "agenda")
+            {
+                _viewModeBeforeAutoAgenda ??= _viewMode;
+                _viewMode = "agenda";
+                RenderViewModeTabs();
+                if (_loaded) _ = RefreshAsync();
+                ShowToast("Compact pane — switched to Agenda");
+            }
+        }
+        else if (_viewModeBeforeAutoAgenda != null && calendarW >= 560)
+        {
+            _viewMode = _viewModeBeforeAutoAgenda;
+            _viewModeBeforeAutoAgenda = null;
+            RenderViewModeTabs();
+            if (_loaded) _ = RefreshAsync();
+        }
+        else
+        {
+            RenderViewModeTabs();
+        }
+    }
+
+    private void ApplySidebarPresentation()
+    {
+        SidebarPinBtn.Content = _sidebarPinned ? "Unpin" : "Pin";
+        bool dock = _sidebarOpen && _sidebarPinned;
+        bool floatOverlay = _sidebarOpen && !_sidebarPinned;
+
+        if (dock)
+        {
+            if (ReferenceEquals(FloatingDrawerCard.Child, SidebarScroll))
+                FloatingDrawerCard.Child = null;
+            if (!ReferenceEquals(DockedSidebarHost.Child, SidebarScroll))
+                DockedSidebarHost.Child = SidebarScroll;
+            DockedSidebarHost.IsVisible = true;
+            FloatingDrawerOverlay.IsVisible = false;
+        }
+        else if (floatOverlay)
+        {
+            if (ReferenceEquals(DockedSidebarHost.Child, SidebarScroll))
+                DockedSidebarHost.Child = null;
+            if (!ReferenceEquals(FloatingDrawerCard.Child, SidebarScroll))
+                FloatingDrawerCard.Child = SidebarScroll;
+            DockedSidebarHost.IsVisible = false;
+            FloatingDrawerOverlay.IsVisible = true;
+        }
+        else
+        {
+            DockedSidebarHost.IsVisible = false;
+            FloatingDrawerOverlay.IsVisible = false;
+        }
+
+        UpdateSidebarToggleVisual();
+    }
+
+    private void UpdateSidebarToggleVisual()
+    {
+        bool isLcars = _skin.IsLcars();
+        var lp = LcarsPalette.ForSkin(_skin);
+        if (_sidebarOpen)
+        {
+            SidebarToggleBtn.Background = new SolidColorBrush(isLcars
+                ? Color.FromArgb(65, lp.Primary.R, lp.Primary.G, lp.Primary.B)
+                : Color.Parse("#3300E5FF"));
+            SidebarToggleBtn.BorderBrush = new SolidColorBrush(isLcars ? lp.Primary : Color.Parse("#6600E5FF"));
+            SidebarToggleBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Sidebar, 13.5,
+                new SolidColorBrush(isLcars ? lp.Primary : Color.Parse("#7DD3FC")), 2.0);
+        }
+        else
+        {
+            SidebarToggleBtn.Background = new SolidColorBrush(Color.Parse("#16FFFFFF"));
+            SidebarToggleBtn.BorderBrush = new SolidColorBrush(Color.Parse("#26FFFFFF"));
+            SidebarToggleBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Sidebar, 13.5,
+                new SolidColorBrush(Color.Parse("#C8D8EA")), 1.9);
+        }
+    }
+
+    private void UpdateFullWindowButtonVisual()
+    {
+        bool isLcars = _skin.IsLcars();
+        var lp = LcarsPalette.ForSkin(_skin);
+        if (_isFullWindow)
+        {
+            FullWindowBtn.Background = new SolidColorBrush(isLcars
+                ? Color.FromArgb(65, lp.Primary.R, lp.Primary.G, lp.Primary.B)
+                : Color.Parse("#3300E5FF"));
+            FullWindowBtn.BorderBrush = new SolidColorBrush(isLcars ? lp.Primary : Color.Parse("#6600E5FF"));
+            FullWindowBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Maximize, 12.5,
+                new SolidColorBrush(isLcars ? lp.Primary : Color.Parse("#7DD3FC")), 2.1);
+            ToolTip.SetTip(FullWindowBtn, "Restore Dual-Pane");
+        }
+        else
+        {
+            FullWindowBtn.Background = new SolidColorBrush(Color.Parse("#16FFFFFF"));
+            FullWindowBtn.BorderBrush = new SolidColorBrush(Color.Parse("#26FFFFFF"));
+            FullWindowBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Maximize, 12.5,
+                new SolidColorBrush(Color.Parse("#C8D8EA")), 1.9);
+            ToolTip.SetTip(FullWindowBtn, "Expand Full Window");
         }
     }
 
@@ -1304,11 +1474,38 @@ public partial class CalendarView : UserControl
     // ── Header & Modal Handlers ───────────────────────────────────────────────
 
     private void OnBackClick(object? sender, RoutedEventArgs e) => NavigateBackRequested?.Invoke();
+    private void OnToggleFullWindowClick(object? sender, RoutedEventArgs e)
+    {
+        _isFullWindow = !_isFullWindow;
+        UpdateFullWindowButtonVisual();
+        FullWindowModeChanged?.Invoke(_isFullWindow);
+        ShowToast(_isFullWindow ? "Full Window Calendar" : "Dual-Pane Restored");
+    }
     private void OnToggleSidebarClick(object? sender, RoutedEventArgs e)
     {
-        _userToggledSidebar = true;
-        _sidebarVisible = !_sidebarVisible;
-        SidebarScroll.IsVisible = _sidebarVisible;
+        _sidebarOpen = !_sidebarOpen;
+        if (_lastWidth > 0) ApplyResponsiveLayout(_lastWidth);
+        else ApplySidebarPresentation();
+    }
+    private void OnTogglePinSidebarClick(object? sender, RoutedEventArgs e)
+    {
+        _sidebarPinned = !_sidebarPinned;
+        _sidebarOpen = true;
+        if (_lastWidth > 0) ApplyResponsiveLayout(_lastWidth);
+        else ApplySidebarPresentation();
+        ShowToast(_sidebarPinned ? "Sidebar pinned inline" : "Sidebar floating");
+    }
+    private void OnSidebarCloseClick(object? sender, RoutedEventArgs e)
+    {
+        _sidebarOpen = false;
+        if (_lastWidth > 0) ApplyResponsiveLayout(_lastWidth);
+        else ApplySidebarPresentation();
+    }
+    private void OnFloatingScrimPressed(object? sender, PointerPressedEventArgs e)
+    {
+        _sidebarOpen = false;
+        ApplySidebarPresentation();
+        e.Handled = true;
     }
     private async void OnSearchChanged(object? sender, TextChangedEventArgs e) => await RefreshAsync();
     private async void OnMiniPrevClick(object? sender, RoutedEventArgs e) { _miniMonth = _miniMonth.AddMonths(-1); _miniMonthEvents = await _calendar.GetEventsForMonthAsync(_miniMonth.Year, _miniMonth.Month); RenderMiniMonth(); }
