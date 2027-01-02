@@ -82,6 +82,7 @@ public partial class CompanionPaneView : UserControl
         _newsStore = App.Services.GetRequiredService<LinuxNewsStore>();
         _localAi = App.Services.GetRequiredService<LinuxLocalAiService>();
         _newsStore.StateChanged += () => Dispatcher.UIThread.Post(UpdateSpotlightNewsFromStore);
+        _calendar.EventsChanged += () => Dispatcher.UIThread.Post(() => _ = RefreshSpotlightAgendaAsync());
 
         MountIcons();
         BuildPrefabChips();
@@ -105,6 +106,8 @@ public partial class CompanionPaneView : UserControl
         CoPilotSparkleHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Sparkles, 13, new SolidColorBrush(Color.Parse("#00E5FF")));
         PulseBrainIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Sparkles, 14, new SolidColorBrush(Color.Parse("#00E5FF")));
 
+        SpotAgendaIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Calendar, 17, new SolidColorBrush(Color.Parse("#38BDF8")), 2.0);
+        SpotAgendaChevron.Child = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronRight, 13, new SolidColorBrush(Color.Parse("#66FFFFFF")), 2.0);
         SpotFocusIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Tagdos, 17, new SolidColorBrush(Color.Parse("#FFB300")), 2.0);
         SpotFocusChevron.Child = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronRight, 13, new SolidColorBrush(Color.Parse("#66FFFFFF")), 2.0);
         SpotCircadianIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Drop, 16, new SolidColorBrush(Color.Parse("#00E5FF")));
@@ -234,6 +237,9 @@ public partial class CompanionPaneView : UserControl
             SpotlightWeatherAdviceBtn.Background = new SolidColorBrush(lp.Highlight);
             SpotlightWeatherAdviceBtn.BorderBrush = Brushes.Transparent;
             SpotlightWeatherAdviceBtn.Foreground = Brushes.Black;
+            SpotAgendaPill.Background = new SolidColorBrush(lp.Secondary);
+            SpotAgendaPillText.Foreground = Brushes.Black;
+            SpotAgendaNextText.Foreground = new SolidColorBrush(lp.Primary);
         }
         else
         {
@@ -282,6 +288,9 @@ public partial class CompanionPaneView : UserControl
             SpotlightWeatherAdviceBtn.Background = new SolidColorBrush(Color.Parse("#1A38BDF8"));
             SpotlightWeatherAdviceBtn.BorderBrush = new SolidColorBrush(Color.Parse("#4038BDF8"));
             SpotlightWeatherAdviceBtn.Foreground = new SolidColorBrush(Color.Parse("#BAE6FD"));
+            SpotAgendaPill.Background = new SolidColorBrush(Color.Parse("#2438BDF8"));
+            SpotAgendaPillText.Foreground = new SolidColorBrush(Color.Parse("#7DD3FC"));
+            SpotAgendaNextText.Foreground = new SolidColorBrush(Color.Parse("#7DD3FC"));
         }
 
         LiquidGlassCardStyle.ApplyTo(RecoveryCard, skin, 24, keepPadding: true);
@@ -296,6 +305,7 @@ public partial class CompanionPaneView : UserControl
     {
         UpdateDiurnalHeader();
         var settings = LinuxSettingsService.Load();
+        _ = RefreshSpotlightAgendaAsync();
 
         // 1. Health, Live BPM, Concentric Rings & Monkey Mascot
         double waterMl = 0;
@@ -723,6 +733,67 @@ public partial class CompanionPaneView : UserControl
     private void OnHabitsClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("habits");
     private void OnHabitsWaterClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("habits/water");
     private void OnTagdosClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("tagdos");
+    private void OnCalendarClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("calendar");
+
+    private async Task RefreshSpotlightAgendaAsync()
+    {
+        try
+        {
+            var items = await _calendar.GetUpcomingAgendaItemsAsync(maxItems: 3, daysAhead: 2);
+            Dispatcher.UIThread.Post(() =>
+            {
+                SpotAgendaItemsPanel.Children.Clear();
+                SpotAgendaEmptyText.IsVisible = items.Count == 0;
+                SpotAgendaPillText.Text = items.Count > 0 ? $"{items.Count} NEXT" : "CALENDAR";
+                SpotAgendaNextText.Text = items.Count > 0 ? items[0].CountdownLabel : "Clear today";
+                foreach (var it in items)
+                {
+                    var accent = Color.TryParse(it.ColorHex, out var c) ? c : Color.Parse("#38BDF8");
+                    var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 7 };
+                    if (it.IsTodo)
+                    {
+                        var cb = new Button
+                        {
+                            Width = 15,
+                            Height = 15,
+                            Padding = new Thickness(0),
+                            CornerRadius = new CornerRadius(7.5),
+                            Background = Brushes.Transparent,
+                            BorderBrush = new SolidColorBrush(accent),
+                            BorderThickness = new Thickness(1.4),
+                            VerticalAlignment = VerticalAlignment.Center
+                        };
+                        cb.Click += async (_, e) => { e.Handled = true; await _calendar.ToggleTodoCompletedAsync(it.Id); };
+                        Grid.SetColumn(cb, 0); row.Children.Add(cb);
+                    }
+                    else
+                    {
+                        var dot = new Border { Width = 6, Height = 6, CornerRadius = new CornerRadius(3), Background = new SolidColorBrush(accent), VerticalAlignment = VerticalAlignment.Center };
+                        Grid.SetColumn(dot, 0); row.Children.Add(dot);
+                    }
+                    var title = new TextBlock
+                    {
+                        Text = it.Title,
+                        FontSize = 11.5,
+                        FontWeight = FontWeight.Medium,
+                        Foreground = Brushes.White,
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    };
+                    Grid.SetColumn(title, 1); row.Children.Add(title);
+                    var time = new TextBlock
+                    {
+                        Text = it.IsAllDay ? it.CountdownLabel : it.TimeLabel.Split('–')[0],
+                        FontSize = 10,
+                        Foreground = new SolidColorBrush(it.IsNow ? Color.Parse("#FF9E98") : Color.Parse("#9FB3C8")),
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    Grid.SetColumn(time, 2); row.Children.Add(time);
+                    SpotAgendaItemsPanel.Children.Add(row);
+                }
+            });
+        }
+        catch { }
+    }
     private void OnFinancesClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("finances");
     private void OnNewsClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("news");
     private void OnWeatherClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("weather");

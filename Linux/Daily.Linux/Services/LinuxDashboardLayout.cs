@@ -101,6 +101,7 @@ public static class DashboardWidgetCatalog
     public const string Weather = "weather";
     public const string Cosmos = "cosmos";
     public const string News = "news";
+    public const string Calendar = "calendar";
     public const string Health = "health";
     public const string Stress = "stress";
     public const string Habits = "habits";
@@ -116,6 +117,7 @@ public static class DashboardWidgetCatalog
         new(Weather,     "Weather & Atmosphere",      VectorIcons.Weather,  "#00E5FF", "weather"),
         new(Cosmos,      "Cosmos & Night Sky",        VectorIcons.Moon,     "#FDE047", "cosmos"),
         new(News,        "News & Briefings",          VectorIcons.News,     "#4A9EFF", "news"),
+        new(Calendar,    "Calendar & Agenda",         VectorIcons.Calendar, "#38BDF8", "calendar"),
         new(Health,      "Health & Vitals",           VectorIcons.Heart,    "#FF2D55", "health"),
         new(Habits,      "Habits & Cravings",         VectorIcons.Drop,     "#00E5FF", "habits"),
         new(Finances,    "Finances & Markets",        VectorIcons.Finances, "#00E676", "finances"),
@@ -209,6 +211,7 @@ public static class DashboardWidgetCatalog
         TagdosNotes => s.ShowDashboardTagdos,
         Cosmos => s.ShowDashboardCosmos,
         News => s.ShowDashboardNews,
+        Calendar => s.ShowDashboardCalendar,
         Poesis => s.ShowDashboardPoesis,
         Stress => s.ShowDashboardStress,
         Positron => s.ShowDashboardPositron,
@@ -229,6 +232,7 @@ public static class DashboardWidgetCatalog
                 case TagdosNotes: s.ShowDashboardTagdos = item.IsVisible; break;
                 case Cosmos: s.ShowDashboardCosmos = item.IsVisible; break;
                 case News: s.ShowDashboardNews = item.IsVisible; break;
+                case Calendar: s.ShowDashboardCalendar = item.IsVisible; break;
                 case Poesis: s.ShowDashboardPoesis = item.IsVisible; break;
                 case Stress: s.ShowDashboardStress = item.IsVisible; break;
                 case Positron: s.ShowDashboardPositron = item.IsVisible; break;

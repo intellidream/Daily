@@ -27,6 +27,7 @@ public partial class GlanceWindow : Window
     private readonly LinuxHealthService _health;
     private readonly IHabitsService _habits;
     private readonly ITagdosService _tagdos;
+    private readonly LinuxCalendarService _calendar;
     private readonly LinuxOrbitConstellationService _orbit;
     private readonly LinuxSystemControlService _sysControl;
     private readonly LinuxWidgetHostService _widgets;
@@ -50,12 +51,14 @@ public partial class GlanceWindow : Window
         _health = App.Services.GetRequiredService<LinuxHealthService>();
         _habits = App.Services.GetRequiredService<IHabitsService>();
         _tagdos = App.Services.GetRequiredService<ITagdosService>();
+        _calendar = App.Services.GetRequiredService<LinuxCalendarService>();
         _orbit = App.Services.GetRequiredService<LinuxOrbitConstellationService>();
         _sysControl = App.Services.GetRequiredService<LinuxSystemControlService>();
         _widgets = App.Services.GetRequiredService<LinuxWidgetHostService>();
 
         _avatar.AvatarChanged += OnAvatarChanged;
         _habits.OnHabitsUpdated += OnLiveHabitsUpdated;
+        _calendar.EventsChanged += OnLiveCalendarUpdated;
         _orbit.StateChanged += OnLiveOrbitUpdated;
 
         Closing += OnWindowClosing;
@@ -73,6 +76,7 @@ public partial class GlanceWindow : Window
 
     private void OnAvatarChanged(Bitmap? bmp) => Dispatcher.UIThread.Post(() => ApplyAvatar(bmp));
     private void OnLiveHabitsUpdated() { if (IsVisible) Dispatcher.UIThread.Post(() => _ = RefreshHabitsAsync()); }
+    private void OnLiveCalendarUpdated() { if (IsVisible) Dispatcher.UIThread.Post(() => _ = RefreshCalendarPreviewAsync()); }
     private void OnLiveOrbitUpdated()
     {
         if (!IsVisible) return;
@@ -93,6 +97,7 @@ public partial class GlanceWindow : Window
         }
         _avatar.AvatarChanged -= OnAvatarChanged;
         _habits.OnHabitsUpdated -= OnLiveHabitsUpdated;
+        _calendar.EventsChanged -= OnLiveCalendarUpdated;
         _orbit.StateChanged -= OnLiveOrbitUpdated;
         _feedbackTimer?.Stop();
     }
@@ -185,7 +190,7 @@ public partial class GlanceWindow : Window
             int bottomEdge = Math.Min(wa.Y + wa.Height, bounds.Y + bounds.Height);
             int availH = Math.Max(360, bottomEdge - Math.Max(wa.Y, bounds.Y));
             int maxDipH = Math.Max(360, (int)(availH / scale) - 40);
-            Height = Math.Min(692, maxDipH);
+            Height = Math.Min(754, maxDipH);
 
             double effectiveW = Bounds.Width > 100 ? Bounds.Width : (double.IsNaN(Width) ? 368 : Width);
             int wPx = (int)Math.Round(effectiveW * scale);
@@ -210,7 +215,7 @@ public partial class GlanceWindow : Window
         LcarsHeaderRule.IsVisible = isLcars;
         VeilToggleBtn.IsVisible = LinuxSettingsService.Load().LoreenVeilUnlocked;
 
-        var tiles = new[] { WeatherTile, VitalsTile, CosmosTile, OrbitTile, HydrationTile, SmokesTile, TagdosTile };
+        var tiles = new[] { WeatherTile, VitalsTile, CosmosTile, CalendarTile, OrbitTile, HydrationTile, SmokesTile, TagdosTile };
 
         if (isLcars)
         {
@@ -235,6 +240,9 @@ public partial class GlanceWindow : Window
             HydrationLabel.Foreground = new SolidColorBrush(lp.Secondary);
             SmokesLabel.Foreground = new SolidColorBrush(lp.Accent);
             TagdosLabel.Foreground = new SolidColorBrush(lp.Primary);
+            CalendarGlanceLabel.Foreground = new SolidColorBrush(lp.Accent);
+            GlanceNextTimePill.Background = new SolidColorBrush(lp.Secondary);
+            GlanceNextTimeText.Foreground = Brushes.Black;
             OrbitStatusText.Foreground = new SolidColorBrush(lp.Highlight);
             GlanceSkyScorePill.Background = new SolidColorBrush(lp.Info);
             GlanceSkyScoreText.Foreground = Brushes.Black;
@@ -264,6 +272,9 @@ public partial class GlanceWindow : Window
             HydrationLabel.Foreground = new SolidColorBrush(Color.Parse("#00E5FF"));
             SmokesLabel.Foreground = new SolidColorBrush(Color.Parse("#00FFB2"));
             TagdosLabel.Foreground = new SolidColorBrush(Color.Parse("#AF52DE"));
+            CalendarGlanceLabel.Foreground = new SolidColorBrush(Color.Parse("#38BDF8"));
+            GlanceNextTimePill.Background = new SolidColorBrush(Color.Parse("#2238BDF8"));
+            GlanceNextTimeText.Foreground = new SolidColorBrush(Color.Parse("#7DD3FC"));
             OrbitStatusText.Foreground = new SolidColorBrush(Color.Parse("#34D399"));
             GlanceSkyScorePill.Background = new SolidColorBrush(Color.Parse("#2238BDF8"));
             GlanceSkyScoreText.Foreground = new SolidColorBrush(Color.Parse("#38BDF8"));
@@ -378,7 +389,29 @@ public partial class GlanceWindow : Window
         }
         catch { }
 
+        await RefreshCalendarPreviewAsync();
         await RefreshHabitsAsync();
+    }
+
+    private async Task RefreshCalendarPreviewAsync()
+    {
+        try
+        {
+            GlanceCalIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Calendar, 14, new SolidColorBrush(Color.Parse("#38BDF8")), 2.0);
+            var items = await _calendar.GetUpcomingAgendaItemsAsync(maxItems: 1, daysAhead: 3);
+            if (items.Count == 0)
+            {
+                GlanceNextEventText.Text = "Clear schedule today";
+                GlanceNextTimeText.Text = "Open ›";
+            }
+            else
+            {
+                var next = items[0];
+                GlanceNextEventText.Text = next.Title;
+                GlanceNextTimeText.Text = next.CountdownLabel;
+            }
+        }
+        catch { }
     }
 
     private async Task RefreshHabitsAsync()
@@ -429,6 +462,7 @@ public partial class GlanceWindow : Window
     private void OnJumpHealthClick(object? sender, RoutedEventArgs e) { Hide(); OpenFullAppRequested?.Invoke("health"); }
     private void OnJumpBreatheClick(object? sender, RoutedEventArgs e) { Hide(); OpenFullAppRequested?.Invoke("health/stress"); }
     private void OnJumpCosmosClick(object? sender, RoutedEventArgs e) { Hide(); OpenFullAppRequested?.Invoke("cosmos"); }
+    private void OnJumpCalendarClick(object? sender, RoutedEventArgs e) { Hide(); OpenFullAppRequested?.Invoke("calendar"); }
 
     private async void OnMediaPlayClick(object? sender, RoutedEventArgs e) => await RunSafeAsync(() => _sysControl.SendMediaCommandAsync("playpause"));
     private async void OnMediaNextClick(object? sender, RoutedEventArgs e) => await RunSafeAsync(() => _sysControl.SendMediaCommandAsync("next"));

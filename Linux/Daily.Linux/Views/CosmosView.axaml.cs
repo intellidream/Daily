@@ -540,6 +540,44 @@ public partial class CosmosView : UserControl
         catch { InspectorBookmarkBtn.Content = "Error"; }
     }
 
+    private async void OnScheduleSkyObjectClick(object? sender, RoutedEventArgs e)
+    {
+        if (_selectedObject == null) return;
+        try
+        {
+            var cal = App.Services.GetRequiredService<LinuxCalendarService>();
+            var settings = LinuxSettingsService.Load();
+            var startLocal = SkyCanvas.SimulationTimeUtc.ToLocalTime();
+            if (startLocal < DateTime.Now) startLocal = DateTime.Today.AddHours(21);
+            await cal.ScheduleObservationEventAsync(
+                $"Observe {_selectedObject.Title}",
+                $"{_selectedObject.Subtitle}\n{_selectedObject.Details}",
+                startLocal,
+                startLocal.AddMinutes(45),
+                settings.LastLocationName ?? "Observatory");
+            InspectorScheduleBtn.Content = "Scheduled ✓";
+        }
+        catch { InspectorScheduleBtn.Content = "Error"; }
+    }
+
+    private async void OnScheduleTonightClick(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var cal = App.Services.GetRequiredService<LinuxCalendarService>();
+            var settings = LinuxSettingsService.Load();
+            var startLocal = DateTime.Now.Hour >= 21 ? DateTime.Now.AddMinutes(15) : DateTime.Today.AddHours(21);
+            await cal.ScheduleObservationEventAsync(
+                "Tonight's Stargazing Session",
+                $"Sky Score: {SkyScoreNumberText.Text} {SkyQualityText.Text}\n{MoonSummaryText.Text}\n{SkyDetailsText.Text}",
+                startLocal,
+                startLocal.AddHours(1),
+                settings.LastLocationName ?? "Dark Sky Site");
+            ScheduleTonightBtn.Content = "Scheduled ✓";
+        }
+        catch { ScheduleTonightBtn.Content = "Error"; }
+    }
+
     private void OnToggleLayersClick(object? sender, RoutedEventArgs e) => LayersPopover.IsVisible = !LayersPopover.IsVisible;
 
     private void OnToggleSplitClick(object? sender, RoutedEventArgs e)

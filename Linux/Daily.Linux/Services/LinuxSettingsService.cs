@@ -94,6 +94,7 @@ public sealed class LinuxAppSettings
     public bool ShowDashboardTagdos { get; set; } = true;
     public bool ShowDashboardCosmos { get; set; } = true;
     public bool ShowDashboardNews { get; set; } = true;
+    public bool ShowDashboardCalendar { get; set; } = true;
     public bool ShowDashboardPoesis { get; set; } = true;
     public bool ShowDashboardStress { get; set; } = true;
     public bool ShowDashboardPositron { get; set; } = true;

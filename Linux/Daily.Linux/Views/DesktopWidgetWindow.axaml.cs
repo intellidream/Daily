@@ -45,6 +45,7 @@ public partial class DesktopWidgetWindow : Window
     public event Action<double, string>? QuickDrinkRequested;
     public event Action<string>? QuickSmokeTypeRequested;
     public event Action<string, string>? CompleteTagdoRequested;
+    public event Action<string>? CompleteTodoRequested;
 
     public DesktopWidgetWindow() : this("combined", 48, 64, "Medium", null, null, 0.92, false, false) { }
 
@@ -123,7 +124,8 @@ public partial class DesktopWidgetWindow : Window
                 route => OpenRouteRequested?.Invoke(route),
                 (ml, drink) => QuickDrinkRequested?.Invoke(ml, drink),
                 smokeType => QuickSmokeTypeRequested?.Invoke(smokeType),
-                (streamId, pillId) => CompleteTagdoRequested?.Invoke(streamId, pillId));
+                (streamId, pillId) => CompleteTagdoRequested?.Invoke(streamId, pillId),
+                todoId => CompleteTodoRequested?.Invoke(todoId));
 
             var effectiveSize = DesktopWidgetViewBuilder.InferSizePreset(Width, Height);
             _sizePreset = effectiveSize;

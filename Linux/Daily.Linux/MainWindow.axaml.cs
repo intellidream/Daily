@@ -302,6 +302,11 @@ public partial class MainWindow : Window
         };
 
         CalendarPanel.NavigateBackRequested += () => NavigateTo("dashboard");
+        CalendarPanel.OpenUrlRequested += (url, title) =>
+        {
+            NavigateTo("prism");
+            _ = PrismPanel.OpenUrlAsync(url);
+        };
 
         OrbitPanel.NavigateBackRequested += () => NavigateTo("dashboard");
         OrbitPanel.OpenInPrismRequested += (url, title) =>
@@ -1230,7 +1235,7 @@ public partial class MainWindow : Window
                 await _syncService.SyncAsync(SyncScope.All);
                 try { await App.Services.GetRequiredService<LinuxPrismService>().SyncWithSupabaseAsync(force: true); } catch { }
                 try { await App.Services.GetRequiredService<IPoesisService>().SyncWithSupabaseAsync(force: true); } catch { }
-                try { await App.Services.GetRequiredService<LinuxCalendarService>().SyncExternalCalendarsAsync(force: true); } catch { }
+                try { await App.Services.GetRequiredService<LinuxCalendarService>().SyncAllCalendarsAsync(force: true); } catch { }
                 LinuxSettingsService.Update(s => s.LastSyncUtc = DateTime.UtcNow);
                 Dispatcher.UIThread.Post(() =>
                 {

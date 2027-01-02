@@ -15,7 +15,8 @@ public sealed record WidgetCallbacks(
     Action<string> OpenRoute,
     Action<double, string> QuickDrink,
     Action<string> QuickSmoke,
-    Action<string, string> CompleteTagdo);
+    Action<string, string> CompleteTagdo,
+    Action<string> CompleteTodo);
 
 /// <summary>
 /// Rich, adaptive (Small / Medium / Large), interactive view builder for all 11 DayOne Linux
@@ -50,6 +51,7 @@ public static class DesktopWidgetViewBuilder
         "sleep" => "Sleep",
         "stress" => "Stress & HRV",
         "poesis" => "Personal Log (Poesis)",
+        "calendar" => "Agenda & Tasks",
         _ => "DayOne"
     };
 
@@ -65,6 +67,7 @@ public static class DesktopWidgetViewBuilder
         "sleep" => "health/sleep",
         "stress" => "health/stress",
         "poesis" => "poesis",
+        "calendar" => "calendar",
         _ => "dashboard"
     };
 
@@ -87,6 +90,7 @@ public static class DesktopWidgetViewBuilder
             "sleep" => BuildSleep(sizeKey, skin, s, cb),
             "stress" => BuildStress(sizeKey, skin, s, cb),
             "poesis" => BuildPoesis(sizeKey, skin, s, cb),
+            "calendar" => BuildCalendar(sizeKey, skin, s, cb),
             _ => BuildCombined(sizeKey, skin, s, cb)
         };
     }
@@ -1361,6 +1365,117 @@ public static class DesktopWidgetViewBuilder
             wp.Children.Add(b);
         }
         return wp;
+    }
+
+    private static WidgetBuildResult BuildCalendar(string sizeKey, AppUiSkin skin, LinuxWidgetSnapshot s, WidgetCallbacks cb)
+    {
+        var accent = Accent(skin, "#38BDF8");
+        var isSmall = sizeKey == "Small";
+        var isLarge = sizeKey == "Large";
+        var max = isSmall ? 1 : (isLarge ? 5 : 3);
+        var items = (s.UpcomingAgenda ?? []).Take(max).ToList();
+
+        var root = new StackPanel { Spacing = isSmall ? 5 : 6 };
+        root.Children.Add(MakeHeader(skin, VectorIcons.Calendar, "Agenda & Tasks", s.DateLabel, accent,
+            s.TodayEventCount > 0 ? $"{s.TodayEventCount} today" : (s.OpenTodoCount > 0 ? $"{s.OpenTodoCount} open" : null), accent));
+
+        if (items.Count == 0)
+        {
+            root.Children.Add(new TextBlock
+            {
+                Text = "No upcoming items",
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(Color.Parse("#94A3B8")),
+                Margin = new Thickness(2, 6, 0, 0)
+            });
+            return new WidgetBuildResult(root, "AGENDA & TASKS", "CLEAR", accent);
+        }
+
+        foreach (var it in items)
+        {
+            var c = Color.TryParse(it.ColorHex, out var parsed) ? parsed : accent;
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 7 };
+            if (it.IsTodo)
+            {
+                var btn = new Button
+                {
+                    Width = 17,
+                    Height = 17,
+                    Padding = new Thickness(0),
+                    CornerRadius = new CornerRadius(8.5),
+                    Background = Brushes.Transparent,
+                    BorderBrush = new SolidColorBrush(c),
+                    BorderThickness = new Thickness(1.5),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                btn.Click += (_, e) => { e.Handled = true; cb.CompleteTodo(it.Id); };
+                row.Children.Add(SetCol(btn, 0));
+            }
+            else
+            {
+                row.Children.Add(SetCol(new Border
+                {
+                    Width = 3.5,
+                    Height = isSmall ? 24 : 20,
+                    CornerRadius = new CornerRadius(2),
+                    Background = new SolidColorBrush(c),
+                    VerticalAlignment = VerticalAlignment.Center
+                }, 0));
+            }
+
+            var info = new StackPanel { Spacing = 0.5, VerticalAlignment = VerticalAlignment.Center };
+            info.Children.Add(new TextBlock
+            {
+                Text = it.Title,
+                FontSize = isSmall ? 11 : 11.5,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = Brushes.White,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxLines = isSmall ? 2 : 1
+            });
+            if (!isSmall)
+            {
+                info.Children.Add(new TextBlock
+                {
+                    Text = $"{it.TimeLabel} · {it.SourceName}",
+                    FontSize = 9,
+                    Foreground = new SolidColorBrush(Color.Parse("#94A3B8")),
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+            }
+            row.Children.Add(SetCol(info, 1));
+
+            if (!isSmall)
+            {
+                row.Children.Add(SetCol(new Border
+                {
+                    CornerRadius = new CornerRadius(IsLcars(skin) ? 4 : 7),
+                    Padding = new Thickness(6, 1.5),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Background = new SolidColorBrush(it.IsNow ? Color.Parse("#44FF453A") : c) { Opacity = it.IsNow ? 1 : 0.2 },
+                    Child = new TextBlock
+                    {
+                        Text = it.CountdownLabel,
+                        FontSize = 8.5,
+                        FontWeight = FontWeight.Bold,
+                        Foreground = new SolidColorBrush(it.IsNow ? Color.Parse("#FF9E98") : c)
+                    }
+                }, 2));
+            }
+
+            var tile = new Border
+            {
+                CornerRadius = TileRadius(skin, 9),
+                Padding = new Thickness(8, 5),
+                Background = TileBg(skin, "#10FFFFFF"),
+                BorderBrush = TileBorder(skin, c),
+                BorderThickness = new Thickness(1),
+                Child = row
+            };
+            root.Children.Add(tile);
+        }
+
+        return new WidgetBuildResult(root, "AGENDA & TASKS", $"{s.UpcomingAgenda.Count} NEXT", accent);
     }
 
     private static T SetCol<T>(T c, int col) where T : Control { Grid.SetColumn(c, col); return c; }

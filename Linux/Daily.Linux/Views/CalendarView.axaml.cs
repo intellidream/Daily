@@ -16,20 +16,21 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Daily.Linux.Views;
 
 /// <summary>
-/// Multi-view Calendar Studio (Month | Week | Day | Agenda) with collapsible Mini Month,
-/// Accounts filter, Tasks (LocalCalendarTodo), Event Editor Modal, live current-time line,
-/// search, and RFC 5545 .ics export.
+/// Upgraded Calendar &amp; Tasks Studio (Day | Work Week | Week | Month | Agenda) with
+/// Google/Microsoft/Yahoo cloud sync, Microsoft To Do bidirectional completion, Connected Accounts
+/// sidebar (inline rename, color swatches, reorder, reconnect), Mini Month event dots,
+/// Event Inspector popover with Meeting Join links, click-empty-slot creation, and full LCARS parity.
 /// </summary>
 public partial class CalendarView : UserControl
 {
     private const double HourHeight = 52;
     private const int StartHour = 0;
     private const int EndHour = 23;
-    private static readonly string[] ColorPalette = ["#38BDF8", "#818CF8", "#A78BFA", "#F472B6", "#FB7185", "#FBBF24", "#34D399", "#94A3B8"];
+    private static readonly string[] ColorPalette = ["#38BDF8", "#0078D4", "#818CF8", "#A78BFA", "#EA4335", "#FBBF24", "#107C41", "#34D399"];
 
     private readonly LinuxCalendarService _calendar;
     private AppUiSkin _skin = AppUiSkin.LiquidGlass;
-    private string _viewMode = "month"; // "month" | "week" | "day" | "agenda"
+    private string _viewMode = "month"; // "day" | "workweek" | "week" | "month" | "agenda"
     private bool _sidebarVisible = true;
     private bool _userToggledSidebar;
     private DateTime _selectedDay = DateTime.Today;
@@ -37,17 +38,25 @@ public partial class CalendarView : UserControl
 
     private List<LocalCalendarAccount> _accounts = [];
     private List<LocalCalendarEvent> _events = [];
+    private List<LocalCalendarEvent> _miniMonthEvents = [];
+    private List<LocalCalendarTodo> _todos = [];
     private LocalCalendarEvent? _editingEvent;
+    private LocalCalendarEvent? _inspectedEvent;
+    private string? _editingAccountId;
+    private string? _armedDisconnectAccountId;
     private string _editingColor = "#38BDF8";
     private string _newCalColor = "#34D399";
-    private string _newCalMode = "local"; // "local" | "ics" | "caldav"
+    private string _newCalMode = "local"; // "local" | "yahoo" | "ics" | "caldav"
     private bool _deleteEventConfirmArmed;
+    private bool _inspectorDeleteArmed;
     private bool _didAutoScrollTimeline;
+    private bool _syncTriggeredOnOpen;
+    private bool _loaded;
     private DispatcherTimer? _toastTimer;
     private DispatcherTimer? _nowLineTimer;
-    private bool _loaded;
 
     public event Action? NavigateBackRequested;
+    public event Action<string, string>? OpenUrlRequested;
 
     public CalendarView()
     {
@@ -57,13 +66,14 @@ public partial class CalendarView : UserControl
 
         BackBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.ChevronLeft, 14, Brushes.White, 2.2);
         SidebarToggleBtn.Content = VectorIcons.CreateStrokeIcon(VectorIcons.Sidebar, 13.5, new SolidColorBrush(Color.Parse("#C8D8EA")), 1.9);
+        SearchIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Search, 12.5, new SolidColorBrush(Color.Parse("#8FA5BC")), 1.8);
         RenderViewModeTabs();
 
         SizeChanged += (_, e) =>
         {
             if (!_userToggledSidebar && e.NewSize.Width > 0)
             {
-                _sidebarVisible = e.NewSize.Width >= 680;
+                _sidebarVisible = e.NewSize.Width >= 740;
                 SidebarScroll.IsVisible = _sidebarVisible;
             }
         };
@@ -81,8 +91,8 @@ public partial class CalendarView : UserControl
     private void OnNowLineTick(object? sender, EventArgs e)
     {
         if (App.IsPausedForPower || !IsVisible) return;
-        if (_viewMode == "week")
-            RenderWeekView(GetWeekStart(_selectedDay));
+        if (_viewMode is "week" or "workweek")
+            RenderWeekView(GetWeekStart(_selectedDay), _viewMode == "workweek" ? 5 : 7);
         else if (_viewMode == "day" && _selectedDay.Date == DateTime.Today)
             RenderDayView();
     }
@@ -95,29 +105,91 @@ public partial class CalendarView : UserControl
             await _calendar.InitializeAsync();
         }
         await RefreshAsync();
+
+        if (!_syncTriggeredOnOpen && !App.IsPausedForPower)
+        {
+            _syncTriggeredOnOpen = true;
+            _ = Task.Run(async () =>
+            {
+                var (synced, totalEv, totalTd, errs) = await _calendar.SyncAllCalendarsAsync(force: false);
+                if (synced > 0)
+                    Dispatcher.UIThread.Post(() => ShowToast($"Synced {synced} calendar(s) · {totalEv} ev{(totalTd > 0 ? $" · {totalTd} tasks" : "")}"));
+                else if (errs.Count > 0)
+                    Dispatcher.UIThread.Post(() => ShowToast($"Calendar sync: {errs[0]}"));
+            });
+        }
     }
 
     public void ApplySkin(AppUiSkin skin)
     {
         _skin = skin;
-        var cards = new[] { MiniCalCard, AccountsCard, TodosCard, MainViewCard };
-        foreach (var c in cards)
+        bool isLcars = skin.IsLcars();
+        var lp = LcarsPalette.ForSkin(skin);
+
+        LcarsHeaderRule.IsVisible = isLcars;
+        if (isLcars)
         {
-            if (skin.IsLcars())
+            LcarsBadge.Background = new SolidColorBrush(lp.Primary);
+            LcarsBar.Background = new SolidColorBrush(lp.Secondary);
+            LcarsStardateText.Text = $"STARDATE {LcarsStardate.NowString()}";
+            LcarsStardateText.Foreground = new SolidColorBrush(lp.Accent);
+            CalendarTitleText.FontFamily = LinuxWidgetLcarsChrome.GetLcarsFont();
+            CalendarTitleText.Text = "CALENDAR & TASKS";
+            PeriodTitleText.Foreground = new SolidColorBrush(lp.Accent);
+            AccountsHeaderLabel.Foreground = new SolidColorBrush(lp.Primary);
+            TodosHeaderLabel.Foreground = new SolidColorBrush(lp.Secondary);
+            TodayNavBtn.Foreground = new SolidColorBrush(lp.Primary);
+            SyncCalBtn.Foreground = Brushes.Black;
+            SyncCalBtn.Background = new SolidColorBrush(lp.Accent);
+            SyncCalBtn.BorderBrush = new SolidColorBrush(lp.Accent);
+            NewEventBtn.Foreground = Brushes.Black;
+            NewEventBtn.Background = new SolidColorBrush(lp.Primary);
+            NewEventBtn.BorderBrush = new SolidColorBrush(lp.Primary);
+            ViewModeShell.BorderBrush = new SolidColorBrush(lp.Primary);
+            SearchCapsule.BorderBrush = new SolidColorBrush(lp.Secondary);
+            NavClusterBorder.BorderBrush = new SolidColorBrush(lp.Primary);
+        }
+        else
+        {
+            CalendarTitleText.ClearValue(TextBlock.FontFamilyProperty);
+            CalendarTitleText.Text = "Calendar";
+            PeriodTitleText.Foreground = new SolidColorBrush(Color.Parse("#7DD3FC"));
+            AccountsHeaderLabel.Foreground = new SolidColorBrush(Color.Parse("#7FB5FF"));
+            TodosHeaderLabel.Foreground = new SolidColorBrush(Color.Parse("#34D399"));
+            TodayNavBtn.Foreground = new SolidColorBrush(Color.Parse("#7DD3FC"));
+            SyncCalBtn.Foreground = new SolidColorBrush(Color.Parse("#7DD3FC"));
+            SyncCalBtn.Background = new SolidColorBrush(Color.Parse("#16FFFFFF"));
+            SyncCalBtn.BorderBrush = new SolidColorBrush(Color.Parse("#26FFFFFF"));
+            NewEventBtn.Foreground = Brushes.White;
+            NewEventBtn.Background = new SolidColorBrush(Color.Parse("#3300E5FF"));
+            NewEventBtn.BorderBrush = new SolidColorBrush(Color.Parse("#6600E5FF"));
+            ViewModeShell.BorderBrush = new SolidColorBrush(Color.Parse("#24FFFFFF"));
+            SearchCapsule.BorderBrush = new SolidColorBrush(Color.Parse("#24FFFFFF"));
+            NavClusterBorder.BorderBrush = new SolidColorBrush(Color.Parse("#24FFFFFF"));
+        }
+
+        foreach (var c in new[] { MiniCalCard, AccountsCard, TodosCard, MainViewCard, DaySideCard, EventInspectorCard, EventEditorCard, NewCalendarCard })
+        {
+            if (isLcars)
             {
-                var p = LcarsPalette.ForSkin(skin);
                 c.Classes.Remove("glassCard");
                 if (!c.Classes.Contains("lcarsCard")) c.Classes.Add("lcarsCard");
-                c.BorderBrush = new SolidColorBrush(p.Primary);
+                c.BorderBrush = new SolidColorBrush(lp.Primary);
             }
             else
             {
                 c.Classes.Remove("lcarsCard");
                 if (!c.Classes.Contains("glassCard")) c.Classes.Add("glassCard");
-                c.ClearValue(Border.BorderBrushProperty);
+                if (c == EventInspectorCard || c == EventEditorCard || c == NewCalendarCard)
+                    c.BorderBrush = new SolidColorBrush(Color.Parse("#36FFFFFF"));
+                else if (c == DaySideCard)
+                    c.BorderBrush = new SolidColorBrush(Color.Parse("#20FFFFFF"));
+                else
+                    c.ClearValue(Border.BorderBrushProperty);
             }
         }
         RenderViewModeTabs();
+        if (_loaded) _ = RefreshAsync();
     }
 
     private void RenderViewModeTabs()
@@ -125,15 +197,15 @@ public partial class CalendarView : UserControl
         ViewModePanel.Children.Clear();
         bool isLcars = _skin.IsLcars();
         var lp = LcarsPalette.ForSkin(_skin);
-        foreach (var (id, label) in new[] { ("month", "Month"), ("week", "Week"), ("day", "Day"), ("agenda", "Agenda") })
+        foreach (var (id, label) in new[] { ("day", "Day"), ("workweek", "Work"), ("week", "Week"), ("month", "Month"), ("agenda", "Agenda") })
         {
             bool active = _viewMode == id;
             var btn = new Button
             {
-                Content = label,
-                CornerRadius = new CornerRadius(12),
-                Padding = new Thickness(13, 5),
-                FontSize = 12,
+                Content = isLcars ? label.ToUpperInvariant() : label,
+                CornerRadius = new CornerRadius(isLcars ? 8 : 12),
+                Padding = new Thickness(12, 4.5),
+                FontSize = 11.5,
                 FontWeight = active ? FontWeight.Bold : FontWeight.Medium,
                 Foreground = active ? (isLcars ? Brushes.Black : Brushes.White) : new SolidColorBrush(Color.Parse("#A8BDD3")),
                 Background = active ? (isLcars ? new SolidColorBrush(lp.Primary) : new SolidColorBrush(Color.Parse("#4400E5FF"))) : Brushes.Transparent,
@@ -152,9 +224,11 @@ public partial class CalendarView : UserControl
     private async Task RefreshAsync()
     {
         _accounts = await _calendar.GetAccountsAsync();
+        _todos = await _calendar.GetTodosAsync();
+        _miniMonthEvents = await _calendar.GetEventsForMonthAsync(_miniMonth.Year, _miniMonth.Month);
         RenderAccountsSidebar();
         RenderMiniMonth();
-        await RenderTodosSidebarAsync();
+        RenderTodosSidebar();
 
         var q = SearchBox.Text?.Trim() ?? "";
         if (!string.IsNullOrEmpty(q))
@@ -165,10 +239,11 @@ public partial class CalendarView : UserControl
         {
             _events = await _calendar.GetEventsForMonthAsync(_selectedDay.Year, _selectedDay.Month);
         }
-        else if (_viewMode == "week")
+        else if (_viewMode is "week" or "workweek")
         {
             var ws = GetWeekStart(_selectedDay);
-            _events = await _calendar.GetEventsForRangeAsync(ws, ws.AddDays(7).AddTicks(-1));
+            int days = _viewMode == "workweek" ? 5 : 7;
+            _events = await _calendar.GetEventsForRangeAsync(ws, ws.AddDays(days).AddTicks(-1));
         }
         else if (_viewMode == "day")
         {
@@ -180,7 +255,7 @@ public partial class CalendarView : UserControl
         }
 
         MonthViewHost.IsVisible = _viewMode == "month";
-        WeekViewHost.IsVisible = _viewMode == "week";
+        WeekViewHost.IsVisible = _viewMode is "week" or "workweek";
         DayViewHost.IsVisible = _viewMode == "day";
         AgendaViewHost.IsVisible = _viewMode == "agenda";
 
@@ -191,13 +266,15 @@ public partial class CalendarView : UserControl
                 RenderMonthView();
                 break;
             case "week":
+            case "workweek":
                 var ws = GetWeekStart(_selectedDay);
-                PeriodTitleText.Text = $"{ws:MMM d} – {ws.AddDays(6):MMM d, yyyy}";
-                RenderWeekView(ws);
+                int days = _viewMode == "workweek" ? 5 : 7;
+                PeriodTitleText.Text = $"{ws:MMM d} – {ws.AddDays(days - 1):MMM d, yyyy}";
+                RenderWeekView(ws, days);
                 if (!_didAutoScrollTimeline)
                 {
                     _didAutoScrollTimeline = true;
-                    Dispatcher.UIThread.Post(() => WeekScroll.Offset = new Vector(0, 7 * HourHeight));
+                    Dispatcher.UIThread.Post(() => WeekScroll.Offset = new Vector(0, 7.5 * HourHeight));
                 }
                 break;
             case "day":
@@ -206,7 +283,7 @@ public partial class CalendarView : UserControl
                 if (!_didAutoScrollTimeline)
                 {
                     _didAutoScrollTimeline = true;
-                    Dispatcher.UIThread.Post(() => DayScroll.Offset = new Vector(0, 7 * HourHeight));
+                    Dispatcher.UIThread.Post(() => DayScroll.Offset = new Vector(0, 7.5 * HourHeight));
                 }
                 break;
             default:
@@ -218,7 +295,7 @@ public partial class CalendarView : UserControl
         }
     }
 
-    // ── Sidebar: Mini Month, Accounts, Tasks ──────────────────────────────────
+    // ── Sidebar: Mini Month, Connected Accounts, Tasks ────────────────────────
 
     private void RenderMiniMonth()
     {
@@ -227,6 +304,26 @@ public partial class CalendarView : UserControl
         var first = new DateTime(_miniMonth.Year, _miniMonth.Month, 1);
         int offset = ((int)first.DayOfWeek + 6) % 7;
         var start = first.AddDays(-offset);
+        bool isLcars = _skin.IsLcars();
+        var lp = LcarsPalette.ForSkin(_skin);
+
+        var dotColorsByDay = new Dictionary<DateTime, List<string>>();
+        foreach (var ev in _miniMonthEvents)
+        {
+            var cur = ev.Start.Date;
+            var end = ev.End.Date;
+            for (int guard = 0; cur <= end && guard < 31; cur = cur.AddDays(1), guard++)
+            {
+                if (!dotColorsByDay.TryGetValue(cur, out var list))
+                {
+                    list = [];
+                    dotColorsByDay[cur] = list;
+                }
+                if (list.Count < 3 && !list.Contains(ev.Color, StringComparer.OrdinalIgnoreCase))
+                    list.Add(ev.Color);
+            }
+        }
+
         for (int i = 0; i < 42; i++)
         {
             var d = start.AddDays(i);
@@ -234,18 +331,43 @@ public partial class CalendarView : UserControl
             bool isToday = d.Date == DateTime.Today;
             bool isSel = d.Date == _selectedDay.Date;
 
+            var inner = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Spacing = 1 };
+            inner.Children.Add(new TextBlock
+            {
+                Text = d.Day.ToString(),
+                FontSize = 10,
+                FontWeight = (isToday || isSel) ? FontWeight.Bold : FontWeight.Normal,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Foreground = new SolidColorBrush(isToday
+                    ? (isLcars ? lp.Primary : Color.Parse("#7DD3FC"))
+                    : (inMonth ? Colors.White : Color.Parse("#55667A")))
+            });
+
+            if (dotColorsByDay.TryGetValue(d.Date, out var colors) && colors.Count > 0)
+            {
+                var dots = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center };
+                foreach (var hex in colors)
+                    dots.Children.Add(new Ellipse { Width = 3.5, Height = 3.5, Fill = new SolidColorBrush(ParseColor(hex, "#38BDF8")) });
+                inner.Children.Add(dots);
+            }
+            else
+            {
+                inner.Children.Add(new Border { Height = 3.5 });
+            }
+
             var btn = new Button
             {
-                Content = d.Day.ToString(),
-                Padding = new Thickness(0, 3),
-                Margin = new Thickness(1),
+                Content = inner,
+                Padding = new Thickness(0, 2.5),
+                Margin = new Thickness(0.5),
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Center,
-                FontSize = 10.5,
-                FontWeight = (isToday || isSel) ? FontWeight.Bold : FontWeight.Normal,
                 CornerRadius = new CornerRadius(7),
-                Background = new SolidColorBrush(Color.Parse(isSel ? "#4400E5FF" : (isToday ? "#2438BDF8" : "Transparent"))),
-                Foreground = new SolidColorBrush(isToday ? Color.Parse("#7DD3FC") : (inMonth ? Colors.White : Color.Parse("#55667A")))
+                BorderThickness = new Thickness(isToday && !isSel ? 1 : 0),
+                BorderBrush = new SolidColorBrush(isLcars ? lp.Primary : Color.Parse("#5538BDF8")),
+                Background = new SolidColorBrush(isSel
+                    ? (isLcars ? Color.FromArgb(85, lp.Primary.R, lp.Primary.G, lp.Primary.B) : Color.Parse("#4400E5FF"))
+                    : Colors.Transparent)
             };
             btn.Click += async (_, _) =>
             {
@@ -260,131 +382,337 @@ public partial class CalendarView : UserControl
     private void RenderAccountsSidebar()
     {
         AccountsListPanel.Children.Clear();
-        foreach (var a in _accounts)
+        for (int idx = 0; idx < _accounts.Count; idx++)
         {
+            var a = _accounts[idx];
             var color = ParseColor(a.Color, "#38BDF8");
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto"), ColumnSpacing = 7 };
-
-            var cb = new CheckBox { IsChecked = a.IsActive, MinWidth = 0, Padding = new Thickness(0) };
-            cb.IsCheckedChanged += async (_, _) => await _calendar.ToggleAccountActiveAsync(a.Id);
-            Grid.SetColumn(cb, 0); row.Children.Add(cb);
-
-            var dot = new Ellipse { Width = 8, Height = 8, Fill = new SolidColorBrush(color), VerticalAlignment = VerticalAlignment.Center };
-            Grid.SetColumn(dot, 1); row.Children.Add(dot);
-
-            var nameStack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
-            nameStack.Children.Add(new TextBlock
+            var isCloud = LinuxCalendarService.IsCloudAccountType(a.AccountType);
+            var badgeText = a.AccountType switch
             {
-                Text = string.IsNullOrWhiteSpace(a.CustomName) ? a.Email : a.CustomName,
-                FontSize = 12,
-                Foreground = Brushes.White,
+                "Google" => "G",
+                "MicrosoftPersonal" or "MicrosoftWork" => "MS",
+                "Yahoo" => "Y!",
+                "CalDAV" => "DAV",
+                "ICS" => "ICS",
+                _ => "LOC"
+            };
+            var syncStatus = _calendar.GetAccountSyncStatus(a.Id);
+            var isErr = syncStatus.Contains("HTTP", StringComparison.OrdinalIgnoreCase)
+                        || syncStatus.Contains("fail", StringComparison.OrdinalIgnoreCase)
+                        || syncStatus.Contains("reconnect", StringComparison.OrdinalIgnoreCase)
+                        || syncStatus.Contains("error", StringComparison.OrdinalIgnoreCase);
+
+            var stack = new StackPanel { Spacing = 6 };
+            var topRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 8 };
+
+            var iconCircle = new Border
+            {
+                Width = 28,
+                Height = 28,
+                CornerRadius = new CornerRadius(14),
+                Background = new SolidColorBrush(color),
                 VerticalAlignment = VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis
-            });
-            if (a.AccountType is "ICS" or "CalDAV")
+                Child = new TextBlock { Text = badgeText, FontSize = badgeText.Length > 2 ? 8.5 : 10, FontWeight = FontWeight.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+            };
+            Grid.SetColumn(iconCircle, 0); topRow.Children.Add(iconCircle);
+
+            if (string.Equals(_editingAccountId, a.Id, StringComparison.OrdinalIgnoreCase))
             {
-                nameStack.Children.Add(new Border
+                var editGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 3 };
+                var tb = new TextBox { Text = a.CustomName, FontSize = 11, Padding = new Thickness(6, 2), CornerRadius = new CornerRadius(6) };
+                var saveBtn = new Button { Content = "✓", Padding = new Thickness(6, 2), FontSize = 11, CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Color.Parse("#3310B981")), Foreground = Brushes.White };
+                saveBtn.Click += async (_, _) =>
                 {
-                    CornerRadius = new CornerRadius(5),
-                    Padding = new Thickness(4, 1),
-                    Background = new SolidColorBrush(Color.Parse("#2238BDF8")),
-                    Child = new TextBlock { Text = a.AccountType, FontSize = 8.5, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#7DD3FC")) }
-                });
+                    _editingAccountId = null;
+                    await _calendar.UpdateAccountCustomNameAsync(a.Id, tb.Text ?? "");
+                };
+                var cancelBtn = new Button { Content = "×", Padding = new Thickness(5, 2), FontSize = 11, CornerRadius = new CornerRadius(6), Background = Brushes.Transparent, Foreground = new SolidColorBrush(Color.Parse("#9FB3C8")) };
+                cancelBtn.Click += (_, _) => { _editingAccountId = null; RenderAccountsSidebar(); };
+                Grid.SetColumn(tb, 0); Grid.SetColumn(saveBtn, 1); Grid.SetColumn(cancelBtn, 2);
+                editGrid.Children.Add(tb); editGrid.Children.Add(saveBtn); editGrid.Children.Add(cancelBtn);
+                Grid.SetColumn(editGrid, 1); Grid.SetColumnSpan(editGrid, 2);
+                topRow.Children.Add(editGrid);
             }
-            Grid.SetColumn(nameStack, 2); row.Children.Add(nameStack);
-
-            if (a.Id != LinuxCalendarService.DefaultAccountId)
+            else
             {
-                var del = new Button { Content = "×", Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(4, 0), Foreground = new SolidColorBrush(Color.Parse("#8AA0B8")) };
-                del.Click += async (_, _) => await _calendar.DeleteAccountAsync(a.Id);
-                Grid.SetColumn(del, 3); row.Children.Add(del);
+                var info = new StackPanel { Spacing = 0.5, VerticalAlignment = VerticalAlignment.Center };
+                info.Children.Add(new TextBlock
+                {
+                    Text = LinuxCalendarService.DisplayNameForAccount(a),
+                    FontSize = 12,
+                    FontWeight = FontWeight.SemiBold,
+                    Foreground = Brushes.White,
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+                info.Children.Add(new TextBlock
+                {
+                    Text = !string.IsNullOrWhiteSpace(syncStatus)
+                        ? syncStatus
+                        : (a.AccountType == "Local" ? "Local calendar" : a.Email),
+                    FontSize = 9.5,
+                    Foreground = new SolidColorBrush(isErr ? Color.Parse("#FCA5A5") : Color.Parse("#8FA5BC")),
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+                Grid.SetColumn(info, 1); topRow.Children.Add(info);
+
+                var cb = new CheckBox { IsChecked = a.IsActive, MinWidth = 0, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
+                cb.IsCheckedChanged += async (_, _) => await _calendar.ToggleAccountActiveAsync(a.Id);
+                Grid.SetColumn(cb, 2); topRow.Children.Add(cb);
+            }
+            stack.Children.Add(topRow);
+
+            // Compact bottom controls row: color swatches + reorder/edit/reconnect/delete
+            var ctrlRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 4 };
+            var dots = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+            foreach (var hex in ColorPalette.Take(6))
+            {
+                bool activeDot = string.Equals(a.Color, hex, StringComparison.OrdinalIgnoreCase);
+                var swatch = new Button
+                {
+                    Width = 12,
+                    Height = 12,
+                    Padding = new Thickness(0),
+                    CornerRadius = new CornerRadius(6),
+                    Background = new SolidColorBrush(ParseColor(hex, "#38BDF8")),
+                    BorderBrush = activeDot ? Brushes.White : Brushes.Transparent,
+                    BorderThickness = new Thickness(activeDot ? 1.5 : 0)
+                };
+                swatch.Click += async (_, _) => await _calendar.UpdateAccountColorAsync(a.Id, hex);
+                dots.Children.Add(swatch);
+            }
+            Grid.SetColumn(dots, 0); ctrlRow.Children.Add(dots);
+
+            var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+            if (idx > 0)
+            {
+                var up = MakeTinyIconBtn("↑", "Move up");
+                up.Click += async (_, _) => await _calendar.MoveAccountOrderAsync(a.Id, -1);
+                tools.Children.Add(up);
+            }
+            if (idx < _accounts.Count - 1)
+            {
+                var dn = MakeTinyIconBtn("↓", "Move down");
+                dn.Click += async (_, _) => await _calendar.MoveAccountOrderAsync(a.Id, 1);
+                tools.Children.Add(dn);
+            }
+            var edit = MakeTinyIconBtn("✎", "Rename");
+            edit.Click += (_, _) => { _editingAccountId = a.Id; RenderAccountsSidebar(); };
+            tools.Children.Add(edit);
+
+            if (isCloud)
+            {
+                var reconn = MakeTinyIconBtn("↻", "Reconnect account");
+                reconn.Click += async (_, _) =>
+                {
+                    if (a.AccountType.Equals("Google", StringComparison.OrdinalIgnoreCase))
+                        await StartGoogleConnectAsync();
+                    else if (a.AccountType.StartsWith("Microsoft", StringComparison.OrdinalIgnoreCase))
+                        await StartMicrosoftConnectAsync();
+                    else
+                        OnOpenNewCalendarYahooReconnect(a);
+                };
+                tools.Children.Add(reconn);
             }
 
-            AccountsListPanel.Children.Add(row);
+            if (a.Id != LinuxCalendarService.DefaultAccountId || isCloud)
+            {
+                bool armed = string.Equals(_armedDisconnectAccountId, a.Id, StringComparison.OrdinalIgnoreCase);
+                var del = MakeTinyIconBtn(armed ? "Confirm?" : "×", armed ? "Click again to disconnect" : "Disconnect");
+                if (armed) del.Foreground = new SolidColorBrush(Color.Parse("#FCA5A5"));
+                del.Click += async (_, _) =>
+                {
+                    if (!string.Equals(_armedDisconnectAccountId, a.Id, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _armedDisconnectAccountId = a.Id;
+                        RenderAccountsSidebar();
+                        return;
+                    }
+                    _armedDisconnectAccountId = null;
+                    await _calendar.DeleteAccountAsync(a.Id);
+                    ShowToast($"Disconnected {LinuxCalendarService.DisplayNameForAccount(a)}");
+                };
+                tools.Children.Add(del);
+            }
+
+            Grid.SetColumn(tools, 1); ctrlRow.Children.Add(tools);
+            stack.Children.Add(ctrlRow);
+
+            AccountsListPanel.Children.Add(new Border
+            {
+                CornerRadius = new CornerRadius(11),
+                Padding = new Thickness(9, 7),
+                Background = new SolidColorBrush(Color.Parse("#10FFFFFF")),
+                BorderBrush = new SolidColorBrush(isErr ? Color.Parse("#66EF4444") : Color.Parse("#1EFFFFFF")),
+                BorderThickness = new Thickness(1),
+                Child = stack
+            });
         }
     }
 
-    private async Task RenderTodosSidebarAsync()
+    private static Button MakeTinyIconBtn(string text, string tip)
+    {
+        var b = new Button
+        {
+            Content = text,
+            FontSize = 9.5,
+            Padding = new Thickness(4, 1),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Foreground = new SolidColorBrush(Color.Parse("#8FA5BC"))
+        };
+        ToolTip.SetTip(b, tip);
+        return b;
+    }
+
+    private void RenderTodosSidebar()
     {
         TodosListPanel.Children.Clear();
-        var todos = await _calendar.GetTodosAsync();
-        if (todos.Count == 0)
+        var openCount = _todos.Count(t => !t.IsCompleted);
+        TodosCountText.Text = openCount > 0 ? $"{openCount} open" : "";
+
+        if (_todos.Count == 0)
         {
             TodosListPanel.Children.Add(new TextBlock { Text = "No tasks yet.", FontSize = 11, Foreground = new SolidColorBrush(Color.Parse("#7F95AD")) });
             return;
         }
-        foreach (var t in todos.Take(10))
-        {
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 6 };
-            var cb = new CheckBox { IsChecked = t.IsCompleted, MinWidth = 0, Padding = new Thickness(0) };
-            cb.IsCheckedChanged += async (_, _) => await _calendar.ToggleTodoCompletedAsync(t.Id);
-            Grid.SetColumn(cb, 0); row.Children.Add(cb);
 
-            var txt = new TextBlock
+        foreach (var t in _todos.Take(14))
+        {
+            var color = ParseColor(t.Color, "#34D399");
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 7 };
+
+            var checkBtn = new Button
+            {
+                Width = 18,
+                Height = 18,
+                Padding = new Thickness(0),
+                CornerRadius = new CornerRadius(9),
+                Background = t.IsCompleted ? new SolidColorBrush(color) : Brushes.Transparent,
+                BorderBrush = new SolidColorBrush(color),
+                BorderThickness = new Thickness(1.6),
+                Content = t.IsCompleted ? "✓" : "",
+                FontSize = 10,
+                Foreground = Brushes.White,
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            checkBtn.Click += async (_, _) => await _calendar.ToggleTodoCompletedAsync(t.Id);
+            Grid.SetColumn(checkBtn, 0); row.Children.Add(checkBtn);
+
+            var info = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+            var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            if (string.Equals(t.Importance, "high", StringComparison.OrdinalIgnoreCase) && !t.IsCompleted)
+                titleRow.Children.Add(new TextBlock { Text = "★", FontSize = 10, Foreground = new SolidColorBrush(Color.Parse("#FBBF24")), VerticalAlignment = VerticalAlignment.Center });
+            titleRow.Children.Add(new TextBlock
             {
                 Text = t.Title,
                 FontSize = 11.5,
-                Foreground = new SolidColorBrush(Color.Parse(t.IsCompleted ? "#6F859E" : "#E4EEF8")),
+                Foreground = new SolidColorBrush(t.IsCompleted ? Color.Parse("#6E8299") : Colors.White),
                 TextDecorations = t.IsCompleted ? TextDecorations.Strikethrough : null,
-                VerticalAlignment = VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis
-            };
-            Grid.SetColumn(txt, 1); row.Children.Add(txt);
+                TextWrapping = TextWrapping.Wrap,
+                MaxLines = 2
+            });
+            info.Children.Add(titleRow);
 
-            var del = new Button { Content = "×", Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(4, 0), Foreground = new SolidColorBrush(Color.Parse("#8AA0B8")) };
+            if (t.DueDate.HasValue && !t.IsCompleted)
+            {
+                bool overdue = t.DueDate.Value.Date < DateTime.Today;
+                bool isToday = t.DueDate.Value.Date == DateTime.Today;
+                info.Children.Add(new TextBlock
+                {
+                    Text = overdue ? $"Overdue · {t.DueDate.Value:MMM d}" : (isToday ? "Due today" : $"Due {t.DueDate.Value:ddd, MMM d}"),
+                    FontSize = 9.5,
+                    FontWeight = (overdue || isToday) ? FontWeight.SemiBold : FontWeight.Normal,
+                    Foreground = new SolidColorBrush(overdue ? Color.Parse("#FCA5A5") : (isToday ? Color.Parse("#7DD3FC") : Color.Parse("#7F95AD")))
+                });
+            }
+            Grid.SetColumn(info, 1); row.Children.Add(info);
+
+            var del = new Button { Content = "×", Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(3, 0), Foreground = new SolidColorBrush(Color.Parse("#64748B")), VerticalAlignment = VerticalAlignment.Center };
             del.Click += async (_, _) => await _calendar.DeleteTodoAsync(t.Id);
             Grid.SetColumn(del, 2); row.Children.Add(del);
 
-            TodosListPanel.Children.Add(row);
+            TodosListPanel.Children.Add(new Border
+            {
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(7, 5),
+                Background = new SolidColorBrush(Color.Parse("#0DFFFFFF")),
+                Child = row
+            });
         }
     }
 
-    // ── View 1: Month View ────────────────────────────────────────────────────
+    // ── View 1: Month Grid (WinUI Today Glow + To-Do Badges + Double-Click) ───
 
     private void RenderMonthView()
     {
         MonthGrid.Children.Clear();
         var first = new DateTime(_selectedDay.Year, _selectedDay.Month, 1);
         int offset = ((int)first.DayOfWeek + 6) % 7;
-        var start = first.AddDays(-offset);
+        var gridStart = first.AddDays(-offset);
+        bool isLcars = _skin.IsLcars();
+        var lp = LcarsPalette.ForSkin(_skin);
 
         for (int i = 0; i < 42; i++)
         {
-            var d = start.AddDays(i);
-            bool inMonth = d.Month == _selectedDay.Month;
-            bool isToday = d.Date == DateTime.Today;
-            bool isSel = d.Date == _selectedDay.Date;
-            var dayEvents = _events.Where(e => e.Start.Date <= d.Date && e.End.Date >= d.Date).ToList();
+            var day = gridStart.AddDays(i);
+            bool inMonth = day.Month == _selectedDay.Month;
+            bool isToday = day.Date == DateTime.Today;
+            bool isSel = day.Date == _selectedDay.Date;
+            var dayEvents = _events.Where(e => e.Start.Date <= day.Date && e.End.Date >= day.Date).ToList();
+            var dayTodos = _todos.Where(t => !t.IsCompleted && t.DueDate?.Date == day.Date).ToList();
 
-            var sp = new StackPanel { Spacing = 3 };
-            var numBadge = new Border
+            var cellStack = new StackPanel { Spacing = 2.5 };
+            var numRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
+            var badge = new Border
             {
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(6, 1),
-                HorizontalAlignment = HorizontalAlignment.Left,
-                Background = isToday ? new SolidColorBrush(Color.Parse("#38BDF8")) : Brushes.Transparent,
+                Width = 22,
+                Height = 22,
+                CornerRadius = new CornerRadius(11),
+                Background = isToday
+                    ? new SolidColorBrush(isLcars ? lp.Primary : Color.Parse("#FF00B4D8"))
+                    : Brushes.Transparent,
                 Child = new TextBlock
                 {
-                    Text = d.Day.ToString(),
-                    FontSize = 11.5,
-                    FontWeight = (isToday || isSel) ? FontWeight.Bold : FontWeight.Normal,
-                    Foreground = isToday ? Brushes.Black : new SolidColorBrush(inMonth ? Colors.White : Color.Parse("#55667A"))
+                    Text = day.Day.ToString(),
+                    FontSize = 11,
+                    FontWeight = (isToday || isSel) ? FontWeight.Bold : FontWeight.Medium,
+                    Foreground = isToday
+                        ? Brushes.Black
+                        : new SolidColorBrush(inMonth ? Colors.White : Color.Parse("#55667A")),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
                 }
             };
-            sp.Children.Add(numBadge);
+            Grid.SetColumn(badge, 0); numRow.Children.Add(badge);
+
+            if (dayTodos.Count > 0)
+            {
+                var todoBadge = new Border
+                {
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(4, 1),
+                    Background = new SolidColorBrush(Color.Parse("#2634D399")),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = new TextBlock { Text = $"✓{dayTodos.Count}", FontSize = 8.5, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#6EE7B7")) }
+                };
+                Grid.SetColumn(todoBadge, 2); numRow.Children.Add(todoBadge);
+            }
+            cellStack.Children.Add(numRow);
 
             foreach (var ev in dayEvents.Take(3))
             {
                 var c = ParseColor(ev.Color, "#38BDF8");
                 var pill = new Button
                 {
+                    Padding = new Thickness(5, 1.5),
+                    CornerRadius = new CornerRadius(5),
                     HorizontalAlignment = HorizontalAlignment.Stretch,
                     HorizontalContentAlignment = HorizontalAlignment.Left,
-                    Padding = new Thickness(5, 2),
-                    CornerRadius = new CornerRadius(5),
-                    Background = new SolidColorBrush(c) { Opacity = 0.28 },
-                    BorderBrush = new SolidColorBrush(c) { Opacity = 0.6 },
-                    BorderThickness = new Thickness(2, 0, 0, 0),
+                    Background = new SolidColorBrush(Color.FromArgb(62, c.R, c.G, c.B)),
+                    BorderBrush = new SolidColorBrush(Color.FromArgb(140, c.R, c.G, c.B)),
+                    BorderThickness = new Thickness(2.5, 0, 0, 0),
                     Content = new TextBlock
                     {
                         Text = ev.IsAllDay ? ev.Title : $"{ev.Start:HH:mm} {ev.Title}",
@@ -393,35 +721,67 @@ public partial class CalendarView : UserControl
                         TextTrimming = TextTrimming.CharacterEllipsis
                     }
                 };
-                pill.Click += (_, e) => { e.Handled = true; OpenEventEditor(ev, ev.Start.Date); };
-                sp.Children.Add(pill);
+                pill.Click += (_, e) => { OpenEventInspector(ev); e.Handled = true; };
+                cellStack.Children.Add(pill);
             }
+
             if (dayEvents.Count > 3)
-                sp.Children.Add(new TextBlock { Text = $"+{dayEvents.Count - 3} more", FontSize = 9, Foreground = new SolidColorBrush(Color.Parse("#9FB3C8")), Margin = new Thickness(4, 0, 0, 0) });
+            {
+                var more = new Button
+                {
+                    Content = $"+{dayEvents.Count - 3} more",
+                    FontSize = 9.5,
+                    Padding = new Thickness(3, 0),
+                    Background = Brushes.Transparent,
+                    BorderThickness = new Thickness(0),
+                    Foreground = new SolidColorBrush(isLcars ? lp.Accent : Color.Parse("#7DD3FC")),
+                    HorizontalAlignment = HorizontalAlignment.Left
+                };
+                more.Click += async (_, e) =>
+                {
+                    e.Handled = true;
+                    _selectedDay = day;
+                    _viewMode = "day";
+                    RenderViewModeTabs();
+                    await RefreshAsync();
+                };
+                cellStack.Children.Add(more);
+            }
 
             var cell = new Border
             {
-                Margin = new Thickness(2),
-                Padding = new Thickness(6, 5),
-                CornerRadius = new CornerRadius(9),
-                Background = new SolidColorBrush(Color.Parse(isSel ? "#2200E5FF" : (isToday ? "#1438BDF8" : "#0DFFFFFF"))),
-                BorderBrush = new SolidColorBrush(Color.Parse(isSel ? "#6600E5FF" : "#18FFFFFF")),
-                BorderThickness = new Thickness(1),
-                Child = sp
+                Margin = new Thickness(1.5),
+                Padding = new Thickness(5, 4),
+                CornerRadius = new CornerRadius(isLcars ? 4 : 9),
+                Background = new SolidColorBrush(isToday
+                    ? (isLcars ? Color.FromArgb(30, lp.Primary.R, lp.Primary.G, lp.Primary.B) : Color.Parse("#1D00B4D8"))
+                    : (isSel ? Color.Parse("#1A00E5FF") : (inMonth ? Color.Parse("#0BFFFFFF") : Color.Parse("#05FFFFFF")))),
+                BorderBrush = new SolidColorBrush(isToday
+                    ? (isLcars ? lp.Primary : Color.Parse("#6600E5FF"))
+                    : (isSel ? Color.Parse("#4400E5FF") : Color.Parse("#14FFFFFF"))),
+                BorderThickness = new Thickness(isToday || isSel ? 1.2 : 0.8),
+                Child = cellStack
             };
             cell.PointerPressed += async (_, e) =>
             {
-                _selectedDay = d;
-                if (e.ClickCount >= 2) OpenEventEditor(null, d);
-                else { RenderMiniMonth(); RenderMonthView(); await Task.CompletedTask; }
+                if (e.ClickCount >= 2)
+                {
+                    _selectedDay = day;
+                    OpenEventEditor(null, day);
+                }
+                else
+                {
+                    _selectedDay = day;
+                    await RefreshAsync();
+                }
             };
             MonthGrid.Children.Add(cell);
         }
     }
 
-    // ── View 2: Week View ─────────────────────────────────────────────────────
+    // ── View 2: Week / Work Week View ─────────────────────────────────────────
 
-    private void RenderWeekView(DateTime weekStart)
+    private void RenderWeekView(DateTime weekStart, int dayCount)
     {
         WeekHeaderGrid.Children.Clear();
         WeekHeaderGrid.ColumnDefinitions.Clear();
@@ -430,73 +790,60 @@ public partial class CalendarView : UserControl
         WeekTimeGrid.Children.Clear();
         WeekTimeGrid.ColumnDefinitions.Clear();
 
-        WeekTimeGrid.ColumnDefinitions.Add(new ColumnDefinition(54, GridUnitType.Pixel));
-        for (int day = 0; day < 7; day++)
-        {
-            var d = weekStart.AddDays(day);
-            bool isToday = d.Date == DateTime.Today;
-            WeekHeaderGrid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
-            WeekAllDayGrid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
-            WeekTimeGrid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+        WeekTimeGrid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(54)));
+        var ruler = BuildHourRuler();
+        Grid.SetColumn(ruler, 0);
+        WeekTimeGrid.Children.Add(ruler);
 
+        for (int d = 0; d < dayCount; d++)
+        {
+            var day = weekStart.AddDays(d);
+            bool isToday = day.Date == DateTime.Today;
+
+            WeekHeaderGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
             var hdr = new Border
             {
-                CornerRadius = new CornerRadius(9),
-                Padding = new Thickness(4, 5),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(4, 4),
                 Margin = new Thickness(2, 0),
-                Background = new SolidColorBrush(Color.Parse(isToday ? "#2838BDF8" : "Transparent")),
-                Child = new StackPanel
+                Background = isToday ? new SolidColorBrush(Color.Parse("#2200E5FF")) : Brushes.Transparent,
+                Child = new TextBlock
                 {
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    Children =
-                    {
-                        new TextBlock { Text = d.ToString("ddd", CultureInfo.InvariantCulture).ToUpperInvariant(), FontSize = 10, Foreground = new SolidColorBrush(isToday ? Color.Parse("#7DD3FC") : Color.Parse("#8FA5BC")), HorizontalAlignment = HorizontalAlignment.Center },
-                        new TextBlock { Text = d.Day.ToString(), FontSize = 15, FontWeight = FontWeight.Bold, Foreground = isToday ? new SolidColorBrush(Color.Parse("#7DD3FC")) : Brushes.White, HorizontalAlignment = HorizontalAlignment.Center }
-                    }
+                    Text = day.ToString("ddd d", CultureInfo.InvariantCulture),
+                    FontSize = 11.5,
+                    FontWeight = isToday ? FontWeight.Bold : FontWeight.Medium,
+                    Foreground = new SolidColorBrush(isToday ? Color.Parse("#7DD3FC") : Colors.White),
+                    HorizontalAlignment = HorizontalAlignment.Center
                 }
             };
-            Grid.SetColumn(hdr, day);
+            Grid.SetColumn(hdr, d);
             WeekHeaderGrid.Children.Add(hdr);
 
-            // All-day chips
-            var allDayStack = new StackPanel { Spacing = 2, Margin = new Thickness(2, 0) };
-            foreach (var ev in _events.Where(e => e.IsAllDay && e.Start.Date <= d.Date && e.End.Date >= d.Date))
+            WeekAllDayGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+            var adStack = new StackPanel { Spacing = 2, Margin = new Thickness(2, 0) };
+            foreach (var ev in _events.Where(e => e.IsAllDay && e.Start.Date <= day.Date && e.End.Date >= day.Date))
             {
                 var c = ParseColor(ev.Color, "#38BDF8");
-                var chip = new Button
+                var pill = new Button
                 {
+                    Content = ev.Title,
+                    FontSize = 9.5,
+                    Padding = new Thickness(5, 1.5),
+                    CornerRadius = new CornerRadius(4),
                     HorizontalAlignment = HorizontalAlignment.Stretch,
-                    Padding = new Thickness(5, 2),
-                    CornerRadius = new CornerRadius(5),
-                    Background = new SolidColorBrush(c) { Opacity = 0.35 },
-                    Content = new TextBlock { Text = ev.Title, FontSize = 9.5, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis }
+                    Background = new SolidColorBrush(Color.FromArgb(95, c.R, c.G, c.B)),
+                    Foreground = Brushes.White
                 };
-                chip.Click += (_, _) => OpenEventEditor(ev, d);
-                allDayStack.Children.Add(chip);
+                pill.Click += (_, _) => OpenEventInspector(ev);
+                adStack.Children.Add(pill);
             }
-            Grid.SetColumn(allDayStack, day);
-            WeekAllDayGrid.Children.Add(allDayStack);
-        }
+            Grid.SetColumn(adStack, d);
+            WeekAllDayGrid.Children.Add(adStack);
 
-        // Hour labels column
-        var labelsCol = new Canvas { Height = (EndHour - StartHour + 1) * HourHeight };
-        for (int h = StartHour; h <= EndHour; h++)
-        {
-            var lbl = new TextBlock { Text = $"{h:00}:00", FontSize = 10, Foreground = new SolidColorBrush(Color.Parse("#7F95AD")) };
-            Canvas.SetLeft(lbl, 6);
-            Canvas.SetTop(lbl, (h - StartHour) * HourHeight - 6);
-            labelsCol.Children.Add(lbl);
-        }
-        Grid.SetColumn(labelsCol, 0);
-        WeekTimeGrid.Children.Add(labelsCol);
-
-        // Day time columns (including multi-day timed events spanning into this day)
-        for (int day = 0; day < 7; day++)
-        {
-            var d = weekStart.AddDays(day);
-            var colHost = BuildDayTimelineCanvas(d, _events.Where(e => !e.IsAllDay && e.Start.Date <= d.Date && e.End.Date >= d.Date).ToList());
-            Grid.SetColumn(colHost, day + 1);
-            WeekTimeGrid.Children.Add(colHost);
+            WeekTimeGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+            var colCanvas = BuildDayTimelineCanvas(day, _events.Where(e => !e.IsAllDay && e.Start.Date <= day.Date && e.End.Date >= day.Date).ToList());
+            Grid.SetColumn(colCanvas, d + 1);
+            WeekTimeGrid.Children.Add(colCanvas);
         }
     }
 
@@ -507,130 +854,119 @@ public partial class CalendarView : UserControl
         DayAllDayPanel.Children.Clear();
         DayTimeGrid.Children.Clear();
         DayTimeGrid.ColumnDefinitions.Clear();
-        DayTimeGrid.ColumnDefinitions.Add(new ColumnDefinition(54, GridUnitType.Pixel));
-        DayTimeGrid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+        DaySideEventsPanel.Children.Clear();
+
+        DayTimeGrid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(54)));
+        DayTimeGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+
+        var ruler = BuildHourRuler();
+        Grid.SetColumn(ruler, 0); DayTimeGrid.Children.Add(ruler);
 
         foreach (var ev in _events.Where(e => e.IsAllDay))
         {
             var c = ParseColor(ev.Color, "#38BDF8");
-            var chip = new Button
-            {
-                Content = ev.Title,
-                Padding = new Thickness(9, 4),
-                CornerRadius = new CornerRadius(7),
-                Background = new SolidColorBrush(c) { Opacity = 0.35 },
-                Foreground = Brushes.White,
-                FontSize = 11
-            };
-            chip.Click += (_, _) => OpenEventEditor(ev, _selectedDay);
-            DayAllDayPanel.Children.Add(chip);
+            var pill = new Button { Content = ev.Title, FontSize = 10.5, Padding = new Thickness(8, 2.5), CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Color.FromArgb(100, c.R, c.G, c.B)), Foreground = Brushes.White };
+            pill.Click += (_, _) => OpenEventInspector(ev);
+            DayAllDayPanel.Children.Add(pill);
         }
 
-        var labelsCol = new Canvas { Height = (EndHour - StartHour + 1) * HourHeight };
+        var canvas = BuildDayTimelineCanvas(_selectedDay, _events.Where(e => !e.IsAllDay).ToList());
+        Grid.SetColumn(canvas, 1); DayTimeGrid.Children.Add(canvas);
+
+        DaySideTitle.Text = _selectedDay.Date == DateTime.Today ? "Today" : _selectedDay.ToString("dddd, MMM d", CultureInfo.InvariantCulture);
+        DaySideCount.Text = $"{_events.Count} event{(_events.Count == 1 ? "" : "s")}";
+        if (_events.Count == 0)
+        {
+            DaySideEventsPanel.Children.Add(new TextBlock { Text = "No events scheduled for this day.", FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#8FA5BC")) });
+        }
+        else
+        {
+            foreach (var ev in _events)
+                DaySideEventsPanel.Children.Add(BuildEventSummaryCard(ev));
+        }
+    }
+
+    private StackPanel BuildHourRuler()
+    {
+        var sp = new StackPanel();
         for (int h = StartHour; h <= EndHour; h++)
         {
-            var lbl = new TextBlock { Text = $"{h:00}:00", FontSize = 10.5, Foreground = new SolidColorBrush(Color.Parse("#7F95AD")) };
-            Canvas.SetLeft(lbl, 6);
-            Canvas.SetTop(lbl, (h - StartHour) * HourHeight - 6);
-            labelsCol.Children.Add(lbl);
+            sp.Children.Add(new Border
+            {
+                Height = HourHeight,
+                Child = new TextBlock
+                {
+                    Text = $"{h:00}:00",
+                    FontSize = 10,
+                    Foreground = new SolidColorBrush(Color.Parse("#6F859E")),
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Margin = new Thickness(0, -6, 8, 0)
+                }
+            });
         }
-        Grid.SetColumn(labelsCol, 0);
-        DayTimeGrid.Children.Add(labelsCol);
-
-        var timeline = BuildDayTimelineCanvas(_selectedDay, _events.Where(e => !e.IsAllDay).ToList());
-        Grid.SetColumn(timeline, 1);
-        DayTimeGrid.Children.Add(timeline);
-
-        // Side summary panel
-        DaySideTitle.Text = _selectedDay.ToString("ddd, MMM d", CultureInfo.InvariantCulture);
-        DaySideCount.Text = $"{_events.Count} event{(_events.Count == 1 ? "" : "s")}";
-        DaySideEventsPanel.Children.Clear();
-        foreach (var ev in _events)
-            DaySideEventsPanel.Children.Add(BuildEventSummaryCard(ev));
-        if (_events.Count == 0)
-            DaySideEventsPanel.Children.Add(new TextBlock { Text = "Free day — tap '+ Add Event' to schedule something.", FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#8FA5BC")), TextWrapping = TextWrapping.Wrap });
+        return sp;
     }
 
     private Grid BuildDayTimelineCanvas(DateTime day, List<LocalCalendarEvent> timedEvents)
     {
-        double totalH = (EndHour - StartHour + 1) * HourHeight;
-        var root = new Grid
-        {
-            Height = totalH,
-            ClipToBounds = true,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            Background = Brushes.Transparent
-        };
+        int totalHours = EndHour - StartHour + 1;
+        double totalH = totalHours * HourHeight;
+        var root = new Grid { Height = totalH, Margin = new Thickness(1, 0), ClipToBounds = true };
 
-        // Layer 0: Full-width responsive clickable hour rows
-        var hourGrid = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch };
+        var gridLines = new StackPanel();
         for (int h = StartHour; h <= EndHour; h++)
         {
-            hourGrid.RowDefinitions.Add(new RowDefinition(HourHeight, GridUnitType.Pixel));
+            int capturedHour = h;
             var slot = new Border
             {
-                BorderBrush = new SolidColorBrush(Color.Parse("#18FFFFFF")),
-                BorderThickness = new Thickness(0, 1, 0, 0),
+                Height = HourHeight,
                 Background = Brushes.Transparent,
-                HorizontalAlignment = HorizontalAlignment.Stretch
+                BorderBrush = new SolidColorBrush(Color.Parse("#14FFFFFF")),
+                BorderThickness = new Thickness(0, 1, 0, 0)
             };
-            int capHour = h;
             slot.PointerPressed += (_, e) =>
             {
                 if (e.GetCurrentPoint(slot).Properties.IsLeftButtonPressed)
-                    OpenEventEditor(null, day.Date.AddHours(capHour), useHour: true);
+                    OpenEventEditor(null, day.Date.AddHours(capturedHour), useHour: true);
             };
-            Grid.SetRow(slot, h - StartHour);
-            hourGrid.Children.Add(slot);
+            gridLines.Children.Add(slot);
         }
-        root.Children.Add(hourGrid);
+        root.Children.Add(gridLines);
 
-        // Layer 1: Clipped overlay canvas for timed blocks + current-time bar
-        var overlay = new Canvas
-        {
-            Height = totalH,
-            ClipToBounds = true,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            Background = Brushes.Transparent
-        };
-
+        var overlay = new Canvas { Height = totalH, ClipToBounds = true };
         Border? nowLine = null;
         if (day.Date == DateTime.Today)
         {
-            var nowHrs = DateTime.Now.Hour + DateTime.Now.Minute / 60.0;
-            if (nowHrs >= StartHour && nowHrs <= EndHour + 1)
+            double nowH = DateTime.Now.Hour + DateTime.Now.Minute / 60.0 - StartHour;
+            if (nowH >= 0 && nowH <= totalHours)
             {
-                double y = (nowHrs - StartHour) * HourHeight;
-                nowLine = new Border { Height = 2, Width = 100, Background = new SolidColorBrush(Color.Parse("#FF453A")), IsHitTestVisible = false };
-                Canvas.SetTop(nowLine, y);
-                Canvas.SetLeft(nowLine, 0);
+                nowLine = new Border { Height = 2, Background = new SolidColorBrush(Color.Parse("#FF453A")) };
+                Canvas.SetTop(nowLine, nowH * HourHeight);
                 overlay.Children.Add(nowLine);
-
-                var dot = new Ellipse { Width = 8, Height = 8, Fill = new SolidColorBrush(Color.Parse("#FF453A")), IsHitTestVisible = false };
-                Canvas.SetTop(dot, y - 3);
-                Canvas.SetLeft(dot, -2);
+                var dot = new Ellipse { Width = 7, Height = 7, Fill = new SolidColorBrush(Color.Parse("#FF453A")) };
+                Canvas.SetLeft(dot, 0);
+                Canvas.SetTop(dot, nowH * HourHeight - 2.5);
                 overlay.Children.Add(dot);
             }
         }
 
-        // Compute day-clamped segments (handles multi-day timed events cleanly)
-        var segments = timedEvents
-            .Select(ev =>
-            {
-                var segStart = ev.Start.Date < day.Date ? day.Date : ev.Start;
-                var segEnd = ev.End.Date > day.Date ? day.Date.AddDays(1) : ev.End;
-                double sh = Math.Clamp((segStart - day.Date).TotalHours, StartHour, EndHour + 1);
-                double eh = Math.Clamp((segEnd - day.Date).TotalHours, Math.Min(sh + 0.5, EndHour + 1), EndHour + 1);
-                return (Event: ev, StartH: sh, EndH: eh);
-            })
-            .OrderBy(s => s.StartH)
-            .ThenByDescending(s => s.EndH)
-            .ToList();
+        // Clamp multi-day timed events & pack overlapping columns
+        var segments = new List<(LocalCalendarEvent Event, double StartH, double EndH)>();
+        foreach (var ev in timedEvents)
+        {
+            var clampedStart = ev.Start.Date < day.Date ? day.Date : ev.Start;
+            var clampedEnd = ev.End.Date > day.Date ? day.Date.AddDays(1) : ev.End;
+            double sH = Math.Clamp(clampedStart.Hour + clampedStart.Minute / 60.0 - StartHour, 0, totalHours - 0.15);
+            double eH = ev.End.Date > day.Date
+                ? totalHours
+                : Math.Clamp(clampedEnd.Hour + clampedEnd.Minute / 60.0 - StartHour, sH + 0.45, totalHours);
+            segments.Add((ev, sH, eH));
+        }
 
-        // Greedy column packing per overlapping cluster
-        var placed = new List<(Button Block, int Col, int TotalCols)>();
+        var placed = new List<(Border Block, int Col, int TotalCols)>();
         var cluster = new List<(LocalCalendarEvent Event, double StartH, double EndH, int Col)>();
-        double clusterMaxEnd = double.MinValue;
+        double clusterMaxEnd = -1;
 
         void FlushCluster()
         {
@@ -638,46 +974,40 @@ public partial class CalendarView : UserControl
             int totalCols = cluster.Max(x => x.Col) + 1;
             foreach (var item in cluster)
             {
-                double top = (item.StartH - StartHour) * HourHeight;
-                double height = Math.Max(26, (item.EndH - item.StartH) * HourHeight - 2);
                 var c = ParseColor(item.Event.Color, "#38BDF8");
-                var evRef = item.Event;
-
-                var block = new Button
+                double top = item.StartH * HourHeight;
+                double height = Math.Max(22, (item.EndH - item.StartH) * HourHeight - 2);
+                var block = new Border
                 {
                     Height = height,
-                    MinWidth = 0,
-                    Padding = new Thickness(6, 3),
                     CornerRadius = new CornerRadius(7),
-                    HorizontalContentAlignment = HorizontalAlignment.Left,
-                    VerticalContentAlignment = VerticalAlignment.Top,
-                    Background = new SolidColorBrush(c) { Opacity = 0.36 },
+                    Padding = new Thickness(6, 3),
+                    Background = new SolidColorBrush(Color.FromArgb(88, c.R, c.G, c.B)),
                     BorderBrush = new SolidColorBrush(c),
                     BorderThickness = new Thickness(3, 0, 0, 0),
-                    Content = new StackPanel
+                    ClipToBounds = true,
+                    Child = new StackPanel
                     {
-                        Spacing = 1,
                         Children =
                         {
-                            new TextBlock { Text = evRef.Title, FontSize = 10.5, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis },
-                            new TextBlock { Text = $"{evRef.Start:HH:mm}–{evRef.End:HH:mm}", FontSize = 9, Foreground = new SolidColorBrush(Color.Parse("#DCEBF8")) }
+                            new TextBlock { Text = item.Event.Title, FontSize = 10.5, FontWeight = FontWeight.Bold, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis },
+                            new TextBlock { Text = $"{item.Event.Start:HH:mm}–{item.Event.End:HH:mm}", FontSize = 9, Foreground = new SolidColorBrush(Color.Parse("#D8E8F8")) }
                         }
                     }
                 };
-                block.Click += (_, e) => { e.Handled = true; OpenEventEditor(evRef, evRef.Start.Date); };
+                block.PointerPressed += (_, e) => { OpenEventInspector(item.Event); e.Handled = true; };
                 Canvas.SetTop(block, top);
                 overlay.Children.Add(block);
                 placed.Add((block, item.Col, totalCols));
             }
             cluster.Clear();
-            clusterMaxEnd = double.MinValue;
+            clusterMaxEnd = -1;
         }
 
-        foreach (var seg in segments)
+        foreach (var seg in segments.OrderBy(s => s.StartH).ThenByDescending(s => s.EndH))
         {
             if (cluster.Count > 0 && seg.StartH >= clusterMaxEnd - 0.001)
                 FlushCluster();
-
             var usedCols = cluster.Where(x => x.EndH > seg.StartH + 0.001).Select(x => x.Col).ToHashSet();
             int col = 0;
             while (usedCols.Contains(col)) col++;
@@ -704,34 +1034,81 @@ public partial class CalendarView : UserControl
         return root;
     }
 
-    // ── View 4: Agenda View ───────────────────────────────────────────────────
+    // ── View 4: Full-Width Agenda View (Events + Due Tasks) ───────────────────
 
     private void RenderAgendaView()
     {
         AgendaListPanel.Children.Clear();
-        if (_events.Count == 0)
+        var end = _selectedDay.Date.AddDays(30);
+        var todosInRange = _todos.Where(t => !t.IsCompleted && t.DueDate.HasValue && t.DueDate.Value.Date >= _selectedDay.Date && t.DueDate.Value.Date <= end).ToList();
+
+        var dates = _events.Select(e => e.Start.Date)
+            .Concat(todosInRange.Select(t => t.DueDate!.Value.Date))
+            .Distinct()
+            .OrderBy(d => d)
+            .ToList();
+
+        if (dates.Count == 0)
         {
-            AgendaListPanel.Children.Add(new TextBlock { Text = "No upcoming events in the next 30 days.", FontSize = 13.5, Foreground = new SolidColorBrush(Color.Parse("#8FA5BC")), Margin = new Thickness(8, 24) });
+            AgendaListPanel.Children.Add(new TextBlock
+            {
+                Text = "No upcoming events or due tasks in the next 30 days.",
+                FontSize = 13.5,
+                Foreground = new SolidColorBrush(Color.Parse("#8FA5BC")),
+                Margin = new Thickness(8, 24)
+            });
             return;
         }
 
-        foreach (var grp in _events.GroupBy(e => e.Start.Date).OrderBy(g => g.Key))
+        foreach (var day in dates)
         {
-            string label = grp.Key == DateTime.Today ? "Today"
-                : grp.Key == DateTime.Today.AddDays(1) ? "Tomorrow"
-                : grp.Key.ToString("dddd, MMMM d", CultureInfo.InvariantCulture);
+            string label = day == DateTime.Today ? "Today"
+                : day == DateTime.Today.AddDays(1) ? "Tomorrow"
+                : day.ToString("dddd, MMMM d", CultureInfo.InvariantCulture);
 
             AgendaListPanel.Children.Add(new TextBlock
             {
                 Text = label,
                 FontSize = 13,
                 FontWeight = FontWeight.Bold,
-                Foreground = new SolidColorBrush(grp.Key == DateTime.Today ? Color.Parse("#7DD3FC") : Color.Parse("#C8D8EA")),
+                Foreground = new SolidColorBrush(day == DateTime.Today ? Color.Parse("#7DD3FC") : Color.Parse("#C8D8EA")),
                 Margin = new Thickness(4, 10, 0, 2)
             });
 
-            foreach (var ev in grp)
+            foreach (var ev in _events.Where(e => e.Start.Date == day).OrderBy(e => e.IsAllDay ? 0 : 1).ThenBy(e => e.Start))
                 AgendaListPanel.Children.Add(BuildEventSummaryCard(ev));
+
+            foreach (var td in todosInRange.Where(t => t.DueDate!.Value.Date == day))
+            {
+                var c = ParseColor(td.Color, "#34D399");
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 10 };
+                var cb = new Button
+                {
+                    Width = 20,
+                    Height = 20,
+                    Padding = new Thickness(0),
+                    CornerRadius = new CornerRadius(10),
+                    BorderBrush = new SolidColorBrush(c),
+                    BorderThickness = new Thickness(1.6),
+                    Background = Brushes.Transparent,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                cb.Click += async (_, _) => await _calendar.ToggleTodoCompletedAsync(td.Id);
+                Grid.SetColumn(cb, 0); row.Children.Add(cb);
+                var sp = new StackPanel { Spacing = 1 };
+                sp.Children.Add(new TextBlock { Text = td.Title, FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White });
+                sp.Children.Add(new TextBlock { Text = "Task due", FontSize = 10.5, Foreground = new SolidColorBrush(Color.Parse("#6EE7B7")) });
+                Grid.SetColumn(sp, 1); row.Children.Add(sp);
+                AgendaListPanel.Children.Add(new Border
+                {
+                    CornerRadius = new CornerRadius(12),
+                    Padding = new Thickness(12, 9),
+                    Background = new SolidColorBrush(Color.Parse("#120E2A22")),
+                    BorderBrush = new SolidColorBrush(Color.FromArgb(80, c.R, c.G, c.B)),
+                    BorderThickness = new Thickness(1),
+                    Child = row
+                });
+            }
         }
     }
 
@@ -739,33 +1116,116 @@ public partial class CalendarView : UserControl
     {
         var c = ParseColor(ev.Color, "#38BDF8");
         var timeStr = ev.IsAllDay ? "All day" : $"{ev.Start:HH:mm} – {ev.End:HH:mm}";
+        var acc = _accounts.FirstOrDefault(a => string.Equals(a.Id, ev.AccountId, StringComparison.OrdinalIgnoreCase));
+        var meetingUrl = LinuxCalendarService.ExtractMeetingUrl(ev.Location, ev.Description);
+
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 12 };
         var bar = new Border { Width = 4, CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(c) };
         Grid.SetColumn(bar, 0); grid.Children.Add(bar);
 
         var info = new StackPanel { Spacing = 2 };
         info.Children.Add(new TextBlock { Text = ev.Title, FontSize = 13.5, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap });
-        info.Children.Add(new TextBlock { Text = string.IsNullOrWhiteSpace(ev.Location) ? timeStr : $"{timeStr}  ·  {ev.Location}", FontSize = 11.5, Foreground = new SolidColorBrush(Color.Parse("#9FB3C8")) });
+        var sub = string.IsNullOrWhiteSpace(ev.Location) ? timeStr : $"{timeStr}  ·  {ev.Location}";
+        if (acc != null) sub += $"  ·  {LinuxCalendarService.DisplayNameForAccount(acc)}";
+        info.Children.Add(new TextBlock { Text = sub, FontSize = 11.2, Foreground = new SolidColorBrush(Color.Parse("#9FB3C8")), TextTrimming = TextTrimming.CharacterEllipsis });
         if (!string.IsNullOrWhiteSpace(ev.Description))
             info.Children.Add(new TextBlock { Text = ev.Description, FontSize = 11, Foreground = new SolidColorBrush(Color.Parse("#7F95AD")), MaxLines = 2, TextWrapping = TextWrapping.Wrap });
         Grid.SetColumn(info, 1); grid.Children.Add(info);
 
-        var editBtn = new Button { Content = "Edit", CornerRadius = new CornerRadius(8), Padding = new Thickness(9, 4), Background = new SolidColorBrush(Color.Parse("#1AFFFFFF")), Foreground = Brushes.White, FontSize = 11 };
-        editBtn.Click += (_, _) => OpenEventEditor(ev, ev.Start.Date);
-        Grid.SetColumn(editBtn, 2); grid.Children.Add(editBtn);
-
-        return new Border
+        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
+        if (!string.IsNullOrWhiteSpace(meetingUrl))
         {
-            CornerRadius = new CornerRadius(11),
-            Padding = new Thickness(11, 9),
+            var joinBtn = new Button { Content = "Join ↗", CornerRadius = new CornerRadius(8), Padding = new Thickness(9, 4), Background = new SolidColorBrush(Color.Parse("#2E10B981")), Foreground = new SolidColorBrush(Color.Parse("#A7F3D0")), FontSize = 11, FontWeight = FontWeight.Bold };
+            joinBtn.Click += (_, _) => OpenUrlRequested?.Invoke(meetingUrl, ev.Title);
+            right.Children.Add(joinBtn);
+        }
+        var viewBtn = new Button { Content = "Details", CornerRadius = new CornerRadius(8), Padding = new Thickness(9, 4), Background = new SolidColorBrush(Color.Parse("#1AFFFFFF")), Foreground = Brushes.White, FontSize = 11 };
+        viewBtn.Click += (_, _) => OpenEventInspector(ev);
+        right.Children.Add(viewBtn);
+        Grid.SetColumn(right, 2); grid.Children.Add(right);
+
+        var card = new Border
+        {
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(12, 9),
             Background = new SolidColorBrush(Color.Parse("#12FFFFFF")),
             BorderBrush = new SolidColorBrush(Color.Parse("#1EFFFFFF")),
             BorderThickness = new Thickness(1),
             Child = grid
         };
+        ScrollSafeTapHelper.Attach(card, () => OpenEventInspector(ev));
+        return card;
     }
 
-    // ── Event & Calendar Modals ───────────────────────────────────────────────
+    // ── Event Inspector Modal ─────────────────────────────────────────────────
+
+    private void OpenEventInspector(LocalCalendarEvent ev)
+    {
+        _inspectedEvent = ev;
+        _inspectorDeleteArmed = false;
+        InspectorDeleteBtn.Content = "Delete";
+        InspectorDeleteBtn.Background = new SolidColorBrush(Color.Parse("#28FF453A"));
+
+        var c = ParseColor(ev.Color, "#38BDF8");
+        var acc = _accounts.FirstOrDefault(a => string.Equals(a.Id, ev.AccountId, StringComparison.OrdinalIgnoreCase));
+        InspectorAccentBar.Background = new SolidColorBrush(c);
+        InspectorAccountPill.Background = new SolidColorBrush(Color.FromArgb(48, c.R, c.G, c.B));
+        InspectorAccountText.Foreground = new SolidColorBrush(c);
+        InspectorAccountText.Text = acc != null ? $"{LinuxCalendarService.DisplayNameForAccount(acc)} · {acc.AccountType}" : "Calendar";
+        InspectorTitleText.Text = ev.Title;
+        InspectorTimeText.Text = ev.IsAllDay
+            ? $"{ev.Start:dddd, MMMM d, yyyy} · All day"
+            : $"{ev.Start:dddd, MMMM d, yyyy} · {ev.Start:HH:mm} – {ev.End:HH:mm}";
+
+        InspectorLocationRow.IsVisible = !string.IsNullOrWhiteSpace(ev.Location);
+        InspectorLocationText.Text = ev.Location;
+
+        var meetingUrl = LinuxCalendarService.ExtractMeetingUrl(ev.Location, ev.Description);
+        InspectorJoinBtn.IsVisible = !string.IsNullOrWhiteSpace(meetingUrl);
+        InspectorJoinBtn.Tag = meetingUrl;
+
+        InspectorDescScroll.IsVisible = !string.IsNullOrWhiteSpace(ev.Description);
+        InspectorDescText.Text = ev.Description;
+
+        EventInspectorModal.IsVisible = true;
+    }
+
+    private void OnCloseInspectorClick(object? sender, RoutedEventArgs e) => EventInspectorModal.IsVisible = false;
+    private async void OnCopyInspectorLocationClick(object? sender, RoutedEventArgs e)
+    {
+        if (_inspectedEvent == null) return;
+        await LinuxClipboardHelper.SetTextUtf8Async(TopLevel.GetTopLevel(this), _inspectedEvent.Location);
+        ShowToast("Location copied");
+    }
+    private void OnJoinMeetingClick(object? sender, RoutedEventArgs e)
+    {
+        var url = InspectorJoinBtn.Tag?.ToString();
+        if (!string.IsNullOrWhiteSpace(url))
+            OpenUrlRequested?.Invoke(url, _inspectedEvent?.Title ?? "Meeting");
+    }
+    private void OnInspectorEditClick(object? sender, RoutedEventArgs e)
+    {
+        var ev = _inspectedEvent;
+        EventInspectorModal.IsVisible = false;
+        if (ev != null) OpenEventEditor(ev, ev.Start.Date);
+    }
+    private async void OnInspectorDeleteClick(object? sender, RoutedEventArgs e)
+    {
+        if (_inspectedEvent == null) return;
+        if (!_inspectorDeleteArmed)
+        {
+            _inspectorDeleteArmed = true;
+            InspectorDeleteBtn.Content = "Confirm?";
+            InspectorDeleteBtn.Background = new SolidColorBrush(Color.Parse("#CCFF453A"));
+            return;
+        }
+        _inspectorDeleteArmed = false;
+        await _calendar.DeleteEventAsync(_inspectedEvent.Id);
+        EventInspectorModal.IsVisible = false;
+        ShowToast(_calendar.LastCloudNotice ?? "Event deleted");
+    }
+
+    // ── Event Editor Modal ────────────────────────────────────────────────────
 
     private sealed record AccountChoice(string Id, string Label) { public override string ToString() => Label; }
 
@@ -791,11 +1251,10 @@ public partial class CalendarView : UserControl
         EventDescBox.Text = existing?.Description ?? "";
         _editingColor = existing?.Color ?? "#38BDF8";
 
-        var choices = _accounts.Select(a => new AccountChoice(a.Id, string.IsNullOrWhiteSpace(a.CustomName) ? a.Email : a.CustomName)).ToList();
+        var choices = _accounts.Select(a => new AccountChoice(a.Id, LinuxCalendarService.DisplayNameForAccount(a))).ToList();
         EventAccountCombo.ItemsSource = choices;
         EventAccountCombo.SelectedItem = choices.FirstOrDefault(c => c.Id == existing?.AccountId) ?? choices.FirstOrDefault();
 
-        // Populate recurrence & reminder metadata from Linux-side meta table
         EventRecurrenceCombo.SelectedIndex = 0;
         EventReminderCombo.SelectedIndex = 0;
         if (existing != null)
@@ -803,20 +1262,11 @@ public partial class CalendarView : UserControl
             var meta = await _calendar.GetEventMetaAsync(LinuxCalendarService.GetMasterEventId(existing));
             EventRecurrenceCombo.SelectedIndex = meta.RecurrenceRule.ToUpperInvariant() switch
             {
-                "DAILY" => 1,
-                "WEEKLY" => 2,
-                "MONTHLY" => 3,
-                "YEARLY" => 4,
-                _ => 0
+                "DAILY" => 1, "WEEKLY" => 2, "MONTHLY" => 3, "YEARLY" => 4, _ => 0
             };
             EventReminderCombo.SelectedIndex = meta.ReminderMinutes switch
             {
-                0 => 1,
-                5 => 2,
-                15 => 3,
-                30 => 4,
-                60 => 5,
-                _ => 0
+                0 => 1, 5 => 2, 15 => 3, 30 => 4, 60 => 5, _ => 0
             };
         }
 
@@ -851,7 +1301,7 @@ public partial class CalendarView : UserControl
         }
     }
 
-    // ── Event Handlers ────────────────────────────────────────────────────────
+    // ── Header & Modal Handlers ───────────────────────────────────────────────
 
     private void OnBackClick(object? sender, RoutedEventArgs e) => NavigateBackRequested?.Invoke();
     private void OnToggleSidebarClick(object? sender, RoutedEventArgs e)
@@ -861,19 +1311,19 @@ public partial class CalendarView : UserControl
         SidebarScroll.IsVisible = _sidebarVisible;
     }
     private async void OnSearchChanged(object? sender, TextChangedEventArgs e) => await RefreshAsync();
-    private async void OnMiniPrevClick(object? sender, RoutedEventArgs e) { _miniMonth = _miniMonth.AddMonths(-1); RenderMiniMonth(); await Task.CompletedTask; }
-    private async void OnMiniNextClick(object? sender, RoutedEventArgs e) { _miniMonth = _miniMonth.AddMonths(1); RenderMiniMonth(); await Task.CompletedTask; }
+    private async void OnMiniPrevClick(object? sender, RoutedEventArgs e) { _miniMonth = _miniMonth.AddMonths(-1); _miniMonthEvents = await _calendar.GetEventsForMonthAsync(_miniMonth.Year, _miniMonth.Month); RenderMiniMonth(); }
+    private async void OnMiniNextClick(object? sender, RoutedEventArgs e) { _miniMonth = _miniMonth.AddMonths(1); _miniMonthEvents = await _calendar.GetEventsForMonthAsync(_miniMonth.Year, _miniMonth.Month); RenderMiniMonth(); }
 
     private async void OnPrevClick(object? sender, RoutedEventArgs e)
     {
-        _selectedDay = _viewMode switch { "week" => _selectedDay.AddDays(-7), "day" => _selectedDay.AddDays(-1), _ => _selectedDay.AddMonths(-1) };
+        _selectedDay = _viewMode switch { "week" or "workweek" => _selectedDay.AddDays(-7), "day" => _selectedDay.AddDays(-1), _ => _selectedDay.AddMonths(-1) };
         _miniMonth = new DateTime(_selectedDay.Year, _selectedDay.Month, 1);
         await RefreshAsync();
     }
 
     private async void OnNextClick(object? sender, RoutedEventArgs e)
     {
-        _selectedDay = _viewMode switch { "week" => _selectedDay.AddDays(7), "day" => _selectedDay.AddDays(1), _ => _selectedDay.AddMonths(1) };
+        _selectedDay = _viewMode switch { "week" or "workweek" => _selectedDay.AddDays(7), "day" => _selectedDay.AddDays(1), _ => _selectedDay.AddMonths(1) };
         _miniMonth = new DateTime(_selectedDay.Year, _selectedDay.Month, 1);
         await RefreshAsync();
     }
@@ -888,7 +1338,6 @@ public partial class CalendarView : UserControl
     private void OnOpenNewEventClick(object? sender, RoutedEventArgs e) => OpenEventEditor(null, _selectedDay);
     private void OnCloseEventModalClick(object? sender, RoutedEventArgs e) => EventEditorModal.IsVisible = false;
     private void OnEventAllDayChanged(object? sender, RoutedEventArgs e) => EventTimeRow.IsVisible = EventAllDayCheck.IsChecked != true;
-
     private void OnShiftEventDateMinus(object? sender, RoutedEventArgs e) => ShiftEventDate(-1);
     private void OnShiftEventDatePlus(object? sender, RoutedEventArgs e) => ShiftEventDate(1);
     private void OnShiftEventDateToday(object? sender, RoutedEventArgs e) => EventDateBox.Text = DateTime.Today.ToString("yyyy-MM-dd");
@@ -923,7 +1372,7 @@ public partial class CalendarView : UserControl
         if (_editingEvent == null)
         {
             await _calendar.AddEventAsync(title, start, end, allDay, EventLocationBox.Text ?? "", EventDescBox.Text ?? "", _editingColor, accountId, recurrenceRule, reminderMins);
-            ShowToast($"Created '{title}'");
+            ShowToast(_calendar.LastCloudNotice ?? $"Created '{title}'");
         }
         else
         {
@@ -936,7 +1385,7 @@ public partial class CalendarView : UserControl
             _editingEvent.Color = _editingColor;
             _editingEvent.AccountId = accountId;
             await _calendar.UpdateEventAsync(_editingEvent, recurrenceRule, reminderMins);
-            ShowToast($"Updated '{title}'");
+            ShowToast(_calendar.LastCloudNotice ?? $"Updated '{title}'");
         }
 
         _selectedDay = date;
@@ -951,22 +1400,15 @@ public partial class CalendarView : UserControl
             _deleteEventConfirmArmed = true;
             EventDeleteBtn.Content = "Confirm Delete?";
             EventDeleteBtn.Background = new SolidColorBrush(Color.Parse("#CCFF453A"));
-            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
-            timer.Tick += (_, _) =>
-            {
-                timer.Stop();
-                _deleteEventConfirmArmed = false;
-                EventDeleteBtn.Content = "Delete";
-                EventDeleteBtn.Background = new SolidColorBrush(Color.Parse("#28FF453A"));
-            };
-            timer.Start();
             return;
         }
         _deleteEventConfirmArmed = false;
         await _calendar.DeleteEventAsync(_editingEvent.Id);
-        ShowToast("Event deleted");
+        ShowToast(_calendar.LastCloudNotice ?? "Event deleted");
         EventEditorModal.IsVisible = false;
     }
+
+    // ── Add / Connect Calendar Modal ──────────────────────────────────────────
 
     private void OnOpenNewCalendarClick(object? sender, RoutedEventArgs e)
     {
@@ -975,23 +1417,79 @@ public partial class CalendarView : UserControl
         NewCalUrlBox.Text = "";
         NewCalUserBox.Text = "";
         NewCalPassBox.Text = "";
+        NewCalStatusText.Text = "";
         _newCalColor = "#34D399";
         RenderNewCalModeTabs();
         RenderColorSwatches(NewCalColorSwatches, _newCalColor, null);
         NewCalendarModal.IsVisible = true;
     }
 
+    private void OnOpenNewCalendarYahooReconnect(LocalCalendarAccount acc)
+    {
+        _newCalMode = "yahoo";
+        NewCalNameBox.Text = acc.CustomName;
+        NewCalUserBox.Text = acc.Email;
+        NewCalPassBox.Text = "";
+        NewCalStatusText.Text = "Enter a fresh Yahoo App Password to reconnect.";
+        _newCalColor = acc.Color;
+        RenderNewCalModeTabs();
+        RenderColorSwatches(NewCalColorSwatches, _newCalColor, null);
+        NewCalendarModal.IsVisible = true;
+    }
+
+    private void OnSelectYahooModeClick(object? sender, RoutedEventArgs e)
+    {
+        _newCalMode = "yahoo";
+        _newCalColor = "#7C3AED";
+        NewCalStatusText.Text = "";
+        RenderNewCalModeTabs();
+        RenderColorSwatches(NewCalColorSwatches, _newCalColor, null);
+    }
+
+    private async void OnConnectGoogleClick(object? sender, RoutedEventArgs e) => await StartGoogleConnectAsync();
+    private async void OnConnectMicrosoftClick(object? sender, RoutedEventArgs e) => await StartMicrosoftConnectAsync();
+
+    private async Task StartGoogleConnectAsync()
+    {
+        NewCalendarModal.IsVisible = true;
+        NewCalStatusText.Text = "Opening browser for Google Calendar sign-in...";
+        ConnectGoogleBtn.IsEnabled = false;
+        try
+        {
+            var (ok, msg, _) = await _calendar.ConnectGoogleAccountAsync();
+            NewCalStatusText.Text = msg;
+            ShowToast(msg);
+            if (ok) NewCalendarModal.IsVisible = false;
+        }
+        finally { ConnectGoogleBtn.IsEnabled = true; }
+    }
+
+    private async Task StartMicrosoftConnectAsync()
+    {
+        NewCalendarModal.IsVisible = true;
+        NewCalStatusText.Text = "Opening browser for Microsoft Outlook + To Do sign-in...";
+        ConnectMicrosoftBtn.IsEnabled = false;
+        try
+        {
+            var (ok, msg, _) = await _calendar.ConnectMicrosoftAccountAsync();
+            NewCalStatusText.Text = msg;
+            ShowToast(msg);
+            if (ok) NewCalendarModal.IsVisible = false;
+        }
+        finally { ConnectMicrosoftBtn.IsEnabled = true; }
+    }
+
     private void RenderNewCalModeTabs()
     {
         NewCalModePanel.Children.Clear();
-        foreach (var (id, label) in new[] { ("local", "Local"), ("ics", "ICS URL"), ("caldav", "CalDAV") })
+        foreach (var (id, label) in new[] { ("local", "Local"), ("yahoo", "Yahoo"), ("ics", "ICS URL"), ("caldav", "CalDAV") })
         {
             bool active = _newCalMode == id;
             var btn = new Button
             {
                 Content = label,
                 CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(14, 5),
+                Padding = new Thickness(12, 4.5),
                 FontSize = 11.5,
                 FontWeight = active ? FontWeight.Bold : FontWeight.Normal,
                 Background = new SolidColorBrush(Color.Parse(active ? "#4400E5FF" : "Transparent")),
@@ -1001,33 +1499,51 @@ public partial class CalendarView : UserControl
             NewCalModePanel.Children.Add(btn);
         }
         NewCalRemoteFields.IsVisible = _newCalMode != "local";
-        NewCalHelpText.Text = _newCalMode == "caldav"
-            ? "Supports Nextcloud, iCloud, Fastmail & Radicale CalDAV URLs (stored locally with 0600 permissions)."
-            : "Supports any https:// or webcal:// .ics feed (Google secret iCal, Outlook, holidays).";
-        NewCalSubmitBtn.Content = _newCalMode == "local" ? "Create" : "Subscribe & Sync";
+        NewCalUrlBox.IsVisible = _newCalMode is "ics" or "caldav";
+        NewCalHelpText.Text = _newCalMode switch
+        {
+            "yahoo" => "Generate an App Password in Yahoo Account Security → App passwords (CalDAV sync).",
+            "caldav" => "Supports Nextcloud, iCloud, Fastmail & Radicale CalDAV URLs (stored locally, 0600).",
+            _ => "Supports any https:// or webcal:// .ics feed (Google secret iCal, Outlook, holidays)."
+        };
+        NewCalSubmitBtn.Content = _newCalMode switch
+        {
+            "local" => "Create",
+            "yahoo" => "Connect Yahoo",
+            _ => "Subscribe & Sync"
+        };
     }
 
     private void OnCloseNewCalendarClick(object? sender, RoutedEventArgs e) => NewCalendarModal.IsVisible = false;
     private async void OnCreateCalendarConfirmClick(object? sender, RoutedEventArgs e)
     {
-        var name = NewCalNameBox.Text?.Trim();
+        var name = NewCalNameBox.Text?.Trim() ?? "";
         if (_newCalMode == "local")
         {
-            if (string.IsNullOrWhiteSpace(name)) return;
+            if (string.IsNullOrWhiteSpace(name)) { ShowToast("Enter a calendar name"); return; }
             await _calendar.AddLocalCalendarAsync(name, _newCalColor);
             NewCalendarModal.IsVisible = false;
             ShowToast($"Added calendar '{name}'");
             return;
         }
 
-        var url = NewCalUrlBox.Text?.Trim() ?? "";
-        if (string.IsNullOrWhiteSpace(url)) { ShowToast("Enter a calendar URL"); return; }
         NewCalSubmitBtn.IsEnabled = false;
-        NewCalSubmitBtn.Content = "Syncing...";
+        NewCalStatusText.Text = "Syncing...";
         try
         {
+            if (_newCalMode == "yahoo")
+            {
+                var (ok, msg, _) = await _calendar.ConnectYahooAccountAsync(NewCalUserBox.Text ?? "", NewCalPassBox.Text ?? "", name, _newCalColor);
+                NewCalStatusText.Text = msg;
+                ShowToast(msg);
+                if (ok) NewCalendarModal.IsVisible = false;
+                return;
+            }
+
+            var url = NewCalUrlBox.Text?.Trim() ?? "";
+            if (string.IsNullOrWhiteSpace(url)) { ShowToast("Enter a calendar URL"); return; }
             var (acc, count, err) = await _calendar.AddExternalSubscriptionAsync(
-                name ?? "", _newCalMode, url, NewCalUserBox.Text ?? "", NewCalPassBox.Text ?? "", _newCalColor);
+                name, _newCalMode, url, NewCalUserBox.Text ?? "", NewCalPassBox.Text ?? "", _newCalColor);
             NewCalendarModal.IsVisible = false;
             ShowToast(err == null
                 ? $"Subscribed '{acc.CustomName}' ({count} events)"
@@ -1036,23 +1552,22 @@ public partial class CalendarView : UserControl
         finally
         {
             NewCalSubmitBtn.IsEnabled = true;
-            NewCalSubmitBtn.Content = "Subscribe & Sync";
         }
     }
 
     private async void OnSyncCalendarsClick(object? sender, RoutedEventArgs e)
     {
         SyncCalBtn.IsEnabled = false;
-        SyncCalBtn.Content = "...";
+        SyncCalBtn.Content = "Syncing...";
         try
         {
-            var (synced, total, errs) = await _calendar.SyncExternalCalendarsAsync(force: true);
+            var (synced, totalEv, totalTd, errs) = await _calendar.SyncAllCalendarsAsync(force: true);
             if (synced == 0 && errs.Count == 0)
-                ShowToast("No external calendars subscribed yet");
+                ShowToast("No cloud/external calendars active");
             else if (errs.Count > 0)
-                ShowToast($"Synced {synced}, {errs.Count} error(s): {errs[0]}");
+                ShowToast($"Synced {synced}, {errs.Count} issue(s): {errs[0]}");
             else
-                ShowToast($"Synced {synced} calendar(s) · {total} events");
+                ShowToast($"Synced {synced} account(s) · {totalEv} ev{(totalTd > 0 ? $" · {totalTd} tasks" : "")}");
         }
         finally
         {
@@ -1077,6 +1592,7 @@ public partial class CalendarView : UserControl
             if (string.IsNullOrWhiteSpace(path)) return;
             var (imp, upd) = await _calendar.ImportIcsFileAsync(path, LinuxCalendarService.DefaultAccountId);
             ShowToast($"Imported {imp} new, updated {upd} events");
+            await RefreshAsync();
         }
         catch (Exception ex) { ShowToast($"Import failed: {ex.Message}"); }
     }
@@ -1104,10 +1620,15 @@ public partial class CalendarView : UserControl
 
     private void ShowToast(string msg)
     {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => ShowToast(msg));
+            return;
+        }
         ToastText.Text = msg;
         ToastBanner.IsVisible = true;
         _toastTimer?.Stop();
-        _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
+        _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.8) };
         _toastTimer.Tick += (_, _) => { ToastBanner.IsVisible = false; _toastTimer?.Stop(); };
         _toastTimer.Start();
     }

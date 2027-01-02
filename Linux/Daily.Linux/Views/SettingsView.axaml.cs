@@ -226,10 +226,11 @@ public partial class SettingsView : UserControl
                 _ => 0
             };
 
-            // Dashboard Card Visibility (12 cards)
+            // Dashboard Card Visibility (11 cards)
             ShowWeatherCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.Weather);
             ShowCosmosCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.Cosmos);
             ShowNewsCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.News);
+            ShowCalendarCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.Calendar);
             ShowHealthCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.Health);
             ShowHabitsCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.Habits);
             ShowFinancesCheck.IsChecked = DashboardWidgetCatalog.IsVisible(s, DashboardWidgetCatalog.Finances);
@@ -1156,6 +1157,7 @@ public partial class SettingsView : UserControl
             DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.Weather, ShowWeatherCheck.IsChecked == true);
             DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.Cosmos, ShowCosmosCheck.IsChecked == true);
             DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.News, ShowNewsCheck.IsChecked == true);
+            DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.Calendar, ShowCalendarCheck.IsChecked == true);
             DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.Health, ShowHealthCheck.IsChecked == true);
             DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.Habits, ShowHabitsCheck.IsChecked == true);
             DashboardWidgetCatalog.ApplyLegacyFlagChange(s, DashboardWidgetCatalog.Finances, ShowFinancesCheck.IsChecked == true);

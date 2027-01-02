@@ -2,71 +2,97 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Daily.Linux.Views.CalendarView"
              Background="Transparent">
-  <Grid RowDefinitions="Auto,*">
+  <Grid RowDefinitions="Auto,Auto,*">
+    <!-- Optional LCARS Console Rule -->
+    <Grid x:Name="LcarsHeaderRule" Grid.Row="0" IsVisible="False" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Height="18" Margin="20,10,20,0">
+      <Border x:Name="LcarsBadge" Grid.Column="0" Background="#FF9900" CornerRadius="9,2,2,9" Padding="12,0">
+        <TextBlock x:Name="LcarsHeaderLabel" Text="CHRONO // CALENDAR &amp; TASKS" FontFamily="{StaticResource LcarsFont}"
+                   Foreground="Black" FontSize="10.5" FontWeight="Bold" VerticalAlignment="Center" />
+      </Border>
+      <Border x:Name="LcarsBar" Grid.Column="1" Height="4" Background="#CC99CC" CornerRadius="2" VerticalAlignment="Center" />
+      <TextBlock x:Name="LcarsStardateText" Grid.Column="2" Text="" FontFamily="{StaticResource LcarsFont}"
+                 FontSize="10.5" Foreground="#99CCFF" VerticalAlignment="Center" />
+    </Grid>
+
     <!-- ══════════════════════════════════════════════════════════════════ -->
-    <!-- Pinned Header Bar                                                  -->
+    <!-- Unified Responsive Header Bar (aligned 20px)                       -->
     <!-- ══════════════════════════════════════════════════════════════════ -->
-    <Border Grid.Row="0" Padding="20,14,20,10" Background="Transparent">
+    <Border Grid.Row="1" Padding="20,10,20,8" Background="Transparent">
       <StackPanel Spacing="8">
-        <!-- Row 0: Left (Back + Sidebar + Title) | Right (Nav + Sync + + Event) -->
+        <!-- Row 0: Navigation & Title | Nav + Sync + Event + More Menu -->
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-            <Button x:Name="BackBtn" Click="OnBackClick" Width="32" Height="32" Padding="0" CornerRadius="16"
-                    Background="#1FFFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1"
-                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
-            <Button x:Name="SidebarToggleBtn" Click="OnToggleSidebarClick" Width="32" Height="32" Padding="0" CornerRadius="16"
-                    Background="#18FFFFFF" BorderBrush="#2AFFFFFF" BorderThickness="1"
-                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
-            <StackPanel VerticalAlignment="Center" Spacing="1">
-              <TextBlock Text="Calendar" FontSize="21" FontWeight="Bold" Foreground="White" />
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button x:Name="BackBtn" Click="OnBackClick" Width="34" Height="34" Padding="0" CornerRadius="17"
+                    Background="#1AFFFFFF" BorderBrush="#2CFFFFFF" BorderThickness="1"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Back to Dashboard" />
+            <Button x:Name="SidebarToggleBtn" Click="OnToggleSidebarClick" Width="34" Height="34" Padding="0" CornerRadius="17"
+                    Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Toggle Accounts &amp; Tasks" />
+            <StackPanel VerticalAlignment="Center" Spacing="1" Margin="2,0,0,0">
+              <TextBlock x:Name="CalendarTitleText" Text="Calendar" FontSize="20" FontWeight="Bold" Foreground="White" />
               <TextBlock x:Name="PeriodTitleText" Text="" FontSize="11.5" Foreground="#7DD3FC" FontWeight="SemiBold" />
             </StackPanel>
           </StackPanel>
 
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <Border CornerRadius="14" Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="2">
+            <Border x:Name="NavClusterBorder" CornerRadius="16" Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="2">
               <StackPanel Orientation="Horizontal" Spacing="1">
                 <Button Click="OnPrevClick" Content="‹" Background="Transparent" BorderThickness="0" Padding="9,4" Foreground="White" FontSize="14" />
-                <Button Click="OnTodayClick" Content="Today" Background="Transparent" BorderThickness="0" Padding="8,4" Foreground="#7DD3FC" FontSize="12" FontWeight="SemiBold" />
+                <Button x:Name="TodayNavBtn" Click="OnTodayClick" Content="Today" Background="Transparent" BorderThickness="0" Padding="8,4" Foreground="#7DD3FC" FontSize="12" FontWeight="SemiBold" />
                 <Button Click="OnNextClick" Content="›" Background="Transparent" BorderThickness="0" Padding="9,4" Foreground="White" FontSize="14" />
               </StackPanel>
             </Border>
-            <Button x:Name="SyncCalBtn" Click="OnSyncCalendarsClick" CornerRadius="14" Padding="10,6"
-                    Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" Foreground="#7DD3FC" FontSize="11.5" Content="Sync" />
-            <Button x:Name="NewEventBtn" Click="OnOpenNewEventClick" CornerRadius="14" Padding="13,6"
-                    Background="#3300E5FF" BorderBrush="#6600E5FF" BorderThickness="1" Foreground="White" FontSize="12" FontWeight="Bold" Content="+ Event" />
+            <Button x:Name="SyncCalBtn" Click="OnSyncCalendarsClick" CornerRadius="16" Height="32" Padding="11,0"
+                    Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" Foreground="#7DD3FC"
+                    FontSize="11.5" FontWeight="SemiBold" VerticalContentAlignment="Center" Content="Sync" />
+            <Button x:Name="NewEventBtn" Click="OnOpenNewEventClick" CornerRadius="16" Height="32" Padding="13,0"
+                    Background="#3300E5FF" BorderBrush="#6600E5FF" BorderThickness="1" Foreground="White"
+                    FontSize="12" FontWeight="Bold" VerticalContentAlignment="Center" Content="+ Event" />
+            <Button x:Name="MoreMenuBtn" CornerRadius="16" Width="32" Height="32" Padding="0"
+                    Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" Foreground="#CBD5E1"
+                    FontSize="14" FontWeight="Bold" Content="⋯" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                    ToolTip.Tip="Import / Export .ics">
+              <Button.Flyout>
+                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                  <MenuItem Header="Import .ics File..." Click="OnImportIcsClick" />
+                  <MenuItem Header="Export Current Month (.ics)" Click="OnExportIcsClick" />
+                  <Separator />
+                  <MenuItem Header="Add Calendar / Account..." Click="OnOpenNewCalendarClick" />
+                </MenuFlyout>
+              </Button.Flyout>
+            </Button>
           </StackPanel>
         </Grid>
 
-        <!-- Row 1: View Switcher + Search + Import/Export (wraps cleanly at narrow split widths) -->
-        <WrapPanel Orientation="Horizontal">
-          <Border HorizontalAlignment="Left" CornerRadius="16" Background="#14FFFFFF"
-                  BorderBrush="#24FFFFFF" BorderThickness="1" Padding="4" Margin="0,0,8,4">
-            <StackPanel x:Name="ViewModePanel" Orientation="Horizontal" Spacing="3" />
+        <!-- Row 1: 5-Mode Switcher + Search Capsule -->
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <Border x:Name="ViewModeShell" Grid.Column="0" HorizontalAlignment="Left" CornerRadius="16"
+                  Background="#12FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="3">
+            <StackPanel x:Name="ViewModePanel" Orientation="Horizontal" Spacing="2" />
           </Border>
 
-          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,8,4">
-            <TextBox x:Name="SearchBox" Width="135" PlaceholderText="Search events..."
-                     Background="#14FFFFFF" BorderBrush="#24FFFFFF" Foreground="White" CornerRadius="12" FontSize="12"
-                     TextChanged="OnSearchChanged" />
-            <Button x:Name="ImportIcsBtn" Click="OnImportIcsClick" CornerRadius="14" Padding="8,5"
-                    Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" Foreground="#C8D8EA" FontSize="11.5" Content="Import" />
-            <Button x:Name="ExportIcsBtn" Click="OnExportIcsClick" CornerRadius="14" Padding="8,5"
-                    Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" Foreground="#C8D8EA" FontSize="11.5" Content="Export .ics" />
-          </StackPanel>
-        </WrapPanel>
+          <Border x:Name="SearchCapsule" Grid.Column="1" CornerRadius="16" Background="#14FFFFFF"
+                  BorderBrush="#24FFFFFF" BorderThickness="1" Padding="10,0" Height="32" MinWidth="170" MaxWidth="250">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+              <Border x:Name="SearchIconHost" Grid.Column="0" VerticalAlignment="Center" />
+              <TextBox x:Name="SearchBox" Grid.Column="1" PlaceholderText="Search events..."
+                       Background="Transparent" BorderThickness="0" Foreground="White" FontSize="12"
+                       VerticalContentAlignment="Center" TextChanged="OnSearchChanged" />
+            </Grid>
+          </Border>
+        </Grid>
       </StackPanel>
     </Border>
 
     <!-- ══════════════════════════════════════════════════════════════════ -->
     <!-- Body: Collapsible Sidebar + Active View Canvas                     -->
     <!-- ══════════════════════════════════════════════════════════════════ -->
-    <Grid Grid.Row="1" ColumnDefinitions="Auto,*" Margin="20,0,20,76" ColumnSpacing="14">
-      <!-- Left Sidebar: Mini Month + My Calendars + Tasks -->
-      <ScrollViewer x:Name="SidebarScroll" Grid.Column="0" Width="256">
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,*" Margin="20,0,20,76" ColumnSpacing="14">
+      <!-- Left Sidebar: Mini Month + Connected Accounts + Tasks -->
+      <ScrollViewer x:Name="SidebarScroll" Grid.Column="0" Width="272" VerticalScrollBarVisibility="Auto">
         <StackPanel Spacing="12">
-          <!-- Mini Month Navigator -->
-          <Border x:Name="MiniCalCard" Classes="glassCard" Padding="12">
+          <!-- Mini Month Navigator with Event Dots -->
+          <Border x:Name="MiniCalCard" Classes="glassCard" CornerRadius="18" Padding="12">
             <StackPanel Spacing="6">
               <Grid ColumnDefinitions="*,Auto,Auto">
                 <TextBlock x:Name="MiniMonthLabel" Grid.Column="0" FontSize="12.5" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
@@ -74,65 +100,71 @@
                 <Button Grid.Column="2" Click="OnMiniNextClick" Content="›" Background="Transparent" BorderThickness="0" Padding="6,2" Foreground="#9FB3C8" />
               </Grid>
               <UniformGrid Columns="7">
-                <TextBlock Text="M" FontSize="9.5" Foreground="#7F95AD" HorizontalAlignment="Center" />
-                <TextBlock Text="T" FontSize="9.5" Foreground="#7F95AD" HorizontalAlignment="Center" />
-                <TextBlock Text="W" FontSize="9.5" Foreground="#7F95AD" HorizontalAlignment="Center" />
-                <TextBlock Text="T" FontSize="9.5" Foreground="#7F95AD" HorizontalAlignment="Center" />
-                <TextBlock Text="F" FontSize="9.5" Foreground="#7F95AD" HorizontalAlignment="Center" />
-                <TextBlock Text="S" FontSize="9.5" Foreground="#FBBF24" HorizontalAlignment="Center" />
-                <TextBlock Text="S" FontSize="9.5" Foreground="#FBBF24" HorizontalAlignment="Center" />
+                <TextBlock Text="M" FontSize="9.5" FontWeight="Bold" Foreground="#7F95AD" HorizontalAlignment="Center" />
+                <TextBlock Text="T" FontSize="9.5" FontWeight="Bold" Foreground="#7F95AD" HorizontalAlignment="Center" />
+                <TextBlock Text="W" FontSize="9.5" FontWeight="Bold" Foreground="#7F95AD" HorizontalAlignment="Center" />
+                <TextBlock Text="T" FontSize="9.5" FontWeight="Bold" Foreground="#7F95AD" HorizontalAlignment="Center" />
+                <TextBlock Text="F" FontSize="9.5" FontWeight="Bold" Foreground="#7F95AD" HorizontalAlignment="Center" />
+                <TextBlock Text="S" FontSize="9.5" FontWeight="Bold" Foreground="#FBBF24" HorizontalAlignment="Center" />
+                <TextBlock Text="S" FontSize="9.5" FontWeight="Bold" Foreground="#FBBF24" HorizontalAlignment="Center" />
               </UniformGrid>
               <UniformGrid x:Name="MiniMonthGrid" Columns="7" Rows="6" />
             </StackPanel>
           </Border>
 
-          <!-- My Calendars -->
-          <Border x:Name="AccountsCard" Classes="glassCard" Padding="12">
+          <!-- Connected Accounts -->
+          <Border x:Name="AccountsCard" Classes="glassCard" CornerRadius="18" Padding="12">
             <StackPanel Spacing="8">
               <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="MY CALENDARS" FontSize="10.5" FontWeight="Bold" Foreground="#7FB5FF" LetterSpacing="0.8" VerticalAlignment="Center" />
-                <Button Grid.Column="1" Click="OnOpenNewCalendarClick" Content="+ Add" Background="#18FFFFFF" BorderThickness="0"
-                        CornerRadius="8" Padding="8,2" Foreground="#C8F7FF" FontSize="10.5" />
+                <TextBlock x:Name="AccountsHeaderLabel" Text="CONNECTED ACCOUNTS" FontSize="10" FontWeight="Bold"
+                           Foreground="#7FB5FF" LetterSpacing="0.8" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Click="OnOpenNewCalendarClick" Content="+ Add" Background="#1D00E5FF"
+                        BorderBrush="#4400E5FF" BorderThickness="1" CornerRadius="8" Padding="8,2" Foreground="#C8F7FF"
+                        FontSize="10.5" FontWeight="SemiBold" />
               </Grid>
-              <StackPanel x:Name="AccountsListPanel" Spacing="5" />
+              <StackPanel x:Name="AccountsListPanel" Spacing="7" />
             </StackPanel>
           </Border>
 
-          <!-- Tasks (LocalCalendarTodo) -->
-          <Border x:Name="TodosCard" Classes="glassCard" Padding="12">
+          <!-- Tasks (Microsoft To Do + Local) -->
+          <Border x:Name="TodosCard" Classes="glassCard" CornerRadius="18" Padding="12">
             <StackPanel Spacing="8">
-              <TextBlock Text="TASKS" FontSize="10.5" FontWeight="Bold" Foreground="#34D399" LetterSpacing="0.8" />
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock x:Name="TodosHeaderLabel" Text="TASKS &amp; TO DO" FontSize="10" FontWeight="Bold"
+                           Foreground="#34D399" LetterSpacing="0.8" VerticalAlignment="Center" />
+                <TextBlock x:Name="TodosCountText" Grid.Column="1" Text="" FontSize="10" Foreground="#8FA5BC" VerticalAlignment="Center" />
+              </Grid>
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
                 <TextBox x:Name="NewTodoBox" Grid.Column="0" PlaceholderText="Add task..." FontSize="11.5"
-                         Background="#14FFFFFF" BorderBrush="#24FFFFFF" Foreground="White" CornerRadius="8"
+                         Background="#14FFFFFF" BorderBrush="#24FFFFFF" Foreground="White" CornerRadius="9"
                          KeyDown="OnNewTodoKeyDown" />
-                <Button Grid.Column="1" Click="OnAddTodoClick" Content="+" Padding="9,4" CornerRadius="8"
+                <Button Grid.Column="1" Click="OnAddTodoClick" Content="+" Padding="9,4" CornerRadius="9"
                         Background="#2834D399" Foreground="White" FontWeight="Bold" />
               </Grid>
-              <StackPanel x:Name="TodosListPanel" Spacing="4" />
+              <StackPanel x:Name="TodosListPanel" Spacing="5" />
             </StackPanel>
           </Border>
         </StackPanel>
       </ScrollViewer>
 
       <!-- Main Calendar View Host -->
-      <Border x:Name="MainViewCard" Grid.Column="1" Classes="glassCard" Padding="12">
+      <Border x:Name="MainViewCard" Grid.Column="1" Classes="glassCard" CornerRadius="20" Padding="12">
         <Grid>
           <!-- 1. MONTH VIEW -->
           <Grid x:Name="MonthViewHost" RowDefinitions="Auto,*">
             <UniformGrid Grid.Row="0" Columns="7" Margin="0,0,0,6">
-              <TextBlock Text="MON" FontSize="11" FontWeight="SemiBold" Foreground="#8FA5BC" HorizontalAlignment="Center" />
-              <TextBlock Text="TUE" FontSize="11" FontWeight="SemiBold" Foreground="#8FA5BC" HorizontalAlignment="Center" />
-              <TextBlock Text="WED" FontSize="11" FontWeight="SemiBold" Foreground="#8FA5BC" HorizontalAlignment="Center" />
-              <TextBlock Text="THU" FontSize="11" FontWeight="SemiBold" Foreground="#8FA5BC" HorizontalAlignment="Center" />
-              <TextBlock Text="FRI" FontSize="11" FontWeight="SemiBold" Foreground="#8FA5BC" HorizontalAlignment="Center" />
-              <TextBlock Text="SAT" FontSize="11" FontWeight="SemiBold" Foreground="#FBBF24" HorizontalAlignment="Center" />
-              <TextBlock Text="SUN" FontSize="11" FontWeight="SemiBold" Foreground="#FBBF24" HorizontalAlignment="Center" />
+              <TextBlock Text="MON" FontSize="10.5" FontWeight="Bold" Foreground="#8FA5BC" HorizontalAlignment="Center" />
+              <TextBlock Text="TUE" FontSize="10.5" FontWeight="Bold" Foreground="#8FA5BC" HorizontalAlignment="Center" />
+              <TextBlock Text="WED" FontSize="10.5" FontWeight="Bold" Foreground="#8FA5BC" HorizontalAlignment="Center" />
+              <TextBlock Text="THU" FontSize="10.5" FontWeight="Bold" Foreground="#8FA5BC" HorizontalAlignment="Center" />
+              <TextBlock Text="FRI" FontSize="10.5" FontWeight="Bold" Foreground="#8FA5BC" HorizontalAlignment="Center" />
+              <TextBlock Text="SAT" FontSize="10.5" FontWeight="Bold" Foreground="#FBBF24" HorizontalAlignment="Center" />
+              <TextBlock Text="SUN" FontSize="10.5" FontWeight="Bold" Foreground="#FBBF24" HorizontalAlignment="Center" />
             </UniformGrid>
             <UniformGrid x:Name="MonthGrid" Grid.Row="1" Columns="7" Rows="6" />
           </Grid>
 
-          <!-- 2. WEEK VIEW -->
+          <!-- 2. WEEK / WORK WEEK VIEW -->
           <Grid x:Name="WeekViewHost" IsVisible="False" RowDefinitions="Auto,Auto,*">
             <Grid x:Name="WeekHeaderGrid" Grid.Row="0" Margin="54,0,0,4" />
             <Grid x:Name="WeekAllDayGrid" Grid.Row="1" Margin="54,0,0,6" />
@@ -149,7 +181,7 @@
                 <Grid x:Name="DayTimeGrid" />
               </ScrollViewer>
             </Grid>
-            <Border Grid.Column="1" CornerRadius="14" Background="#12FFFFFF" BorderBrush="#20FFFFFF" BorderThickness="1" Padding="14">
+            <Border x:Name="DaySideCard" Grid.Column="1" CornerRadius="16" Background="#12FFFFFF" BorderBrush="#20FFFFFF" BorderThickness="1" Padding="14">
               <Grid RowDefinitions="Auto,*,Auto">
                 <StackPanel Grid.Row="0" Spacing="2" Margin="0,0,0,10">
                   <TextBlock x:Name="DaySideTitle" Text="Today" FontSize="16" FontWeight="Bold" Foreground="White" />
@@ -165,19 +197,69 @@
             </Border>
           </Grid>
 
-          <!-- 4. AGENDA VIEW -->
-          <ScrollViewer x:Name="AgendaViewHost" IsVisible="False" Padding="10,6">
-            <StackPanel x:Name="AgendaListPanel" MaxWidth="820" Spacing="10" />
+          <!-- 4. AGENDA VIEW (full width, aligned cleanly) -->
+          <ScrollViewer x:Name="AgendaViewHost" IsVisible="False" Padding="6,4">
+            <StackPanel x:Name="AgendaListPanel" HorizontalAlignment="Stretch" Spacing="9" />
           </ScrollViewer>
         </Grid>
       </Border>
     </Grid>
 
     <!-- ══════════════════════════════════════════════════════════════════ -->
+    <!-- EVENT INSPECTOR MODAL                                              -->
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <Grid x:Name="EventInspectorModal" Grid.RowSpan="3" IsVisible="False" Background="#A8000000">
+      <Border x:Name="EventInspectorCard" Width="460" HorizontalAlignment="Center" VerticalAlignment="Center"
+              CornerRadius="22" Background="#F50D1526" BorderBrush="#36FFFFFF" BorderThickness="1" Padding="22"
+              BoxShadow="0 20 50 0 #B0000000">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+            <Border x:Name="InspectorAccentBar" Grid.Column="0" Width="5" Height="42" CornerRadius="2.5" Background="#38BDF8" />
+            <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+              <Border x:Name="InspectorAccountPill" HorizontalAlignment="Left" CornerRadius="8" Padding="7,2" Background="#2238BDF8">
+                <TextBlock x:Name="InspectorAccountText" Text="Calendar" FontSize="10" FontWeight="Bold" Foreground="#7DD3FC" />
+              </Border>
+              <TextBlock x:Name="InspectorTitleText" Text="" FontSize="18" FontWeight="Bold" Foreground="White" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button Grid.Column="2" Click="OnCloseInspectorClick" Content="×" Width="28" Height="28" Padding="0" CornerRadius="14"
+                    Background="#18FFFFFF" BorderThickness="0" Foreground="White" FontSize="15"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" VerticalAlignment="Top" />
+          </Grid>
+
+          <Border CornerRadius="12" Background="#10FFFFFF" BorderBrush="#1CFFFFFF" BorderThickness="1" Padding="12,10">
+            <StackPanel Spacing="6">
+              <TextBlock x:Name="InspectorTimeText" Text="" FontSize="12.5" FontWeight="SemiBold" Foreground="#E2E8F0" />
+              <Grid x:Name="InspectorLocationRow" ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="False">
+                <TextBlock x:Name="InspectorLocationText" Grid.Column="0" Text="" FontSize="12" Foreground="#9FB3C8" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Click="OnCopyInspectorLocationClick" Content="Copy" CornerRadius="8" Padding="8,3"
+                        Background="#1AFFFFFF" Foreground="#CBD5E1" FontSize="10.5" />
+              </Grid>
+              <Button x:Name="InspectorJoinBtn" IsVisible="False" Click="OnJoinMeetingClick" HorizontalAlignment="Left"
+                      CornerRadius="10" Padding="12,5" Background="#2E10B981" BorderBrush="#5510B981" BorderThickness="1"
+                      Foreground="#A7F3D0" FontSize="11.5" FontWeight="Bold" Content="Join Meeting ↗" />
+            </StackPanel>
+          </Border>
+
+          <ScrollViewer MaxHeight="160" x:Name="InspectorDescScroll" IsVisible="False">
+            <TextBlock x:Name="InspectorDescText" Text="" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap" LineHeight="17" />
+          </ScrollViewer>
+
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,4,0,0">
+            <Button x:Name="InspectorDeleteBtn" Grid.Column="0" Click="OnInspectorDeleteClick" Content="Delete" HorizontalAlignment="Left"
+                    CornerRadius="10" Padding="12,6" Background="#28FF453A" Foreground="#FF9E98" FontSize="12" />
+            <Button Grid.Column="1" Click="OnCloseInspectorClick" Content="Close" CornerRadius="10" Padding="12,6" Background="#18FFFFFF" Foreground="White" FontSize="12" />
+            <Button Grid.Column="2" Click="OnInspectorEditClick" Content="Edit Event" CornerRadius="10" Padding="14,6"
+                    Background="#3300E5FF" BorderBrush="#6600E5FF" BorderThickness="1" Foreground="White" FontSize="12" FontWeight="Bold" />
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- ══════════════════════════════════════════════════════════════════ -->
     <!-- EVENT EDITOR MODAL (Create & Edit)                                 -->
     <!-- ══════════════════════════════════════════════════════════════════ -->
-    <Grid x:Name="EventEditorModal" Grid.RowSpan="2" IsVisible="False" Background="#A8000000">
-      <Border Width="480" HorizontalAlignment="Center" VerticalAlignment="Center"
+    <Grid x:Name="EventEditorModal" Grid.RowSpan="3" IsVisible="False" Background="#A8000000">
+      <Border x:Name="EventEditorCard" Width="480" HorizontalAlignment="Center" VerticalAlignment="Center"
               CornerRadius="22" Background="#F50D1526" BorderBrush="#36FFFFFF" BorderThickness="1" Padding="22"
               BoxShadow="0 20 50 0 #B0000000">
         <StackPanel Spacing="11">
@@ -201,8 +283,8 @@
             <Button Grid.Column="4" Click="OnQuickDurationClick" Tag="120" Content="2h" CornerRadius="8" Padding="8,4" Background="#16FFFFFF" Foreground="#C8D8EA" FontSize="11" />
           </Grid>
 
-          <TextBox x:Name="EventLocationBox" PlaceholderText="Location (optional)" Background="#16FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" />
-          <TextBox x:Name="EventDescBox" PlaceholderText="Description / notes..." AcceptsReturn="True" MinHeight="62" Background="#16FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" />
+          <TextBox x:Name="EventLocationBox" PlaceholderText="Location or meeting URL (optional)" Background="#16FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" />
+          <TextBox x:Name="EventDescBox" PlaceholderText="Description / notes..." AcceptsReturn="True" MinHeight="60" Background="#16FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" />
           <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
             <StackPanel Grid.Column="0" Spacing="3">
               <TextBlock Text="Repeat" FontSize="10.5" Foreground="#9FB3C8" />
@@ -217,7 +299,7 @@
             <StackPanel Grid.Column="1" Spacing="3">
               <TextBlock Text="Reminder" FontSize="10.5" Foreground="#9FB3C8" />
               <ComboBox x:Name="EventReminderCombo" HorizontalAlignment="Stretch" Background="#16FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" FontSize="12">
-                <ComboBoxItem Content="None" Tag="" />
+                <ComboBoxItem Content="Default (15 min)" Tag="" />
                 <ComboBoxItem Content="At time of event" Tag="0" />
                 <ComboBoxItem Content="5 min before" Tag="5" />
                 <ComboBoxItem Content="15 min before" Tag="15" />
@@ -238,25 +320,65 @@
       </Border>
     </Grid>
 
-    <!-- NEW CALENDAR / SUBSCRIBE MODAL -->
-    <Grid x:Name="NewCalendarModal" Grid.RowSpan="2" IsVisible="False" Background="#A8000000">
-      <Border Width="440" HorizontalAlignment="Center" VerticalAlignment="Center"
-              CornerRadius="20" Background="#F50D1526" BorderBrush="#36FFFFFF" BorderThickness="1" Padding="22">
-        <StackPanel Spacing="11">
-          <TextBlock Text="Add Calendar" FontSize="17" FontWeight="Bold" Foreground="White" />
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <!-- ADD CALENDAR / CLOUD PROVIDER MODAL                                -->
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <Grid x:Name="NewCalendarModal" Grid.RowSpan="3" IsVisible="False" Background="#A8000000">
+      <Border x:Name="NewCalendarCard" Width="470" HorizontalAlignment="Center" VerticalAlignment="Center"
+              CornerRadius="22" Background="#F50D1526" BorderBrush="#36FFFFFF" BorderThickness="1" Padding="22"
+              BoxShadow="0 20 50 0 #B0000000">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="Connect Calendar or Account" FontSize="17" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Click="OnCloseNewCalendarClick" Content="×" Width="26" Height="26" Padding="0" CornerRadius="13"
+                    Background="#18FFFFFF" BorderThickness="0" Foreground="White" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+          </Grid>
+
+          <!-- Cloud OAuth Providers -->
+          <StackPanel Spacing="6">
+            <TextBlock Text="CLOUD ACCOUNTS (SYNCED WITH WINDOWS)" FontSize="9.5" FontWeight="Bold" Foreground="#7DD3FC" LetterSpacing="0.8" />
+            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+              <Button x:Name="ConnectGoogleBtn" Grid.Column="0" Click="OnConnectGoogleClick" HorizontalAlignment="Stretch" Height="56"
+                      CornerRadius="12" Background="#24EA4335" BorderBrush="#55EA4335" BorderThickness="1">
+                <StackPanel Spacing="2" HorizontalAlignment="Center">
+                  <TextBlock Text="G" FontSize="16" FontWeight="Bold" Foreground="#FCA5A5" HorizontalAlignment="Center" />
+                  <TextBlock Text="Google" FontSize="11" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="ConnectMicrosoftBtn" Grid.Column="1" Click="OnConnectMicrosoftClick" HorizontalAlignment="Stretch" Height="56"
+                      CornerRadius="12" Background="#240078D4" BorderBrush="#550078D4" BorderThickness="1">
+                <StackPanel Spacing="2" HorizontalAlignment="Center">
+                  <TextBlock Text="MS" FontSize="14" FontWeight="Bold" Foreground="#93C5FD" HorizontalAlignment="Center" />
+                  <TextBlock Text="Outlook + To Do" FontSize="10.5" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="ConnectYahooTabBtn" Grid.Column="2" Click="OnSelectYahooModeClick" HorizontalAlignment="Stretch" Height="56"
+                      CornerRadius="12" Background="#247C3AED" BorderBrush="#557C3AED" BorderThickness="1">
+                <StackPanel Spacing="2" HorizontalAlignment="Center">
+                  <TextBlock Text="Y!" FontSize="15" FontWeight="Bold" Foreground="#D8B4FE" HorizontalAlignment="Center" />
+                  <TextBlock Text="Yahoo CalDAV" FontSize="10.5" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </Grid>
+          </StackPanel>
+
+          <Rectangle Height="1" Fill="#18FFFFFF" />
+
+          <!-- Manual / Local / Subscriptions -->
           <Border CornerRadius="10" Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="3">
             <StackPanel x:Name="NewCalModePanel" Orientation="Horizontal" Spacing="3" HorizontalAlignment="Center" />
           </Border>
-          <TextBox x:Name="NewCalNameBox" PlaceholderText="e.g. Work, Fitness, Holidays" Background="#16FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" />
+          <TextBox x:Name="NewCalNameBox" PlaceholderText="Display name (e.g. Work, Fitness, Holidays)" Background="#16FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" />
           <StackPanel x:Name="NewCalRemoteFields" IsVisible="False" Spacing="8">
             <TextBox x:Name="NewCalUrlBox" PlaceholderText="https://... (.ics feed or CalDAV calendar URL)" Background="#16FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" FontSize="12" />
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-              <TextBox x:Name="NewCalUserBox" Grid.Column="0" PlaceholderText="Username (optional)" Background="#16FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" FontSize="12" />
+              <TextBox x:Name="NewCalUserBox" Grid.Column="0" PlaceholderText="Email / username" Background="#16FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" FontSize="12" />
               <TextBox x:Name="NewCalPassBox" Grid.Column="1" PlaceholderText="App password" PasswordChar="•" Background="#16FFFFFF" BorderBrush="#2CFFFFFF" Foreground="White" CornerRadius="10" FontSize="12" />
             </Grid>
             <TextBlock x:Name="NewCalHelpText" Text="" FontSize="10.5" Foreground="#8FA5BC" TextWrapping="Wrap" />
           </StackPanel>
           <WrapPanel x:Name="NewCalColorSwatches" Orientation="Horizontal" />
+          <TextBlock x:Name="NewCalStatusText" Text="" FontSize="11.5" Foreground="#7DD3FC" TextWrapping="Wrap" />
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" HorizontalAlignment="Right">
             <Button Grid.Column="0" Click="OnCloseNewCalendarClick" Content="Cancel" CornerRadius="10" Padding="12,6" Background="#18FFFFFF" Foreground="White" FontSize="12" />
             <Button x:Name="NewCalSubmitBtn" Grid.Column="1" Click="OnCreateCalendarConfirmClick" Content="Create" CornerRadius="10" Padding="16,6" Background="#3300E5FF" Foreground="White" FontSize="12" FontWeight="SemiBold" />
@@ -266,7 +388,7 @@
     </Grid>
 
     <!-- Floating Toast Pill -->
-    <Border x:Name="ToastBanner" Grid.RowSpan="2" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+    <Border x:Name="ToastBanner" Grid.RowSpan="3" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Bottom"
             Margin="0,0,0,86" CornerRadius="18" Background="#EE101C30" BorderBrush="#5500E5FF" BorderThickness="1"
             Padding="16,8" BoxShadow="0 10 24 0 #88000000">
       <TextBlock x:Name="ToastText" Text="" FontSize="12.5" FontWeight="SemiBold" Foreground="White" />

@@ -102,6 +102,8 @@
                     Foreground="#00E5FF" Click="OnZoomSelectedClick" />
             <Button x:Name="InspectorBookmarkBtn" Classes="quickChip" Content="★ Log #sky" FontSize="11" Padding="10,4"
                     Foreground="#FDE047" Click="OnBookmarkSkyObjectClick" />
+            <Button x:Name="InspectorScheduleBtn" Classes="quickChip" Content="Schedule" FontSize="11" Padding="10,4"
+                    Foreground="#38BDF8" Click="OnScheduleSkyObjectClick" />
           </StackPanel>
         </StackPanel>
       </Border>
@@ -154,6 +156,8 @@
                 <TextBlock x:Name="BortleText" Grid.Column="1" Text="Bortle --" FontFamily="monospace" FontSize="11" Foreground="#CBD5E1" VerticalAlignment="Center" />
               </Grid>
               <TextBlock x:Name="SkyDetailsText" FontSize="11.5" Foreground="#CBD5E1" TextWrapping="Wrap" />
+              <Button x:Name="ScheduleTonightBtn" Classes="quickChip" HorizontalAlignment="Left" Content="Schedule Tonight's Session"
+                      FontSize="10.5" Padding="9,3.5" Foreground="#38BDF8" Click="OnScheduleTonightClick" />
             </StackPanel>
           </Border>
 

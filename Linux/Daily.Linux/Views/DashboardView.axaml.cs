@@ -28,6 +28,7 @@ public partial class DashboardView : UserControl
     private readonly ITagdosService _tagdos;
     private readonly IRssFeedService _rss;
     private readonly LinuxNewsStore _newsStore;
+    private readonly LinuxCalendarService _calendar;
     private readonly IPoesisService _poesis;
     private readonly LinuxPrismService _prism;
     private readonly LinuxPositronService _positron;
@@ -46,6 +47,7 @@ public partial class DashboardView : UserControl
     private DashboardCardSize _tagdosSize = DashboardCardSize.Wide;
     private DashboardCardSize _poesisSize = DashboardCardSize.Wide;
     private DashboardCardSize _prismSize = DashboardCardSize.Wide;
+    private DashboardCardSize _calendarSize = DashboardCardSize.Wide;
 
     public event Action<string>? NavigateRequested;
     public event Action<string, string>? OpenUrlInPrismRequested;
@@ -69,6 +71,7 @@ public partial class DashboardView : UserControl
         _tagdos = App.Services.GetRequiredService<ITagdosService>();
         _rss = App.Services.GetRequiredService<IRssFeedService>();
         _newsStore = App.Services.GetRequiredService<LinuxNewsStore>();
+        _calendar = App.Services.GetRequiredService<LinuxCalendarService>();
         _poesis = App.Services.GetRequiredService<IPoesisService>();
         _prism = App.Services.GetRequiredService<LinuxPrismService>();
         _positron = App.Services.GetRequiredService<LinuxPositronService>();
@@ -87,6 +90,7 @@ public partial class DashboardView : UserControl
         _tagdos.DataChanged += (_, _) => Dispatcher.UIThread.Post(() => _ = RefreshTagdosCardAsync());
         _rss.OnItemsUpdated += () => Dispatcher.UIThread.Post(RefreshNewsCard);
         _newsStore.StateChanged += () => Dispatcher.UIThread.Post(RefreshNewsCard);
+        _calendar.EventsChanged += () => Dispatcher.UIThread.Post(() => _ = RefreshCalendarCardAsync());
         _positron.StateChanged += () => Dispatcher.UIThread.Post(RefreshPositronCard);
         _avatar.AvatarChanged += bmp => Dispatcher.UIThread.Post(() => ApplyHeroAvatar(bmp));
 
@@ -99,6 +103,7 @@ public partial class DashboardView : UserControl
         _cardRegistry[DashboardWidgetCatalog.Weather] = WeatherCardBtn;
         _cardRegistry[DashboardWidgetCatalog.Cosmos] = CosmosCardBtn;
         _cardRegistry[DashboardWidgetCatalog.News] = NewsCardBtn;
+        _cardRegistry[DashboardWidgetCatalog.Calendar] = CalendarCardBtn;
         _cardRegistry[DashboardWidgetCatalog.Health] = HealthCardBtn;
         _cardRegistry[DashboardWidgetCatalog.Habits] = HabitsCard;
         _cardRegistry[DashboardWidgetCatalog.Finances] = MoneyCardBtn;
@@ -110,6 +115,7 @@ public partial class DashboardView : UserControl
         _cardSurfaceMap[DashboardWidgetCatalog.Weather] = WeatherCard;
         _cardSurfaceMap[DashboardWidgetCatalog.Cosmos] = CosmosCard;
         _cardSurfaceMap[DashboardWidgetCatalog.News] = NewsCard;
+        _cardSurfaceMap[DashboardWidgetCatalog.Calendar] = CalendarCard;
         _cardSurfaceMap[DashboardWidgetCatalog.Health] = HealthCard;
         _cardSurfaceMap[DashboardWidgetCatalog.Habits] = HabitsCard;
         _cardSurfaceMap[DashboardWidgetCatalog.Finances] = MoneyCard;
@@ -153,6 +159,7 @@ public partial class DashboardView : UserControl
         TagdosIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Tagdos, 13, new SolidColorBrush(Color.Parse("#AF52DE")));
         CosmosIconHost.Child = VectorIcons.CreateFillIcon(VectorIcons.Moon, 13, new SolidColorBrush(Color.Parse("#FDE047")));
         NewsIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.News, 13, new SolidColorBrush(Color.Parse("#4A9EFF")));
+        CalendarIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Calendar, 13, new SolidColorBrush(Color.Parse("#38BDF8")));
         PoesisIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Poesis, 13, new SolidColorBrush(Color.Parse("#C084FC")));
         PoesisVeilIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Veil, 10, new SolidColorBrush(Color.Parse("#C084FC")), 1.8);
         PrismIconHost.Child = VectorIcons.CreateStrokeIcon(VectorIcons.Prism, 13, new SolidColorBrush(Color.Parse("#38BDF8")));
@@ -500,6 +507,14 @@ public partial class DashboardView : UserControl
                 NewsCard.Padding = compact ? new Thickness(13, 12) : new Thickness(16, 14);
                 break;
 
+            case DashboardWidgetCatalog.Calendar:
+                _calendarSize = size;
+                CalendarTitleText.Text = compact ? "Agenda" : "Agenda & Tasks";
+                CalendarOpenHint.IsVisible = !compact;
+                CalendarCard.Padding = compact ? new Thickness(13, 12) : new Thickness(15, 14);
+                _ = RefreshCalendarCardAsync();
+                break;
+
             case DashboardWidgetCatalog.Habits:
                 HabitsTitleText.Text = compact ? "Habits" : "Habits & Cravings";
                 HabitsOpenHubBtn.IsVisible = !compact;
@@ -623,7 +638,7 @@ public partial class DashboardView : UserControl
         foreach (var tb in new[]
                  {
                      WeatherCodeText, HabitsCodeText, HealthCodeText, MoneyCodeText,
-                     TagdosCodeText, CosmosCodeText, NewsCodeText, PoesisCodeText,
+                     TagdosCodeText, CosmosCodeText, NewsCodeText, CalendarCodeText, PoesisCodeText,
                      PrismCodeText, PositronCodeText
                  })
         {
@@ -674,6 +689,9 @@ public partial class DashboardView : UserControl
             NewsExploreHint.Foreground = new SolidColorBrush(p.Primary);
             NewsSourcePill.Background = new SolidColorBrush(p.Secondary);
             NewsSourceText.Foreground = Brushes.Black;
+            CalendarOpenHint.Foreground = new SolidColorBrush(p.Primary);
+            CalendarCountPill.Background = new SolidColorBrush(p.Secondary);
+            CalendarCountText.Foreground = Brushes.Black;
             ReadinessPill.Background = new SolidColorBrush(p.Primary);
             ReadinessText.Foreground = Brushes.Black;
             HealthOpenHint.Foreground = new SolidColorBrush(p.Primary);
@@ -700,6 +718,9 @@ public partial class DashboardView : UserControl
             NewsExploreHint.Foreground = new SolidColorBrush(Color.Parse("#4A9EFF"));
             NewsSourcePill.Background = new SolidColorBrush(Color.Parse("#224A9EFF"));
             NewsSourceText.Foreground = new SolidColorBrush(Color.Parse("#7CC4FF"));
+            CalendarOpenHint.Foreground = new SolidColorBrush(Color.Parse("#38BDF8"));
+            CalendarCountPill.Background = new SolidColorBrush(Color.Parse("#2238BDF8"));
+            CalendarCountText.Foreground = new SolidColorBrush(Color.Parse("#7DD3FC"));
             ReadinessPill.Background = new SolidColorBrush(Color.Parse("#2200E676"));
             ReadinessText.Foreground = new SolidColorBrush(Color.Parse("#00E676"));
             HealthOpenHint.Foreground = new SolidColorBrush(Color.Parse("#FF2D55"));
@@ -731,6 +752,7 @@ public partial class DashboardView : UserControl
         ApplyCardSkins();
         UpdateGreeting();
         _ = RefreshTagdosCardAsync();
+        _ = RefreshCalendarCardAsync();
         _ = RefreshPrismCardAsync();
         RefreshPositronCard();
     }
@@ -758,6 +780,7 @@ public partial class DashboardView : UserControl
             RefreshTagdosCardAsync(),
             RefreshCosmosCardAsync(),
             RefreshNewsCardAsync(forceNetwork),
+            RefreshCalendarCardAsync(),
             RefreshPoesisCardAsync(),
             RefreshPrismCardAsync());
         RefreshPositronCard();
@@ -1448,7 +1471,113 @@ public partial class DashboardView : UserControl
     private void OnOpenTagdosClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("tagdos");
     private void OnOpenCosmosClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("cosmos");
     private void OnOpenNewsClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("news");
+    private void OnOpenCalendarClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("calendar");
     private void OnOpenPoesisClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("poesis");
+
+    public async Task RefreshCalendarCardAsync()
+    {
+        try
+        {
+            var isSmall = _calendarSize == DashboardCardSize.Small;
+            var isTallOrLarge = _calendarSize is DashboardCardSize.Tall or DashboardCardSize.Large;
+            int max = isSmall ? 1 : (isTallOrLarge ? 5 : 3);
+            var items = await _calendar.GetUpcomingAgendaItemsAsync(maxItems: max, daysAhead: 7);
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                CalendarItemsPanel.Children.Clear();
+                CalendarCountPill.IsVisible = items.Count > 0;
+                CalendarCountText.Text = $"{items.Count}";
+                CalendarEmptyText.IsVisible = items.Count == 0;
+                if (items.Count == 0) return;
+
+                var isLcars = _currentSkin.IsLcars();
+                var lp = LcarsPalette.ForSkin(_currentSkin);
+
+                foreach (var it in items)
+                {
+                    var accent = Color.TryParse(it.ColorHex, out var c) ? c : Color.Parse("#38BDF8");
+                    var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 8 };
+
+                    if (it.IsTodo)
+                    {
+                        var cb = new Button
+                        {
+                            Width = 18,
+                            Height = 18,
+                            Padding = new Thickness(0),
+                            CornerRadius = new CornerRadius(9),
+                            Background = Brushes.Transparent,
+                            BorderBrush = new SolidColorBrush(accent),
+                            BorderThickness = new Thickness(1.6),
+                            VerticalAlignment = VerticalAlignment.Center
+                        };
+                        cb.Click += async (_, e) => { e.Handled = true; await _calendar.ToggleTodoCompletedAsync(it.Id); };
+                        Grid.SetColumn(cb, 0); row.Children.Add(cb);
+                    }
+                    else
+                    {
+                        var rail = new Border { Width = 3.5, Height = isSmall ? 26 : 22, CornerRadius = new CornerRadius(1.75), Background = new SolidColorBrush(accent), VerticalAlignment = VerticalAlignment.Center };
+                        Grid.SetColumn(rail, 0); row.Children.Add(rail);
+                    }
+
+                    var info = new StackPanel { Spacing = 0.5, VerticalAlignment = VerticalAlignment.Center };
+                    info.Children.Add(new TextBlock
+                    {
+                        Text = it.Title,
+                        FontSize = isSmall ? 11.5 : 12,
+                        FontWeight = FontWeight.SemiBold,
+                        Foreground = Brushes.White,
+                        TextTrimming = TextTrimming.CharacterEllipsis,
+                        MaxLines = isSmall ? 2 : 1
+                    });
+                    if (!isSmall)
+                    {
+                        info.Children.Add(new TextBlock
+                        {
+                            Text = $"{it.TimeLabel} · {it.SourceName}",
+                            FontSize = 9.5,
+                            Foreground = new SolidColorBrush(Color.Parse("#8FA5BC")),
+                            TextTrimming = TextTrimming.CharacterEllipsis
+                        });
+                    }
+                    Grid.SetColumn(info, 1); row.Children.Add(info);
+
+                    var pill = new Border
+                    {
+                        CornerRadius = new CornerRadius(6),
+                        Padding = new Thickness(6, 1.5),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Background = new SolidColorBrush(it.IsNow
+                            ? Color.Parse("#33FF453A")
+                            : (isLcars ? lp.Secondary : Color.FromArgb(40, accent.R, accent.G, accent.B))),
+                        Child = new TextBlock
+                        {
+                            Text = it.CountdownLabel,
+                            FontSize = 9,
+                            FontWeight = FontWeight.Bold,
+                            Foreground = it.IsNow
+                                ? new SolidColorBrush(Color.Parse("#FF9E98"))
+                                : (isLcars ? Brushes.Black : new SolidColorBrush(accent))
+                        }
+                    };
+                    if (!isSmall) { Grid.SetColumn(pill, 2); row.Children.Add(pill); }
+
+                    CalendarItemsPanel.Children.Add(new Border
+                    {
+                        CornerRadius = new CornerRadius(isLcars ? 5 : 9),
+                        Padding = new Thickness(8, 5.5),
+                        Background = new SolidColorBrush(Color.Parse("#0FFFFFFF")),
+                        Child = row
+                    });
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[DashboardView] Calendar card warning: {ex.Message}");
+        }
+    }
     private void OnOpenPrismClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("prism");
     private void OnOpenPositronClick(object? sender, RoutedEventArgs e) => NavigateRequested?.Invoke("positron");
 

@@ -507,6 +507,29 @@
           </Border>
         </Button>
 
+        <!-- Calendar & Agenda (WinUI CalendarWidgetControl parity) -->
+        <Button x:Name="CalendarCardBtn" Classes="dashCard" Click="OnOpenCalendarClick">
+          <Border x:Name="CalendarCard" Classes="glassCard" Padding="15,14">
+            <StackPanel Spacing="8" VerticalAlignment="Center">
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                  <Border x:Name="CalendarIconHost" VerticalAlignment="Center" />
+                  <TextBlock x:Name="CalendarTitleText" Text="Agenda &amp; Tasks" FontSize="12.5" FontWeight="SemiBold" Foreground="#38BDF8" VerticalAlignment="Center" />
+                  <Border x:Name="CalendarCountPill" IsVisible="False" CornerRadius="8" Padding="5,1" Background="#2238BDF8" VerticalAlignment="Center">
+                    <TextBlock x:Name="CalendarCountText" Text="0" FontSize="9" FontWeight="Bold" Foreground="#7DD3FC" />
+                  </Border>
+                </StackPanel>
+                <TextBlock x:Name="CalendarCodeText" Grid.Column="1" Text="12-CAL" FontFamily="{StaticResource LcarsFont}" FontSize="9"
+                           Foreground="#66FFFFFF" HorizontalAlignment="Right" Margin="0,0,6,0" IsVisible="False" VerticalAlignment="Center" />
+                <TextBlock x:Name="CalendarOpenHint" Grid.Column="2" Text="Open Hub ›" FontSize="10" FontWeight="SemiBold" Foreground="#38BDF8" VerticalAlignment="Center" />
+              </Grid>
+
+              <StackPanel x:Name="CalendarItemsPanel" Spacing="5" />
+              <TextBlock x:Name="CalendarEmptyText" Text="No upcoming events or open tasks" FontSize="11.5" Foreground="#88FFFFFF" IsVisible="False" />
+            </StackPanel>
+          </Border>
+        </Button>
+
         <!-- Poesis & Journal (macOS PoesisDashboardCard parity) -->
         <Button x:Name="PoesisCardBtn" Classes="dashCard" Click="OnOpenPoesisClick">
           <Border x:Name="PoesisCard" Classes="glassCard" Padding="15,14">

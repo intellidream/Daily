@@ -789,13 +789,33 @@ Strictly scoped inside `Linux/Daily.Linux/` (zero edits to `MacOS/`, `Services/`
     - Removed cramped `MaxWidth="860"` from `NewsView`'s `FeedScrollViewer` and standardized horizontal padding/margins across header, `SubTabsShell`, `ContextSubBar`, and feed stream to `20px` (matching macOS `NewsFeedView.swift`; prose reader keeps centered `MaxWidth="680"`).
   - **Verification:** `build-linux.sh all` (`0 Error(s)`, `53 MB` ARM64 + x64); live `HUNNICUT` (`PID 1953446`, `NO_CRASH_LOG`) verified `Subscribed to orbit_remote:... (socketConnected=True, channelJoined=True)`, `12 devices · 2 online` (`HUNNICUT`, `HAWKEYE`) with zero threading/WebSocket/refresh errors, and maximized screenshots (`pas0_news_max.png`, `pas0_companion_max2.png`) confirmed crisp edge-to-edge `20px` alignment on both `NewsView` and `CompanionPaneView`.
 
+- **Wave 5.4 — Calendar v2 (Multi-Provider Cloud Sync, Liquid Glass/LCARS Studio & Full Ecosystem Integration, 2027-01-02):**
+  - **Multi-Provider Cloud Sync & CRUD (`Services/LinuxCalendarService.cs`, `App.axaml.cs`, `MainWindow.axaml.cs`):**
+    - Reuses synced encrypted `calendar_accounts` from Supabase (shared `EncryptionHelper` & `Secrets`, zero extra Supabase egress for events/tasks; local SQLite cache with 15-min TTL + manual Refresh).
+    - Direct sync for **Google Calendar API v3**, **Microsoft Graph** (Outlook Calendar + **bidirectional Microsoft To Do** `PATCH` completion), and **Yahoo CalDAV** (`PROPFIND` + `REPORT`, App Password & OAuth), plus existing **Local**, **ICS URL**, **generic CalDAV**, and RFC 5545 `.ics` import/export.
+    - Best-effort cloud event CRUD (create/update/delete on Google & Microsoft Graph) with graceful `401`/`403` read-only token notice prompting one-click Reconnect; built-in Linux account linking (Google loopback OAuth, Microsoft PKCE deep-link via `TryCompleteOAuthCallback`, Yahoo App Password).
+    - Supabase hygiene: non-cloud accounts (`Local`, `ICS`, `CalDAV`, `cosmos-observatory`) keep `SyncedAt = UtcNow` so `SyncService` never pushes local-only rows; cloud accounts propagate rename, color, order, active toggle, and disconnect via deterministic GUIDs.
+    - Added `GetUpcomingAgendaItemsAsync(...)` (unified Events + open To-Dos, `ExtractMeetingUrl` for Teams/Meet/Zoom/Webex, countdown labels), `ScheduleObservationEventAsync(...)`, and default 15-min D-Bus reminders for cloud events.
+    - *Local build prerequisite:* synced missing gitignored OAuth constants (`MicrosoftClientId`, `YahooClientId`, `YahooClientSecret`, `YahooRedirectUri`) into Mac's local `Configuration/Secrets.cs` from Windows 11 VM without printing/committing any values.
+  - **Redesigned `CalendarView` (`Views/CalendarView.axaml(.cs)`):**
+    - Clean 20px-aligned header with optional LCARS console rule (`CHRONO // CALENDAR & TASKS`), 5 modes (`Day | Work | Week | Month | Agenda`), `Sync` / `+ Event` (centered), `⋯` menu (`Import`/`Export .ics`), and `SearchBox`.
+    - Upgraded Connected Accounts & Tasks sidebar (provider badges, inline rename, 6 color swatches, `↑`/`↓` reorder, `↻` reconnect, 2-click disconnect, pluralized live sync status, Mini Month event dots, Microsoft To Do checkoff with overdue/today/high-priority badges).
+    - WinUI-style Month Today glow & circular badge, To-Do due badges, `+N more`, double-click cell / click empty timeline slot to create event, full-width Agenda (removed `MaxWidth="820"`), **Event Inspector Modal** (copyable location + `Join Meeting ↗` routed to Prism), 4-mode Cloud+Local Add Calendar modal, and full LCARS skinning.
+  - **Ecosystem Integration:**
+    - **Dashboard (`calendar`, 11th card):** Added adaptive `CalendarCardBtn` / `CalendarCard` (`12-CAL`) in `LinuxDashboardLayout.cs`, `LinuxSettingsService.cs`, `DashboardView.axaml(.cs)`, and `SettingsView.axaml(.cs)`.
+    - **Desktop Widget (`calendar`, 12th widget):** Added `"calendar"` in `LinuxWidgetHostService.cs`, `DesktopWidgetWindow.axaml.cs`, `DesktopWidgetViewBuilder.cs`, and `SettingsView.axaml` with `Small`/`Medium`/`Large` layouts and 1-click To-Do checkoff.
+    - **CompanionPane (`Daily Spotlight` Band 0):** Re-integrated **Today's Agenda** above `Focus & Mental Stream` with up to 3 upcoming items, countdown label, and inline To-Do completion.
+    - **Glance (`Next Up · Calendar`):** Added tile right under Cosmos; bumped `GlanceWindow` height `692 → 754` (clamped to `WorkingArea`) so all 8 Quick Jump buttons remain unclipped, and fixed Liquid Glass color restoration on skin switch.
+    - **Cosmos Observatory:** Added `Schedule` button in `TargetInspectorCard` and `Schedule Tonight's Session` in `DeckScoreCard`.
+  - **Verification:** `build-linux.sh all` (`0 Error(s)` both `x64` and `arm64`, `53 MB`); live `HUNNICUT` (`PID 1958378`, `NO_CRASH_LOG`) verified **`SyncAll done: accounts=6/6, events=17, todos=18, errors=0`** (`MICHAEL`: 15 ev + 17 tasks, `SOCIAL`: 1 task, `GOOGLE`: 1 ev, `YAHOO`: 1 ev), Orbit healthy (`2 live [HAWKEYE, HUNNICUT]`), `DASHBOARD_CARDS: 11` (incl. `calendar`), live `widget_snapshot.json` populated (`OpenTodoCount: 18`), and visual screenshots verified across Dashboard + `Today's Agenda`, Calendar (Glass + LCARS + sidebar), Cosmos (`Schedule Tonight's Session`), and `754px` Glance (all 8 Quick Jump buttons unclipped).
+
 ---
 
 ## 20. Deferred Backlog (Calup Ulterior — Prioritized)
 
-Items explicitly deferred for dedicated discussion and follow-up after Wave 5.2:
+Items explicitly deferred for dedicated discussion and follow-up:
 
-1. **Calendar Refinement & Daily Spotlight Agenda Integration *(Discuss First)*:** Review current `CalendarView` / `LinuxCalendarService` gaps vs. macOS, align UX/sync features, and then re-integrate **Today's Agenda** cleanly inside `CompanionPaneView`'s **Daily Spotlight & Hub Portals**.
+1. ~~**Calendar Refinement & Daily Spotlight Agenda Integration**~~ — **Completed in Wave 5.4 (`2027-01-02`).**
 2. **Linux Media & Remote (`MPRIS2` / `PipeWire`):** Decide ideal placement, UX, and scope (e.g., Glance-only vs. dedicated pill/widget/controls) before re-introducing outside `GlanceWindow`.
 3. **Remaining Phase 5 & Phase 6 Roadmap Items:**
    - **Phase 5 (extended local AI):** Optional in-process **`LLamaSharp`** backend (`CUDA 12` RTX 4070 / `Vulkan` AMD 350 & Adreno / CPU fallback) alongside `Ollama`.

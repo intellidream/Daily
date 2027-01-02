@@ -17,6 +17,8 @@ public sealed record WidgetKeyVal(string Label, string Value, string AccentHex);
 
 public sealed record WidgetTagdoItem(string Id, string StreamId, string Title, string StreamName, string HexColor);
 
+public sealed record WidgetAgendaItem(string Id, string Title, string TimeLabel, string CountdownLabel, string ColorHex, bool IsTodo, bool IsNow, string SourceName);
+
 public sealed class LinuxWidgetSnapshot
 {
     public string UpdatedLocal { get; set; } = DateTime.Now.ToString("HH:mm");
@@ -104,6 +106,11 @@ public sealed class LinuxWidgetSnapshot
     public string LatestPoesisDate { get; set; } = "";
     public string LatestPoesisKind { get; set; } = "Journal";
 
+    // Calendar & Agenda
+    public int TodayEventCount { get; set; }
+    public int OpenTodoCount { get; set; }
+    public List<WidgetAgendaItem> UpcomingAgenda { get; set; } = [];
+
     // Orbit
     public int OrbitOnlineCount { get; set; }
 
@@ -123,7 +130,7 @@ public sealed class LinuxWidgetHostService
 
     public static readonly string[] AllWidgetKinds =
     [
-        "combined", "bubbles", "smokes", "tagdos", "weather",
+        "combined", "calendar", "bubbles", "smokes", "tagdos", "weather",
         "cosmos", "money", "readiness", "sleep", "stress", "poesis"
     ];
 
@@ -138,6 +145,7 @@ public sealed class LinuxWidgetHostService
     private readonly ITagdosService _tagdos;
     private readonly IFinancesService _finances;
     private readonly IPoesisService _poesis;
+    private readonly LinuxCalendarService _calendar;
     private readonly LinuxOrbitConstellationService _orbit;
     private readonly LinuxSkinManager _skinManager;
 
@@ -157,6 +165,7 @@ public sealed class LinuxWidgetHostService
         ITagdosService tagdos,
         IFinancesService finances,
         IPoesisService poesis,
+        LinuxCalendarService calendar,
         LinuxOrbitConstellationService orbit,
         LinuxSkinManager skinManager)
     {
@@ -166,12 +175,14 @@ public sealed class LinuxWidgetHostService
         _tagdos = tagdos;
         _finances = finances;
         _poesis = poesis;
+        _calendar = calendar;
         _orbit = orbit;
         _skinManager = skinManager;
         _currentSkin = skinManager.CurrentSkin;
 
         _habits.OnHabitsUpdated += ScheduleDebouncedRefresh;
         _tagdos.DataChanged += (_, _) => ScheduleDebouncedRefresh();
+        _calendar.EventsChanged += ScheduleDebouncedRefresh;
         _orbit.StateChanged += ScheduleDebouncedRefresh;
 
         Dispatcher.UIThread.Post(() =>
@@ -752,6 +763,20 @@ public sealed class LinuxWidgetHostService
         }
         catch { }
 
+        // 8. Calendar & Agenda
+        try
+        {
+            var agenda = await _calendar.GetUpcomingAgendaItemsAsync(maxItems: 6, daysAhead: 7).ConfigureAwait(false);
+            var todayEvents = await _calendar.GetEventsForDayAsync(DateTime.Today).ConfigureAwait(false);
+            var todos = await _calendar.GetTodosAsync().ConfigureAwait(false);
+            snap.TodayEventCount = todayEvents.Count;
+            snap.OpenTodoCount = todos.Count(t => !t.IsCompleted);
+            snap.UpcomingAgenda = agenda
+                .Select(i => new WidgetAgendaItem(i.Id, i.Title, i.TimeLabel, i.CountdownLabel, i.ColorHex, i.IsTodo, i.IsNow, i.SourceName))
+                .ToList();
+        }
+        catch { }
+
         snap.HasVisibleWidgets = _windows.Count > 0;
         _latestSnapshot = snap;
         WriteSnapshotJson(snap);
@@ -844,6 +869,16 @@ public sealed class LinuxWidgetHostService
             }
             catch (Exception ex) { Console.Error.WriteLine($"[WidgetHost] QuickSmoke error: {ex.Message}"); }
         };
+        win.CompleteTodoRequested += async todoId =>
+        {
+            try
+            {
+                await _calendar.ToggleTodoCompletedAsync(todoId);
+                LinuxLcarsSoundEngine.Play(LcarsSoundEffect.Confirm);
+                await RefreshAllWidgetsAsync();
+            }
+            catch (Exception ex) { Console.Error.WriteLine($"[WidgetHost] CompleteTodo error: {ex.Message}"); }
+        };
         win.CompleteTagdoRequested += async (streamId, pillId) =>
         {
             try
@@ -897,6 +932,7 @@ public sealed class LinuxWidgetHostService
         "sleep" => new WidgetPlacement { Enabled = false, X = 448, Y = 688, Size = "Medium" },
         "stress" => new WidgetPlacement { Enabled = false, X = 848, Y = 64, Size = "Medium" },
         "poesis" => new WidgetPlacement { Enabled = false, X = 848, Y = 272, Size = "Medium" },
+        "calendar" => new WidgetPlacement { Enabled = false, X = 848, Y = 480, Size = "Medium" },
         _ => new WidgetPlacement { Enabled = false, X = 48, Y = 64, Size = "Medium" }
     };
 

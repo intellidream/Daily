@@ -138,6 +138,7 @@ public partial class App : Application
         services.AddHttpClient<LinuxUserAvatarService>();
         services.AddSingleton<LinuxLocalAiService>();
         services.AddSingleton<LinuxSmartBriefingService>();
+        services.AddSingleton<LinuxCalendarService>();
         services.AddSingleton<LinuxWidgetHostService>();
 
         services.AddSingleton<IDatabaseService>(_ => new DatabaseService(LinuxStoragePaths.DataDir));
@@ -154,7 +155,6 @@ public partial class App : Application
             sp.GetRequiredService<IDatabaseService>(),
             sp.GetRequiredService<Supabase.Client>()));
         services.AddSingleton<LinuxPrismService>();
-        services.AddSingleton<LinuxCalendarService>();
         services.AddSingleton<LinuxSystemControlService>();
         services.AddSingleton<LinuxOrbitConstellationService>();
         services.AddSingleton<LinuxOrbitWatchService>();
@@ -188,7 +188,13 @@ public partial class App : Application
     {
         if (string.IsNullOrWhiteSpace(rawUri)) return;
 
-        // 1. Check OAuth PKCE callback first
+        // 1. Check OAuth PKCE callbacks first (Calendar Microsoft OAuth, then Supabase Auth)
+        if (rawUri.Contains("login-callback", StringComparison.OrdinalIgnoreCase)
+            && LinuxCalendarService.TryCompleteOAuthCallback(rawUri))
+        {
+            Dispatcher.UIThread.Post(ShowMainWindow);
+            return;
+        }
         if (rawUri.Contains("login-callback", StringComparison.OrdinalIgnoreCase)
             && LinuxAuthService.TryCompleteOAuthFromCallbackUrl(rawUri))
         {
