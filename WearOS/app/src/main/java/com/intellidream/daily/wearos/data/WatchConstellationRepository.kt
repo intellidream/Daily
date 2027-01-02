@@ -121,6 +121,21 @@ data class WearOrbitHandoff(
     val url: String? = null
 )
 
+@Immutable
+@Serializable
+data class WearOrbitNowPlaying(
+    val title: String = "",
+    val artist: String? = null,
+    val app: String? = null,
+    val status: String = "playing",
+    @SerialName("updated_at_ms") val updatedAtMs: Long = 0L
+) {
+    val isPlaying: Boolean get() = status.equals("playing", ignoreCase = true)
+    val hasContent: Boolean get() = title.isNotBlank()
+    val displayLine: String
+        get() = if (!artist.isNullOrBlank()) "${title.trim()} — ${artist.trim()}" else title.trim()
+}
+
 @Serializable
 data class WearOrbitPresencePayload(
     @SerialName("device_key") val deviceKey: String,
@@ -132,6 +147,7 @@ data class WearOrbitPresencePayload(
     @SerialName("battery_state") val batteryState: String = "unknown",
     @SerialName("active_module") val activeModule: String? = "constellation",
     val handoff: WearOrbitHandoff? = null,
+    @SerialName("now_playing") val nowPlaying: WearOrbitNowPlaying? = null,
     @SerialName("loreen_veil") val loreenVeil: Boolean = false,
     @SerialName("last_interaction_ms") val lastInteractionMs: Long = 0L,
     val capabilities: WearOrbitCapabilities = WearOrbitCapabilities()
@@ -189,6 +205,7 @@ data class WearOrbitDeviceUi(
     val batteryLabel: String?,
     val isLowBattery: Boolean,
     val loreenVeil: Boolean,
+    val nowPlaying: WearOrbitNowPlaying? = null,
     val volumePct: Int? = null,
     val isMuted: Boolean? = null,
     val canLoreenVeil: Boolean = true,
@@ -1382,6 +1399,7 @@ class WatchConstellationRepository private constructor(private val context: Cont
                 batteryLabel = bat?.let { if (p.batteryState == "charging") "⚡$it%" else "$it%" },
                 isLowBattery = bat != null && bat <= 15,
                 loreenVeil = p.loreenVeil,
+                nowPlaying = p.nowPlaying,
                 volumePct = resolvedVol,
                 isMuted = resolvedMuted,
                 canLoreenVeil = p.capabilities.canLoreenVeil,

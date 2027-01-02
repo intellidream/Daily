@@ -349,4 +349,67 @@ class OrbitConstellationModelsTest {
         val futureRecord = json.decodeFromString<OrbitDeviceRecord>(futureRecordJson)
         assertEquals(OrbitDevicePlatform.WINDOWS, futureRecord.platform)
     }
+
+    @Test
+    fun nowPlayingWireRoundTripAndActiveDeviceSelection() {
+        val legacyPresence = json.decodeFromString<OrbitPresencePayload>(
+            """{"device_key":"linux-mubuntu","display_name":"MUBUNTU","platform":"linux","form_factor":"desktop","state":"active"}"""
+        )
+        assertEquals(null, legacyPresence.nowPlaying)
+
+        val np = OrbitNowPlaying(
+            title = "Bohemian Rhapsody",
+            artist = "Queen",
+            app = "Spotify",
+            status = "playing",
+            updatedAtMs = 1_767_326_400_000L
+        )
+        assertTrue(np.isPlaying)
+        assertTrue(np.hasContent)
+        assertEquals("Bohemian Rhapsody — Queen", np.displayLine)
+
+        val payload = OrbitPresencePayload(
+            deviceKey = "linux-mubuntu",
+            displayName = "MUBUNTU",
+            platform = OrbitDevicePlatform.LINUX,
+            formFactor = OrbitDeviceFormFactor.DESKTOP,
+            state = OrbitActivityState.ACTIVE,
+            nowPlaying = np
+        )
+        val encoded = json.encodeToString(payload)
+        assertTrue(encoded.contains("\"now_playing\""))
+        assertTrue(encoded.contains("\"updated_at_ms\":1767326400000"))
+        assertEquals(np, json.decodeFromString<OrbitPresencePayload>(encoded).nowPlaying)
+
+        val pausedLive = OrbitConstellationDevice(
+            deviceKey = "win-1", displayName = "WIN", platform = OrbitDevicePlatform.WINDOWS,
+            formFactor = OrbitDeviceFormFactor.DESKTOP, state = OrbitActivityState.ACTIVE,
+            batteryPct = null, batteryState = OrbitBatteryState.UNKNOWN, activeModule = null,
+            handoff = null, nowPlaying = OrbitNowPlaying("Paused Track", status = "paused", updatedAtMs = 2_000L),
+            loreenVeil = false, lastInteractionMs = 2_000L, capabilities = OrbitDeviceCapabilities(canMedia = true),
+            isLocalDevice = false, isLiveConnected = true
+        )
+        val playingLive = OrbitConstellationDevice(
+            deviceKey = "lin-1", displayName = "MUBUNTU", platform = OrbitDevicePlatform.LINUX,
+            formFactor = OrbitDeviceFormFactor.DESKTOP, state = OrbitActivityState.ACTIVE,
+            batteryPct = null, batteryState = OrbitBatteryState.UNKNOWN, activeModule = null,
+            handoff = null, nowPlaying = np.copy(updatedAtMs = 1_000L),
+            loreenVeil = false, lastInteractionMs = 1_000L, capabilities = OrbitDeviceCapabilities(canMedia = true),
+            isLocalDevice = false, isLiveConnected = true
+        )
+        val offlineMedia = OrbitConstellationDevice(
+            deviceKey = "off-1", displayName = "OFF", platform = OrbitDevicePlatform.WINDOWS,
+            formFactor = OrbitDeviceFormFactor.DESKTOP, state = OrbitActivityState.OFFLINE,
+            batteryPct = null, batteryState = OrbitBatteryState.UNKNOWN, activeModule = null,
+            handoff = null, nowPlaying = OrbitNowPlaying("Stale", status = "playing", updatedAtMs = 9_000L),
+            loreenVeil = false, lastInteractionMs = 9_000L, capabilities = OrbitDeviceCapabilities(canMedia = true),
+            isLocalDevice = false, isLiveConnected = false
+        )
+
+        val fleet = listOf(offlineMedia, pausedLive, playingLive)
+        assertEquals("lin-1", OrbitConstellationEngine.selectActiveMediaDevice(fleet)?.deviceKey)
+        assertEquals("win-1", OrbitConstellationEngine.selectActiveMediaDevice(fleet, "win-1")?.deviceKey)
+        assertEquals("lin-1", OrbitConstellationEngine.selectActiveMediaDevice(fleet, "off-1")?.deviceKey)
+        assertEquals(null, OrbitConstellationEngine.selectActiveMediaDevice(listOf(offlineMedia)))
+    }
 }

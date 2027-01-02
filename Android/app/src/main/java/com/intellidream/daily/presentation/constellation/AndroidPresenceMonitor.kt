@@ -73,6 +73,9 @@ class AndroidPresenceMonitor(
         constellationService.onReadVolumeState = {
             OrbitSystemRemoteController.readCurrentVolumeAndMute(context)
         }
+        constellationService.onReadNowPlaying = {
+            OrbitSystemRemoteController.readCurrentNowPlaying(context)
+        }
         constellationService.onMediaCommand = { op ->
             OrbitSystemRemoteController.handleMedia(context, op)
         }
@@ -170,6 +173,8 @@ class AndroidPresenceMonitor(
             activeModule = activeModule,
             handoff = handoff,
             clearHandoff = handoff == null,
+            nowPlaying = OrbitSystemRemoteController.readCurrentNowPlaying(context),
+            updateNowPlaying = true,
             loreenVeil = veilActive,
             volumePct = volPct,
             isMuted = volMuted,

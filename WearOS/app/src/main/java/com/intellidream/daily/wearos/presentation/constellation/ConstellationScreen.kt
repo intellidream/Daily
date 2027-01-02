@@ -45,8 +45,10 @@ import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.LaptopMac
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PhoneIphone
 import androidx.compose.material.icons.filled.PieChart
@@ -137,8 +139,20 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
     val pendingAutoOpen by repo.pendingAutoOpenDevice.collectAsState()
 
     var selectedTarget by remember { mutableStateOf<WearOrbitDeviceUi?>(null) }
+    var preferredMediaKey by remember { mutableStateOf<String?>(null) }
     var quickDropTarget by remember { mutableStateOf<WearOrbitDeviceUi?>(null) }
     var quickDropText by remember { mutableStateOf("") }
+    val activeMediaList = remember(devices) {
+        devices.filter { it.isOnline && it.nowPlaying?.hasContent == true }
+    }
+    val activeMediaDevice = remember(activeMediaList, preferredMediaKey) {
+        val pref = preferredMediaKey
+        (if (!pref.isNullOrBlank()) activeMediaList.firstOrNull { it.deviceKey.equals(pref, ignoreCase = true) } else null)
+            ?: activeMediaList.sortedWith(
+                compareByDescending<WearOrbitDeviceUi> { it.nowPlaying?.isPlaying == true }
+                    .thenByDescending { it.nowPlaying?.updatedAtMs ?: 0L }
+            ).firstOrNull()
+    }
     val scope = rememberCoroutineScope()
     val columnState = rememberResponsiveColumnState(
         rotaryMode = ScalingLazyColumnState.RotaryMode.Scroll
@@ -330,6 +344,129 @@ fun ConstellationScreen(isPageActive: Boolean = true) {
                         maxLines = 2,
                         lineHeight = 13.sp
                     )
+                }
+            }
+
+            val mediaDevice = activeMediaDevice
+            val mediaNp = mediaDevice?.nowPlaying
+            if (mediaDevice != null && mediaNp != null) {
+                item(key = "now_playing_banner") {
+                    val accent = if (tokens.isLcars) tokens.primary else Color(0xFF00E5FF)
+                    val subtitleLine = remember(mediaNp.app, mediaDevice.displayName) {
+                        if (!mediaNp.app.isNullOrBlank()) "${mediaNp.app} · ${mediaDevice.displayName}" else mediaDevice.displayName
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth(0.92f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (tokens.isLcars) tokens.surface else Color(0xFF101E2E))
+                            .border(1.dp, if (tokens.isLcars) tokens.primary.copy(alpha = 0.7f) else accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 9.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (mediaNp.isPlaying) Icons.Filled.MusicNote else Icons.Filled.Pause,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = mediaNp.displayLine,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = subtitleLine,
+                                    fontSize = 8.5.sp,
+                                    color = if (tokens.isLcars) tokens.accent else accent.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (activeMediaList.size > 1) {
+                                Text(
+                                    text = "${activeMediaList.size}›",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.14f))
+                                        .clickable {
+                                            val idx = activeMediaList.indexOfFirst { it.deviceKey == mediaDevice.deviceKey }
+                                            if (idx >= 0) preferredMediaKey = activeMediaList[(idx + 1) % activeMediaList.size].deviceKey
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(
+                                onClick = {
+                                    SoundAndHapticFeedback.playClick(context, view)
+                                    scope.launch { repo.sendMedia("previous", mediaDevice.deviceKey) }
+                                },
+                                colors = ButtonDefaults.buttonColors(backgroundColor = Color.White.copy(alpha = 0.14f), contentColor = Color.White),
+                                modifier = Modifier.size(28.dp)
+                            ) { Icon(Icons.Filled.SkipPrevious, contentDescription = "Prev", modifier = Modifier.size(14.dp)) }
+                            Button(
+                                onClick = {
+                                    SoundAndHapticFeedback.playClick(context, view)
+                                    scope.launch { repo.sendMedia("play_pause", mediaDevice.deviceKey) }
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    backgroundColor = if (tokens.isLcars) tokens.primary else accent.copy(alpha = 0.25f),
+                                    contentColor = if (tokens.isLcars) tokens.textOnBar else accent
+                                ),
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(
+                                    if (mediaNp.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                    contentDescription = "Play/Pause",
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    SoundAndHapticFeedback.playClick(context, view)
+                                    scope.launch { repo.sendMedia("next", mediaDevice.deviceKey) }
+                                },
+                                colors = ButtonDefaults.buttonColors(backgroundColor = Color.White.copy(alpha = 0.14f), contentColor = Color.White),
+                                modifier = Modifier.size(28.dp)
+                            ) { Icon(Icons.Filled.SkipNext, contentDescription = "Next", modifier = Modifier.size(14.dp)) }
+                            if (mediaDevice.canVolume) {
+                                Button(
+                                    onClick = {
+                                        SoundAndHapticFeedback.playClick(context, view)
+                                        scope.launch { repo.sendVolume(delta = -10, targetKey = mediaDevice.deviceKey) }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(backgroundColor = Color.White.copy(alpha = 0.10f), contentColor = Color.White),
+                                    modifier = Modifier.size(26.dp)
+                                ) { Icon(Icons.Filled.VolumeDown, contentDescription = "Vol -", modifier = Modifier.size(13.dp)) }
+                                Button(
+                                    onClick = {
+                                        SoundAndHapticFeedback.playClick(context, view)
+                                        scope.launch { repo.sendVolume(delta = 10, targetKey = mediaDevice.deviceKey) }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(backgroundColor = Color.White.copy(alpha = 0.10f), contentColor = Color.White),
+                                    modifier = Modifier.size(26.dp)
+                                ) { Icon(Icons.Filled.VolumeUp, contentDescription = "Vol +", modifier = Modifier.size(13.dp)) }
+                            }
+                        }
+                    }
                 }
             }
 

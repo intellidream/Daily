@@ -42,12 +42,20 @@ import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.LaptopMac
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PhoneIphone
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SelfImprovement
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.VolumeDown
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Watch
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -90,8 +98,10 @@ import com.intellidream.daily.model.AppSettings
 import com.intellidream.daily.model.OrbitActivityState
 import com.intellidream.daily.model.OrbitBatteryState
 import com.intellidream.daily.model.OrbitConstellationDevice
+import com.intellidream.daily.model.OrbitConstellationEngine
 import com.intellidream.daily.model.OrbitDevicePlatform
 import com.intellidream.daily.model.OrbitDropType
+import com.intellidream.daily.model.OrbitNowPlaying
 import com.intellidream.daily.network.OrbitConstellationService
 import kotlinx.coroutines.launch
 
@@ -124,6 +134,7 @@ fun ConstellationSheet(
     val isFoldable = LocalConfiguration.current.screenWidthDp >= 600
 
     var selectedTargetKey by remember { mutableStateOf<String?>(null) }
+    var preferredMediaDeviceKey by remember { mutableStateOf<String?>(null) }
     var quickDropText by remember { mutableStateOf("") }
     var aiPromptText by remember { mutableStateOf("") }
     var showLocalCamera by remember { mutableStateOf(false) }
@@ -485,6 +496,53 @@ fun ConstellationSheet(
                 }
             }
 
+            val activeMediaList = remember(devices) {
+                devices.filter { it.isOnline && it.nowPlaying?.hasContent == true }
+            }
+            val activeMediaDevice = remember(devices, preferredMediaDeviceKey) {
+                OrbitConstellationEngine.selectActiveMediaDevice(devices, preferredMediaDeviceKey)
+            }
+            if (activeMediaDevice?.nowPlaying != null) {
+                val np = activeMediaDevice.nowPlaying!!
+                OrbitNowPlayingBanner(
+                    device = activeMediaDevice,
+                    nowPlaying = np,
+                    activeCount = activeMediaList.size,
+                    isLcars = isLcars,
+                    accent = if (isLcars) palette.primary else ThemeColors.accentCyan,
+                    surfaceColor = if (isLcars) palette.surfaceElevated else ThemeColors.accentCyan.copy(alpha = 0.12f),
+                    borderColor = if (isLcars) palette.primary else ThemeColors.accentCyan.copy(alpha = 0.35f),
+                    onCycleDevice = {
+                        val idx = activeMediaList.indexOfFirst { it.deviceKey == activeMediaDevice.deviceKey }
+                        if (activeMediaList.size > 1 && idx >= 0) {
+                            preferredMediaDeviceKey = activeMediaList[(idx + 1) % activeMediaList.size].deviceKey
+                        }
+                    },
+                    onMediaOp = { op ->
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (activeMediaDevice.isLocalDevice) {
+                            OrbitSystemRemoteController.handleMedia(context, op)
+                            constellationService.updateLocalState(
+                                nowPlaying = OrbitSystemRemoteController.readCurrentNowPlaying(context),
+                                updateNowPlaying = true
+                            )
+                        } else {
+                            scope.launch { constellationService.sendMedia(op, activeMediaDevice.deviceKey) }
+                        }
+                    },
+                    onVolumeAction = { delta, muteToggle ->
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (activeMediaDevice.isLocalDevice) {
+                            OrbitSystemRemoteController.handleVolume(context, null, delta, if (muteToggle) "toggle" else null)
+                        } else {
+                            scope.launch {
+                                constellationService.sendVolume(null, delta, if (muteToggle) "toggle" else null, activeMediaDevice.deviceKey)
+                            }
+                        }
+                    }
+                )
+            }
+
             if (aiOffloadResult != null) {
                 val res = aiOffloadResult!!
                 Column(
@@ -796,6 +854,115 @@ private fun ActionChip(
 }
 
 @Composable
+private fun OrbitNowPlayingBanner(
+    device: OrbitConstellationDevice,
+    nowPlaying: OrbitNowPlaying,
+    activeCount: Int,
+    isLcars: Boolean,
+    accent: Color,
+    surfaceColor: Color,
+    borderColor: Color,
+    onCycleDevice: () -> Unit,
+    onMediaOp: (String) -> Unit,
+    onVolumeAction: (delta: Int?, muteToggle: Boolean) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(surfaceColor)
+            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = if (nowPlaying.isPlaying) Icons.Rounded.MusicNote else Icons.Rounded.Pause,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(15.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                val appPart = if (!nowPlaying.app.isNullOrBlank()) "${nowPlaying.app} on " else ""
+                Text(
+                    text = "${if (nowPlaying.isPlaying) "NOW PLAYING" else "PAUSED"} · $appPart${device.displayName}".uppercase(),
+                    color = accent,
+                    fontFamily = if (isLcars) LcarsFontFamily else null,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = nowPlaying.displayLine,
+                    color = Color.White,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (activeCount > 1) {
+                Text(
+                    text = "$activeCount ›",
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .clickable(onClick = onCycleDevice)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            IconButton(
+                onClick = { onMediaOp("previous") },
+                modifier = Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))
+            ) { Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = Color.White, modifier = Modifier.size(16.dp)) }
+            IconButton(
+                onClick = { onMediaOp("play_pause") },
+                modifier = Modifier.size(32.dp).clip(CircleShape).background(accent.copy(alpha = 0.25f))
+            ) { Icon(if (nowPlaying.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = "Play/Pause", tint = accent, modifier = Modifier.size(18.dp)) }
+            IconButton(
+                onClick = { onMediaOp("next") },
+                modifier = Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))
+            ) { Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = Color.White, modifier = Modifier.size(16.dp)) }
+            if (device.capabilities.canVolume) {
+                Spacer(modifier = Modifier.width(2.dp))
+                IconButton(
+                    onClick = { onVolumeAction(-10, false) },
+                    modifier = Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f))
+                ) { Icon(Icons.Rounded.VolumeDown, contentDescription = "Vol -", tint = Color.White, modifier = Modifier.size(15.dp)) }
+                IconButton(
+                    onClick = { onVolumeAction(null, true) },
+                    modifier = Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f))
+                ) {
+                    Icon(
+                        if (device.capabilities.isMuted == true) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                        contentDescription = "Mute",
+                        tint = if (device.capabilities.isMuted == true) Color(0xFFFF5252) else Color.White,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+                IconButton(
+                    onClick = { onVolumeAction(10, false) },
+                    modifier = Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f))
+                ) { Icon(Icons.Rounded.VolumeUp, contentDescription = "Vol +", tint = Color.White, modifier = Modifier.size(15.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
 private fun FleetSection(
     devices: List<OrbitConstellationDevice>,
     selectedTargetKey: String?,
@@ -898,6 +1065,29 @@ private fun FleetSection(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+
+                    val np = device.nowPlaying
+                    if (device.isOnline && np?.hasContent == true) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (np.isPlaying) Icons.Rounded.MusicNote else Icons.Rounded.Pause,
+                                contentDescription = null,
+                                tint = if (np.isPlaying) ThemeColors.accentCyan else Color.White.copy(alpha = 0.6f),
+                                modifier = Modifier.size(11.dp)
+                            )
+                            Text(
+                                text = if (!np.app.isNullOrBlank()) "${np.displayLine} · ${np.app}" else np.displayLine,
+                                color = if (np.isPlaying) ThemeColors.accentCyan else Color.White.copy(alpha = 0.65f),
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
 
                 device.batteryPct?.let { pct ->

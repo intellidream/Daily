@@ -6,6 +6,7 @@ struct WatchConstellationView: View {
     @ObservedObject private var store = WatchConstellationStore.shared
     @ObservedObject private var theme = WatchThemeManager.shared
     @State private var selectedTarget: WatchOrbitDevice? = nil
+    @State private var preferredMediaKey: String? = nil
 
     var body: some View {
         ScrollView {
@@ -149,6 +150,109 @@ struct WatchConstellationView: View {
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
                         .padding(.horizontal, 6)
+                }
+
+                if let mediaDevice = store.selectActiveMediaDevice(preferredDeviceKey: preferredMediaKey),
+                   let np = mediaDevice.nowPlaying {
+                    let activeMediaList = store.devices.filter { $0.isOnline && ($0.nowPlaying?.hasContent == true) }
+                    let accent = theme.isLCARS ? theme.palette.primary : Color(hex: "#00E5FF")
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 5) {
+                            Image(systemName: np.isPlaying ? "music.note" : "pause.fill")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(accent)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(np.displayLine)
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(.white)
+                                    .lineLimit(1)
+                                Text("\(np.app.map { "\($0) · " } ?? "")\(mediaDevice.displayName)")
+                                    .font(.system(size: 9, weight: .medium))
+                                    .foregroundColor(theme.isLCARS ? theme.palette.accent : Color(hex: "#00E5FF").opacity(0.85))
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 2)
+                            if activeMediaList.count > 1 {
+                                Button {
+                                    WKInterfaceDevice.current().play(.click)
+                                    if let idx = activeMediaList.firstIndex(where: { $0.deviceKey == mediaDevice.deviceKey }) {
+                                        preferredMediaKey = activeMediaList[(idx + 1) % activeMediaList.count].deviceKey
+                                    }
+                                } label: {
+                                    Text("\(activeMediaList.count)›")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 2)
+                                        .background(Color.white.opacity(0.16), in: Capsule())
+                                        .fixedSize()
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        HStack(spacing: 5) {
+                            Button {
+                                Task { await store.sendMedia(op: "previous", targetKey: mediaDevice.deviceKey) }
+                            } label: {
+                                Image(systemName: "backward.fill")
+                                    .font(.system(size: 10))
+                                    .foregroundColor(.white)
+                                    .frame(width: 28, height: 26)
+                                    .background(Color.white.opacity(0.14), in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            Button {
+                                Task { await store.sendMedia(op: "play_pause", targetKey: mediaDevice.deviceKey) }
+                            } label: {
+                                Image(systemName: np.isPlaying ? "pause.fill" : "play.fill")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundColor(theme.isLCARS ? theme.palette.textOnBar : accent)
+                                    .frame(width: 32, height: 26)
+                                    .background(theme.isLCARS ? theme.palette.primary : accent.opacity(0.24), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            Button {
+                                Task { await store.sendMedia(op: "next", targetKey: mediaDevice.deviceKey) }
+                            } label: {
+                                Image(systemName: "forward.fill")
+                                    .font(.system(size: 10))
+                                    .foregroundColor(.white)
+                                    .frame(width: 28, height: 26)
+                                    .background(Color.white.opacity(0.14), in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            if mediaDevice.capabilities.canVolume {
+                                Button {
+                                    Task { await store.sendVolume(delta: -10, targetKey: mediaDevice.deviceKey) }
+                                } label: {
+                                    Image(systemName: "speaker.wave.1.fill")
+                                        .font(.system(size: 9.5))
+                                        .foregroundColor(.white)
+                                        .frame(width: 26, height: 26)
+                                        .background(Color.white.opacity(0.12), in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                                Button {
+                                    Task { await store.sendVolume(delta: 10, targetKey: mediaDevice.deviceKey) }
+                                } label: {
+                                    Image(systemName: "speaker.wave.3.fill")
+                                        .font(.system(size: 9.5))
+                                        .foregroundColor(.white)
+                                        .frame(width: 26, height: 26)
+                                        .background(Color.white.opacity(0.12), in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(theme.isLCARS ? theme.palette.surface : Color(hex: "#101E2E"), in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(theme.isLCARS ? theme.palette.primary.opacity(0.7) : accent.opacity(0.32), lineWidth: 1)
+                    )
                 }
 
                 if !store.incomingDrops.isEmpty {

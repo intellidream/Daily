@@ -67,7 +67,28 @@ Added to `OrbitPresencePayload` and `OrbitConstellationDevice` in both:
 
 ---
 
-## Roadmap — Phase 2 (Mobile & Watches)
-1. **Android (`core-model` + `core-network` + `OrbitSystemRemoteController.kt` + `ConstellationSheet.kt`):** Wire `now_playing` in Kotlin wire contract, read `MediaMetadata` from active `MediaSessionManager` controller (opt-in `OrbitMediaListenerService`), and add the auto-active Now Playing banner.
-2. **iOS (`ConstellationSheetView.swift`):** Render the auto-active Now Playing banner & per-device line controlling Spotify/YouTube Music/MPRIS/GSMTC peers (pure sandbox controller — zero private APIs).
-3. **watchOS & Wear OS:** Add compact wrist Now Playing strip & 1-tap `⏯ / ⏭ / Vol` controls for active fleet devices.
+## Phase 2 — Implemented & Verified (Mobile & Watches: Android, iOS, watchOS, Wear OS)
+
+### Android (`core-model`, `core-network`, `app`)
+- **`OrbitConstellationModels.kt` + `OrbitConstellationModelsTest.kt`:** Added `@Serializable OrbitNowPlaying`, optional `now_playing` on `OrbitPresencePayload`/`OrbitConstellationDevice`, `mergeFleet` wiring, `selectActiveMediaDevice()`, and unit test (`nowPlayingWireRoundTripAndActiveDeviceSelection`).
+- **`OrbitConstellationService.kt`:** Added `onReadNowPlaying`, `localNowPlaying`, `updateLocalState(..., nowPlaying, updateNowPlaying)`, `presenceSignature` inclusion, and 350ms post-`MEDIA_TOGGLE` Presence refresh.
+- **`OrbitSystemRemoteController.kt` + `AndroidPresenceMonitor.kt`:** Added `readCurrentNowPlaying(context)` via `MediaSessionManager.getActiveSessions` (opt-in `OrbitMediaListenerService`; prettifies `Spotify`, `YouTube Music`, `YouTube`, `Brave`, `Chrome`, `Firefox`, `VLC`, `Apple Music`; returns `null` safely if listener not enabled).
+- **`ConstellationSheet.kt`:** Added auto-active **`OrbitNowPlayingBanner`** above `FleetSection` (foldable + phone, Liquid Glass + LCARS, `⏮ ⏯ ⏭` + volume controls, device cycling) and per-device `♪` line.
+
+### iOS (`iOS/Daily`)
+- **`ConstellationSheetView.swift`:** Reuses `DailyCore`'s `OrbitNowPlaying` and `selectActiveMediaDevice`; renders auto-active `nowPlayingBanner` in both regular (split) and compact layouts + per-device `music.note` line (zero extra permissions/entitlements).
+
+### watchOS (`WatchOS/DailyWatch`)
+- **`WatchConstellationStore.swift`:** Added `WatchOrbitNowPlaying`, defensive `decodeIfPresent` on `WatchOrbitPresencePayload`, `WatchOrbitDevice.nowPlaying`, and `selectActiveMediaDevice`.
+- **`WatchConstellationView.swift`:** Added compact wrist Now Playing card (`⏮ ⏯ ⏭`, optional `Vol -/+`, cycle pill if >1 active, Liquid Glass + LCARS).
+
+### Wear OS (`WearOS/app`)
+- **`WatchConstellationRepository.kt`:** Added `@Immutable @Serializable WearOrbitNowPlaying`, optional `now_playing` wire decoding, and `WearOrbitDeviceUi.nowPlaying`.
+- **`ConstellationScreen.kt`:** Added memoized (`remember(...)`, zero rotary-scroll allocations) `now_playing_banner` `item` inside `ScalingLazyColumn` (`⏮ ⏯ ⏭`, optional `Vol -/+`, cycle pill, Liquid Glass + LCARS).
+
+### Verification (Phase 2)
+- **Android:** `cd Android && ./gradlew :core-model:testDebugUnitTest :app:assembleDebug` — **`BUILD SUCCESSFUL`**.
+- **Wear OS:** `cd WearOS && ./gradlew assembleRelease` (R8 minification & resource shrinking) — **`BUILD SUCCESSFUL`**.
+- **iOS Simulator (`SimulaPhone`):** `xcodebuild ...` — **`BUILD SUCCEEDED`**.
+- **watchOS Simulator (`SimulaWatch`):** `xcodebuild ...` — **`BUILD SUCCEEDED`**.
+- **Physical devices:** Deployed & installed live on **`Schmitz`** (`iPhone 16 Pro`, `com.intellidream.daily` — `BUILD SUCCEEDED` + `App installed`). `Mihai's Apple Watch` was in `connecting` state; no Android/Wear OS devices were attached via `adb` during this run.

@@ -10,6 +10,7 @@ public struct ConstellationSheetView: View {
     @ObservedObject private var settingsService = SettingsService.shared
 
     @State private var selectedTargetKey: String? = nil
+    @State private var preferredMediaDeviceKey: String? = nil
     @State private var quickDropText: String = ""
     @State private var aiPromptText: String = ""
     @State private var shortcutInput: String = ""
@@ -104,6 +105,12 @@ public struct ConstellationSheetView: View {
                                 }
                                 targetIndicatorBar
                                 globalContinuityBar
+                                if let mediaDevice = OrbitConstellationEngine.selectActiveMediaDevice(
+                                    from: constellation.devices,
+                                    preferredDeviceKey: preferredMediaDeviceKey
+                                ), let np = mediaDevice.nowPlaying {
+                                    nowPlayingBanner(device: mediaDevice, nowPlaying: np)
+                                }
                                 if let aiResult = constellation.lastAiOffloadResult {
                                     aiResultCard(aiResult)
                                 }
@@ -154,6 +161,12 @@ public struct ConstellationSheetView: View {
                             }
                             targetIndicatorBar
                             globalContinuityBar
+                            if let mediaDevice = OrbitConstellationEngine.selectActiveMediaDevice(
+                                from: constellation.devices,
+                                preferredDeviceKey: preferredMediaDeviceKey
+                            ), let np = mediaDevice.nowPlaying {
+                                nowPlayingBanner(device: mediaDevice, nowPlaying: np)
+                            }
                             if let aiResult = constellation.lastAiOffloadResult {
                                 aiResultCard(aiResult)
                             }
@@ -234,6 +247,129 @@ public struct ConstellationSheetView: View {
                 }
             }
         }
+    }
+
+    private func nowPlayingBanner(device: OrbitConstellationDevice, nowPlaying np: OrbitNowPlaying) -> some View {
+        let skin = settingsService.settings.uiSkin
+        let isLcars = skin.isLcars
+        let p = LCARSPalette.forSkin(skin)
+        let accent = isLcars ? p.primary : ThemeColors.accentCyan
+        let activeList = constellation.devices.filter { $0.isOnline && ($0.nowPlaying?.hasContent == true) }
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: np.isPlaying ? "music.note" : "pause.fill")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(np.isPlaying ? "NOW PLAYING" : "PAUSED") · \(np.app.map { "\($0) on " } ?? "")\(device.displayName)".uppercased())
+                        .font(isLcars ? .lcars(size: 10, weight: .bold) : .system(size: 9.5, weight: .bold))
+                        .foregroundColor(accent)
+                        .lineLimit(1)
+                    Text(np.displayLine)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                if activeList.count > 1 {
+                    Button {
+                        triggerHaptic()
+                        if let idx = activeList.firstIndex(where: { $0.deviceKey == device.deviceKey }) {
+                            preferredMediaDeviceKey = activeList[(idx + 1) % activeList.count].deviceKey
+                        }
+                    } label: {
+                        Text("\(activeList.count) ›")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(Color.white.opacity(0.14), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            HStack(spacing: 8) {
+                Button {
+                    triggerHaptic()
+                    Task { await constellation.sendMedia(op: "previous", targetDeviceKey: device.deviceKey) }
+                } label: {
+                    Image(systemName: "backward.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(width: 34, height: 32)
+                        .background(Color.white.opacity(0.12), in: Circle())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    triggerHaptic()
+                    Task { await constellation.sendMedia(op: "play_pause", targetDeviceKey: device.deviceKey) }
+                } label: {
+                    Image(systemName: np.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(isLcars ? p.textOnPill : accent)
+                        .frame(width: 38, height: 32)
+                        .background(isLcars ? p.primary : accent.opacity(0.24), in: Capsule())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    triggerHaptic()
+                    Task { await constellation.sendMedia(op: "next", targetDeviceKey: device.deviceKey) }
+                } label: {
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(width: 34, height: 32)
+                        .background(Color.white.opacity(0.12), in: Circle())
+                }
+                .buttonStyle(.plain)
+
+                if device.capabilities.canVolume {
+                    Divider().frame(height: 16).overlay(Color.white.opacity(0.2))
+                    Button {
+                        triggerHaptic()
+                        Task { await constellation.sendVolume(delta: -10, targetDeviceKey: device.deviceKey) }
+                    } label: {
+                        Image(systemName: "speaker.wave.1.fill")
+                            .font(.system(size: 12))
+                            .foregroundColor(.white)
+                            .frame(width: 32, height: 32)
+                            .background(Color.white.opacity(0.10), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    Button {
+                        triggerHaptic()
+                        Task { await constellation.sendVolume(muted: "toggle", targetDeviceKey: device.deviceKey) }
+                    } label: {
+                        Image(systemName: device.capabilities.isMuted == true ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                            .font(.system(size: 12))
+                            .foregroundColor(device.capabilities.isMuted == true ? .red : .white)
+                            .frame(width: 32, height: 32)
+                            .background(Color.white.opacity(0.10), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    Button {
+                        triggerHaptic()
+                        Task { await constellation.sendVolume(delta: 10, targetDeviceKey: device.deviceKey) }
+                    } label: {
+                        Image(systemName: "speaker.wave.3.fill")
+                            .font(.system(size: 12))
+                            .foregroundColor(.white)
+                            .frame(width: 32, height: 32)
+                            .background(Color.white.opacity(0.10), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                Spacer()
+            }
+        }
+        .padding(12)
+        .background(isLcars ? p.surfaceElevated : ThemeColors.accentCyan.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .strokeBorder(isLcars ? p.primary.opacity(0.8) : ThemeColors.accentCyan.opacity(0.35), lineWidth: 1)
+        )
     }
 
     private func cameraInviteCard(_ invite: OrbitCameraShareInvite) -> some View {
@@ -537,6 +673,17 @@ public struct ConstellationSheetView: View {
                             }
                         }
                         .font(isLcars ? .lcarsNumeric(size: 11.5, weight: .medium) : .system(size: 11.5, weight: .medium))
+
+                        if let np = device.nowPlaying, np.hasContent, device.isOnline {
+                            HStack(spacing: 4) {
+                                Image(systemName: np.isPlaying ? "music.note" : "pause.fill")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                Text(np.app.map { "\(np.displayLine) · \($0)" } ?? np.displayLine)
+                                    .lineLimit(1)
+                            }
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(np.isPlaying ? (isLcars ? p.accentInfo : ThemeColors.accentCyan) : .white.opacity(0.65))
+                        }
                     }
 
                     Spacer()

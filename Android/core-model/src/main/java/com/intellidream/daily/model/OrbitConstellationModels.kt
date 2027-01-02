@@ -96,6 +96,24 @@ data class OrbitHandoffContext(
 )
 
 @Serializable
+data class OrbitNowPlaying(
+    val title: String = "",
+    val artist: String? = null,
+    val app: String? = null,
+    val status: String = "playing",
+    @SerialName("updated_at_ms") val updatedAtMs: Long = 0L
+) {
+    val isPlaying: Boolean
+        get() = status.equals("playing", ignoreCase = true)
+
+    val hasContent: Boolean
+        get() = title.isNotBlank()
+
+    val displayLine: String
+        get() = if (!artist.isNullOrBlank()) "${title.trim()} — ${artist.trim()}" else title.trim()
+}
+
+@Serializable
 data class OrbitPresencePayload(
     @SerialName("device_key") val deviceKey: String,
     @SerialName("display_name") val displayName: String = "Orbit Device",
@@ -106,6 +124,7 @@ data class OrbitPresencePayload(
     @SerialName("battery_state") val batteryState: OrbitBatteryState = OrbitBatteryState.UNKNOWN,
     @SerialName("active_module") val activeModule: String? = null,
     val handoff: OrbitHandoffContext? = null,
+    @SerialName("now_playing") val nowPlaying: OrbitNowPlaying? = null,
     @SerialName("loreen_veil") val loreenVeil: Boolean = false,
     @SerialName("last_interaction_ms") val lastInteractionMs: Long = 0L,
     val capabilities: OrbitDeviceCapabilities = OrbitDeviceCapabilities()
@@ -228,6 +247,7 @@ data class OrbitConstellationDevice(
     val batteryState: OrbitBatteryState,
     val activeModule: String?,
     val handoff: OrbitHandoffContext?,
+    val nowPlaying: OrbitNowPlaying? = null,
     val loreenVeil: Boolean,
     val lastInteractionMs: Long,
     val capabilities: OrbitDeviceCapabilities,
@@ -412,6 +432,7 @@ object OrbitConstellationEngine {
                 batteryState = record.lastBatteryState ?: OrbitBatteryState.UNKNOWN,
                 activeModule = record.lastActiveModule,
                 handoff = null,
+                nowPlaying = null,
                 loreenVeil = record.capabilities.loreenVeilActive,
                 lastInteractionMs = 0L,
                 capabilities = record.capabilities,
@@ -432,6 +453,7 @@ object OrbitConstellationEngine {
                 batteryState = presence.batteryState,
                 activeModule = presence.activeModule,
                 handoff = presence.handoff,
+                nowPlaying = presence.nowPlaying,
                 loreenVeil = presence.loreenVeil,
                 lastInteractionMs = presence.lastInteractionMs,
                 capabilities = presence.capabilities,
@@ -450,6 +472,24 @@ object OrbitConstellationEngine {
                 else -> lhs.deviceKey.compareTo(rhs.deviceKey)
             }
         }
+    }
+
+    fun selectActiveMediaDevice(
+        devices: List<OrbitConstellationDevice>,
+        preferredDeviceKey: String? = null
+    ): OrbitConstellationDevice? {
+        val active = devices.filter { it.isOnline && it.nowPlaying?.hasContent == true }
+        if (active.isEmpty()) return null
+
+        if (!preferredDeviceKey.isNullOrBlank()) {
+            active.firstOrNull { it.deviceKey.equals(preferredDeviceKey, ignoreCase = true) }?.let { return it }
+        }
+
+        return active.sortedWith(
+            compareByDescending<OrbitConstellationDevice> { it.nowPlaying?.isPlaying == true }
+                .thenByDescending { it.nowPlaying?.updatedAtMs ?: 0L }
+                .thenByDescending { it.isLocalDevice }
+        ).firstOrNull()
     }
 
     fun applyPresenceDiff(

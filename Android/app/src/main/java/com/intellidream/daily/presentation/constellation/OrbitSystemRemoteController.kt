@@ -5,7 +5,9 @@ import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
+import android.media.MediaMetadata
 import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.os.Build
 import android.os.SystemClock
 import android.os.VibrationEffect
@@ -14,6 +16,7 @@ import android.os.VibratorManager
 import android.service.notification.NotificationListenerService
 import android.view.KeyEvent
 import com.intellidream.daily.model.OrbitConstellationEngine
+import com.intellidream.daily.model.OrbitNowPlaying
 
 object OrbitSystemRemoteController {
     @Volatile
@@ -92,6 +95,51 @@ object OrbitSystemRemoteController {
         val targetIndex = ((targetPct / 100f) * maxVol).toInt().coerceIn(0, maxVol)
         am.setStreamVolume(AudioManager.STREAM_MUSIC, targetIndex, AudioManager.FLAG_SHOW_UI)
         return true to "Volume $targetPct%"
+    }
+
+    fun readCurrentNowPlaying(context: Context): OrbitNowPlaying? {
+        return runCatching {
+            val msm = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager ?: return@runCatching null
+            val comp = ComponentName(context, OrbitMediaListenerService::class.java)
+            val controllers = msm.getActiveSessions(comp).orEmpty()
+            val picked = controllers.firstOrNull {
+                it.playbackState?.state == PlaybackState.STATE_PLAYING
+            } ?: controllers.firstOrNull {
+                it.playbackState?.state == PlaybackState.STATE_PAUSED
+            } ?: return@runCatching null
+
+            val isPlaying = picked.playbackState?.state == PlaybackState.STATE_PLAYING
+            val meta = picked.metadata
+            val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)?.trim()
+                ?.takeIf { it.isNotEmpty() } ?: return@runCatching null
+            val artist = meta.getString(MediaMetadata.METADATA_KEY_ARTIST)?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: meta.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)?.trim()?.takeIf { it.isNotEmpty() }
+
+            OrbitNowPlaying(
+                title = title,
+                artist = artist,
+                app = formatMediaApp(picked.packageName),
+                status = if (isPlaying) "playing" else "paused",
+                updatedAtMs = System.currentTimeMillis()
+            )
+        }.getOrNull()
+    }
+
+    private fun formatMediaApp(pkg: String?): String {
+        val raw = pkg.orEmpty().lowercase()
+        return when {
+            raw.contains("spotify") -> "Spotify"
+            raw.contains("youtube.music") -> "YouTube Music"
+            raw.contains("youtube") -> "YouTube"
+            raw.contains("brave") -> "Brave"
+            raw.contains("chrome") -> "Chrome"
+            raw.contains("firefox") -> "Firefox"
+            raw.contains("vlc") -> "VLC"
+            raw.contains("apple.android.music") -> "Apple Music"
+            raw.isBlank() -> "Media"
+            else -> raw.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+        }
     }
 
     fun handleMedia(context: Context, op: String): Pair<Boolean, String> {

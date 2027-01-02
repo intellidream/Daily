@@ -25,6 +25,7 @@ import com.intellidream.daily.model.OrbitDropItem
 import com.intellidream.daily.model.OrbitDropType
 import com.intellidream.daily.model.OrbitFindRingAlert
 import com.intellidream.daily.model.OrbitHandoffContext
+import com.intellidream.daily.model.OrbitNowPlaying
 import com.intellidream.daily.model.OrbitPresencePayload
 import com.intellidream.daily.model.OrbitRemoteAction
 import com.intellidream.daily.model.OrbitRemoteCommand
@@ -126,6 +127,7 @@ class OrbitConstellationService(
     private var localBatteryState: OrbitBatteryState = OrbitBatteryState.UNKNOWN
     private var localActiveModule: String = "dashboard"
     private var localHandoff: OrbitHandoffContext? = null
+    private var localNowPlaying: OrbitNowPlaying? = null
     private var localLoreenVeil: Boolean = false
     private var localVolumePct: Int? = null
     private var localIsMuted: Boolean? = null
@@ -224,6 +226,7 @@ class OrbitConstellationService(
     var onFindRingStopped: (() -> Unit)? = null
     var onVolumeCommand: ((level: Int?, delta: Int?, muted: String?) -> Pair<Boolean, String>)? = null
     var onReadVolumeState: (() -> Pair<Int?, Boolean?>)? = null
+    var onReadNowPlaying: (() -> OrbitNowPlaying?)? = null
     var onMediaCommand: ((op: String) -> Pair<Boolean, String>)? = null
     var onTorchCommand: ((mode: String) -> Triple<Boolean, Boolean, String>)? = null
     var onReadTorchState: (() -> Boolean?)? = null
@@ -399,6 +402,8 @@ class OrbitConstellationService(
         activeModule: String? = null,
         handoff: OrbitHandoffContext? = null,
         clearHandoff: Boolean = false,
+        nowPlaying: OrbitNowPlaying? = null,
+        updateNowPlaying: Boolean = false,
         loreenVeil: Boolean? = null,
         volumePct: Int? = null,
         isMuted: Boolean? = null,
@@ -415,6 +420,7 @@ class OrbitConstellationService(
             localHandoff = handoff
         }
         if (loreenVeil != null) localLoreenVeil = loreenVeil
+        if (updateNowPlaying) localNowPlaying = nowPlaying
         if (volumePct != null) localVolumePct = volumePct.coerceIn(0, 100)
         if (isMuted != null) localIsMuted = isMuted
         if (torchOn != null) localTorchOn = torchOn
@@ -1764,6 +1770,7 @@ class OrbitConstellationService(
             batteryState = localBatteryState,
             activeModule = localActiveModule,
             handoff = localHandoff,
+            nowPlaying = localNowPlaying,
             loreenVeil = localLoreenVeil,
             lastInteractionMs = localLastInteractionMs,
             capabilities = localCapabilities.copy(
@@ -1776,7 +1783,8 @@ class OrbitConstellationService(
     }
 
     private fun presenceSignature(payload: OrbitPresencePayload): String {
-        return "${payload.state.wireValue}|${payload.batteryPct ?: -1}|${payload.batteryState.wireValue}|${payload.activeModule ?: ""}|${payload.handoff?.url ?: ""}|${payload.handoff?.title ?: ""}|${payload.loreenVeil}|${localVolumePct ?: -1}|${localIsMuted}|${localTorchOn}"
+        val np = payload.nowPlaying
+        return "${payload.state.wireValue}|${payload.batteryPct ?: -1}|${payload.batteryState.wireValue}|${payload.activeModule ?: ""}|${payload.handoff?.url ?: ""}|${payload.handoff?.title ?: ""}|${payload.loreenVeil}|${localVolumePct ?: -1}|${localIsMuted}|${localTorchOn}|${np?.title ?: ""}|${np?.artist ?: ""}|${np?.status ?: ""}"
     }
 
     private suspend fun publishPresenceNow() {
@@ -1887,6 +1895,13 @@ class OrbitConstellationService(
                 val op = cmd.payload["op"] ?: "play_pause"
                 val (ok, msg) = onMediaCommand?.invoke(op) ?: (false to "Media handler unavailable")
                 sendAck(cmd, ok, msg)
+                if (ok) {
+                    scope.launch {
+                        delay(350L)
+                        localNowPlaying = onReadNowPlaying?.invoke()
+                        publishPresenceNow()
+                    }
+                }
             }
 
             OrbitRemoteAction.SYNCED_BREATHING -> {

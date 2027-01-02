@@ -129,6 +129,61 @@ public struct WatchOrbitHandoff: Codable, Hashable, Sendable {
     }
 }
 
+public struct WatchOrbitNowPlaying: Codable, Hashable, Sendable {
+    public var title: String
+    public var artist: String?
+    public var app: String?
+    public var status: String
+    public var updatedAtMs: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case title
+        case artist
+        case app
+        case status
+        case updatedAtMs = "updated_at_ms"
+    }
+
+    public init(
+        title: String = "",
+        artist: String? = nil,
+        app: String? = nil,
+        status: String = "playing",
+        updatedAtMs: Int64 = 0
+    ) {
+        self.title = title
+        self.artist = artist
+        self.app = app
+        self.status = status
+        self.updatedAtMs = updatedAtMs
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        artist = try c.decodeIfPresent(String.self, forKey: .artist)
+        app = try c.decodeIfPresent(String.self, forKey: .app)
+        status = try c.decodeIfPresent(String.self, forKey: .status) ?? "playing"
+        if let ms = try? c.decodeIfPresent(Int64.self, forKey: .updatedAtMs) {
+            updatedAtMs = ms
+        } else if let msD = try? c.decodeIfPresent(Double.self, forKey: .updatedAtMs) {
+            updatedAtMs = Int64(msD)
+        } else {
+            updatedAtMs = 0
+        }
+    }
+
+    public var isPlaying: Bool { status.lowercased() == "playing" }
+    public var hasContent: Bool { !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    public var displayLine: String {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let a = artist?.trimmingCharacters(in: .whitespacesAndNewlines), !a.isEmpty {
+            return "\(t) — \(a)"
+        }
+        return t
+    }
+}
+
 public struct WatchOrbitPresencePayload: Codable, Hashable, Sendable {
     public var deviceKey: String
     public var displayName: String
@@ -139,6 +194,7 @@ public struct WatchOrbitPresencePayload: Codable, Hashable, Sendable {
     public var batteryState: String
     public var activeModule: String?
     public var handoff: WatchOrbitHandoff?
+    public var nowPlaying: WatchOrbitNowPlaying?
     public var loreenVeil: Bool
     public var lastInteractionMs: Int64
     public var capabilities: WatchOrbitCapabilities
@@ -153,6 +209,7 @@ public struct WatchOrbitPresencePayload: Codable, Hashable, Sendable {
         case batteryState = "battery_state"
         case activeModule = "active_module"
         case handoff
+        case nowPlaying = "now_playing"
         case loreenVeil = "loreen_veil"
         case lastInteractionMs = "last_interaction_ms"
         case capabilities
@@ -168,6 +225,7 @@ public struct WatchOrbitPresencePayload: Codable, Hashable, Sendable {
         batteryState: String = "unknown",
         activeModule: String? = nil,
         handoff: WatchOrbitHandoff? = nil,
+        nowPlaying: WatchOrbitNowPlaying? = nil,
         loreenVeil: Bool = false,
         lastInteractionMs: Int64 = 0,
         capabilities: WatchOrbitCapabilities = WatchOrbitCapabilities()
@@ -181,6 +239,7 @@ public struct WatchOrbitPresencePayload: Codable, Hashable, Sendable {
         self.batteryState = batteryState
         self.activeModule = activeModule
         self.handoff = handoff
+        self.nowPlaying = nowPlaying
         self.loreenVeil = loreenVeil
         self.lastInteractionMs = lastInteractionMs
         self.capabilities = capabilities
@@ -203,6 +262,7 @@ public struct WatchOrbitPresencePayload: Codable, Hashable, Sendable {
         batteryState = try c.decodeIfPresent(String.self, forKey: .batteryState) ?? "unknown"
         activeModule = try c.decodeIfPresent(String.self, forKey: .activeModule)
         handoff = try? c.decodeIfPresent(WatchOrbitHandoff.self, forKey: .handoff)
+        nowPlaying = try? c.decodeIfPresent(WatchOrbitNowPlaying.self, forKey: .nowPlaying)
         loreenVeil = (try? c.decodeIfPresent(Bool.self, forKey: .loreenVeil)) ?? false
         if let ms = try? c.decodeIfPresent(Int64.self, forKey: .lastInteractionMs) {
             lastInteractionMs = ms
@@ -274,6 +334,7 @@ public struct WatchOrbitDevice: Identifiable, Hashable {
     public var batteryState: String
     public var activeModule: String?
     public var handoffTitle: String?
+    public var nowPlaying: WatchOrbitNowPlaying? = nil
     public var loreenVeil: Bool
     public var volumePct: Int? = nil
     public var isMuted: Bool? = nil
@@ -2076,6 +2137,7 @@ public final class WatchConstellationStore: ObservableObject {
                 batteryState: p.batteryState == "unknown" ? (existing?.batteryState ?? "unknown") : p.batteryState,
                 activeModule: p.activeModule ?? existing?.activeModule,
                 handoffTitle: p.handoff?.title,
+                nowPlaying: p.nowPlaying,
                 loreenVeil: resolvedVeil,
                 volumePct: resolvedVol,
                 isMuted: resolvedMuted,
@@ -2124,5 +2186,23 @@ public final class WatchConstellationStore: ObservableObject {
                 }
             }
         }
+    }
+
+    public func selectActiveMediaDevice(preferredDeviceKey: String? = nil) -> WatchOrbitDevice? {
+        let active = devices.filter { $0.isOnline && ($0.nowPlaying?.hasContent == true) }
+        guard !active.isEmpty else { return nil }
+        if let pref = preferredDeviceKey, !pref.isEmpty,
+           let match = active.first(where: { $0.deviceKey.caseInsensitiveCompare(pref) == .orderedSame }) {
+            return match
+        }
+        return active.sorted { lhs, rhs in
+            let lp = lhs.nowPlaying?.isPlaying ?? false
+            let rp = rhs.nowPlaying?.isPlaying ?? false
+            if lp != rp { return lp }
+            let lt = lhs.nowPlaying?.updatedAtMs ?? 0
+            let rt = rhs.nowPlaying?.updatedAtMs ?? 0
+            if lt != rt { return lt > rt }
+            return lhs.displayName < rhs.displayName
+        }.first
     }
 }
